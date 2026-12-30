@@ -14,23 +14,47 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// The role a chat takes at its agent's next launch (S133; SPEC §19):
 /// set as you give it a role after it's made, kept until that launch is in.
+@_is.immutable
 abstract class TakenRole
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  TakenRole._({this.role});
+  const TakenRole._({this.role});
 
-  factory TakenRole({String? role}) = _TakenRoleImpl;
+  const factory TakenRole({String? role}) = _TakenRoleImpl;
 
   factory TakenRole.fromJson(Map<String, dynamic> jsonSerialization) {
     return TakenRole(role: jsonSerialization['role'] as String?);
   }
 
   /// The role's name, or null for no role.
-  String? role;
+  final String? role;
 
   /// Returns a shallow copy of this [TakenRole]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
   TakenRole copyWith({String? role});
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is TakenRole &&
+            (identical(
+                  other.role,
+                  role,
+                ) ||
+                other.role == role);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      role,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -56,7 +80,7 @@ abstract class TakenRole
 class _Undefined {}
 
 class _TakenRoleImpl extends TakenRole {
-  _TakenRoleImpl({String? role}) : super._(role: role);
+  const _TakenRoleImpl({String? role}) : super._(role: role);
 
   /// Returns a shallow copy of this [TakenRole]
   /// with some or all fields replaced by the given arguments.

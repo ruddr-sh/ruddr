@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show base64Url, jsonEncode;
+import 'dart:convert' show base64Url;
 import 'dart:math' show Random;
 import 'dart:ui' show Color;
 
@@ -2815,8 +2815,7 @@ final class ServerBackend implements Backend {
   /// Whether [row] tells what [from] did, but for when you last saw its
   /// chat.
   static bool _sameBesidesSeen(wire.ChatListRow from, wire.ChatListRow row) =>
-      jsonEncode(from.copyWith(seenAt: row.seenAt).toJson()) ==
-      jsonEncode(row.toJson());
+      from.copyWith(seenAt: row.seenAt) == row;
 
   wire.ChatListRow _seenIn(wire.ChatListRow row) {
     final here = _seenHere[row.chatId];

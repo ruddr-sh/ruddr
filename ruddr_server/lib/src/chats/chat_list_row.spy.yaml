@@ -1,6 +1,10 @@
 ### One row of the rail (SPEC §12.3; shell.md, One list by activity and
 ### Quiet marks). Read from the transcript's tail and kept in memory only.
 class: ChatListRow
+# Its equality is Serverpod's own, over every field, by which the list knows a
+# changed row (S923). So each model it holds, down to the last, is immutable
+# too: one that weren't would be another each time, and its row sent each time.
+immutable: true
 fields:
   chatId: int
   ### The agent's title for the chat (Claude's latest ai-title).

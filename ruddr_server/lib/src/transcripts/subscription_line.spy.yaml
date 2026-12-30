@@ -5,6 +5,7 @@
 ### ([ChatItemKind.switchedSubscription]), "Switched session to `Second`
 ### subscription · Opus, high". Every field is nullable (SPEC §12.1).
 class: SubscriptionLine
+immutable: true
 fields:
   ### The subscription by its name: the one that ran out, or the one the
   ### chat runs on from here.

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../decisions/check_answer.dart' as _i0ul7enu;
 import '../decisions/decision_entry_kind.dart' as _ifkv3swy;
@@ -20,9 +21,10 @@ import '../threads/quoted_words.dart' as _ie4r0r7s;
 /// One entry of a decision's thread, `thread.jsonl` in its folder
 /// (decisions.md, One thread, each note pinned), in the order the server
 /// took them.
+@_is.immutable
 abstract class DecisionEntry
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  DecisionEntry._({
+  const DecisionEntry._({
     this.id,
     required this.kind,
     required this.at,
@@ -47,7 +49,7 @@ abstract class DecisionEntry
     this.sendId,
   });
 
-  factory DecisionEntry({
+  const factory DecisionEntry({
     String? id,
     required _ifkv3swy.DecisionEntryKind kind,
     required DateTime at,
@@ -129,95 +131,95 @@ abstract class DecisionEntry
 
   /// A note's, an answer's or a reply's id in its decision, `n1`, `n2`…
   /// in the order they came; null for a patch, the settle and a link.
-  String? id;
+  final String? id;
 
-  _ifkv3swy.DecisionEntryKind kind;
+  final _ifkv3swy.DecisionEntryKind kind;
 
   /// When the server took it, in UTC.
-  DateTime at;
+  final DateTime at;
 
   /// A note's pin: `q` for the question, an option's id, or a capture's
   /// file name.
-  String? pin;
+  final String? pin;
 
   /// A note on a page's question from the page (S64): the element you
   /// clicked, as the app's path finds it on the page; null for a note with
   /// none, as one from the Decisions view.
-  String? path;
+  final String? path;
 
   /// That element's text, as the page showed it.
-  String? element;
+  final String? element;
 
   /// That page's address with its state, as `#d-card`; null for none.
-  String? address;
+  final String? address;
 
   /// That page's version you saw when you clicked it.
-  int? pageVersion;
+  final int? pageVersion;
 
   /// The words you selected in that element (S409; docs.md, A note on
   /// words), its line to its agent quoting them, as a page's note's does;
   /// null for a note on the whole element, and for one written before
   /// S409.
-  _ie4r0r7s.QuotedWords? words;
+  final _ie4r0r7s.QuotedWords? words;
 
   /// A note's or an answer's version: the one you saw when you wrote it,
   /// so a patch that lands first never changes what it meant. A patch's:
   /// the version it made.
-  int? version;
+  final int? version;
 
   /// A note's text, an answer's note, a reply's Markdown, or a withdraw's
   /// reason (S83); null for an answer with no note, and for a withdraw by
   /// its page's drop.
-  String? text;
+  final String? text;
 
   /// The skills and files you picked in your note or your answer's note
   /// (S757), as they fall in its [text], as a page's note's; an edit's
   /// replacing its note's: the agent your words reach gets each in its own
   /// form as it's given them, whichever that is by then. Null for none.
-  List<_ilm8ku4h.MessageChip>? chips;
+  final List<_ilm8ku4h.MessageChip>? chips;
 
   /// The images your note or your answer's note carried (S84), kept with
   /// the decision's chat's: their ids, in order, the names `chat.image`
   /// serves them by. Its text holds `[image 1]` where each stood, and its
   /// agent got each one's path after the words. Null for none.
-  List<String>? images;
+  final List<String>? images;
 
   /// An answer's options, or the settle's: none for a check's Done, or a
   /// several-choice answered with none.
-  List<String>? options;
+  final List<String>? options;
 
   /// A check's answer's word (S86), Done or Approve, as its check names
   /// it; null for a decision's, and for one taken before S86, which reads
   /// Done.
-  _i0ul7enu.CheckAnswer? checkAnswer;
+  final _i0ul7enu.CheckAnswer? checkAnswer;
 
   /// A patch's block: `q`, `ctx` or an option's id.
-  String? block;
+  final String? block;
 
   /// A reply's note or answer, by its id.
-  String? replyTo;
+  final String? replyTo;
 
   /// A delete's: the id of the note or the answer it deletes (S81,
   /// S136). An answer's that replaced yours that waited (S136): that
   /// answer's id, gone with it in the one entry.
-  String? deletes;
+  final String? deletes;
 
   /// An edit's (S136): the id of the note it edits, whose words and
   /// images it replaces with its [text], [chips] and [images] while it
   /// waits.
-  String? edits;
+  final String? edits;
 
   /// Whether a reply calls you: its decision waited for your answer.
-  bool? calls;
+  final bool? calls;
 
   /// A link's commits.
-  List<String>? commits;
+  final List<String>? commits;
 
   /// Your note or answer's, sent with the app's id for it (S491): that id, so
   /// the app knows the entry its send took. A send of an id taken before
   /// writes nothing and is answered with it, as a chat's send is (S301).
   /// Null for any other entry.
-  String? sendId;
+  final String? sendId;
 
   /// Returns a shallow copy of this [DecisionEntry]
   /// with some or all fields replaced by the given arguments.
@@ -247,6 +249,151 @@ abstract class DecisionEntry
     List<String>? commits = const _is.$UndefinedList<String>(),
     String? sendId,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is DecisionEntry &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.at,
+                  at,
+                ) ||
+                other.at == at) &&
+            (identical(
+                  other.pin,
+                  pin,
+                ) ||
+                other.pin == pin) &&
+            (identical(
+                  other.path,
+                  path,
+                ) ||
+                other.path == path) &&
+            (identical(
+                  other.element,
+                  element,
+                ) ||
+                other.element == element) &&
+            (identical(
+                  other.address,
+                  address,
+                ) ||
+                other.address == address) &&
+            (identical(
+                  other.pageVersion,
+                  pageVersion,
+                ) ||
+                other.pageVersion == pageVersion) &&
+            (identical(
+                  other.words,
+                  words,
+                ) ||
+                other.words == words) &&
+            (identical(
+                  other.version,
+                  version,
+                ) ||
+                other.version == version) &&
+            (identical(
+                  other.text,
+                  text,
+                ) ||
+                other.text == text) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.chips,
+              chips,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.images,
+              images,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.options,
+              options,
+            ) &&
+            (identical(
+                  other.checkAnswer,
+                  checkAnswer,
+                ) ||
+                other.checkAnswer == checkAnswer) &&
+            (identical(
+                  other.block,
+                  block,
+                ) ||
+                other.block == block) &&
+            (identical(
+                  other.replyTo,
+                  replyTo,
+                ) ||
+                other.replyTo == replyTo) &&
+            (identical(
+                  other.deletes,
+                  deletes,
+                ) ||
+                other.deletes == deletes) &&
+            (identical(
+                  other.edits,
+                  edits,
+                ) ||
+                other.edits == edits) &&
+            (identical(
+                  other.calls,
+                  calls,
+                ) ||
+                other.calls == calls) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.commits,
+              commits,
+            ) &&
+            (identical(
+                  other.sendId,
+                  sendId,
+                ) ||
+                other.sendId == sendId);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      id,
+      kind,
+      at,
+      pin,
+      path,
+      element,
+      address,
+      pageVersion,
+      words,
+      version,
+      text,
+      const _iss.DeepCollectionEquality().hash(chips),
+      const _iss.DeepCollectionEquality().hash(images),
+      const _iss.DeepCollectionEquality().hash(options),
+      checkAnswer,
+      block,
+      replyTo,
+      deletes,
+      edits,
+      calls,
+      const _iss.DeepCollectionEquality().hash(commits),
+      sendId,
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -320,7 +467,7 @@ class _UndefinedDecisionEntry$words extends _is.UndefinedSentinel
 }
 
 class _DecisionEntryImpl extends DecisionEntry {
-  _DecisionEntryImpl({
+  const _DecisionEntryImpl({
     String? id,
     required _ifkv3swy.DecisionEntryKind kind,
     required DateTime at,

@@ -7,6 +7,7 @@
 ### page's or a review's note's (pages.read), a decision's
 ### (decisions.seen).
 class: AnsweredThread
+immutable: true
 fields:
   kind: AnsweredThreadKind
   ### What your note is on, as your note's line in the chat names it: a

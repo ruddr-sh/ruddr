@@ -17,9 +17,10 @@ import '../machine/disk_trouble_kind.dart' as _il4jk1ms;
 /// writes): on the machine's stream while it lasts, and once it's over in
 /// each chat something was lost in. The words are the client library's
 /// (disk_words.dart).
+@_isc.immutable
 abstract class DiskTrouble
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  DiskTrouble._({
+  const DiskTrouble._({
     required this.kind,
     this.since,
     this.until,
@@ -28,7 +29,7 @@ abstract class DiskTrouble
     this.growsHere,
   });
 
-  factory DiskTrouble({
+  const factory DiskTrouble({
     required _il4jk1ms.DiskTroubleKind kind,
     DateTime? since,
     DateTime? until,
@@ -56,25 +57,25 @@ abstract class DiskTrouble
     );
   }
 
-  _il4jk1ms.DiskTroubleKind kind;
+  final _il4jk1ms.DiskTroubleKind kind;
 
   /// When it began, as Ruddr knows: the first of its own writes that failed,
   /// or its first reading of 10 GB left at most.
-  DateTime? since;
+  final DateTime? since;
 
   /// When it was over, in a chat's line; null on the machine's stream.
-  DateTime? until;
+  final DateTime? until;
 
   /// The drive your agents' work stands on, as its system names it, "C:":
   /// where WSL runs inside Windows, the one WSL's disk grows on. Null while
   /// it isn't read, and in a chat's line.
-  String? drive;
+  final String? drive;
 
   /// What that drive has left, in bytes; null as [drive] is.
-  int? left;
+  final int? left;
 
   /// Whether WSL's disk grows on [drive]; null as [drive] is.
-  bool? growsHere;
+  final bool? growsHere;
 
   /// Returns a shallow copy of this [DiskTrouble]
   /// with some or all fields replaced by the given arguments.
@@ -87,6 +88,59 @@ abstract class DiskTrouble
     int? left,
     bool? growsHere,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is DiskTrouble &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.since,
+                  since,
+                ) ||
+                other.since == since) &&
+            (identical(
+                  other.until,
+                  until,
+                ) ||
+                other.until == until) &&
+            (identical(
+                  other.drive,
+                  drive,
+                ) ||
+                other.drive == drive) &&
+            (identical(
+                  other.left,
+                  left,
+                ) ||
+                other.left == left) &&
+            (identical(
+                  other.growsHere,
+                  growsHere,
+                ) ||
+                other.growsHere == growsHere);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      kind,
+      since,
+      until,
+      drive,
+      left,
+      growsHere,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -122,7 +176,7 @@ abstract class DiskTrouble
 class _Undefined {}
 
 class _DiskTroubleImpl extends DiskTrouble {
-  _DiskTroubleImpl({
+  const _DiskTroubleImpl({
     required _il4jk1ms.DiskTroubleKind kind,
     DateTime? since,
     DateTime? until,

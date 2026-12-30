@@ -12,14 +12,16 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 
 /// What the app's thread holds as it reaches a page's first item, by
 /// entriesOf's names (S74; thread.dart, entriesOf), read from all the
 /// chat's items before the page: so that entriesOf seeded with it draws the
 /// page as it would with all of them.
+@_is.immutable
 abstract class ChatPageLead
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  ChatPageLead._({
+  const ChatPageLead._({
     required this.yours,
     required this.turnEnded,
     required this.yourCalls,
@@ -27,7 +29,7 @@ abstract class ChatPageLead
     this.runAt,
   });
 
-  factory ChatPageLead({
+  const factory ChatPageLead({
     required bool yours,
     required bool turnEnded,
     required List<String> yourCalls,
@@ -48,15 +50,15 @@ abstract class ChatPageLead
   }
 
   /// Whether the turn is yours.
-  bool yours;
+  final bool yours;
 
   /// Whether a user line now starts a turn: the agent's latest step was
   /// its words, or nothing came before in the chat.
-  bool turnEnded;
+  final bool turnEnded;
 
   /// The calls made in turns of yours, by their toolCallId, that the page's
   /// notices name, in the order the notices name them.
-  List<String> yourCalls;
+  final List<String> yourCalls;
 
   /// The run open as the page begins (S238), whose line its first line
   /// of a run may be: the id of the run's first line, and how many places
@@ -64,9 +66,9 @@ abstract class ChatPageLead
   /// id and 0 places when the thread's last piece before the page is no
   /// run. Both null when untold: the run's start lies further back than
   /// the lead reads (§9.2), and a thread's page tells none.
-  String? runId;
+  final String? runId;
 
-  int? runAt;
+  final int? runAt;
 
   /// Returns a shallow copy of this [ChatPageLead]
   /// with some or all fields replaced by the given arguments.
@@ -78,6 +80,52 @@ abstract class ChatPageLead
     String? runId,
     int? runAt,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatPageLead &&
+            (identical(
+                  other.yours,
+                  yours,
+                ) ||
+                other.yours == yours) &&
+            (identical(
+                  other.turnEnded,
+                  turnEnded,
+                ) ||
+                other.turnEnded == turnEnded) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.yourCalls,
+              yourCalls,
+            ) &&
+            (identical(
+                  other.runId,
+                  runId,
+                ) ||
+                other.runId == runId) &&
+            (identical(
+                  other.runAt,
+                  runAt,
+                ) ||
+                other.runAt == runAt);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      yours,
+      turnEnded,
+      const _iss.DeepCollectionEquality().hash(yourCalls),
+      runId,
+      runAt,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -111,7 +159,7 @@ abstract class ChatPageLead
 class _Undefined {}
 
 class _ChatPageLeadImpl extends ChatPageLead {
-  _ChatPageLeadImpl({
+  const _ChatPageLeadImpl({
     required bool yours,
     required bool turnEnded,
     required List<String> yourCalls,

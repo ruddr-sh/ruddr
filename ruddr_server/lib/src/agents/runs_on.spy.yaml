@@ -3,6 +3,7 @@
 ### settings' (config/models.yaml), or the id a role's file or its session
 ### names when no listed model is it; and an effort (`high`).
 class: RunsOn
+immutable: true
 fields:
   model: String
   effort: String

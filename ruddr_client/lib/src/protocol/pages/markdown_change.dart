@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 
 /// A change to a Markdown file you edited where you read it (S408;
 /// docs.md, Read, Edit, Markdown): lines `from` to `to`, from 1, of the
@@ -20,9 +21,10 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// file's. One that only adds lines has `to` one less than `from`, its
 /// lines going before line `from`; one that only takes lines out has no
 /// `lines`.
+@_isc.immutable
 abstract class MarkdownChange
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  MarkdownChange._({
+  const MarkdownChange._({
     required this.from,
     required this.to,
     required this.lines,
@@ -30,7 +32,7 @@ abstract class MarkdownChange
     this.at,
   });
 
-  factory MarkdownChange({
+  const factory MarkdownChange({
     required int from,
     required int to,
     required List<String> lines,
@@ -54,19 +56,19 @@ abstract class MarkdownChange
     );
   }
 
-  int from;
+  final int from;
 
-  int to;
+  final int to;
 
-  List<String> lines;
+  final List<String> lines;
 
   /// The lines it takes the place of, as the text you edited has them: the
   /// server's, in what it answers and keeps; null in what you send.
-  List<String>? was;
+  final List<String>? was;
 
   /// Where its lines start in the file as saved, from 1: the server's, for
   /// one that saved; null otherwise.
-  int? at;
+  final int? at;
 
   /// Returns a shallow copy of this [MarkdownChange]
   /// with some or all fields replaced by the given arguments.
@@ -78,6 +80,51 @@ abstract class MarkdownChange
     List<String>? was = const _isc.$UndefinedList<String>(),
     int? at,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is MarkdownChange &&
+            (identical(
+                  other.from,
+                  from,
+                ) ||
+                other.from == from) &&
+            (identical(
+                  other.to,
+                  to,
+                ) ||
+                other.to == to) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.lines,
+              lines,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.was,
+              was,
+            ) &&
+            (identical(
+                  other.at,
+                  at,
+                ) ||
+                other.at == at);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      from,
+      to,
+      const _iss.DeepCollectionEquality().hash(lines),
+      const _iss.DeepCollectionEquality().hash(was),
+      at,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -111,7 +158,7 @@ abstract class MarkdownChange
 class _Undefined {}
 
 class _MarkdownChangeImpl extends MarkdownChange {
-  _MarkdownChangeImpl({
+  const _MarkdownChangeImpl({
     required int from,
     required int to,
     required List<String> lines,

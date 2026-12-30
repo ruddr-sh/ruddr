@@ -1,6 +1,7 @@
 ### One entry of a page's thread, `thread.jsonl` in its folder, in the
 ### order the server took them (decisions.md, A page in the app).
 class: PageEntry
+immutable: true
 fields:
   ### A note's, a write's or a reply's id in its page, `n1`, `n2`… in the
   ### order they came; null for a resolve, a version and a read.

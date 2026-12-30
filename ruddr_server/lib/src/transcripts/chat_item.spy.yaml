@@ -1,5 +1,6 @@
 ### One item of a chat, from one transcript line (SPEC §9, §12.2).
 class: ChatItem
+immutable: true
 fields:
   ### Stable across pages and the live tail: Claude's entry uuid (or a
   ### queued message's delivery id), Codex's item or call id. An item only

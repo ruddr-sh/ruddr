@@ -22,9 +22,10 @@ import '../transcripts/goal_step.dart' as _ipnzcrqv;
 /// ([ChatItemKind.notice]), what step it is and who took it, an app from
 /// before it drawing the line's text alone. Every field but its step and
 /// whether it's a loop's is nullable (SPEC §12.1).
+@_isc.immutable
 abstract class GoalLine
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  GoalLine._({
+  const GoalLine._({
     required this.step,
     required this.loop,
     this.by,
@@ -35,7 +36,7 @@ abstract class GoalLine
     this.tokens,
   });
 
-  factory GoalLine({
+  const factory GoalLine({
     required _ipnzcrqv.GoalStep step,
     required bool loop,
     _igggh86p.GoalActor? by,
@@ -61,29 +62,29 @@ abstract class GoalLine
     );
   }
 
-  _ipnzcrqv.GoalStep step;
+  final _ipnzcrqv.GoalStep step;
 
   /// A loop's line; false for a goal's.
-  bool loop;
+  final bool loop;
 
   /// Who took it: a pause's, a resume's, a clear's, a stop's or a met's;
   /// null where its agent's record doesn't tell.
-  _igggh86p.GoalActor? by;
+  final _igggh86p.GoalActor? by;
 
   /// Your loop's: how often you set it to run, in seconds; null for one
   /// at its agent's own pace, "When it sees fit".
-  int? everySeconds;
+  final int? everySeconds;
 
   /// A check not met: why, as Claude's check says it.
-  String? reason;
+  final String? reason;
 
   /// Met: the checks it took, its time and its tokens, as its agent
   /// tells them; null for what it doesn't.
-  int? checks;
+  final int? checks;
 
-  int? durationMs;
+  final int? durationMs;
 
-  int? tokens;
+  final int? tokens;
 
   /// Returns a shallow copy of this [GoalLine]
   /// with some or all fields replaced by the given arguments.
@@ -98,6 +99,71 @@ abstract class GoalLine
     int? durationMs,
     int? tokens,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is GoalLine &&
+            (identical(
+                  other.step,
+                  step,
+                ) ||
+                other.step == step) &&
+            (identical(
+                  other.loop,
+                  loop,
+                ) ||
+                other.loop == loop) &&
+            (identical(
+                  other.by,
+                  by,
+                ) ||
+                other.by == by) &&
+            (identical(
+                  other.everySeconds,
+                  everySeconds,
+                ) ||
+                other.everySeconds == everySeconds) &&
+            (identical(
+                  other.reason,
+                  reason,
+                ) ||
+                other.reason == reason) &&
+            (identical(
+                  other.checks,
+                  checks,
+                ) ||
+                other.checks == checks) &&
+            (identical(
+                  other.durationMs,
+                  durationMs,
+                ) ||
+                other.durationMs == durationMs) &&
+            (identical(
+                  other.tokens,
+                  tokens,
+                ) ||
+                other.tokens == tokens);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      step,
+      loop,
+      by,
+      everySeconds,
+      reason,
+      checks,
+      durationMs,
+      tokens,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -137,7 +203,7 @@ abstract class GoalLine
 class _Undefined {}
 
 class _GoalLineImpl extends GoalLine {
-  _GoalLineImpl({
+  const _GoalLineImpl({
     required _ipnzcrqv.GoalStep step,
     required bool loop,
     _igggh86p.GoalActor? by,

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../agents/runs_on.dart' as _iqoq7scq;
@@ -33,9 +34,10 @@ import '../transcripts/subscription_line.dart' as _iu9wy5q0;
 import '../transcripts/tool_kind.dart' as _iqir2qds;
 
 /// One item of a chat, from one transcript line (SPEC §9, §12.2).
+@_is.immutable
 abstract class ChatItem
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  ChatItem._({
+  const ChatItem._({
     required this.id,
     required this.kind,
     this.messageId,
@@ -106,7 +108,7 @@ abstract class ChatItem
     required this.at,
   }) : held = held ?? false;
 
-  factory ChatItem({
+  const factory ChatItem({
     required String id,
     required _it44mc1y.ChatItemKind kind,
     String? messageId,
@@ -355,20 +357,20 @@ abstract class ChatItem
   /// Stable across pages and the live tail: Claude's entry uuid (or a
   /// queued message's delivery id), Codex's item or call id. An item only
   /// the live tail brings has an id starting with `live:` (SPEC §12.3).
-  String id;
+  final String id;
 
-  _it44mc1y.ChatItemKind kind;
+  final _it44mc1y.ChatItemKind kind;
 
   /// Groups the blocks of one assistant message.
-  String? messageId;
+  final String? messageId;
 
   /// A tool's text is cut at 4 KB, and [truncated] says so. In a chat's
   /// model and its history, a tool's result holds only the lines the app
   /// reads of its output, a refusal of the agents' CLI and a last line that
   /// is a path, and none without them (S615).
-  String? text;
+  final String? text;
 
-  bool truncated;
+  final bool truncated;
 
   /// The whole length of an item's text that came cut (S154): on a page,
   /// a tool's the adapter cut at 4 KB ([truncated]); in a chat's model
@@ -376,23 +378,23 @@ abstract class ChatItem
   /// whole, whose text, summary or result is over 1,024 characters, cut
   /// to them, the length the longest has in its transcript. `chat.item`
   /// reads it whole as it opens. Null for an item sent whole.
-  int? wholeLength;
+  final int? wholeLength;
 
   /// Where an item a chat's model and its history cut reads whole (S154),
   /// opaque: its transcript and its line's byte offset, as a page's
   /// cursor names them, and its id. `chat.item` takes it, and reads that
   /// line alone. Null for one they send whole, or one no transcript's
   /// line holds, which they send whole too.
-  String? wholeAt;
+  final String? wholeAt;
 
-  String? toolName;
+  final String? toolName;
 
   /// A call's kind (S424; other-agents.md, *A call's kind*), as its
   /// adapter gives it from its tool as its agent named it, which its icon
   /// draws; [toolName] stays the line's name, Other's words, and
   /// [toolAsCalled] names the tool for the icon's tip. Null for any other
   /// item; a server before S424 sends none.
-  _iqir2qds.ToolKind? toolKind;
+  final _iqir2qds.ToolKind? toolKind;
 
   /// The tool as its agent called it, as its record names the call (S424;
   /// other-agents.md, *A call's name*; SPEC §12.1's raw word beside
@@ -402,12 +404,12 @@ abstract class ChatItem
   /// extension's `kind`, `web.search`; Grok's tool, `shellToolCall`;
   /// agy's, `run_command`. [toolName] keeps the line's own name, `command`
   /// for any agent's shell. Null for any other item.
-  String? toolAsCalled;
+  final String? toolAsCalled;
 
   /// Pairs a call with its result.
-  String? toolCallId;
+  final String? toolCallId;
 
-  String? toolSummary;
+  final String? toolSummary;
 
   /// Whether [toolSummary], a call's words, is code (S426; other-agents.md,
   /// *A call's name*), as its adapter reads its tool: a command, a path's
@@ -416,7 +418,7 @@ abstract class ChatItem
   /// Bash call, a search's query, a task's description, a to-do, and those
   /// of any tool its adapter doesn't know. Null for any other item, and
   /// from a server before S426.
-  bool? toolSummaryCode;
+  final bool? toolSummaryCode;
 
   /// The files a call names by their paths, as its adapter reads them
   /// (L272; chat.md, *A file's line leads with its name*): Claude's Read,
@@ -424,23 +426,23 @@ abstract class ChatItem
   /// its files, and each file a Codex patch changes. A call's line leads
   /// with its file's name when it has one. Null for a call that names
   /// none, and for any other item.
-  List<String>? toolFiles;
+  final List<String>? toolFiles;
 
-  String? artifactUrl;
+  final String? artifactUrl;
 
-  String? artifactTitle;
+  final String? artifactTitle;
 
   /// The file an artifact was published from, as Claude's record names it
   /// (S103): its `frame-link`'s path, or its publish's.
-  String? artifactPath;
+  final String? artifactPath;
 
   /// An artifact publish's number among its address's, as `v3` counts it
   /// (S103): its result's `seq`.
-  int? artifactVersion;
+  final int? artifactVersion;
 
   /// A call with no result in what the server read after it. A later
   /// result with the same toolCallId ends it.
-  bool running;
+  final bool running;
 
   /// No step of its agent's (S321), drawn as any item: a call that runs no
   /// command of its own, a Codex `exec` script that only polls a command
@@ -454,94 +456,94 @@ abstract class ChatItem
   /// that call. Its agent's words, and the step that names its line, stay
   /// as they were. A record that lands before any other step stands for
   /// its call, or its poll, a step. Null for any other item.
-  bool? noStep;
+  final bool? noStep;
 
   /// The command a poll waits on (S321): the one the call whose output
   /// named the session it polls left running, as that call names it. Null
   /// for any other item, and for a poll whose session no call read names.
-  String? waitsOn;
+  final String? waitsOn;
 
   /// Whether [waitsOn] is code (S426), as the call that left its command
   /// running marks its words ([toolSummaryCode]). Null with no [waitsOn],
   /// for one whose mark no reading kept, and from a server before S426.
-  bool? waitsOnCode;
+  final bool? waitsOnCode;
 
   /// A message you sent mid-turn that the agent hasn't taken yet: live
   /// only, never on a page. Its id starts with `live:q:`, or `held:` for
   /// one [held].
-  bool queued;
+  final bool queued;
 
   /// A message the server keeps on disk for the chat's agent until it is
   /// ready (SPEC §21), which Cancel deletes while it waits: queued, not
   /// yet Claude's own.
-  bool held;
+  final bool held;
 
   /// Why a message of yours the server held never went in (S766), in
   /// Ruddr's words, one short line, such as "its agent ended": it's Not
   /// sent, still [held] and [queued] by the same id, for an app from
   /// before, and goes only by agents.sendAgain; agents.cancel takes it out.
   /// Null for any other item.
-  String? notSent;
+  final String? notSent;
 
   /// The skills, commands and files you picked in a [held] message of
   /// yours, each where it stands in [text] (S766), so Edit puts them back
   /// from any device. Null for none, and for any other item.
-  List<_ilm8ku4h.MessageChip>? chips;
+  final List<_ilm8ku4h.MessageChip>? chips;
 
   /// Whether it is Ruddr's resume ([ChatItemKind.notice]; S146, A165):
   /// "Continue where you stopped.", which the server typed into the agent
   /// as its `<ruddr-resume>` note, so that the app knows it by its label,
   /// never by its words. Null for any other item.
-  bool? ruddrResume;
+  final bool? ruddrResume;
 
   /// A goal's or a loop's line (S531; goals.md, The thread tells each
   /// step): on your message that set one, its kind and interval; on an
   /// information line ([ChatItemKind.notice]), the step it tells, so that
   /// the app knows it by its label, never by its words. Null for any other
   /// item, and from a server before S531.
-  _iswh75i2.GoalLine? goalLine;
+  final _iswh75i2.GoalLine? goalLine;
 
   /// A routine's line ([ChatItemKind.routine], [ChatItemKind.routineRun];
   /// S682): the routine, and what its line tells of it. Null for any other
   /// item.
-  _ic15lqp3.RoutineLine? routine;
+  final _ic15lqp3.RoutineLine? routine;
 
   /// A line of when your PC's disk took no writes
   /// ([ChatItemKind.diskOutage]; S749): from when to when. Null for any
   /// other item.
-  _ildqwbkd.DiskTrouble? disk;
+  final _ildqwbkd.DiskTrouble? disk;
 
   /// Whether your agent's words are shown from the server's memory (S749;
   /// loading.md, A disk that takes no writes): your PC's disk took no
   /// writes as its turn ended, so its own record doesn't have them. The
   /// same item comes again without it once the server keeps them, and goes
   /// once its agent's record has them. Null for any other item.
-  bool? fromMemory;
+  final bool? fromMemory;
 
   /// A pause's line a restart made ([ChatItemKind.paused], in its own
   /// chat; S233): what stopped its terminal, as hc told it, "WSL
   /// restarted", "WSL shut down", "hc's holder stopped" or "hc was
   /// stopped". Null for every other item.
-  String? pauseWhy;
+  final String? pauseWhy;
 
   /// The chat's own images your message carried (S72), in order: their
   /// ids, the names `chat.image` serves them by. The agent got each one's
   /// path; the text keeps the words alone, and an image the transcript
   /// holds that isn't the chat's own stays `[image]` in it.
-  List<String>? images;
+  final List<String>? images;
 
   /// A message from another agent ([ChatItemKind.fromAgent]): the hc
   /// terminal that sent it, as its wrapper names it (`t7`), or its
   /// sender's chat, for one with no terminal as it went in (`chat:7`).
-  String? fromTerminal;
+  final String? fromTerminal;
 
   /// Its sender's name, as the wrapper gives it: its chat's, or its
   /// terminal's in hc.
-  String? fromName;
+  final String? fromName;
 
   /// The chat whose agent ran in that terminal, or that address names,
   /// when it is one of the app's.
-  int? fromChatId;
+  final int? fromChatId;
 
   /// A team line ([ChatItemKind.startedAgent], [ChatItemKind.toAgent]):
   /// the member it names as the call typed it (`--name` or the role for a
@@ -551,101 +553,101 @@ abstract class ChatItem
   /// wroteNote): the name the chat or the project showed just before the
   /// change, a made project's folder as its call named it; null for the
   /// caller's own chat, and for a chat that showed none.
-  String? toName;
+  final String? toName;
 
   /// The chat of the member [toName] named when the call ran, when the
   /// server can tell: the one that start made, or the one a send reached;
   /// a [held] message's, the one resuming; a housekeeping line's, the chat
   /// it changed (S358).
-  int? toChatId;
+  final int? toChatId;
 
   /// A team line's result, the line the agents' CLI printed, when the same
   /// transcript line holds it (Codex). Claude's comes as the toolResult
   /// with the line's toolCallId, which holds here the lines the app reads
   /// of its whole output; a chat's model and its history send them as its
   /// [text] (S615).
-  String? result;
+  final String? result;
 
   /// A compaction line ([ChatItemKind.compaction]): why it ran, and the
   /// agent's context before and after it, in tokens, when the transcript
   /// tells (SPEC §22). Codex's gives no after.
-  _i2r63wp3.CompactionCause? compactionCause;
+  final _i2r63wp3.CompactionCause? compactionCause;
 
-  int? contextBefore;
+  final int? contextBefore;
 
-  int? contextAfter;
+  final int? contextAfter;
 
   /// A compaction line's facts beside its cause (compaction.md, Each
   /// compactor): the unit it compacted for, as `S163`, and its
   /// coordinator's focus, its first ask's.
-  String? compactionUnit;
+  final String? compactionUnit;
 
-  String? compactionFocus;
+  final String? compactionFocus;
 
   /// False for a compaction that wasn't seen within its limit, the
   /// server's own line, with no figures (compaction-path/p2 A); null for
   /// one its transcript shows.
-  bool? compactionSeen;
+  final bool? compactionSeen;
 
   /// A decision's card or line ([ChatItemKind.decisionCard],
   /// [ChatItemKind.decisionLine]): the decision, by its row's id.
-  int? decisionId;
+  final int? decisionId;
 
   /// A decision's line: the entry of its thread it stands for, your note,
   /// your answer or a patch.
-  _i4s7w8oo.DecisionEntry? entry;
+  final _i4s7w8oo.DecisionEntry? entry;
 
   /// A line of the chat's state ([ChatItemKind.stateUpdated],
   /// [ChatItemKind.stateDropped]): its block's id, as `s24` or `now`.
-  String? stateBlock;
+  final String? stateBlock;
 
   /// A page's card or line ([ChatItemKind.pageCard],
   /// [ChatItemKind.pageLine]): the page, by its row's id.
-  int? pageId;
+  final int? pageId;
 
   /// A page's line: the entry of its thread it stands for, your note, your
   /// write or a version.
-  _i4e4nqib.PageEntry? pageEntry;
+  final _i4e4nqib.PageEntry? pageEntry;
 
   /// An issue's card ([ChatItemKind.issueCard]; A688): which it is, and its
   /// title as Start gave it. Null for any other item.
-  _imstufhz.IssueGiven? issue;
+  final _imstufhz.IssueGiven? issue;
 
   /// An Allow? that went ([ChatItemKind.approval], S31): the request as
   /// its card showed it, what became of it, and when it went.
-  _icl7p5qt.ApprovalRequest? approval;
+  final _icl7p5qt.ApprovalRequest? approval;
 
-  _igfy4vhk.ApprovalEnd? approvalEnd;
+  final _igfy4vhk.ApprovalEnd? approvalEnd;
 
   /// When its Allow? went, or its stop was over.
-  DateTime? wentAt;
+  final DateTime? wentAt;
 
   /// A stop's line ([ChatItemKind.stopped], S747): why it stopped, and
   /// which agent.
-  _il3hz2r7.StopLine? stop;
+  final _il3hz2r7.StopLine? stop;
 
   /// A pick's line ([ChatItemKind.runsOn], S85): what you picked, the
   /// model by its name.
-  _iqoq7scq.RunsOn? runsOn;
+  final _iqoq7scq.RunsOn? runsOn;
 
   /// A switch's line at a limit ([ChatItemKind.limitReached],
   /// [ChatItemKind.switchedSubscription], S204): the subscription, and
   /// what ran out or what it runs on from here.
-  _iu9wy5q0.SubscriptionLine? subscriptionLine;
+  final _iu9wy5q0.SubscriptionLine? subscriptionLine;
 
   /// A move's line to another agent ([ChatItemKind.switchedAgent], S650):
   /// from which agent to which, and what the new one runs on.
-  _iy4dxirs.AgentSwitch? agentSwitch;
+  final _iy4dxirs.AgentSwitch? agentSwitch;
 
   /// A lost connection's line ([ChatItemKind.lostConnection], S244): the
   /// run of tries it stands for.
-  _i7d996wz.LostConnectionLine? lostConnection;
+  final _i7d996wz.LostConnectionLine? lostConnection;
 
   /// Why its line's turn ended short (S146), as its adapter reads it: a
   /// lost connection or capacity's line is its run's, which its
   /// lostConnection line stands for (S244); unknown for a failure whose
   /// cause it maps to none (S549); null for any other item.
-  _ip0x67ji.InterruptionCause? failureCause;
+  final _ip0x67ji.InterruptionCause? failureCause;
 
   /// True for an item its agent's transcript made (S242): set by the one
   /// maker of the vendor adapters' items and by a fill's rests, which
@@ -653,7 +655,7 @@ abstract class ChatItem
   /// makes them, the server's records, their live lines and what it holds
   /// for the agent. Its own, never a set of what the chat holds now: a
   /// run's stamps read it ([isRuddrs]).
-  bool? fromTranscript;
+  final bool? fromTranscript;
 
   /// The chat's thread it is in (S94; threads.md), by its row's id: your
   /// message tagged with it, the turn that message started, or its
@@ -661,17 +663,17 @@ abstract class ChatItem
   /// thread's pages hold them; the chat's live stream brings them marked.
   /// A thread's line ([ChatItemKind.threadLine]): the thread it stands
   /// for.
-  int? threadId;
+  final int? threadId;
 
   /// A move's line that couldn't come back ([ChatItemKind.newVersion],
   /// S147): that its agent didn't start, in words for a person, why being in
   /// the server's log (S839); null for one that came back.
-  String? failure;
+  final String? failure;
 
   /// A run's rest ([ChatItemKind.runRest], A170): where the turns stand
   /// after the lines it stands for, as a page's lead says where they stand
   /// as it begins.
-  _i22l2xzg.ChatPageLead? lead;
+  final _i22l2xzg.ChatPageLead? lead;
 
   /// A line of a run, as the thread folds the chat's items (S238; A174):
   /// its run, by the id of the run's first line, and its place in it from
@@ -681,9 +683,9 @@ abstract class ChatItem
   /// turn, the fill and the live tail. Null for an item that is no run's
   /// line, a thread's own, and a line of a run whose start lies further
   /// back than its page's lead could read (§9.2).
-  String? runId;
+  final String? runId;
 
-  int? runAt;
+  final int? runAt;
 
   /// The id the app sent your message with (S307; startup.md, A message
   /// is on its way until a caught-up server confirms or refuses it): on
@@ -691,9 +693,9 @@ abstract class ChatItem
   /// the app pairs its message by its id, never by its words. On a [held]
   /// one of yours too (S766), as it waits and once it's [notSent]. Null for
   /// any other item.
-  String? sendId;
+  final String? sendId;
 
-  DateTime at;
+  final DateTime at;
 
   /// Returns a shallow copy of this [ChatItem]
   /// with some or all fields replaced by the given arguments.
@@ -771,6 +773,428 @@ abstract class ChatItem
     String? sendId,
     DateTime? at,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatItem &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.messageId,
+                  messageId,
+                ) ||
+                other.messageId == messageId) &&
+            (identical(
+                  other.text,
+                  text,
+                ) ||
+                other.text == text) &&
+            (identical(
+                  other.truncated,
+                  truncated,
+                ) ||
+                other.truncated == truncated) &&
+            (identical(
+                  other.wholeLength,
+                  wholeLength,
+                ) ||
+                other.wholeLength == wholeLength) &&
+            (identical(
+                  other.wholeAt,
+                  wholeAt,
+                ) ||
+                other.wholeAt == wholeAt) &&
+            (identical(
+                  other.toolName,
+                  toolName,
+                ) ||
+                other.toolName == toolName) &&
+            (identical(
+                  other.toolKind,
+                  toolKind,
+                ) ||
+                other.toolKind == toolKind) &&
+            (identical(
+                  other.toolAsCalled,
+                  toolAsCalled,
+                ) ||
+                other.toolAsCalled == toolAsCalled) &&
+            (identical(
+                  other.toolCallId,
+                  toolCallId,
+                ) ||
+                other.toolCallId == toolCallId) &&
+            (identical(
+                  other.toolSummary,
+                  toolSummary,
+                ) ||
+                other.toolSummary == toolSummary) &&
+            (identical(
+                  other.toolSummaryCode,
+                  toolSummaryCode,
+                ) ||
+                other.toolSummaryCode == toolSummaryCode) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.toolFiles,
+              toolFiles,
+            ) &&
+            (identical(
+                  other.artifactUrl,
+                  artifactUrl,
+                ) ||
+                other.artifactUrl == artifactUrl) &&
+            (identical(
+                  other.artifactTitle,
+                  artifactTitle,
+                ) ||
+                other.artifactTitle == artifactTitle) &&
+            (identical(
+                  other.artifactPath,
+                  artifactPath,
+                ) ||
+                other.artifactPath == artifactPath) &&
+            (identical(
+                  other.artifactVersion,
+                  artifactVersion,
+                ) ||
+                other.artifactVersion == artifactVersion) &&
+            (identical(
+                  other.running,
+                  running,
+                ) ||
+                other.running == running) &&
+            (identical(
+                  other.noStep,
+                  noStep,
+                ) ||
+                other.noStep == noStep) &&
+            (identical(
+                  other.waitsOn,
+                  waitsOn,
+                ) ||
+                other.waitsOn == waitsOn) &&
+            (identical(
+                  other.waitsOnCode,
+                  waitsOnCode,
+                ) ||
+                other.waitsOnCode == waitsOnCode) &&
+            (identical(
+                  other.queued,
+                  queued,
+                ) ||
+                other.queued == queued) &&
+            (identical(
+                  other.held,
+                  held,
+                ) ||
+                other.held == held) &&
+            (identical(
+                  other.notSent,
+                  notSent,
+                ) ||
+                other.notSent == notSent) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.chips,
+              chips,
+            ) &&
+            (identical(
+                  other.ruddrResume,
+                  ruddrResume,
+                ) ||
+                other.ruddrResume == ruddrResume) &&
+            (identical(
+                  other.goalLine,
+                  goalLine,
+                ) ||
+                other.goalLine == goalLine) &&
+            (identical(
+                  other.routine,
+                  routine,
+                ) ||
+                other.routine == routine) &&
+            (identical(
+                  other.disk,
+                  disk,
+                ) ||
+                other.disk == disk) &&
+            (identical(
+                  other.fromMemory,
+                  fromMemory,
+                ) ||
+                other.fromMemory == fromMemory) &&
+            (identical(
+                  other.pauseWhy,
+                  pauseWhy,
+                ) ||
+                other.pauseWhy == pauseWhy) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.images,
+              images,
+            ) &&
+            (identical(
+                  other.fromTerminal,
+                  fromTerminal,
+                ) ||
+                other.fromTerminal == fromTerminal) &&
+            (identical(
+                  other.fromName,
+                  fromName,
+                ) ||
+                other.fromName == fromName) &&
+            (identical(
+                  other.fromChatId,
+                  fromChatId,
+                ) ||
+                other.fromChatId == fromChatId) &&
+            (identical(
+                  other.toName,
+                  toName,
+                ) ||
+                other.toName == toName) &&
+            (identical(
+                  other.toChatId,
+                  toChatId,
+                ) ||
+                other.toChatId == toChatId) &&
+            (identical(
+                  other.result,
+                  result,
+                ) ||
+                other.result == result) &&
+            (identical(
+                  other.compactionCause,
+                  compactionCause,
+                ) ||
+                other.compactionCause == compactionCause) &&
+            (identical(
+                  other.contextBefore,
+                  contextBefore,
+                ) ||
+                other.contextBefore == contextBefore) &&
+            (identical(
+                  other.contextAfter,
+                  contextAfter,
+                ) ||
+                other.contextAfter == contextAfter) &&
+            (identical(
+                  other.compactionUnit,
+                  compactionUnit,
+                ) ||
+                other.compactionUnit == compactionUnit) &&
+            (identical(
+                  other.compactionFocus,
+                  compactionFocus,
+                ) ||
+                other.compactionFocus == compactionFocus) &&
+            (identical(
+                  other.compactionSeen,
+                  compactionSeen,
+                ) ||
+                other.compactionSeen == compactionSeen) &&
+            (identical(
+                  other.decisionId,
+                  decisionId,
+                ) ||
+                other.decisionId == decisionId) &&
+            (identical(
+                  other.entry,
+                  entry,
+                ) ||
+                other.entry == entry) &&
+            (identical(
+                  other.stateBlock,
+                  stateBlock,
+                ) ||
+                other.stateBlock == stateBlock) &&
+            (identical(
+                  other.pageId,
+                  pageId,
+                ) ||
+                other.pageId == pageId) &&
+            (identical(
+                  other.pageEntry,
+                  pageEntry,
+                ) ||
+                other.pageEntry == pageEntry) &&
+            (identical(
+                  other.issue,
+                  issue,
+                ) ||
+                other.issue == issue) &&
+            (identical(
+                  other.approval,
+                  approval,
+                ) ||
+                other.approval == approval) &&
+            (identical(
+                  other.approvalEnd,
+                  approvalEnd,
+                ) ||
+                other.approvalEnd == approvalEnd) &&
+            (identical(
+                  other.wentAt,
+                  wentAt,
+                ) ||
+                other.wentAt == wentAt) &&
+            (identical(
+                  other.stop,
+                  stop,
+                ) ||
+                other.stop == stop) &&
+            (identical(
+                  other.runsOn,
+                  runsOn,
+                ) ||
+                other.runsOn == runsOn) &&
+            (identical(
+                  other.subscriptionLine,
+                  subscriptionLine,
+                ) ||
+                other.subscriptionLine == subscriptionLine) &&
+            (identical(
+                  other.agentSwitch,
+                  agentSwitch,
+                ) ||
+                other.agentSwitch == agentSwitch) &&
+            (identical(
+                  other.lostConnection,
+                  lostConnection,
+                ) ||
+                other.lostConnection == lostConnection) &&
+            (identical(
+                  other.failureCause,
+                  failureCause,
+                ) ||
+                other.failureCause == failureCause) &&
+            (identical(
+                  other.fromTranscript,
+                  fromTranscript,
+                ) ||
+                other.fromTranscript == fromTranscript) &&
+            (identical(
+                  other.threadId,
+                  threadId,
+                ) ||
+                other.threadId == threadId) &&
+            (identical(
+                  other.failure,
+                  failure,
+                ) ||
+                other.failure == failure) &&
+            (identical(
+                  other.lead,
+                  lead,
+                ) ||
+                other.lead == lead) &&
+            (identical(
+                  other.runId,
+                  runId,
+                ) ||
+                other.runId == runId) &&
+            (identical(
+                  other.runAt,
+                  runAt,
+                ) ||
+                other.runAt == runAt) &&
+            (identical(
+                  other.sendId,
+                  sendId,
+                ) ||
+                other.sendId == sendId) &&
+            (identical(
+                  other.at,
+                  at,
+                ) ||
+                other.at == at);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      id,
+      kind,
+      messageId,
+      text,
+      truncated,
+      wholeLength,
+      wholeAt,
+      toolName,
+      toolKind,
+      toolAsCalled,
+      toolCallId,
+      toolSummary,
+      toolSummaryCode,
+      const _iss.DeepCollectionEquality().hash(toolFiles),
+      artifactUrl,
+      artifactTitle,
+      artifactPath,
+      artifactVersion,
+      running,
+      noStep,
+      waitsOn,
+      waitsOnCode,
+      queued,
+      held,
+      notSent,
+      const _iss.DeepCollectionEquality().hash(chips),
+      ruddrResume,
+      goalLine,
+      routine,
+      disk,
+      fromMemory,
+      pauseWhy,
+      const _iss.DeepCollectionEquality().hash(images),
+      fromTerminal,
+      fromName,
+      fromChatId,
+      toName,
+      toChatId,
+      result,
+      compactionCause,
+      contextBefore,
+      contextAfter,
+      compactionUnit,
+      compactionFocus,
+      compactionSeen,
+      decisionId,
+      entry,
+      stateBlock,
+      pageId,
+      pageEntry,
+      issue,
+      approval,
+      approvalEnd,
+      wentAt,
+      stop,
+      runsOn,
+      subscriptionLine,
+      agentSwitch,
+      lostConnection,
+      failureCause,
+      fromTranscript,
+      threadId,
+      failure,
+      lead,
+      runId,
+      runAt,
+      sendId,
+      at,
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -995,7 +1419,7 @@ class _UndefinedChatItem$lead extends _is.UndefinedSentinel
 }
 
 class _ChatItemImpl extends ChatItem {
-  _ChatItemImpl({
+  const _ChatItemImpl({
     required String id,
     required _it44mc1y.ChatItemKind kind,
     String? messageId,

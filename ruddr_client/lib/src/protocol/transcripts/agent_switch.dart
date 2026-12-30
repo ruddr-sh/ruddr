@@ -18,15 +18,16 @@ import '../agents/runs_on.dart' as _iqoq7scq;
 /// Where a chat moved to another agent (S650; other-agents.md, *A chat
 /// moves to another agent*): "Switched from Claude to `Codex` · sol,
 /// high". [from] wrote what's above it, and [to] what's below.
+@_isc.immutable
 abstract class AgentSwitch
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  AgentSwitch._({
+  const AgentSwitch._({
     required this.from,
     required this.to,
     this.runsOn,
   });
 
-  factory AgentSwitch({
+  const factory AgentSwitch({
     required _i36msw6e.AgentKind from,
     required _i36msw6e.AgentKind to,
     _iqoq7scq.RunsOn? runsOn,
@@ -44,13 +45,13 @@ abstract class AgentSwitch
     );
   }
 
-  _i36msw6e.AgentKind from;
+  final _i36msw6e.AgentKind from;
 
-  _i36msw6e.AgentKind to;
+  final _i36msw6e.AgentKind to;
 
   /// What [to] runs on as it takes the chat, the model by its name; null
   /// where it isn't known.
-  _iqoq7scq.RunsOn? runsOn;
+  final _iqoq7scq.RunsOn? runsOn;
 
   /// Returns a shallow copy of this [AgentSwitch]
   /// with some or all fields replaced by the given arguments.
@@ -60,6 +61,41 @@ abstract class AgentSwitch
     _i36msw6e.AgentKind? to,
     _iqoq7scq.RunsOn? runsOn = const _UndefinedAgentSwitch$runsOn(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is AgentSwitch &&
+            (identical(
+                  other.from,
+                  from,
+                ) ||
+                other.from == from) &&
+            (identical(
+                  other.to,
+                  to,
+                ) ||
+                other.to == to) &&
+            (identical(
+                  other.runsOn,
+                  runsOn,
+                ) ||
+                other.runsOn == runsOn);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      from,
+      to,
+      runsOn,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -92,7 +128,7 @@ class _UndefinedAgentSwitch$runsOn extends _isc.UndefinedSentinel
 }
 
 class _AgentSwitchImpl extends AgentSwitch {
-  _AgentSwitchImpl({
+  const _AgentSwitchImpl({
     required _i36msw6e.AgentKind from,
     required _i36msw6e.AgentKind to,
     _iqoq7scq.RunsOn? runsOn,

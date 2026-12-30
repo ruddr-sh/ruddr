@@ -16,16 +16,17 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// name its card shows (`Opus`, `terra`), its version the server's
 /// settings' (config/models.yaml), or the id a role's file or its session
 /// names when no listed model is it; and an effort (`high`).
+@_is.immutable
 abstract class RunsOn
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  RunsOn._({
+  const RunsOn._({
     this.id,
     required this.model,
     required this.effort,
     this.tab,
   });
 
-  factory RunsOn({
+  const factory RunsOn({
     String? id,
     required String model,
     required String effort,
@@ -41,15 +42,15 @@ abstract class RunsOn
     );
   }
 
-  String model;
+  final String model;
 
-  String effort;
+  final String effort;
 
   /// The id of the model it is, against its agent's lists as they stand
   /// ([ModelLists.modelIdOf]): a model is its id (L428), so a card marks
   /// and a pick compares by it, never by [model], its label. Null from a
   /// server before L428, whose app compares by [model].
-  String? id;
+  final String? id;
 
   /// For your pick, the tab it stood for as you made it (S568;
   /// ModelLists.tabOf): the main model named with no version whose latest
@@ -57,7 +58,7 @@ abstract class RunsOn
   /// that tab's latest moved meanwhile; null for any other model, which
   /// its chat holds to. Kept with the pick that waits, by the server
   /// alone.
-  String? tab;
+  final String? tab;
 
   /// Returns a shallow copy of this [RunsOn]
   /// with some or all fields replaced by the given arguments.
@@ -68,6 +69,47 @@ abstract class RunsOn
     String? effort,
     String? tab,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is RunsOn &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.model,
+                  model,
+                ) ||
+                other.model == model) &&
+            (identical(
+                  other.effort,
+                  effort,
+                ) ||
+                other.effort == effort) &&
+            (identical(
+                  other.tab,
+                  tab,
+                ) ||
+                other.tab == tab);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      id,
+      model,
+      effort,
+      tab,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -98,7 +140,7 @@ abstract class RunsOn
 class _Undefined {}
 
 class _RunsOnImpl extends RunsOn {
-  _RunsOnImpl({
+  const _RunsOnImpl({
     String? id,
     required String model,
     required String effort,

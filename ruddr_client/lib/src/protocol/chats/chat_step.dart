@@ -19,9 +19,10 @@ import '../transcripts/chat_item.dart' as _icynvqfu;
 /// chat.md, *One machine decides it*), as the server's one machine decides
 /// it from the agent's lines in order, live, after a restart and from any
 /// page alike.
+@_isc.immutable
 abstract class ChatStep
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  ChatStep._({
+  const ChatStep._({
     required this.kind,
     this.text,
     this.item,
@@ -29,7 +30,7 @@ abstract class ChatStep
     this.since,
   });
 
-  factory ChatStep({
+  const factory ChatStep({
     required _isyx6ofp.ChatStepKind kind,
     String? text,
     _icynvqfu.ChatItem? item,
@@ -55,26 +56,26 @@ abstract class ChatStep
     );
   }
 
-  _isyx6ofp.ChatStepKind kind;
+  final _isyx6ofp.ChatStepKind kind;
 
   /// Its words, for [ChatStepKind.words]; the command a poll waits on, for
   /// [ChatStepKind.waits]; a call's command, its file or its tool's
   /// argument, for [ChatStepKind.call]. Null for the others.
-  String? text;
+  final String? text;
 
   /// For [ChatStepKind.call], the item as the thread draws it, with no
   /// output, so the line draws it as the run does; for
   /// [ChatStepKind.waits], the poll. Null for the others.
-  _icynvqfu.ChatItem? item;
+  final _icynvqfu.ChatItem? item;
 
   /// The thread whose turn it is (S94): null for the chat's own, else the
   /// side thread whose run it is, whose view draws the line.
-  int? threadId;
+  final int? threadId;
 
   /// When its agent began this step (S699), in UTC: its call's own start,
   /// its compaction's, or when it went to work, or wrote what it says. Null
   /// from a server before it.
-  DateTime? since;
+  final DateTime? since;
 
   /// Returns a shallow copy of this [ChatStep]
   /// with some or all fields replaced by the given arguments.
@@ -86,6 +87,53 @@ abstract class ChatStep
     int? threadId,
     DateTime? since = const _isc.$UndefinedDateTime(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatStep &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.text,
+                  text,
+                ) ||
+                other.text == text) &&
+            (identical(
+                  other.item,
+                  item,
+                ) ||
+                other.item == item) &&
+            (identical(
+                  other.threadId,
+                  threadId,
+                ) ||
+                other.threadId == threadId) &&
+            (identical(
+                  other.since,
+                  since,
+                ) ||
+                other.since == since);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      kind,
+      text,
+      item,
+      threadId,
+      since,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -124,7 +172,7 @@ class _UndefinedChatStep$item extends _isc.UndefinedSentinel
 }
 
 class _ChatStepImpl extends ChatStep {
-  _ChatStepImpl({
+  const _ChatStepImpl({
     required _isyx6ofp.ChatStepKind kind,
     String? text,
     _icynvqfu.ChatItem? item,

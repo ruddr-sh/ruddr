@@ -2,6 +2,7 @@
 ### from the server's records (ChatStop), as its card said it: "Stopped on an
 ### error", "Its program exited". Every field is nullable (SPEC §12.1).
 class: StopLine
+immutable: true
 fields:
   ### Why it stopped; null for one its [cause] says.
   kind: AgentStop?

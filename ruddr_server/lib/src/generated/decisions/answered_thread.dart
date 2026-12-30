@@ -21,9 +21,10 @@ import '../decisions/answered_thread_kind.dart' as _idj7mpz9;
 /// goes once you've read that answer, by the read that takes its dot: a
 /// page's or a review's note's (pages.read), a decision's
 /// (decisions.seen).
+@_is.immutable
 abstract class AnsweredThread
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  AnsweredThread._({
+  const AnsweredThread._({
     required this.kind,
     required this.title,
     required this.at,
@@ -32,7 +33,7 @@ abstract class AnsweredThread
     required this.note,
   });
 
-  factory AnsweredThread({
+  const factory AnsweredThread({
     required _idj7mpz9.AnsweredThreadKind kind,
     required String title,
     required DateTime at,
@@ -54,29 +55,29 @@ abstract class AnsweredThread
     );
   }
 
-  _idj7mpz9.AnsweredThreadKind kind;
+  final _idj7mpz9.AnsweredThreadKind kind;
 
   /// What your note is on, as your note's line in the chat names it: a
   /// page's title, else its topic; a review's note's file and lines, as
   /// the note keeps them, as `lib/src/sync_streams.dart:58-60`, or the
   /// review's topic for one on the review itself; a decision's id, as
   /// `shell/p8`.
-  String title;
+  final String title;
 
   /// When its agent's latest answer there came, in UTC.
-  DateTime at;
+  final DateTime at;
 
   /// A page's or a review's: its row (Page.id); null for a decision's.
-  int? pageId;
+  final int? pageId;
 
   /// A decision's: its row (Decision.id); null for a page's or a
   /// review's.
-  int? decisionId;
+  final int? decisionId;
 
   /// The note whose thread it is, by its id there, as `n3`: a page's or a
   /// review's note; on a decision, your note or answer its agent's latest
   /// reply went to.
-  String note;
+  final String note;
 
   /// Returns a shallow copy of this [AnsweredThread]
   /// with some or all fields replaced by the given arguments.
@@ -89,6 +90,59 @@ abstract class AnsweredThread
     int? decisionId,
     String? note,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is AnsweredThread &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.title,
+                  title,
+                ) ||
+                other.title == title) &&
+            (identical(
+                  other.at,
+                  at,
+                ) ||
+                other.at == at) &&
+            (identical(
+                  other.pageId,
+                  pageId,
+                ) ||
+                other.pageId == pageId) &&
+            (identical(
+                  other.decisionId,
+                  decisionId,
+                ) ||
+                other.decisionId == decisionId) &&
+            (identical(
+                  other.note,
+                  note,
+                ) ||
+                other.note == note);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      kind,
+      title,
+      at,
+      pageId,
+      decisionId,
+      note,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -124,7 +178,7 @@ abstract class AnsweredThread
 class _Undefined {}
 
 class _AnsweredThreadImpl extends AnsweredThread {
-  _AnsweredThreadImpl({
+  const _AnsweredThreadImpl({
     required _idj7mpz9.AnsweredThreadKind kind,
     required String title,
     required DateTime at,

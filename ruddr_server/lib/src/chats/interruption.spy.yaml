@@ -5,6 +5,7 @@
 ### app's working line, its row, the status bar's end and the Pause all
 ### panel read it. Every field is nullable (SPEC §12.1).
 class: Interruption
+immutable: true
 fields:
   ### Why its turn ended.
   cause: InterruptionCause?

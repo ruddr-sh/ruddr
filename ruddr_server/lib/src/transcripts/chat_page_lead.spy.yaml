@@ -3,6 +3,7 @@
 ### chat's items before the page: so that entriesOf seeded with it draws the
 ### page as it would with all of them.
 class: ChatPageLead
+immutable: true
 fields:
   ### Whether the turn is yours.
   yours: bool

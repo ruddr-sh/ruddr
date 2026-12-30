@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -481,7 +480,7 @@ final class ChatStreams {
               };
               if (!ours) return;
               final status = agent?.status;
-              if (!_same(status, lastStatus)) {
+              if (status != lastStatus) {
                 lastStatus = status;
                 send(
                   () => ChatEvent(kind: ChatEventKind.status, status: status),
@@ -782,9 +781,6 @@ final class ChatStreams {
       return null;
     }
   }
-
-  static bool _same(AgentStatusView? a, AgentStatusView? b) =>
-      jsonEncode(a?.toJson()) == jsonEncode(b?.toJson());
 
   /// Whether the cards of [a] and [b], one approval's, show the same.
   static bool _sameCard(ApprovalRequest a, ApprovalRequest b) =>

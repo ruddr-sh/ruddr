@@ -14,15 +14,16 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 
 /// The unit a member's agent is on, as its row tells it (A480; shell.md,
 /// *A project's Overview*).
+@_isc.immutable
 abstract class ChatUnit
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  ChatUnit._({
+  const ChatUnit._({
     required this.name,
     required this.title,
     required this.reviews,
   });
 
-  factory ChatUnit({
+  const factory ChatUnit({
     required String name,
     required String title,
     required bool reviews,
@@ -37,14 +38,14 @@ abstract class ChatUnit
   }
 
   /// Its name, as `S79`.
-  String name;
+  final String name;
 
   /// Its title, as its brief's first line gives it.
-  String title;
+  final String title;
 
   /// Whether it reads it as its reviewer; else it builds it, or fixes its
   /// findings.
-  bool reviews;
+  final bool reviews;
 
   /// Returns a shallow copy of this [ChatUnit]
   /// with some or all fields replaced by the given arguments.
@@ -54,6 +55,41 @@ abstract class ChatUnit
     String? title,
     bool? reviews,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatUnit &&
+            (identical(
+                  other.name,
+                  name,
+                ) ||
+                other.name == name) &&
+            (identical(
+                  other.title,
+                  title,
+                ) ||
+                other.title == title) &&
+            (identical(
+                  other.reviews,
+                  reviews,
+                ) ||
+                other.reviews == reviews);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      name,
+      title,
+      reviews,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -81,7 +117,7 @@ abstract class ChatUnit
 }
 
 class _ChatUnitImpl extends ChatUnit {
-  _ChatUnitImpl({
+  const _ChatUnitImpl({
     required String name,
     required String title,
     required bool reviews,

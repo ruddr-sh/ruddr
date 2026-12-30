@@ -16,14 +16,15 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// A note on words): a part of its anchor, beside the element of a page
 /// or the message of a chat it's in, never a second kind of note or
 /// thread. Its agent's line quotes them.
+@_isc.immutable
 abstract class QuotedWords
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  QuotedWords._({
+  const QuotedWords._({
     required this.text,
     required this.start,
   });
 
-  factory QuotedWords({
+  const factory QuotedWords({
     required String text,
     required int start,
   }) = _QuotedWordsImpl;
@@ -36,13 +37,13 @@ abstract class QuotedWords
   }
 
   /// The words, as the selection held them.
-  String text;
+  final String text;
 
   /// Where they start in their element's text, as the note's element
   /// holds it, or in their message's text, as the app showed it: in
   /// UTF-16 code units, a JS and a Dart string's index, so the same words
   /// twice in one element or message stay apart.
-  int start;
+  final int start;
 
   /// Returns a shallow copy of this [QuotedWords]
   /// with some or all fields replaced by the given arguments.
@@ -51,6 +52,35 @@ abstract class QuotedWords
     String? text,
     int? start,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is QuotedWords &&
+            (identical(
+                  other.text,
+                  text,
+                ) ||
+                other.text == text) &&
+            (identical(
+                  other.start,
+                  start,
+                ) ||
+                other.start == start);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      text,
+      start,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -76,7 +106,7 @@ abstract class QuotedWords
 }
 
 class _QuotedWordsImpl extends QuotedWords {
-  _QuotedWordsImpl({
+  const _QuotedWordsImpl({
     required String text,
     required int start,
   }) : super._(

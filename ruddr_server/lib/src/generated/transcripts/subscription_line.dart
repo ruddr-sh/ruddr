@@ -22,9 +22,10 @@ import '../machine/usage_window_kind.dart' as _i5itut1t;
 /// resets Mon 09:00", or the switch's
 /// ([ChatItemKind.switchedSubscription]), "Switched session to `Second`
 /// subscription · Opus, high". Every field is nullable (SPEC §12.1).
+@_is.immutable
 abstract class SubscriptionLine
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  SubscriptionLine._({
+  const SubscriptionLine._({
     this.subscription,
     this.window,
     this.resetsAt,
@@ -40,7 +41,7 @@ abstract class SubscriptionLine
     this.goesOnWith,
   });
 
-  factory SubscriptionLine({
+  const factory SubscriptionLine({
     String? subscription,
     _i5itut1t.UsageWindowKind? window,
     DateTime? resetsAt,
@@ -100,63 +101,63 @@ abstract class SubscriptionLine
 
   /// The subscription by its name: the one that ran out, or the one the
   /// chat runs on from here.
-  String? subscription;
+  final String? subscription;
 
   /// The limit's: which window ran out; null for a usage limit alone. A
   /// wait's ([ChatItemKind.limitWait]; S221): the window it waits for, of
   /// [subscription]; null for room, or while not known.
-  _i5itut1t.UsageWindowKind? window;
+  final _i5itut1t.UsageWindowKind? window;
 
   /// The limit's: when it resets; null for none known.
-  DateTime? resetsAt;
+  final DateTime? resetsAt;
 
   /// The switch's: the model, by its card's name, and the effort the
   /// session came back on.
-  _iqoq7scq.RunsOn? runsOn;
+  final _iqoq7scq.RunsOn? runsOn;
 
   /// A pin's ([ChatItemKind.subscriptionChoice]; S221): true where you
   /// pinned the chat to [subscription], false where you unpinned it; null
   /// for every other line.
-  bool? pinned;
+  final bool? pinned;
 
   /// A pick's ([ChatItemKind.subscriptionChoice]; S221): true where the
   /// chat was picked to move to [subscription] at its next rest.
-  bool? picked;
+  final bool? picked;
 
   /// A pin's or a pick's: who chose it, `coordinator` for a member's
   /// coordinator; null for you.
-  String? by;
+  final String? by;
 
   /// A wait's ([ChatItemKind.limitWait]; S221): what a usage limit's hold
   /// waits for, the subscription it names in [subscription]: its own for
   /// its reset, the one it moves to as its 5 hours reset, and the one it
   /// runs on for room.
-  _izyc8b3z.LimitWait? waitsFor;
+  final _izyc8b3z.LimitWait? waitsFor;
 
   /// A wait's: the minute its agent resumes at, Ruddr's try past the reset
   /// it waits for, or that reset where its question was answered (L619);
   /// null for none known.
-  DateTime? goesOnAt;
+  final DateTime? goesOnAt;
 
   /// The limit's or a wait's, with a [window] of `model` (S502): the model
   /// whose own week it is, by the name that week goes by, "its Fable
   /// week"; null for the others.
-  String? model;
+  final String? model;
 
   /// A removal's ([ChatItemKind.subscriptionChoice]; S779): true where
   /// [subscription] went while the chat was on it, removed by you with the
   /// chat pinned there, or [refused]; the chat's pin went with it, [pinned]
   /// false for one that had one. Null for every other line.
-  bool? removed;
+  final bool? removed;
 
   /// A removal's: true where [subscription] went as Claude refused its
   /// token, added before Claude answered; null where you removed it.
-  bool? refused;
+  final bool? refused;
 
   /// A removal's: the subscription the chat runs on from its next launch,
   /// by its name; null while a usage limit holds it, whose rules say where
   /// it goes in a line of their own.
-  String? goesOnWith;
+  final String? goesOnWith;
 
   /// Returns a shallow copy of this [SubscriptionLine]
   /// with some or all fields replaced by the given arguments.
@@ -176,6 +177,101 @@ abstract class SubscriptionLine
     bool? refused,
     String? goesOnWith,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is SubscriptionLine &&
+            (identical(
+                  other.subscription,
+                  subscription,
+                ) ||
+                other.subscription == subscription) &&
+            (identical(
+                  other.window,
+                  window,
+                ) ||
+                other.window == window) &&
+            (identical(
+                  other.resetsAt,
+                  resetsAt,
+                ) ||
+                other.resetsAt == resetsAt) &&
+            (identical(
+                  other.runsOn,
+                  runsOn,
+                ) ||
+                other.runsOn == runsOn) &&
+            (identical(
+                  other.pinned,
+                  pinned,
+                ) ||
+                other.pinned == pinned) &&
+            (identical(
+                  other.picked,
+                  picked,
+                ) ||
+                other.picked == picked) &&
+            (identical(
+                  other.by,
+                  by,
+                ) ||
+                other.by == by) &&
+            (identical(
+                  other.waitsFor,
+                  waitsFor,
+                ) ||
+                other.waitsFor == waitsFor) &&
+            (identical(
+                  other.goesOnAt,
+                  goesOnAt,
+                ) ||
+                other.goesOnAt == goesOnAt) &&
+            (identical(
+                  other.model,
+                  model,
+                ) ||
+                other.model == model) &&
+            (identical(
+                  other.removed,
+                  removed,
+                ) ||
+                other.removed == removed) &&
+            (identical(
+                  other.refused,
+                  refused,
+                ) ||
+                other.refused == refused) &&
+            (identical(
+                  other.goesOnWith,
+                  goesOnWith,
+                ) ||
+                other.goesOnWith == goesOnWith);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      subscription,
+      window,
+      resetsAt,
+      runsOn,
+      pinned,
+      picked,
+      by,
+      waitsFor,
+      goesOnAt,
+      model,
+      removed,
+      refused,
+      goesOnWith,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -230,7 +326,7 @@ class _UndefinedSubscriptionLine$runsOn extends _is.UndefinedSentinel
 }
 
 class _SubscriptionLineImpl extends SubscriptionLine {
-  _SubscriptionLineImpl({
+  const _SubscriptionLineImpl({
     String? subscription,
     _i5itut1t.UsageWindowKind? window,
     DateTime? resetsAt,

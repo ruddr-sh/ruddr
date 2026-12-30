@@ -1390,7 +1390,7 @@ final class ChatList {
       for (final row in _rows.values.toList()) {
         if (teamId != null && row.coordinatorChatId != teamId) continue;
         final unit = units.onUnitOf(row.chatId);
-        if (_sameUnit(row.unit, unit)) continue;
+        if (row.unit == unit) continue;
         _update(row.chatId, row.copyWith(unit: unit));
       }
     }
@@ -1402,11 +1402,6 @@ final class ChatList {
       (unit) => tell(unit.coordinatorChatId),
     );
   }
-
-  static bool _sameUnit(ChatUnit? one, ChatUnit? other) =>
-      one?.name == other?.name &&
-      one?.title == other?.title &&
-      one?.reviews == other?.reviews;
 
   /// Puts whether chat [chatId] has a routine, as it stands now, on its row
   /// (S682): it moves no row.
@@ -3487,7 +3482,7 @@ final class ChatList {
     next = next.copyWith(
       line: _lineOf(chatId, savedAt: next.latestMessageAt),
     );
-    if (jsonEncode(row.toJson()) == jsonEncode(next.toJson())) return;
+    if (row == next) return;
     _rows[chatId] = next;
     _keep(chatId);
     if (announce) _emit(ChatListEventKind.changed, next);

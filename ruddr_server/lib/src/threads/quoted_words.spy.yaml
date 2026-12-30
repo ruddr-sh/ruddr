@@ -3,6 +3,7 @@
 ### or the message of a chat it's in, never a second kind of note or
 ### thread. Its agent's line quotes them.
 class: QuotedWords
+immutable: true
 fields:
   ### The words, as the selection held them.
   text: String

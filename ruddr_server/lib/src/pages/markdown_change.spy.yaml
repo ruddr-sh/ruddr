@@ -6,6 +6,7 @@
 ### lines going before line `from`; one that only takes lines out has no
 ### `lines`.
 class: MarkdownChange
+immutable: true
 fields:
   from: int
   to: int
