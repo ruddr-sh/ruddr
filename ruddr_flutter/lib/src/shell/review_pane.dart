@@ -5201,6 +5201,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     Widget barOf() => Consumer(
       builder: (context, ref, _) {
         final commitWaits = _commitWaitsIn(ref, team?.version);
+        // Which review it is, first (L752).
+        final named = page?.reviewName;
         return PageBar(
           page: page,
           chatName: chatName,
@@ -5242,8 +5244,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           waits: commitWaits ? CommitWaits(onLetIn: _hold.letIn) : null,
           detail: switch (review) {
             null => '',
-            Review(closed: final closed?) => closed.name,
-            final review => reviewDetailOf(review),
+            Review(closed: final closed?) => [?named, closed.name].join(' · '),
+            final review => [?named, reviewDetailOf(review)].join(' · '),
           },
           // A PR's Post review, last (S258; review.md, *Its head*); a closed
           // review's Reopen in its place (S334).
@@ -6103,8 +6105,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         // How it closed, merged or closed (S291), or which of its commits
         // aren't on GitHub (S793), whole after its project.
         kept: review == null ? null : reviewKeptOf(review),
-        // No chat: a page's bar names it once (pages.md; page-bar/p1 A).
-        detail: projectName ?? '',
+        // Which review it is (L752), then its project, unless that's its
+        // repository's own name. No chat: a page's bar names it once
+        // (pages.md; page-bar/p1 A).
+        detail: [
+          ?page?.reviewName,
+          if (projectName != null &&
+              projectName.toLowerCase() !=
+                  page?.reviewRepository?.toLowerCase())
+            projectName,
+        ].join(' · '),
         waits: _commitWaitsIn(ref, version)
             ? CommitWaits(onLetIn: _hold.letIn)
             : null,

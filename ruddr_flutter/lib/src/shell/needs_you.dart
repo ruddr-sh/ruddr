@@ -165,13 +165,14 @@ class NeedEntry {
   };
 
   /// What a row and its card show of [review]: which review it is, its
-  /// chat, its title, and why and since when it waits; a change of
+  /// chat, its title and its name, and why and since when it waits; a change of
   /// anything else of its page changes no row.
   static Object? _shownOf(AgentPage? review) => switch (review) {
     final review? => (
       review.id,
       review.chat,
       review.titleLabel,
+      review.reviewName,
       review.waitsOnYou,
       review.waitsOnYouSince,
     ),
@@ -897,7 +898,8 @@ class _CardQuestion extends StatelessWidget {
 /// A review that waits on you in a chat's card, under Not blocking, as a
 /// question stands there (review.md, *A review that waits on you*; A188):
 /// why it waits, as Code's Work says it, and since when, then that it is a
-/// review and its title, as `Review · measure-tokens`.
+/// review, which one (L752) and its title, as `Review · measure-tokens`, or
+/// `Review · rocket-sled#212 · Tune the brakes`.
 class _CardReview extends StatelessWidget {
   const _CardReview({required this.review, required this.onOpen});
 
@@ -919,7 +921,7 @@ class _CardReview extends StatelessWidget {
         ),
         under: Text.rich(
           TextSpan(
-            text: 'Review · ',
+            text: ['Review', ?review.reviewName, ''].join(' · '),
             children: titleSpansOf(
               review.titleRuns,
               palette: Palette.of(context),
@@ -1038,7 +1040,7 @@ class _CardPage extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    page.topicLabel,
+                    page.nameLabel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),

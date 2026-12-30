@@ -188,8 +188,9 @@ class PageCardView extends ConsumerWidget {
       child: CardFrame(
         item: card.id,
         kind: page.review ? 'Review' : 'Page',
-        // A review's head and commits (A101), as its bar says them given the
-        // window.
+        // Which review it is, whole (L752), then its head and commits (A101),
+        // as its bar says them given the window.
+        named: page.reviewName,
         head: switch (review) {
           final review? => reviewHeadOf(review),
           null when page.review => '',
@@ -199,10 +200,11 @@ class PageCardView extends ConsumerWidget {
         at: card.at,
         now: now,
         glyph: page.review ? Glyphs.branch : Glyphs.web,
-        // A review's PR title, or its branch against its base.
+        // A review's title, a PR's as GitHub reads it, or its branch against
+        // its base.
         title: switch (review) {
-          Review(:final title?) => gitHubTitleSpans(
-            title,
+          ReviewHead(title: _?) => titleSpansOf(
+            reviewTitleRunsOf(review),
             palette: palette,
             fontSize: FontSizes.s,
           ),
@@ -212,6 +214,7 @@ class PageCardView extends ConsumerWidget {
           null when page.review => [TextSpan(text: page.topicLabel)],
           null => [TextSpan(text: page.file)],
         },
+        titleInWords: review?.title != null,
         foot: foot,
         // Under today's pill, each question waiting on you, as long as it
         // waits: one that settles folds away as the card closes up under it
@@ -343,9 +346,9 @@ class PageCardQuestion extends StatelessWidget {
 /// questions it withdrew, or its coming back (S83); or its move from one
 /// chat to another (S114), which in the chat it came to names the chat it
 /// came from, and in the chat it left the chat it went to; or a review's
-/// close (S291), its PR's, as `#191 merged: its review closed`, or its
-/// agent's, as `Review measure tokens closed`. On the desktop
-/// it opens the page there: at the note, or at the version; on the phone,
+/// close (S291), its PR's, as `rocket-sled#191 merged: its review closed`,
+/// or its agent's, as `Review measure tokens closed`. On the desktop it
+/// opens the page there: at the note, or at the version; on the phone,
 /// your words' lines open it full screen. A line of its run, as a
 class PageLineView extends ConsumerWidget {
   const PageLineView({
@@ -367,7 +370,7 @@ class PageLineView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final page = ref.watch(agentPageProvider(line.page));
-    final label = page?.topicLabel ?? 'the page';
+    final label = page?.nameLabel ?? 'the page';
     final entry = line.entry;
     final words = (entry.words ?? '').trim();
     final review = page?.review ?? false;
@@ -462,13 +465,14 @@ class PageLineView extends ConsumerWidget {
         detail: words.isEmpty ? null : InfoDetail.plain(words),
       ),
       // A review's close (S291; review.md, A PR's review closes with its
-      // PR): its PR's, by its number and how it closed; its agent's, by
-      // its label, as a drop names it.
+      // PR): its PR's, by its repository and number (L752) and how it closed;
+      // its agent's, by its label, as a drop names it.
       PageEntryKind.close => switch (pullNumberOf(entry.url)) {
         final number? => InfoLineRow(
           glyph: resting ? Glyphs.chevronRight : Glyphs.pullRequest,
           what:
-              '#$number ${words.isEmpty ? ReviewClose.closed.name : words}: '
+              '${page?.reviewPull == number ? label : '#$number'} '
+              '${words.isEmpty ? ReviewClose.closed.name : words}: '
               'its review closed',
         ),
         null => InfoLineRow(

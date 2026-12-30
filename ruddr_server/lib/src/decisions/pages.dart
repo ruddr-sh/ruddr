@@ -3969,7 +3969,8 @@ final class PageService {
   }
 
   /// [row] with its latest version's `<title>`, read from its folder; a
-  /// review's (S115) its PR's title, else the branch it follows, and why
+  /// review's (S115) its PR's title, else the branch it follows, its
+  /// repository and its PR's number (L752; [ReviewService._namesOf]), and why
   /// it waits on you, and since when (A188; [ReviewService._waitsOf]); and a
   /// review's or an issue's, the line that goes after its notes ([setNotesLine]).
   Future<Page> _summed(Page row) async {
@@ -3977,9 +3978,12 @@ final class PageService {
       final reviews = _decisions.reviews;
       final review = reviews._rows[row.id];
       final waits = await reviews._pageWaitsOf(row);
+      final names = review == null ? null : ReviewService._namesOf(review);
       return row.copyWith(
         notesLine: _ReviewGives.lineOf(row),
         title: review?.title ?? review?.branch,
+        reviewRepository: names?.repository,
+        reviewPull: names?.pull,
         waits: waits?.why,
         waitsSince: waits?.since,
       );

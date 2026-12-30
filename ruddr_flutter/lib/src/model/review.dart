@@ -1364,6 +1364,20 @@ class ChatReview implements ReviewHead {
     this.commitCount = 0,
   });
 
+  /// What a card draws of [review], as the server's model of a chat holds it.
+  ChatReview.of(ReviewHead review)
+    : this(
+        source: review.source,
+        title: review.title,
+        branch: review.branch,
+        baseBranch: review.baseBranch,
+        head: review.head,
+        folderCount: review.folderCount,
+        fileCount: review.fileCount,
+        unitCount: review.unitCount,
+        commitCount: review.commitCount,
+      );
+
   @override
   final ReviewSource source;
   @override
