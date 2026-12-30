@@ -927,8 +927,10 @@ final class AutoResume {
             ),
           ),
         );
-      case TailTurnFinished(failed: false):
-        unawaited(_inTurn(() => _through(chatId)));
+      case TailTurnFinished(failed: false, :final at, :final earlier):
+        unawaited(
+          _inTurn(() => _through(chatId, endedAt: earlier ? at : null)),
+        );
       default:
     }
   }
@@ -2063,14 +2065,24 @@ final class AutoResume {
   /// its transcripts' read did, which its interruption's close finds
   /// ([_onChat]): a run going on by then is a later failure's, which that
   /// close leaves alone.
-  Future<void> _through(int chatId) async {
+  ///
+  /// An earlier turn's, read late, ended at [endedAt] (S873): what stopped
+  /// after it stays as it is, this chat and those its login stopped.
+  Future<void> _through(int chatId, {DateTime? endedAt}) async {
     final chat = agents.chat(chatId);
     if (chat == null) return;
-    if (_interruptionOf(chatId) != null) {
+    if (_interruptionOf(chatId) case final interruption?
+        when !_stoppedSince(interruption, endedAt)) {
       await _clear(chatId, why: LostConnectionEnd.back, run: null);
     }
-    await _loginWorks(_ranOn(chat));
+    await _loginWorks(_ranOn(chat), endedAt: endedAt);
   }
+
+  /// Whether [interruption]'s latest stop came after a turn that [endedAt]
+  /// tells ended; false for none.
+  static bool _stoppedSince(Interruption interruption, DateTime? endedAt) =>
+      endedAt != null &&
+      ((interruption.lastAt ?? interruption.since)?.isAfter(endedAt) ?? false);
 
   /// The login [chat]'s process runs on as it was launched, its
   /// subscription (AgentService.subscriptionRunning), Main's for none: the
@@ -2087,8 +2099,11 @@ final class AutoResume {
   /// is tried, a minute apart, no sooner than its backoff since its last
   /// try; its check settles once each of them was ([_tried]; S391: only
   /// then does it go).
-  Future<void> _loginWorks(_Login login) async {
-    final stopped = _loginStopped(login);
+  Future<void> _loginWorks(_Login login, {DateTime? endedAt}) async {
+    final stopped = [
+      for (final each in _loginStopped(login))
+        if (!_stoppedSince(each.interruption, endedAt)) each,
+    ];
     if (stopped.isEmpty) return;
     final now = _now().toUtc();
     for (final (:chat, :interruption) in stopped) {

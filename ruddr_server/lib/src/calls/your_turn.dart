@@ -36,8 +36,11 @@ Future<bool> yourTurnEndingAt(
   // The lines of messages a person typed, read so far, from the newest: what
   // each went in as in the agent's queue.
   final typed = <SentAs>[];
+  // The ends read late, until where each stands is reached.
+  final late = LateEnds();
   for (final file in files.reversed) {
     if (budget.spent) break;
+    late.clear();
     final source = transcriptAt(file.path);
     if (!await source.exists()) continue;
     final reader = file.readBy(adapter, adapterOf);
@@ -60,6 +63,8 @@ Future<bool> yourTurnEndingAt(
             if (!at.isAfter(end)) inTurn = true;
           case null:
         }
+        // What the line holds, of the turn it's in, before an earlier one's
+        // end that stands right above it.
         switch (entry) {
           case ItemEntry(:final item) when item.ruddrResume == true:
             resumed = inTurn;
@@ -71,6 +76,10 @@ Future<bool> yourTurnEndingAt(
               when inTurn && typed.any((sent) => sent.takes(queued)):
             return true;
           default:
+        }
+        for (final earlier in late.take(entry)) {
+          if (inTurn) return false;
+          if (!earlier.at.isAfter(end)) inTurn = true;
         }
       }
     } finally {

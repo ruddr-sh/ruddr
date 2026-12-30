@@ -109,14 +109,10 @@ final class TurnLines {
 
   /// What [entry]'s line tells.
   factory TurnLines.of(TranscriptEntry entry) {
+    if (lateEndIn(entry) case final end?) return TurnLines._(late: end.before);
     final ends = endsTurn(entry);
     final failed = ends && endingOf(entry)?.kind == TurnEndKind.failed;
-    if (ends && !failed) {
-      return switch (turnEndIn(entry)?.before ?? 0) {
-        0 => _ended,
-        final before => TurnLines._(late: before),
-      };
-    }
+    if (ends && !failed) return _ended;
     final opener = openerOf(entry);
     final told = switch (opener) {
       TurnOpener.work => _Told.work,
@@ -129,8 +125,7 @@ final class TurnLines {
       over: switch (turnEndIn(entry)) {
         // An end of its own ends it, failed or not; a failure's line leaves
         // it to go on with.
-        TurnFinished(before: 0) => true,
-        TurnFinished() => null,
+        TurnFinished() => true,
         null when failed || starts || opener == TurnOpener.resume => false,
         null => null,
       },

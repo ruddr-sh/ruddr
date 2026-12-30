@@ -4514,6 +4514,8 @@ final class TranscriptService {
       at: DateTime.utc(0),
     ));
     ({DateTime at, TranscriptPlace place})? words;
+    // Where each message that starts a turn stands.
+    final begun = <int>[];
     final budget = ReadBudget(maxScan);
     final raf = await source.open();
     try {
@@ -4532,9 +4534,10 @@ final class TranscriptService {
           continue;
         }
         final entry = adapter.parse(text);
+        if (turnStartOf(entry) != null) begun.add(offset);
         switch (entry) {
-          case ItemEntry(:final item):
-            final step = routing.take(item, offset);
+          case ItemEntry(:final item, :final startsTurn):
+            final step = routing.take(item, offset, startsTurn: startsTurn);
             if (offset == start) {
               if (step.opens != ThreadSpanKind.turn) return null;
             } else if (step.ended != null) {
@@ -4554,6 +4557,13 @@ final class TranscriptService {
             return (end: offset, words: words, whole: true);
           default:
             if (offset == start) return null;
+        }
+        // An earlier turn's end, read late: the run's, unless it goes on
+        // (S873).
+        if (lateEndIn(entry) case TurnFinished(:final before)
+            when begun.isNotEmpty &&
+                routing.endedAt(lateEndAt(begun, before)) != null) {
+          return (end: offset, words: words, whole: true);
         }
         // Its turn's end, after what its line draws (S259): the run ends
         // with a line whose item it holds.

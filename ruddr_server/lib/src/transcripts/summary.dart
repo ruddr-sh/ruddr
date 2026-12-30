@@ -217,11 +217,10 @@ Future<TranscriptSummary> summarize(
     restRead = rest.restSettled;
   }
 
-  // The newest end's messages still to pass, for one read late, which
-  // stands before them ([TurnFinished.before]; S674).
-  var passes = 0;
+  // The newest end, for one read late, until where it stands is reached.
+  final late = LateEnds();
   bool known() =>
-      passes == 0 &&
+      !late.pending &&
       restRead &&
       (!titled || summary.title != null) &&
       summary.latestMessage != null &&
@@ -295,21 +294,22 @@ Future<TranscriptSummary> summarize(
         }
         // Its end first, as it reads from the newest: a line that ends its
         // turn as it draws its item ends it after that item.
-        if (turnEndIn(entry) case TurnFinished(
-          :final at,
-          :final before,
-        ) when summary.lastTurnEndedAt == null) {
-          summary.lastTurnEndedAt = at;
-          found(SummaryPart.ended, at);
-          passes = before;
-        } else if (passes > 0 && turnStartOf(entry) != null) {
-          passes--;
+        final end = turnEndIn(entry) ?? lateEndIn(entry);
+        final newest = end != null && summary.lastTurnEndedAt == null;
+        if (newest) {
+          summary.lastTurnEndedAt = end.at;
+          found(SummaryPart.ended, end.at);
+        }
+        // Any other's place is an older turn's.
+        if ((newest || end == null) && late.take(entry).isNotEmpty) {
           summary.places[SummaryPart.ended] = (
             place: TranscriptPlace(file.path, line.offset - 1),
             at: summary.lastTurnEndedAt!,
           );
         }
-        if (endingOf(entry) case final ending?) {
+        if (endingOf(entry) ??
+                (end == null ? null : TurnEnding(end.at, TurnEndKind.through))
+            case final ending?) {
           summary.lastTurnEnding ??= ending;
           found(SummaryPart.ending, ending.at);
         }
@@ -394,6 +394,7 @@ Future<TranscriptSummary> summarize(
     } finally {
       await raf.close();
     }
+    late.clear();
     answered.transcriptStart();
   }
   return read();

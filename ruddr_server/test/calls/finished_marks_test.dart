@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -5,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
+import '../grok/support/grok_lines.dart' show grokReply, grokTurn, grokUser;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/call_world.dart';
@@ -128,5 +130,82 @@ void main() {
         },
       );
     });
+
+    group(
+      'Given a Grok chat at work on your "Look at the tests.", its turn on your message before answered and its end not read yet,',
+      () {
+        late CallWorld world;
+        late AgentView agent;
+        late File transcript;
+        late DateTime at;
+
+        setUp(() async {
+          world = await CallWorld.start(sessionBuilder);
+          agent = await world.chats.launch(kind: AgentKind.grok);
+          await world.statusOf(agent, 'working');
+          transcript = await world.transcriptOf(agent);
+          at = DateTime.now().toUtc();
+          await transcript.writeAsString(
+            [
+              grokUser('g-1', 1, 'Look at the parser.', at),
+              grokReply(
+                'g-1',
+                2,
+                'It holds.',
+                at.add(const Duration(seconds: 1)),
+              ),
+              grokUser(
+                'g-1',
+                3,
+                'Look at the tests.',
+                at.add(const Duration(seconds: 2)),
+              ),
+            ].map((line) => '$line\n').join(),
+            mode: FileMode.append,
+          );
+        });
+
+        test(
+          'when the end of the turn before comes, then its answer and its own end, '
+          'then each turn calls once, at its own end (S873).',
+          () async {
+            final before = at.add(const Duration(seconds: 1));
+            final end = at.add(const Duration(seconds: 4));
+            await world.write(agent, transcript, [
+              jsonEncode({
+                ...jsonDecode(grokTurn('g-1', 1, before))
+                    as Map<String, Object?>,
+                'before': 1,
+              }),
+            ], end: before);
+            await world.write(agent, transcript, [
+              grokReply(
+                'g-1',
+                4,
+                'They pass.',
+                at.add(const Duration(seconds: 3)),
+              ),
+              grokTurn('g-1', 2, end),
+            ], end: end);
+
+            final made = await world.made();
+
+            expect(
+              [for (final call in made) (call.type, call.item)],
+              [
+                (
+                  CallType.finished,
+                  '${agent.chatId}:${before.microsecondsSinceEpoch}',
+                ),
+                (
+                  CallType.finished,
+                  '${agent.chatId}:${end.microsecondsSinceEpoch}',
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

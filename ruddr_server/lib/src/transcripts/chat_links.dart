@@ -188,6 +188,36 @@ final class _LastWords {
   final DateTime at;
   final String? message;
   final links = <_Found>[];
+
+  Map<String, Object?> toJson() => {
+    'at': at.toUtc().toIso8601String(),
+    'message': message,
+    'links': [
+      for (final found in links) {'url': found.url, 'words': found.words},
+    ],
+  };
+
+  /// What [json] tells, as [toJson] wrote it; null for anything else.
+  static _LastWords? fromJson(Object? json) {
+    if (json case {
+      'at': final String at,
+      'message': final String? message,
+      'links': final List<Object?> links,
+    }) {
+      final time = DateTime.tryParse(at);
+      if (time == null) return null;
+      final words = _LastWords(time, message);
+      for (final link in links) {
+        if (link case {'url': final String url, 'words': final String? w}) {
+          words.links.add((url: url, words: w));
+        } else {
+          return null;
+        }
+      }
+      return words;
+    }
+    return null;
+  }
 }
 
 /// An artifact as one transcript told it.
@@ -209,9 +239,13 @@ final class _Published {
 }
 
 /// What one transcript told of links and artifacts, read up to [readTo],
-/// the end of its last whole line then.
+/// the end of its last whole line then, by the rule [readBy].
 final class _Told implements TranscriptReading {
-  _Told();
+  /// A reading of a [kind] agent's transcript, by its agent's rule; of lines
+  /// no transcript holds, for none.
+  _Told([AgentKind? kind]) : this._(ruleOf(kind), outdated: false);
+
+  _Told._(this.readBy, {required this.outdated});
 
   /// What takes the lines of a [kind] agent's transcript into [told], each
   /// through the agent's adapter, every address a command printed past the
@@ -220,6 +254,7 @@ final class _Told implements TranscriptReading {
     final adapter = adapterFor(kind, wholeToolText: true);
     return (line) {
       final entry = adapter.parse(line);
+      if (turnStartOf(entry) != null) told.turnBegan();
       switch (entry) {
         case ItemEntry(:final item, :final after):
           told.take(item);
@@ -229,26 +264,40 @@ final class _Told implements TranscriptReading {
         default:
       }
       // Its end after its item, as it reads from the oldest.
-      if (turnEndIn(entry) != null) told.turnEnded();
+      if (turnEndIn(entry) case final end?) {
+        told.turnEnded();
+        // Every turn before it ended too, told or not. A failure's, as of a
+        // login, says nothing of them: one of theirs may come after it.
+        if (end.failure == null) told._before.clear();
+      }
+      // An earlier turn's, read late: that turn's words, not those since.
+      if (lateEndIn(entry) case TurnFinished(:final before)) {
+        told.endedBefore(before);
+      }
     };
   }
 
-  /// The rule a kept reading was read by: one kept by an earlier rule, as
-  /// S103's took links from calls and what commands printed, is read anew
-  /// (L142).
-  static const rule = 2;
+  /// The rule a [kind] agent's reading is read by, its agent's own: 2 since
+  /// L142, as S103's took links from calls and what commands printed; and
+  /// Grok's 3 since S873, whose turns' ends may come late ([_before]). One
+  /// kept under rule 2 of its is [outdated].
+  static int ruleOf(AgentKind? kind) => switch (kind) {
+    AgentKind.grok => 3,
+    _ => 2,
+  };
 
-  /// What [json], as [toJson] wrote it, tells; null for anything else, or
-  /// for a reading by another [rule].
-  static _Told? fromJson(Object? json) {
+  /// What [json], a [kind] agent's reading as [toJson] wrote it, tells; null
+  /// for anything else, or for a reading from before L142's rule or under a
+  /// later one, read anew.
+  static _Told? fromJson(Object? json, AgentKind kind) {
     if (json case {
-      'rule': rule,
+      'rule': final int kept,
       'readTo': final int readTo,
       'links': final Map<String, Object?> links,
       'artifacts': final Map<String, Object?> artifacts,
       'last': final Object? last,
-    }) {
-      final told = _Told()
+    } when kept >= 2 && kept <= ruleOf(kind)) {
+      final told = _Told._(kept, outdated: kept < ruleOf(kind))
         ..readTo = readTo
         .._keptTo = readTo
         .._news = false;
@@ -278,26 +327,14 @@ final class _Told implements TranscriptReading {
           return null;
         }
       }
-      switch (last) {
-        case null:
-          break;
-        case {
-          'at': final String at,
-          'message': final String? message,
-          'links': final List<Object?> links,
-        }:
-          final time = DateTime.tryParse(at);
-          if (time == null) return null;
-          final words = told._last = _LastWords(time, message);
-          for (final link in links) {
-            if (link case {'url': final String url, 'words': final String? w}) {
-              words.links.add((url: url, words: w));
-            } else {
-              return null;
-            }
-          }
-        default:
-          return null;
+      if (last != null) {
+        final words = _LastWords.fromJson(last);
+        if (words == null) return null;
+        told._last = words;
+      }
+      // None in one kept before S873, by an agent whose ends come in time.
+      if (json case {'before': final List<Object?> before}) {
+        told._before.addAll(before.map(_LastWords.fromJson));
       }
       return told;
     }
@@ -327,9 +364,12 @@ final class _Told implements TranscriptReading {
     return true;
   }
 
-  /// Never: one kept under another [rule] is read anew.
+  /// The rule it was read by: its agent's ([ruleOf]), or an earlier one of
+  /// its agent's for one kept under it, [outdated].
+  final int readBy;
+
   @override
-  bool get outdated => false;
+  final bool outdated;
 
   final links = <String, _Went>{};
   final artifacts = <String, _Published>{};
@@ -338,9 +378,14 @@ final class _Told implements TranscriptReading {
   /// once they end it; null for none.
   _LastWords? _last;
 
+  /// What [_last] was at each message that started a turn since the last end
+  /// but a failure's, oldest first (S873): the turn before one of them may end
+  /// late.
+  final _before = <_LastWords?>[];
+
   @override
   Map<String, Object?> toJson() => {
-    'rule': rule,
+    'rule': readBy,
     'readTo': readTo,
     'links': {
       for (final MapEntry(key: url, value: went) in links.entries)
@@ -355,17 +400,8 @@ final class _Told implements TranscriptReading {
           'version': made.version,
         },
     },
-    'last': switch (_last) {
-      final last? => {
-        'at': last.at.toUtc().toIso8601String(),
-        'message': last.message,
-        'links': [
-          for (final found in last.links)
-            {'url': found.url, 'words': found.words},
-        ],
-      },
-      null => null,
-    },
+    'last': _last?.toJson(),
+    'before': [for (final words in _before) words?.toJson()],
   };
 
   void went(_Found found, DateTime at) {
@@ -492,6 +528,25 @@ final class _Told implements TranscriptReading {
     }
   }
 
+  /// Takes a message that starts a turn ([turnStartOf]), before what it
+  /// draws: the words before it end the last one, if its end is read late.
+  void turnBegan() => _before.add(_last);
+
+  /// Takes the end, read late, of the turn before the [messages] newest that
+  /// start one ([lateEndIn]; S873): its last words' links go in, and those of
+  /// the turn that goes on wait for its own.
+  void endedBefore(int messages) {
+    final newer = _before.length - messages;
+    if (newer < 0) return;
+    final ended = _before[newer];
+    _before.removeRange(0, newer + 1);
+    if (ended == null) return;
+    for (final found in ended.links) {
+      went(found, ended.at);
+    }
+    if (identical(ended, _last)) _last = null;
+  }
+
   /// Takes a turn stopped short, which its agent's words don't end.
   void turnAborted() => _last = null;
 }
@@ -508,8 +563,8 @@ final class ChatLinkReader {
     void Function(String message)? log,
   }) : _readings = TranscriptReadings(
          what: 'links',
-         fresh: (_) => _Told(),
-         fromJson: (json, _) => _Told.fromJson(json),
+         fresh: _Told.new,
+         fromJson: _Told.fromJson,
          takerOf: _Told.takerOf,
          directory: directory,
          keepAfter: keepAfter,

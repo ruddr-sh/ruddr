@@ -181,9 +181,14 @@ final class TailTurnFinished extends TailEvent {
     this.duration,
     this.answered = false,
     this.failed = false,
+    this.earlier = false,
   });
 
   final DateTime at;
+
+  /// Whether it's an earlier turn's, read late ([lateEndIn]; S873): the turn
+  /// under way goes on, and so does all that began or stopped since.
+  final bool earlier;
 
   /// Where its line stands (S674), as each event's that a line tells.
   final TranscriptPlace place;
@@ -687,14 +692,11 @@ final class ChatTail {
   /// ([TurnLines.atRest]); null while no line told.
   bool? get atRest => _told.atRest;
 
-  /// Where the end of a turn on the line at [offset] stands: there, or, for
-  /// one read late, before the messages it comes [before]
-  /// ([TurnFinished.before]), past the line above the first of them.
-  TranscriptPlace _endAt(int offset, int before) => switch (before) {
-    0 => _placeAt(offset),
-    _ when before > _begun.length => _placeAt(_startedAt - 1),
-    _ => _placeAt(_begun[_begun.length - before] - 1),
-  };
+  /// Where an earlier turn's end, read late, stands: before the messages it
+  /// comes [before] ([TurnFinished.before]), past the line above the first of
+  /// them, or of those it read, where it read fewer.
+  TranscriptPlace _endAt(int before) =>
+      _placeAt(_begun.isEmpty ? _startedAt - 1 : lateEndAt(_begun, before));
 
   /// Where it started in [path], once it's known ([_starts]).
   var _startedAt = 0;
@@ -846,7 +848,7 @@ final class ChatTail {
       :final after,
     ) when [item, ...after].any((each) => isYours(each) && !each.queued)) {
       _yours = true;
-    } else if (endsTurn(entry) && !endsEarlier(entry)) {
+    } else if (endsTurn(entry)) {
       _yours = false;
     }
   }
@@ -1093,9 +1095,8 @@ final class ChatTail {
     var open = true;
     // What those lines tell of who began it.
     var told = TurnLines.none;
-    // How many messages are still to come above an end read late, before
-    // where that end stands; 0 for none.
-    var above = 0;
+    // The ends read late, until where each stands is reached.
+    final late = LateEnds();
     try {
       await for (final line in linesBefore(raf, start)) {
         // What it read by then is of no use: it tells nothing ([_begin]).
@@ -1113,12 +1114,10 @@ final class ChatTail {
           line.offset,
         );
         told = TurnLines.of(entry).then(told);
-        if (turnEndIn(entry) case TurnFinished(:final before) when before > 0) {
-          above = above == 0 ? before : min(above, before);
-          continue;
-        }
-        // The first message after that end: nothing above is of this turn.
-        final first = above > 0 && turnStartOf(entry) != null && --above == 0;
+        // Whether it's the first message after one: nothing above is of this
+        // turn.
+        final first = late.take(entry).isNotEmpty;
+        if (lateEndIn(entry) != null) continue;
         // A line of the open turn: what its adapter's tests pick, and any
         // other that draws a call or ends one (S279), with its queue's
         // operations.
@@ -1186,7 +1185,8 @@ final class ChatTail {
         begunByYou = startsYours(entry) || (begun != null && begunByYou);
         begun = (at: at, place: _placeAt(offset));
         _begun.add(offset);
-      } else if (endsTurn(entry) && !endsEarlier(entry)) {
+        _turn.begins(offset);
+      } else if (endsTurn(entry)) {
         begun = null;
       }
       _turn.takeEntry(entry);
@@ -1199,16 +1199,18 @@ final class ChatTail {
       var stopped = const <ChatItem>[];
       switch (entry) {
         case ItemEntry(:final item, :final after):
-          final threadId = _routing.take(item, offset).threadId;
+          final threadId = _routing
+              .take(item, offset, startsTurn: entry.startsTurn)
+              .threadId;
           drawn = [
             for (final each in [item, ...after]) _inThread(each, threadId),
           ];
           _tellLoopStops(drawn);
-          stopped = _calls.take(entry, drawn);
+          stopped = _calls.take(entry, at: offset, items: drawn);
         case TurnAborted():
           _routing.endTurn();
         default:
-          stopped = _calls.take(entry);
+          stopped = _calls.take(entry, at: offset);
       }
       _stepWith(entry, drawn, stopped);
       // A failure's end, after what its line holds: Ruddr's resume goes on
@@ -1431,15 +1433,10 @@ final class ChatTail {
       }
     }
 
-    // A turn's end ends the run it holds, at the end's line.
-    // What its program's version is, as the newest of these lines that
-    void turnEnded(
-      TailLine line, {
-      bool withIt = false,
-      bool failed = false,
-    }) {
+    // A turn's end on [line] ends [run], the one it holds, at that line, or
+    // [withIt].
+    void runEnded(ThreadRun? run, TailLine line, {bool withIt = false}) {
       final path = _path;
-      final run = _routing.endTurn(failed: failed);
       if (path == null || run == null) return;
       flush();
       _tell(
@@ -1475,8 +1472,8 @@ final class ChatTail {
       }
     }
 
-    // names it tells, first (S147).
-    // names it tells, first (S147).
+    // What its program's version is, as the newest of these lines that names
+    // it tells, first (S147).
     for (final line in lines.reversed) {
       if (line.text case final text?) {
         if (adapter.versionOf(text) case final named?) {
@@ -1517,7 +1514,11 @@ final class ChatTail {
       // Which thread its items go to (S94), its items as it draws them,
       // and the calls it ends (S279).
       final routed = entry is ItemEntry
-          ? _routing.take(entry.item, line.offset)
+          ? _routing.take(
+              entry.item,
+              line.offset,
+              startsTurn: entry.startsTurn,
+            )
           : null;
       final drawn = switch (entry) {
         ItemEntry(:final item, :final after) => [
@@ -1529,8 +1530,8 @@ final class ChatTail {
       // A loop's stop it draws, told before its items (S531).
       _tellLoopStops(drawn);
       final stopped = switch (entry) {
-        ItemEntry() => _calls.take(entry, drawn),
-        CallEnded() => _calls.take(entry),
+        ItemEntry() => _calls.take(entry, at: line.offset, items: drawn),
+        CallEnded() => _calls.take(entry, at: line.offset),
         _ => const <ChatItem>[],
       };
       // What names the line as it leaves it (S255, S336), before what it
@@ -1543,6 +1544,7 @@ final class ChatTail {
       if (turnStartOf(entry) case final at?) {
         flush();
         _begun.add(line.offset);
+        _turn.begins(line.offset);
         _tell(TailTurnBegan(at: at, place: place, yours: startsYours(entry)));
       }
       // What left the queue by it (S220), before what it draws.
@@ -1631,7 +1633,7 @@ final class ChatTail {
         case TurnAborted(:final at):
           flush();
           _turn.reset();
-          turnEnded(line);
+          runEnded(_routing.endTurn(), line);
           _tell(
             TailTurnInterrupted(at: at ?? serverNow().toUtc(), place: place),
           );
@@ -1660,11 +1662,14 @@ final class ChatTail {
         :final at,
         :final duration,
         :final failure,
-        :final before,
       )) {
         if (entry is! ItemEntry) ended.addAll(_calls.turnEnded());
         flush();
-        turnEnded(line, withIt: entry is ItemEntry, failed: failure != null);
+        runEnded(
+          _routing.endTurn(failed: failure != null),
+          line,
+          withIt: entry is ItemEntry,
+        );
         if (failure != null) {
           _tell(
             TailTurnFailed(
@@ -1678,10 +1683,32 @@ final class ChatTail {
         _tell(
           TailTurnFinished(
             at: at,
-            place: _endAt(line.offset, before),
+            place: place,
             duration: duration,
             answered: _turn.end(failed: failure != null),
             failed: failure != null,
+          ),
+        );
+      }
+      // An earlier turn's end, read late: that turn's calls, its thread's run
+      // and its answer are over, and those of the turn under way go on
+      // (S873).
+      if (lateEndIn(entry) case TurnFinished(
+        :final at,
+        :final duration,
+        :final before,
+      )) {
+        final stands = _endAt(before);
+        ended.addAll(_calls.turnEndedAt(stands.offset));
+        flush();
+        runEnded(_routing.endedAt(stands.offset), line);
+        _tell(
+          TailTurnFinished(
+            at: at,
+            place: stands,
+            duration: duration,
+            answered: _turn.endedAt(stands.offset),
+            earlier: true,
           ),
         );
       }
