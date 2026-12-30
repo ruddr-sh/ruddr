@@ -523,8 +523,8 @@ const backOnDataArgument = '--back-on-data';
 /// never come whole: 1.1.0-49's takes connections on the data of the builds
 /// after it, and shows no list (S843, the update's rehearsal).
 const startedOnThisData = <int>{
-  // What ran before the update of 30 December 2026.
-  3875,
+  // What the update of 30 December 2026 put in.
+  4186,
 };
 
 /// Why the version whose folder is [build] can't go back on your data as this
