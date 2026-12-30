@@ -281,7 +281,7 @@ final class ChatFinds {
   void Function() _scan(
     String typed,
     ChatHolds rest, {
-    required Map<String, String?> images,
+    required Map<String, ImageLine> images,
     required int most,
     required void Function(SaidTold told) told,
     required void Function(String error) failed,
@@ -303,13 +303,14 @@ final class ChatFinds {
   );
 
   /// Chat [chatId]'s images whose own names hold [words] ([FindAsk.images]).
-  Future<Map<String, String?>> _imagesOf(int chatId, FindWords words) async => {
-    if (transcripts.images case final images?)
-      for (final MapEntry(key: id, value: line) in (await images.kept(
-        chatId,
-      )).entries)
-        if (words.heldBy(ChatImages.nameOf(id))) id: line,
-  };
+  Future<Map<String, ImageLine>> _imagesOf(int chatId, FindWords words) async =>
+      {
+        if (transcripts.images case final images?)
+          for (final MapEntry(key: id, value: line) in (await images.kept(
+            chatId,
+          )).entries)
+            if (words.heldBy(ChatImages.nameOf(id))) id: line,
+      };
 
   /// All that chat [chatId] holds of what was said, with its record's lines
   /// besides, its cards among them.
@@ -418,7 +419,7 @@ final class _Search {
   }
 
   /// Reads all of the chat back, telling what it finds as it goes.
-  void _readBack(ChatHolds all, Map<String, String?> images) => _stops.add(
+  void _readBack(ChatHolds all, Map<String, ImageLine> images) => _stops.add(
     _finds._scan(
       _typed,
       all,
@@ -434,7 +435,7 @@ final class _Search {
   Future<void> _gather(
     KeptState kept,
     ChatHolds rest,
-    Map<String, String?> images,
+    Map<String, ImageLine> images,
   ) async {
     final found = <SaidFound>[];
     var count = 0;

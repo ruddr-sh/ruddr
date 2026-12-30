@@ -211,7 +211,7 @@ final class ChatWorld {
       String words,
       DateTime at,
       TranscriptPlace place, {
-      bool asWritten,
+      int? images,
     })?
     typedByRuddr,
     Map<AgentKind, String> homes = const {},

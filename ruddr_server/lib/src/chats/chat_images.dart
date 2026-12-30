@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'package:ruddr_client/pictures.dart';
@@ -12,6 +13,7 @@ import '../server_clock.dart';
 import '../transcripts/adapter.dart' show imageMark;
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
+import '../transcripts/typed_images.dart';
 import '../word_list.dart';
 
 /// Your messages' images (S72; BRIEF, A pasted image; shell.md, The
@@ -31,14 +33,13 @@ import '../word_list.dart';
 /// one it was given can't change it for the others. On a disk that takes no
 /// links each has its own copy.
 ///
-/// Claude names no path for the images of a message it queues (probe 17),
-/// so the store notes each message with images the server types, in the
-/// order it types them: its images' ids and when, never its words (§1,
-/// §6). Claude takes what it is typed in that order, so the image message
-/// it queues next is the oldest noted that no line took yet ([queued]).
-/// Once a line draws the message, its note goes: a line that names the
-/// paths needs none, and one Claude drew a message taken mid-turn with
-/// keeps the images' ids by its id ([taken]), for the pages read later.
+/// Claude's line of a message names none of its images (probe 17), so the store
+/// notes each message with images as the server types it ([typed]): its images'
+/// ids, which of them are yours, when, and what its words are known by, never
+/// the words (§1, §6). A line that holds those words behind as many
+/// placeholders is that message's, queued ([queued]) or taken ([drawn]), and
+/// nothing is counted in what it says (S919). Once a line draws the message, its
+/// note goes, and the line keeps its images by its id, for the pages read later.
 ///
 /// A note of yours on a project keeps its images in the same store, by the
 /// same names (L114): a note has no chat, so its folder is its own,
@@ -112,7 +113,7 @@ final class ChatImages {
 
   /// The longest Claude takes to queue a message after the server noted
   /// it typed: it records each as it comes. A message noted before that,
-  /// which no line took, never came, and its note goes ([queued]).
+  /// which no line took, never came, and its note goes ([_find]).
   static const _comesWithin = Duration(minutes: 1);
 
   /// Each chat's notes, as read from its files once.
@@ -392,22 +393,11 @@ final class ChatImages {
   /// agents read it as what it is. One of your drafts' pictures goes by its
   /// id (S748). It saves at once, with nothing awaited: the message keeps its
   /// place among what goes into the agent (§22).
-  /// With [typed], for a message going in now, it notes that message as
-  /// [typed] does, at the time it saved them.
   ///
   /// Throws [AgentException] `invalid`, or `notFound` for a picture of your
   /// drafts the server keeps no more.
-  List<String> save(
-    int chatId,
-    List<ChatImage> images, {
-    bool typed = false,
-  }) {
-    final (:paths, :savedAt) = _saveIn(ImageFolder.chat(chatId), images);
-    if (typed) {
-      _typed(chatId, [for (final path in paths) idOf(chatId, path)!], savedAt);
-    }
-    return paths;
-  }
+  List<String> save(int chatId, List<ChatImage> images) =>
+      saveIn(ImageFolder.chat(chatId), images);
 
   /// Keeps [images], checked ([checkIn]), with chat [chatId]'s, the chat
   /// of the decision, the page or the block your words are on (S84,
@@ -424,30 +414,23 @@ final class ChatImages {
     drop(chatId, [for (final id in ids) pathOf(chatId, id)]);
   }
 
-  /// Saves [images] in [folder], as [save] saves a chat's, and returns where
+  /// Saves [images] in [into], as [save] saves a chat's, and returns where
   /// each went.
   ///
   /// Throws [AgentException] `invalid`.
-  List<String> saveIn(ImageFolder folder, List<ChatImage> images) =>
-      _saveIn(folder, images).paths;
-
-  ({List<String> paths, DateTime savedAt}) _saveIn(
-    ImageFolder into,
-    List<ChatImage> images,
-  ) {
+  List<String> saveIn(ImageFolder into, List<ChatImage> images) {
     final given = [for (final image in images) _givenBy(image)];
     final folder = _folderAt(into);
     Directory(folder).createSync(recursive: true);
     // Each a millisecond after the one before: their names keep their order.
-    final savedAt = _now().toUtc();
-    var at = savedAt;
+    var at = _now().toUtc();
     final paths = <String>[];
     for (final image in given) {
       final saved = _put(folder, at, image);
       paths.add(saved.path);
       at = saved.at.add(const Duration(milliseconds: 1));
     }
-    return (paths: paths, savedAt: savedAt);
+    return paths;
   }
 
   /// Removes the images at [paths], chat [chatId]'s that a message which
@@ -549,95 +532,240 @@ final class ChatImages {
   bool Function(int chatId, PlacedLine line, PlacedLine other) comesAfter =
       placedAfter;
 
-  /// Notes that a message of yours with chat [chatId]'s images [ids] goes
-  /// into its agent now; one noted before with them, typed again, as one
-  /// refused while its agent started, is noted once, now.
-  void typed(int chatId, List<String> ids) =>
-      _typed(chatId, ids, _now().toUtc());
-
-  void _typed(int chatId, List<String> ids, DateTime at) {
+  /// Notes that [text], as it's typed, goes into chat [chatId]'s agent now, when
+  /// it has images: each path alone on its line, the chat's, or any other that
+  /// its agent [attaches], as a routine's of its project (S72, S919). Its line
+  /// names none of them: what's kept is which they are, which are yours, those
+  /// that stand among [yours], your own words in it, and what its words are known
+  /// by ([TypedImages]), without the [command] it starts with, whose images
+  /// Claude marks after it (S790). One noted before with the same images of the
+  /// chat's, typed again, as one refused while its agent started, is noted once,
+  /// now.
+  void typed(
+    int chatId,
+    String text, {
+    String? yours,
+    String command = '',
+    bool Function(String line)? attaches,
+  }) {
+    final own = {
+      for (final line in yours?.split('\n') ?? const <String>[]) line.trim(),
+    };
+    final ids = <String?>[];
+    final ownPlaces = <int>[];
+    final words = <String>[];
+    for (final line in text.split('\n')) {
+      final id = idOf(chatId, line.trim());
+      if (id == null && !(attaches?.call(line) ?? false)) {
+        words.add(line);
+        continue;
+      }
+      if (own.contains(line.trim())) ownPlaces.add(ids.length);
+      ids.add(id);
+    }
     if (ids.isEmpty) return;
     final notes = _notesOf(chatId);
-    notes.forget((typed) => _same(typed.ids, ids));
+    if (ids.nonNulls.isNotEmpty) {
+      notes.forget((typed) => _same(typed.ids, ids));
+    }
     notes.typed.add(
-      _Typed(at.millisecondsSinceEpoch, ids, after: placeNow?.call(chatId)),
+      _Typed(
+        _now().toUtc().millisecondsSinceEpoch,
+        ids,
+        after: placeNow?.call(chatId),
+        images: TypedImages.of(
+          words.join('\n').trimLeft().replaceFirst(command, ''),
+          ids: ids,
+          yours: ownPlaces,
+        ),
+      ),
     );
     _keep(notes);
   }
 
-  /// The ids of the images of your message with [count] images that Claude
-  /// queued in chat [chatId] at [at], its line at [place], naming none: the
-  /// oldest noted typed ([typed]) that no line took, nor another queued
-  /// message, when it came before that line with as many; else null. The
-  /// same each time it is asked.
-  /// A message noted over a minute before [at] that none took never came,
-  /// and its note goes.
-  List<String>? queued(
+  /// The images of the message with [text] that Claude queued in chat [chatId]
+  /// at [at], its line at [place], naming none: those of the messages noted
+  /// typed ([typed]) that it holds, by their words ([LineImages.find]), which no
+  /// message queued before took, and which went in before that line; null where
+  /// it holds none. The same each time it is asked.
+  LineImages? queued(
     int chatId,
     DateTime at,
-    int count, {
+    String text, {
     TranscriptPlace? place,
   }) {
     final notes = _notesOf(chatId);
-    final key = at.millisecondsSinceEpoch;
-    if (notes.queued[key] case final typed?) return typed.ids;
-    final since = at.subtract(_comesWithin).millisecondsSinceEpoch;
-    final claimed = notes.queued.values.toSet();
-    if (notes.forget((typed) => typed.at < since && !claimed.contains(typed))) {
-      _keep(notes);
+    final key = (at: at.millisecondsSinceEpoch, text: text);
+    if (notes.queued[key] case final held?) return held.images;
+    final before = notes.typed.where(
+      (typed) => typed.queuedAt == null
+          ? switch ((typed.after, place)) {
+              (final after?, final place?) => !comesAfter(
+                chatId,
+                (place: after, at: _dated(typed.at)),
+                (place: place, at: _dated(key.at)),
+              ),
+              _ => typed.at <= key.at,
+            }
+          // A server before this one read that line.
+          : typed.queuedAt == key.at,
+    );
+    final found = _find(
+      notes,
+      text,
+      at: at,
+      among: [
+        ...before.where((typed) => typed.queuedAt != null),
+        ...before.where((typed) => typed.queuedAt == null),
+      ],
+      inOrder: true,
+    );
+    if (found == null) return null;
+    notes.queued[key] = found;
+    for (final typed in found.typed) {
+      typed.queuedAt = key.at;
     }
-    final next = notes.typed.where((typed) => !claimed.contains(typed));
-    if (next.isEmpty) return null;
-    final typed = next.first;
-    final before = switch ((typed.after, place)) {
-      (final after?, final place?) => !comesAfter(
-        chatId,
-        (place: after, at: _dated(typed.at)),
-        (place: place, at: _dated(key)),
-      ),
-      _ => typed.at <= key,
-    };
-    if (!before || typed.ids.length != count) return null;
-    notes.queued[key] = typed;
-    return typed.ids;
+    _keep(notes);
+    return found.images;
   }
 
-  /// Whether your message Claude queued in chat [chatId] at [queuedAt] had
-  /// its images found by what was noted typed ([queued]), its line naming none.
-  bool foundQueued(int chatId, DateTime queuedAt) => _notesOf(
-    chatId,
-  ).queued.containsKey(queuedAt.millisecondsSinceEpoch);
-
-  static DateTime _dated(int at) =>
-      DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
-
-  /// The ids of the images of your message Claude queued in chat [chatId]
-  /// at [queuedAt] ([queued]) and took mid-turn, drawing it as line
-  /// [itemId]: kept for that line from now on, and its note goes. It stays
-  /// found for that queued message: another tail reads the same lines
-  /// after this one. Null for a message whose images it didn't find.
-  List<String>? taken(int chatId, DateTime queuedAt, String itemId) {
+  /// The message with [text] that Claude queued in chat [chatId] at [at] left its
+  /// queue ([queued]). [pulled] back by Up, no line of it comes, and its note goes:
+  /// typed again, it's noted again. Taken mid-turn, line [itemId] draws it, as
+  /// Claude names it there: its images are kept for that line from here ([drawn]),
+  /// even where another message reads as it does, as one of a picture alone.
+  void left(
+    int chatId,
+    DateTime at,
+    String text, {
+    required bool pulled,
+    String? itemId,
+  }) {
     final notes = _notesOf(chatId);
-    if (notes.items[itemId] case final ids?) return ids;
-    final typed = notes.queued[queuedAt.millisecondsSinceEpoch];
-    if (typed == null) return null;
-    notes.typed.remove(typed);
-    notes.items[itemId] = typed.ids;
+    final found = notes.queued[(at: at.millisecondsSinceEpoch, text: text)];
+    if (found == null) return;
+    if (pulled) {
+      if (notes.forget(found.typed.contains)) _keep(notes);
+    } else if (itemId != null && !notes.items.containsKey(itemId)) {
+      _drawnAs(notes, itemId, found);
+    }
+  }
+
+  /// The images of the message with [text] that Claude drew as line [itemId] in
+  /// chat [chatId] at [at], naming none, [count] of them when it tells how many:
+  /// those kept for that line ([left]), else as [queued] finds them, one it
+  /// queued first. They're kept for it from then on, their notes gone. It stays
+  /// found for its queued message: another tail reads the same lines after this
+  /// one. Null where Ruddr noted none of them, as for a message typed into the
+  /// terminal.
+  ///
+  /// Of messages that read alike, it's the one with [ids], those of the paths
+  /// that Claude named after it, when they're known; else the first typed, where
+  /// the lines are read [inOrder]; else none, as nothing tells which it is.
+  LineImages? drawn(
+    int chatId,
+    String itemId,
+    String text, {
+    required DateTime at,
+    int? count,
+    List<String?>? ids,
+    bool inOrder = true,
+  }) {
+    final notes = _notesOf(chatId);
+    if (notes.items[itemId] case final kept?) return kept.images;
+    final among = [
+      ...notes.typed.where((typed) => typed.queuedAt != null),
+      for (final typed in notes.typed)
+        if (typed.queuedAt == null && typed.at <= at.millisecondsSinceEpoch)
+          typed,
+    ];
+    if (ids != null) {
+      among.removeWhere((typed) => !typed.ids.every(ids.contains));
+    }
+    final found = _find(
+      notes,
+      text,
+      at: at,
+      among: among,
+      inOrder: inOrder,
+      count: count,
+    );
+    if (found == null) return null;
+    if (ids == null &&
+        !inOrder &&
+        among.any(
+          (it) =>
+              !found.typed.contains(it) &&
+              found.typed.any(
+                (own) => it.images?.readsAs(own.images!) ?? false,
+              ),
+        )) {
+      return null;
+    }
+    _drawnAs(notes, itemId, found);
+    return found.images;
+  }
+
+  /// Keeps [found], of [notes], for line [itemId], which draws it: its notes go.
+  void _drawnAs(_Notes notes, String itemId, _Found found) {
+    final (:images, :typed) = found;
+    notes.typed.removeWhere(typed.contains);
+    notes.items[itemId] = (ids: [...images.ids.nonNulls], images: images);
     _keep(notes);
     _writing(() {
       File(notes.itemsPath).writeAsStringSync(
-        '${jsonEncode({'item': itemId, 'ids': typed.ids})}\n',
+        '${jsonEncode({'item': itemId, ...images.toJson()})}\n',
         mode: FileMode.append,
         flush: true,
       );
     });
-    return typed.ids;
   }
 
+  /// The images of [among], [notes]' messages typed, that [text]'s line holds,
+  /// written [at], and which messages those are; null for none. Of two that read
+  /// alike, one noted over a minute before that line comes last: it never came,
+  /// and its note goes as a later one is found, the lines read [inOrder].
+  _Found? _find(
+    _Notes notes,
+    String text, {
+    required DateTime at,
+    required List<_Typed> among,
+    required bool inOrder,
+    int? count,
+  }) {
+    final since = at.subtract(_comesWithin).millisecondsSinceEpoch;
+    bool late(_Typed typed) => typed.at < since && typed.queuedAt == null;
+    final known = [
+      for (final typed in among)
+        if (typed.images != null && !late(typed)) typed,
+      for (final typed in among)
+        if (typed.images != null && late(typed)) typed,
+    ];
+    final found = LineImages.find(
+      text,
+      [for (final typed in known) typed.images!],
+      count: count,
+    );
+    if (found == null) return null;
+    final own = [for (final index in found.typed) known[index]];
+    final first = own.map((typed) => typed.at).reduce(min);
+    if (inOrder &&
+        notes.forget(
+          (typed) => late(typed) && typed.at < first && !own.contains(typed),
+        )) {
+      _keep(notes);
+    }
+    return (images: found.images, typed: own);
+  }
+
+  static DateTime _dated(int at) =>
+      DateTime.fromMillisecondsSinceEpoch(at, isUtc: true);
+
   /// The ids of the images of the message Claude drew as line [itemId] in
-  /// chat [chatId], taken mid-turn, as [taken] kept them; else null.
+  /// chat [chatId], as [drawn] kept them, or a server from before S919, which
+  /// kept your message's alone; else null.
   List<String>? itemImages(int chatId, String itemId) =>
-      _notesOf(chatId).items[itemId];
+      _notesOf(chatId).items[itemId]?.ids;
 
   /// The own name of image [id], as you attached it: what comes after its
   /// time and its key.
@@ -646,19 +774,24 @@ final class ChatImages {
   /// What image [id] has after its time: its key, if any, and its own name.
   static String _ownOf(String id) => id.substring(id.indexOf('Z-') + 2);
 
-  /// The images of chat [chatId], by their ids, each with the id of the line
-  /// Claude drew its message with, for one it took mid-turn, whose line
-  /// names no path ([taken]); none for a chat with none (S758).
-  Future<Map<String, String?>> kept(int chatId) async {
+  /// The images of chat [chatId], by their ids, each with the line it's known to
+  /// have come with ([ImageLine]); none for a chat with none (S758).
+  Future<Map<String, ImageLine>> kept(int chatId) async {
     final folder = Directory(_folderOf(chatId));
     return {
       if (await folder.exists())
         await for (final file in folder.list(followLinks: false))
-          if (file.uri.pathSegments.last case final id when isId(id)) id: null,
-      for (final MapEntry(key: item, value: ids) in _notesOf(
+          if (file.uri.pathSegments.last case final id when isId(id))
+            id: (item: null, yours: true),
+      for (final MapEntry(key: item, value: held) in _notesOf(
         chatId,
       ).items.entries)
-        for (final id in ids) id: item,
+        for (final id in held.ids)
+          id: (
+            item: item,
+            // One kept before S919 is your message's.
+            yours: held.images?.yourIds.contains(id) ?? true,
+          ),
     };
   }
 
@@ -686,7 +819,7 @@ final class ChatImages {
     File(notes.typedPath).writeAsStringSync(
       [
         for (final typed in notes.typed)
-          '${jsonEncode({'at': typed.at, 'ids': typed.ids, 'after': ?typed.after?.toString()})}\n',
+          '${jsonEncode({'at': typed.at, 'ids': typed.ids, 'after': ?typed.after?.toString(), 'queuedAt': ?typed.queuedAt, ...?typed.images?.toJson()})}\n',
       ].join(),
       flush: true,
     );
@@ -704,7 +837,7 @@ final class ChatImages {
     }
   }
 
-  static bool _same(List<String> a, List<String> b) =>
+  static bool _same(List<String?> a, List<String?> b) =>
       a.length == b.length && a.indexed.every((e) => b[e.$1] == e.$2);
 
   /// Where chat [chatId]'s image [id] is kept, as [save] returned it.
@@ -1035,9 +1168,9 @@ extension type const ImageFolder._(String path) {
 
 /// A chat's notes of its image messages (S72), beside its folder, which
 /// holds its images alone: `<chat>.typed.jsonl`, the messages the server
-/// typed that no line took, oldest first, each its time and its images'
-/// ids; `<chat>.items.jsonl`, each line Claude drew a message taken
-/// mid-turn with, its id and its images' ids. Neither holds a word.
+/// typed that no line took, oldest first, each its time and its images
+/// ([TypedImages]); `<chat>.items.jsonl`, each line Claude drew one with, its id
+/// and its images ([LineImages]). Neither holds a word.
 final class _Notes {
   _Notes._(this.typedPath, this.itemsPath);
 
@@ -1051,15 +1184,20 @@ final class _Notes {
         notes.typed.add(
           _Typed(
             at,
-            ids.whereType<String>().toList(),
+            ids.cast(),
             after: TranscriptPlace.parse((note as Map)['after'] as String?),
+            images: TypedImages.fromJson(note),
+            queuedAt: note['queuedAt'] as int?,
           ),
         );
       }
     }
     for (final note in _lines(itemsPath)) {
       if (note case {'item': final String id, 'ids': final List<Object?> ids}) {
-        notes.items[id] = ids.whereType<String>().toList();
+        notes.items[id] = (
+          ids: ids.whereType<String>().toList(),
+          images: LineImages.fromJson(note as Map),
+        );
       }
     }
     return notes;
@@ -1071,22 +1209,23 @@ final class _Notes {
   /// The messages typed that no line took, in the order typed.
   final typed = <_Typed>[];
 
-  /// The images of the lines that drew messages taken mid-turn, by id.
-  final items = <String, List<String>>{};
+  /// The images of the lines that drew messages, by id; with no [LineImages] for
+  /// a message of yours taken mid-turn before S919.
+  final items = <String, ({List<String> ids, LineImages? images})>{};
 
-  /// The messages Claude queued, by when it queued them, in milliseconds,
-  /// each found once for the chat, whichever tail reads its line first,
-  /// and kept after it is taken, for the tails that read it later. Kept
+  /// The messages Claude queued, by when it queued them, in milliseconds, and
+  /// their text, each found once for the chat, whichever tail reads its line
+  /// first, and kept after it is taken, for the tails that read it later. Kept
   /// while the server runs; those still queued are found again in order as
   /// a tail reads the queue after a restart.
-  final queued = <int, _Typed>{};
+  final queued = <({int at, String text}), _Found>{};
 
   /// Forgets the messages [gone] tells, queued or not; whether it did.
   bool forget(bool Function(_Typed typed) gone) {
     final going = typed.where(gone).toSet();
     if (going.isEmpty) return false;
     typed.removeWhere(going.contains);
-    queued.removeWhere((_, typed) => going.contains(typed));
+    queued.removeWhere((_, held) => held.typed.any(going.contains));
     return true;
   }
 
@@ -1111,14 +1250,27 @@ final class _Notes {
 
 /// A message of yours with images the server typed: when, in
 /// milliseconds, where its chat's transcript was read to then, null for one
-/// a server before S674 noted, and its images' ids.
+/// a server before S674 noted, its images' ids, what its line knows them by,
+/// null for one a server before S919 noted, and when Claude queued it, null for
+/// one whose enqueue no server read.
 final class _Typed {
-  _Typed(this.at, this.ids, {this.after});
+  _Typed(this.at, this.ids, {this.after, this.images, this.queuedAt});
 
   final int at;
   final TranscriptPlace? after;
-  final List<String> ids;
+  final List<String?> ids;
+  final TypedImages? images;
+  int? queuedAt;
 }
+
+/// The line of a chat's image, as far as it's known (S758): the id of the [item]
+/// Claude drew it with, for one whose line names no path ([ChatImages.drawn]);
+/// and whether it's [yours] there, and not a note's or a routine's beside your
+/// words, which that item doesn't show (S919).
+typedef ImageLine = ({String? item, bool yours});
+
+/// The images a line holds, and the messages noted typed that they're of.
+typedef _Found = ({LineImages images, List<_Typed> typed});
 
 /// The formats both agents read (S72), by the extensions each goes by.
 enum _Format {

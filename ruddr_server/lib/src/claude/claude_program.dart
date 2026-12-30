@@ -16,7 +16,9 @@ import '../projects/agent_keeps.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
+import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/typed_images.dart' show LineImages;
 import 'claude_adapter.dart';
 import 'claude_dialog.dart';
 import 'claude_limit_question.dart';
@@ -166,6 +168,14 @@ final class ClaudeProgram extends AgentProgram {
     toolLimit: wholeToolText ? null : toolTextLimit,
     unread: unread,
   );
+
+  @override
+  TranscriptEntry imagedAs(ImagedLine line, LineImages known) =>
+      ClaudeAdapter.imagedAs(line, known);
+
+  @override
+  Enqueued enqueuedAs(Enqueued enqueued, LineImages known) =>
+      ClaudeAdapter.enqueuedAs(enqueued, known);
 
   @override
   LineWork? workOf(String line) => claudeWork(line);

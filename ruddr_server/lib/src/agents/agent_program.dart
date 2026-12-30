@@ -9,10 +9,12 @@ import '../machine/usage_reading.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
+import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
 import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
+import '../transcripts/typed_images.dart' show LineImages;
 import 'feature_part.dart';
 import 'left_out.dart';
 import 'limit_questions.dart';
@@ -353,6 +355,15 @@ abstract base class AgentProgram {
     String? logins,
     OnUnread? unread,
   });
+
+  /// [line], a message whose images its transcript doesn't name
+  /// ([TranscriptEntry.imaged]), read again by which they are, [known] from what
+  /// Ruddr typed (S919): Claude's alone.
+  TranscriptEntry imagedAs(ImagedLine line, LineImages known) =>
+      throw UnsupportedError('its transcript names its images');
+
+  /// [enqueued], as [imagedAs] reads a line.
+  Enqueued enqueuedAs(Enqueued enqueued, LineImages known) => enqueued;
 
   /// What a line of its transcript that leaves what was said in a file of its
   /// agent's holds, as written, which [adapter] reads it from (S786): a cheap
@@ -1152,6 +1163,10 @@ base class LostEnter {
   /// ahead of its words ([afterImages]); one that doesn't keeps the path as
   /// text.
   bool get marksImages => false;
+
+  /// Whether [line], a message's, is the path of an image it takes out of it so,
+  /// wherever the image is ([marksImages]).
+  bool attaches(String line) => false;
 
   /// What's in its [box] after the marks of a message's images; null with
   /// none.

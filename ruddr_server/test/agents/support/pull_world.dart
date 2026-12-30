@@ -36,7 +36,7 @@ final class PullWorld {
       String words,
       DateTime at,
       TranscriptPlace place, {
-      bool asWritten,
+      int? images,
     })?
     typedByRuddr,
     DateTime Function()? now,

@@ -67,6 +67,20 @@ void main() {
         );
       });
 
+      /// A message of yours with receipt.png, and the picture, by the id the
+      /// server keeps it by, sent at 18:40.
+      const receipt = 'Describe this receipt.';
+      const receiptBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 2];
+      final receiptImage = ChatImage(
+        name: 'receipt.png',
+        bytes: ByteData.sublistView(Uint8List.fromList(receiptBytes)),
+      );
+      final receiptId = pictureId(
+        '20261224T184000.000Z',
+        'receipt.png',
+        receiptBytes,
+      );
+
       /// The lines of a turn on your "Check the parser.", at 18:40, that
       /// goes on with [steps] (mechanics only).
       List<String> turnOf([List<String> steps = const []]) => [
@@ -960,6 +974,94 @@ void main() {
                     'had done before you run it again, then continue where '
                     'you stopped.',
                 'And the lexer.',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat running `sleep 600` in its turn, your "Describe this receipt." with receipt.png waiting alone in its own queue, that Pause all\'s minute cut at 18:43,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            agent = await world.inTurn(
+              's919-alone',
+              lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
+              screen: thinking,
+            );
+            await world.write(agent, receipt, images: [receiptImage]);
+            await world.writes(agent, [
+              claudeEnqueue('[Image #1]$receipt', startedAt),
+            ]);
+            await world.untilQueued(agent, receipt);
+            await world.pullAt(pulledAt);
+            await world.stopped(agent);
+            world.moveTo(minuteAt);
+            await world.untilPaused(agent);
+          });
+
+          test(
+            'when Resume all brings it back, at rest, '
+            'then your message goes in once, with receipt.png, after its line (S919).',
+            () async {
+              world.moveTo(backAt);
+              await world.resumeAll();
+              final told = await world.toldBack(agent, count: 2);
+
+              expect(told.skip(1), [
+                '$receipt\n$pictures/${agent.chatId}/$receiptId',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Claude chat running `sleep 600` in its turn, your "And the lexer.", "Describe this receipt." with receipt.png and "And the parser." waiting in its own queue, that Pause all\'s minute cut at 18:43,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            agent = await world.inTurn(
+              's919-between',
+              lines: turnOf([claudeCommandCall('c1', 'sleep 600', startedAt)]),
+              screen: thinking,
+            );
+            await world.write(agent, 'And the lexer.');
+            await world.write(agent, receipt, images: [receiptImage]);
+            await world.write(agent, 'And the parser.');
+            await world.writes(agent, [
+              for (final (index, recorded) in [
+                'And the lexer.',
+                '[Image #1]$receipt',
+                'And the parser.',
+              ].indexed)
+                claudeEnqueue(
+                  recorded,
+                  startedAt.add(Duration(milliseconds: index)),
+                ),
+            ]);
+            await world.untilQueued(agent, 'And the parser.');
+            await world.pullAt(pulledAt);
+            await world.stopped(agent);
+            world.moveTo(minuteAt);
+            await world.untilPaused(agent);
+          });
+
+          test(
+            'when Resume all brings it back, at rest, '
+            'then each goes in once, in that order, receipt.png with its words, after its line (S919).',
+            () async {
+              world.moveTo(backAt);
+              await world.resumeAll();
+              final told = await world.toldBack(agent, count: 4);
+
+              expect(told.skip(1), [
+                'And the lexer.',
+                '$receipt\n$pictures/${agent.chatId}/$receiptId',
+                'And the parser.',
               ]);
             },
           );

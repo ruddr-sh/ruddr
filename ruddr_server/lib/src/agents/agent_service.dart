@@ -53,6 +53,9 @@ import '../transcripts/adapter.dart'
         askIn,
         askWhole,
         isAskNote,
+        isTypedNote,
+        isTypedWhole,
+        sentWords,
         typedNote;
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/chat_tail.dart'
@@ -5835,16 +5838,18 @@ final class AgentService {
     final entered = Completer<void>();
     var waited = false;
     final replaces = sender == null && _replacesGoal(agentId, text);
+    final typed = [
+      // Null ahead of a command, whose name starts what goes in.
+      if (owed != null) typable(owed.ahead),
+      sender == null
+          ? typable(words, asCommand: command != null)
+          : _fromSender(sender, typable(words)),
+    ].join('\n');
     try {
+      _noteImages(agentId, typed, text: text, theirs: sender != null);
       final sent = await _wordsIn.send(
         agentId,
-        [
-          // Null ahead of a command, whose name starts what goes in.
-          if (owed != null) typable(owed.ahead),
-          sender == null
-              ? typable(words, asCommand: command != null)
-              : _fromSender(sender, typable(words)),
-        ].join('\n'),
+        typed,
         command: command,
         staysBehind: staysBehind,
         inBox: () async {
@@ -10551,7 +10556,6 @@ final class AgentService {
     for (final effect in moved.effects) {
       switch (effect) {
         case m.TypeIn(what: m.Typing.message, :final terminal, :final ask):
-          _noteImages(chatId, message);
           return _typeYours(
             chatId,
             terminal,
@@ -14037,19 +14041,31 @@ final class AgentService {
     int chatId,
     List<String> notes,
     Future<void> Function(Session session, Transaction transaction) also,
-  ) async {
+  ) => _keepFirst(chatId, [
+    for (final text in notes) (text: text, typedAt: null),
+  ], also: also);
+
+  /// [keepFirstWith], each of [messages] with when the ask that typed it was
+  /// asked, for one that goes in again: its row names that ask by it
+  /// ([_heldAgainAs]).
+  Future<void> _keepFirst(
+    int chatId,
+    List<({String text, DateTime? typedAt})> messages, {
+    Future<void> Function(Session session, Transaction transaction)? also,
+  }) async {
     final live = _liveAgentOf(chatId) != null;
     // Nothing goes past them until they're stored, then they go first:
     // the last taken first, each ahead of the one before.
     final places = live
         ? [
-            for (final text in notes.reversed)
+            for (final (:text, :typedAt) in messages.reversed)
               _takePlace(
                 chatId,
                 text,
                 wakes: false,
                 pulledBack: true,
                 first: true,
+                typedAt: typedAt,
               ),
           ].reversed.toList()
         : const <HeldMessage>[];
@@ -14065,7 +14081,7 @@ final class AgentService {
                 transaction: transaction,
               ),
           ];
-          await also(session, transaction);
+          await also?.call(session, transaction);
           return rows;
         }),
       );
@@ -15225,17 +15241,26 @@ final class AgentService {
   /// message hc refused waits ([typeBack]). They go in once its note did,
   /// on its new process; its tails let go of their queued marks
   /// ([_outOfQueue]).
+  ///
+  /// Each names the ask that typed it, so its terminal's end holds none again
+  /// ([_holdUntaken]): the enqueue of a routine's run, or of a resume, tells its
+  /// ask nothing.
   Future<void> _takeQueueAlong(int chatId, String terminal) async {
-    final texts = [
-      for (final (:text, yours: _) in _outOfQueue(chatId, terminal)) text,
+    final asked = {
+      for (final ask in _moves.ahead(chatId)?.liveAsks ?? const <m.AskRec>[])
+        ask.id: ask.at,
+    };
+    final queued = [
+      for (final (:text, yours: _, :ask) in _outOfQueue(chatId, terminal))
+        (text: text, typedAt: asked[ask]),
     ];
-    if (texts.isEmpty) return;
+    if (queued.isEmpty) return;
     _log(
-      'chat $chatId keeps what its queue held, ${texts.length}, for its '
+      'chat $chatId keeps what its queue held, ${queued.length}, for its '
       'new process',
     );
     try {
-      await keepFirstWith(chatId, texts, (_, _) async {});
+      await _keepFirst(chatId, queued);
     } on Object catch (error) {
       _log('could not keep chat $chatId\'s queue for its restart: $error');
     }
@@ -15247,38 +15272,78 @@ final class AgentService {
   /// background task's notice goes with its process, and so does one Ruddr
   /// didn't type, as Claude's own `/rate-limit-options` (S220).
   ///
+  /// Each is known by its ask, as its line reads ([_queuedAs]), so it goes in as
+  /// it was typed, its images' paths with it, which Claude's record of it leaves
+  /// out (S919). One with no ask, as a server from before typed it, goes by that
+  /// record.
+  ///
   /// None whose row stands still, as another agent's held one does until its own
   /// line (S752): it waits again by that row alone, once that terminal ended
-  /// ([_backToWaiting]). It's known by its ask, as its line reads.
-  List<({String text, bool yours})> _outOfQueue(int chatId, String terminal) {
-    final standing = [
+  /// ([_backToWaiting]).
+  List<({String text, bool yours, int? ask})> _outOfQueue(
+    int chatId,
+    String terminal,
+  ) {
+    final asks = [
       for (final ask in _moves.ahead(chatId)?.liveAsks ?? const <m.AskRec>[])
-        if (ask.terminal == terminal &&
-            ask.waiting &&
-            _heldRow(chatId, ask.held) != null)
-          ask.form,
+        if (ask.terminal == terminal && ask.isTurn && ask.takenAt == null) ask,
     ];
-    // Each row answers for one message.
-    bool stands(ChatItem item) {
-      final words = takenWords(item);
-      if (words == null) return false;
+    // Each ask answers for one message, one its line shows queued first.
+    m.AskRec? askOf(String words) {
       final (:form, :before) = _formsOf(words);
-      return standing.remove(form) || standing.remove(before);
+      final own = asks.where((it) => it.form == form || it.form == before);
+      final ask = own.where((it) => it.waiting).firstOrNull ?? own.firstOrNull;
+      asks.remove(ask);
+      return ask;
     }
 
-    ChatItem read(String text) =>
-        messageItem(id: 'queued', at: _now().toUtc(), text: text);
-    return [
-      for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[])
-        if (message.typedAgain) ...[
-          for (final other in message.others)
-            if (other != message.ask?.note && !stands(read(other)))
-              (text: other, yours: false),
-          if (message.item case final item? when !stands(item))
-            (text: _sentAgain(chatId, message, item), yours: true),
-        ],
-    ];
+    final out = <({String text, bool yours, int? ask})>[];
+    void goes(String words, {required String recorded, required bool yours}) {
+      final ask = askOf(words);
+      if (ask != null && _heldRow(chatId, ask.held) != null) return;
+      final typed = ask == null ? null : _typedBy(chatId, ask);
+      out.add((
+        text: switch (typed) {
+          null => recorded,
+          (:final text, :final caller, chips: _, sendId: _, pulledBack: _) =>
+            caller == null ? text : _wrappedAs(recorded, text),
+        },
+        yours: yours,
+        ask: ask?.id,
+      ));
+    }
+
+    for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[]) {
+      if (!message.typedAgain) continue;
+      for (final other in message.others) {
+        if (other == message.ask?.note) continue;
+        goes(_queuedAs(chatId, other), recorded: other, yours: false);
+      }
+      if (message.item case final item?) {
+        goes(
+          takenWords(item) ?? message.text,
+          recorded: _sentAgain(chatId, message, item),
+          yours: true,
+        );
+      }
+    }
+    return out;
   }
+
+  /// [text], another agent's message or one of the server's in Claude's queue,
+  /// in the words its ask is known by, as its line proves it ([noteTaken],
+  /// [transcriptTakes]).
+  String _queuedAs(int chatId, String text) => isTypedNote(text)
+      ? _typedText(chatId, text)
+      : takenWords(messageItem(id: 'queued', at: _now().toUtc(), text: text)) ??
+            text;
+
+  /// Another agent's message [text] in hc's wrapper, as [recorded] has it.
+  static String _wrappedAs(String recorded, String text) =>
+      switch (hcMessageIn(recorded)) {
+        final mail? => recorded.replaceFirst(mail.text, text),
+        null => recorded,
+      };
 
   /// Holds what chat [chatId]'s agent in [terminal] was typed and didn't
   /// take before its pause ends that terminal (S699), as it waited: what its
@@ -15311,14 +15376,11 @@ final class AgentService {
         (ask: ask as int?, typed: typed),
     ];
     final line = <({int? ask, _TypedIn typed})>[];
-    void queued(String text, {required bool yours}) {
-      final words = (hcMessageIn(text)?.text ?? text).trim();
-      final at = left.indexWhere((it) => it.typed.text.trim() == words);
-      final (:ask, typed: known) = at < 0
-          ? (ask: null, typed: null)
-          : left.removeAt(at);
+    for (final (:text, :yours, :ask) in _outOfQueue(chatId, terminal)) {
+      final known = typed[ask];
+      left.removeWhere((it) => it.ask == ask);
       line.add((
-        ask: ask,
+        ask: known == null ? null : ask,
         typed: (
           text: known?.text ?? text,
           chips: known?.chips ?? const [],
@@ -15328,10 +15390,6 @@ final class AgentService {
           pulledBack: known?.pulledBack ?? !yours,
         ),
       ));
-    }
-
-    for (final (:text, :yours) in _outOfQueue(chatId, terminal)) {
-      queued(text, yours: yours);
     }
     line.addAll(left);
     // Each takes its place at once, the last first: nothing goes past them.
@@ -17357,31 +17415,49 @@ final class AgentService {
   };
 
   /// Saves [images] in chat [chatId]'s folder, at once, and returns their
-  /// paths; with [typed], for a message going in now, noted as it
-  /// ([ChatImages.save]).
+  /// paths ([ChatImages.save]).
   ///
   /// Throws [AgentException] `invalid` for one refused, or with no
   /// [images] store.
   List<String> _saveImages(
     int chatId,
-    List<ChatImage> images, {
-    bool typed = false,
-  }) => switch (this.images) {
-    final store? => store.save(chatId, images, typed: typed),
+    List<ChatImage> images,
+  ) => switch (this.images) {
+    final store? => store.save(chatId, images),
     null => throw AgentException(
       kind: AgentErrorKind.invalid,
       message: 'this server keeps no images',
     ),
   };
 
-  /// Notes the chat's images [text], a message of yours going into
-  /// [chatId]'s agent now, names ([ChatImages.typed]), for Claude's lines
-  /// of it queued, which name none.
-  void _noteImages(int chatId, String text) {
+  /// Notes the images that [typed], going into [agentId] now, names, for
+  /// Claude's lines of it, which name none ([ChatImages.typed]): yours are those
+  /// among your own words of [text], the message in it, never an ask's notes' nor
+  /// a routine's (S918), and none from another agent ([theirs]).
+  void _noteImages(
+    String agentId,
+    String typed, {
+    required String text,
+    required bool theirs,
+  }) {
+    final chatId = _views[agentId]?.chatId;
     final store = images;
-    if (store == null) return;
-    final back = store.readBack(chatId, text);
-    store.typed(chatId, back.ids);
+    final program = chatId == null ? null : _programOf(chatId);
+    if (chatId == null || store == null || program == null) return;
+    if (!(program.lostEnter?.marksImages ?? false)) return;
+    final sent = sentWords(text);
+    store.typed(
+      chatId,
+      typed,
+      yours: theirs || isTypedWhole(sent) ? null : askIn(sent)?.words ?? sent,
+      attaches: _keepsImagesOut(chatId, text)
+          ? null
+          : program.lostEnter?.attaches,
+      command: switch (theirs ? null : MessageChips.commandOf(text, program)) {
+        final name? => '${program.commandMark}$name',
+        null => '',
+      },
+    );
   }
 
   /// The bytes of chat [chatId]'s image [imageId] (S72), as a message of
@@ -18519,7 +18595,6 @@ final class AgentService {
             since: _sinceNow(chatId),
           );
           if (message == null) return;
-          _noteImages(chatId, message.text);
           // Yours is watched going in (L103, S335): one with a send, left
           // in its box, lets go, and says Not sent. So is Ruddr's own note,
           // which yours comes after: left there, its Enter goes at its
@@ -19161,9 +19236,9 @@ final class AgentService {
             );
 
   /// Whether Ruddr typed into chat [chatId]'s agent the message whose enqueue
-  /// recorded [words] at [at], Claude's placeholders before them for its images,
-  /// none where they stand [asWritten] ([Enqueued.asWritten]),
-  /// (S220), its line at [place]: an ask of its record's, which is told it there
+  /// recorded [words] at [at] (S220), with as many [images] of yours, or, with
+  /// none told, Claude's placeholders for them before those words
+  /// ([Enqueued.images]), its line at [place]: an ask of its record's, which is told it there
   /// and then ([_lineTook]). An enqueue names no origin: Claude's own, as its
   /// `/rate-limit-options` or a scheduled task, and words typed into its
   /// terminal are no ask's, so they never show as yours and never bind one.
@@ -19177,11 +19252,11 @@ final class AgentService {
     String words,
     DateTime at,
     TranscriptPlace place, {
-    bool asWritten = false,
+    int? images,
   }) {
-    final sent = asWritten
-        ? (words: words, images: 0)
-        : withoutImageMarks(words, _programOf(chatId));
+    final sent = images == null
+        ? withoutImageMarks(words, _programOf(chatId))
+        : (words: words, images: images);
     final typed = _typedText(chatId, sent.words, marked: sent.images);
     final (:form, :before) = _formsOf(typed);
     final record = _moves.ahead(chatId);
@@ -19542,15 +19617,25 @@ final class AgentService {
   /// [text], typed into chat [chatId]'s agent, before it's read in a
   /// line's form ([_lineOf]); as its agent's queue holds it, without the
   /// marks of its [marked] images ([withoutImageMarks]), a goal's and a
-  /// loop's named by their paths still (S790).
-  String _typedText(int chatId, String text, {int marked = 0}) =>
-      switch (images?.readBack(chatId, text)) {
-        (text: final words, :final ids) => typedWords(
-          words,
-          images: marked + ids.length,
-        ),
-        null => typedWords(text, images: marked),
-      };
+  /// loop's named by their paths still (S790). An image that isn't the chat's,
+  /// as one a routine names, goes as its agent takes it out of the message
+  /// ([LostEnter.attaches]; S919).
+  String _typedText(int chatId, String text, {int marked = 0}) {
+    final (text: own, :ids) =
+        images?.readBack(chatId, text) ?? (text: text, ids: const <String>[]);
+    final attaches = _keepsImagesOut(chatId, text)
+        ? null
+        : _programOf(chatId)?.lostEnter?.attaches;
+    final lines = own.split('\n');
+    final kept = [
+      for (final line in lines)
+        if (!(attaches?.call(line) ?? false)) line,
+    ];
+    return typedWords(
+      kept.join('\n'),
+      images: marked + ids.length + lines.length - kept.length,
+    );
+  }
 
   /// Lets [message] go, which its chat's transcript's [line] shows went in
   /// ([_wentInBy]). One the app sent with its id is typed, that line its own

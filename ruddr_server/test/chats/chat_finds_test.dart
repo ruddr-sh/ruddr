@@ -846,10 +846,12 @@ void main() {
             takenWithImage('q-7', 'Look at this.', at(2)),
           ], images: images);
           final chat = moves.chat.id!;
+          final typed = ChatImages.messageWith('Look at this.', [
+            images.pathOf(chat, '20261223T150100.000Z-diagram-1432.png'),
+          ]);
           images
-            ..typed(chat, ['20261223T150100.000Z-diagram-1432.png'])
-            ..queued(chat, at(1), 1)
-            ..taken(chat, at(1), 'q-7');
+            ..typed(chat, typed, yours: typed)
+            ..drawn(chat, 'q-7', '[Image #1]Look at this.', at: at(2));
 
           final items = await found(moves, 'diagram');
 

@@ -5,13 +5,14 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show askNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show askNote, typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
 import '../chats/support/compaction_world.dart'
-    show claudeImagePrompt, claudeImageSources;
+    show claudeImagePrompt, claudeImageSources, claudePopAll, claudePrompt;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/picture_ids.dart';
@@ -492,6 +493,149 @@ void main() {
                 );
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat at work whose agent was typed first.png alone, then second.png alone, as Ruddr\'s server stopped, and Claude queued both and took each mid-turn while it was away,',
+      () {
+        late ChatWorld before;
+        late String images;
+        late AgentView agent;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 11, 16, 10);
+          (before, images) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(before);
+          before.terminals.status(agent.id, 'working');
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, [
+            claudePrompt('quay', 'Check the quay.', now),
+          ]);
+          await follow(before, agent.id, path);
+          await until(
+            () => before.list.follows(agent.chatId),
+            what: 'its tail following its transcript',
+          );
+          await sendAlone(before, agent.chatId, 'first.png');
+          now = DateTime.utc(2026, 11, 11, 16, 10, 0, 20);
+          await sendAlone(before, agent.chatId, 'second.png');
+          await before.close();
+          final takenAt = DateTime.utc(2026, 11, 11, 16, 10, 20);
+          await appendLines(path, [
+            enqueueLine(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 60),
+            ),
+            enqueueLine(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 80),
+            ),
+            removeLine('[Image #1]', takenAt, 'first-taken'),
+            takenLine('first-taken', '[Image #1]', takenAt),
+            removeLine('[Image #1]', takenAt, 'second-taken'),
+            takenLine('second-taken', '[Image #1]', takenAt),
+          ]);
+        });
+
+        test(
+          'when the server starts again and follows its transcript, and its page is read, '
+          'then the first it took shows first.png, the second second.png (S919).',
+          () async {
+            final again = await ChatWorld.start(
+              builder,
+              core: before.core,
+              terminals: before.terminals,
+              images: ChatImages(
+                directory: images,
+                now: () => DateTime.utc(2026, 11, 11, 16, 11),
+              ),
+              typedByRuddr: typedThroughHcIn,
+              pasteHold: const Duration(seconds: 1),
+            );
+            await until(
+              () => again.list.follows(agent.chatId),
+              what: 'its tail following its transcript again',
+            );
+            final page = await again.streams.page(agent.chatId);
+
+            expect(
+              [
+                shown(page.items, 'first-taken').last,
+                shown(page.items, 'second-taken').last,
+              ],
+              [
+                [saved('20261111T161000.000Z', 'first.png')],
+                [saved('20261111T161000.020Z', 'second.png')],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work whose agent was typed first.png alone, which Claude queued and Up pulled back, then second.png alone, which Claude queued,',
+      () {
+        final queuedAt = DateTime.utc(2026, 11, 11, 16, 10, 0, 60);
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          var now = DateTime.utc(2026, 11, 11, 16, 10);
+          (world, _) = await imagesWorld(builder, now: () => now);
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty, what: 'its chat watched');
+          await sendAlone(world, agent.chatId, 'first.png');
+          await appendLines(path, [
+            enqueueLine(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 30),
+            ),
+            claudePopAll(
+              '[Image #1]',
+              DateTime.utc(2026, 11, 11, 16, 10, 0, 40),
+            ),
+          ]);
+          now = DateTime.utc(2026, 11, 11, 16, 10, 0, 50);
+          await sendAlone(world, agent.chatId, 'second.png');
+          await appendLines(path, [enqueueLine('[Image #1]', queuedAt)]);
+          await until(
+            () => itemsOf(events).any(
+              (item) => item.queued && item.at.isAtSameMomentAs(queuedAt),
+            ),
+            what: 'second.png queued',
+          );
+        });
+
+        test(
+          'when Claude takes it mid-turn, '
+          'then its line shows second.png (S919).',
+          () async {
+            final takenAt = DateTime.utc(2026, 11, 11, 16, 10, 20);
+            await appendLines(path, [
+              removeLine('[Image #1]', takenAt, 'second-taken'),
+              takenLine('second-taken', '[Image #1]', takenAt),
+            ]);
+            await until(
+              () => itemsOf(events).any((item) => item.id == 'second-taken'),
+              what: 'the line Claude took it with',
+            );
+
+            expect(shown(itemsOf(events), 'second-taken').last, [
+              saved('20261111T161000.050Z', 'second.png'),
+            ]);
           },
         );
       },
@@ -1419,6 +1563,65 @@ void main() {
             expect(shown(page.items, 'both'), [
               'Look at the graph',
               [saved('20261111T160930.000Z', 'graph.png')],
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a Claude chat whose agent was typed a step that quotes "[Image #7]", then a review\'s ask as its box came, your note there with dock.png, then your "Look at the graph" with graph.png, joined in its box,',
+      () {
+        const step = 'unit S1 is yours · compare it with [Image #7]';
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+
+        setUpAll(() async {
+          final at = DateTime.utc(2026, 11, 11, 16, 10);
+          final String images;
+          (world, images) = await imagesWorld(builder, now: () => at);
+          agent = await readyChatIn(world);
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          final dock = ChatImages(directory: images, now: () => at).save(
+            agent.chatId,
+            [ChatImage(name: 'dock.png', bytes: png)],
+          ).single;
+          await world.agents.typeFor(agent.chatId, typedNote([step]));
+          await world.agents.sendToChat(
+            agent.chatId,
+            '',
+            after: askNote('$noteWithImage\n$dock'),
+          );
+          await world.agents.sendToChat(
+            agent.chatId,
+            'Look at the graph',
+            images: [ChatImage(name: 'graph.png', bytes: png)],
+          );
+        });
+
+        test(
+          'when Claude takes them as one message, whose images no line of its names, and its page is read, '
+          'then your message shows graph.png alone (S919).',
+          () async {
+            await appendLines(path, [
+              claudeImagePrompt(
+                'both',
+                '${typedNote([step])}'
+                    '[Image #1]${askNote(noteWithImage)}'
+                    '[Image #2]Look at the graph',
+                DateTime.utc(2026, 11, 11, 16, 10, 1),
+                images: 2,
+                prompt: 'p1',
+              ),
+            ]);
+            final page = await world.streams.page(agent.chatId);
+
+            expect(shown(page.items, 'both'), [
+              'Look at the graph',
+              [saved('20261111T161000.000Z', 'graph.png')],
             ]);
           },
         );
