@@ -17,7 +17,7 @@ import '../support/pause_all_fixtures.dart';
 // Agents on an older Claude Code or Codex, in the window (A128; agents.md,
 // *Onto a new Claude Code or Codex*): the panel Pause all opens lists them
 // by program after the part it opened at, each with the version it runs
-// and that it updates when it rests, with Update all now; the status bar
+// and that it updates with its next message, with Update all now; the status bar
 // says nothing of them, and Pause all pulls as it does without them.
 
 /// A time on the page's day, 6 November 2026.
@@ -94,7 +94,7 @@ void main() {
 
     testWidgets(
       "when the bar's count is clicked, "
-      'then the panel lists Search and its implementer after the interrupted, each with its version, updating when it rests.',
+      'then the panel lists Search and its implementer after the interrupted, each with its version, updating with its next message.',
       (tester) async {
         await openAtInterrupted(
           tester,
@@ -104,8 +104,8 @@ void main() {
 
         expect(sheetRows(tester), [
           'Design pages · kestrel | trying again at 14:36',
-          'Search · Larch | 2.1.300 · updates when it rests',
-          'implementer · Larch | 0.168.0 · updates when it rests',
+          'Search · Larch | 2.1.300 · updates with its next message',
+          'implementer · Larch | 0.168.0 · updates with its next message',
         ]);
       },
     );
@@ -162,9 +162,11 @@ void main() {
             codex: beside('Codex', '0.169.0 installed'),
             order:
                 top('Claude Code') <
-                    rowTop('2.1.300 · updates when it rests') &&
-                rowTop('2.1.300 · updates when it rests') < top('Codex') &&
-                top('Codex') < rowTop('0.168.0 · updates when it rests'),
+                    rowTop('2.1.300 · updates with its next message') &&
+                rowTop('2.1.300 · updates with its next message') <
+                    top('Codex') &&
+                top('Codex') <
+                    rowTop('0.168.0 · updates with its next message'),
           ),
           (claude: true, codex: true, order: true),
         );
@@ -193,7 +195,7 @@ void main() {
             ?.fontSize;
         expect(
           sizeOf('2.1.330 installed'),
-          sizeOf('2.1.300 · updates when it rests'),
+          sizeOf('2.1.300 · updates with its next message'),
         );
       },
     );
@@ -268,7 +270,9 @@ void main() {
             in find
                 .descendant(
                   of: pausingSheet,
-                  matching: find.text('2.1.300 · updates when it rests'),
+                  matching: find.text(
+                    '2.1.300 · updates with its next message',
+                  ),
                 )
                 .evaluate())
           tester.getRect(
@@ -316,7 +320,7 @@ void main() {
   testWidgets(
     'Given every agent running, five at work, the prototyper on Claude Code 2.1.300 with 2.1.330 installed, '
     'when Pause all is held its whole second, '
-    'then its sheet lists the prototyper again after Pausing all, with its version, updating when it rests.',
+    'then its sheet lists the prototyper again after Pausing all, with its version, updating with its next message.',
     (tester) async {
       setDesktopDrawingSize(tester);
       await showPauseAll(
@@ -339,7 +343,7 @@ void main() {
               tester.getTopLeft(inPanel('On an older version')).dy,
         ),
         (
-          last: 'prototyper · Larch | 2.1.300 · updates when it rests',
+          last: 'prototyper · Larch | 2.1.300 · updates with its next message',
           below: true,
         ),
       );

@@ -126,7 +126,7 @@ void main() {
             'Pause Ruddr Coordinator and its team?',
             '21 of its 27 agents are at work. Each finishes its current '
                 'step, then stops with what still runs in its terminal.',
-            'Their sessions are saved, and they resume from there.',
+            'Their sessions are saved, and resume from there.',
             'Cancel',
             'Pause',
           ]);
@@ -232,7 +232,7 @@ void main() {
           expect(questionWords(tester), [
             'Pause Ruddr Coordinator and its team?',
             'None of its 27 agents is at work now.',
-            'Their sessions are saved, and they resume from there.',
+            'Their sessions are saved, and resume from there.',
             'Cancel',
             'Pause',
           ]);
@@ -435,7 +435,7 @@ void main() {
             'Pause Ruddr Coordinator and its team?',
             '21 of its 27 agents are at work. Each finishes its current '
                 'step, then stops with what still runs in its terminal.',
-            'Their sessions are saved, and they resume from there.',
+            'Their sessions are saved, and resume from there.',
             'Cancel',
             'Pause',
           ]);

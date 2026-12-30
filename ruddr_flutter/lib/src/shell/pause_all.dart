@@ -843,8 +843,8 @@ class PauseWaits extends HookConsumerWidget {
 ///   Codex*), while any agent is, after the part it opened at: how many,
 ///   then the agents by program, Claude Code first, each program with the
 ///   version installed beside it, a line between programs, each row with
-///   the version its agent runs, and that it updates when it rests; then
-///   Update all now, which moves them all at once. An older version is
+///   the version its agent runs, and that it updates with its next message;
+///   then Update all now, which moves them all at once. An older version is
 ///   nothing to watch, so it never opens the panel, nor keeps it open.
 ///
 /// On a server that stops each agent at its step, [PauseSteps] stands in the
@@ -1431,8 +1431,8 @@ enum PausingRowSays {
   /// Interrupted part says it (S146).
   nextTry,
 
-  /// The version its agent runs, and that it updates when it rests, as the
-  /// panel's part on an older version says it (A128).
+  /// The version its agent runs, and that it updates with its next message,
+  /// as the panel's part on an older version says it (A128, L730).
   version,
 }
 
@@ -1527,7 +1527,7 @@ class PausingRow extends HookConsumerWidget {
           when says == PausingRowSays.version =>
         WholeLine(
           child: Text(
-            '$runs · updates when it rests',
+            '$runs · updates with its next message',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: muted,
