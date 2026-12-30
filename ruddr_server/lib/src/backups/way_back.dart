@@ -40,6 +40,8 @@ final class WayBack {
     required String database,
     required this.server,
     this.freeOn = _freeOn,
+    this.takenBackBy = const Duration(seconds: 150),
+    this.log = _say,
   }) : database = File(database).absolute.path;
 
   /// The database's file.
@@ -51,6 +53,17 @@ final class WayBack {
   /// The free space on the disk a folder is on, in bytes; null where it
   /// can't be read.
   final Future<int?> Function(String folder) freeOn;
+
+  /// By when, from the data's copy on, the server before this one is back, if
+  /// it comes back: the 120 s an install.sh waits for an answer
+  /// (`ANSWER_WITHIN`), and 30 more for it to see that they're over, on a busy
+  /// machine too, and end this one.
+  final Duration takenBackBy;
+
+  /// Hears that [takenBackBy] passed with the update not done.
+  final void Function(String message) log;
+
+  static void _say(String message) => stderr.writeln('update: $message');
 
   /// The copy's name after the database's, while the update isn't done.
   static const underWayName = '.way-back';
@@ -74,6 +87,23 @@ final class WayBack {
 
   /// Whether the server stops, so it asks itself nothing more ([answered]).
   var _closed = false;
+
+  /// Whether the copy can still come back over the data ([settled]), and done
+  /// once it can't.
+  var _comesBack = false;
+  final _settled = Completer<void>();
+
+  /// Ends the wait for the update once [takenBackBy] passed.
+  Timer? _limit;
+
+  /// Done once what's written to the data stays, as the update is
+  /// ([answered]): until then the copy can come back over it, and a call that
+  /// writes would be lost with no word (S871; holdWrites). Past [takenBackBy]
+  /// with this server still here, nobody takes it back, and it's done too, as
+  /// for one that can't reach itself, which its log says. Null with no copy
+  /// that could, as where the server had nothing to migrate. It fails with
+  /// [UpdateUndone] once the server stops first ([close]).
+  Future<void>? get settled => _comesBack ? _settled.future : null;
 
   /// Whether an install.sh put this server in and waits for it to answer, or
   /// was cut short there: what it replaced can come back.
@@ -145,6 +175,23 @@ final class WayBack {
   /// whole and checked under [underWayName] before anything else, or there's
   /// none. Gives why it failed, in words, or null.
   Future<String?> keep() async {
+    final why = await _keep();
+    // One from an earlier start too, whose update isn't done.
+    _comesBack = why == null && File(_underWay).existsSync();
+    if (_comesBack) {
+      _limit = Timer(takenBackBy, () {
+        log(
+          'it isn\'t told as done after ${takenBackBy.inSeconds} s, and the '
+          'version before isn\'t back: what you do from here on is kept, and '
+          'what waited for it goes on',
+        );
+        stays();
+      });
+    }
+    return why;
+  }
+
+  Future<String?> _keep() async {
     if (!await _copies()) return null;
     if (await room() case final why?) return why;
     final part = File('$_underWay.part');
@@ -222,10 +269,29 @@ final class WayBack {
     }
     final said = File('$_folder/$notStartedFileName');
     if (await said.exists()) await said.delete();
+    stays();
   }
 
-  /// Ends the wait of [answered], as the server stops.
-  void close() => _closed = true;
+  /// Has what's written from here on stay ([settled]): the update is done, or
+  /// the server goes on though that couldn't be said.
+  void stays() {
+    if (_settled.isCompleted) return;
+    _limit?.cancel();
+    _comesBack = false;
+    _settled.complete();
+  }
+
+  /// Ends the wait of [answered], as the server stops, and with it that of
+  /// each call that writes ([settled]), so the stop waits for none of them.
+  void close() {
+    _closed = true;
+    _limit?.cancel();
+    if (!_settled.isCompleted) {
+      _settled
+        ..future.ignore()
+        ..completeError(const UpdateUndone());
+    }
+  }
 
   /// Says in the data folder why the server can't start, [why]
   /// ([sayNotStarted]), and gives the status it ends with:
@@ -248,6 +314,17 @@ final class WayBack {
 
   static Future<int?> _freeOn(String folder) async =>
       (await DiskService.diskOf(folder))?.free;
+}
+
+/// What a call that writes ends with where its server stops before the update
+/// that put it in is done ([WayBack.settled]): nothing of it was begun.
+final class UpdateUndone implements Exception {
+  const UpdateUndone();
+
+  @override
+  String toString() =>
+      'the server stops before the update that put it in is done: nothing of '
+      'this call was begun';
 }
 
 /// Says in the data folder [folder] why its server couldn't start, [why]

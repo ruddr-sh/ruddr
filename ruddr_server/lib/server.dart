@@ -244,15 +244,15 @@ Future<Serverpod> run(
                 '${CarriedServer.logIn('~')}' : ''}',
     );
   }
-  if (update case final wayBack?) _updateDone(pod, wayBack);
+  if (update case final wayBack?) _updateDone(wayBack);
   return pod;
 }
 
-/// Says that the update which put [pod]'s server in is done, once it answers
+/// Says that the update which put this server in is done, once it answers
 /// ([WayBack.answered]), or as it can't be said ends it where its install
-/// waits to hear it.
-void _updateDone(Serverpod pod, WayBack wayBack) {
-  pod.experimental.shutdownTasks.addTask('Update', () async => wayBack.close());
+/// waits to hear it. Until then, what you and your agents do waits (S871;
+/// [holdWrites]).
+void _updateDone(WayBack wayBack) {
   unawaited(
     wayBack.answered().onError<FileSystemException>((error, _) async {
       final why =
@@ -261,6 +261,7 @@ void _updateDone(Serverpod pod, WayBack wayBack) {
       // Its install would take it for one that never answered.
       if (wayBack.installing) await _cantStart(wayBack, why);
       stderr.writeln('update: $why');
+      wayBack.stays();
     }),
   );
 }
@@ -377,10 +378,17 @@ Future<Serverpod> _start(
   final writer = WriterTurns(loop: loop);
   // What the server writes for itself stands behind them all (S811).
   final ownWrites = OwnWrites(writer);
+  // Its way back from an update, where it has one, below.
+  WayBack? wayBack;
   final pod = _RuddrPod(
     args,
     Protocol(),
-    _TimedEndpoints(callTimes, loop, diskWrites),
+    _TimedEndpoints(
+      callTimes,
+      loop,
+      diskWrites,
+      settled: () => wayBack?.settled,
+    ),
     serverDirectory: Directory(thisMachine.dataFolder),
     databaseInterceptor: (session, database) => TimedDatabase(
       database,
@@ -417,7 +425,7 @@ Future<Serverpod> _start(
   // whose server doesn't start can be taken back (S814): the installed
   // server's alone, as its backups are. With no copy, nothing is migrated,
   // and the server ends.
-  final wayBack = switch (pod.config.database) {
+  wayBack = switch (pod.config.database) {
     final SqliteDatabaseConfig database
         when installed && pod.config.applyMigrations =>
       WayBack(
@@ -2002,11 +2010,13 @@ Future<Serverpod> _start(
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.
   // Then nothing more is read (S828): what waits for a read is told so at once,
-  // before Serverpod waits for the calls under way, some of them such reads.
+  // before Serverpod waits for the calls under way, some of them such reads;
+  // and so is a call that waits for the update to be done (S871).
   pod.beforeShutdown = () async {
     try {
       await machine.restarting();
     } finally {
+      wayBack?.close();
       transcripts.stopReading();
       stopReadsApart();
       await Future.wait([warming.close(), readsAside.close()]);
@@ -2474,16 +2484,20 @@ final class _RuddrPod extends Serverpod {
   }
 }
 
-/// The generated endpoints, each call timed (S155; [timeCalls]), refused in
-/// words where your PC's disk takes no writes (S749; [refuseOnDisk]), and each
-/// refusal said in words for you, its cause logged where they leave it out
-/// (S839; [sayRefusals]).
+/// The generated endpoints, each call timed (S155; [timeCalls]), those that
+/// write held until the update that put the server in is done (S871;
+/// [holdWrites]), each refused in words where your PC's disk takes no writes
+/// (S749; [refuseOnDisk]), and each refusal said in words for you, its cause
+/// logged where they leave it out (S839; [sayRefusals]).
 final class _TimedEndpoints extends Endpoints {
-  _TimedEndpoints(this.times, this.loop, this.disk);
+  _TimedEndpoints(this.times, this.loop, this.disk, {required this.settled});
 
   final CallTimes times;
   final LoopWatch loop;
   final DiskWrites disk;
+
+  /// What each call that writes waits for ([WayBack.settled]).
+  final Future<void>? Function() settled;
 
   @override
   void initializeEndpoints(Server server) {
@@ -2491,6 +2505,7 @@ final class _TimedEndpoints extends Endpoints {
     PictureBytesEndpoint.addTo(this, server);
     sayRefusals(this, log: (line) => stderr.writeln('calls: $line'));
     refuseOnDisk(this, disk, chatOf: chatOfCall);
+    holdWrites(this, settled);
     timeCalls(this, times, loop: loop);
   }
 }

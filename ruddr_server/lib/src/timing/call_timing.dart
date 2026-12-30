@@ -146,6 +146,10 @@ final class WriterHold {
 /// What a call's time goes to, its waits for locks aside
 /// ([CallTiming.locks]; S155).
 enum CallPart {
+  /// Waiting for the update that put the server in to be done, as it writes
+  /// (S871; holdWrites).
+  update('the update'),
+
   /// Waiting for its turn to read a long stretch of a transcript, behind
   /// the ones being read (L589; readApart).
   longRead('a long read\'s turn'),
