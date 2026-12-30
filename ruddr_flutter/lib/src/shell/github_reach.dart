@@ -8,16 +8,20 @@ import '../widgets/shown_fade.dart';
 import 'time.dart';
 
 // GitHub out of reach, as a project's lists of what it holds say it, its
-// PRs' lanes and its issues' tabs (github.md, *Reads and refresh*): what
-// they show is the server's copy, and since when it stands
-// ([GitHubCopy.outOfReachSince]).
+// PRs' lanes and its issues' tabs, and an issue opened from them (github.md,
+// *Reads and refresh*): what they show is the server's copy, and since when
+// it stands ([GitHubCopy.outOfReachSince]).
 
-/// The line over what a list shows from the server's copy while GitHub is
-/// out of reach: since when it stands, [since], as the time passes.
+/// The line over what a list, or an issue, shows from the server's copy while
+/// GitHub is out of reach: since when it stands, [since], as the time passes.
 class GitHubOutOfReach extends HookConsumerWidget {
-  const GitHubOutOfReach({super.key, required this.since});
+  const GitHubOutOfReach({super.key, required this.since, this.side = 8});
 
   final DateTime since;
+
+  /// The room at its sides, a list's rows' own unless given, for it to stand
+  /// where the faces under it do.
+  final double side;
 
   /// Why a list couldn't read what it never read, GitHub not reached.
   static const why = 'GitHub is out of reach';
@@ -32,7 +36,7 @@ class GitHubOutOfReach extends HookConsumerWidget {
       (now) => waitLabelChanges(since, now),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+      padding: EdgeInsets.fromLTRB(side, 6, side, 4),
       child: Text(
         labelOf(spanLabel(now.difference(since))),
         style: TextStyle(

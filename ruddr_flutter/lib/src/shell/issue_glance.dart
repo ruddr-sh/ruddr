@@ -45,6 +45,7 @@ import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'draft_in_place.dart';
+import 'github_reach.dart' show GitHubOutOfReach;
 import 'github_words.dart' show WordsForGitHub;
 import 'issue_view.dart' show issueOpenedProvider;
 import 'kept_boxes.dart';
@@ -1157,7 +1158,9 @@ class IssueClosedBy extends StatelessWidget {
 /// standing in the repository tagged, over its words, all on one line
 /// ([TalkCard], [OnTalkLine]); then your reply waiting for Post, where
 /// GitHub will show it ([IssueReplyCard]). What stands at its [top]
-/// scrolls with them, as the issue opened's head does. At its foot, what
+/// scrolls with them, as the issue opened's head does. While GitHub is out of
+/// reach, the line its list has over its rows stands over its post
+/// ([GitHubOutOfReach]; L756). At its foot, what
 /// comes in at its end, your reply as you keep it and a comment as it
 /// lands, keeps the view on the foot as it opens in, as every thread's
 /// does ([FollowsFoot]); scrolled up, the view stays where you are. It
@@ -1264,9 +1267,17 @@ class IssueTalk extends ConsumerWidget {
         ),
       ),
     );
+    final since = issue.outOfReachSince;
     final entries = [
       for (final each in top)
         KeyedSubtree(key: each.key ?? ValueKey(each), child: each),
+      // Under its head, as over its list's rows.
+      if (since != null)
+        GitHubOutOfReach(
+          key: const ValueKey(#outOfReach),
+          since: since,
+          side: 0,
+        ),
       for (final (at, comment) in said.indexed) card(at, comment),
       if (reply != null)
         KeyedSubtree(
@@ -1277,7 +1288,8 @@ class IssueTalk extends ConsumerWidget {
     // Laid out as they scroll into view, as every long list is: an issue
     // can hold many comments.
     return FollowsFoot.slivers(
-      entries: entries.length,
+      // What says since when it stands is none of what came in it.
+      entries: entries.length - (since == null ? 0 : 1),
       sends: sendsFrom(
         ref,
         issueReplyBoxOf(

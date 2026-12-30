@@ -4096,11 +4096,17 @@ final class ServerBackend implements Backend {
       _api.takeIssueBack(project.value, number);
 
   /// The issue's glance as the server reads it from GitHub, then again as
-  /// it or your reply moves (S569). After a drop, the server's watch gives
-  /// it again whole.
+  /// it or your reply moves (S569), or as GitHub goes out of reach and comes
+  /// back (S986; [_CopyReach]). After a drop, the server's watch gives it
+  /// again whole.
   @override
-  Stream<IssueGlance> watchIssue(ProjectId project, int number) =>
-      _watched(() => _api.watchIssue(project.value, number)).map(issueGlanceOf);
+  Stream<IssueGlance> watchIssue(ProjectId project, int number) {
+    final reach = _CopyReach();
+    return _watched(() => _api.watchIssue(project.value, number)).map((issue) {
+      reach.told(readAt: issue.readAt, reached: issue.reached);
+      return issueGlanceOf(issue, outOfReachSince: reach.since);
+    });
+  }
 
   @override
   Future<void> replyToIssue(
@@ -6996,7 +7002,7 @@ final class _RowsRead<K, R> extends _RowsMove<K, R> {
 }
 
 /// How the server's copy of what a repository holds on GitHub, its pull
-/// requests or its issues, stands to it, as their snapshots and their
+/// requests, its issues or one of them, stands to it, as their snapshots and their
 /// reaches tell it: when it last matched GitHub, null before it ever did,
 /// and whether GitHub was reached the last time it was read, which stands
 /// through a snapshot that doesn't know, as one of a server just started,
@@ -7013,7 +7019,10 @@ final class _CopyReach {
   /// Whether a snapshot is read as it comes: with GitHub out of reach, the
   /// copy as it last matched it is what there is to show. One that never
   /// matched it says nothing of what GitHub holds.
-  bool get stands => !reached && readAt != null;
+  bool get stands => since != null;
+
+  /// Since when the copy stands so; null for one that doesn't.
+  DateTime? get since => reached ? null : readAt;
 }
 
 /// What the server tells beside the rows moved, as an issue list's looks
