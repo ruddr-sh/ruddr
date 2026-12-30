@@ -12,7 +12,6 @@ import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/model/review.dart' show notesGoLine;
 import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/info_run.dart' show InfoLineRow;
@@ -1147,10 +1146,7 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(tester.getCenter(prRow(5602)));
       await settle(tester);
-      final button = find.descendant(
-        of: prRow(5602),
-        matching: find.widgetWithText(Button, 'Ask an agent'),
-      );
+      final button = askOnRow(5602);
       final under = tester.getRect(button);
 
       await tester.tap(button);

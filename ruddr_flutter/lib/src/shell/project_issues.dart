@@ -22,11 +22,11 @@ import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/buttons.dart';
+import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
-import '../widgets/shown_fade.dart';
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
@@ -791,8 +791,8 @@ class _CameIn extends StatelessWidget {
 /// was started in, by its face and name, which opens it, then a badge for
 /// each PR that closes it, which opens its review here; its Last word, who
 /// spoke last by their face and name, or No reply yet; and its time. Its
-/// hover holds Start where its work will stand, none with a chat on it,
-/// and GitHub's door over its time. A click elsewhere on it is [onOpen],
+/// hover holds Start, none with a chat on it, then GitHub's door, over its
+/// title's end ([EndActions]; L712). A click elsewhere on it is [onOpen],
 /// from where it was clicked, at a glance when Shift is held.
 ///
 /// On the phone it says the same in lines (design page 120; github.md,
@@ -982,7 +982,6 @@ class IssueTile extends HookConsumerWidget {
         ),
       );
     }
-    final showsHover = hovered.value || starting.value;
     return Semantics(
       label: labelOf(row),
       child: Listener(
@@ -1000,48 +999,35 @@ class IssueTile extends HookConsumerWidget {
                 size: IssueColumns.face,
               ),
             ),
-            issue: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 3.5,
-              children: [title, byline],
-            ),
-            work: _Work(
-              project: project,
-              row: row,
-              chat: chat,
-              start: ShownFade(
-                shown: showsHover,
-                rest: const SizedBox.shrink(),
-                child: StartIssueButton(
-                  project: project.id,
-                  number: row.number,
-                  title: row.title,
-                  onOpen: (open) => starting.value = open,
-                ),
-              ),
-            ),
-            lastWord: lastWord,
-            // GitHub's door over the time, on its hover.
-            time: Stack(
-              alignment: Alignment.centerRight,
-              children: [
-                time,
+            // Its actions over its title's end, clear of every column with a
+            // name.
+            issue: EndActions(
+              shown: hovered.value || starting.value,
+              actions: [
+                if (row.chat == null)
+                  StartIssueButton(
+                    project: project.id,
+                    number: row.number,
+                    title: row.title,
+                    onOpen: (open) => starting.value = open,
+                  ),
                 if (onGitHub != null)
-                  ShownFade(
-                    shown: showsHover,
-                    rest: const SizedBox.shrink(),
-                    child: ColoredBox(
-                      color: Color.alphaBlend(palette.hover, palette.page),
-                      child: IconButtonGhost(
-                        glyph: Glyphs.external,
-                        label: gitHubLabel,
-                        onPressed: () => onGitHub(ref),
-                      ),
-                    ),
+                  IconButtonGhost(
+                    glyph: Glyphs.external,
+                    label: gitHubLabel,
+                    onPressed: () => onGitHub(ref),
                   ),
               ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3.5,
+                children: [title, byline],
+              ),
             ),
+            work: _Work(project: project, row: row, chat: chat),
+            lastWord: lastWord,
+            time: Align(alignment: Alignment.centerRight, child: time),
           ),
         ),
       ),
@@ -1051,20 +1037,13 @@ class IssueTile extends HookConsumerWidget {
 
 /// An issue row's Work (page 106's `.wk`): the chat it was started in, by
 /// its face and name, a click opening it; then a badge for each PR that
-/// closes it, a click opening its review here; with no chat, [start], where
-/// the work will stand, as the desktop's row has it on its hover.
+/// closes it, a click opening its review here.
 class _Work extends ConsumerWidget {
-  const _Work({
-    required this.project,
-    required this.row,
-    required this.chat,
-    this.start,
-  });
+  const _Work({required this.project, required this.row, required this.chat});
 
   final Project project;
   final ProjectIssue row;
   final Chat? chat;
-  final Widget? start;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1128,7 +1107,6 @@ class _Work extends ConsumerWidget {
               ),
             ),
           ),
-        if (chat == null && row.chat == null) ?start,
       ],
     );
   }
