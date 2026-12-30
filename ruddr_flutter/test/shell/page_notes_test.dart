@@ -24,6 +24,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/to_send.dart' show inToSend, restOnSends;
 import '../support/system.dart';
 import 'page_margin_test.dart' show n1Card, n4Card, webWith;
 import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
@@ -223,18 +224,25 @@ void main() {
         },
       );
 
-      testWidgets('when it opens docked and the pointer rests on Send notes, '
-          'then its tip says Send notes, naming Ctrl+Enter.', (tester) async {
-        await startWithPage(tester, backend, webWith());
-        await openPageIn(tester);
+      testWidgets(
+        'when it opens docked and the pointer rests on Send notes, '
+        'then the card under it says Send notes, naming Ctrl+Enter, in place of a tip (A710).',
+        (tester) async {
+          await startWithPage(tester, backend, webWith());
+          await openPageIn(tester);
 
-        await restOn(tester, sendNotes);
+          await restOnSends(tester, sendNotes);
 
-        expect(
-          tipSays(sendNotes, 'Send notes', keys: 'Ctrl+Enter'),
-          findsOneWidget,
-        );
-      });
+          expect(
+            (
+              says: inToSend(find.text('Send notes')).evaluate().length,
+              keys: inToSend(find.text('Ctrl+Enter')).evaluate().length,
+              tips: tipSays(sendNotes, 'Send notes').evaluate().length,
+            ),
+            (says: 1, keys: 1, tips: 0),
+          );
+        },
+      );
 
       testWidgets(
         'when it opens docked and Ctrl+Enter is pressed, no box having the cursor, '

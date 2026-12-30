@@ -2147,6 +2147,18 @@ List<CodeSymbol> codeScopesKept(
 String pathAt(ReviewFile file, CodeSide side) =>
     side == CodeSide.base ? file.from ?? file.path : file.path;
 
+/// The path of each of [files] by what it's called at each end, the first
+/// that is.
+Map<(String, CodeSide), String> pathsIn(List<ReviewFile> files) {
+  final named = <(String, CodeSide), String>{};
+  for (final file in files) {
+    for (final side in CodeSide.values) {
+      named.putIfAbsent((pathAt(file, side), side), () => file.path);
+    }
+  }
+  return named;
+}
+
 /// The lines [note] is on now, at an end of [review]: where the server
 /// placed it (S284), carried to its folder's head or base from an older
 /// commit, their numbers and their file as they stand there; none once

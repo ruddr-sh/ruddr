@@ -413,37 +413,29 @@ class PageActions {
   /// questions, on its way.
   OpenEdits _editsOn(PageId page) {
     final row = _ref.read(agentPageProvider(page));
-    final (:notes, :questions) = _waitingOn(page, row);
     return _ref.read(noteEditsProvider).keepOpen([
-      for (final entry in notes)
-        if (entry.id != null) WaitingOnPage(page, entry, chat: row?.chat),
-      for (final (question, entries) in questions)
-        for (final entry in entries)
-          if (entry.id != null && entry.kind == DecisionEntryKind.note)
-            WaitingOnDecision(question.id, entry, chat: question.chat),
+      if (row != null)
+        for (final each in _ref.read(pageToSendProvider(page)))
+          ?waitingNoteOf(row, each),
     ]);
   }
 
-  /// Your notes and writes that wait on [page], as [row] has it, and on each of
-  /// its questions, your answers too, wherever the window holds them.
+  /// Your notes and writes that wait on [page], and on each of its questions
+  /// that has any, your answers too ([pageToSendProvider]).
   ({List<PageEntry> notes, List<(Decision, List<DecisionEntry>)> questions})
-  _waitingOn(PageId page, AgentPage? row) => (
-    notes: row == null
-        ? const []
-        : _ref.read(pageViewProvider(page)).value?.waitingOn(row) ?? const [],
-    questions: [
-      for (final question in _ref.read(pageEveryQuestionProvider(page)))
-        (
-          question,
-          [
-            for (final entry
-                in _ref.read(decisionViewProvider(question.id)).value?.thread ??
-                    const <DecisionEntry>[])
-              if (waitsWithNotes(question, row, entry)) entry,
-          ],
-        ),
-    ],
-  );
+  _waitingOn(PageId page) {
+    final notes = <PageEntry>[];
+    final questions = <DecisionId, (Decision, List<DecisionEntry>)>{};
+    for (final each in _ref.read(pageToSendProvider(page))) {
+      switch (each) {
+        case NoteToSend(:final entry):
+          notes.add(entry);
+        case QuestionToSend(:final question, :final entry):
+          (questions[question.id] ??= (question, [])).$2.add(entry);
+      }
+    }
+    return (notes: notes, questions: [...questions.values]);
+  }
 
   /// Deletes your note or write [note] on [page] as it waits for Send notes
   /// (S81).
@@ -583,7 +575,7 @@ class PageActions {
     var upTo = 0;
     final questions = <(DecisionId, int)>[];
     if (sends) {
-      final waiting = _waitingOn(page, row);
+      final waiting = _waitingOn(page);
       for (final entry in waiting.notes) {
         upTo = math.max(upTo, entryNumberOf(entry.id));
       }

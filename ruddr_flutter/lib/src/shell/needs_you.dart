@@ -17,8 +17,6 @@ import '../widgets/line_box.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
-import '../widgets/wheel_glide.dart';
-import '../widgets/whole_pixels.dart';
 import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
@@ -31,6 +29,7 @@ import 'open_item.dart';
 import 'page_card.dart' show openPageAt;
 import 'pages_state.dart';
 import 'project_work.dart' show workWaitsWords;
+import 'rest_card.dart';
 import 'team.dart';
 import 'time.dart';
 
@@ -757,19 +756,10 @@ class NeedCard extends HookConsumerWidget {
   /// Tells that one of its entries opened.
   final VoidCallback onOpen;
 
-  /// How wide it is (the page's `.qpop`).
-  static const width = 360.0;
-
-  /// How far in from its sides its rows stand, their corners its own less
-  /// that (look.md, *Corners*).
-  static const side = 8.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final shows = DecisionShows.of(context, ref);
     final agent = ref.watch(agentProvider(chat.kind));
-    final counts = waits.told.join(' · ');
     void opened(void Function() open) {
       onOpen();
       open();
@@ -835,83 +825,33 @@ class NeedCard extends HookConsumerWidget {
           ),
     ];
 
-    return Container(
-      width: width,
-      padding: const EdgeInsets.fromLTRB(side, 10, side, 8),
-      decoration: BoxDecoration(
-        color: palette.page,
-        borderRadius: BorderRadius.circular(Radii.float),
-        boxShadow: Shadows.float(Theme.of(context).brightness),
-      ),
-      child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: FontSizes.s, color: palette.ink),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                spacing: 8,
-                children: [
-                  // A long name gives way, the counts kept whole.
-                  Flexible(
-                    child: Text(
-                      chat.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Text(
-                    counts,
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontSize: FontSizes.xs,
-                      color: palette.ink3,
-                    ),
-                  ),
-                ],
+    return RestCard(
+      title: chat.name,
+      counts: waits.told.join(' · '),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: RestCard.gap,
+        children: [
+          if (waits.gold > 0) ...[
+            const _CardLabel('Needs you'),
+            for (final need in waits.asks)
+              _CardAsk(
+                need: need,
+                row: chat,
+                agent: need.chat.id == chat.id
+                    ? agent
+                    : ref.watch(agentProvider(need.chat.kind)),
+                onOpen: () =>
+                    opened(() => openItem(ref, need.chat.id, shows: shows)),
               ),
-            ),
-            // Past the window's height, what waits scrolls under the
-            // heading, with no scrollbar.
-            Flexible(
-              child: GlideScrollView(
-                bars: BarsAt.head,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 2,
-                  children: [
-                    if (waits.gold > 0) ...[
-                      const _CardLabel('Needs you'),
-                      for (final need in waits.asks)
-                        _CardAsk(
-                          need: need,
-                          row: chat,
-                          agent: need.chat.id == chat.id
-                              ? agent
-                              : ref.watch(agentProvider(need.chat.kind)),
-                          onOpen: () => opened(
-                            () => openItem(ref, need.chat.id, shows: shows),
-                          ),
-                        ),
-                      ...entries(waits.needs),
-                    ],
-                    if (waits.ring > 0) ...[
-                      const _CardLabel('Not blocking'),
-                      ...entries(waits.notBlocking),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+            ...entries(waits.needs),
           ],
-        ),
+          if (waits.ring > 0) ...[
+            const _CardLabel('Not blocking'),
+            ...entries(waits.notBlocking),
+          ],
+        ],
       ),
     );
   }
@@ -926,122 +866,6 @@ class _CardLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       SectionLabel(text, padding: const EdgeInsets.fromLTRB(8, 8, 8, 2));
-}
-
-/// A row of a chat's card that opens what it stands for (the page's
-/// `.qrow`): on the hover's ground under the pointer, and [under] a page,
-/// set in under its line, a line at its start.
-class _CardRow extends HookWidget {
-  const _CardRow({
-    required this.onOpen,
-    required this.child,
-    this.under = false,
-    this.padding = const EdgeInsets.fromLTRB(10, 7, 8, 7),
-  });
-
-  final VoidCallback onOpen;
-  final Widget child;
-  final bool under;
-
-  /// Its corners, its card's less how far in it stands (look.md,
-  /// *Corners*), its left ones square [under] a page's line.
-  static final _corner = Radius.circular(
-    Radii.inside(Radii.float, NeedCard.side),
-  );
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final hovered = useState(false);
-    return Padding(
-      padding: EdgeInsets.only(left: under ? 18 : 0),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, row) => Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                color: palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * t,
-                ),
-                borderRadius: under
-                    ? BorderRadius.horizontal(right: _corner)
-                    : BorderRadius.all(_corner),
-                border: under
-                    ? PixelBorder.of(
-                        context,
-                        left: BorderSide(color: palette.line2, width: 2),
-                      )
-                    : null,
-              ),
-              child: row,
-            ),
-            child: child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A question's or a stop's two lines in a chat's card: [what] and its
-/// age, [since], then [under], muted.
-class _CardLines extends HookConsumerWidget {
-  const _CardLines({
-    required this.what,
-    required this.since,
-    required this.under,
-  });
-
-  final Widget what;
-  final DateTime? since;
-  final Widget under;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final since = this.since;
-    final now = useTime(
-      ref.watch(clockProvider),
-      (now) => since == null ? null : waitLabelChanges(since, now),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 2,
-      children: [
-        Row(
-          spacing: 8,
-          children: [
-            Expanded(child: what),
-            if (since != null)
-              Text(
-                waitLabel(since, now),
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  color: palette.ink3,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-          ],
-        ),
-        DefaultTextStyle.merge(
-          style: TextStyle(color: palette.ink3),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          child: under,
-        ),
-      ],
-    );
-  }
 }
 
 /// A question in a chat's card (the page's `.qrow`): its question and its
@@ -1068,10 +892,10 @@ class _CardQuestion extends StatelessWidget {
       DecisionKind.check => '${decision.decision.path} · a check',
       DecisionKind.one => decision.decision.path,
     };
-    return _CardRow(
+    return RestCardRow(
       under: under,
       onOpen: onOpen,
-      child: _CardLines(
+      child: RestCardLines(
         since: decision.decision.onYouSince,
         what: MessageLine(
           decision.question,
@@ -1118,9 +942,9 @@ class _CardReview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final what = reviewWaitsWords(review);
-    return _CardRow(
+    return RestCardRow(
       onOpen: onOpen,
-      child: _CardLines(
+      child: RestCardLines(
         since: review.waitsOnYouSince,
         what: Text(
           what.isEmpty ? what : what[0].toUpperCase() + what.substring(1),
@@ -1182,9 +1006,9 @@ class _CardAsk extends StatelessWidget {
     final member = need.chat.id == row.id
         ? ''
         : ' · ${teamNameOf(need.chat, row)}';
-    return _CardRow(
+    return RestCardRow(
       onOpen: onOpen,
-      child: _CardLines(
+      child: RestCardLines(
         since: need.since,
         what: Text(
           approval?.summary ?? stopReasonOf(need.chat, agent),
@@ -1234,7 +1058,7 @@ class _CardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return _CardRow(
+    return RestCardRow(
       onOpen: onOpen,
       padding: const EdgeInsets.fromLTRB(10, 7, 8, 3),
       child: Row(

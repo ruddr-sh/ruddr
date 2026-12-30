@@ -60,11 +60,17 @@ abstract final class RecordCards {
   );
 
   /// [whole], one of a page's thread's entries, as its card reads it, as
-  /// [decisionEntry] has a decision's.
+  /// [decisionEntry] has a decision's; but one with no words and no picture,
+  /// as the note Resolve begins in a thread of GitHub's (S304), says so, its
+  /// text blank: it never goes to an agent, so its card counts it among no
+  /// notes to send.
   static PageEntry pageEntry(PageEntry whole) => whole.copyWith(
     element: null,
     words: null,
-    text: null,
+    text: switch (whole) {
+      PageEntry(text: '', images: null || []) => '',
+      _ => null,
+    },
     chips: null,
     images: null,
     changes: null,

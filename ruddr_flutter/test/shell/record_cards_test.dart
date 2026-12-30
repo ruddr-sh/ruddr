@@ -20,8 +20,10 @@ import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' show inPanel, showDecision;
 import '../support/focus.dart' show cardLines, countsOn, restOnRow;
 import '../support/motion.dart' show settle;
+import '../support/no_words_for_agent.dart' show resolvedWithNoWords;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -137,6 +139,24 @@ void main() {
         ),
         (waits: 1, toSend: 1),
       );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review in Design pages, its notes going together, your note on the picker's line 20 waiting, and tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, sent as its card, "
+    'when Design pages shows, '
+    "then the review's card says 1 note to send, as the resolved thread holds none (S304).",
+    (tester) async {
+      await startWithReview(
+        tester,
+        PullReview.backend(
+          thread: [ReviewPage.foldedNote, ...resolvedWithNoWords],
+        ),
+      );
+
+      await tester.pump();
+
+      expect(inPageCard('1 note to send'), findsOneWidget);
     },
   );
 

@@ -11,7 +11,7 @@ import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/folding_row.dart' show FoldingRow;
-import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
+import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import 'fixtures.dart';
 import 'keys.dart' show findTip;
@@ -196,15 +196,16 @@ Finder get _reviewTools => find.descendant(
   ),
 );
 
-/// Ask an agent among the review's own tools: by its words, or by its icon's
-/// tip where the panel is too narrow for them, as beside the lane.
+/// Ask an agent among the review's own tools: with its words, or by its icon
+/// alone where the panel is too narrow for them, as beside the lane, where a
+/// card in place of its tip lists the notes that go with it (A710).
 Finder get askInHead => find.descendant(
   of: _reviewTools,
-  matching: find.byWidgetPredicate(
-    (widget) => switch (widget) {
-      Text(data: 'Ask an agent') || Tip(tip: 'Ask an agent') => true,
-      _ => false,
-    },
+  matching: find.ancestor(
+    of: find.byWidgetPredicate(
+      (widget) => widget is Glyph && widget.data == Glyphs.agent,
+    ),
+    matching: find.byType(AskAgentButton),
   ),
 );
 
@@ -218,7 +219,7 @@ Future<void> askFromReview(WidgetTester tester) async {
     await settle(tester);
     await tester.tap(find.text('Ask an agent'));
   } else {
-    await tester.tap(askInHead.first);
+    await tester.tap(askInHead);
   }
   await settle(tester);
 }

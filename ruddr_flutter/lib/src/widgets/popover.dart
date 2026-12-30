@@ -80,6 +80,7 @@ class Popover extends StatefulWidget {
     this.sheetWidth,
     this.openAtStart = false,
     this.hover = false,
+    this.opensOnRest,
     this.dialog = false,
     this.floats = false,
     this.toTop = false,
@@ -145,6 +146,11 @@ class Popover extends StatefulWidget {
   /// lists what it brings). A control that takes its toggle opens it on a
   /// click or a tap too; a click after a rest keeps what the rest opened.
   final bool hover;
+
+  /// Whether a rest opens it now, asked as the pointer has rested, where it
+  /// opens on one ([hover]): not while it has nothing to show, or what the
+  /// control's click opened stands. A rest opens it at any time unless given.
+  final ValueGetter<bool>? opensOnRest;
 
   /// Uses dialog semantics for a confirmation that floats by its control.
   final bool dialog;
@@ -351,7 +357,7 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// what floats.
   late final _rests = HoverRest<Object>(
     onRest: (_) {
-      if (_open) return;
+      if (_open || !(widget.opensOnRest?.call() ?? true)) return;
       _show(rested: true);
       _rested = true;
     },

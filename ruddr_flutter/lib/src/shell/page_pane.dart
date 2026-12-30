@@ -28,7 +28,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/call_words.dart' show pageNoteNamed;
-import 'package:ruddr_client/message_words.dart' show LineRun;
+import 'package:ruddr_client/message_words.dart'
+    show ChipKind, LineRun, imageTokens, picturesLine;
 import 'package:ruddr_client/waits_for_post.dart';
 import '../backend/acts.dart';
 import '../backend/backend.dart';
@@ -67,6 +68,7 @@ import '../widgets/count_pill.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
+import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/in_view.dart';
@@ -79,7 +81,9 @@ import '../widgets/popover.dart'
         MenuDivider,
         MenuItem,
         MenuPanel,
+        PopPanel,
         Popover,
+        PopoverAsks,
         SheetFade,
         SheetGrab,
         SheetPanel,
@@ -88,8 +92,8 @@ import '../widgets/popover.dart'
         SheetRests,
         SheetScroll,
         SheetSizes,
-        SheetSwipe,
-        SheetTitle;
+        SheetTitle,
+        SheetSwipe;
 import '../widgets/quiet_scrollbar.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -98,7 +102,7 @@ import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/thread_keyboard.dart';
-import '../widgets/tip.dart' show Tip;
+import '../widgets/tip.dart' show KeyWords, Tip;
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/whole_or_none.dart';
 import '../widgets/marked_words.dart';
@@ -129,7 +133,8 @@ import 'message_text.dart';
 import 'on_show.dart';
 import 'open_item.dart';
 import 'new_note_sent.dart';
-import 'note_edits.dart' show WaitingOnPage, noteEditsProvider;
+import 'note_edits.dart'
+    show WaitingOnPage, noteEditsProvider, openEditOf, waitingNoteOf;
 import 'page_acts.dart';
 import 'page_edit.dart';
 import 'page_life.dart';
@@ -144,6 +149,7 @@ import 'pages_state.dart';
 import 'queue_link.dart';
 import 'review_code.dart' show ReviewPeekLine, kindColourOf, threadFoldHeight;
 import 'review_conversation.dart' show DraftChip, conversationWidth;
+import 'rest_card.dart';
 import 'review_threads.dart';
 import 'sent_once.dart';
 import 'message_frame.dart' show MessageAction;
@@ -192,6 +198,7 @@ import '../widgets/shown_fade.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';
+part 'page_to_send.dart';
 part 'page_sheet.dart';
 part 'page_margin.dart';
 part 'page_thread_line.dart';

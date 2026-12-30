@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/acts.dart' show Touch;
 import '../backend/backend.dart' show Refused;
@@ -19,7 +20,15 @@ import 'draft_sync.dart' show draftSyncProvider;
 import 'kept_boxes.dart' show KeptBox;
 import 'kept_sends.dart' show keptSendsProvider;
 import 'mentions.dart' show mentionMarksProvider;
-import 'pages_state.dart' show editingOnPage, pageEditDraft, pageEntrySent;
+import 'image_marks.dart' show sentForm;
+import 'pages_state.dart'
+    show
+        NoteToSend,
+        QuestionToSend,
+        ToSend,
+        editingOnPage,
+        pageEditDraft,
+        pageEntrySent;
 import 'send_to.dart';
 import 'sent_once.dart'
     show Goings, goingProvider, sendsAgainProvider, unshownGoing;
@@ -128,6 +137,49 @@ final class WaitingOnDecision extends WaitingNote {
   );
 }
 
+/// [each], which waits to be sent on [page], as an edit of it goes; null for
+/// one that can't be edited: an answer, or a note that went to an agent which
+/// was never given it.
+WaitingNote? waitingNoteOf(AgentPage page, ToSend each) => switch (each) {
+  NoteToSend(:final entry)
+      when entry.id != null && entryNumberOf(entry.id) > page.sentUpTo =>
+    WaitingOnPage(page.id, entry, chat: page.chat),
+  QuestionToSend(:final question, :final entry)
+      when entry.id != null && entry.kind == DecisionEntryKind.note =>
+    WaitingOnDecision(question.id, entry, chat: question.chat),
+  _ => null,
+};
+
+/// What a note that waits is being edited to: its words as they'd go, with
+/// their pictures' tokens, those pictures, and its picks.
+typedef OpenEdit = ({
+  String text,
+  List<YourImage> images,
+  List<MessageChip> chips,
+});
+
+/// What [note]'s box holds of it, on any of your devices, which goes in its
+/// place when it does ([NoteEdits.keepOpen]), as [read] finds it; null for the
+/// words it has already, or none, which leave it as it was.
+OpenEdit? openEditOf(
+  T Function<T>(ProviderListenable<T> provider) read,
+  WaitingNote note,
+) {
+  final box = note.box;
+  final sent = sentForm(
+    read(composerDraftsProvider.select((words) => words[box])) ?? '',
+    read(composerImagesProvider.select((images) => images[box])) ?? const [],
+  );
+  final (:text, :chips) = trimmedWithChips(
+    sent.text,
+    read(mentionMarksProvider).chipsIn(sent.text),
+  );
+  return sent.images.isEmpty &&
+          (text.isEmpty || text == note.words && !note.hasImages)
+      ? null
+      : (text: text, images: sent.images, chips: chips);
+}
+
 /// What was open of your edits as their notes go ([NoteEdits.keepOpen]): the
 /// threads as they make them, and once the server has them all, null for none.
 typedef OpenEdits = ({List<Touch<Object>> touches, Future<void>? kept});
@@ -201,19 +253,18 @@ class NoteEdits {
     return (touches: touches, kept: kept);
   }
 
-  /// Takes what [note]'s box holds, on its way as its edit; null for the words
-  /// it has already, or none, which leave it as it was.
+  /// Takes what [note]'s box holds, on its way as its edit ([openEditOf]), null
+  /// for none.
   ({Touch<Object> touch, Future<void> kept})? _take(WaitingNote note) {
     final box = note.box;
     final drafts = _ref.read(composerDraftsProvider.notifier);
-    final marks = _ref.read(mentionMarksProvider);
-    final taken = _ref
-        .read(composerImagesProvider.notifier)
-        .take(box, drafts.wordsIn(box));
-    final (:text, :chips) = trimmedWithChips(
-      taken.text,
-      marks.chipsIn(taken.text),
-    );
+    final open = openEditOf(_ref.read, note);
+    _ref.read(composerImagesProvider.notifier).take(box, drafts.wordsIn(box));
+    if (open == null) {
+      drafts.sent(box);
+      return null;
+    }
+    final (:text, :images, :chips) = open;
     final picks = switch (note.chat) {
       final chat? => _ref.read(givenPicksProvider).takenIn(chat, chips),
       null => chips,
@@ -224,25 +275,16 @@ class NoteEdits {
           note._to,
           from: box,
           words: text,
-          images: taken.images,
+          images: images,
           chips: picks is List<MessageChip> ? picks : chips,
         );
     drafts.sent(box);
-    if (taken.images.isEmpty &&
-        (text.isEmpty || text == note.words && !note.hasImages)) {
-      return null;
-    }
     Future<void> goes() async {
       try {
         await _goes(note, edit, picks: picks);
       } catch (error) {
         if (_ref.mounted) {
-          drafts.restore(
-            box,
-            text,
-            images: taken.images,
-            why: whyNotSent(error),
-          );
+          drafts.restore(box, text, images: images, why: whyNotSent(error));
         }
         rethrow;
       }

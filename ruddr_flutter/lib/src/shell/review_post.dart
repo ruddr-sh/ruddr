@@ -6,7 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
-import '../model/page.dart' show AgentPage, PageEntry, PageId;
+import '../model/page.dart' show PageEntry, PageId;
 import '../model/review.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -27,6 +27,7 @@ import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart' show FileName;
 import 'kept_boxes.dart';
 import 'on_its_way.dart';
+import 'page_pane.dart' show ToSendRest;
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'review_state.dart';
@@ -252,22 +253,30 @@ class PhoneReviewFoot extends ConsumerWidget {
             axis: Axis.horizontal,
             fades: true,
             child: switch (row) {
-              AgentPage(chat: null, :final project)
-                  when !closed && number != null =>
+              final held? when held.chat == null && !closed && number != null =>
                 Padding(
                   padding: EdgeInsetsDirectional.only(end: comes ? 0 : _gap),
                   child: SizedBox(
                     width: comes ? width : (width - _gap) / 2,
-                    child: AskAgentButton(
-                      page: page,
-                      project: project,
-                      number: number,
-                      button: (toggle) => Button(
-                        label: AskAgentSheet.title,
-                        glyph: Glyphs.agent,
-                        wide: true,
-                        count: notes == 0 ? null : notes,
-                        onPressed: toggle,
+                    // A long press lists those notes (A710).
+                    child: ToSendRest(
+                      page: held,
+                      label: AskAgentSheet.title,
+                      anchor: (rest) => AskAgentButton(
+                        page: page,
+                        project: held.project,
+                        number: number,
+                        onOpen: rest.onCovered,
+                        button: (toggle) => GestureDetector(
+                          onLongPress: rest.onLongPress,
+                          child: Button(
+                            label: AskAgentSheet.title,
+                            glyph: Glyphs.agent,
+                            wide: true,
+                            count: notes == 0 ? null : notes,
+                            onPressed: toggle,
+                          ),
+                        ),
                       ),
                     ),
                   ),

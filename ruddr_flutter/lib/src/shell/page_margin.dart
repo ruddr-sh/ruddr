@@ -1504,6 +1504,9 @@ LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
   };
 }
 
+/// What a draft you asked for with no words says of itself (A197).
+const askedDraftLine = 'You asked for a draft';
+
 /// Whether [entry] stands among its thread's entries ([_usePageEntries]): a
 /// PR's review's drafts for GitHub (S258) stand at the thread's foot, the
 /// latest alone ([ThreadDraft]); your note with no words at all, as
@@ -1512,10 +1515,7 @@ LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
 bool _drawnIn(PageEntry entry) => switch (entry.kind) {
   _ when noteOnItsWay(entry) => false,
   PageEntryKind.draft || PageEntryKind.discard => false,
-  PageEntryKind.note || PageEntryKind.write =>
-    (entry.words ?? '').trim().isNotEmpty ||
-        entry.images.isNotEmpty ||
-        entry.asksDraft,
+  PageEntryKind.note || PageEntryKind.write => !entry.givesNothing,
   _ => true,
 };
 
@@ -1626,7 +1626,7 @@ List<Widget> _usePageEntries(
                 },
                 child: const InfoLineRow(
                   glyph: Glyphs.pullRequest,
-                  what: 'You asked for a draft',
+                  what: askedDraftLine,
                 ),
               ),
             // Waiting for Send notes, dimmed, saying so, with Delete

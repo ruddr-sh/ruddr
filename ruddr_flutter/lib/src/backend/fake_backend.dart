@@ -15961,12 +15961,17 @@ abstract final class FakeCards {
     editsTaken: whole.editsTaken,
   );
 
-  /// [whole] with none of its words, as [_cut] a decision's.
+  /// [whole] with none of its words, as [_cut] a decision's; blank for one
+  /// with no words and no picture, as the server tells it (S304).
   static PageEntry _cutPage(PageEntry whole) => PageEntry(
     kind: whole.kind,
     at: whole.at,
     id: whole.id,
     note: whole.note,
+    words: switch (whole) {
+      PageEntry(words: '', images: []) => '',
+      _ => null,
+    },
     version: whole.version,
     path: whole.path,
     address: whole.address,
