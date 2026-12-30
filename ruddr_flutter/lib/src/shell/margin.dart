@@ -400,6 +400,10 @@ class MarginCards extends StatefulWidget {
   static void foldCard(BuildContext context) =>
       context.getInheritedWidgetOfExactType<_CardFold>()?.fold();
 
+  /// Where the card you write in stands among [rects], as [MarginCards.rects]
+  /// tells them; null for none.
+  static Rect? composerIn(Map<String, Rect> rects) => rects[_composerKey];
+
   @override
   State<MarginCards> createState() => _MarginCardsState();
 }

@@ -4122,10 +4122,23 @@ class FakeBackend implements Backend {
   /// What a routine's switch, Delete and Undo fail with, while it's set.
   Object? routineRefusal;
 
+  /// What every watch of a project's routines waits for, while it's set,
+  /// before the server sends them, as from a slow server; one that fails ends
+  /// the watch with its error, as a server that can't read them does.
+  Future<void>? routinesHeld;
+
   /// Lists project [project]'s routines, or with none those of the chats in
   /// none, an archived chat's left out, now and as each changes.
   @override
   Stream<List<Routine>> watchRoutines(ProjectId? project) =>
+      switch (routinesHeld) {
+        null => _routinesOf(project),
+        final held => Stream.fromFuture(
+          held,
+        ).asyncExpand((_) => _routinesOf(project)),
+      };
+
+  Stream<List<Routine>> _routinesOf(ProjectId? project) =>
       Stream.multi((listener) {
         List<Routine> listed() => List.unmodifiable([
           for (final each in _routines)

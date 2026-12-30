@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/painting.dart' show Rect;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +8,12 @@ import 'package:ruddr_flutter/src/phone/project_screen.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
 
 import '../support/fixtures.dart';
+import '../support/keys.dart' show findTip;
 import '../support/list_find.dart';
 import '../support/phone.dart' show phoneStack, setTextScale;
 import '../support/routines.dart';
 import '../support/routines_fixtures.dart';
+import '../support/wait_faces.dart' show faceRead;
 
 // A project's routines in its Overview on the phone (A478; routines.md, *In
 // its project*; design page 117 v2, `#phone-project`): the desktop's group,
@@ -45,6 +49,28 @@ void main() {
         },
         {'cut': false, 'after it': true},
       );
+    },
+  );
+
+  testWidgets(
+    'Given Larch on the phone with one routine, which the server holds, '
+    'when its Overview shows and their read fails, '
+    "then Ruddr's face says it couldn't read them, with Try again.",
+    (tester) async {
+      final held = Completer<void>();
+      final backend = FakeBackend(
+        chats: ChatState.chats,
+        routines: [ProjectRoutinesPage.stores],
+      )..routinesHeld = held.future;
+      await startPhoneOnOverview(tester, backend, project: Projects.larch.id);
+
+      held.completeError(StateError('gone'));
+      await letRoutines(tester);
+
+      expect(faceRead(tester, find.byType(ProjectOverview)), [
+        "Couldn't read the routines",
+      ]);
+      expect(findTip('Try again'), findsOneWidget);
     },
   );
 

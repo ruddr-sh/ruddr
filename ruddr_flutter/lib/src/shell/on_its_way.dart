@@ -418,6 +418,10 @@ class OnItsWayFace extends HookConsumerWidget {
   final ChatId? chat;
   final bool lifted;
 
+  /// How far above its room's middle it stands [lifted], where that has the
+  /// room.
+  static double liftOn({required bool phone}) => phone ? 90 : 70;
+
   /// How big the face stands: 40 points on the desktop and 48 on the
   /// phone.
   static double sizeOn({required bool phone}) => phone ? 48 : 40;
@@ -543,14 +547,19 @@ class OnItsWayFace extends HookConsumerWidget {
     // Its why and its command are longer than a view's few words.
     if (wait is ViewElsewhere) {
       return _Lifted(
-        lift: phone ? 90 : 70,
+        lift: liftOn(phone: phone),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: face,
         ),
       );
     }
-    return lifted ? _Lifted(lift: phone ? 90 : 70, child: face) : face;
+    return lifted
+        ? _Lifted(
+            lift: liftOn(phone: phone),
+            child: face,
+          )
+        : face;
   }
 }
 
@@ -1292,25 +1301,28 @@ class _LeavingOverState extends State<_LeavingOver> {
 /// rises, so that what it read, shorter than the face, never cuts it, and
 /// what stands under it glides up with the face; under reduced motion it
 /// shows at once, the face gone. What comes sooner shows at once. The face
-/// keeps [room] round it, as where it stands asks.
+/// keeps [room] round it, as where it stands asks. A wait that began before
+/// it stood here has held for [held] already ([useOnItsWay]).
 class WaitsInPlace extends HookWidget {
   const WaitsInPlace({
     super.key,
     required this.wait,
     this.chat,
     this.room = EdgeInsets.zero,
+    this.held = Duration.zero,
     required this.builder,
   });
 
   final ViewWait? wait;
   final ChatId? chat;
   final EdgeInsets room;
+  final Duration held;
   final WidgetBuilder builder;
 
   @override
   Widget build(BuildContext context) {
     final wait = this.wait;
-    final long = useOnItsWay(wait) != null;
+    final long = useOnItsWay(wait, held: held) != null;
     final faced = useRef(false);
     final standing = switch (wait) {
       final wait? when long || wait is ViewFailed || faced.value => wait,

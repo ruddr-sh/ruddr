@@ -166,6 +166,17 @@ void main() {
     },
   );
 
+  testWidgets("Given harbor, the server's list of the chats on its way, "
+      'when its Overview shows and 600 ms pass, '
+      "then Ruddr's face says it's reading your chats.", (tester) async {
+    final backend = ChatsLate();
+    await startOnHarbor(tester, backend, page: ProjectPage.overview);
+
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(faceRead(tester, overview), ['Reading your chats…']);
+  });
+
   group('Given harbor with no changes in its Work,', () {
     late FakeBackend backend;
 
