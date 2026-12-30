@@ -149,7 +149,14 @@ final class AgentMoves {
   /// stored, then its effects run. Completes once it's stored, or refused.
   /// A chat with no record refuses every move, and so does one whose record
   /// this version can't read ([keepUnread]).
-  Future<Asked> ask(int chatId, AgentMove move) {
+  ///
+  /// [holds] runs as its record takes [move], where that holds what its caller
+  /// sent ([Hold]): before its effects do, one of which may type what's held.
+  Future<Asked> ask(
+    int chatId,
+    AgentMove move, {
+    void Function(Moved moved)? holds,
+  }) {
     final report = AgentMachine.reports(move);
     if (report) (_asking[chatId] ??= []).add(move);
     return _inTurn(chatId, () async {
@@ -166,7 +173,7 @@ final class AgentMoves {
           }
           // Its record tells it from here.
           if (report) _askedNow(chatId, move);
-          _take(chatId, before, move, moved, folded: report);
+          _take(chatId, before, move, moved, folded: report, holds: holds);
         }
         return asked;
       } finally {
@@ -326,9 +333,11 @@ final class AgentMoves {
     AgentMove move,
     Moved moved, {
     bool folded = false,
+    void Function(Moved moved)? holds,
   }) {
     _records[chatId] = moved.record;
     if (!folded) _folded.remove(chatId);
+    if (moved.effects.any((it) => it is Hold)) holds?.call(moved);
     _told(chatId, move, before, moved);
   }
 

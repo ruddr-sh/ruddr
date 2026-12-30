@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:serverpod/serverpod.dart' show Session;
 import 'package:test/test.dart';
@@ -7,6 +8,7 @@ import 'package:test/test.dart';
 import '../agents/support/held_messages.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/held_stops.dart' show HeldWrites;
 import 'support/pause_world.dart';
 
 void main() {
@@ -114,6 +116,71 @@ void main() {
 
             test('then only the first message remains on disk.', () {
               expect(held, [('First', HeldState.going)]);
+            });
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an agent that hc just typed your held "First" into, the server yet to keep that it did,',
+      () {
+        late HeldWrites writes;
+        late PauseWorld world;
+        late AgentView agent;
+        late ({Future<void> reached, void Function() release}) keeping;
+
+        setUpAll(() async {
+          writes = HeldWrites(builder);
+          world = await PauseWorld.start(builder, agentSessions: writes.call);
+          final (paused, _) = await world.pausedChat('second-as-first-is-kept');
+          final typed = Completer<void>();
+          world.terminals.answeringSend = (terminal, text) {
+            if (text != 'First' || typed.isCompleted) return;
+            keeping = writes.hold<HeldMessage>();
+            typed.complete();
+          };
+          await world.agents.sendToChat(paused.chatId, 'First');
+          agent = await world.readyResumed(paused);
+          await untilDone(typed.future, 'hc typing "First"');
+          await untilDone(keeping.reached, 'the server keeping it');
+          await until(
+            () => world.agents
+                .recordOf(agent.chatId)!
+                .liveAsks
+                .any(
+                  (it) =>
+                      it.what == m.Typing.held && it.phase == m.AskPhase.typed,
+                ),
+            what: 'its record told',
+          );
+        });
+
+        group(
+          'when you send it "Second", which its record takes once "First" is kept,',
+          () {
+            late List<String> typed;
+
+            setUpAll(() async {
+              final taking = writes.hold<Chat>();
+              final second = world.agents.sendToChat(agent.chatId, 'Second');
+              await untilDone(taking.reached, 'its record taking "Second"');
+              keeping.release();
+              await until(
+                () => world.agents.waitingCount(agent.chatId) == 0,
+                what: '"First" kept',
+              );
+              taking.release();
+              await second;
+              await until(
+                () => world.typedInto(agent.id).length >= 2,
+                what: '"Second" typed',
+              );
+              typed = world.typedInto(agent.id);
+            });
+
+            test('then "Second" is typed after "First".', () {
+              expect(typed, ['First', 'Second']);
             });
           },
         );

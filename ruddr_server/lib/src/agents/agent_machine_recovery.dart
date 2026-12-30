@@ -5,7 +5,8 @@ part of 'agent_machine.dart';
 /// what's left of it. Then squaring them with hc, in ordinary steps: its
 /// live terminal found, by address, and told hc's word, or lost under the
 /// loss clause; a launch still waiting found by its label and adopted as
-/// hc's answer, its wait armed then. No open ask is typed again.
+/// hc's answer, its wait armed then. No open ask is typed again, but one hc
+/// was never asked to type ([AskRec.unhanded]; S938).
 abstract final class _Recovery {
   static void apply(_Step s, Recovered move) {
     // The restore: each wait's timer, armed again for what's left of it;
@@ -24,6 +25,7 @@ abstract final class _Recovery {
       }
       _windowUnproven(s);
     }
+    _heldGoesIn(s, restart: move.restart);
     // hc back: a `/compact` it refused goes in at its next chance, as
     // before (S168), and waits no more for a ready that may never come (S708):
     // a role's alone keeps its own wait.
@@ -51,6 +53,33 @@ abstract final class _Recovery {
     }
     _settleEnd(s, move);
     _waiting(s, move);
+  }
+
+  /// What's held for it, whose typing hc refused, or the server before as it
+  /// stopped, goes in at its next chance, as a `/compact` does, and waits no
+  /// more for a ready that one at rest may never give (S938). So does, at a
+  /// [restart], what that server was about to type and never asked hc to
+  /// ([AskRec.unhanded]).
+  static void _heldGoesIn(_Step s, {required bool restart}) {
+    final unhanded = {
+      if (restart)
+        for (final ask in s.record.asks)
+          if (ask.unhanded) ask.id: ask,
+    };
+    for (final ask in unhanded.values) {
+      s.ask(_Handle.notTyped(ask));
+    }
+    for (final batch in s.record.batches.toList()) {
+      if (batch.phase == BatchPhase.asked) {
+        if (unhanded[batch.ask] case final ask?) {
+          s.batch(
+            batch.refusedOn(ask.terminal, readies: 0, blocked: false),
+          );
+        }
+      } else if (batch.phase == BatchPhase.waiting && batch.waitsAfter != 0) {
+        s.batch(batch.copyWith(waitsAfter: 0));
+      }
+    }
   }
 
   /// Its live terminal's last window typed, whose output no server heard,

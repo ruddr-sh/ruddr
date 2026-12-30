@@ -1,7 +1,9 @@
+import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart' show codexPrompt;
+import '../chats/support/held_stops.dart' show HeldWrites;
 import '../chats/support/pause_chats.dart' show holdNoChat;
 import '../chats/support/pause_world.dart';
 import '../chats/support/relaunch_fixtures.dart';
@@ -9,6 +11,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/agent_chat.dart';
+import 'support/held_messages.dart' show heldOnDisk;
 import 'support/pull_world.dart' show claudeScreen;
 import 'support/timer_gate.dart';
 
@@ -51,6 +54,16 @@ void main() {
       await minute.run(() => world.agents.sendToChat(chatId, words));
     }
   }
+
+  /// Waits until the server keeps that [agent]'s terminal was lost. What waits
+  /// for that agent brings it back here, or your next message: these worlds run
+  /// no auto resume, which brings back one lost in its turn
+  /// (holder_lost_goes_on_test).
+  Future<void> loses(PauseWorld world, AgentView agent) => until(
+    () =>
+        world.agents.recordOf(agent.chatId)!.liveTerminal?.address != agent.id,
+    what: 'its terminal kept as lost',
+  );
 
   /// What chat [chatId] shows waiting or Not sent, in order: each one's
   /// words, and why it's Not sent, none while it waits.
@@ -596,13 +609,14 @@ void main() {
           );
 
           test(
-            'when its line is written as its terminal\'s holder dies, and its agent comes back by itself and takes your "And its tests.", '
+            'when its line is written as its terminal\'s holder dies, and you send "And its tests.", which the agent that comes back takes, '
             'then it isn\'t typed again.',
             () async {
               await writesItsLine();
               world.terminals.finish(agent.id, reason: 'holder_lost');
-              final back = await world.readyResumed(agent);
+              await loses(world, agent);
               await world.agents.sendToChat(agent.chatId, 'And its tests.');
+              final back = await world.readyResumed(agent);
               await until(
                 () => world.typedInto(back.id).contains('And its tests.'),
                 what: 'your next message in',
@@ -636,6 +650,139 @@ void main() {
               expect(shownIn(after, agent.chatId), [
                 ('Fix the parser.', null),
               ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work that your "Fix the parser." was typed into, '
+        'and its line written as its terminal\'s holder died, the server yet to keep it for the agent that comes back,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late HeldWrites writes;
+
+          setUp(() async {
+            writes = HeldWrites(builder);
+            world = await PauseWorld.start(builder, agentSessions: writes.call);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            final transcript = transcriptOf(world, agent);
+            await world.status(agent.id, 'working');
+            await world.agents.sendToChat(
+              agent.chatId,
+              'Fix the parser.',
+              sendId: 's853-${agent.chatId}',
+            );
+            writes.hold<HeldMessage>();
+            world.terminals.finish(agent.id, reason: 'holder_lost');
+            await untilDone(writes.reached, 'the server keeping it');
+            await appendLines(transcript, [
+              codexPrompt(
+                'its-line',
+                'Fix the parser.',
+                DateTime.now().toUtc(),
+              ),
+            ]);
+          });
+
+          test(
+            'when that line is read, and its agent comes back by itself and takes your "And its tests.", '
+            'then it isn\'t typed again.',
+            () async {
+              await world.agents.readLate(agent.chatId);
+              await until(
+                () async =>
+                    (await world.agents.sendOnce.fateOf(
+                      's853-${agent.chatId}',
+                    )).kind ==
+                    SendFateKind.typed,
+                what: 'its line read',
+              );
+              writes.release();
+              await until(
+                () => world.logLines.any(
+                  (line) => line.startsWith('chat ${agent.chatId} paused'),
+                ),
+                what: 'what waits for the agent that comes back',
+              );
+              final back = await world.readyResumed(agent);
+              await world.agents.sendToChat(agent.chatId, 'And its tests.');
+              await until(
+                () => world.typedInto(back.id).contains('And its tests.'),
+                what: 'your next message in',
+              );
+
+              expect(
+                world.typedInto(back.id),
+                isNot(contains('Fix the parser.')),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work that your "Fix the parser." was typed into, '
+        'and its line written as its terminal\'s holder died, the server yet to keep that it did,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late HeldWrites writes;
+          late ({Future<void> reached, void Function() release}) ending;
+
+          setUp(() async {
+            writes = HeldWrites(builder);
+            world = await PauseWorld.start(builder, agentSessions: writes.call);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            final transcript = transcriptOf(world, agent);
+            await world.status(agent.id, 'working');
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
+            await until(
+              () => world.agents
+                  .recordOf(agent.chatId)!
+                  .liveAsks
+                  .any((it) => it.phase == m.AskPhase.typed),
+              what: 'it kept as typed',
+            );
+            ending = writes.hold<Chat>();
+            world.terminals.finish(agent.id, reason: 'holder_lost');
+            await untilDone(ending.reached, 'the server keeping its end');
+            await appendLines(transcript, [
+              codexPrompt(
+                'its-line',
+                'Fix the parser.',
+                DateTime.now().toUtc(),
+              ),
+            ]);
+          });
+
+          test(
+            'when that line is read then, its end is kept before the line is, and you send "And its tests.", which the agent that comes back takes, '
+            'then it isn\'t typed again.',
+            () async {
+              world.agents.proveAll(
+                agent.chatId,
+                await world.transcripts.readSince(agent.chatId, after: null),
+              );
+              final telling = writes.hold<Chat>();
+              ending.release();
+              await untilDone(telling.reached, 'the server keeping its line');
+              // Whatever its end wrote is on disk before this is read.
+              await heldOnDisk(builder, agent.chatId);
+              telling.release();
+              await loses(world, agent);
+              await world.agents.sendToChat(agent.chatId, 'And its tests.');
+              final back = await world.readyResumed(agent);
+              await until(
+                () => world.typedInto(back.id).contains('And its tests.'),
+                what: 'your next message in',
+              );
+
+              expect(
+                world.typedInto(back.id),
+                isNot(contains('Fix the parser.')),
+              );
             },
           );
         },

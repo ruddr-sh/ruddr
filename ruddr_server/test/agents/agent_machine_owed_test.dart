@@ -493,6 +493,7 @@ void main() {
         () {
           run.ask(const Held(asItStands: true));
           run.ask(NotTyped('t1', ask: run.lastAsk));
+          mark = run.effects.length;
           run.restart([
             HcTerminal(
               't1',
@@ -500,7 +501,6 @@ void main() {
               status: AgentState.idle,
             ),
           ]);
-          mark = run.effects.length;
           run.askAll([
             const BackgroundRead('t1', running: {}),
             const Reported('t1', AgentState.idle),

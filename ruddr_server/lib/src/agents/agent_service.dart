@@ -1314,6 +1314,7 @@ final class AgentService {
     }
     // A draft its message took, whose own write a full disk refused (S802).
     final sentDrafts = <int>[];
+    final untyped = <HeldMessage>[];
     for (final chat in chats) {
       if ((chat.draft != null || chat.draftImages != null) &&
           (drafted[chat.id] ?? -1) >= chat.draftVersion) {
@@ -1334,11 +1335,16 @@ final class AgentService {
         for (final ask in record.asks) {
           _heldIdTaken(ask.held);
         }
+        untyped.addAll(_untypedOf(chat.id!, record));
         _moves.keep(
           chat.id!,
           _sendsNow(
             chat.id!,
-            _rowsNow(chat.id!, _sendFormsNow(chat.id!, record)),
+            _rowsNow(
+              chat.id!,
+              _sendFormsNow(chat.id!, record),
+              untyped: {for (final message in untyped) message.id},
+            ),
             left: left,
           ),
         );
@@ -1349,6 +1355,11 @@ final class AgentService {
       _writeHeldAgain(chat.id!);
     }
     _keepLeft(left);
+    // Before hc is reached: its records type what waits as its first snapshot
+    // squares them.
+    await Future.wait([
+      for (final message in untyped) _setHeld(message, HeldState.waiting),
+    ]);
     await _keepPauseRecords();
     await _giveProjects();
     await _decideFollows();
@@ -1427,15 +1438,50 @@ final class AgentService {
     return changed.isEmpty ? record : record.copyWith(asks: asks);
   }
 
+  /// The messages of chat [chatId]'s that never went in, though they stand as
+  /// going in, as the newest try at each shows in its [record] (S938). They
+  /// wait still:
+  ///
+  /// - One the server before was about to type as it stopped, and never asked hc
+  ///   to ([m.AskRec.unhanded]). That ask names none yet: it's each one going in
+  ///   since it was asked, whatever ask from before names it, as that of a
+  ///   message sent straight, which its agent showed didn't go in (S750).
+  /// - One whose typing hc refused ([m.AskRec.refusedHeld]), the server gone
+  ///   before it had it wait again, a write of its own.
+  Iterable<HeldMessage> _untypedOf(int chatId, m.AgentRecord record) {
+    final unhanded = record.asks.where((it) => it.unhanded).lastOrNull;
+    bool untyped(HeldMessage message) {
+      final named = record.asks.where((it) => it.held == message.id).lastOrNull;
+      if ((unhanded, unhanded?.at, message.sentAt) case (
+        final newest?,
+        final asked?,
+        final going?,
+      ) when newest.id > (named?.id ?? 0) && !going.isBefore(asked)) {
+        return true;
+      }
+      return named?.refusedHeld ?? false;
+    }
+
+    return [
+      for (final message in _held[chatId] ?? const <HeldMessage>[])
+        if (message.state == HeldState.going && untyped(message)) message,
+    ];
+  }
+
   /// [record], chat [chatId]'s as it was kept, each of its messages typed or
   /// going in named by the ask that typed it ([m.AskRec.held]; S857): the open
   /// one its line would read as, where a server from before typed it, or one of
   /// its own, on the terminal it went into, where that server's record had
   /// closed its ask by its terminal's end.
-  m.AgentRecord _rowsNow(int chatId, m.AgentRecord record) {
+  m.AgentRecord _rowsNow(
+    int chatId,
+    m.AgentRecord record, {
+    required Set<int?> untyped,
+  }) {
     var now = record;
     for (final message in _held[chatId] ?? const <HeldMessage>[]) {
       if (message.state == HeldState.waiting ||
+          untyped.contains(message.id) ||
           now.asks.any((it) => it.held == message.id)) {
         continue;
       }
@@ -2754,8 +2800,9 @@ final class AgentService {
     int chatId,
     m.AgentMove move, {
     AgentErrorKind? kind,
+    void Function(m.Moved moved)? holds,
   }) async {
-    switch (await _moves.ask(chatId, move)) {
+    switch (await _moves.ask(chatId, move, holds: holds)) {
       case final m.Moved moved:
         return moved;
       case final m.Refused refused:
@@ -10495,11 +10542,29 @@ final class AgentService {
             _waitingHeld(chatId).isEmpty) {
           await _holdMoveNote(chatId, message, theirs: !yours);
         }
-        final moved = await _move(chatId, move, kind: AgentErrorKind.stopped);
+        // Held, it takes its place as its record holds it: what that asks to be
+        // typed at once finds it there.
+        HeldMessage? place;
+        final moved = await _move(
+          chatId,
+          move,
+          kind: AgentErrorKind.stopped,
+          holds: (moved) => place = _takePlace(
+            chatId,
+            message,
+            chips: picks,
+            caller: caller,
+            // A message that woke none, as another agent's to a paused one
+            // Pause all holds, wakes nothing after a restart either.
+            wakes: yours || moved.record.stand is m.Moving,
+            sendId: tried.sendId,
+          ),
+        );
         waits = await _takeGiven(
           chatId,
           message,
           moved,
+          place: place,
           chips: picks,
           caller: caller,
           interrupt: interrupt,
@@ -10536,12 +10601,13 @@ final class AgentService {
   };
 
   /// What [moved], chat [chatId]'s message's move, asks of [message]: typed
-  /// now with its ask, or held, your picks in it, [chips], with it. The
-  /// server [took] it then. Returns whether it waits.
+  /// now with its ask, your picks in it, [chips], with it, or held in the
+  /// [place] it took. The server [took] it then. Returns whether it waits.
   Future<bool> _takeGiven(
     int chatId,
     String message,
     m.Moved moved, {
+    required HeldMessage? place,
     required List<MessageChip> chips,
     required String? caller,
     required SendAttempt attempt,
@@ -10564,17 +10630,7 @@ final class AgentService {
             took: took,
           );
         case m.Hold():
-          await _holdShown(
-            chatId,
-            message,
-            chips: chips,
-            caller: caller,
-            counted: true,
-            // A message that woke none, as another agent's to a paused one
-            // Pause all holds, wakes nothing after a restart either.
-            wakes: caller == null || moved.record.stand is m.Moving,
-            sendId: attempt.sendId,
-          );
+          await _holdShown(chatId, message, place: place!, counted: true);
           return true;
         default:
           break;
@@ -15470,12 +15526,19 @@ final class AgentService {
       return;
     }
     final along = _takenAlong.remove(chatId) ?? const {};
+    // Those whose line was read as this end was being stored: that waits behind
+    // it to be told ([AgentMoves.ahead]).
+    final read = {
+      for (final ask in _moves.ahead(chatId)?.asks ?? const <m.AskRec>[])
+        if (ask.takenAt != null) ask.id,
+    };
     final held = _held[chatId] ?? const <HeldMessage>[];
     final untaken = [
       for (final ask in before.liveAsks)
         if (ask.what == m.Typing.message &&
             !along.contains(ask.id) &&
             ask.takenAt == null &&
+            !read.contains(ask.id) &&
             ask.queuedAt == null &&
             (ask.phase == m.AskPhase.typed ||
                 !_unanswered.containsKey(live.address)) &&
@@ -15514,11 +15577,14 @@ final class AgentService {
           ),
         ),
     ].reversed.toList();
+    for (final (:ask, place: _) in places) {
+      _holdingAsks[(chatId, ask.id)] = null;
+    }
     final ended = after.stand is m.Ended;
     Future<void> holds() async {
       for (final (:ask, :place) in places) {
         try {
-          final message = await _holdShown(
+          final message = await _hold(
             chatId,
             place.text,
             place: place,
@@ -15535,11 +15601,18 @@ final class AgentService {
               ),
             ),
           );
+          // Its line was read as its row was written: it went in.
+          if (_holdingAsks.remove((chatId, ask.id)) case final line?) {
+            await _takenBy(message, line);
+            continue;
+          }
+          _showHeld(message);
           _report(
             chatId,
             m.HeldAs(live.address, ask: ask.id, held: message.id!),
           );
         } on Object catch (error) {
+          _holdingAsks.remove((chatId, ask.id));
           _log('could not hold chat $chatId\'s message as it ended: $error');
         }
       }
@@ -15560,6 +15633,11 @@ final class AgentService {
   /// Each chat's messages being held as their agent's terminal ended
   /// ([_holdUntaken]), which what its end does with all it held waits for.
   final _holdingUntaken = <int, Future<void>>{};
+
+  /// The asks whose messages are being held so, by chat, each until its row names
+  /// it ([m.HeldAs]): with the line that shows its agent took it, once that's read
+  /// meanwhile, as by a tail whose read was under way as its terminal ended.
+  final _holdingAsks = <(int, int), String?>{};
 
   /// Whether [typed] is yours that chat [chatId]'s agent's box still held as the
   /// server stopped watching it go in ([_leftIn]).
@@ -19123,6 +19201,10 @@ final class AgentService {
     if (stood) tellLineGone(chatId, SendOnce.unseenItem(send!));
     if (send != null && (left || stood)) {
       sendOnce.lineCame(chatId, send, went.line);
+    }
+    // Being held as its terminal ended, it has no row to find by its ask yet.
+    if (!went.queued && _holdingAsks.containsKey((chatId, went.ask))) {
+      _holdingAsks[(chatId, went.ask)] = went.line;
     }
     if (_heldRow(chatId, went.held) case final message?) {
       // Its record's ask is in, as when hc's answer to it was lost (S156).
