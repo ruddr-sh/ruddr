@@ -15272,9 +15272,9 @@ final class AgentService {
     return [
       for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[])
         if (message.typedAgain) ...[
-          if (!message.asked)
-            for (final other in message.others)
-              if (!stands(read(other))) (text: other, yours: false),
+          for (final other in message.others)
+            if (other != message.ask?.note && !stands(read(other)))
+              (text: other, yours: false),
           if (message.item case final item? when !stands(item))
             (text: _sentAgain(chatId, message, item), yours: true),
         ],
@@ -15564,11 +15564,9 @@ final class AgentService {
   /// places (S790) left out; and one Claude's box joined to
   /// another's (L103), yours alone, as Up gives it back, the others kept
   /// before it. An ask of yours goes whole, what went with it after it, as its
-  /// new process has none of it ([QueuedMessage.asked]; S900).
+  /// new process has none of it ([QueuedMessage.ask]; S900).
   String _sentAgain(int chatId, QueuedMessage message, ChatItem item) {
-    if (message.asked) {
-      return withoutImageMarks(message.text, _programOf(chatId)).words;
-    }
+    if (message.ask case (:final whole, note: _)) return whole;
     final ids = item.images ?? const <String>[];
     if (ids.isEmpty && message.joined.isEmpty) return message.text;
     final String words;
@@ -19176,7 +19174,8 @@ final class AgentService {
             );
 
   /// Whether Ruddr typed into chat [chatId]'s agent the message whose enqueue
-  /// recorded [words] at [at], Claude's placeholders before them for its images
+  /// recorded [words] at [at], Claude's placeholders before them for its images,
+  /// none where they stand [asWritten] ([Enqueued.asWritten]),
   /// (S220), its line at [place]: an ask of its record's, which is told it there
   /// and then ([_lineTook]). An enqueue names no origin: Claude's own, as its
   /// `/rate-limit-options` or a scheduled task, and words typed into its
@@ -19190,9 +19189,12 @@ final class AgentService {
     int chatId,
     String words,
     DateTime at,
-    TranscriptPlace place,
-  ) {
-    final sent = withoutImageMarks(words, _programOf(chatId));
+    TranscriptPlace place, {
+    bool asWritten = false,
+  }) {
+    final sent = asWritten
+        ? (words: words, images: 0)
+        : withoutImageMarks(words, _programOf(chatId));
     final typed = _typedText(chatId, sent.words, marked: sent.images);
     final (:form, :before) = _formsOf(typed);
     final record = _moves.ahead(chatId);

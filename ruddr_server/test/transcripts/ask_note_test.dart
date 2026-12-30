@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
+import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/decisions/ask_sent.dart';
@@ -30,15 +32,39 @@ void main() {
       'Review #11: read its change, then leave your notes on its lines.';
   const note = 'pr-harbor-11 note n1 on lib/dock.dart:1 · “Too long”';
 
+  /// That note with an image, as Claude's line keeps it, its path gone.
+  final imageNote = ChatImages.watchLineWith(note, [
+    '/scratch/dock.png',
+  ], 1).split('\n').first;
+
   /// [ask], as a box that came with [asItCame] held it, sent with PR #11's
-  /// address and your note, as the server types it (mechanics only).
-  String asked(String ask) {
+  /// address and your note, [withNote] when given, as the server types it
+  /// (mechanics only).
+  String asked(String ask, {String withNote = note}) {
     final (:yours, :after) = askSent(
       ask,
       boxes: {asItCame},
-      rest: [url, note],
+      rest: [url, withNote],
     );
     return '$yours$after';
+  }
+
+  /// Ruddr's line on a skill that changed, as its note holds it.
+  final changedLine = TaughtSkills.changedLine('ruddr');
+
+  /// What Claude's reader makes of [text], its placeholders in it, taken with
+  /// one image: the kind of its item, the words it draws, null for an ask that
+  /// draws nothing, and whether the turn it starts is yours (mechanics only).
+  ({ChatItemKind kind, String? text, bool yours}) readWithImage(String text) {
+    final entry = const ClaudeAdapter().parse(
+      claudeImagePrompt('p1', text, at, images: 1),
+    );
+    final item = (entry as ItemEntry).item;
+    return (
+      kind: item.kind,
+      text: item.kind == ChatItemKind.yourAsk ? null : item.text,
+      yours: startsYours(entry),
+    );
   }
 
   /// What each of the four agents' readers makes of [text], taken by its
@@ -135,10 +161,10 @@ void main() {
     'when its line is read, the image attached, '
     'then it draws nothing, starts a turn of yours, and proves what was typed.',
     () {
-      final typed = asked(asItCame);
+      final typed = asked(asItCame, withNote: imageNote);
 
       final entry = const ClaudeAdapter().parse(
-        claudeImagePrompt('p1', '[Image #1] $typed', at, images: 1),
+        claudeImagePrompt('p1', '[Image #1]$typed', at, images: 1),
       );
 
       expect(
@@ -148,6 +174,199 @@ void main() {
           proved: noteLinesOf(entry).single.text,
         ),
         (kind: ChatItemKind.yourAsk, yours: true, proved: typed),
+      );
+    },
+  );
+
+  test(
+    'Given the words a review\'s ask came with, sent behind Ruddr\'s line on a changed skill, '
+    'when each of the four agents\' readers reads its line, '
+    'then it draws nothing, and starts a turn of yours (S918).',
+    () {
+      final read = readOf('${typedNote([changedLine])}\n${asked(asItCame)}');
+
+      expect(read, {
+        AgentKind.claude: (draws: null, yours: true),
+        AgentKind.codex: (draws: null, yours: true),
+        AgentKind.antigravity: (draws: null, yours: true),
+        AgentKind.grok: (draws: null, yours: true),
+      });
+    },
+  );
+
+  test(
+    'Given the words a review\'s ask came with, sent behind Ruddr\'s line on a changed skill, your note with the file plan.pdf, '
+    'when each of the four agents\' readers reads its line, '
+    'then it draws nothing, and starts a turn of yours (S918).',
+    () {
+      final ask = asked(
+        asItCame,
+        withNote:
+            'pr-harbor-11 note n1 on lib/dock.dart:1 · “As in /scratch/harbor/plan.pdf”',
+      );
+
+      final read = readOf('${typedNote([changedLine])}\n$ask');
+
+      expect(read, {
+        AgentKind.claude: (draws: null, yours: true),
+        AgentKind.codex: (draws: null, yours: true),
+        AgentKind.antigravity: (draws: null, yours: true),
+        AgentKind.grok: (draws: null, yours: true),
+      });
+    },
+  );
+
+  test(
+    'Given the words a review\'s ask came with, sent to Claude behind Ruddr\'s line on a changed skill, your note with an image, '
+    'when its line is read, the image attached, '
+    'then it draws nothing, and starts a turn of yours (S918).',
+    () {
+      final read = readWithImage(
+        '[Image #1]${typedNote([changedLine])}\n${asked(asItCame, withNote: imageNote)}',
+      );
+
+      expect(read, (kind: ChatItemKind.yourAsk, text: null, yours: true));
+    },
+  );
+
+  test(
+    'Given the words a review\'s ask came with, your note with an image, joined in Claude\'s box to a unit\'s step before it, '
+    'when their line is read, the image attached, '
+    'then it draws nothing, and starts a turn of yours (S918).',
+    () {
+      final read = readWithImage(
+        '${typedNote(['unit S1 is yours'])}[Image #1]${asked(asItCame, withNote: imageNote)}',
+      );
+
+      expect(read, (kind: ChatItemKind.yourAsk, text: null, yours: true));
+    },
+  );
+
+  test(
+    'Given "Look at the moorings" asked of Claude behind Ruddr\'s line on a changed skill, your note with an image, '
+    'when its line is read, the image attached, '
+    'then it draws "Look at the moorings" alone (S918).',
+    () {
+      final read = readWithImage(
+        '[Image #1]${typedNote([changedLine])}\n${asked('Look at the moorings', withNote: imageNote)}',
+      );
+
+      expect(
+        read,
+        (
+          kind: ChatItemKind.userText,
+          text: 'Look at the moorings',
+          yours: true,
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given your "Look at the graph" with an image, joined in Claude\'s box to a unit\'s step before it and a review\'s ask as its box came after it, '
+    'when their line is read, the image attached, '
+    'then it draws "Look at the graph" with its image (S918).',
+    () {
+      final read = readWithImage(
+        '${typedNote(['unit S1 is yours'])}[Image #1]Look at the graph${asked(asItCame)}',
+      );
+
+      expect(
+        read,
+        (
+          kind: ChatItemKind.userText,
+          text: 'Look at the graph\n[image]',
+          yours: true,
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given your "Look at the graph" with an image, joined in the box of a Claude at work to a unit\'s step before it and a review\'s ask as its box came after it, '
+    'when its enqueue is read, '
+    'then "Look at the graph" waits as yours, with its image (S918).',
+    () {
+      final entry = const ClaudeAdapter().parse(
+        claudeEnqueue(
+          '${typedNote(['unit S1 is yours'])}[Image #1]Look at the graph${asked(asItCame)}',
+          at,
+        ),
+      );
+
+      expect(
+        entry,
+        isA<Enqueued>().having(
+          (it) => it.yourWords,
+          'what shows',
+          '[Image #1]Look at the graph',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given "[Image #2] is too dark" asked of Claude, your note with an image, '
+    'when its line is read, that image attached, '
+    'then it draws "[Image #2] is too dark", as you wrote it (S918).',
+    () {
+      final read = readWithImage(
+        '[Image #1]${asked('[Image #2] is too dark', withNote: imageNote)}',
+      );
+
+      expect(
+        read,
+        (
+          kind: ChatItemKind.userText,
+          text: '[Image #2] is too dark',
+          yours: true,
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given "[Image #2] is too dark" asked of a Claude at work, your note with an image, '
+    'when its enqueue is read, '
+    'then "[Image #2] is too dark" waits, as you wrote it (S918).',
+    () {
+      final entry = const ClaudeAdapter().parse(
+        claudeEnqueue(
+          '[Image #1]${asked('[Image #2] is too dark', withNote: imageNote)}',
+          at,
+        ),
+      );
+
+      expect(
+        entry,
+        isA<Enqueued>().having(
+          (it) => it.yourWords,
+          'what shows',
+          '[Image #2] is too dark',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given "Look at the moorings" asked of a Claude at work, your note with an image, joined in its box to a unit\'s step before it, '
+    'when its enqueue is read, '
+    'then "Look at the moorings" alone waits as yours (S918).',
+    () {
+      final entry = const ClaudeAdapter().parse(
+        claudeEnqueue(
+          '${typedNote(['unit S1 is yours'])}[Image #1]${asked('Look at the moorings', withNote: imageNote)}',
+          at,
+        ),
+      );
+
+      expect(
+        entry,
+        isA<Enqueued>().having(
+          (it) => it.yourWords,
+          'what shows',
+          'Look at the moorings',
+        ),
       );
     },
   );
@@ -245,7 +464,7 @@ void main() {
       final entry = const ClaudeAdapter().parse(
         claudeImagePrompt(
           'p1',
-          '[Image #1] ${asked('Look at the moorings')}',
+          '[Image #1]${asked('Look at the moorings', withNote: imageNote)}',
           at,
           images: 1,
         ),

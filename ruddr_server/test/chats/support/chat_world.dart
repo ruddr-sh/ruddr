@@ -210,8 +210,9 @@ final class ChatWorld {
       int chatId,
       String words,
       DateTime at,
-      TranscriptPlace place,
-    )?
+      TranscriptPlace place, {
+      bool asWritten,
+    })?
     typedByRuddr,
     Map<AgentKind, String> homes = const {},
     bool onWsl = false,

@@ -315,8 +315,9 @@ final class TranscriptService {
     int chatId,
     String words,
     DateTime at,
-    TranscriptPlace place,
-  )?
+    TranscriptPlace place, {
+    bool asWritten,
+  })?
   typedByRuddr;
 
   /// Each item as its reads give it out (S307; SendOnce.withSendId): the
@@ -343,7 +344,13 @@ final class TranscriptService {
 
   /// What a tail of chat [chatId] asks of [typedByRuddr].
   TypedByRuddr? _typedIn(int chatId) => switch (typedByRuddr) {
-    final typed? => (words, at, place) => typed(chatId, words, at, place),
+    final typed? => (words, at, place, {asWritten = false}) => typed(
+      chatId,
+      words,
+      at,
+      place,
+      asWritten: asWritten,
+    ),
     null => null,
   };
 
@@ -5857,7 +5864,11 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
           if (!live) _sources[prompt] = paths;
           return const Skipped();
         }
-        final item = _shown(waiting.item, waiting.images, ids);
+        final item = _shown(
+          waiting.item,
+          waiting.images,
+          waiting.images.ownOf(ids),
+        );
         if (_same(item, waiting.item)) return const Skipped();
         _found[item.id] = item;
         // A tail sends it again, as it is now: the app holds it already.
@@ -5865,7 +5876,9 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
       case ItemEntry(:final item, images: final held?):
         if (held.prompt case final prompt?) {
           if (_sources.remove(prompt) case final paths?) {
-            return entry.drawing(_shown(item, held, _idsAt(paths)));
+            return entry.drawing(
+              _shown(item, held, held.ownOf(_idsAt(paths))),
+            );
           }
           final shown = _shown(item, held, const []);
           if (live) _waiting.clear();
@@ -5910,7 +5923,12 @@ final class _WithImages implements TranscriptAdapter, QueuedImages {
   /// ([ChatImages.queued]); a goal or a loop names them by their paths
   /// ([ChatImages.named]; S790).
   @override
-  ChatItem queued(ChatItem item, TranscriptPlace? place) {
+  ChatItem queued(
+    ChatItem item,
+    TranscriptPlace? place, {
+    bool asWritten = false,
+  }) {
+    if (asWritten) return _withPaths(item);
     final (:words, images: count) = withoutImageMarks(item.text ?? '', program);
     if (count == 0) return _withPaths(item);
     final ids = images.queued(chatId, item.at, count, place: place) ?? const [];

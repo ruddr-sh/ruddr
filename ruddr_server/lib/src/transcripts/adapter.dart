@@ -523,6 +523,27 @@ bool isAskNote(String text) =>
       : (words: words, note: note);
 }
 
+/// The ask of yours with words of your own in [text], one message that Claude's
+/// box may have joined others into (L103), [whole] as it was sent, and its
+/// [note]; null for none (S918). A line parts those words from their note, as
+/// Ruddr sends them: what the box joins to a message has nothing between.
+({String whole, String note})? askAmong(String text) {
+  if (askIn(text) case (words: _, :final note)) {
+    return (whole: text, note: note);
+  }
+  for (final match in _askAmong.allMatches(text)) {
+    final words = match[1]!.trimLeft();
+    if (words.isNotEmpty) return (whole: '$words${match[2]}', note: match[2]!);
+  }
+  return null;
+}
+
+final _askAmong = RegExp(
+  r'(?<=^|</(?:hc|ruddr-[a-z]+)>)'
+  r'((?:(?!</?(?:hc|ruddr-[a-z]+)[\s>])[\s\S])*\n)'
+  r'(<ruddr-ask>\n(?:(?!</?ruddr-ask>)[\s\S])*\n</ruddr-ask>)',
+);
+
 /// All of [text], an ask of yours, with words of your own ([askIn]) or none
 /// ([isAskNote]), without its note's tags (S900), as one that couldn't be sent
 /// shows: nothing else stands for it. Any other text as it is.
@@ -1105,6 +1126,18 @@ final leadingImagePlaceholders = RegExp(r'^(?:\[Image #\d+\] ?)+');
 /// How many of those placeholders [marks] holds.
 int imagePlaceholdersIn(String marks) =>
     RegExp(r'\[Image #\d+\]').allMatches(marks).length;
+
+/// How many images [notes], the lines of an ask's note, name as their
+/// message's, as ChatImages.watchLineWith writes them: the place of the last,
+/// 0 for none.
+int imagesNamedIn(String notes) =>
+    int.parse(_namedImages.allMatches(notes).lastOrNull?[1] ?? '0');
+
+final _namedImages = RegExp(
+  r"\[image \d+\] (?:is this message's image|"
+  r"are this message's images(?: \d+,)*(?: \d+,?)? and) (\d+)(?= · |$)",
+  multiLine: true,
+);
 
 /// [line], a message as its line reads, in the form a message typed and
 /// its line are compared in (S335, S340): its words, without what Claude's
