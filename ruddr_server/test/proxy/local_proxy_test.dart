@@ -211,6 +211,152 @@ void main() {
         },
       );
 
+      group('when a site open on your phone posts to the page,', () {
+        late Answer answer;
+        late List<String> asked;
+
+        setUpAll(() async {
+          final before = page.asked.length;
+          answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/api/notes',
+            key: proxyKey(await server.appToken),
+            method: 'POST',
+            body: '{"brakes":"none"}',
+            headers: {
+              'origin': 'https://news.example',
+              'sec-fetch-site': 'cross-site',
+              'sec-fetch-mode': 'no-cors',
+              'sec-fetch-dest': 'empty',
+            },
+          );
+          asked = page.asked.sublist(before);
+        });
+
+        test('then it\'s refused with 403, naming the site.', () {
+          expect(
+            (answer.status, answer.body),
+            (
+              403,
+              'Ruddr\'s proxy serves this machine\'s localhost to its own '
+                  'pages, never to a page of news.example',
+            ),
+          );
+        });
+
+        test('then the page is never asked.', () {
+          expect(asked, isEmpty);
+        });
+      });
+
+      test(
+        'when a site open on your phone loads the page as a picture, naming no site, '
+        'then it\'s refused with 403.',
+        () async {
+          final answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/',
+            key: proxyKey(await server.appToken),
+            headers: {
+              'sec-fetch-site': 'cross-site',
+              'sec-fetch-mode': 'no-cors',
+              'sec-fetch-dest': 'image',
+            },
+          );
+
+          expect(answer.status, 403);
+        },
+      );
+
+      test(
+        'when a site open on your phone shows the page in a frame of its own, '
+        'then it\'s refused with 403.',
+        () async {
+          final answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/',
+            key: proxyKey(await server.appToken),
+            headers: {
+              'referer': 'https://news.example/',
+              'sec-fetch-site': 'cross-site',
+              'sec-fetch-mode': 'navigate',
+              'sec-fetch-dest': 'iframe',
+            },
+          );
+
+          expect(answer.status, 403);
+        },
+      );
+
+      test(
+        'when you tap a link to the page on a site open on your phone, '
+        'then the page opens.',
+        () async {
+          final answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/',
+            key: proxyKey(await server.appToken),
+            headers: {
+              'referer': 'https://news.example/',
+              'sec-fetch-site': 'cross-site',
+              'sec-fetch-mode': 'navigate',
+              'sec-fetch-dest': 'document',
+            },
+          );
+
+          expect(
+            (answer.status, answer.body),
+            (200, '<script src="/assets/app.js"></script>'),
+          );
+        },
+      );
+
+      test(
+        'when a page of another of your dev servers, on localhost:3000, posts to the page, '
+        'then the page\'s answer brings it back.',
+        () async {
+          final answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/api/notes',
+            key: proxyKey(await server.appToken),
+            method: 'POST',
+            body: '{"brakes":"soft"}',
+            headers: {
+              'origin': 'http://localhost:3000',
+              'referer': 'http://localhost:3000/',
+              'sec-fetch-site': 'same-site',
+              'sec-fetch-mode': 'cors',
+              'sec-fetch-dest': 'empty',
+            },
+          );
+
+          expect((answer.status, answer.body), (200, '{"brakes":"soft"}'));
+        },
+      );
+
+      test(
+        'when a page your phone opened at 127.0.0.1 loads the page\'s script from localhost, '
+        'then it gets the script.',
+        () async {
+          final answer = await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/assets/app.js',
+            key: proxyKey(await server.appToken),
+            headers: {
+              'referer': 'http://127.0.0.1:${page.port}/',
+              'sec-fetch-site': 'cross-site',
+              'sec-fetch-mode': 'no-cors',
+              'sec-fetch-dest': 'script',
+            },
+          );
+
+          expect(
+            (answer.status, answer.body),
+            (200, 'console.log("served");'),
+          );
+        },
+      );
+
       group(
         'when your phone opens a tunnel to the page\'s port through the proxy with your app\'s token, '
         'and opens a WebSocket at /live through it, as a live reload does, and sends "reload?",',

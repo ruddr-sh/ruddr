@@ -41,10 +41,17 @@ import 'pairing.dart';
 /// refuses: 401 for no paired token, 403 for what it never takes, and a
 /// stream's opening alike.
 final class WifiListener {
-  WifiListener._(this._api, this._secure, this._log, this._server);
+  WifiListener._(
+    this._api,
+    this._secure,
+    this._isPaired,
+    this._log,
+    this._server,
+  );
 
   final Server _api;
   final SecurityContext _secure;
+  final Future<bool> Function(String token) _isPaired;
   final void Function(String message) _log;
 
   /// What it listens with: another each time [answerNetwork] moves it.
@@ -62,18 +69,28 @@ final class WifiListener {
   /// [secure], beside [pod]'s API, once that has started: the same
   /// endpoints, database, authentication and messages, so what a call on
   /// the API posts, as a reset's revoke, reaches its sessions as the API's.
+  /// [isPaired] says whether a paired app holds a token, which its door asks of
+  /// a call that carries much ([OwnServer.isPaired]).
   ///
   /// Throws [SocketException] when it can't listen there.
   static Future<WifiListener> start({
     required Serverpod pod,
     required int port,
     required SecurityContext secure,
+    required Future<bool> Function(String token) isPaired,
     void Function(String message)? log,
   }) async => WifiListener._(
     pod.server,
     secure,
+    isPaired,
     log ?? ((_) {}),
-    await _listen(pod.server, port, secure, InternetAddress.loopbackIPv4),
+    await _listen(
+      pod.server,
+      port,
+      secure,
+      isPaired,
+      InternetAddress.loopbackIPv4,
+    ),
   );
 
   /// Listens [at] an address's [port].
@@ -81,9 +98,15 @@ final class WifiListener {
     Server api,
     int port,
     SecurityContext secure,
+    Future<bool> Function(String token) isPaired,
     InternetAddress at,
   ) async {
-    final server = _WifiServer(api, port: port, endpoints: _Gated(api));
+    final server = _WifiServer(
+      api,
+      port: port,
+      endpoints: _Gated(api),
+      isPaired: isPaired,
+    );
     server.messageCentral = api.messageCentral;
     // Its streams go compressed, as the API's (S550; SPEC §5.3).
     compressStreams(server);
@@ -118,7 +141,13 @@ final class WifiListener {
     _onNetwork = false;
     if (open) {
       try {
-        _server = await _listen(_api, port, _secure, InternetAddress.anyIPv4);
+        _server = await _listen(
+          _api,
+          port,
+          _secure,
+          _isPaired,
+          InternetAddress.anyIPv4,
+        );
         _onNetwork = true;
         _log('your network reaches this server on port $port');
         return true;
@@ -131,6 +160,7 @@ final class WifiListener {
         _api,
         port,
         _secure,
+        _isPaired,
         InternetAddress.loopbackIPv4,
       );
       if (!open) _log('your network reaches this server no more');
@@ -162,8 +192,12 @@ final class WifiListener {
 /// The listener's server, over the API's: its endpoints behind the gate, and
 /// its database, the API's.
 final class _WifiServer extends OwnServer {
-  _WifiServer(super.over, {required super.port, required super.endpoints})
-    : super(name: 'Wi-Fi', pinned: true);
+  _WifiServer(
+    super.over, {
+    required super.port,
+    required super.endpoints,
+    required super.isPaired,
+  }) : super(name: 'Wi-Fi', pinned: true);
 }
 
 /// The API's endpoints behind the listener's gate.

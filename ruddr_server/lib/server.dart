@@ -2266,6 +2266,12 @@ Future<Serverpod> _start(
     stderr.writeln('numbers: $error');
   }
   await _writePort(thisMachine.dataFolder, pod.server.port);
+  // What's asked of a token before any endpoint hears its call.
+  Future<bool> isPaired(String token) async =>
+      await sessionsOf('tokens')(
+        (session) => pairing.authenticate(session, token),
+      ) !=
+      null;
   // A localhost link opens on the phone through Ruddr (S375; SPEC §14):
   // the proxy its web view sends localhost requests to, on 127.0.0.1,
   // which Tailscale forwards as raw TCP once you set it. Only a paired
@@ -2273,11 +2279,7 @@ Future<Serverpod> _start(
   if (thisMachine.proxyPort case final port?) {
     final proxy = LocalProxy(
       apiPort: pod.server.port,
-      isPaired: (token) async =>
-          await sessionsOf('proxy')(
-            (session) => pairing.authenticate(session, token),
-          ) !=
-          null,
+      isPaired: isPaired,
       log: (message) => stderr.writeln('proxy: $message'),
     );
     machine.proxyAt(await proxy.start(port));
@@ -2289,7 +2291,7 @@ Future<Serverpod> _start(
   // its certificate made once in the data folder and pinned by the key a
   // pairing's QR carries.
   if (thisMachine.wifiPort case final port?) {
-    await _listenOnWifi(pod, thisMachine, pairing, port);
+    await _listenOnWifi(pod, thisMachine, pairing, port, isPaired);
   }
   // Anywhere reaches the server through its own endpoint (S479;
   // anywhere.md, How the two meet), on its key, while the machine is
@@ -2715,6 +2717,7 @@ Future<void> _listenOnWifi(
   ThisMachine thisMachine,
   Pairing pairing,
   int port,
+  Future<bool> Function(String token) isPaired,
 ) async {
   void log(String message) => stderr.writeln('wifi: $message');
   final openssl = thisMachine[Tool.openssl];
@@ -2733,6 +2736,7 @@ Future<void> _listenOnWifi(
       pod: pod,
       port: port,
       secure: certificate.context,
+      isPaired: isPaired,
       log: log,
     );
   } on Object catch (error) {

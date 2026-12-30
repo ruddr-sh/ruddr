@@ -39,6 +39,7 @@ const macTools = [
   'rm',
   'sleep',
   'dirname',
+  'find',
   'ls',
   'tr',
 ];

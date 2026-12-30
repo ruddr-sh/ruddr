@@ -23,6 +23,12 @@ import 'package:ruddr_client/socket_pass.dart';
 ///   reach the server from 127.0.0.1, with no proxy's header, as this
 ///   machine's own (S446; `fromThisMachine`): the server is reached through
 ///   `tailscale serve` alone.
+/// - **A page of this machine's:** a request whose page is another site's
+///   ([_otherSiteOf]) is answered 403, so a site open on the phone reaches
+///   nothing here that trusts localhost (S960). One that opens a page goes, as
+///   one from a localhost page does. A `CONNECT` names no page, so a tunnel
+///   goes whatever page asks for it: Android's `ws://` and `https://`, and all
+///   an iPhone sends, whose proxy is asked by `CONNECT` alone.
 /// - **Both forms a web view sends:** a request for a whole address,
 ///   forwarded with its body, and a `CONNECT`, a tunnel to the port, as a
 ///   live reload's WebSocket and an `https://` page take. One that nothing
@@ -276,6 +282,14 @@ final class LocalProxy {
       )) {
         return await _refuse(request, status, why);
       }
+      if (_otherSiteOf(request) case final site?) {
+        return await _refuse(
+          request,
+          HttpStatus.forbidden,
+          'Ruddr\'s proxy serves this machine\'s localhost to its own pages, '
+          'never to a page of $site',
+        );
+      }
       await _forward(request, address);
     } on Object catch (error) {
       _log('a request for ${request.uri} ended: $error');
@@ -336,6 +350,34 @@ final class LocalProxy {
   static bool _isLoopback(String host) =>
       host.toLowerCase() == 'localhost' ||
       (InternetAddress.tryParse(host)?.isLoopback ?? false);
+
+  /// The site whose page sent [request], where it isn't this machine's
+  /// localhost; null for one from a localhost page, for one that opens a page
+  /// itself, whatever page linked it, and for one that names no page, as the
+  /// app's own. A browser names the page in its `Origin` or its `Referer`, and
+  /// where it holds both back, says in `Sec-Fetch-Site` that it's another's.
+  static String? _otherSiteOf(HttpRequest request) {
+    final headers = request.headers;
+    String? said(String name) => headers[name]?.firstOrNull?.toLowerCase();
+    if ((request.method == 'GET' || request.method == 'HEAD') &&
+        said('sec-fetch-mode') == 'navigate' &&
+        said('sec-fetch-dest') == 'document' &&
+        said('sec-purpose') == null) {
+      return null;
+    }
+    final pages = [
+      for (final name in const ['origin', HttpHeaders.refererHeader])
+        for (final page in headers[name] ?? const <String>[])
+          if (Uri.tryParse(page)?.host case final host? when host.isNotEmpty)
+            host,
+    ];
+    for (final host in pages) {
+      if (!_isLoopback(host)) return host;
+    }
+    return pages.isEmpty && said('sec-fetch-site') == 'cross-site'
+        ? 'another site'
+        : null;
+  }
 
   Future<void> _refuse(HttpRequest request, int status, String why) async {
     request.response
