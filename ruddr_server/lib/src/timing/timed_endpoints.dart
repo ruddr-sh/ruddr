@@ -5,6 +5,7 @@ import 'package:serverpod/serverpod.dart';
 import '../agents/agent_service.dart' show AgentService;
 import '../generated/protocol.dart' show AgentErrorKind, AgentException;
 import '../machine/disk_writes.dart';
+import '../reads_aside.dart' show ReadsOver;
 import '../refusals.dart' show noLongerThere;
 import 'call_time.dart';
 import 'call_times.dart';
@@ -132,6 +133,57 @@ void sayRefusals(
           final other => other,
         };
   });
+}
+
+/// Has each call and each stream of [endpoints]' whose read the server's stop
+/// cut ([ReadsOver]; S983) end with no word of its own in the log, as the stop
+/// says so of them all, once (S968): the one place for all of them, whichever
+/// listener they came through.
+///
+/// - **A call's session** closes here, with no error for it to log, and its
+///   device is answered as for any error (OwnServer).
+/// - **A stream** tells nothing more until the server ends its connection, as
+///   one with nothing new to tell: an error would be logged, and its end would
+///   say that it told all there is.
+void endWithReads(EndpointDispatch endpoints) {
+  _wrapCalls(
+    endpoints,
+    (endpoint, name, method) => (session, params) async {
+      try {
+        return await method.call(session, params);
+      } on ReadsOver {
+        await session.close();
+        rethrow;
+      }
+    },
+  );
+  _wrapStreams(
+    endpoints,
+    (endpoint, name, method) =>
+        (session, params, streams) =>
+            switch (method.call(session, params, streams)) {
+              final Stream<dynamic> events => _untilCut(events),
+              final other => other,
+            },
+  );
+}
+
+/// What [events] tell, and neither an error nor an end once a read of theirs
+/// was cut ([endWithReads]).
+Stream<dynamic> _untilCut(Stream<dynamic> events) {
+  var isCut = false;
+  return StreamTransformer<dynamic, dynamic>.fromHandlers(
+    handleError: (error, trace, told) {
+      if (error is ReadsOver) {
+        isCut = true;
+      } else {
+        told.addError(error, trace);
+      }
+    },
+    handleDone: (told) {
+      if (!isCut) told.close();
+    },
+  ).bind(events);
 }
 
 /// Has each call and each stream of [endpoints]' that writes wait for what

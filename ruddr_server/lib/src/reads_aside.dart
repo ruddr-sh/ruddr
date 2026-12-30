@@ -55,6 +55,16 @@ void untilReadsOver(Future<void> work) => unawaited(
   work.catchError((Object _) {}, test: (error) => error is ReadsOver),
 );
 
+/// A log of the server's, as it says what couldn't be done.
+extension CouldNot on void Function(String message) {
+  /// Says that it couldn't [what], as [error] tells: but nothing of a read that
+  /// the server's stop ended ([ReadsOver]), as the stop says so of them all,
+  /// once (S968).
+  void couldNot(String what, Object error) {
+    if (error is! ReadsOver) this('could not $what: $error');
+  }
+}
+
 /// The reads you wait for that must be made as you ask, as a page of a
 /// chat's history or a page's picture (S808): each is made whole in an
 /// isolate kept for them, and comes back through the server's busy loop

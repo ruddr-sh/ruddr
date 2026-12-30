@@ -8,6 +8,7 @@ import '../decisions/decision_service.dart';
 import '../decisions/held_page.dart';
 import '../generated/protocol.dart';
 import '../one_line.dart';
+import '../reads_aside.dart' show CouldNot;
 import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
@@ -1107,7 +1108,7 @@ final class ChatModels {
       try {
         return _Seen(await history.of(chatId), seq);
       } on Object catch (error) {
-        _log('could not read chat $chatId\'s history: $error');
+        _log.couldNot('read chat $chatId\'s history', error);
         return _Seen(null, seq);
       }
     }
@@ -1123,7 +1124,7 @@ final class ChatModels {
         );
         return follow;
       } on Object catch (error) {
-        _log('could not follow chat $chatId\'s history: $error');
+        _log.couldNot('follow chat $chatId\'s history', error);
         return null;
       }
     }());
@@ -1227,7 +1228,7 @@ final class ChatModels {
         if (item == null) return;
         _publish(_Items(chatId, [item], const [], const [], again: true));
       } on Object catch (error) {
-        _log('could not tell chat $chatId\'s typed send: $error');
+        _log.couldNot('tell chat $chatId\'s typed send', error);
       }
     }());
   }
@@ -1296,7 +1297,7 @@ final class ChatModels {
       _mapsOf(chatId).next().then(
         (map) => _part(chatId, _Kind.map, map.seq, map.value.map),
         onError: (Object error) =>
-            _log('could not read chat $chatId\'s map: $error'),
+            _log.couldNot('read chat $chatId\'s map', error),
       ),
     );
   }
@@ -1341,7 +1342,7 @@ final class ChatModels {
           told: turn.value.told,
         ),
         onError: (Object error) =>
-            _log('could not read chat ${kept.chatId}\'s turn: $error'),
+            _log.couldNot('read chat ${kept.chatId}\'s turn', error),
       ),
     );
   }
@@ -1730,7 +1731,7 @@ final class _Client {
       try {
         await step();
       } on Object catch (error) {
-        models._log('could not tell a chat\'s model: $error');
+        models._log.couldNot('tell a chat\'s model', error);
       }
     }),
   );
@@ -2388,7 +2389,7 @@ final class _Client {
   /// Chat [chatId]'s model as [chat] holds it couldn't be read, [error]
   /// says why: in its steps, it goes, as one the stream holds no longer.
   void _fail(int chatId, _Told chat, Object error) {
-    models._log('could not build chat $chatId\'s model: $error');
+    models._log.couldNot('build chat $chatId\'s model', error);
     _step(chatId, () async {
       if (!identical(told[chatId], chat)) return;
       told.remove(chatId);

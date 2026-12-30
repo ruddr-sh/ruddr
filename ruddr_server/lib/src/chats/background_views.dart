@@ -4,6 +4,7 @@ import 'dart:io';
 import '../agents/agent_programs.dart';
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show CouldNot;
 import '../serial.dart';
 import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart';
@@ -173,7 +174,7 @@ final class _Look {
       tokens ??= atStart.tokens;
       await tail.settled();
     } on Object catch (error) {
-      views._log('could not follow a subagent\'s transcript: $error');
+      views._log.couldNot('follow a subagent\'s transcript', error);
     }
   }
 
@@ -274,7 +275,7 @@ abstract base class _Watch<T extends Object> {
             await _tell();
           } on Object catch (error, stack) {
             if (_isOver) return;
-            views._log('could not tell what chat $chatId runs: $error');
+            views._log.couldNot('tell what chat $chatId runs', error);
             if (error is! AgentException) return;
             _out.addError(error, stack);
             await _close();

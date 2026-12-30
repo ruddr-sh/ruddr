@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../generated/protocol.dart' show ChatGoal, ChatGoalState;
-import '../reads_aside.dart' show ReadsOver;
+import '../reads_aside.dart' show CouldNot;
 import '../tells_in_order.dart';
 import '../transcripts/chat_tail.dart' show TailEvent, TailWrote;
 import '../transcripts/goal_book.dart';
@@ -102,7 +102,7 @@ final class ChatGoals {
           }
         } while (_again.contains(chatId) && !_closed);
       } on Object catch (error) {
-        _log('could not read chat $chatId\'s goal: $error');
+        _log.couldNot('read chat $chatId\'s goal', error);
       } finally {
         _reads.remove(chatId)?.ignore();
       }
@@ -152,10 +152,8 @@ final class ChatGoals {
           unawaited(readNow(chatId));
         }
       }
-    } on ReadsOver {
-      // The server stops.
     } on Object catch (error) {
-      _log('could not look at the goals that go on: $error');
+      _log.couldNot('look at the goals that go on', error);
     } finally {
       _looking = false;
     }

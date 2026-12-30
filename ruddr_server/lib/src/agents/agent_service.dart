@@ -27,7 +27,13 @@ import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../raw_columns.dart';
 import '../reads_aside.dart'
-    show ReadAside, ReadsOver, readOnLoop, readToSettle, untilReadsOver;
+    show
+        CouldNot,
+        ReadAside,
+        ReadsOver,
+        readOnLoop,
+        readToSettle,
+        untilReadsOver;
 import '../refusals.dart';
 import '../roles/roles.dart';
 import '../said_time.dart';
@@ -3801,7 +3807,7 @@ final class AgentService {
     try {
       await untilStepOver?.call(chatId, waits: waits);
     } on Object catch (error) {
-      _log('chat $chatId\'s step wasn\'t read: $error');
+      _log.couldNot('read chat $chatId\'s step', error);
       return;
     }
     if (waits()) _report(chatId, m.PauseStepOver(attempt));
@@ -5208,7 +5214,7 @@ final class AgentService {
           );
     } on Object catch (error) {
       // A read that failed tells nothing: its record waits for the next.
-      _log('chat $chatId\'s background commands weren\'t read: $error');
+      _log.couldNot('read chat $chatId\'s background commands', error);
       return null;
     }
     final newest = _backgroundReads[chatId]!;
@@ -6067,7 +6073,7 @@ final class AgentService {
       );
     } on Object catch (error) {
       _noting.remove(handover.id);
-      _log('could not write chat $chatId\'s note of its move: $error');
+      _log.couldNot('write chat $chatId\'s note of its move', error);
       return (text: text, handover: null);
     }
   }
@@ -6113,7 +6119,7 @@ final class AgentService {
     try {
       note = moveNote(await _handoverNoteOf(chatId, index, null));
     } on Object catch (error) {
-      _log('could not write chat $chatId\'s note of its move: $error');
+      _log.couldNot('write chat $chatId\'s note of its move', error);
       return false;
     } finally {
       _noting.remove(handover.id);
@@ -8985,7 +8991,7 @@ final class AgentService {
       if (written == null || !waits()) return;
       await nameTranscript?.call(chatId, session, kind: kind, path: written);
     } on Object catch (error) {
-      _log('could not take the history of chat $chatId\'s session: $error');
+      _log.couldNot('take the history of chat $chatId\'s session', error);
     }
   }
 
@@ -11510,7 +11516,7 @@ final class AgentService {
       try {
         await readHeldBack(chatId, after: since.after);
       } on Object catch (error) {
-        _log('could not read chat $chatId\'s transcript back: $error');
+        _log.couldNot('read chat $chatId\'s transcript back', error);
       }
       return message.id;
     }();
@@ -16071,7 +16077,7 @@ final class AgentService {
     try {
       await _keepFirst(chatId, queued);
     } on Object catch (error) {
-      _log('could not keep chat $chatId\'s queue for its restart: $error');
+      _log.couldNot('keep chat $chatId\'s queue for its restart', error);
     }
   }
 
@@ -17044,7 +17050,7 @@ final class AgentService {
     try {
       named = await read(chatId);
     } on Object catch (error) {
-      _log('could not read chat $chatId\'s launch from its transcript: $error');
+      _log.couldNot('read chat $chatId\'s launch from its transcript', error);
       return;
     }
     _keepLaunch(
@@ -18814,7 +18820,7 @@ final class AgentService {
         _squaring++;
         final recovering = _recover(terminals).then(
           (_) => _moves.idle,
-          onError: (Object error) => _log('could not recover: $error'),
+          onError: (Object error) => _log.couldNot('recover', error),
         );
         unawaited(
           recovering.whenComplete(() {
@@ -19239,7 +19245,7 @@ final class AgentService {
           holds.add(chatId);
         }
       } on Object catch (error) {
-        _log('could not tell whether session $session runs: $error');
+        _log.couldNot('tell whether session $session runs', error);
         holds.add(chatId);
       }
     }
@@ -19914,7 +19920,7 @@ final class AgentService {
       );
       return (went: went, why: why);
     } on Object catch (error) {
-      _log('could not read what you wrote chat $chatId\'s agent: $error');
+      _log.couldNot('read what you wrote chat $chatId\'s agent', error);
       return nothing;
     }
   }

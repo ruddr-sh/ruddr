@@ -8,7 +8,7 @@ import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
 import '../keyed_reads.dart';
-import '../reads_aside.dart' show ReadsOver, untilReadsOver;
+import '../reads_aside.dart' show CouldNot, ReadsOver, untilReadsOver;
 import '../routines/routines.dart';
 import '../server_clock.dart';
 import '../state/state_service.dart';
@@ -2361,7 +2361,7 @@ final class ChatList {
             await agents.readLate(chatId);
           })
           .catchError((Object error) {
-            _log('could not look for chat $chatId\'s late lines: $error');
+            _log.couldNot('look for chat $chatId\'s late lines', error);
           })
           .whenComplete(() {
             final left = _lateReads[chatId]! - 1;
@@ -2445,7 +2445,7 @@ final class ChatList {
         agents.asksRead(chatId, endedAt: at, place: place);
       }
     } on Object catch (error) {
-      _log('could not read chat $chatId\'s transcript for its asks: $error');
+      _log.couldNot('read chat $chatId\'s transcript for its asks', error);
     }
   }
 
@@ -3167,7 +3167,7 @@ final class ChatList {
       }
     });
     final tracked = _backgroundReads[chatId] = read.catchError((Object error) {
-      _log('could not read chat $chatId\'s background commands: $error');
+      _log.couldNot('read chat $chatId\'s background commands', error);
     });
     unawaited(
       tracked.whenComplete(() {
@@ -3585,7 +3585,7 @@ final class ChatList {
       }
       _update(chatId, row.copyWith(sessionSince: since));
     } on Object catch (error) {
-      _log('could not read when chat $chatId\'s session began: $error');
+      _log.couldNot('read when chat $chatId\'s session began', error);
     } finally {
       if (taken == null) read.end();
     }

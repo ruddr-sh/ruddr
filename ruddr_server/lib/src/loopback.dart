@@ -22,10 +22,14 @@ import 'package:serverpod/serverpod.dart'
 /// or outside WSL every one of the machine's while your network is let in
 /// (S573), where it takes private networks' connections alone
 /// ([onPrivateNetwork]).
+///
+/// Each connection to a server socket [body] binds is what it's [over] to its
+/// server, where that's given, past its https (S968).
 Future<T> onLoopbackOnly<T>(
   Future<T> Function() body, {
   SecureBind? secure,
-}) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure));
+  Socket Function(Socket connection)? over,
+}) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure, over));
 
 /// Where a server socket that speaks https binds, [at], with its
 /// certificate's [context], and what each of its connections is [over] to its
@@ -46,11 +50,14 @@ ServerpodConfig onDartIo(ServerpodConfig config) =>
     config.copyWith(httpAdapter: ServerpodHttpAdapter.io);
 
 final class _LoopbackOnly extends IOOverrides {
-  _LoopbackOnly(this._secure);
+  _LoopbackOnly(this._secure, this._over);
 
   /// What the next server socket bound serves TLS with, and where; none
   /// once it took it.
   SecureBind? _secure;
+
+  /// What each connection is to its server; as it comes without it.
+  final Socket Function(Socket connection)? _over;
 
   /// The type of what's at [path], as [FileSystemEntity.typeSync] tells it:
   /// what `FileSystemEntity.type`, `isDirectory`, `isFile`, `isLink` and
@@ -72,7 +79,19 @@ final class _LoopbackOnly extends IOOverrides {
     int backlog = 0,
     bool v6Only = false,
     bool shared = false,
-  }) {
+  }) async {
+    final socket = await _bound(address, port, backlog, v6Only, shared);
+    final over = _over;
+    return over == null ? socket : _Serving(socket, socket.map(over));
+  }
+
+  Future<ServerSocket> _bound(
+    dynamic address,
+    int port,
+    int backlog,
+    bool v6Only,
+    bool shared,
+  ) {
     if (_secure case final secure?) {
       _secure = null;
       return super
@@ -118,10 +137,9 @@ bool onPrivateNetwork(InternetAddress address) => switch (address.rawAddress) {
 /// error the server skips. One from no private network ([onPrivateNetwork])
 /// is closed before its handshake, so it's shown no certificate: a machine
 /// with an address on the Internet never answers it.
-final class _Secure extends StreamView<Socket> implements ServerSocket {
-  _Secure(this._socket, SecureBind bind) : super(_secured(_socket, bind));
-
-  final ServerSocket _socket;
+final class _Secure extends _Serving {
+  _Secure(ServerSocket socket, SecureBind bind)
+    : super(socket, _secured(socket, bind));
 
   static Stream<Socket> _secured(ServerSocket socket, SecureBind bind) {
     late final StreamController<Socket> secured;
@@ -163,6 +181,14 @@ final class _Secure extends StreamView<Socket> implements ServerSocket {
       return false;
     }
   }
+}
+
+/// A server socket whose connections are those given, as an `HttpServer` serves
+/// on it.
+base class _Serving extends StreamView<Socket> implements ServerSocket {
+  _Serving(this._socket, super.connections);
+
+  final ServerSocket _socket;
 
   @override
   int get port => _socket.port;

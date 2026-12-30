@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
-import '../reads_aside.dart' show untilReadsOver;
+import '../reads_aside.dart' show CouldNot, untilReadsOver;
 import '../timing/call_timing.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
@@ -141,7 +141,7 @@ final class ChatWarming {
         await transcripts.keptWhole(chatId);
         await transcripts.map(chatId);
       } on Object catch (error) {
-        _log('could not warm chat $chatId: $error');
+        _log.couldNot('warm chat $chatId', error);
       }
     }
     final turns = transcripts.keptTurns.values;
@@ -190,7 +190,7 @@ final class ChatWarming {
             }
             if (fill) await transcripts.refill(next);
           } on Object catch (error) {
-            _log('could not keep chat $next\'s turn: $error');
+            _log.couldNot('keep chat $next\'s turn', error);
           }
         }
       } finally {
@@ -239,7 +239,7 @@ final class ChatWarming {
           try {
             await transcripts.mapRead(next);
           } on Object catch (error) {
-            _log('could not keep chat $next\'s map: $error');
+            _log.couldNot('keep chat $next\'s map', error);
           }
         }
       } finally {

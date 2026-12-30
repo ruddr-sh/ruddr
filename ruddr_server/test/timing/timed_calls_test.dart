@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/disk_writes.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadsOver;
 import 'package:ruddr_server/src/serial.dart';
 import 'package:ruddr_server/src/timing/call_time.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
@@ -26,7 +27,8 @@ import '../transcripts/support/large_transcripts.dart' show holdReadsApart;
 /// (L589), the database's writer, and the event loop, each by its name; of
 /// a chat's call, which chat's; and who held the writer in a long wait for
 /// it (L598). And one that ends with a file's error is answered in your PC's
-/// disk's words only where that disk is what refuses (S749).
+/// disk's words only where that disk is what refuses (S749), and a stream whose
+/// read the server's stop cut tells nothing of it (S968).
 void main() {
   /// How long a call is held in these tests: far over what one takes here
   /// with nothing in its way.
@@ -757,6 +759,65 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given chat.watch, whose read the server\'s stop cuts once it told "ebb", '
+    'when a device follows it, '
+    'then it hears "ebb", and neither an error nor an end.',
+    () async {
+      final watched = StreamController<String>()
+        ..add('ebb')
+        ..addError(ReadsOver());
+      unawaited(watched.close());
+
+      final heard = await _heardOf(watched);
+
+      expect(heard, ['ebb']);
+    },
+  );
+
+  test(
+    'Given chat.watch, which can\'t read a file once it told "ebb", '
+    'when a device follows it, '
+    'then it hears "ebb", that error, and its end.',
+    () async {
+      final watched = StreamController<String>()
+        ..add('ebb')
+        ..addError(_onlyRead);
+      unawaited(watched.close());
+
+      final heard = await _heardOf(watched);
+
+      expect(heard, ['ebb', _onlyRead, 'over']);
+    },
+  );
+}
+
+/// Follows chat.watch, whose method gives [watched], as a server gives it to a
+/// device; what it hears, "over" its end, comes once [watched] is told whole
+/// (mechanics only).
+Future<List<Object?>> _heardOf(StreamController<String> watched) async {
+  final endpoints = _Endpoints(
+    const {},
+    streams: {
+      'chat': {'watch': (session, params, streams) => watched.stream},
+    },
+  );
+  endWithReads(endpoints);
+  final watch =
+      endpoints.connectors['chat']!.methodConnectors['watch']!
+          as MethodStreamConnector;
+  final heard = <Object?>[];
+  final Stream<Object?> events = watch.call(_Session(), {}, {});
+  final follows = events.listen(
+    heard.add,
+    onError: heard.add,
+    onDone: () => heard.add('over'),
+  );
+  addTearDown(follows.cancel);
+  await untilDone(watched.done, 'all of it told');
+  await pumpEventQueue();
+  return heard;
 }
 
 /// A file's error on a drive that can only be read, as Linux gives it.
@@ -799,7 +860,26 @@ void _holdTheLoop(Duration time) {
 
 /// Endpoints of [methods], each by its endpoint's name and its own.
 final class _Endpoints extends EndpointDispatch {
-  _Endpoints(Map<String, Map<String, MethodCall>> methods) {
+  _Endpoints(
+    Map<String, Map<String, MethodCall>> methods, {
+    Map<String, Map<String, MethodStream>> streams = const {},
+  }) {
+    for (final MapEntry(key: name, value: calls) in streams.entries) {
+      connectors[name] = EndpointConnector(
+        name: name,
+        endpoint: _Endpoint(),
+        methodConnectors: {
+          for (final MapEntry(key: method, value: call) in calls.entries)
+            method: MethodStreamConnector(
+              name: method,
+              params: {},
+              streamParams: {},
+              returnType: MethodStreamReturnType.streamType,
+              call: call,
+            ),
+        },
+      );
+    }
     for (final MapEntry(key: name, value: calls) in methods.entries) {
       connectors[name] = EndpointConnector(
         name: name,

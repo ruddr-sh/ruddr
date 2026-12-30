@@ -2216,6 +2216,7 @@ Future<Serverpod> _start(
     try {
       await machine.restarting();
     } finally {
+      stderr.writeln('server: it stops, and its reads under way end here');
       wayBack?.close();
       agents.stopLoading();
       transcripts.stopReading();
@@ -2779,6 +2780,9 @@ final class _RuddrPod extends Serverpod {
       } on Object catch (error) {
         stderr.writeln('server: before its stop: $error');
       }
+      // It says goodbye to the devices on both its ports at once (S968): the
+      // Wi-Fi's own part of the stop then waits for what's left of this.
+      RuddrServices.wifi?.close().ignore();
       await super.shutdown(
         exitProcess: exitProcess,
         signalNumber: signalNumber,
@@ -2802,8 +2806,9 @@ final class _RuddrPod extends Serverpod {
 /// write held until the update that put the server in is done (S871;
 /// [holdWrites]), and until its start has read the chats (S901; [chatsRead]),
 /// each refused in words where your PC's disk takes no writes (S749;
-/// [refuseOnDisk]), and each refusal said in words for you, its cause logged
-/// where they leave it out (S839; [sayRefusals]).
+/// [refuseOnDisk]), each refusal said in words for you, its cause logged where
+/// they leave it out (S839; [sayRefusals]), and each that the server's stop cut
+/// with no word of its own in the log (S968; [endWithReads]).
 final class _TimedEndpoints extends Endpoints {
   _TimedEndpoints(
     this.times,
@@ -2831,6 +2836,7 @@ final class _TimedEndpoints extends Endpoints {
     refuseOnDisk(this, disk, chatOf: chatOfCall);
     holdWrites(this, settled);
     holdWrites(this, read, but: endpointsWithNoChats, part: CallPart.start);
+    endWithReads(this);
     timeCalls(this, times, loop: loop);
   }
 }

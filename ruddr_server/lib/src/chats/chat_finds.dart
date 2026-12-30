@@ -4,6 +4,7 @@ import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_client/message_words.dart' show messageWordsOf;
 
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show ReadsOver;
 import '../threads/thread_service.dart';
 import '../transcripts/find_scan.dart';
 import '../transcripts/kept_look.dart';
@@ -803,7 +804,11 @@ final class _SaidSearch {
       final rest = kept == null ? holds : KeptWords.restOf(holds, past: kept);
       return rest.files.isEmpty && rest.own.isEmpty ? null : rest;
     } on Object catch (error) {
-      _finds._log('could not look through chat $chatId: ${error.runtimeType}');
+      if (error is! ReadsOver) {
+        _finds._log(
+          'could not look through chat $chatId: ${error.runtimeType}',
+        );
+      }
       return null;
     }
   }

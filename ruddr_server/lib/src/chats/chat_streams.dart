@@ -8,6 +8,7 @@ import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
 import '../pages/page_pictures.dart';
+import '../reads_aside.dart' show CouldNot;
 import '../threads/thread_service.dart';
 import '../transcripts/chat_links.dart' show linkKey;
 import '../transcripts/tail_view.dart';
@@ -234,7 +235,7 @@ final class ChatStreams {
               await (models?.readMap(chatId) ??
                   transcripts.mapRead(chatId).then((read) => read.map));
         } on Object catch (error) {
-          _log('could not read chat $chatId\'s map: $error');
+          _log.couldNot('read chat $chatId\'s map', error);
           return;
         }
         final change = switch (told) {
@@ -591,7 +592,7 @@ final class ChatStreams {
           try {
             told.holds((await transcripts.page(chatId)).items);
           } on Object catch (error) {
-            _log('could not read chat $chatId\'s newest page: $error');
+            _log.couldNot('read chat $chatId\'s newest page', error);
           }
           if (cancelled) return;
         }

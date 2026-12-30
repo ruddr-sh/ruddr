@@ -6,6 +6,7 @@ import '../generated/protocol.dart';
 import '../projects/kept_reads.dart';
 import '../projects/project_feed.dart';
 import '../projects/project_pages.dart';
+import '../reads_aside.dart' show CouldNot;
 
 /// Every chat's artifacts, kept as its record told them (S171), for each
 /// project's Pages and the fold of the project's others under a chat's
@@ -124,7 +125,7 @@ final class ChatArtifacts {
     try {
       read = await links(chatId);
     } on Object catch (error) {
-      _log('could not read chat $chatId\'s artifacts: $error');
+      _log.couldNot('read chat $chatId\'s artifacts', error);
       return null;
     }
     // The project as the chat is in it now, which a move meanwhile told.
