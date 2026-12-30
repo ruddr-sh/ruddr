@@ -860,12 +860,12 @@ class StateRow extends HookConsumerWidget {
   final VoidCallback onRead;
 
   /// The room between its columns.
-  static const _gap = SizedBox(width: 10);
+  static const _gapWidth = 10.0;
+  static const _gap = SizedBox(width: _gapWidth);
 
-  /// What a one-line row takes beside its title and its line: its marker,
-  /// and the page's `.st`, `.who`, `.tm` and `.ack` columns, the room
-  /// between each.
-  static const _fixedWidth = StateMarker.size + 104 + 40 + 40 + 22 + 6 * 10;
+  /// How wide the faces of the members on it stand, where it has any (the
+  /// page's `.who`).
+  static const _facesWidth = 40.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -949,7 +949,7 @@ class StateRow extends HookConsumerWidget {
       style: stamp,
     );
     final ack = SizedBox.square(
-      dimension: 22,
+      dimension: _Ack.size,
       child: ShownFade(
         shown: unread,
         child: _Ack(onTap: onRead),
@@ -989,14 +989,18 @@ class StateRow extends HookConsumerWidget {
         ),
       );
     } else {
+      final faces = _Members.shownOf(ref, block.members);
+      final timeWidth = 40 + hourWidens(context, stamp);
+      // Its time and its ✓ in their columns at its right, whatever stands
+      // before them; before them its faces, only where it has any (L743).
       final tail = [
-        _gap,
-        const SizedBox(width: 104),
-        _gap,
-        SizedBox(width: 40, child: _Members(members: block.members)),
+        _Aside(
+          width: _facesWidth,
+          child: faces.isEmpty ? null : _Members(faces),
+        ),
         _gap,
         SizedBox(
-          width: 40 + hourWidens(context, stamp),
+          width: timeWidth,
           child: Align(alignment: Alignment.centerRight, child: time),
         ),
         _gap,
@@ -1018,34 +1022,53 @@ class StateRow extends HookConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 1,
             children: [
-              LayoutBuilder(
-                builder: (context, room) => Row(
-                  children: [
-                    marker,
-                    _gap,
-                    if (twoLines)
-                      Expanded(child: title)
-                    else ...[
-                      // Its title as wide as its words, up to the page's
-                      // 300, and narrower where the row is, as beside a
-                      // docked panel: its line takes the rest.
-                      ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: (room.maxWidth - _fixedWidth).clamp(0, 300),
-                        ),
-                        child: title,
-                      ),
-                      _gap,
-                      Expanded(child: line),
-                    ],
-                    ...tail,
-                  ],
-                ),
+              Row(
+                children: [
+                  marker,
+                  _gap,
+                  Expanded(
+                    child: twoLines
+                        ? title
+                        // Its title as wide as its words, up to the page's
+                        // 300, and narrower where the row is, as beside a
+                        // docked panel: its line takes the rest.
+                        : LayoutBuilder(
+                            builder: (context, room) => Row(
+                              children: [
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: (room.maxWidth - _gapWidth).clamp(
+                                      0,
+                                      300,
+                                    ),
+                                  ),
+                                  child: title,
+                                ),
+                                _gap,
+                                Expanded(child: line),
+                              ],
+                            ),
+                          ),
+                  ),
+                  ...tail,
+                ],
               ),
+              // Its line ends where its title does.
               if (twoLines)
                 Padding(
-                  padding: const EdgeInsets.only(left: 26, right: 132),
-                  child: line,
+                  padding: EdgeInsets.only(
+                    left: StateMarker.size + _gapWidth,
+                    right: timeWidth + _Ack.size + 2 * _gapWidth,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: line),
+                      _Aside(
+                        width: _facesWidth,
+                        child: faces.isEmpty ? null : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 ),
             ],
           ),
@@ -1118,6 +1141,9 @@ class NewDot extends StatelessWidget {
 class _Ack extends HookWidget {
   const _Ack({required this.onTap});
 
+  /// How wide and tall it stands.
+  static const size = 22.0;
+
   final VoidCallback onTap;
 
   @override
@@ -1149,8 +1175,8 @@ class _Ack extends HookWidget {
                       color: palette.hoverRaised.withValues(
                         alpha: palette.hoverRaised.a * t,
                       ),
-                      // A control, as tall as it stands (22).
-                      borderRadius: BorderRadius.circular(Radii.control(22)),
+                      // A control, as tall as it stands.
+                      borderRadius: BorderRadius.circular(Radii.control(size)),
                     ),
                     child: Center(
                       child: Glyph(
@@ -1324,33 +1350,54 @@ class StateMarker extends StatelessWidget {
 /// the right of their place; one whose chat the window doesn't have shows
 /// none.
 class _Members extends ConsumerWidget {
-  const _Members({required this.members});
+  const _Members(this.shown);
 
-  final List<Member> members;
+  final ChatIds shown;
+
+  /// Those of [members] whose faces show, as [ref] watches them.
+  static ChatIds shownOf(WidgetRef ref, List<Member> members) => ref.watch(
+    chatsProvider.select(
+      (chats) => ChatIds([
+        for (final member in members)
+          if ((chats.value ?? const <Chat>[]).any(
+            (chat) => chat.id == member.chat,
+          ))
+            member.chat,
+      ]),
+    ),
+  );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final known = ref.watch(
-      chatsProvider.select(
-        (chats) => ChatIds([
-          for (final member in members)
-            if ((chats.value ?? const <Chat>[]).any(
-              (chat) => chat.id == member.chat,
-            ))
-              member.chat,
-        ]),
-      ),
-    );
-    return Align(
-      alignment: Alignment.centerRight,
-      child: TeamAvatars(
-        members: known.ids,
-        ring: Palette.of(context).page,
-        dimRest: false,
-        onTap: (member) => ref.read(openChatIdProvider.notifier).open(member),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => Align(
+    alignment: Alignment.centerRight,
+    child: TeamAvatars(
+      members: shown.ids,
+      ring: Palette.of(context).page,
+      dimRest: false,
+      onTap: (member) => ref.read(openChatIdProvider.notifier).open(member),
+    ),
+  );
+}
+
+/// [child] at the end of a row's words, [width] wide, after the room between
+/// the row's columns; neither while there's none, so that the words take that
+/// room (L743). It opens as it comes and folds away as it goes.
+class _Aside extends StatelessWidget {
+  const _Aside({required this.width, required this.child});
+
+  final double width;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => Fold(
+    axis: Axis.horizontal,
+    child: child == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(left: StateRow._gapWidth),
+            child: SizedBox(width: width, child: child),
+          ),
+  );
 }
 
 /// An item's history (state.md, *An item's history*; design page 8's
