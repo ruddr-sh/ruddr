@@ -3,18 +3,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/widgets/follows_foot.dart' show footNear;
 
-import '../shell/one_card_test.dart' show latestDotShown;
+import '../shell/one_card_test.dart' show latestDotShown, latestShown;
 import '../shell/thread_foot_test.dart' show talkIn;
 import 'app.dart' show deliver, mouseIn;
 import 'decision_read.dart' show paragraphs;
 import 'motion.dart';
 import 'phone.dart' show lowerKeyboard, raiseKeyboard, setWindowSize;
 
-// What you send in a thread (A579), as many paragraphs long as a test says,
-// from a view that held all of the thread or that you had scrolled up, on the
-// desktop and on the phone: how it's written and sent, and where it stands in
-// the view after. It's looked for in the view alone, as the box holds the
-// same words until they go.
+// What you send in a thread (A579, A768), as many paragraphs long as a test
+// says, from a view that held all of the thread, that opened at its top or that
+// you had scrolled, on the desktop and on the phone: how it's written and sent,
+// and where it stands in the view after. It's looked for in the view alone, as
+// the box holds the same words until they go.
 
 /// Your note, [long] paragraphs long, each numbered.
 String mine(int long) => paragraphs('Mine', long);
@@ -79,6 +79,53 @@ ScrollPosition standsAt(WidgetTester tester, Finder view) =>
   at: standsAt(tester, talkIn(thread)).pixels,
   marked: latestDotShown(tester, thread) == 1,
 );
+
+/// How far down it the view of [thread] stands, whether your note is in it, all
+/// of it under the view, and whether To the latest shows.
+({double at, bool noteUnder, bool latest}) readsOver(
+  WidgetTester tester,
+  Finder thread,
+) {
+  final (:at, :noteUnder) = readsAt(tester, talkIn(thread));
+  return (
+    at: at,
+    noteUnder: noteUnder,
+    latest: latestShown(tester, thread) == 1,
+  );
+}
+
+/// Sees that [view] stands at the top of its thread, which is longer than it
+/// holds.
+void standsAtTop(WidgetTester tester, Finder view) {
+  final position = standsAt(tester, view);
+  if (position.pixels != 0 || position.extentAfter <= footNear) {
+    throw StateError('The view stood elsewhere, or held it all: $position.');
+  }
+}
+
+/// Where [view] stands, seen to be between its thread's top and its foot.
+double standsBetween(WidgetTester tester, Finder view) {
+  final position = standsAt(tester, view);
+  if (position.pixels <= 0 || position.extentAfter <= footNear) {
+    throw StateError('The view stood at an end of its thread: $position.');
+  }
+  return position.pixels;
+}
+
+/// Drags [view] up by a finger, which takes the sheet it's in up first, until
+/// it has left its thread's top, and gives how far down it stands.
+Future<double> dragFromTop(WidgetTester tester, Finder view) async {
+  final finger = await tester.startGesture(
+    tester.getRect(view).bottomCenter - const Offset(0, 24),
+  );
+  for (var move = 0; move < 40 && standsAt(tester, view).pixels < 80; move++) {
+    await finger.moveBy(const Offset(0, -20));
+    await tester.pump();
+  }
+  await finger.up();
+  await settle(tester);
+  return standsBetween(tester, view);
+}
 
 /// Sees that [view] holds all of its thread.
 void holdsAll(WidgetTester tester, Finder view) {

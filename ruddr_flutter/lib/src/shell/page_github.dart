@@ -351,6 +351,14 @@ class GitHubThreadCard extends HookConsumerWidget {
       seesAll:
           !boxed || note == null || note.unreadReplies.every(seen.contains),
     );
+    final hereOnly = _hereOnlyOf(
+      context,
+      ref,
+      page,
+      thread,
+      unread: unread,
+      onSeen: onSeen,
+    );
     final ask = note == null ? null : footAskOf(ref, noteThread(page, note.id));
     return _withSuggested(
       ref,
@@ -398,15 +406,14 @@ class GitHubThreadCard extends HookConsumerWidget {
                 // It stands in sight under GitHub's comments.
                 stands: true,
               ),
-            ..._hereOnlyOf(
-              context,
-              ref,
-              page,
-              thread,
-              unread: unread,
-              onSeen: onSeen,
-            ),
+            ...hereOnly,
           ],
+          // The reply that waits for Post is told by its draft, whoever wrote
+          // it.
+          said: {
+            ...yoursAmong([...comments, ...hereOnly]),
+            if (draft != null) (draft.kind, draft.id),
+          },
           // A comment of yours that came from here is no news as GitHub's.
           calls: {
             for (final comment in thread.github!.comments)

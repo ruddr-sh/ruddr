@@ -115,6 +115,13 @@ class CardEntry {
       );
 }
 
+/// The keys of those of [entries] that are yours ([CardEntry.asks];
+/// [ThreadCardBody.said]).
+Set<Object> yoursAmong(List<CardEntry> entries) => {
+  for (final entry in entries)
+    if (entry.asks) entry.key,
+};
+
 /// Which of a thread's entries stand as lines, by their places; and the oldest
 /// of them, which go into the one row, from which of its entries up to which
 /// ([earlierOf]); null for no row.

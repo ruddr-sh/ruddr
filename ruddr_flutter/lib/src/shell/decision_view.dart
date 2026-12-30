@@ -468,6 +468,7 @@ class _Decision extends HookConsumerWidget {
     // Your notes count among its thread's as you send them, on their way.
     final goings = readOnly ? const <Going>[] : notesGoing(ref, id, view);
     final entries = view.thread.length + goings.length;
+    final said = yoursIn(view, goings);
     final sends = readOnly ? null : sendsFrom(ref, decisionDraft(id));
     final yours = <Object>{
       if (gave.value && answer != null) DecisionEntryKind.answer,
@@ -639,6 +640,7 @@ class _Decision extends HookConsumerWidget {
                     key: const ValueKey('q'),
                     entries: entries,
                     calls: callsIn(view),
+                    said: said,
                     sends: sends,
                     toFoot: ask.toFoot,
                     onToFoot: ask.onToFoot,
@@ -784,6 +786,7 @@ class _Decision extends HookConsumerWidget {
                                 room: room.maxWidth,
                                 entries: entries,
                                 calls: callsIn(view),
+                                said: said,
                                 sends: sends,
                                 toFoot: ask.toFoot,
                                 onToFoot: ask.onToFoot,
@@ -816,6 +819,7 @@ class _Decision extends HookConsumerWidget {
                 child: FollowsFoot(
                   entries: entries,
                   calls: callsIn(view),
+                  said: said,
                   sends: sends,
                   toFoot: ask.toFoot,
                   onToFoot: ask.onToFoot,
@@ -847,6 +851,7 @@ class _ThreadColumn extends StatelessWidget {
     required this.room,
     required this.entries,
     required this.calls,
+    required this.said,
     required this.sends,
     required this.toFoot,
     required this.onToFoot,
@@ -861,6 +866,9 @@ class _ThreadColumn extends StatelessWidget {
 
   /// Those of them that call you ([FollowsFoot.calls]).
   final Set<Object> calls;
+
+  /// Yours among them ([FollowsFoot.said]).
+  final Set<Object> said;
 
   /// What you sent from its box ([FollowsFoot.sends]).
   final BoxSends? sends;
@@ -891,6 +899,7 @@ class _ThreadColumn extends StatelessWidget {
         child: FollowsFoot(
           entries: entries,
           calls: calls,
+          said: said,
           sends: sends,
           toFoot: toFoot,
           onToFoot: onToFoot,

@@ -1270,6 +1270,7 @@ class _NoteBody extends HookConsumerWidget {
       thread: noteThread(page, note.id),
       inIt: inIt,
       calls: _callsIn(note),
+      said: yoursAmong(entries),
       sends: sendsFrom(ref, noteBoxOf(page, note)),
       news: _newsIn(note, draft: draft),
       box: answers && !note.finding && editing != null

@@ -43,16 +43,19 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 ///
 /// Away from its foot, it shows the chat's To the latest at its foot's
 /// right ([JumpButton]; chat.md, *Scrolled up*): once the view has left the
-/// foot, and with its dot once what calls you came in since it stood there
-/// ([calls]), by the chat's rule ([arrivedCalls]). A press takes the view
+/// foot, or once something of yours ([said]) or what calls you came in under
+/// one that never stood there, and with its dot for what calls you, come in
+/// since it stood there ([calls]), by the chat's rule ([arrivedCalls]). A press
+/// takes the view
 /// there, a jump then a glide ([WheelGlidePosition.glideToFoot]). In a list
 /// that scrolls it, as tall as what it holds, it has no foot to leave: the list
 /// shows the same button over itself ([LatestOver]).
 ///
-/// What you send from its box ([sends]) takes the view there the same way
-/// wherever it had stood at its foot and you haven't scrolled since (A579):
-/// a box that grows as you write in it, or a keyboard, takes room from the
-/// view, and is no scroll of yours.
+/// What you send from its box ([sends]) takes the view there the same way,
+/// unless you've scrolled it since it opened or last stood at its foot (A579,
+/// A768): one that opened at its top goes too, and a box that grows as you
+/// write in it, or a keyboard, takes room from the view, and is no scroll of
+/// yours.
 ///
 /// The chat's own thread pages what it holds from the server, and lays out a
 /// reversed list of them; this lays out all a thread holds, a few entries,
@@ -65,6 +68,7 @@ class FollowsFoot extends StatefulWidget {
     super.key,
     required this.entries,
     this.calls = const {},
+    this.said = const {},
     this.sends,
     this.padding,
     this.opensAtFoot = false,
@@ -82,6 +86,7 @@ class FollowsFoot extends StatefulWidget {
     super.key,
     required this.entries,
     this.calls = const {},
+    this.said = const {},
     this.sends,
     this.padding,
     this.opensAtFoot = false,
@@ -106,9 +111,15 @@ class FollowsFoot extends StatefulWidget {
   /// older page, never does.
   final Set<Object> calls;
 
+  /// Your messages it holds, by their keys, from this window or your other
+  /// device, those on their way too: one the view hasn't stood at its foot
+  /// since it came shows To the latest, with no dot. None from a thread whose
+  /// older ones come in above, which has those that came in among its [calls].
+  final Set<Object> said;
+
   /// What you sent from its box in this window ([BoxSends]): each time more
-  /// goes, the view goes to the foot with it, from where it stood there last;
-  /// null for a thread with no box.
+  /// goes, the view goes to the foot with it, unless you've scrolled it; null
+  /// for a thread with no box.
   final BoxSends? sends;
 
   /// Whether it opens at its foot, its newest line's end in sight, rather
@@ -161,31 +172,38 @@ class _FollowsFootState extends State<FollowsFoot> {
   @override
   void initState() {
     super.initState();
+    _sees();
     if (widget.toFoot case final asked?) _toFootOnceLaidOut(asked);
   }
 
-  /// Whether the view has stood at its foot; whether it stands away from
-  /// it, and has left it, standing there before; those of its entries
-  /// that called you as it opened or last stood at its foot; whether To
-  /// the latest has
-  /// shown, so that it's built from then on, fading as it comes and goes;
-  /// and whether a press of it is taking the view there.
-  var _footSeen = false;
+  /// What it holds of yours and of what calls you is none that came in since.
+  void _sees() => _seen
+    ..addAll(widget.calls)
+    ..addAll(widget.said);
+
+  /// Whether the view stands away from its foot, and has left it, standing
+  /// there before; those of its entries that called you, and yours, as it
+  /// opened or last stood at its foot; whether To the latest has shown, so that
+  /// it's built from then on, fading as it comes and goes; and whether a press
+  /// of it is taking the view there.
   var _away = false;
   var _left = false;
-  late final _seen = {...widget.calls};
+  final _seen = <Object>{};
   var _built = false;
   var _heading = false;
 
-  /// Whether the view stands at its foot but for what the room it's in or
-  /// what it holds took from it, as a box that grows under it: only a scroll
-  /// of yours leaves it. With it, how many entries it held and how tall the
-  /// view was as it last stood there.
-  var _holds = false;
-  var _stood = (entries: 0, view: 0.0);
+  /// Whether you've scrolled the view since it opened or last stood at its
+  /// foot: what the room it's in or what it holds takes from it, as a box that
+  /// grows under it, is no scroll of yours.
+  var _scrolled = false;
 
-  /// Whether the view is on its way to its foot with what you sent, when it
-  /// counts as there; and the latest of its ways there, by its number.
+  /// How many entries it held and how tall the view was as it last stood at
+  /// its foot; null where it never has.
+  ({int entries, double view})? _stood;
+
+  /// Whether the view goes to its foot with what you sent, from the frame you
+  /// sent it, when it counts as there; and the latest of its ways there, by
+  /// its number.
   var _withYours = false;
   var _way = 0;
 
@@ -228,7 +246,7 @@ class _FollowsFootState extends State<FollowsFoot> {
       _ => false,
     };
     if (widget.entries != oldWidget.entries || sent) _cameIn = true;
-    if (sent && _holds) _goWithYours(held: oldWidget.entries);
+    if (sent && !_scrolled) _goWithYours(held: oldWidget.entries);
     if (widget.toFoot case final asked? when asked != oldWidget.toFoot) {
       _toFootOnceLaidOut(asked);
     }
@@ -248,16 +266,25 @@ class _FollowsFootState extends State<FollowsFoot> {
   /// out, unless it stands there. What its box and the keyboard took they
   /// give back as it goes, which isn't far off: only what came in under the
   /// view is, once the thread, which [held] as many entries before you sent,
-  /// holds more than it did there.
+  /// holds more than it did there, or all of it that a view which never stood
+  /// there has under it.
   void _goWithYours({required int held}) {
+    _withYours = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_controller.hasClients) return;
+      if (!mounted || !_withYours) return;
+      if (!_controller.hasClients || atFoot(_controller.position)) {
+        _withYours = false;
+        return;
+      }
       final position = _controller.position;
-      if (atFoot(position)) return;
-      final given = held == _stood.entries
-          ? double.infinity
-          : math.max(0.0, _stood.view - position.viewportDimension);
-      _withYours = true;
+      final given = switch (_stood) {
+        null => 0.0,
+        (:final entries, view: _) when entries == held => double.infinity,
+        (entries: _, :final view) => math.max(
+          0.0,
+          view - position.viewportDimension,
+        ),
+      };
       _standAt(away: false, left: false);
       unawaited(_toTheLatest(given: given));
     });
@@ -278,11 +305,12 @@ class _FollowsFootState extends State<FollowsFoot> {
 
   /// Reads where the view stands, as it scrolls or what it holds changes:
   /// at its foot, what called you is seen; away, it has left the foot once
-  /// it stood there, by a scroll of yours or not ([_holds]).
+  /// it stood there, by a scroll of yours or not ([_scrolled]).
   bool _heard(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollUpdateNotification && !_position.movesItself) {
-      _holds = _withYours = false;
+      _scrolled = true;
+      _withYours = false;
     }
     _stands(notification.metrics);
     return false;
@@ -321,12 +349,12 @@ class _FollowsFootState extends State<FollowsFoot> {
   ({bool away, bool left}) _standing(ScrollMetrics metrics) {
     final there = atFoot(metrics);
     if (there) {
-      _footSeen = _holds = true;
+      _scrolled = false;
       _stood = (entries: widget.entries, view: metrics.viewportDimension);
-      _seen.addAll(widget.calls);
+      _sees();
     }
     final away = !there && !_withYours;
-    return (away: away, left: away && _footSeen);
+    return (away: away, left: away && _stood != null);
   }
 
   /// Takes the view to its foot, a jump from far, past what's [given] back
@@ -352,8 +380,13 @@ class _FollowsFootState extends State<FollowsFoot> {
 
   @override
   Widget build(BuildContext context) {
-    final news = widget.calls.any((call) => !_seen.contains(call));
-    final shown = _away && (_left || news) && !_heading;
+    bool cameIn(Object message) => !_seen.contains(message);
+    final news = widget.calls.any(cameIn);
+    final shown =
+        _away &&
+        (_left || news || widget.said.any(cameIn)) &&
+        !_heading &&
+        !_withYours;
     if (shown) _built = true;
     final view = NotificationListener<ScrollMetricsNotification>(
       onNotification: _measured,

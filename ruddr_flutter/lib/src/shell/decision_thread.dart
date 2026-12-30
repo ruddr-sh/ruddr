@@ -458,6 +458,16 @@ Set<Object> callsIn(DecisionView view) => {
     if (entry.kind == DecisionEntryKind.reply) (entry.kind, entry.id, entry.at),
 };
 
+/// Your notes and answers in [view]'s thread, and those on their way to it,
+/// [goings], by the ids you sent them with, which they keep as the server takes
+/// them ([FollowsFoot.said]).
+Set<Object> yoursIn(DecisionView view, List<Going> goings) => {
+  for (final entry in view.thread)
+    if (entry.kind case DecisionEntryKind.note || DecisionEntryKind.answer)
+      entry.sendId ?? (entry.kind, entry.id, entry.at),
+  for (final going in goings) going.sendId,
+};
+
 /// What a note is pinned to, as its chip in the thread says it: `on A`,
 /// `on the question`, or the capture's name.
 String pinnedLabel(String pin) =>
