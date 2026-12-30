@@ -39,6 +39,7 @@ import '../widgets/head_link.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/popover.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/under_sheet.dart';
 import '../widgets/whole_pixels.dart';
 import 'pair_with_pc.dart'
     show PcMovedFoot, leaveDemoProvider, openPrivacyPage, privacyLabel;
@@ -155,7 +156,9 @@ class MachineFoot extends HookConsumerWidget {
                             name: ref.watch(machineCalledProvider),
                             address: pc.addresses.first,
                           ),
-                          null => UnreachedFoot(reach: reach),
+                          null => StillUnderSheet(
+                            child: UnreachedFoot(reach: reach),
+                          ),
                         }
                       : unpaired
                       ? const PhoneFootWords(

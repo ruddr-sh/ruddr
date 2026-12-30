@@ -31,6 +31,7 @@ import 'swiped_back.dart';
 import 'system_bars.dart';
 import 'tip.dart';
 import 'touch_target.dart';
+import 'under_sheet.dart';
 import 'wheel_glide.dart';
 import 'whole_line.dart';
 import 'whole_pixels.dart';
@@ -1237,7 +1238,8 @@ class _SheetBackState extends State<SheetBack> {
 /// than its gap, as under a control low on the screen, is pulled up to its
 /// gap, and rests again ([SheetRests]); one already there stays, and what
 /// it holds scrolls.
-class _SheetRoute extends PopupRoute<void> implements SheetMoves, SwipedBack {
+class _SheetRoute extends PopupRoute<void>
+    implements SheetMoves, SwipedBack, CoversScreen {
   _SheetRoute(
     this._popover, {
     required this._from,
@@ -1251,7 +1253,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves, SwipedBack {
   @override
   void install() {
     super.install();
-    _rests = SheetRests(vsync: navigator!);
+    _rests = SheetRests(vsync: navigator!)..pulled.addListener(_moved);
   }
 
   /// What opened it, while it is in the tree, until it leaves.
@@ -1419,18 +1421,62 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves, SwipedBack {
   double? get _height => _sheet.currentContext?.size?.height;
 
   @override
+  final cover = SheetCover();
+
+  /// Whether it says what it covers after this frame.
+  var _tellsCover = false;
+
+  /// It moves, if only to another of its rests or with the keyboard: it covers
+  /// nothing in the frame that draws it there.
+  void _moved() {
+    cover.tell(null);
+    if (!moving) _tellCover();
+  }
+
+  /// Says what it covers at rest after this frame and each that comes, asking
+  /// for none, until it moves.
+  void _tellCover() {
+    if (_tellsCover) return;
+    _tellsCover = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _tellsCover = false;
+      if (_gone || moving) return;
+      Rect? standsAt(BuildContext? context) =>
+          switch (context?.findRenderObject()) {
+            final RenderBox box when box.hasSize => MatrixUtils.transformRect(
+              box.getTransformTo(null),
+              Offset.zero & box.size,
+            ),
+            _ => null,
+          };
+      final sheet = standsAt(_sheet.currentContext);
+      final screen = standsAt(navigator?.context);
+      if (sheet != null && screen != null) {
+        cover.tell((sheet: sheet, screen: screen));
+      }
+      _tellCover();
+    });
+  }
+
+  @override
   AnimationController createAnimationController() =>
-      super.createAnimationController()..value = _from;
+      super.createAnimationController()
+        ..value = _from
+        ..addListener(_moved)
+        ..addStatusListener((_) => _moved());
 
   @override
   TickerFuture didPush() {
     super.didPush();
     // From where it starts, on the one curve, as long as its fall.
-    return controller!.animateTo(
+    final risen = controller!.animateTo(
       1,
       duration: _motion.medium,
       curve: Motion.curve,
     );
+    // One that takes another's place where it stood is up at once.
+    _moved();
+    return risen;
   }
 
   @override
@@ -1460,6 +1506,7 @@ class _SheetRoute extends PopupRoute<void> implements SheetMoves, SwipedBack {
     _whole.dispose();
     _covered.dispose();
     _rests.dispose();
+    cover.dispose();
     super.dispose();
   }
 
@@ -1703,7 +1750,7 @@ class _SheetPage extends StatefulWidget {
 }
 
 class _SheetPageState extends State<_SheetPage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   /// Where the sheet is: below the screen's foot, risen, or on its way
   /// between.
   late final _rising = widget.route.animation!.drive(
@@ -1727,6 +1774,7 @@ class _SheetPageState extends State<_SheetPage>
     widget.route._whole.addListener(_grow);
     widget.route._covered.addListener(_again);
     widget.route._keyboard.addListener(_focusMoved);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
@@ -1735,6 +1783,7 @@ class _SheetPageState extends State<_SheetPage>
     widget.route._whole.removeListener(_grow);
     widget.route._covered.removeListener(_again);
     widget.route._keyboard.removeListener(_focusMoved);
+    WidgetsBinding.instance.removeObserver(this);
     _growing.dispose();
     _growth.dispose();
     super.dispose();
@@ -1744,8 +1793,15 @@ class _SheetPageState extends State<_SheetPage>
 
   /// Whether the keyboard is its own matters only under another sheet.
   void _focusMoved() {
-    if (widget.route._covered.value) setState(() {});
+    if (!widget.route._covered.value) return;
+    widget.route._moved();
+    setState(() {});
   }
+
+  /// The keyboard came or went, or the phone turned: the sheet moves with it,
+  /// in the frame that comes (A647).
+  @override
+  void didChangeMetrics() => widget.route._moved();
 
   void _grow() {
     _grewFrom = widget.route._sheet.currentContext?.size?.height ?? 0;

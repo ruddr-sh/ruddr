@@ -13,6 +13,7 @@ import '../widgets/on_top.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/swipe_away.dart';
 import '../widgets/swiped_back.dart';
+import '../widgets/under_sheet.dart';
 import '../widgets/zoom.dart';
 import '../widgets/popover.dart' show RowMenus;
 
@@ -383,14 +384,34 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
   @override
   void didChangeNext(Route<Object?>? nextRoute) {
     _over = nextRoute;
+    _hearSheet();
     super.didChangeNext(nextRoute);
   }
 
   @override
   void didPopNext(Route<Object?> nextRoute) {
     _over = null;
+    _hearSheet();
     super.didPopNext(nextRoute);
   }
+
+  /// What the sheet over it covers of it, if one stands there ([UnderSheets]),
+  /// and that sheet's own.
+  final _cover = SheetCover();
+  SheetCover? _sheet;
+
+  void _hearSheet() {
+    final sheet = switch (_over) {
+      final CoversScreen over => over.cover,
+      _ => null,
+    };
+    if (identical(sheet, _sheet)) return;
+    _sheet?.removeListener(_underSheet);
+    _sheet = sheet?..addListener(_underSheet);
+    _underSheet();
+  }
+
+  void _underSheet() => _cover.tell(_sheet?.rest);
 
   /// Whether another screen has slid in over it, all of it. Read from that
   /// screen itself: `secondaryAnimation` keeps the last one's, which stood
@@ -472,9 +493,12 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
     Animation<double> secondaryAnimation,
   ) => _InScreen(
     route: this,
-    child: OnTop(
-      child: RowMenus(
-        child: Opens(opening: _opening, child: _page.child),
+    child: UnderSheets(
+      cover: _cover,
+      child: OnTop(
+        child: RowMenus(
+          child: Opens(opening: _opening, child: _page.child),
+        ),
       ),
     ),
   );
@@ -575,6 +599,8 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
 
   @override
   void dispose() {
+    _sheet?.removeListener(_underSheet);
+    _cover.dispose();
     _sliding?.dispose();
     _held.dispose();
     super.dispose();

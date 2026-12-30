@@ -15,6 +15,7 @@ import '../widgets/glyph.dart';
 import '../widgets/head_ground.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/under_sheet.dart';
 import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import 'phone_page.dart' show ScreenArrow;
@@ -196,7 +197,10 @@ class _HeadTroubleLine extends HookConsumerWidget {
       alignment: Alignment.centerLeft,
       child: switch (said) {
         HeadTrouble.disk => DiskLine(key: ValueKey(said)),
-        HeadTrouble.unreached || null => UnreachedLine(key: ValueKey(said)),
+        HeadTrouble.unreached || null => StillUnderSheet(
+          key: ValueKey(said),
+          child: const UnreachedLine(),
+        ),
       },
     );
   }

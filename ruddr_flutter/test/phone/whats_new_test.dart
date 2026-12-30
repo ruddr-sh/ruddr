@@ -164,9 +164,15 @@ void main() {
 
       await tester.tap(find.text('All changes'));
       await tester.pump();
-      final moved = await settle(tester);
+      // Its own growth alone: what it holds, and what it covers, move by theirs.
+      final tops = await eachFrame(
+        tester,
+        motionLimit,
+        () => tester.getTopLeft(sheet).dy,
+      );
+      await settle(tester);
 
-      expect(moved, lessThanOrEqualTo(motionLimit));
+      expect(tops.last, tester.getTopLeft(sheet).dy);
     });
 
     testWidgets('under reduced motion, '

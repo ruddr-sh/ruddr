@@ -16,8 +16,14 @@ class LoopSteps {
 
   static final instance = LoopSteps._();
 
-  /// The frames' clock at the latest step.
-  Duration now = Duration.zero;
+  /// The frames' clock at the latest step, or at this frame while no loop
+  /// steps, as for one that starts out of sight (A647).
+  Duration get now {
+    if (_loops.isEmpty) _catchUp();
+    return _now;
+  }
+
+  var _now = Duration.zero;
 
   /// What each moving loop steps by.
   final _loops = <VoidCallback>{};
@@ -46,22 +52,26 @@ class LoopSteps {
   }
 
   void _start() {
-    final scheduler = SchedulerBinding.instance;
-    // A loop joins as it builds, in a frame but for the app's first, which
-    // the clock starts with.
-    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
-      now = scheduler.currentFrameTimeStamp;
-    }
+    _catchUp();
     _timer = Timer.periodic(Motion.loopStep, (_) {
-      _frame ??= scheduler.scheduleFrameCallback(_step);
+      _frame ??= SchedulerBinding.instance.scheduleFrameCallback(_step);
     });
+  }
+
+  /// Stands the clock at this frame. A loop joins as it builds, in a frame but
+  /// for the app's first, which the clock starts with.
+  void _catchUp() {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.schedulerPhase != SchedulerPhase.idle) {
+      _now = scheduler.currentFrameTimeStamp;
+    }
   }
 
   /// Steps every loop to [time], the frame's, before the frame builds and
   /// paints them.
   void _step(Duration time) {
     _frame = null;
-    now = time;
+    _now = time;
     for (final loop in [..._loops]) {
       loop();
     }

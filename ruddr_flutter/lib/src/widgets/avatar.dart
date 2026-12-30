@@ -11,6 +11,7 @@ import 'beam.dart';
 import 'kept_paint.dart';
 import 'loop_steps.dart';
 import 'shown_fade.dart';
+import 'under_sheet.dart';
 import 'whole_pixels.dart';
 import 'window_focus.dart';
 
@@ -34,7 +35,7 @@ enum AvatarMark {
 /// is in use ([WindowFocus.inUse]) and it is in sight (avatars.md); a quiet
 /// one fades behind a dashed ring, and a dot marks one that needs you,
 /// stopped, or was interrupted and goes on by itself.
-class Avatar extends StatefulWidget {
+class Avatar extends StatelessWidget {
   const Avatar({
     super.key,
     required this.seed,
@@ -105,16 +106,30 @@ class Avatar extends StatefulWidget {
   /// there, or its head is cut (L247).
   static const reach = 3.0;
 
+  // Whole under a phone's sheet, it stands still, as out of sight (A647).
   @override
-  State<Avatar> createState() => _AvatarState();
+  Widget build(BuildContext context) =>
+      StillUnderSheet(child: _AvatarLoops(this));
 }
 
-class _AvatarState extends State<Avatar> {
+/// [avatar], drawn, and moving while it works.
+class _AvatarLoops extends StatefulWidget {
+  const _AvatarLoops(this.avatar);
+
+  final Avatar avatar;
+
+  @override
+  State<_AvatarLoops> createState() => _AvatarLoopsState();
+}
+
+class _AvatarLoopsState extends State<_AvatarLoops> {
+  Avatar get _avatar => widget.avatar;
+
   /// Where it stands in its beat and in its glance's round, each from 0 to
   /// 1, as of the latest step: 0 while it stands still.
   final _bob = ValueNotifier(0.0);
   final _look = ValueNotifier(0.0);
-  late Beam _beam = Beam(widget.seed, widget.colors);
+  late Beam _beam = Beam(_avatar.seed, _avatar.colors);
 
   /// The motion its loops step by, while it moves.
   Motion? _stepping;
@@ -144,10 +159,11 @@ class _AvatarState extends State<Avatar> {
   }
 
   @override
-  void didUpdateWidget(Avatar oldWidget) {
+  void didUpdateWidget(_AvatarLoops oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.seed != oldWidget.seed || widget.colors != oldWidget.colors) {
-      _beam = Beam(widget.seed, widget.colors);
+    if (_avatar.seed != oldWidget.avatar.seed ||
+        _avatar.colors != oldWidget.avatar.colors) {
+      _beam = Beam(_avatar.seed, _avatar.colors);
     }
     _drawnMoving = _moves;
     _move();
@@ -156,8 +172,8 @@ class _AvatarState extends State<Avatar> {
   /// Whether it is drawn moving: the system allows motion, the window is in
   /// use, and its agent works without being quiet.
   bool get _moves =>
-      widget.working &&
-      !widget.quiet &&
+      _avatar.working &&
+      !_avatar.quiet &&
       Motion.of(context).bob > Duration.zero &&
       WindowFocus.inUse(context);
 
@@ -207,27 +223,27 @@ class _AvatarState extends State<Avatar> {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final moves = _moves;
-    final mark = switch (widget.mark) {
-      final mark? when !widget.dotApart => _dotColour(mark, palette),
+    final mark = switch (_avatar.mark) {
+      final mark? when !_avatar.dotApart => _dotColour(mark, palette),
       _ => null,
     };
     final short = Motion.of(context).short;
     return _OnGround(
-      ground: widget.ring ?? palette.surface,
+      ground: _avatar.ring ?? palette.surface,
       // Its colours change as a small change of state does (motion.md), as
       // a colour tried or picked on its project draws it (A94): each part
       // goes from its old colour to its new one, the face staying.
       builder: (context, ground) => TweenAnimationBuilder<_Colours>(
-        tween: _ColoursTween(end: _Colours(widget.colors)),
+        tween: _ColoursTween(end: _Colours(_avatar.colors)),
         duration: short,
         curve: Motion.curve,
         builder: (context, colours, _) => _marked(
           ground,
           mark,
           moves,
-          listEquals(colours.list, widget.colors)
+          listEquals(colours.list, _avatar.colors)
               ? _beam
-              : Beam(widget.seed, colours.list),
+              : Beam(_avatar.seed, colours.list),
         ),
       ),
     );
@@ -240,7 +256,7 @@ class _AvatarState extends State<Avatar> {
   Widget _marked(Color ground, Color? mark, bool moves, Beam beam) {
     final palette = Palette.of(context);
     return SizedBox.square(
-      dimension: widget.size,
+      dimension: _avatar.size,
       child: WholePixelSquare(
         child: _parts(ground, mark, moves, palette, beam),
       ),
@@ -258,7 +274,7 @@ class _AvatarState extends State<Avatar> {
     clipBehavior: Clip.none,
     fit: StackFit.expand,
     children: [
-      if (widget.working && !widget.quiet)
+      if (_avatar.working && !_avatar.quiet)
         // Working where nothing may move, or while the window isn't in
         // use: a ring of the ground, then one of ink (app.css,
         // reduced motion), which comes and goes as a small change of
@@ -283,7 +299,7 @@ class _AvatarState extends State<Avatar> {
       // at a time (A50). Under the fade, the rise is drawn into the
       // layer's picture, through fractions of a pixel.
       AnimatedOpacity(
-        opacity: widget.dim ? widget.dimTo : 1,
+        opacity: _avatar.dim ? _avatar.dimTo : 1,
         duration: Motion.of(context).short,
         curve: Motion.curve,
         child: _Rising(
@@ -291,11 +307,11 @@ class _AvatarState extends State<Avatar> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              boxShadow: widget.ringed
+              boxShadow: _avatar.ringed
                   ? [BoxShadow(color: ground, spreadRadius: 1.5)]
                   : null,
             ),
-            child: switch (widget.ball) {
+            child: switch (_avatar.ball) {
               (:final label, :final colour) => DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -311,7 +327,7 @@ class _AvatarState extends State<Avatar> {
                     textScaler: TextScaler.noScaling,
                     style: TextStyle(
                       color: const Color(0xFFFFFFFF),
-                      fontSize: widget.size / 2,
+                      fontSize: _avatar.size / 2,
                       fontWeight: FontWeight.w700,
                       height: 1,
                     ),
@@ -327,7 +343,7 @@ class _AvatarState extends State<Avatar> {
                   look: _look,
                   round: Motion.of(context).look,
                   moves: moves,
-                  quiet: widget.quiet,
+                  quiet: _avatar.quiet,
                   ink: palette.ink3,
                 ),
                 reach: _AvatarPainter.reach,
@@ -337,7 +353,7 @@ class _AvatarState extends State<Avatar> {
           ),
         ),
       ),
-      if (mark != null) _dotOf(widget.size, mark, ground),
+      if (mark != null) _dotOf(_avatar.size, mark, ground),
     ],
   );
 }
