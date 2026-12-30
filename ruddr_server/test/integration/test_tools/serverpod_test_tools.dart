@@ -755,7 +755,10 @@ class _AccountEndpoint {
     });
   }
 
-  _ida.Future<void> readPlan(_ist.TestSessionBuilder sessionBuilder) async {
+  _ida.Future<void> readPlan(
+    _ist.TestSessionBuilder sessionBuilder, {
+    bool? atFront,
+  }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
           (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
@@ -767,7 +770,7 @@ class _AccountEndpoint {
           createSessionCallback: (_) => _localUniqueSession,
           endpointPath: 'account',
           methodName: 'readPlan',
-          parameters: _ist.testObjectToJson({}),
+          parameters: _ist.testObjectToJson({'atFront': atFront}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =

@@ -14390,9 +14390,13 @@ class FakeBackend implements Backend {
   /// calls do ([connections]).
   final planReadsWait = <Future<void>>[];
 
+  /// How many of the reads of the plan were asked as Ruddr came to the front.
+  var planReadsAtFront = 0;
+
   @override
-  Future<void> readPlan() async {
+  Future<void> readPlan({bool atFront = false}) async {
     accountCalls.add('readPlan');
+    if (atFront) planReadsAtFront++;
     if (planReadsWait.isNotEmpty) {
       final hangs = planReadsWait.removeAt(0);
       await connections.apart(() => hangs);
@@ -14400,7 +14404,8 @@ class FakeBackend implements Backend {
     if ((_account, heldAtCloud) case (final SignedIn signedIn, final held?)) {
       account = SignedIn(
         id: signedIn.id,
-        plan: signedIn.plan,
+        // What the R shows, the server holds (S891).
+        plan: held.status == PlanStatus.ended ? null : held.plan.name,
         email: signedIn.email,
         until: signedIn.until,
         held: held,

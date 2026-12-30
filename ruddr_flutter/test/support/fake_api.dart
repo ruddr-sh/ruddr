@@ -4171,7 +4171,8 @@ class FakeApi implements ServerApi {
   Future<void> signOut() async => calls.add(['signOut']);
 
   @override
-  Future<void> readPlan() async => calls.add(['readPlan']);
+  Future<void> readPlan({required bool atFront}) async =>
+      calls.add(['readPlan', if (atFront) 'atFront']);
 
   /// The link `account.siteLink(page)` gives for each page.
   final siteLinks = <wire.SiteLinkPage, String>{};

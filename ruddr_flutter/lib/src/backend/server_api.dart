@@ -1440,8 +1440,8 @@ abstract interface class ServerApi {
   /// `account.signOut()` (S418).
   Future<void> signOut();
 
-  /// `account.readPlan()` (S419).
-  Future<void> readPlan();
+  /// `account.readPlan(atFront)` (S419, S891).
+  Future<void> readPlan({required bool atFront});
 
   /// `account.siteLink(page, plan, cycle)` (S419): a link that opens the
   /// site's [page] once, signed in; the checkout, for [plan] each [cycle]
@@ -4402,7 +4402,8 @@ class ClientApi implements ServerApi {
   Future<void> signOut() => client.account.signOut();
 
   @override
-  Future<void> readPlan() => client.account.readPlan();
+  Future<void> readPlan({required bool atFront}) =>
+      client.account.readPlan(atFront: atFront);
 
   @override
   Future<String> siteLink(

@@ -136,6 +136,70 @@ void main() {
   );
 
   group(
+    'Given the machine signed in, its account holding nothing, and Anywhere\'s endpoint following it,',
+    () {
+      late AccountWorld world;
+      late StringBuffer said;
+
+      setUp(() async {
+        world = await AccountWorld.make(
+          machineId: '5d41402abc4b2a76b9719d911017c592',
+        );
+        await world.serverStarts();
+        world.appWatches(world.account.watch());
+        await world.signsIn(
+          () => world.account.signIn(),
+          credential: 'credential-of-devbox',
+          account: account,
+        );
+        said = StringBuffer();
+        await endpointFollowing(
+          world.account.watch(),
+          wifiPort: (await EchoListener.start()).port,
+          admits: (_) async => true,
+          relays: const [],
+          said: said,
+        );
+      });
+
+      /// What a phone off your network hears once the endpoint is bound
+      /// (mechanics only).
+      Future<String> echoed() async {
+        await until(
+          () => '$said'.contains(anywhereBound),
+          what: 'the endpoint to bind',
+        );
+        final phone = await (await AnywherePhone.make()).dial(
+          await anywhereSaid('$said'),
+        );
+        return echoOf(phone.port);
+      }
+
+      test(
+        'when Anywhere is given to it on the site, you come back to the window, and a phone dials it, '
+        'then its stream is echoed, no day\'s ask waited for (S891).',
+        () async {
+          world.cloud.holding = MachinePlanName.anywhere;
+          await world.account.cameToFront();
+
+          expect(await echoed(), 'ping');
+        },
+      );
+
+      test(
+        'when Anywhere is given to it on the site, the R opens, and a phone dials it, '
+        'then its stream is echoed, no day\'s ask waited for (S891).',
+        () async {
+          world.cloud.holding = MachinePlanName.anywhere;
+          await world.account.readPlan();
+
+          expect(await echoed(), 'ping');
+        },
+      );
+    },
+  );
+
+  group(
     'Given the machine signed in at 09:00:03, its account holding Anywhere until December 24 at 09:00:03, Anywhere\'s endpoint following it, bound, and Ruddr\'s cloud unreachable since,',
     () {
       late AccountWorld world;

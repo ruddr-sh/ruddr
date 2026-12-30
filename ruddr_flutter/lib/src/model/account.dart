@@ -66,6 +66,11 @@ final class SignedIn extends Account {
   final HeldPlan? held;
   final bool? looksForPlan;
 
+  /// Whether the server holds a plan (S891): one the cloud last read as ended
+  /// holds no more, though a server older than the app names it until its
+  /// next day's ask.
+  bool get holdsPlan => plan != null && held?.status != PlanStatus.ended;
+
   @override
   bool operator ==(Object other) =>
       other is SignedIn &&
