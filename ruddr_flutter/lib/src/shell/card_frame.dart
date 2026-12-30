@@ -59,8 +59,8 @@ class CardFrame extends StatelessWidget {
   final GlyphData glyph;
   final List<InlineSpan> title;
 
-  /// Whether [title] is words, as a PR's is, in the app's own type; else it's
-  /// names, as a file or a branch, in code's (L752).
+  /// Whether [title] is words, as a PR's or an issue's is, in the app's own
+  /// type; else it's names, as a file or a branch, in code's (L752, L754).
   final bool titleInWords;
 
   /// Its foot, which a new key turns into another ([CardFoot]).

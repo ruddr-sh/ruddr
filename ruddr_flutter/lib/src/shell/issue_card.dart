@@ -36,6 +36,7 @@ class IssueCardView extends ConsumerWidget {
       palette: Palette.of(context),
       fontSize: FontSizes.s,
     ),
+    titleInWords: true,
     foot: Align(
       alignment: Alignment.centerRight,
       child: Button(

@@ -6,12 +6,14 @@ import 'package:ruddr_flutter/src/shell/decision_view.dart'
     show BackButtonGhost;
 import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
+import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart';
 import '../support/ask_fields.dart';
 import '../support/calls.dart' show containerOf;
 import '../support/fixtures.dart';
+import '../support/github_titles.dart' show familiesDrawn, titleIn;
 import '../support/issue_card.dart';
 import '../support/issue_threads.dart' show undoStart;
 import '../support/issues.dart';
@@ -157,6 +159,23 @@ void main() {
         await tester.tap(openIssueButton);
         await settle(tester);
       }
+
+      testWidgets(
+        'when its card shows, '
+        "then the title's words are in the app's own type, `--berth` alone in code's (L754).",
+        (tester) async {
+          await start(tester);
+
+          expect(
+            familiesDrawn(tester, titleIn(issueCardInChat, 'The CLI forgets')),
+            [
+              ('The CLI forgets ', Fonts.ui),
+              ('--berth', Fonts.code),
+              (' on restart', Fonts.ui),
+            ],
+          );
+        },
+      );
 
       testWidgets(
         "when its card's Open issue is clicked, "
