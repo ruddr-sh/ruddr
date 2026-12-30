@@ -3374,12 +3374,19 @@ class _NextHead extends StatelessWidget {
     TextStyle style,
     BoxConstraints room,
   ) {
-    final time = Text(
-      'now ${hourLabel(now, Hours.of(context))}',
+    final hour = hourLabel(now, Hours.of(context));
+    Widget words(String words) => Text(
+      words,
       maxLines: 1,
       softWrap: false,
-      overflow: TextOverflow.ellipsis,
       style: style.copyWith(color: palette.accent),
+    );
+    // Never a piece of it: the hour alone where its words have no room, and
+    // nothing where the hour has none, the line at now saying it (L743).
+    final time = WholeOrElse(
+      between: false,
+      whole: words('now $hour'),
+      instead: WholeOrNone(child: words(hour)),
     );
     // Upright on the phone, its word, Next on the selector opening the
     // queues: the button would cut both it and the time.
@@ -3394,9 +3401,7 @@ class _NextHead extends StatelessWidget {
       return Row(
         spacing: look.nextGap,
         children: [
-          // Its own width first, Next taking what's left; cut short too
-          // where the chat area narrows, as a page given the window takes
-          // its room.
+          // Its own width first, Next taking what's left.
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: math.max(0, room.maxWidth - look.nextGap),
@@ -3414,10 +3419,9 @@ class _NextHead extends StatelessWidget {
     // Next ›, which opens the queues alone (design page 47's `.nxl.go`;
     // state.md, *Today and Next*), as the shared button a unit's item
     // opens with in its sheet does, at every width: whole where the head
-    // holds it, now's time cut short before it, and gone where no room is
-    // left for it; narrower, its word cut short; narrower than its room
-    // and its ›, cut at the head's edge. It stands in the kit's line at
-    // rest, as the page draws it (state-r3/p2 A).
+    // holds it, now's time giving way before it; narrower, its word cut
+    // short; narrower than its room and its ›, cut at the head's edge. It
+    // stands in the kit's line at rest, as the page draws it (state-r3/p2 A).
     final button = DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: BoxDecoration(

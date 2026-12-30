@@ -1375,6 +1375,13 @@ void main() {
 
       setUp(() => backend = StatePage.backend(state: StatePage.today));
 
+      testWidgets('when its state opens 280 points wide, '
+          "then now 18:51 reads whole at Next's head.", (tester) async {
+        await openTodayOnPhone(tester, backend, window: const Size(280, 653));
+
+        expect(timeOverPlan(tester, '18:51'), 'now 18:51');
+      });
+
       testWidgets('when its state opens 402 points wide, '
           "then now 18:51 reads whole at Next's head.", (tester) async {
         await openTodayOnPhone(tester, backend, window: const Size(402, 874));
@@ -1388,6 +1395,21 @@ void main() {
 
         expect(cutShort(tester, 'now 18:51'), isFalse);
       });
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2 coming back with its team's units at 18:51, on the phone on its side, "
+    'when its state opens, '
+    "then now 18:51 reads whole at Next's head.",
+    (tester) async {
+      await openTodayOnPhone(
+        tester,
+        StatePage.backend(state: StatePage.today),
+        window: phoneSideways,
+      );
+
+      expect(timeOverPlan(tester, '18:51'), 'now 18:51');
     },
   );
 }

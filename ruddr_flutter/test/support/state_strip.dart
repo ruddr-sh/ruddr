@@ -15,6 +15,8 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/chips.dart';
+import 'package:ruddr_flutter/src/widgets/whole_or_none.dart'
+    show RenderWholeOrNone;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import 'app.dart';
@@ -248,6 +250,20 @@ double openedOf(WidgetTester tester, Finder finder) {
 /// Finds what [finder] finds in Today and Next.
 Finder inToday(Finder finder) =>
     descendant(of: find.byType(TodayAndNext), matching: finder);
+
+/// What shows of the time over the plan, at Next's head, where it's [hour]
+/// now: its words, or null where none of them do.
+String? timeOverPlan(WidgetTester tester, String hour) {
+  final words = inToday(
+    find.byWidgetPredicate(
+      (widget) => widget is Text && (widget.data ?? '').endsWith(hour),
+    ),
+  );
+  final hides = tester.renderObject(words).parent;
+  return hides is RenderWholeOrNone && hides.size.isEmpty
+      ? null
+      : tester.widget<Text>(words).data;
+}
 
 /// The bars of the unit titled [title] for [work], the earliest first.
 Finder barOf(String title, TodayWork work) => find.byWidgetPredicate(
