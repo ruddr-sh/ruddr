@@ -12,6 +12,7 @@ import '../chats/support/compaction_world.dart'
 import '../codex/support/codex_goals.dart';
 import '../grok/support/grok_lines.dart'
     show grokLoopCall, grokLoopFired, grokUser;
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
 import 'support/goal_lines.dart';
 
@@ -295,6 +296,65 @@ void main() {
       },
     );
   });
+
+  group(
+    'Given a chat whose first session\'s goal stands, as Claude\'s goal recording tells it, L182\'s,',
+    () {
+      late String folder;
+      late String first;
+      late String newest;
+
+      setUp(() async {
+        folder = (await scratchFolder()).path;
+        first = '$folder/first.jsonl';
+        newest = '$folder/newest.jsonl';
+        await writeLines(first, linesThrough('claude/goal.jsonl', '05adac38'));
+      });
+
+      group(
+        'when its goal is read by a server just started, its newest session holding your message alone,',
+        () {
+          late GoalStand stand;
+          late CountedReads reads;
+
+          setUp(() async {
+            await writeLines(newest, [
+              claudePrompt('n1', 'Read the tide table.', at),
+            ]);
+            reads = CountedReads(only: (path) => path.endsWith('.jsonl'));
+            stand = await reads.run(
+              () => ChatGoalReader(
+                directory: '$folder/goals',
+              ).read(1, AgentKind.claude, [first, newest]),
+            );
+          });
+
+          test('then none stands: a goal is its own session\'s.', () {
+            expect(stand.goal, isNull);
+          });
+
+          test(
+            'then its newest session\'s transcript alone is read (S913).',
+            () {
+              expect({for (final read in reads.ranges) read.path}, {newest});
+            },
+          );
+        },
+      );
+
+      test(
+        'when its goal is read as its newest session has no transcript yet, '
+        'then its first session\'s stands still.',
+        () async {
+          final stand = await ChatGoalReader(
+            directory: '$folder/goals',
+          ).read(1, AgentKind.claude, [first, newest]);
+
+          expect(stand.goal?.state, ChatGoalState.unchecked);
+        },
+      );
+    },
+  );
 
   test(
     'Given a /clear\'s new Claude transcript opening at 14:02 with the loop it carried, task 4f2a9c10 every 5 minutes, "Check the nightly build", '

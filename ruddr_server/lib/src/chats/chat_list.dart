@@ -3457,10 +3457,12 @@ final class ChatList {
   }
 
   /// Puts on [chatId]'s row when the idle rule will send its agent
-  /// `/compact` (§22), or null when it won't (Compactor).
+  /// `/compact` (§22), or null when it won't (Compactor). It's told so at each
+  /// change of the row and each move of its agent, whose own change is told
+  /// already (S913).
   void setCompactsAt(int chatId, DateTime? at) {
     final row = _rows[chatId];
-    if (row == null) return;
+    if (row == null || row.compactsAt == at) return;
     _update(chatId, row.copyWith(compactsAt: at));
   }
 

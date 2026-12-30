@@ -21,7 +21,9 @@ typedef ChatHolds = ({List<TranscriptFile> files, List<ChatItem> own});
 
 /// All of it, out of [all], a chat's transcripts and its record
 /// (TranscriptService.allOf), and [threads], its agent's messages of `ruddr
-/// thread`: its threads' lines are among its transcripts' own.
+/// thread`: its threads' lines are among its transcripts' own. What each says
+/// is read where it's kept or looked in, off the server's loop ([saidIn]):
+/// reading a long thread's Markdown held it for as long as that took (S913).
 ChatHolds holdsOf(
   ({List<TranscriptFile> files, List<ChatItem> recorded}) all, {
   required List<ChatItem> threads,
@@ -29,7 +31,7 @@ ChatHolds holdsOf(
   files: [for (final file in all.files) file.whole],
   own: [
     for (final item in all.recorded.followedBy(threads))
-      if (saidIn(item) case (kind: _, :final words) when words.isNotEmpty) item,
+      if (foundAs(item) != null) item,
   ],
 );
 
@@ -41,8 +43,8 @@ typedef KeptSource = ({String key, String path, int to, String ends});
 
 /// What a chat's kept words hold (S836), as the file beside them says: how
 /// much of their file is whole, [size]; each transcript they have lines of,
-/// by the number those lines name it by; and what only Ruddr holds that they
-/// have, by its items' ids.
+/// by the number those lines name it by; and what only Ruddr holds that was
+/// read for them, by its items' ids, with words or none.
 final class KeptState {
   const KeptState({
     this.size = 0,
@@ -367,9 +369,11 @@ final class KeptWords {
     final to = {for (final source in kept.sources) source.key: source.to};
     // A session's last part goes the furthest.
     final ends = {for (final file in files) file.key: file.to};
+    final has = {...kept.own};
+    final now = {for (final item in own) item.id};
     return ends.entries.every((end) => to[end.key] == end.value) &&
-        own.length == kept.own.length &&
-        own.every((item) => kept.own.contains(item.id));
+        now.length == has.length &&
+        has.containsAll(now);
   }
 
   /// Forgets the words of [chatIds], as their chats are deleted.

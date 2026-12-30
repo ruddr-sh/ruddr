@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/machine/core_start.dart';
@@ -379,16 +378,30 @@ final class _EndingCommandLine implements File {
   bool existsSync() => true;
 
   @override
-  Future<String> readAsString({Encoding encoding = utf8}) async =>
-      readAsStringSync(encoding: encoding);
+  RandomAccessFile openSync({FileMode mode = FileMode.read}) =>
+      _EndingRead(path);
 
   @override
-  String readAsStringSync({Encoding encoding = utf8}) =>
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The read of [path] as its process ends.
+final class _EndingRead implements RandomAccessFile {
+  _EndingRead(this.path);
+
+  @override
+  final String path;
+
+  @override
+  int readIntoSync(List<int> buffer, [int start = 0, int? end]) =>
       throw FileSystemException(
         'read failed',
         path,
         const OSError('No such process', 3),
       );
+
+  @override
+  void closeSync() {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

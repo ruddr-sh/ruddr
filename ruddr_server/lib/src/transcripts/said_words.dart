@@ -11,21 +11,25 @@ import 'entry.dart';
 import 'find_scan.dart' show SaidFound;
 import 'thread_routing.dart' show threadTagIn;
 
-/// What [item] says, and as what a Find finds it (S758): your words, its
-/// agent's and the mails between agents, as they're read, on one line, none
-/// of their Markdown's signs. Null for what no Find looks in: what a tool was
-/// given or printed, an error of its program's, and Ruddr's own lines, a
-/// resume's too, which are notices.
+/// What a Find finds [item] as (S758), its words unread: your words, its
+/// agent's, or a mail between agents. Null for what no Find looks in: what a
+/// tool was given or printed, an error of its program's, and Ruddr's own
+/// lines, a resume's too, which are notices.
+ChatFoundKind? foundAs(ChatItem item) => switch (item.kind) {
+  ChatItemKind.userText => ChatFoundKind.yours,
+  ChatItemKind.assistantText || ChatItemKind.progressNote
+      when item.failureCause == null =>
+    ChatFoundKind.agent,
+  ChatItemKind.fromAgent => ChatFoundKind.mailIn,
+  ChatItemKind.toAgent || ChatItemKind.startedAgent => ChatFoundKind.mailOut,
+  _ => null,
+};
+
+/// What [item] says, and what a Find finds it as ([foundAs]): its words as
+/// they're read, on one line, none of their Markdown's signs. Null for what no
+/// Find looks in.
 ({ChatFoundKind kind, String words})? saidIn(ChatItem item) {
-  final kind = switch (item.kind) {
-    ChatItemKind.userText => ChatFoundKind.yours,
-    ChatItemKind.assistantText || ChatItemKind.progressNote
-        when item.failureCause == null =>
-      ChatFoundKind.agent,
-    ChatItemKind.fromAgent => ChatFoundKind.mailIn,
-    ChatItemKind.toAgent || ChatItemKind.startedAgent => ChatFoundKind.mailOut,
-    _ => null,
-  };
+  final kind = foundAs(item);
   if (kind == null) return null;
   final text = item.text ?? '';
   final said = kind == ChatFoundKind.yours

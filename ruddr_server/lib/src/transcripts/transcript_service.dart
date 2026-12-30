@@ -742,8 +742,8 @@ final class TranscriptService {
   }
 
   /// Chat [chatId]'s goal and loop as they stand (S531; goals.md), read
-  /// from all its transcripts, what each told kept, across restarts too,
-  /// and only what was added read again: as its newest transcript tells
+  /// from its newest transcript, what it told kept, across restarts too,
+  /// and only what was added read again: as that transcript tells
   /// them, and its goal as its agent's own store holds it now, where it has
   /// one (S534). None for a chat this server doesn't have.
   Future<GoalStand> goals(int chatId) async {
