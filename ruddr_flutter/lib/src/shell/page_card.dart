@@ -35,6 +35,12 @@ import 'review_state.dart';
 import 'thread_landing.dart';
 import 'time.dart';
 
+/// [page]'s kind's sign, and what opens it, wherever a page stands as a line
+/// or a card (L719): a review's own, or a page's.
+GlyphData pageGlyph(AgentPage page) => page.review ? Glyphs.review : Glyphs.web;
+String openPageLabel(AgentPage page) =>
+    page.review ? 'Open review' : 'Open page';
+
 /// A page's card in the chat whose agent put it there (decisions.md, *A page
 /// in the app*; A43's default 8): the decision card's frame, with Page, its
 /// topic and version, and when it opened; its file; at its foot, as a
@@ -178,7 +184,7 @@ class PageCardView extends ConsumerWidget {
                 ),
         ),
         Button(
-          label: page.review ? 'Open review' : 'Open page',
+          label: openPageLabel(page),
           look: ButtonLook.primary,
           small: true,
           onPressed: open,

@@ -392,6 +392,11 @@ class Collaborator {
   int get hashCode => Object.hash(login, avatarUrl, you, place);
 }
 
+/// Whether [yours], your login on GitHub, none while it isn't known, is
+/// [who], as GitHub matches logins, whatever their case.
+bool sameLogin(String? yours, String who) =>
+    yours?.toLowerCase() == who.toLowerCase();
+
 /// An issue's opening post or one of its comments, as its glance draws it
 /// in a thread of the app's (github-prs/p4 A; design page 98's `.gl-msg`):
 /// GitHub's id for it, who wrote it, their face, how they stand in the
@@ -521,6 +526,10 @@ class IssueGlance {
   final List<IssueComment> comments;
   final IssueReply? reply;
   final String login;
+
+  /// Whether [who], a login on GitHub, is you ([login]).
+  bool isYou(String who) => sameLogin(login, who);
+
   final ChatId? chat;
   final int? seenUpTo;
   final DateTime? seenAt;

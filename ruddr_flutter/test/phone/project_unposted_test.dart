@@ -65,7 +65,7 @@ void main() {
 
           expect(unpostedRead(tester, 5007), [
             'test: Berths no longer open as their tests are declared',
-            'today',
+            '3 h',
             '#5007 · nielsen',
             '6 comments, 2 replies, a summary',
             '“The declare phase still opens the pool, so a file that holds none of these pays for it too.”',

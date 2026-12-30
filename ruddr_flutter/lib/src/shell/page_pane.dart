@@ -120,6 +120,7 @@ import 'box_lists.dart';
 import 'composer_images.dart'
     show AttachButton, composerImagesProvider, keptImagesOf;
 import 'composer_text.dart' show ComposerMarks, composerStylesOf;
+import 'github_row.dart' show commentWho;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
 import 'copy_button.dart' show CopyButton;

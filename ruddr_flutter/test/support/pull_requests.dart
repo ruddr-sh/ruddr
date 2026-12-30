@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/pull_request.dart';
 import 'package:ruddr_flutter/src/shell/collaborators_list.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueView;
+import 'package:ruddr_flutter/src/shell/github_row.dart' show commentWho;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show GroupRow;
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart' show ProjectPageView;
@@ -921,8 +922,11 @@ List<String> columnsRead(WidgetTester tester) {
 }
 
 /// Whether the words [words] end in … short of their room.
-bool cutShort(WidgetTester tester, String words) =>
-    tester.renderObject<RenderParagraph>(find.text(words)).didExceedMaxLines;
+bool cutShort(WidgetTester tester, String words) => tester
+    .renderObject<RenderParagraph>(
+      find.descendant(of: find.text(words), matching: find.byType(RichText)),
+    )
+    .didExceedMaxLines;
 
 /// Issue [number]'s badge, in its pull request's row.
 Finder issueBadge(int number) => find.byWidgetPredicate(
@@ -971,7 +975,10 @@ List<(String?, String?)> talkRead(WidgetTester tester, Finder within) => [
     ),
   ))
     switch (card) {
-      TalkCard(:final who, :final tag) => (who, tag),
+      TalkCard(:final who, :final yours, :final tag) => (
+        commentWho(who, yours: yours),
+        tag,
+      ),
       _ => (IssueReplyCard.title, 'Draft'),
     },
 ];

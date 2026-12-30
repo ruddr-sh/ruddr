@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'pull_request.dart' show sameLogin;
 import 'review.dart' show CodeSide;
 
 // A PR's own parts of its review (S258; review.md, *One review for every
@@ -559,7 +560,7 @@ class ReviewGitHub {
 
   /// Whether [who], a login on GitHub, is you ([login]), as GitHub matches
   /// logins, whatever their case.
-  bool isYou(String who) => login?.toLowerCase() == who.toLowerCase();
+  bool isYou(String who) => sameLogin(login, who);
 
   /// Your face on GitHub, as the first of your comments and reviews there it
   /// holds has it; none while it holds none.

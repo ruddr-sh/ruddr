@@ -672,27 +672,71 @@ void main() {
     expect(label, '18 October 10:00');
   });
 
-  test('Given a reply written at 23:50, '
-      'when its row says when at 23:55 that night, '
-      'then it says today.', () {
+  test('Given a pull request opened at 9:20, '
+      'when its row says its age at 14:31 that day, '
+      'then it says 5 h (L719).', () {
     expect(
-      writtenLabel(
-        DateTime(2026, 12, 20, 23, 50),
-        DateTime(2026, 12, 20, 23, 55),
-      ),
-      'today',
+      ageLabel(DateTime(2026, 12, 20, 9, 20), DateTime(2026, 12, 20, 14, 31)),
+      '5 h',
+    );
+  });
+
+  test('Given a pull request opened this very minute, '
+      'when its row says its age, '
+      'then it says 1 min, never 0 d (L719).', () {
+    expect(
+      ageLabel(DateTime(2026, 12, 20, 14, 31), DateTime(2026, 12, 20, 14, 31)),
+      '1 min',
     );
   });
 
   test('Given a reply written at 23:50, '
-      'when its row says when ten minutes past the midnight after, '
+      'when its row says its age ten minutes past the midnight after, '
       'then it says 1 d.', () {
     expect(
-      writtenLabel(
-        DateTime(2026, 12, 20, 23, 50),
-        DateTime(2026, 12, 21, 0, 10),
-      ),
+      ageLabel(DateTime(2026, 12, 20, 23, 50), DateTime(2026, 12, 21, 0, 10)),
       '1 d',
+    );
+  });
+
+  test('Given an issue opened on 21 December 2025, '
+      'when its row says its age on 20 December 2026, '
+      'then it says 364 d (L719).', () {
+    expect(
+      ageLabel(DateTime(2025, 12, 21, 9), DateTime(2026, 12, 20, 14)),
+      '364 d',
+    );
+  });
+
+  test('Given an issue opened on 20 December 2025, '
+      'when its row says its age on 20 December 2026, '
+      'then it says 1 y (L719).', () {
+    expect(
+      ageLabel(DateTime(2025, 12, 20, 9), DateTime(2026, 12, 20, 14)),
+      '1 y',
+    );
+  });
+
+  test('Given a pull request opened today at 14:20 and one of 9 days ago, '
+      'when their ages are read at 14:31:30, '
+      'then the first of them changes at 14:32 (L719).', () {
+    expect(
+      ageLabelsChange([
+        DateTime(2026, 12, 11, 9),
+        DateTime(2026, 12, 20, 14, 20),
+      ], DateTime(2026, 12, 20, 14, 31, 30)),
+      DateTime(2026, 12, 20, 14, 32),
+    );
+  });
+
+  test('Given a pull request opened today at 22:30, '
+      'when its age is read at 23:40, '
+      'then it changes at midnight, before its second hour (L719).', () {
+    expect(
+      ageLabelsChange([
+        DateTime(2026, 12, 20, 22, 30),
+      ], DateTime(2026, 12, 20, 23, 40)),
+      DateTime(2026, 12, 21),
     );
   });
 }

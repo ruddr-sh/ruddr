@@ -643,11 +643,11 @@ class IssueGlanceView extends HookConsumerWidget {
     final read = ref.watch(issueReadProvider((project, number)));
     final issue = read.value;
     final pull = this.pull ?? ref.watch(pullClosingProvider((project, number)));
-    // Each card's date, and its head's, takes its year on New Year's Day,
-    // as a PR's Conversation's do.
     final now = useTime(
       ref.watch(clockProvider),
-      (now) => DateTime(now.year + 1),
+      (now) => stampLabelsChange([
+        for (final said in issue?.said ?? const <IssueComment>[]) said.at,
+      ], now),
     );
     final editing = useIssueReplyEdit(ref, project, issue);
     final wait = issue != null
@@ -908,7 +908,7 @@ class IssueHeadline extends StatelessWidget {
                               text: [
                                 '',
                                 issue.open ? 'open' : 'closed',
-                                '${issue.post.login} opened it on '
+                                '${issue.isYou(issue.post.login) ? 'you' : issue.post.login} opened it on '
                                     '${dayLabel(issue.post.at, now)}',
                                 commentsLabel(issue.comments.length),
                               ].join(' · '),
@@ -1109,10 +1109,10 @@ class IssueTalk extends ConsumerWidget {
           child: TalkCard(
             face: GitHubFace(login: comment.login, url: comment.avatarUrl),
             who: comment.login,
-            did: [
-              at == 0 ? openedLabel : commentedLabel,
-              dayLabel(comment.at, now),
-            ].join(' · '),
+            yours: issue.isYou(comment.login),
+            did: at == 0 ? openedLabel : commentedLabel,
+            at: comment.at,
+            now: now,
             tag: switch (comment.tag) {
               final tag? => tag[0].toUpperCase() + tag.substring(1),
               null => null,
