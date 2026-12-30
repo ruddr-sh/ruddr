@@ -11,6 +11,7 @@ import '../model/review.dart'
     show CodeSide, CodeUse, CodeUses, ReviewDefinition, placeInRepository;
 import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
+import '../widgets/floating.dart' show FloatSide;
 import '../widgets/hover_rest.dart';
 import 'code_layout.dart';
 import 'on_its_way.dart' show ViewFailed;
@@ -667,10 +668,14 @@ class CodePopups<A> extends ChangeNotifier {
   final AnimationController tipGrowth;
   late final CurvedAnimation tipGrowing;
 
+  /// The side of its name the tip took as it opened (L714).
+  FloatSide get tipSide => _tipSide;
+  FloatSide _tipSide = FloatSide();
+
   /// The pointer moves over the code, at [at] in the window, on [on], a
   /// name of [row]'s line, or off every name: once it has rested on the
   /// name ([HoverRest]), but while no definition stands, the tip opens
-  /// under it, with what [read] says of it once that comes, and a tip on
+  /// at it, with what [read] says of it once that comes, and a tip on
   /// another name goes; off it, the tip goes once the pointer hasn't
   /// crossed into it. A name its language says nothing of, or one [shown]
   /// no longer shows, folds it back; a reading that fails says so in it,
@@ -720,6 +725,7 @@ class CodePopups<A> extends ChangeNotifier {
       return;
     }
     _tipOwner = asked.owner;
+    _tipSide = FloatSide();
     unawaited(tipGrowth.forward(from: 0));
     unawaited(
       _readTip(

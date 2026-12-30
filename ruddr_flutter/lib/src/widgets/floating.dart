@@ -621,6 +621,12 @@ double floatingFootOf(BuildContext context) =>
     MediaQuery.viewInsetsOf(context).bottom -
     MediaQuery.paddingOf(context).bottom;
 
+/// The side of its anchor what floats took as it opened, which it keeps while
+/// it stands ([FloatBelow.side]): one for each time it opens.
+class FloatSide {
+  bool? _over;
+}
+
 /// Stands what floats [gap] under its anchor, its left edge [outdent] left
 /// of the anchor's, or with [toEnd] its right edge [outdent] right of the
 /// anchor's, no taller than the room down to [gap] over [foot] (the
@@ -635,7 +641,11 @@ class FloatBelow extends FloatPlace {
     this.toEnd = false,
     this.orAbove = false,
     this.needs,
-  });
+    this.side,
+  }) : assert(
+         side == null || needs != null,
+         'It takes the side it keeps by the room it needs.',
+       );
 
   /// What floats at the pointer, as a row's menu on its right-click
   /// (RightClickMenu) or the menu of the words you selected
@@ -648,7 +658,8 @@ class FloatBelow extends FloatPlace {
       outdent = 0,
       toEnd = false,
       orAbove = true,
-      needs = null;
+      needs = null,
+      side = null;
 
   final double gap;
   final double outdent;
@@ -669,10 +680,19 @@ class FloatBelow extends FloatPlace {
   /// stands, so that it keeps its side as it grows; null for what it needs.
   final double? needs;
 
+  /// The side it took by [needs] as it opened, kept while it stands, however
+  /// its anchor moves meanwhile, as a name of code does while its card folds
+  /// away over the code scrolling (L714); null for one that takes its side
+  /// anew wherever its anchor is.
+  final FloatSide? side;
+
   /// Whether what floats, [height] tall, stands over the anchor.
   bool _over(double height, Rect anchor, Size window, double margin) {
+    if (side?._over case final over?) return over;
     final below = _below(anchor, window, margin);
-    return orAbove && height > below && _above(anchor, margin) > below;
+    final over = orAbove && height > below && _above(anchor, margin) > below;
+    side?._over = over;
+    return over;
   }
 
   /// The room under the anchor.
@@ -719,10 +739,12 @@ class FloatBelow extends FloatPlace {
       other.foot == foot &&
       other.toEnd == toEnd &&
       other.orAbove == orAbove &&
-      other.needs == needs;
+      other.needs == needs &&
+      other.side == side;
 
   @override
-  int get hashCode => Object.hash(gap, outdent, foot, toEnd, orAbove, needs);
+  int get hashCode =>
+      Object.hash(gap, outdent, foot, toEnd, orAbove, needs, side);
 }
 
 /// Stands what floats [gap] over its anchor, its right edge on the anchor's,
