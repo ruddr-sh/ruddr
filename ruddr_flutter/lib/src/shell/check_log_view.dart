@@ -1678,7 +1678,7 @@ class _LogGroupRow extends HookWidget {
             Expanded(
               child: FoundWords(
                 item: '$line',
-                whole: words,
+                whole: () => words,
                 child: Text(
                   words,
                   maxLines: 1,

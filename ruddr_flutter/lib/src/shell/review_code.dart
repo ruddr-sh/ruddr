@@ -6169,7 +6169,11 @@ class _ReviewCodeState extends State<ReviewCode>
 /// [line], [row]'s as its code draws it, whose words a Find around the code
 /// lights by its number, where it [finds] there (A750).
 Widget _found(bool finds, CodeLine row, Widget line) => finds
-    ? FoundWords(item: '${row.line.number}', whole: row.line.text, child: line)
+    ? FoundWords(
+        item: '${row.line.number}',
+        whole: () => row.line.text,
+        child: line,
+      )
     : line;
 
 /// The aside [layout] keeps at the view's top as it's scrolled by [pixels]

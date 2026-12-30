@@ -1,15 +1,48 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/markdown_file.dart'
     show MarkdownItem, MarkdownQuote;
+import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page_edits.dart';
 import 'package:ruddr_flutter/src/model/page_text.dart'
     show PagePlace, TypedKind;
+import 'package:ruddr_flutter/src/model/page_typing.dart';
 
 import '../support/page_typing.dart';
 
 // What Enter, Backspace, Delete, Tab and a click on a box do in each kind of block
 // of a Markdown page you type in (docs.md, *You type into the page*; A757), and
 // what each says it did.
+
+/// A page's file, of a heading, two paragraphs and a list between them.
+const _blocks = '# Tides\n\nHigh water comes late.\n\n- one\n- two\n\nThe end.';
+
+/// Presses 400 keys, each at a place of [typing]'s page that a seed gives, for as long
+/// as what's asked [holds]. Returns the file at the first after which it doesn't; null
+/// for none.
+String? _typesAllOver(PageTyping typing, bool Function() holds) {
+  final random = math.Random(790);
+  for (var key = 0; key < 400; key++) {
+    final row = typing.rows[random.nextInt(typing.rows.length)];
+    if (row.fields.isEmpty) continue;
+    final field = row.fields[random.nextInt(row.fields.length)];
+    typing.moveTo(field.placeAt(random.nextInt(field.length + 1)));
+    switch (random.nextInt(6)) {
+      case 0:
+        typing.enter();
+      case 1:
+        typing.erase();
+      case 2:
+        typing.erase(forward: true);
+      case _:
+        typing.type(const ['a', ' ', 'b\n\nc', '`'][random.nextInt(4)]);
+    }
+    if (!holds()) return typing.value.text;
+  }
+  return null;
+}
 
 void main() {
   test('Given the caret in the middle of a paragraph, '
@@ -581,4 +614,45 @@ void main() {
       expect(written(typing), 'one¦\n\nthree');
     },
   );
+
+  test('Given a page of a few blocks, '
+      'when letters are typed and taken out and Enter pressed all over it, '
+      'then your changes stay those that its whole text makes.', () {
+    final typing = typingIn('¦$_blocks');
+    var whole = typing.edits;
+
+    final wrong = _typesAllOver(typing, () {
+      whole = whole.typed(typing.value.text);
+      return listEquals(typing.edits.changes, whole.changes);
+    });
+
+    expect(wrong, isNull);
+  });
+
+  test('Given a page of a few blocks, '
+      'when letters are typed and taken out and Enter pressed all over it, '
+      'then each of its rows has a name of its own.', () {
+    final typing = typingIn('¦$_blocks');
+
+    final wrong = _typesAllOver(
+      typing,
+      () => typing.names.toSet().length == typing.rows.length,
+    );
+
+    expect(wrong, isNull);
+  });
+
+  test('Given a page with a word of yours in its second paragraph, '
+      'when another version comes with a paragraph over the first, '
+      'then your changes are those it came with.', () {
+    final typing = typingIn('One.\n\nTwo¦.')..type(' more');
+
+    typing.edits = MarkdownEdits.of(
+      2,
+      'Zero.\n\nOne.\n\nTwo.',
+    ).typed('Zero.\n\nOne.\n\nTwo more.');
+
+    expect(typing.edits.text, 'Zero.\n\nOne.\n\nTwo more.');
+    expect(typing.edits.count, 1);
+  });
 }

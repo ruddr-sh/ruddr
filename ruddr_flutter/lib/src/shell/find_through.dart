@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -172,6 +173,16 @@ abstract class FindThrough extends Notifier<Finding> {
       if (!ref.mounted || !read.lands) return;
       state = state._with(found: null, on: null, failed: error);
     }
+  }
+
+  /// It finds [found] now, as you typed in what it looks in: it takes you nowhere by
+  /// it.
+  @protected
+  void findsNow(FoundLines found) {
+    final on = _nearest(found.lines);
+    if (on == state.on && listEquals(found.lines, state.found?.lines)) return;
+    _reads.drop(this);
+    state = state._with(found: found, on: on);
   }
 
   /// The first of [lines] at the line you read from or after it, else the last

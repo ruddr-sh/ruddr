@@ -117,6 +117,21 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when its Find is shut on the berths with a 9 in their number, and opened again, '
+      'then it says how many it finds.',
+      (tester) async {
+        await _clickBerths(tester, count: 120);
+        await _pressFind(tester);
+        await findOnPage(tester, '9');
+        await _press(tester, LogicalKeyboardKey.escape);
+
+        await _pressFind(tester);
+
+        expect(pageFindSays(tester), endsWith(' of 21'));
+      },
+    );
+
     testWidgets('when its Find looks for ferry, which no berth says, '
         'then it says so, and the page stays at its first berth.', (
       tester,

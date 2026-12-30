@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
 
+import '../model/page_text.dart' show RowsChange;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/escape_order.dart';
@@ -63,7 +64,7 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
   void didUpdateWidget(PageFindOver oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.page, _page)) return;
-    oldWidget.page.moves.removeListener(_looks);
+    _leaves(oldWidget.page);
     _readFrom = null;
     _hears();
   }
@@ -72,14 +73,21 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
   void dispose() {
     _leaveFinds();
     _leaveEscapes();
-    _page.moves.removeListener(_looks);
+    _leaves(_page);
     super.dispose();
   }
 
   /// It looks in what its page says, once that's read, and as you type in it.
   void _hears() {
-    _page.moves.addListener(_looks);
+    _page
+      ..moves.addListener(_looks)
+      ..onTyped = _typed;
     _looks();
+  }
+
+  void _leaves(DrawnSurface page) {
+    page.moves.removeListener(_looks);
+    if (page.onTyped == _typed) page.onTyped = null;
   }
 
   /// Shut, it looks in nothing: as it opens, in what the page says then.
@@ -87,7 +95,11 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
     if (!ref.read(_provider).open) return;
     _finds
       ..readsFrom = (() => _page.firstInSight)
-      ..looksIn(_page.says);
+      ..looksIn(_page.rows, _page.saysAt);
+  }
+
+  void _typed(List<int> rows, RowsChange? came) {
+    if (ref.read(_provider).open) _finds.typed(_page.rows, rows, came);
   }
 
   /// Ctrl+F, the keys in its page: open, with the cursor in it.
@@ -113,6 +125,7 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
       } else {
         final from = _readFrom;
         _readFrom = null;
+        _finds.looksIn(null);
         _page.takesKeys();
         if (from != null && !_finds.stayed) _page.goBack(from);
       }

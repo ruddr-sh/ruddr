@@ -524,6 +524,14 @@ final _reasons = [
   ({WebResourceErrorType.TOO_MANY_REDIRECTS}, 'it keeps redirecting'),
 ];
 
+/// What a note says of what it's on, by which a page finds that ([LayerNote]).
+typedef NoteSays = ({
+  String path,
+  String text,
+  QuotedWords? words,
+  BlockLines? lines,
+});
+
 /// A note as the layer follows it: its element, found again by its text
 /// first, then its path; a note on [words] in it, by the words first, its
 /// place theirs (docs.md, *A note on words*). A note on a file's [lines],
@@ -556,6 +564,8 @@ class LayerNote {
   final String text;
   final QuotedWords? words;
   final BlockLines? lines;
+
+  NoteSays get says => (path: path, text: text, words: words, lines: lines);
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -649,6 +659,17 @@ class PageLayer {
   /// (A301): its ring is on the block that holds them, [ring] naming no
   /// element.
   final BlockLines? ringLines;
+
+  /// What [ring] is on, as a note says it; null for none.
+  NoteSays? get ringSays => switch (ring) {
+    (:final path, :final text) => (
+      path: path,
+      text: text,
+      words: ringWords,
+      lines: ringLines,
+    ),
+    null => null,
+  };
 
   /// The share of the window a sheet stands over at its foot, as the
   /// phone's Files' threads come up in, 0 for none: the page keeps room

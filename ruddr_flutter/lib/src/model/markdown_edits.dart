@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/word_edits.dart' show diffOf;
 
+import 'page_work.dart';
+
 // Your changes to a Markdown page where you read it (docs.md, *Read, Edit,
 // Markdown*; A268): the version you edit, its text as it was, and the
 // changes you made to it, a block's or the whole Markdown's, which Save
@@ -156,6 +158,7 @@ final class MarkdownEdits {
 
   /// [original] with each of [changes], some of its own, in place.
   List<String> _with(Iterable<MarkdownEdit> changes) {
+    assert(worksThrough(PageWork.lines, original.length));
     final lines = <String>[];
     var at = 0;
     for (final change in changes) {
@@ -403,25 +406,36 @@ final class MarkdownEdits {
   MarkdownEdits typed(String text) {
     final was = lines;
     if (text.isEmpty && was.length <= 1 && was.join().isEmpty) return this;
-    final now = [
-      if (text.isNotEmpty)
-        for (final line in text.split('\n')) _own(line),
-    ];
+    return _typedIn(was, 0, was.length, [
+      if (text.isNotEmpty) ...text.split('\n'),
+    ]);
+  }
+
+  /// As [typed], of a text that is as [lines] have it but from line [first] to line
+  /// [last], from 1, which are [put] now: a letter's, of which no other line is asked.
+  MarkdownEdits retyped(int first, int last, List<String> put) {
+    final was = lines;
+    return _typedIn(was, first - 1, math.min(last, was.length), put);
+  }
+
+  /// With those of [was], its [lines], from [from] up to [to] made [put].
+  MarkdownEdits _typedIn(List<String> was, int from, int to, List<String> put) {
+    final now = [for (final line in put) _own(line)];
     var start = 0;
-    while (start < was.length &&
+    while (from + start < to &&
         start < now.length &&
-        was[start] == now[start]) {
+        was[from + start] == now[start]) {
       start++;
     }
-    var endWas = was.length, endNow = now.length;
-    while (endWas > start &&
+    var endWas = to, endNow = now.length;
+    while (endWas > from + start &&
         endNow > start &&
         was[endWas - 1] == now[endNow - 1]) {
       endWas--;
       endNow--;
     }
-    if (start == endWas && start == endNow) return this;
-    return replaced(start + 1, endWas, now.sublist(start, endNow));
+    if (from + start == endWas && start == endNow) return this;
+    return replaced(from + start + 1, endWas, now.sublist(start, endNow));
   }
 
   /// As a save left it: [saved] written, [refused] left out, each by its

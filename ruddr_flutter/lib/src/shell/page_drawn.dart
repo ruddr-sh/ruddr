@@ -8,13 +8,14 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
-import 'package:ruddr_client/markdown_file.dart' show MarkdownItem;
+import 'package:ruddr_client/markdown_file.dart'
+    show MarkdownCode, MarkdownCodeLine, MarkdownItem;
 
 import '../model/page.dart' show elementNameOf;
 import '../model/page_change.dart';
 import '../model/page_elements.dart';
 import '../model/page_heard.dart';
-import '../model/page_text.dart' show TypedRow;
+import '../model/page_text.dart' show RowsChange, TypedRow;
 import '../model/page_typing.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart' show CodeSide;
@@ -110,37 +111,32 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       _placesOf ??= {for (final (at, row) in _rows.indexed) row.id: at};
   Map<Object, int>? _placesOf;
 
-  /// What a note is on among them; and which of them each part of the page is, but
-  /// for the blank lines you made, which are none of its own.
-  PageElements? get _elements => _elementsNow ??= _reads();
+  /// What a note is on among them, read as something is looked up: what's found stands
+  /// on its rows from then on ([_On]), so that a letter you type asks for none of it.
+  PageElements? get _elements => _elementsNow ??= !_hasShown && _typing == null
+      ? null
+      : _typing == null
+      ? PageElements([for (final row in _rows) row.part])
+      : PageElements.typed([
+          for (final at in _partsAt) _typedOf[at],
+        ], _typing!.page);
   PageElements? _elementsNow;
-  var _partsAt = const <int>[];
-
-  PageElements? _reads() {
-    if (_typing != null) {
-      // A link's definition is no part of the page as you read it, so none that a
-      // note names by its place there; one on lines has it where you type.
-      final parts = [
-        for (final (at, row) in _typedOf.indexed)
-          if (!row.isMade && (_onLines || !row.part.block.defines))
-            (at: at, row: row),
-      ];
-      _partsAt = [for (final (:at, row: _) in parts) at];
-      return PageElements.typed([
-        for (final (at: _, :row) in parts) row,
-      ], _typing!.page);
-    }
-    _partsAt = [for (var at = 0; at < _rows.length; at++) at];
-    return _hasShown ? PageElements([for (final row in _rows) row.part]) : null;
-  }
-
   var _hasShown = false;
 
-  /// The row that the part at [place] of the page is.
-  PageRowRead? _rowOf(int place) => switch (_partsAt.elementAtOrNull(place)) {
-    final at? => _rows.elementAtOrNull(at),
-    null => null,
-  };
+  /// Which of its rows each part of the page is: each, but for the blank lines you
+  /// made, which are none of its own, and a link's definition, which is none of the
+  /// page as you read it, so none that a note names by its place there; one on lines
+  /// has it where you type.
+  List<int> get _partsAt => _partsNow ??= [
+    for (var at = 0; at < _rows.length; at++)
+      if (_isPart(at)) at,
+  ];
+  List<int>? _partsNow;
+  bool _isPart(int at) {
+    if (_typing == null) return true;
+    final row = _typedOf[at];
+    return !row.isMade && (_onLines || !row.part.block.defines);
+  }
 
   /// What [row] is, as a screen reader says it (A761): one of your changes by what
   /// they made of it, and any other as the page has it now.
@@ -154,43 +150,46 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     if (begins == 0 || !block.within.any((each) => each is MarkdownItem)) {
       return pageHeardOf(part);
     }
-    final place = _partOf(at);
+    final place = _placeOf(at);
     return pageHeardOf(
       part,
-      item: place == null || _partsAt[place] != at
-          ? null
-          : _elements?.itemFrom(place),
+      item: place == null ? null : _elements?.itemFrom(place),
     );
   }
+
+  /// The part of the page that the row at [at] is; null for one that's none.
+  int? _placeOf(int at) => switch (_partOf(at)) {
+    final place? when _partsAt[place] == at => place,
+    _ => null,
+  };
 
   /// The part of the page that the row at [at] is; for a blank line you made, the
   /// one over it, or the first.
   int? _partOf(int at) {
-    _elements;
-    if (_partsAt.isEmpty) return null;
-    var place = _partsAt.length - 1;
-    while (place > 0 && _partsAt[place] > at) {
-      place--;
+    final parts = _partsAt;
+    if (parts.isEmpty) return null;
+    var (low, high) = (0, parts.length - 1);
+    while (low < high) {
+      final middle = (low + high + 1) >> 1;
+      if (parts[middle] <= at) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
     }
-    return place;
+    return low;
   }
 
-  /// What each of them says, for Find ([PageFind.rows]).
-  List<String> get says => _saysNow ??= [
-    for (final PageRowRead(:part) in _rows)
-      [
-        ?part.block.alert?.label,
-        for (final words in part.block.words) words.text,
-      ].join(' '),
-  ];
-  List<String>? _saysNow;
+  /// What the row at [at] says, for its Find ([PageFind.page]).
+  String saysAt(int at) => _saysOf(_rows[at]);
+  static String _saysOf(PageRowDrawn row) => [
+    ?row.part.block.alert?.label,
+    for (final words in row.part.block.words) words.text,
+  ].join(' ');
 
-  /// Has what's read of its rows read again, as they're others now.
-  void _reread() {
-    _placesOf = null;
-    _elementsNow = null;
-    _saysNow = null;
-  }
+  /// Told what you typed, for its Find: which of its rows say something else now, or
+  /// where some came or went ([PageFind.typed]).
+  void Function(List<int> rows, RowsChange? came)? onTyped;
 
   // ---- The page as you type in it.
 
@@ -222,6 +221,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       _typing = typing..addListener(_retyped);
       _showsChanges = changes;
       _takesAll = takesAll;
+      _follows = false;
       _retyped();
     }
     if (!comes && on == _types && waits == _waits) return;
@@ -229,8 +229,10 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     _types = on;
     _waits = waits;
     if (_typing case final typing? when turns) {
+      _follows = false;
       // A page you read has none of a picture's lines.
       if (!on) typing.shut();
+      _rows = const [];
       _takesTyped();
     }
     _redraw();
@@ -263,6 +265,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
 
   void _takesTyped() {
     final typing = _typing!;
+    final rows = _rows;
     final drawn = _typedRows.of(typing, places.look);
     bool isOwn(TypedRow row) => row.part.block.defines || row.asLines;
     if (_types || !typing.rows.any(isOwn)) {
@@ -287,10 +290,32 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
               : drawn,
       ];
     }
-    _reread();
-    _anchor = _anchorOf();
+    _elementsNow = null;
+    _partsNow = null;
+    if (identical(_rows, rows)) {
+      final changed = _typedRows.changed;
+      final own = [for (final (:at, was: _) in changed) at];
+      onTyped?.call(own, null);
+      return _staysOn(own, [for (final (at: _, :was) in changed) was]);
+    }
+    _placesOf = null;
+    if (_typedRows.came case final came? when _follows) {
+      final (:from, :to, was: end) = came;
+      onTyped?.call(const [], came);
+      return _staysOn(
+        [for (var at = from; at < to; at++) at],
+        rows.sublist(from, end),
+        came: came,
+      );
+    }
+    _follows = _types;
+    _anchor = _anchorNow();
     if (_isMarked) _onLayer();
   }
+
+  /// Whether what's on the page follows the rows it's on, as you type; else each is
+  /// looked up anew, as in the page you read, and as you come to type in it.
+  var _follows = false;
 
   /// What you typed changed the page, or moved the caret alone.
   void _retyped() {
@@ -298,7 +323,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     if (identical(typing.rows, _typedAs)) return;
     _typedAs = typing.rows;
     _takesTyped();
-    if (!_types || _changes.isNotEmpty) return _redraw();
+    if (!_types) return _redraw();
     // Where you type, the field draws its rows by itself.
     scheduleMicrotask(() {
       if (!_disposed) _retypes.value++;
@@ -358,7 +383,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
         ),
     ];
     _hasShown = true;
-    _reread();
+    _placesOf = null;
+    _partsNow = null;
+    _elementsNow = null;
     final elements = _elements!;
     _title = elements.firstHeading ?? '';
     _redraw();
@@ -390,150 +417,356 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   var _layer = const PageLayer();
 
   /// What the layer's notes and its questions are on, by their ids, none for one
-  /// that's gone; what changed; and what the ring is on.
-  var _notes = const <String, PageNoted?>{};
-  var _questions = const <String, PageElement?>{};
+  /// that's gone; what changed, in the layer's order; and what the ring is on, and the
+  /// note it's of, where the layer has that.
+  var _notes = const <String, _On?>{};
+  var _questions = const <String, _On?>{};
+  var _changes = const <_On?>[];
+  _On? _ring;
+  String? _ringed;
 
-  /// The notes and the questions a screen reader opens from the page, by the part
-  /// of it that each stands on, or begins on.
-  var _doors = const <int, List<_Door>>{};
+  /// The notes and the questions a screen reader opens from the page, by the name of
+  /// the row that each stands on, or begins on.
+  var _doors = const <Object, List<_Door>>{};
 
   /// Those of the row that [id] names; none for most.
-  List<_Door>? _doorsOn(Object id) {
-    if (_doors.isEmpty) return null;
-    final at = _at[id];
-    if (at == null) return null;
-    final place = _partsAt.indexOf(at);
-    return place < 0 ? null : _doors[place];
-  }
+  List<_Door>? _doorsOn(Object id) => _doors[id];
 
-  void _findDoors(PageLayer layer) {
+  void _findDoors() {
     final was = _doors;
-    final doors = <int, List<_Door>>{};
-    void add(String id, String? called, PageElement? on, [int past = 0]) {
-      if (called == null || on == null || on.from == on.to) return;
-      (doors[on.from + past] ??= []).add((id: id, called: called));
+    final doors = <Object, List<_Door>>{};
+    void add(String id, String? called, _On? on) {
+      if (called == null || on == null) return;
+      (doors[on.begins] ??= []).add((id: id, called: called));
     }
 
-    for (final LayerNote(:id, :called) in layer.notes) {
-      final noted = _notes[id];
-      final past = noted?.words?.indexWhere(
-        (texts) => texts.any((each) => each.isNotEmpty),
-      );
-      add(id, called, noted?.element, math.max(0, past ?? 0));
+    for (final LayerNote(:id, :called) in _layer.notes) {
+      add(id, called, _notes[id]);
     }
-    for (final LayerQuestion(:id, :called) in layer.questions) {
+    for (final LayerQuestion(:id, :called) in _layer.questions) {
       add(id, called, _questions[id]);
     }
     // The same ones for as long as they are, so that nothing of theirs is built
     // again as you type.
     _doors = {
-      for (final MapEntry(key: place, value: own) in doors.entries)
-        place: listEquals(was[place], own) ? was[place]! : own,
+      for (final MapEntry(key: row, value: own) in doors.entries)
+        row: listEquals(was[row], own) ? was[row]! : own,
     };
   }
-
-  var _changes = const <PageElement>[];
-  PageNoted? _ring;
 
   /// Whether its notes are on the lines of the blocks they're on, as Files' are.
   var _onLines = false;
 
   @override
   Future<LayerFound> layer(PageLayer layer) async {
+    final was = _layer;
     _layer = layer;
     if (_elements == null) return const LayerFound();
-    _onLayer();
+    final found = _onLayer(was: _follows ? was : null);
     _said = null;
     _redraw();
     _tellPlaces();
-    return LayerFound(
-      notes: {
-        for (final MapEntry(key: id, value: noted) in _notes.entries)
-          id: noted?.element.from,
-      },
-      questions: {
-        for (final MapEntry(key: id, value: on) in _questions.entries)
-          id: on?.from,
-      },
-      questionsOn: {
-        for (final MapEntry(key: id, value: on) in _questions.entries)
-          if (on != null) id: elementNameOf(on.text, on.tag),
-      },
-      changes: _changes.length,
-    );
+    return found;
   }
 
-  /// Finds what the layer's on in the page as it is now.
-  void _onLayer() {
+  /// Finds what the layer's on in the page as it is now; but what stood as well in
+  /// [was], the one before it, stays on the rows it's on, whatever they say since.
+  LayerFound _onLayer({PageLayer? was}) {
     final layer = _layer;
-    final elements = _elements;
-    if (elements == null) return;
-    PageNoted? on(
-      String path,
-      String text,
-      QuotedWords? words,
-      BlockLines? lines,
-    ) => lines == null
-        ? elements.noted(path, text, words: words)
-        : _whole(elements.byLines(lines));
+    if (_elements == null) return const LayerFound();
+    final notes = {
+      if (was != null)
+        for (final LayerNote(:id, :says) in was.notes) (id, says): ?_notes[id],
+    };
+    final questions = {
+      if (was != null)
+        for (final LayerQuestion(:id, :on) in was.questions)
+          (id, on): ?_questions[id],
+    };
     _notes = {
-      for (final LayerNote(:id, :path, :text, :words, :lines) in layer.notes)
-        id: on(path, text, words, lines),
+      for (final LayerNote(:id, :says) in layer.notes)
+        id: notes[(id, says)] ?? _onOf(_notedBy(says)),
     };
     _questions = {
       for (final LayerQuestion(:id, :on) in layer.questions)
-        id: on == null ? null : elements.select(on),
+        id: questions[(id, on)] ?? _onAll(_asked(on)),
     };
-    _findDoors(layer);
-    _changes = [for (final path in layer.changes) ?elements.at(path)];
-    _ring = switch (layer.ring) {
-      (:final path, :final text) => switch (layer.ringLines) {
-        final lines? => _whole(elements.landingOn(lines)),
-        null => on(path, text, layer.ringWords, null),
+    _findDoors();
+    if (was == null || !listEquals(was.changes, layer.changes)) {
+      _changes = [
+        for (final path in layer.changes) _onAll(_elements!.at(path)),
+      ];
+    }
+    final ring = layer.ringSays;
+    _ringed = ring == null || ring.lines != null
+        ? null
+        : layer.notes.where((note) => note.says == ring).firstOrNull?.id;
+    if (_ringed case final id?) {
+      _ring = _notes[id];
+    } else if (was == null || was.ringSays != ring) {
+      _ring = _onOf(_ringedBy(ring));
+    }
+    final asked = {
+      for (final MapEntry(key: id, value: on) in _questions.entries)
+        id: _elementOf(on),
+    };
+    return LayerFound(
+      notes: {
+        for (final MapEntry(key: id, value: on) in _notes.entries)
+          id: _elementOf(on)?.from,
       },
-      null => null,
-    };
+      questions: {
+        for (final MapEntry(key: id, value: on) in asked.entries) id: on?.from,
+      },
+      questionsOn: {
+        for (final MapEntry(key: id, value: on) in asked.entries)
+          if (on != null) id: elementNameOf(on.text, on.tag),
+      },
+      changes: _changes.nonNulls.length,
+    );
   }
+
+  /// What a note that [says] so is on in the page as it is now; null for one that's
+  /// gone.
+  PageNoted? _notedBy(NoteSays says) {
+    final (:path, :text, :words, :lines) = says;
+    return lines == null
+        ? _elements!.noted(path, text, words: words)
+        : _whole(_elements!.byLines(lines));
+  }
+
+  /// What a ring that [says] so is on: as a note, or on what a way to its lines lands
+  /// on.
+  PageNoted? _ringedBy(NoteSays? says) => switch (says) {
+    null => null,
+    (path: _, text: _, words: _, lines: final lines?) => _whole(
+      _elements!.landingOn(lines),
+    ),
+    final says => _notedBy(says),
+  };
+
+  /// The element that a question [on] a selector decides.
+  PageElement? _asked(String? on) => on == null ? null : _elements!.select(on);
 
   static PageNoted? _whole(PageElement? element) =>
       element == null ? null : (element: element, words: null);
 
+  // ---- What's on it stands on its rows, by their names, whatever you type.
+
+  _On? _onAll(PageElement? element) => _onOf(_whole(element));
+
+  /// [noted] by its rows; null for nothing, or for what holds none.
+  _On? _onOf(PageNoted? noted) {
+    if (noted == null) return null;
+    final (:element, :words) = noted;
+    final PageElement(:from, :to, :tag, :depth) = element;
+    if (from == to) return null;
+    Object nameOf(int place) => _rows[_partsAt[place]].id;
+    return _On(
+      nameOf(from),
+      nameOf(to - 1),
+      tag: tag,
+      depth: depth,
+      words: words == null
+          ? null
+          : {
+              for (final (at, texts) in words.indexed)
+                if (texts.any((each) => each.isNotEmpty))
+                  nameOf(from + at): texts,
+            },
+    );
+  }
+
+  /// Which of its rows [on] is on, from the first to the last; null for one that's gone.
+  ({int first, int last})? _rowsOn(_On? on) =>
+      switch ((_at[on?.first], _at[on?.last])) {
+        (final first?, final last?) => (first: first, last: last),
+        _ => null,
+      };
+
+  /// The element that [on] is, as the page has it now; null for one that's gone.
+  PageElement? _elementOf(_On? on) {
+    if (on == null) return null;
+    PageElement? found;
+    for (final name in {on.first, on.last}) {
+      final at = _at[name];
+      final place = at == null ? null : _placeOf(at);
+      if (place == null) continue;
+      final its = _elements!.likest(place, tag: on.tag, depth: on.depth);
+      if (its.tag == on.tag) return its;
+      found ??= its;
+    }
+    return found;
+  }
+
+  /// You typed: the [rows] at these places are others now than the [olds], and with them
+  /// some [came] or went. All that's on any other stays there, looked up in none of the
+  /// page. What's on one of them is on what it is now: on the row that says what its own
+  /// did; else on what's left of it, its words looked for again there; else, until those
+  /// are back, on what stands where it was.
+  void _staysOn(List<int> rows, List<PageRowRead> olds, {RowsChange? came}) {
+    if (rows.isEmpty && came == null) return;
+    // What holds rows beside those that came may hold them too.
+    final (from, to) = came == null
+        ? (rows.first, rows.last)
+        : (came.from - 1, came.to);
+    final went = {for (final row in olds) row.id: row.part};
+    late final said = _sayings(rows);
+    _follow((on, {finds, says}) {
+      if (on == null) {
+        final its = says?.call();
+        final isBack =
+            came != null ||
+            its != null &&
+                (said.containsKey(its.text) ||
+                    its.words != null && _wordsIn(rows, its.words!) != null);
+        if (!isBack) return null;
+        return _onOf(its == null ? _whole(finds?.call()) : _notedBy(its));
+      }
+      final own = went[on.first];
+      final its = on.said ?? (own == null ? null : PageElements.textOf(own));
+      final stays = on.said == null && its == _saysNow(_at[on.first]);
+      if (its != null && !stays) {
+        if (said[its] case final at?) {
+          return _wordsOf(_likest(at, on), says?.call().words);
+        }
+      }
+      final stands = _rowsOn(on);
+      if (stands != null && (stands.last < from || stands.first > to)) {
+        return on;
+      }
+      final words = says?.call().words;
+      // A letter leaves it what it is.
+      if (came == null && (stays || rows.length == 1)) {
+        return _wordsOf(on, words);
+      }
+      if (own != null && on.first == on.last && words != null) {
+        // Counted from its own row, as they were.
+        final under = rows.where((at) => at >= (stands?.first ?? 0)).toList();
+        if (_wordsIn(under, words) case final found?) {
+          return _likest(_at[found.keys.first]!, on).withWords(found);
+        }
+      }
+      if (_elementOf(on) case final left?) {
+        return _wordsOf(_onAll(left)!.saying(on.said), words);
+      }
+      // A blank line in its place.
+      if (stands != null) return on.saying(its);
+      final last = math.min(rows.lastOrNull ?? from + 1, _rows.length - 1);
+      final place = _partOf(last);
+      return (place == null ? on : _onAll(_elements!.of(place))!).saying(its);
+    });
+  }
+
+  /// Which of [rows] says what, the first that says it.
+  Map<String, int> _sayings(List<int> rows) {
+    final said = <String, int>{};
+    for (final at in rows) {
+      if (_saysNow(at) case final text? when text.isNotEmpty) {
+        said.putIfAbsent(text, () => at);
+      }
+    }
+    return said;
+  }
+
+  /// What the row [at] says, as an element's text; null for one that's no part.
+  String? _saysNow(int? at) =>
+      at == null || !_isPart(at) ? null : PageElements.textOf(_rows[at].part);
+
+  /// What's most like [on] that the row [at] is in.
+  _On _likest(int at, _On on) =>
+      _onAll(_elements!.likest(_placeOf(at)!, tag: on.tag, depth: on.depth))!;
+
+  /// [on] with its [words] where they stand in its rows now; on all of it, with none
+  /// there.
+  _On _wordsOf(_On on, QuotedWords? words) {
+    final stands = _rowsOn(on);
+    if (words == null || stands == null) return on;
+    final (:first, :last) = stands;
+    return on.withWords(
+      _wordsIn([for (var at = first; at <= last; at++) at], words),
+    );
+  }
+
+  /// Has each thing that's on the page be on what [stands] says, given what it was on:
+  /// a note by what it [says], and what else by what [finds] it in the page.
+  void _follow(
+    _On? Function(
+      _On? on, {
+      NoteSays Function()? says,
+      PageElement? Function()? finds,
+    })
+    stands,
+  ) {
+    if (_anchorOn case final says?) _anchor = stands(_anchor, says: () => says);
+    if (!_isMarked) return;
+    final PageLayer(:notes, :questions, :changes, :ringSays) = _layer;
+    _notes = {
+      for (final note in notes)
+        note.id: stands(_notes[note.id], says: () => note.says),
+    };
+    _questions = {
+      for (final LayerQuestion(:id, :on) in questions)
+        id: stands(_questions[id], finds: () => _asked(on)),
+    };
+    _changes = [
+      for (final (at, on) in _changes.indexed)
+        stands(on, finds: () => _elements!.at(changes[at])),
+    ];
+    _ring = _ringed == null
+        ? (ringSays == null ? null : stands(_ring, says: () => ringSays))
+        : _notes[_ringed];
+    _findDoors();
+  }
+
+  /// Where [words] stand in the page's [rows], by the names of those they're in; null
+  /// where they don't.
+  Map<Object, List<List<Stretch>>>? _wordsIn(
+    List<int> rows,
+    QuotedWords words,
+  ) {
+    final own = [
+      for (final at in rows)
+        if (_isPart(at)) _rows[at],
+    ];
+    final found = PageElements.stretchesAmong([
+      for (final PageRowRead(:part) in own) part,
+    ], words);
+    final all = {
+      for (final (at, texts) in found.indexed)
+        if (texts.any((each) => each.isNotEmpty)) own[at].id: texts,
+    };
+    return all.isEmpty ? null : all;
+  }
+
   /// The words of the row [id] names that what you have open is on, a list for
   /// each of its texts; none for a row it isn't on, or one it's on whole.
-  List<List<Stretch>>? _markedOf(Object id) {
-    final (at, ring) = (_at[id], _ring);
-    if (at == null || ring?.words == null) return null;
-    final (:element, :words!) = ring!;
-    final place = _partsAt.indexOf(at, element.from);
-    return place >= element.from && place < element.to
-        ? words[place - element.from]
-        : null;
-  }
+  List<List<Stretch>>? _markedOf(Object id) => _ring?.words?[id];
 
   @override
   Future<void> onLines(bool on) async {
     if (on == _onLines) return;
     _onLines = on;
     _elementsNow = null;
+    _partsNow = null;
   }
 
   // ---- Where what's on it stands, from its view's top left.
 
-  /// Where [element] is drawn: its words, or the ground they stand on; null with
-  /// nothing laid out.
-  Rect? _boxOf(PageElement element) {
+  /// Where [on] is drawn: its words, or the ground they stand on; null with nothing
+  /// laid out, or for one that's gone.
+  Rect? _boxOf(_On? on) {
+    final rows = _rowsOn(on);
+    if (on == null || rows == null) return null;
+    final (:first, :last) = rows;
     Rect? box;
-    for (var place = element.from; place < element.to; place++) {
-      final its = _rowBox(
-        place,
-        named: element.tag == 'blockquote' && place == element.from,
-      );
+    for (var at = first; at <= last; at++) {
+      final its = _rowBox(at, named: on.tag == 'blockquote' && at == first);
       if (its != null) box = box?.expandToInclude(its) ?? its;
     }
     // What stands round all of it, and not each of its rows.
-    return switch (element.tag) {
-      'pre' when _diagramAt(element.from) == null => box?.inflateBy(
+    return switch (on.tag) {
+      'pre' when _diagramAt(first) == null => box?.inflateBy(
         vertical: PageLook.codeOver,
       ),
       'table' => box?.inflateBy(
@@ -549,23 +782,37 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     };
   }
 
-  /// The Mermaid block drawn as one thing whose line the row at [place] is; null
+  /// The rows of the Mermaid block drawn as one thing whose line the row [at] is; null
   /// for any other row ([PageLook.drawsDiagram]).
-  PageElement? _diagramAt(int place) => switch ((_rowOf(place), places.look)) {
-    (final row?, final look?) when look.drawsDiagram(row) => _elements?.codeOn(
-      place,
-    ),
-    _ => null,
-  };
+  ({int first, int last})? _diagramAt(int at) {
+    final row = _rows[at];
+    if (!(places.look?.drawsDiagram(row) ?? false)) return null;
+    final code = _codeOf(row);
+    var (first, last) = (at, at);
+    while (first > 0 && identical(_codeOf(_rows[first - 1]), code)) {
+      first--;
+    }
+    while (last < _rows.length - 1 &&
+        identical(_codeOf(_rows[last + 1]), code)) {
+      last++;
+    }
+    return (first: first, last: last);
+  }
 
-  /// Where what the row at [place] draws stands, with an alert's name over its
-  /// words where [named].
-  Rect? _rowBox(int place, {bool named = false}) {
+  static MarkdownCode? _codeOf(PageRowRead row) =>
+      switch (row.part.block.block) {
+        MarkdownCodeLine(:final code) => code,
+        _ => null,
+      };
+
+  /// Where what the row [at] draws stands, with an alert's name over its words where
+  /// [named].
+  Rect? _rowBox(int at, {bool named = false}) {
     // The first of a Mermaid block's lines draws all of it.
-    final row = _rowOf(_diagramAt(place)?.from ?? place);
-    final stands = row == null ? null : places.placeOf(row.id);
+    final row = _rows[_diagramAt(at)?.first ?? at];
+    final stands = places.placeOf(row.id);
     final look = places.look;
-    if (row == null || stands == null || look == null) return null;
+    if (stands == null || look == null) return null;
     final stood = look.stoodOf(row, places.across, _formOf(look, row));
     final (left, right) = switch (stood) {
       PageStood(card: (:final left, :final width)) => (left, left + width),
@@ -595,38 +842,38 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   static PageForm _formOf(PageLook look, PageRowDrawn row) =>
       look.formOf(row, diff: true);
 
-  /// Where the words [noted] are on stand in their rows, worked out once for how
+  /// Where the words that something is on stand in their rows, worked out once for how
   /// their page is set: it's asked at each step of a scroll.
-  final _wordsIn = Expando<_WordsLaid>('where the words of a note stand');
+  final _wordsLaid = Expando<_WordsLaid>('where the words of a note stand');
 
-  Rect? _rectOf(PageNoted? noted) {
-    if (noted == null) return null;
-    final (:element, :words) = noted;
+  Rect? _rectOf(_On? on) {
+    final words = on?.words;
     final look = places.look;
-    if (words == null || look == null) return _boxOf(element);
+    if (words == null || look == null) return _boxOf(on);
+    final rows = _rowsOn(on);
+    if (rows == null) return null;
     // Words of a Mermaid block that's drawn stand nowhere of their own.
-    if (_diagramAt(element.from) case final drawn?
-        when element.to <= drawn.to) {
-      return _boxOf(drawn);
+    if (_diagramAt(rows.first) case final drawn? when rows.last <= drawn.last) {
+      return _rowBox(drawn.first);
     }
-    var laid = _wordsIn[words];
+    var laid = _wordsLaid[words];
     if (laid == null ||
         !identical(laid.look, look) ||
         laid.across != places.across) {
-      laid = _wordsIn[words] = (
+      laid = _wordsLaid[words] = (
         look: look,
         across: places.across,
         rows: [
-          for (final (at, texts) in words.indexed)
-            if (_boxIn(element.from + at, texts) case final box?)
-              (place: element.from + at, box: box),
+          for (final MapEntry(key: id, value: texts) in words.entries)
+            if (_at[id] case final at?)
+              if (_boxInRow(_rows[at], texts) case final box?)
+                (id: id, box: box),
         ],
       );
     }
     Rect? box;
-    for (final (:place, box: its) in laid.rows) {
-      final row = _rowOf(place);
-      final stands = row == null ? null : places.placeOf(row.id);
+    for (final (:id, box: its) in laid.rows) {
+      final stands = places.placeOf(id);
       if (stands == null) continue;
       final here = its.shift(stands.topLeft);
       box = box?.expandToInclude(here) ?? here;
@@ -634,13 +881,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     return box;
   }
 
-  /// Where [texts], stretches of each of the texts of the part at [place], stand in
-  /// its row.
-  Rect? _boxIn(int place, List<List<Stretch>> texts) => switch (_rowOf(place)) {
-    final row? => _boxInRow(row, texts),
-    null => null,
-  };
-
+  /// Where [texts], stretches of each of the texts of [row], stand in it.
   Rect? _boxInRow(PageRowRead row, List<List<Stretch>> texts) {
     if (texts.every((stretches) => stretches.isEmpty)) return null;
     final look = places.look!;
@@ -684,7 +925,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       },
       questions: {
         for (final MapEntry(key: id, value: on) in _questions.entries)
-          id: on == null ? null : shown(_boxOf(on)),
+          id: shown(_boxOf(on)),
       },
       viewport: view,
       y: _y,
@@ -704,15 +945,11 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
 
   /// What a note being written is on, as it was said and as the page has it, and
   /// where it was last told to stand.
-  ({String path, String text, QuotedWords? words})? _anchorOn;
-  PageNoted? _anchor;
-  PageNoted? _anchorOf() => switch (_anchorOn) {
-    (:final path, :final text, :final words) => _elements?.noted(
-      path,
-      text,
-      words: words,
-    ),
-    null => null,
+  NoteSays? _anchorOn;
+  _On? _anchor;
+  _On? _anchorNow() => switch (_anchorOn) {
+    final says? when _elements != null => _onOf(_notedBy(says)),
+    _ => null,
   };
   ({Rect? rect})? _anchorSaid;
 
@@ -720,8 +957,8 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   Future<void> anchor(String? path, {String? text, QuotedWords? words}) async {
     _anchorOn = path == null
         ? null
-        : (path: path, text: text ?? '', words: words);
-    _anchor = _anchorOf();
+        : (path: path, text: text ?? '', words: words, lines: null);
+    _anchor = _anchorNow();
     _anchorSaid = null;
     if (_view case final view? when path != null) _tellAnchor(view, now: true);
   }
@@ -769,7 +1006,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
 
   /// How far down the page stands with [element]'s top [under] down its view.
   double _offsetOf(PageElement element, {required double under}) =>
-      _y + (_boxOf(element)?.top ?? 0) - under;
+      _y + (_boxOf(_onAll(element))?.top ?? 0) - under;
 
   @override
   Future<double> scrollY() async => _y;
@@ -811,9 +1048,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   /// where none does.
   int get firstInSight {
     var over = 0;
-    for (final (at, row) in _rows.indexed) {
-      final stands = places.placeOf(row.id);
-      if (stands == null) continue;
+    for (final id in places.built) {
+      final (at, stands) = (_at[id], places.placeOf(id));
+      if (at == null || stands == null) continue;
       if (stands.top >= 0) {
         return stands.top < (_view?.height ?? 0) ? at : over;
       }
@@ -880,9 +1117,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final view = _view;
     if (_disposed || elements == null || view == null) return false;
     final to = lines != null
-        ? _whole(elements.landingOn(lines))
+        ? _onAll(elements.landingOn(lines))
         : path != null && path.isNotEmpty
-        ? elements.noted(path, text ?? '', words: words)
+        ? _onOf(elements.noted(path, text ?? '', words: words))
         : null;
     if (to == null) {
       final heading = elements.heading(address ?? '');
@@ -890,6 +1127,12 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       _glideTo(_offsetOf(heading, under: PageRows.over));
       return true;
     }
+    return _goesTo(to, view, covered: covered);
+  }
+
+  /// Takes it to what [to] is on, in the middle of what its [view] shows; whether that
+  /// stands anywhere.
+  bool _goesTo(_On to, Size view, {double covered = 0}) {
     final box = _rectOf(to);
     if (box == null) return false;
     final room = view.height * (1 - covered);
@@ -901,8 +1144,13 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
 
   @override
   Future<void> firstChange() async {
-    if (_changes.firstOrNull case final first?) {
-      await go(null, path: first.path, text: first.text);
+    await _laid.future;
+    if (_disposed) return;
+    if ((_changes.nonNulls.firstOrNull, _view) case (
+      final first?,
+      final view?,
+    )) {
+      _goesTo(first, view);
     }
   }
 
@@ -911,13 +1159,13 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final elements = _elements;
     final view = _view;
     if (elements == null || view == null || _y <= 0) return null;
-    for (var place = 0; place < _partsAt.length; place++) {
-      final box = _rowBox(place);
+    for (final (place, at) in _partsAt.indexed) {
+      final box = _rowBox(at);
       if (box == null || box.bottom <= 0) continue;
       if (box.top >= view.height) return null;
       final on = elements.namedOn(place);
       if (on.lines case final lines?) {
-        return (lines: lines, at: (_boxOf(on) ?? box).top);
+        return (lines: lines, at: (_boxOf(_onAll(on)) ?? box).top);
       }
     }
     return null;
@@ -962,7 +1210,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     if (elements == null || place == null) return null;
     return _onLines
         ? elements.namedOn(place)
-        : _diagramAt(place) ?? elements.of(place);
+        : _diagramAt(row!) == null
+        ? elements.of(place)
+        : elements.codeOn(place);
   }
 
   /// Tells of a note on what stands at [at].
@@ -972,7 +1222,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     _tell(
       _clickOn(
         on,
-        rect: _boxOf(on),
+        rect: _boxOf(_onAll(on)),
         lines: _onLines ? on.lines : null,
         takesIn: _onLines ? const [] : _takenIn(on, null),
       ),
@@ -991,10 +1241,12 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final on = elements.quoted(held);
     if (on == null) return null;
     final (:element, :words) = on;
-    final rect = _rectOf((
-      element: element,
-      words: elements.stretchesIn(element.from, element.to, words),
-    ));
+    final rect = _rectOf(
+      _onOf((
+        element: element,
+        words: elements.stretchesIn(element.from, element.to, words),
+      )),
+    );
     if (!_onLines) {
       return _clickOn(
         element,
@@ -1019,8 +1271,19 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   }
 
   List<String> _takenIn(PageElement element, QuotedWords? words) => [
-    for (final MapEntry(key: id, value: noted) in _notes.entries)
-      if (noted != null && _elements!.takesIn(element, words, noted)) id,
+    for (final MapEntry(key: id, value: on) in _notes.entries)
+      if (_elementOf(on) case final its?
+          when _elements!.takesIn(element, words, (
+            element: its,
+            words: switch (on?.words) {
+              final words? => [
+                for (final at in _partsAt.getRange(its.from, its.to))
+                  words[_rows[at].id] ?? const [],
+              ],
+              null => null,
+            },
+          )))
+        id,
   ];
 
   PageNoteClick _clickOn(
@@ -1145,13 +1408,60 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   }
 }
 
-/// Where the words of a note stand in their rows, as [look] sets them [across]
-/// wide.
+/// Where the words of a note stand in their rows, each by its name, as [look] sets them
+/// [across] wide.
 typedef _WordsLaid = ({
   PageLook look,
   double across,
-  List<({int place, Rect box})> rows,
+  List<({Object id, Rect box})> rows,
 });
+
+/// What something of the app's layer is on, by the names of the rows that hold it, from
+/// the [first] to the [last]: it stays on them, whatever you type in them and whatever
+/// comes or goes beside them.
+@immutable
+final class _On {
+  const _On(
+    this.first,
+    this.last, {
+    required this.tag,
+    required this.depth,
+    this.words,
+    this.said,
+  });
+
+  final Object first;
+  final Object last;
+
+  /// The page's element that was, by its tag, and how many it stood in
+  /// ([PageElement.depth]).
+  final String tag;
+  final int depth;
+
+  /// The words it's on, by the name of each of its rows that they're in, a list for
+  /// each of the row's texts; null for all of it.
+  final Map<Object, List<List<Stretch>>>? words;
+
+  /// What its first row said, for one whose rows you took out: it's on what stands
+  /// where it was, until a row says that again.
+  final String? said;
+
+  /// The row it begins on.
+  Object get begins => words?.keys.first ?? first;
+
+  _On withWords(Map<Object, List<List<Stretch>>>? words) =>
+      _On(first, last, tag: tag, depth: depth, words: words, said: said);
+
+  _On saying(String? said) =>
+      _On(first, last, tag: tag, depth: depth, words: words, said: said);
+
+  /// Whether [other] is all of the same.
+  bool isAs(_On? other) =>
+      other != null &&
+      other.first == first &&
+      other.last == last &&
+      other.depth == depth;
+}
 
 extension on Rect {
   Rect inflateBy({required double vertical}) =>
@@ -1193,7 +1503,7 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   /// Where a mouse's pointer stands on it, the element it's on while a click
   /// would note it, and how long until the outline goes there.
   Offset? _pointer;
-  PageElement? _under;
+  _On? _under;
   Timer? _rest;
 
   /// The press on its way, [words] what it began on that were selected; and
@@ -1244,11 +1554,9 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   /// The rows you typed that it drew last.
   List<TypedRow>? _drew;
 
-  /// What you typed where the field draws it: what it holds moved, and what finds
-  /// its words looks again.
+  /// What you typed where the field draws it: what it holds may have moved.
   void _retyped() {
     if (!mounted) return;
-    if (ref.read(pageFindProvider(_reading)).open) setState(() {});
     _regrips();
     if (_page._isMarked) _laidIn(_size);
   }
@@ -1286,12 +1594,14 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   /// that what it crosses on its way moves nothing (A51); it goes at once.
   void _points() {
     final at = _pointer;
-    final under = at == null || !_page._notesNow ? null : _page._elementAt(at);
-    if (identical(under, _under)) return;
+    final under = at == null || !_page._notesNow
+        ? null
+        : _page._onAll(_page._elementAt(at));
+    if (under == null ? _under == null : under.isAs(_under)) return;
     _under = under;
     _rest?.cancel();
     if (under == null) return _hover.stand(null);
-    if (identical(under, _hover.on)) return;
+    if (under.isAs(_hover.on)) return;
     _rest = Timer(hoverRest, () {
       if (mounted) _hover.stand(under, glide: Motion.of(context).medium);
     });
@@ -1489,12 +1799,6 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final finding = ref.watch(pageFindProvider(_reading));
-    // A version on its way in, or out, has no line that you're on.
-    final finds = identical(
-      ref.read(pageFindProvider(_reading).notifier).rows,
-      _page.says,
-    );
     return PageOverKeyboard(
       keys: _types && FormFactor.of(context) == FormFactor.phone
           ? _page.typedKeys
@@ -1510,11 +1814,8 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
             child: KeysTaken(
               focusNode: _page.keys,
               onKeyEvent: _keyed,
-              child: FoundScope(
-                words: finding.open && finding.typed.trim().isNotEmpty
-                    ? FindWords.of(finding.typed)
-                    : null,
-                onId: finds ? finding.line?.toString() : null,
+              child: _Found(
+                _page,
                 child: LayoutBuilder(
                   builder: (context, room) {
                     _size = room.biggest;
@@ -1666,6 +1967,30 @@ class _Pinches extends ScaleGestureRecognizer {
   }
 }
 
+/// What [page]'s Find looks for, lit in the rows under it, which are built again for
+/// none of it.
+class _Found extends ConsumerWidget {
+  const _Found(this.page, {required this.child});
+
+  final DrawnSurface page;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finder = pageFindProvider(page.reading);
+    final finding = ref.watch(finder);
+    final words = finding.open ? FindWords.of(finding.typed) : null;
+    return FoundScope(
+      words: words == null || words.isEmpty ? null : words,
+      // A version on its way in, or out, has no line that you're on.
+      onId: identical(ref.read(finder.notifier).page, page.rows)
+          ? finding.line?.toString()
+          : null,
+      child: child,
+    );
+  }
+}
+
 /// A row of [page], what you have open marked in its words, and what Find looks
 /// for lit in them.
 class _DrawnRow extends HookWidget {
@@ -1703,7 +2028,7 @@ class _DrawnRow extends HookWidget {
       children: [
         FoundWords(
           item: '$at',
-          whole: at == null ? null : page.says.elementAtOrNull(at),
+          whole: () => DrawnSurface._saysOf(row),
           child: PageBody(
             row: row,
             look: look,
@@ -1767,16 +2092,16 @@ class _PageOutline extends ChangeNotifier {
   final AnimationController _glides;
 
   /// What it stands round; none while it doesn't show.
-  PageElement? get on => _on;
-  PageElement? _on;
+  _On? get on => _on;
+  _On? _on;
 
   /// Where it goes from, down the page.
   Rect? _from;
 
   /// Goes to [to], over [glide] from where it stands; with none, or from nowhere,
   /// at once.
-  void stand(PageElement? to, {Duration glide = Duration.zero}) {
-    if (identical(to, _on)) return;
+  void stand(_On? to, {Duration glide = Duration.zero}) {
+    if (to == null ? _on == null : to.isAs(_on)) return;
     final was = box;
     _on = to;
     if (to == null || was == null || glide == Duration.zero) {
@@ -1793,10 +2118,7 @@ class _PageOutline extends ChangeNotifier {
 
   /// What it's drawn round now, in the page's view; null for nothing.
   Rect? get box {
-    final to = switch (_on) {
-      final on? => _page._boxOf(on),
-      null => null,
-    };
+    final to = _page._boxOf(_on);
     final from = _from;
     return to == null || from == null
         ? to
@@ -1836,14 +2158,9 @@ class _PageRing extends _PageOutline {
   int? get moment => _moment;
   int? _moment;
 
-  void rings(
-    PageNoted? ring,
-    int? moment,
-    Motion motion, {
-    bool glides = true,
-  }) {
+  void rings(_On? ring, int? moment, Motion motion, {bool glides = true}) {
     // On words, they are marked in its place.
-    final to = ring?.words == null ? ring?.element : null;
+    final to = ring?.words == null ? ring : null;
     if (to == null) {
       if (on == null || _shows.status == AnimationStatus.reverse) return;
       if (_moment == null) return stand(null);
@@ -1886,13 +2203,13 @@ class _LayerPainter extends CustomPainter {
     required this.hover,
     required this.palette,
     required this.pixels,
-  }) : changes = page._changes,
+  }) : _changes = page._changes,
        super(
          repaint: Listenable.merge([page.scroll, page._stands, ring, hover]),
        );
 
   final DrawnSurface page;
-  final List<PageElement> changes;
+  final List<_On?> _changes;
   final _PageRing ring;
   final _PageOutline hover;
   final Palette palette;
@@ -1929,7 +2246,7 @@ class _LayerPainter extends CustomPainter {
       );
     }
 
-    for (final changed in changes) {
+    for (final changed in page._changes) {
       outline(
         page._boxOf(changed),
         apart: (3, 3),
@@ -1964,7 +2281,7 @@ class _LayerPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LayerPainter oldDelegate) =>
-      !identical(oldDelegate.changes, changes) ||
+      !identical(oldDelegate._changes, _changes) ||
       oldDelegate.palette != palette ||
       oldDelegate.pixels != pixels;
 }

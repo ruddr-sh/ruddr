@@ -1,6 +1,7 @@
+import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show immutable;
+import 'package:flutter/foundation.dart' show immutable, listEquals;
 import 'package:flutter/services.dart' show CharacterBoundary;
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/markdown_file.dart';
@@ -313,6 +314,7 @@ final class TypedRow {
           stands: stands,
           held: held,
           colours: colours,
+          isClosed: _isClosed,
         );
 
   MarkdownBlock get block => part.block.block;
@@ -361,21 +363,195 @@ final class TypedRow {
   };
 }
 
-/// A text's lines, by where each starts.
-base class TextLines {
-  TextLines(this.text) {
-    var from = 0;
-    for (var at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', from)) {
-      starts.add(from);
-      from = at + 1;
+/// Where the rows of a page aren't as they were: those from [from] up to [to] took the
+/// place of those up to [was], and any other is the one it was, wherever it stands now.
+typedef RowsChange = ({int from, int to, int was});
+
+/// The rows of a page you type in, down it, each worked out as it's asked for. Those of
+/// a section count its lines and its letters from its own start, so that a letter moves
+/// what's after it with none of that gone through.
+final class TypedRows extends ListBase<TypedRow> {
+  TypedRows._(this._runs) {
+    for (final (:rows, line: _, at: _) in _runs) {
+      _starts.add(_length);
+      _length += rows.length;
     }
-    starts.add(from);
+  }
+
+  /// Its rows by their sections, and how many lines and letters stand before each; and
+  /// which row each of them begins at.
+  final List<_Run> _runs;
+  final _starts = <int>[];
+
+  @override
+  int get length => _length;
+  var _length = 0;
+  @override
+  set length(int _) => throw UnsupportedError('A page has the rows it has');
+
+  late final _asked = List<TypedRow?>.filled(_length, null);
+
+  @override
+  TypedRow operator [](int index) => _asked[index] ??= _rowAt(index);
+  @override
+  void operator []=(int _, TypedRow _) =>
+      throw UnsupportedError('A page has the rows it has');
+
+  TypedRow _rowAt(int index) {
+    final each = _runAt(index);
+    final (:rows, :line, :at) = _runs[each];
+    return rows[index - _starts[each]]._movedBy(line, at);
+  }
+
+  /// The run that the row at [index] is in: of those that begin there, the last, as one
+  /// with no row does too.
+  int _runAt(int index) {
+    var low = 0;
+    var high = _runs.length - 1;
+    while (low < high) {
+      final middle = (low + high + 1) >> 1;
+      if (_starts[middle] <= index) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low;
+  }
+
+  /// The first that ends on the file's [line] or under it; as many as there are, for
+  /// none.
+  int endingFrom(int line) => _first((row) => row.last >= line);
+
+  /// The first that begins under the file's [line].
+  int _under(int line) => _first((row) => row.first > line);
+
+  /// The first that is so, where all after it are too.
+  int _first(bool Function(TypedRow row) isSo) {
+    var low = 0;
+    var high = _length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (isSo(this[middle])) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    return low;
+  }
+
+  /// Those from the row at [from] up to the one at [to], by their sections.
+  Iterable<_Run> _between(int from, int to) sync* {
+    for (var each = from < to ? _runAt(from) : _runs.length; ; each++) {
+      if (each >= _runs.length || _starts[each] >= to) return;
+      final (:rows, :line, :at) = _runs[each];
+      final first = math.max(0, from - _starts[each]);
+      final end = math.min(rows.length, to - _starts[each]);
+      yield first == 0 && end == rows.length
+          ? _runs[each]
+          : (rows: rows.sublist(first, end), line: line, at: at);
+    }
+  }
+
+  /// Where they aren't as in [olds]: found by the sections, so that one that's the same
+  /// is asked for none of its rows.
+  RowsChange since(TypedRows olds) {
+    final least = math.min(_length, olds._length);
+    final head = _alike(olds, least, isFoot: false);
+    final foot = _alike(olds, least - head, isFoot: true);
+    return (from: head, to: _length - foot, was: olds._length - foot);
+  }
+
+  /// How many of the first [most], or of the last at the [isFoot], are as in [olds].
+  int _alike(TypedRows olds, int most, {required bool isFoot}) {
+    List<TypedRow> run(TypedRows of, int each) =>
+        of._runs[isFoot ? of._runs.length - 1 - each : each].rows;
+    TypedRow row(List<TypedRow> of, int each) =>
+        of[isFoot ? of.length - 1 - each : each];
+    var count = 0;
+    // The run it's at in each, and how many rows into it.
+    var (each, at) = (0, 0);
+    var (other, past) = (0, 0);
+    while (count < most) {
+      final its = run(this, each);
+      final old = run(olds, other);
+      if (at == its.length) {
+        (each, at) = (each + 1, 0);
+      } else if (past == old.length) {
+        (other, past) = (other + 1, 0);
+      } else if (at == 0 && past == 0 && identical(its, old)) {
+        count += its.length;
+        (each, other) = (each + 1, other + 1);
+      } else if (_isOne(row(its, at), row(old, past))) {
+        count++;
+        at++;
+        past++;
+      } else {
+        return count;
+      }
+    }
+    return math.min(count, most);
+  }
+
+  static bool _isOne(TypedRow row, TypedRow old) =>
+      identical(row, old) ||
+      row.isMade && old.isMade && row.part.drawnAs(old.part);
+}
+
+/// Some rows of a page, their lines and letters counted from a section's start, after
+/// [line] lines and [at] letters of the file.
+typedef _Run = ({List<TypedRow> rows, int line, int at});
+
+/// A text's lines, by where each starts: those of [was], where it was that one before,
+/// but for what changed since.
+base class TextLines {
+  TextLines(this.text, {TextLines? was})
+    : since = was == null ? null : changedIn(was.text, text) {
+    final (:start, :end) = since ?? (start: 0, end: 0);
+    final olds = was?.starts ?? const <int>[0];
+    starts.addAll(olds.getRange(0, _firstAfter(olds, start)));
+    final until = text.length - end;
+    for (
+      var at = text.indexOf('\n', start);
+      at >= 0 && at < until;
+      at = text.indexOf('\n', at + 1)
+    ) {
+      starts.add(at + 1);
+    }
+    if (was == null) return;
+    final by = text.length - was.text.length;
+    for (
+      var each = _firstAfter(olds, was.text.length - end);
+      each < olds.length;
+      each++
+    ) {
+      starts.add(olds[each] + by);
+    }
   }
 
   final String text;
 
+  /// How much of it is as the one before it had it; null with none before it.
+  final ({int start, int end})? since;
+
   /// Where each line starts.
   final List<int> starts = [];
+
+  /// Which of [starts] is the first after [offset].
+  static int _firstAfter(List<int> starts, int offset) {
+    var low = 0;
+    var high = starts.length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (starts[middle] > offset) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    return low;
+  }
 
   /// The end of line [line], from 1, before its line break.
   int endOf(int line) => line < starts.length ? starts[line] - 1 : text.length;
@@ -383,19 +559,7 @@ base class TextLines {
   String lineAt(int line) => text.substring(starts[line - 1], endOf(line));
 
   /// The line [offset] stands on, from 1.
-  int lineOf(int offset) {
-    var low = 0;
-    var high = starts.length - 1;
-    while (low < high) {
-      final middle = (low + high + 1) >> 1;
-      if (starts[middle] <= offset) {
-        low = middle;
-      } else {
-        high = middle - 1;
-      }
-    }
-    return low + 1;
-  }
+  int lineOf(int offset) => math.max(1, _firstAfter(starts, offset));
 }
 
 /// A Markdown file's text as you type in it, its lines ending in `\n` alone: read
@@ -403,12 +567,9 @@ base class TextLines {
 /// letter has its own section alone read again. [before] is the text as it was,
 /// whose sections still in it are the same ones.
 final class PageText extends TextLines {
-  PageText(super.text, {this.mdx = false, PageText? before}) {
+  PageText(super.text, {this.mdx = false, PageText? before})
+    : super(was: before) {
     final (:head, :foot) = _divide(before);
-    _places.addAll([
-      for (final (:line, inList: _) in _firsts)
-        (line: line - 1, at: starts[line - 1]),
-    ]);
     final olds = before?._sections ?? const <_Section>[];
     _sections.addAll(olds.take(head));
     _read(olds.sublist(head, olds.length - foot), _firsts.length - foot);
@@ -427,8 +588,8 @@ final class PageText extends TextLines {
     final owns = [
       for (var at = first; at < end; at++)
         text.substring(
-          _places[at].at,
-          at + 1 < _places.length ? _places[at + 1].at : text.length,
+          _startOf(at),
+          at + 1 < _firsts.length ? _startOf(at + 1) : text.length,
         ),
     ];
     final same = [
@@ -482,19 +643,16 @@ final class PageText extends TextLines {
   /// The same text, its tables' columns and its code blocks' grounds as wide as
   /// what's in them now, but for those of [but], the one you're in; itself where
   /// all are.
-  PageText settled({Object? but}) {
-    if (!rows.any((row) => row.stands && !identical(row.card, but))) {
-      return this;
-    }
-    return PageText._settled(this, but);
-  }
+  PageText settled({Object? but}) =>
+      _sections.any((section) => section._isHeld(but))
+      ? PageText._settled(this, but)
+      : this;
 
   PageText._settled(PageText was, Object? but)
     : mdx = was.mdx,
-      super(was.text) {
+      super(was.text, was: was) {
     _isWhole = was._isWhole;
     _firsts = was._firsts;
-    _places.addAll(was._places);
     _sections.addAll([
       for (final section in was._sections) section._settled(but),
     ]);
@@ -504,7 +662,9 @@ final class PageText extends TextLines {
   final bool mdx;
 
   final _sections = <_Section>[];
-  final _places = <({int line, int at})>[];
+
+  /// Where the section [at] starts in the file.
+  int _startOf(int at) => starts[_firsts[at].line - 1];
 
   /// How many lines stand before each section that starts with an item of the list
   /// of the one over it ([TypedRow.lineBy]).
@@ -551,7 +711,7 @@ final class PageText extends TextLines {
   ({int head, int foot}) _divide(PageText? before) {
     if (mdx || _start.matchAsPrefix(text) != null) return _whole();
     if (before != null && !before._isWhole && !before.mdx) {
-      final (:start, :end) = changedIn(before.text, text);
+      final (:start, :end) = since!;
       final first = lineOf(start);
       final last = lineOf(text.length - end);
       if (_ties.hasMatch(text.substring(starts[first - 1], endOf(last)))) {
@@ -583,8 +743,12 @@ final class PageText extends TextLines {
       _firsts = [
         ...olds.take(head),
         ...firsts,
-        for (final (:line, :inList) in olds.skip(under))
-          (line: line + by, inList: inList),
+        // Each where it stood, but as a line comes or goes.
+        if (by == 0)
+          ...olds.skip(under)
+        else
+          for (final (:line, :inList) in olds.skip(under))
+            (line: line + by, inList: inList),
       ];
       return (head: head, foot: olds.length - under);
     }
@@ -692,18 +856,26 @@ final class PageText extends TextLines {
   }
 
   /// Its rows, down the page.
-  late final List<TypedRow> rows = [
-    for (final (at, section) in _sections.indexed)
-      for (final row in section.rows)
-        row._movedBy(_places[at].line, _places[at].at),
-  ];
+  late final rows = _rowsBy((section) => section.rows);
+
+  /// The rows that [of] says of each section.
+  TypedRows _rowsBy(List<TypedRow> Function(_Section section) of) =>
+      TypedRows._([
+        for (final (at, section) in _sections.indexed)
+          (rows: of(section), line: _firsts[at].line - 1, at: _startOf(at)),
+      ]);
 
   /// Its Mermaid blocks, by what each of their rows is a piece of ([TypedRow.card]):
   /// their words, and their rows.
   late final Map<Object, ({String words, List<TypedRow> rows})> diagrams = () {
     final all = Map<Object, List<TypedRow>>.identity();
-    for (final row in rows) {
-      if (row.isDiagram) (all[row.card!] ??= []).add(row);
+    for (final (at, section) in _sections.indexed) {
+      if (section._diagrams.isEmpty) continue;
+      final from = rows._starts[at];
+      for (var each = 0; each < section.rows.length; each++) {
+        final row = rows[from + each];
+        if (row.isDiagram) (all[row.card!] ??= []).add(row);
+      }
     }
     return {
       for (final MapEntry(key: code, value: lines) in all.entries)
@@ -721,27 +893,21 @@ final class PageText extends TextLines {
   /// the [closed], those of [diagrams] you don't write in, is drawn, or its lines
   /// where it says that it can't be; and in the place of what stands on the lines
   /// [opened], those lines.
-  List<TypedRow> rowsWith(
+  TypedRows rowsWith(
     Set<int> made, {
     Map<Object, bool> closed = const {},
     PageOpened? opened,
   }) {
-    var rows = closed.isEmpty
+    var rows = diagrams.isEmpty
         ? this.rows
-        : [
-            for (final row in this.rows)
-              switch (closed[row.card]) {
-                final isDrawn? => row._closed(isDrawn: isDrawn),
-                null => row,
-              },
-          ];
+        : _rowsBy((section) => section._closedAs(closed));
     if (opened != null) {
       final (:first, :last) = opened.lines;
-      rows = [
-        ...rows.where((row) => row.last < first),
-        ..._opened(opened),
-        ...rows.where((row) => row.first > last),
-      ];
+      rows = TypedRows._([
+        ...rows._between(0, rows.endingFrom(first)),
+        (rows: _opened(opened), line: 0, at: 0),
+        ...rows._between(rows._under(last), rows.length),
+      ]);
     }
     final lines = [
       for (final line in made)
@@ -757,25 +923,26 @@ final class PageText extends TextLines {
       // picture or a drawing alone, one at its foot.
       return rows.any((row) => row.fields.isNotEmpty)
           ? rows
-          : [...rows, _made(starts.length, null)];
+          : TypedRows._([
+              ...rows._runs,
+              (rows: [_made(starts.length, null)], line: 0, at: 0),
+            ]);
     }
-    final all = <TypedRow>[];
+    final runs = <_Run>[];
     var next = 0;
-    void upTo(int line) {
-      for (; next < lines.length && lines[next] < line; next++) {
-        if (all.lastOrNull case final over? when lines[next] <= over.last) {
-          continue;
-        }
-        all.add(_made(lines[next], all.lastOrNull));
+    TypedRow? over;
+    for (final line in lines) {
+      final under = rows._under(line);
+      if (under > next) {
+        runs.addAll(rows._between(next, under));
+        over = rows[under - 1];
+        next = under;
       }
+      if (over != null && line <= over.last) continue;
+      over = _made(line, over);
+      runs.add((rows: [over], line: 0, at: 0));
     }
-
-    for (final row in rows) {
-      upTo(row.first);
-      all.add(row);
-    }
-    upTo(starts.length + 1);
-    return all;
+    return TypedRows._([...runs, ...rows._between(next, rows.length)]);
   }
 
   /// The lines [opened], each a row, as a code block's stand on their ground.
@@ -823,13 +990,14 @@ final class PageText extends TextLines {
 
   /// [lines] and the rest of each block of words that they reach into.
   FileLines wholeLines(FileLines lines) {
-    var (:first, :last) = lines;
-    for (final row in rows) {
-      if (row.last < first || row.first > last) continue;
-      first = math.min(first, row.first);
-      last = math.max(last, row.last);
-    }
-    return (first: first, last: last);
+    final (:first, :last) = lines;
+    final (from, to) = (rows.endingFrom(first), rows._under(last));
+    return from >= to
+        ? lines
+        : (
+            first: math.min(first, rows[from].first),
+            last: math.max(last, rows[to - 1].last),
+          );
   }
 
   /// What the ground of [lines], just opened, holds by.
@@ -963,12 +1131,12 @@ final class PageText extends TextLines {
     return from < to ? text.substring(from, to) : '';
   }
 
-  /// The row and the words a caret at [offset] stands in, of [among]; null for
-  /// none.
-  (TypedRow, TypedWords)? placeOf(int offset, {List<TypedRow>? among}) {
+  /// The row and the words a caret at [offset] stands in; null for none.
+  (TypedRow, TypedWords)? placeOf(int offset) {
     final line = lineOf(offset);
-    for (final row in among ?? rows) {
-      if (line < row.first || line > row.last) continue;
+    for (var at = rows.endingFrom(line); at < rows.length; at++) {
+      final row = rows[at];
+      if (row.first > line) return null;
       for (final field in row.fields) {
         if (field.holds(offset)) return (row, field);
       }
@@ -983,6 +1151,7 @@ typedef _First = ({int line, bool inList});
 
 /// How much of [was] and [now] is the same, at their start and then at their end.
 ({int start, int end}) changedIn(String was, String now) {
+  if (identical(was, now)) return (start: was.length, end: 0);
   final least = math.min(was.length, now.length);
   var start = 0;
   while (start < least && was.codeUnitAt(start) == now.codeUnitAt(start)) {
@@ -1020,9 +1189,39 @@ final class _Section extends TextLines {
   }
 
   _Section _settled(Object? but) =>
-      rows.any((row) => row.stands && !identical(row.card, but))
-      ? _Section._settledFrom(this, but)
-      : this;
+      _isHeld(but) ? _Section._settledFrom(this, but) : this;
+
+  /// Whether a table or a code block of it stands as it was, but for [but].
+  bool _isHeld(Object? but) => _holds.any((card) => !identical(card, but));
+  late final _holds = {
+    for (final row in rows)
+      if (row.stands) row.card,
+  };
+
+  /// Its Mermaid blocks, each by what its rows are pieces of.
+  late final _diagrams = {
+    for (final row in rows)
+      if (row.isDiagram) row.card!,
+  };
+
+  /// [rows], those of the [closed] as they stand while you don't write in them: the same
+  /// ones for as long as they stand so.
+  List<TypedRow> _closedAs(Map<Object, bool> closed) {
+    if (_diagrams.isEmpty) return rows;
+    final stand = [for (final code in _diagrams) closed[code]];
+    if (listEquals(stand, _stand)) return _stood;
+    _stand = stand;
+    return _stood = [
+      for (final row in rows)
+        switch (closed[row.card]) {
+          final isDrawn? => row._closed(isDrawn: isDrawn),
+          null => row,
+        },
+    ];
+  }
+
+  List<bool?>? _stand;
+  var _stood = const <TypedRow>[];
 
   final List<PageBlock> _blocks;
 

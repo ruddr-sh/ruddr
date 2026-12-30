@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
 
+import '../model/page_text.dart' show RowsChange;
+import '../model/page_work.dart';
 import 'find_through.dart';
 
 // What you set of a Markdown page as you read it, which the page the app draws
@@ -68,25 +71,99 @@ class PageFind extends FindThrough {
 
   final PageReading of;
 
-  /// What each row of the page says, in order, which its lines' numbers count.
-  List<String> get rows => _rows;
-  var _rows = const <String>[];
+  /// The rows of the page it looks in, in order, which its lines' numbers count: the
+  /// same list for as long as it's that page, and none comes or goes as you type.
+  List<Object> get page => _page;
+  var _page = const <Object>[];
 
-  /// It looks in the page of [rows] from now on: the page's next version, after
-  /// the first.
-  void looksIn(List<String> rows) {
-    if (identical(rows, _rows)) return;
-    _rows = rows;
+  /// What the row at a place among them says.
+  String Function(int at)? _says;
+
+  /// The words it looked for last, and what it found in each row of the page; none
+  /// before it looked in this one.
+  FindWords? _looked;
+  var _rows = <_RowFound>[];
+
+  /// It looks in [page] from now on, each of whose rows says what [says] has it say:
+  /// the page's next version, after the first, or the page as it opens; none, for null.
+  void looksIn(List<Object>? page, [String Function(int at)? says]) {
+    if (identical(page, _page)) return;
+    _page = page ?? const [];
+    _says = says;
+    _looked = null;
     looksAgain();
   }
 
   @override
   Future<FoundLines> finds(String words) async {
-    final looked = FindWords.of(words);
+    _looked = FindWords.of(words);
+    _rows = [for (var at = 0; at < _page.length; at++) _RowFound()];
+    _looksOver();
+    return _found;
+  }
+
+  /// You typed in the page, which is [page] now: the rows at [rows] say something else,
+  /// or some came or went, as [came] says. It looks in one at once, and in more once
+  /// they're drawn; it keeps what it found in every other.
+  void typed(List<Object> page, List<int> rows, RowsChange? came) {
+    _page = page;
+    if (_looked == null || state.found == null) return;
+    for (final at in rows) {
+      _rows[at].isRead = false;
+    }
+    if (came case (:final from, :final to, :final was)) {
+      // Till it's looked in, what stands where another did holds what that held.
+      _rows.replaceRange(from, was, [
+        for (var at = from; at < to; at++)
+          _RowFound(holds: at < was && _rows[at].holds),
+      ]);
+    }
+    assert(worksThrough(PageWork.found, _rows.length));
+    if (_rows.where((row) => !row.isRead).length <= 1) {
+      _looksOver();
+    } else if (!_waits) {
+      _waits = true;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          _waits = false;
+          if (!ref.mounted || _looked == null || state.found == null) return;
+          _looksOver();
+          findsNow(_found);
+        })
+        ..ensureVisualUpdate();
+    }
+    findsNow(_found);
+  }
+
+  /// Whether it's to look in some rows once they're drawn.
+  var _waits = false;
+
+  /// Looks in each row that it hasn't since it says what it does.
+  void _looksOver() {
+    assert(worksThrough(PageWork.found, _rows.length));
+    for (final (at, row) in _rows.indexed) {
+      if (row.isRead) continue;
+      row
+        ..isRead = true
+        ..holds = _looked!.heldBy(_says!(at));
+    }
+  }
+
+  FoundLines get _found {
+    assert(worksThrough(PageWork.found, _rows.length));
     final lines = [
-      for (final (place, says) in _rows.indexed)
-        if (looked.heldBy(says)) place,
+      for (final (at, row) in _rows.indexed)
+        if (row.holds) at,
     ];
     return (lines: lines, all: lines.length);
   }
+}
+
+/// What a page's Find found in a row: whether it [holds] your words, once it
+/// [isRead].
+final class _RowFound {
+  _RowFound({this.holds = false});
+
+  bool holds;
+  var isRead = false;
 }

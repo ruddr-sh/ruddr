@@ -2,6 +2,9 @@ import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kDoubleTapMinTime;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/markdown_edits.dart';
+import 'package:ruddr_flutter/src/model/page_typing.dart';
+import 'package:ruddr_flutter/src/shell/page_drawn.dart' show DrawnSurface;
 import 'package:ruddr_flutter/src/shell/page_field.dart';
 
 import 'page_field.dart';
@@ -81,4 +84,16 @@ bool isCaretInRead(WidgetTester tester, String block) {
       .getRect(readBlock(block))
       .inflate(2)
       .contains(tester.getCenter(caret));
+}
+
+/// Has the page that [surface] shows be typed in where it's read from now on, the keys
+/// in it, as Edit does.
+Future<PageTyping> editRead(WidgetTester tester, DrawnSurface surface) async {
+  final typing = PageTyping(MarkdownEdits.of(1, surface.text));
+  addTearDown(typing.dispose);
+  surface.types(typing: typing, on: true);
+  await letPageSettle(tester);
+  surface.takesKeys();
+  await tester.pump();
+  return typing;
 }
