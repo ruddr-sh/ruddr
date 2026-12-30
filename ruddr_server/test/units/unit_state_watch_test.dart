@@ -278,6 +278,71 @@ void main() {
       );
 
       group(
+        'Given the coordinator\'s S101, handed in by its server-implementer and passed, and S102, built over it, handed in after it,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            final reviewer = await world.member(
+              coordinator,
+              'reviewer',
+              name: 'server-reviewer',
+            );
+            await world.inReview(
+              coordinator,
+              implementer,
+              reviewer,
+              'S101',
+              round: 1,
+            );
+            await world.units.pass(reviewer.token, 'S101');
+            await world.endTurn(reviewer);
+            await world.units.add(
+              coordinator.token,
+              member: 'server-implementer',
+              brief: briefOf('S102', 'The panel'),
+              over: 'S101',
+            );
+            await world.watchWith(implementer, 'unit S102 is yours');
+            await world.units.done(
+              implementer.token,
+              'S102',
+              await world.patchAdding(
+                coordinator,
+                'S102 line',
+                over: ['S101 round 1'],
+              ),
+              '',
+            );
+          });
+
+          test(
+            'when you watch the coordinator\'s state, '
+            'then S102\'s done names the round of S101\'s it was checked over, on the commit S101 was checked on (S913).',
+            () async {
+              final units = (await world.watching(coordinator)).first.units!;
+
+              UnitStep doneOf(String name) => units
+                  .singleWhere((unit) => unit.name == name)
+                  .steps
+                  .singleWhere((step) => step.kind == UnitStepKind.done);
+              expect(doneOf('S102').over, [startsWith('S101:1:')]);
+              expect(doneOf('S102').base, isNotNull);
+              expect(doneOf('S102').base, doneOf('S101').base);
+            },
+          );
+        },
+      );
+
+      group(
         'Given the coordinator\'s S100 and S101 added for its server-implementer a fortnight ago with S102, S100 dropped eight days ago and S101 six days ago,',
         () {
           late UnitWorld world;

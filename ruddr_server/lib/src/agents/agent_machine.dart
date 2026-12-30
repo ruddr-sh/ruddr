@@ -46,8 +46,11 @@ part 'agent_machine_recovery.dart';
 part 'agent_machine_reports.dart';
 part 'agent_machine_rules.dart';
 
-/// What the rules read besides the record (S156): read-only facts.
-final class AgentWorld {
+/// What the rules read besides the record (S156): read-only facts, each as it
+/// is when the step begins. The server's own works out only those a rule asks
+/// for, so a rule asks for one last, once the record alone doesn't settle it
+/// (S913).
+interface class AgentWorld {
   const AgentWorld({
     required this.now,
     this.readTo,

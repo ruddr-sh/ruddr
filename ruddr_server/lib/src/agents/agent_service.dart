@@ -2381,57 +2381,8 @@ final class AgentService {
       );
 
   /// What the rules of chat [chatId]'s record read besides it, at [now].
-  m.AgentWorld _worldOf(int chatId, DateTime now) {
-    final chat = _chats[chatId];
-    final projectId = chat?.projectId;
-    final coordinator = chat?.coordinatorChatId;
-    final goal = _goalHeldNow(chatId);
-    return m.AgentWorld(
-      now: now,
-      readTo: placeOf?.call(chatId),
-      transcripts: transcriptsOn(chatId),
-      projectHeld: projectId != null && (renaming?.call(projectId) ?? false),
-      teamPausing: chat != null && _teamPausing(coordinator ?? chatId),
-      // A coordinator's own pause waits for its members'.
-      membersPausing:
-          chat != null &&
-          coordinator == null &&
-          _chats.values.any(
-            (member) =>
-                member.coordinatorChatId == chatId &&
-                _moves.recordOf(member.id!)?.stand is m.Pausing,
-          ),
-      // Read for one with nothing of it up alone, or that pauses, whose start
-      // or resume it holds back.
-      allPaused:
-          switch (_moves.recordOf(chatId)?.stand) {
-            m.Paused() || m.Pausing() || m.Ended() => true,
-            _ => false,
-          } &&
-          pauseAllStands,
-      pull: _pullOfAll,
-      marked: _marked[chatId] ?? const {},
-      answering: {
-        if (_moves.recordOf(chatId)?.liveTerminal?.address case final live?
-            when _unanswered.containsKey(live))
-          live,
-      },
-      workWaits: workWaits?.call(chatId) ?? false,
-      hadTurn: hadTurn?.call(chatId) ?? false,
-      turnsRead: turnsRead?.call(chatId) ?? true,
-      compacts: chat == null || compactsOn(chat),
-      compactionOff: chat?.autoCompact == false,
-      comesBackLarge: comesBackLarge?.call(chatId) ?? false,
-      subscriptionOut: _subscriptionOut(chatId),
-      windows: chat == null ? null : _windowSettingsOf(chat)?.windows,
-      model: chat == null ? null : _windowModelOf(chat),
-      goalGoing:
-          (_programOf(chatId)?.stopPausesGoal ?? false) &&
-          _goalUnderWay(chatId, held: goal),
-      goalOutOfUsage: goal?.outOfUsage ?? false,
-      waits: _waits,
-    );
-  }
+  m.AgentWorld _worldOf(int chatId, DateTime now) =>
+      _WorldNow(this, chatId, now);
 
   /// Each agent's own settings, by its kind, read only (S98, §22): the
   /// auto-compact windows Claude's save for its models among them (S596;
@@ -21755,6 +21706,127 @@ typedef _Member = ({
   String? parent,
   String? role,
 });
+
+/// What the rules of chat [_chatId]'s record read besides it ([AgentService]
+/// `_worldOf`), each as a rule first asks for it: an agent takes many steps a
+/// second, few of which ask most of these, and some look through all your
+/// chats, your decisions and your pages (S913). A step is taken at once, so
+/// each is as it was when the step began.
+final class _WorldNow implements m.AgentWorld {
+  _WorldNow(this._agents, this._chatId, this.now);
+
+  final AgentService _agents;
+  final int _chatId;
+
+  @override
+  final DateTime now;
+
+  Chat? get _chat => _agents._chats[_chatId];
+
+  m.AgentRecord? get _record => _agents._moves.recordOf(_chatId);
+
+  late final _goal = _agents._goalHeldNow(_chatId);
+
+  @override
+  late final readTo = _agents.placeOf?.call(_chatId);
+
+  @override
+  late final transcripts = _agents.transcriptsOn(_chatId);
+
+  @override
+  late final bool projectHeld = switch (_chat?.projectId) {
+    final project? => _agents.renaming?.call(project) ?? false,
+    null => false,
+  };
+
+  @override
+  late final bool teamPausing = switch (_chat) {
+    final chat? => _agents._teamPausing(chat.coordinatorChatId ?? _chatId),
+    null => false,
+  };
+
+  // A coordinator's own pause waits for its members'.
+  @override
+  late final bool membersPausing = switch (_chat) {
+    Chat(coordinatorChatId: null) => _agents._chats.values.any(
+      (member) =>
+          member.coordinatorChatId == _chatId &&
+          _agents._moves.recordOf(member.id!)?.stand is m.Pausing,
+    ),
+    _ => false,
+  };
+
+  // Read for one with nothing of it up alone, or that pauses, whose start
+  // or resume it holds back.
+  @override
+  late final bool allPaused =
+      switch (_record?.stand) {
+        m.Paused() || m.Pausing() || m.Ended() => true,
+        _ => false,
+      } &&
+      _agents.pauseAllStands;
+
+  @override
+  int get pull => _agents._pullOfAll;
+
+  @override
+  Set<int> get marked => _agents._marked[_chatId] ?? const {};
+
+  @override
+  late final Set<String> answering = {
+    if (_record?.liveTerminal?.address case final live?
+        when _agents._unanswered.containsKey(live))
+      live,
+  };
+
+  @override
+  late final bool workWaits = _agents.workWaits?.call(_chatId) ?? false;
+
+  @override
+  late final bool hadTurn = _agents.hadTurn?.call(_chatId) ?? false;
+
+  @override
+  late final bool turnsRead = _agents.turnsRead?.call(_chatId) ?? true;
+
+  @override
+  late final bool compacts = switch (_chat) {
+    final chat? => AgentService.compactsOn(chat),
+    null => true,
+  };
+
+  @override
+  bool get compactionOff => _chat?.autoCompact == false;
+
+  @override
+  late final bool comesBackLarge =
+      _agents.comesBackLarge?.call(_chatId) ?? false;
+
+  @override
+  late final bool subscriptionOut = _agents._subscriptionOut(_chatId);
+
+  @override
+  late final m.CompactWindows? windows = switch (_chat) {
+    final chat? => _agents._windowSettingsOf(chat)?.windows,
+    null => null,
+  };
+
+  @override
+  late final String? model = switch (_chat) {
+    final chat? => _agents._windowModelOf(chat),
+    null => null,
+  };
+
+  @override
+  late final bool goalGoing =
+      (_agents._programOf(_chatId)?.stopPausesGoal ?? false) &&
+      _agents._goalUnderWay(_chatId, held: _goal);
+
+  @override
+  late final bool goalOutOfUsage = _goal?.outOfUsage ?? false;
+
+  @override
+  m.AgentWaits get waits => _agents._waits;
+}
 
 /// What a bring-in of a found session names ([AgentService.beginBringIn]):
 /// asked the same again, it's the same bring-in.

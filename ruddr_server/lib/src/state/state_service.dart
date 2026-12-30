@@ -8,7 +8,7 @@ import 'package:pool/pool.dart';
 import 'package:ruddr_client/counts.dart';
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:serverpod/serverpod.dart'
-    show ColumnOrderingOperations, Session, Transaction;
+    show Column, ColumnOrderingOperations, Session, Transaction;
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../agents/message_chips.dart';
@@ -21,6 +21,7 @@ import '../decisions/thread_file.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
+import '../raw_columns.dart';
 import '../refusals.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
@@ -1829,11 +1830,7 @@ final class StateService implements OwedQuestions {
     required List<StateLand> lands,
   }) async {
     if (units.isEmpty) return const <StateUnit>[];
-    final steps = await UnitStep.db.find(
-      session,
-      where: (t) => t.unitId.inSet({for (final unit in units) unit.id!}),
-      orderBy: (t) => t.id,
-    );
+    final steps = await _stepsOf(session, units);
     final first = {for (final unit in units) ?unit.afterLand};
     final landing = _namesIn(lands);
     final ended = first.isEmpty
@@ -1850,16 +1847,46 @@ final class StateService implements OwedQuestions {
           };
     return [
       for (final unit in units)
-        _unitViewOf(unit, [
-          for (final step in steps)
-            if (step.unitId == unit.id) step,
-        ], landed: ended),
+        _unitViewOf(unit, steps[unit.id] ?? const [], landed: ended),
     ];
   }
 
+  /// The steps of [units], by their unit's id, the oldest first, as its
+  /// coordinator's state draws them ([_unitViewOf]): without their patches,
+  /// and with a move's text alone. The others' are left where they're kept:
+  /// a team's notes come to megabytes, and none of them is drawn (S913).
+  static Future<Map<int, List<UnitStep>>> _stepsOf(
+    Session session,
+    List<TeamUnit> units,
+  ) async {
+    final t = UnitStep.t;
+    final columns = [
+      for (final column in t.columns)
+        if (column != t.patchSha) column,
+    ];
+    String selected(Column<Object?> column) => column == t.text
+        ? "CASE WHEN ${t.kind.quoted} = '${UnitStepKind.moved.name}' "
+              'THEN ${column.quoted} END'
+        : column.quoted;
+    final rows = await session.db.unsafeQuery(
+      'SELECT ${columns.map(selected).join(', ')} FROM "${t.tableName}" '
+      'WHERE ${t.unitId.quoted} IN (${units.map((unit) => unit.id!).join(', ')}) '
+      'ORDER BY ${t.id.quoted}',
+    );
+    final steps = <int, List<UnitStep>>{};
+    for (final row in rows) {
+      final step = UnitStep.fromJson({
+        for (final (index, column) in columns.indexed)
+          column.columnName: column.read(row[index]),
+      });
+      (steps[step.unitId] ??= []).add(step);
+    }
+    return steps;
+  }
+
   /// [unit] as its coordinator's state draws it, with its [steps], the
-  /// oldest first, without the text or the patch any of them keeps, but a
-  /// move of its review's text, which names its reviewers (S395). It names
+  /// oldest first ([_stepsOf]), and of their texts only a move of its
+  /// review's, which names its reviewers (S395). It names
   /// the unit whose land it waits for while that land hasn't ended, its
   /// unit not among [landed], and it's neither landed nor dropped itself,
   /// and the one whose land ends its hold while it's held (S407); and
@@ -1889,13 +1916,10 @@ final class StateService implements OwedQuestions {
     item: unit.item,
     steps: [
       for (final step in steps)
-        step.copyWith(
-          text:
-              step.kind == UnitStepKind.moved && reviewMoveIn(step.text) != null
-              ? step.text
-              : null,
-          patchSha: null,
-        ),
+        if (step.text != null && reviewMoveIn(step.text) == null)
+          step.copyWith(text: null)
+        else
+          step,
     ],
   );
 

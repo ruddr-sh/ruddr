@@ -301,6 +301,48 @@ void main() {
   );
 
   group(
+    'Given a /proc folder listing process 53, whose command line is 6,000 words `harbor`, longer than one read of it takes, and 54, whose command line is `sh`,',
+    () {
+      late Directory proc;
+      final long = List.filled(6000, 'harbor');
+
+      setUpAll(() async {
+        proc = await Directory.systemTemp.createTemp('proc.');
+        addTearDown(() => proc.delete(recursive: true));
+        for (final (pid, command) in [
+          (53, long),
+          (54, ['sh']),
+        ]) {
+          await Directory('${proc.path}/$pid').create();
+          await File('${proc.path}/$pid/stat').writeAsString(
+            '$pid (sh) S 7 $pid $pid 0 -1 4194304 100 0 0 0 30 12 5 3 20 0 1 0 900 1000000 1000 18446744073709551615\n',
+          );
+          await File(
+            '${proc.path}/$pid/statm',
+          ).writeAsString('2000 1000 400 10 0 500 0\n');
+          await File(
+            '${proc.path}/$pid/cmdline',
+          ).writeAsString('${command.join('\x00')}\x00');
+        }
+      });
+
+      test(
+        'when 53\'s command line is asked, and then 54\'s, '
+        'then each is its own, whole (S913).',
+        () {
+          final reader = ProcReader(proc: proc.path, pageSize: 4096);
+
+          final first = reader.commandOf(53);
+          final second = reader.commandOf(54);
+
+          expect(first, long);
+          expect(second, ['sh']);
+        },
+      );
+    },
+  );
+
+  group(
     'Given a /proc whose own process\'s status names 1000 as its real user and 0 as its effective one,',
     () {
       late Directory proc;

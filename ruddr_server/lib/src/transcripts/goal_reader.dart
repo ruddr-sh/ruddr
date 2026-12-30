@@ -127,6 +127,32 @@ final class ChatGoalReader {
 
   final TranscriptReadings<_GoalTold> _readings;
 
+  /// What [of] makes of the newest of chat [chatId]'s transcripts that's
+  /// there, those at [paths], the oldest first, each the agent [agents] names
+  /// for it wrote (S648), else its own, of [kind]; of null for none. A goal and
+  /// a loop stand in their session alone, so none before it is looked at: a
+  /// chat a year old has hundreds, and each line its agent writes is read so
+  /// (S913).
+  Future<R> _ofNewest<R>(
+    int chatId,
+    AgentKind kind,
+    List<String> paths,
+    R Function(_GoalTold? newest) of, {
+    required Map<String, AgentKind> agents,
+  }) async {
+    for (final path in paths.reversed) {
+      final read = await _readings.read(
+        chatId,
+        kind,
+        [path],
+        (readings) => readings.isEmpty ? null : (of: of(readings.last)),
+        agents: agents,
+      );
+      if (read != null) return read.of;
+    }
+    return of(null);
+  }
+
   /// The goal and the loop of chat [chatId], whose transcripts at [paths],
   /// the oldest first, each the agent [agents] names for it wrote (S648),
   /// else its own, of [kind], as its newest transcript tells them: a goal
@@ -143,8 +169,7 @@ final class ChatGoalReader {
     Map<String, AgentKind> agents = const {},
     GoalStands? Function(AgentProgram program)? held,
     String Function(String told, {String? yours})? words,
-  }) => _readings.read(chatId, kind, paths, agents: agents, (readings) {
-    final newest = readings.lastOrNull;
+  }) => _ofNewest(chatId, kind, paths, agents: agents, (newest) {
     final program = newest == null ? null : programOf(newest.agent);
     final stand =
         newest?.book.standOver(program == null ? null : held?.call(program)) ??
@@ -180,11 +205,11 @@ final class ChatGoalReader {
     AgentKind kind,
     List<String> paths, {
     Map<String, AgentKind> agents = const {},
-  }) => _readings.read(
+  }) => _ofNewest(
     chatId,
     kind,
     paths,
-    (readings) => switch (readings.lastOrNull) {
+    (newest) => switch (newest) {
       final newest? => newest.book.droppedOnResume(
         timed: programOf(newest.agent)?.resumeDropsTimedLoops ?? false,
       ),
@@ -203,11 +228,11 @@ final class ChatGoalReader {
     AgentKind kind,
     List<String> paths, {
     Map<String, AgentKind> agents = const {},
-  }) => _readings.read(
+  }) => _ofNewest(
     chatId,
     kind,
     paths,
-    (readings) => readings.lastOrNull?.book.activeAtEnd,
+    (newest) => newest?.book.activeAtEnd,
     agents: agents,
   );
 
@@ -218,11 +243,11 @@ final class ChatGoalReader {
     AgentKind kind,
     List<String> paths, {
     Map<String, AgentKind> agents = const {},
-  }) => _readings.read(
+  }) => _ofNewest(
     chatId,
     kind,
     paths,
-    (readings) => readings.lastOrNull?.book.stopped,
+    (newest) => newest?.book.stopped,
     agents: agents,
   );
 

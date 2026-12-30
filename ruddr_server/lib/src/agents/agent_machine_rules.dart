@@ -146,8 +146,14 @@ abstract final class _Rules {
   static void _window(_Step s) {
     final record = s.record;
     final live = record.liveTerminal;
+    if (live == null ||
+        s.stand is! Running ||
+        record.choices.pick != null ||
+        !record.settled) {
+      return;
+    }
     final saved = s.world.windows;
-    if (live == null || saved == null) return;
+    if (saved == null) return;
     final model = s.world.model;
     final tokens = model == null ? null : saved.models[model];
     if (tokens == null || live.windows?.of(model) == tokens) return;
@@ -161,12 +167,7 @@ abstract final class _Rules {
                     live.readies <= (last.readies ?? 0))))) {
       return;
     }
-    if (s.stand is! Running ||
-        record.choices.pick != null ||
-        !record.settled ||
-        s.world.subscriptionOut) {
-      return;
-    }
+    if (s.world.subscriptionOut) return;
     _Commands.typeIn(
       s,
       live.address,

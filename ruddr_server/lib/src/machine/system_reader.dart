@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'mac_reader.dart';
+import 'proc_file.dart';
 import 'process_command.dart';
 
 /// One process as a system's reader saw it (S143).
@@ -281,7 +282,7 @@ final class ProcReader implements SystemReader {
   ({String name, List<String> fields})? _statOf(int pid) {
     final String stat;
     try {
-      stat = File('$proc/$pid/stat').readAsStringSync();
+      stat = procText('$proc/$pid/stat');
     } on FileSystemException {
       return null;
     }
@@ -301,7 +302,10 @@ final class ProcReader implements SystemReader {
   @override
   String? variableOf(int pid, String name) {
     try {
-      return variableIn(File('$proc/$pid/environ').readAsBytesSync(), name);
+      return procBytes(
+        '$proc/$pid/environ',
+        (bytes) => variableIn(bytes, name),
+      );
     } on FileSystemException {
       return null;
     }
@@ -354,7 +358,7 @@ final class ProcReader implements SystemReader {
   @override
   int? get userId {
     try {
-      for (final line in File('$proc/self/status').readAsLinesSync()) {
+      for (final line in procLines('$proc/self/status')) {
         if (line.startsWith('Uid:')) {
           return int.tryParse(
             line.substring(4).trim().split(RegExp(r'\s+'))[0],
@@ -393,7 +397,7 @@ final class ProcReader implements SystemReader {
     if (stat == null) return null;
     final List<String> statm;
     try {
-      statm = File('$proc/$pid/statm').readAsStringSync().split(' ');
+      statm = procText('$proc/$pid/statm').split(' ');
     } on FileSystemException {
       return null;
     }
@@ -443,7 +447,7 @@ final class ProcReader implements SystemReader {
   ({int busy, int total, int cpus})? _cpu() {
     final List<String> lines;
     try {
-      lines = File('$proc/stat').readAsLinesSync();
+      lines = procLines('$proc/stat');
     } on FileSystemException {
       return null;
     }
@@ -473,7 +477,7 @@ final class ProcReader implements SystemReader {
   ({int total, int available})? _memory() {
     try {
       final figures = <String, int>{};
-      for (final line in File(meminfo).readAsLinesSync()) {
+      for (final line in procLines(meminfo)) {
         final [name, value, ...] = line.split(':') + [''];
         final kib = int.tryParse(value.trim().split(' ').first);
         if (kib != null) figures[name] = kib * 1024;
