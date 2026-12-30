@@ -347,8 +347,9 @@ final launchLinkProvider =
 
 /// Opens [link], one of an agent's words or of its page's, [from]'s, the chat
 /// open unless given, by the one door both have (live.md, *A link on a page*;
-/// A727): an issue of the chat's own project on its own screen on the phone
-/// ([openIssueLinked]), else a live page ([openWebPage]).
+/// A727): an issue of the chat's own project as that issue, beside the chat,
+/// and on its own screen on the phone ([openIssueLinked]), else a live page
+/// ([openWebPage]).
 void openLinked(BuildContext context, WidgetRef ref, Uri link, {ChatId? from}) {
   if (openIssueLinked(context, ref, link, from: from)) return;
   openWebPage(context, ref, link, from: from);

@@ -36,7 +36,13 @@ import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart'
-    show IssueHeld, PageList, PageNoteShows, PageShows, sidePanelProvider;
+    show
+        IssueHeld,
+        PageList,
+        PageNoteShows,
+        PageShows,
+        panelOwnerProvider,
+        sidePanelProvider;
 import 'issue_glance.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
@@ -150,22 +156,32 @@ int? issueNumberOf(Uri link, String repository) {
   };
 }
 
-/// Opens [link], tapped in what a chat's agent wrote, as the issue's screen
-/// over it, where it's an issue of the chat's own project (A473; live.md),
-/// and says whether it did: on the phone alone, from the chat, its threads or
-/// a page of its, [from], the issue its project's Issues show, which Back
-/// goes past to where the link was (A521). Any other link is a live page's.
+/// Opens [link], clicked where you talk with a chat, as the issue it is, where
+/// it's one of the chat's own project (A473; live.md), and says whether it did:
+/// in a message, its agent's or yours, in its threads, or on a page of its,
+/// [from]. On the desktop the issue stands beside the chat, in the side panel
+/// (A753), and ‹ goes back to where the link was, a decision's words and a
+/// page's threads among them. On the phone it's the issue's screen, the one its
+/// project's Issues show, which Back goes past to where the link was (A521).
+/// Any other link is a live page's: one in an issue's own words too, and one in
+/// a review's files, which page_links.dart opens.
 bool openIssueLinked(
   BuildContext context,
   WidgetRef ref,
   Uri link, {
   ChatId? from,
 }) {
-  if (FormFactor.of(context) != FormFactor.phone) return false;
+  final onPhone = FormFactor.of(context) == FormFactor.phone;
+  final here = PlaceHere.of(context, ref);
+  final owner = ref.read(panelOwnerProvider);
+  // Beside the chat, so with none open there's nowhere for it.
+  if (!onPhone && owner is! ChatId) return false;
   final chat =
       from ??
-      switch (ref.read(phoneTopProvider).place) {
+      switch (onPhone ? ref.read(phoneTopProvider).place : here) {
         (PlaceKind.chat || PlaceKind.threads, final ChatId chat) => chat,
+        (PlaceKind.page || PlaceKind.decision, _) when !onPhone =>
+          owner as ChatId,
         _ => null,
       };
   final of = ref
@@ -182,7 +198,9 @@ bool openIssueLinked(
   if (project?.gitHub case final repository?) {
     final number = issueNumberOf(link, repository);
     if (number == null) return false;
-    ref.read(sidePanelProvider.notifier).openIssue(project!.id, number);
+    ref
+        .read(sidePanelProvider.notifier)
+        .openIssue(project!.id, number, from: here);
     return true;
   }
   return false;
