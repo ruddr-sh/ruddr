@@ -65,7 +65,7 @@ void main() {
               );
               await owesLaunch(world, agent);
               stoppedAtRest = stopped(world, agent.id);
-              await world.agents.send(agent.id, 'And now?');
+              await world.agents.sendToChat(agent.chatId, 'And now?');
               back = await world.readyResumed(agent);
               await until(
                 () => world.agents.moveLinesOf(agent.chatId).isNotEmpty,

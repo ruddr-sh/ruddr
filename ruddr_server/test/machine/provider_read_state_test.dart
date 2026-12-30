@@ -56,7 +56,7 @@ void main() {
       setUpAll(() async {
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
-            codex: codex.program('usage/logged_out.jsonl'),
+            reads: {AgentKind.codex: codex.program('usage/logged_out.jsonl')},
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
@@ -123,7 +123,9 @@ void main() {
         );
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
-            codex: [program],
+            reads: {
+              AgentKind.codex: [program],
+            },
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
@@ -176,14 +178,17 @@ void main() {
     () async {
       final world = await MachineWorld.start(
         accounts: ProviderAccounts(
-          codex: codex.program('usage/logged_out.jsonl'),
+          reads: {AgentKind.codex: codex.program('usage/logged_out.jsonl')},
           now: () => DateTime.utc(2026, 11, 10, 9),
         ),
         now: () => DateTime.utc(2026, 11, 10, 9),
       );
 
       await world.machine.readProviders();
-      final machine = await world.machine.watch().first;
+      final machine = await untilDone(
+        world.machine.watch().first,
+        'the machine',
+      );
 
       expect(failedAtOf(machine), [
         [
@@ -211,11 +216,18 @@ void main() {
         );
         clock = DateTime.utc(2026, 11, 10, 9);
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(codex: [program], now: () => clock),
+          accounts: ProviderAccounts(
+            reads: {
+              AgentKind.codex: [program],
+            },
+            now: () => clock,
+          ),
           now: () => clock,
         );
         await world.machine.readProviders();
-        failed = failedAtOf(await world.machine.watch().first);
+        failed = failedAtOf(
+          await untilDone(world.machine.watch().first, 'the machine'),
+        );
       });
 
       test(
@@ -224,7 +236,10 @@ void main() {
         () async {
           clock = DateTime.utc(2026, 11, 10, 9, 10);
           await world.machine.readProviders();
-          final machine = await world.machine.watch().first;
+          final machine = await untilDone(
+            world.machine.watch().first,
+            'the machine',
+          );
 
           expect(
             [failed, failedAtOf(machine)],
@@ -259,7 +274,10 @@ void main() {
           );
           clock = DateTime.utc(2026, 11, 10, 9, 10);
           await world.machine.readProviders();
-          final machine = await world.machine.watch().first;
+          final machine = await untilDone(
+            world.machine.watch().first,
+            'the machine',
+          );
 
           expect(
             [failed, failedAtOf(machine)],
@@ -293,7 +311,7 @@ void main() {
         await accounts.codexFails('exit');
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
-            codex: accounts.codex,
+            reads: {AgentKind.codex: accounts.codex},
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,

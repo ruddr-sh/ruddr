@@ -67,25 +67,13 @@ class FilesEndpoint extends Endpoint {
       });
 
   /// The file at [path] of [worktree] as it stands, at once: its text, its
-  /// hash and its language; [tokens] gives its tokens (S148), and [code]
-  /// its tokens and symbols (S198).
+  /// hash and its language; [code] gives its tokens and symbols (S198).
   Future<FilesFile> file(
     Session session,
     int projectId,
     String worktree,
     String path,
   ) => RuddrServices.files.file(projectId, worktree, path);
-
-  /// The tokens of the file at [path] of [worktree] whose text has [hash]
-  /// ([FilesFile.hash]), from its language's server, once it has them
-  /// (S148); none for a hash that's no longer its text's.
-  Future<List<ReviewToken>> tokens(
-    Session session,
-    int projectId,
-    String worktree,
-    String path,
-    String hash,
-  ) => RuddrServices.files.tokens(projectId, worktree, path, hash);
 
   /// The code of the file at [path] of [worktree] whose text has [hash]
   /// ([FilesFile.hash]), from its language's server, once it has it
@@ -110,16 +98,6 @@ class FilesEndpoint extends Endpoint {
     int line,
     int start,
   ) => RuddrServices.files.places(projectId, worktree, path, line, start);
-
-  /// Go to: the symbols of [worktree] whose names match [words], the
-  /// closest first (S198), as the language servers running for it find
-  /// them: none started for it.
-  Future<List<ReviewFoundSymbol>> symbolsNamed(
-    Session session,
-    int projectId,
-    String worktree,
-    String words,
-  ) => RuddrServices.files.symbolsNamed(projectId, worktree, words);
 
   /// The blame of the file at [path] of [worktree] whose text has [hash]
   /// (S199), as its text stands: each line's commit, who wrote it, when,

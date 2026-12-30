@@ -190,7 +190,7 @@ final class PauseSteps {
   Future<_Screen?> _screenFor(int chatId) async {
     if (_toldStep(chatId) != null) return null;
     final agent = agents.agentOf(chatId)!;
-    final text = (await agents.screen(agent.id)).text;
+    final text = await agents.screen(agent.id);
     return (
       text: text,
       asked: await list.transcripts.askedInTurn(chatId),

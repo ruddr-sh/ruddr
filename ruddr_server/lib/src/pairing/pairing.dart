@@ -40,9 +40,9 @@ import '../tells_in_order.dart';
 ///   before it taken no more, so an answer lost on its way strands no app.
 ///   From that call on, and for an app that names none, it's held.
 /// - **Another device, a phone too,** claims with a code a paired app made
-///   ([makeCode], [pairPhone]), good for [codeLife], with what its QR
-///   carries ([PairingQr]): the Wi-Fi listener's port and key ([wifi]),
-///   the machine's name ([machineName]) and the server's EndpointId
+///   ([pairPhone]), good for [codeLife], with what its QR carries
+///   ([PairingQr]): the Wi-Fi listener's port and key ([wifi]), the
+///   machine's name ([machineName]) and the server's EndpointId
 ///   ([endpointId]; S477), and a pairing ticket ruddr.sh took ([ticket];
 ///   S480). No code is pushed (S449): a push is sealed to a paired phone's
 ///   key alone. One the server pushed before still pairs its phone.
@@ -556,21 +556,20 @@ final class Pairing {
     });
   });
 
-  /// A code that pairs another device once within [codeLife], as
-  /// `8Q3-M7T`, for a paired app to show, with the rest of what its QR
-  /// carries. Codes past their time go.
-  Future<PairingQr> makeCode() async => (await _offer())!.qr;
-
-  /// A code [makeCode] gives, and its row's id, made once its [ticket] is
-  /// answered, the tickets asked in the order the codes are: no code pairs,
-  /// nor lets a phone through Anywhere, before its QR is whole, so a panel
-  /// closed meanwhile leaves none (S480; phone.md, Esc or Cancel ends the
-  /// code). Claims and resets never wait on ruddr.sh. None when [wanted]
+  /// A code that pairs another device once within [codeLife], as `8Q3-M7T`,
+  /// for a paired app to show ([pairPhone]), with the rest of what its QR
+  /// carries, and its row's id. Codes past their time go. It's made once its
+  /// [ticket] is answered, the tickets asked in the order the codes are: no
+  /// code pairs, nor lets a phone through Anywhere, before its QR is whole, so
+  /// a panel closed meanwhile leaves none (S480; phone.md, Esc or Cancel ends
+  /// the code). Claims and resets never wait on ruddr.sh. None when [wanted]
   /// says, as its ticket is answered, that it's wanted no more.
-  Future<({int id, PairingQr qr})?> _offer({bool Function()? wanted}) async {
+  Future<({int id, PairingQr qr})?> _offer({
+    required bool Function() wanted,
+  }) async {
     final asked = await (ticket?.call() ?? Future<String?>.value());
     return _serial.run(() async {
-      if (!(wanted?.call() ?? true)) return null;
+      if (!wanted()) return null;
       final code = _letters(6);
       final now = _now().toUtc();
       final endsAt = now.add(codeLife);
@@ -612,7 +611,7 @@ final class Pairing {
   });
 
   /// A paired app's Pair a phone panel, while it's open (S448; phone.md,
-  /// On your own Wi-Fi): a code for its QR ([makeCode]), then one in place
+  /// On your own Wi-Fi): a code for its QR ([_offer]), then one in place
   /// of each that ends, past its [codeLife] or its wrong tries, the one
   /// before ended; once a phone claims the code shown, `paired` with what
   /// the phone runs on, and the stream ends. A [reset], which unpairs the

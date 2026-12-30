@@ -175,7 +175,7 @@ void main() {
                   relaunching: true,
                 );
                 await workFor(after, behind);
-                await after.agents.send(running.id, 'Go on.');
+                await after.agents.sendToChat(running.chatId, 'Go on.');
                 await until(
                   () =>
                       after.resumedAgentOf(behind) != null &&

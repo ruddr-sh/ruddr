@@ -485,16 +485,6 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
                   .descriptors(session),
         ),
-        'found': _is.MethodConnector(
-          name: 'found',
-          params: {},
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint)
-                  .found(session),
-        ),
         'bringInFound': _is.MethodConnector(
           name: 'bringInFound',
           params: {
@@ -513,42 +503,6 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['request'],
                   ),
-        ),
-        'send': _is.MethodConnector(
-          name: 'send',
-          params: {
-            'agentId': _is.ParameterDescription(
-              name: 'agentId',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'text': _is.ParameterDescription(
-              name: 'text',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'interrupt': _is.ParameterDescription(
-              name: 'interrupt',
-              type: _is.getType<bool?>(),
-              nullable: true,
-            ),
-            'chips': _is.ParameterDescription(
-              name: 'chips',
-              type: _is.getType<List<_ihhibz0x.MessageChip>?>(),
-              nullable: true,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).send(
-                session,
-                params['agentId'],
-                params['text'],
-                interrupt: params['interrupt'],
-                chips: params['chips'],
-              ),
         ),
         'interrupt': _is.MethodConnector(
           name: 'interrupt',
@@ -587,43 +541,6 @@ class Endpoints extends _is.EndpointDispatch {
                     session,
                     params['chatId'],
                   ),
-        ),
-        'screen': _is.MethodConnector(
-          name: 'screen',
-          params: {
-            'agentId': _is.ParameterDescription(
-              name: 'agentId',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).screen(
-                    session,
-                    params['agentId'],
-                  ),
-        ),
-        'stop': _is.MethodConnector(
-          name: 'stop',
-          params: {
-            'agentId': _is.ParameterDescription(
-              name: 'agentId',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).stop(
-                session,
-                params['agentId'],
-              ),
         ),
         'pause': _is.MethodConnector(
           name: 'pause',
@@ -1108,20 +1025,6 @@ class Endpoints extends _is.EndpointDispatch {
                     params['messageId'],
                   ),
         ),
-        'watchFleet': _is.MethodStreamConnector(
-          name: 'watchFleet',
-          params: {},
-          streamParams: {},
-          returnType: _is.MethodStreamReturnType.streamType,
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-                Map<String, Stream> streamParams,
-              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).watchFleet(
-                session,
-              ),
-        ),
         'watchFound': _is.MethodStreamConnector(
           name: 'watchFound',
           params: {},
@@ -1197,33 +1100,6 @@ class Endpoints extends _is.EndpointDispatch {
                     role: params['role'],
                     projectId: params['projectId'],
                   ),
-        ),
-        'terminal': _is.MethodStreamConnector(
-          name: 'terminal',
-          params: {
-            'chatId': _is.ParameterDescription(
-              name: 'chatId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-          },
-          streamParams: {
-            'drawn': _is.StreamParameterDescription<int>(
-              name: 'drawn',
-              nullable: false,
-            ),
-          },
-          returnType: _is.MethodStreamReturnType.streamType,
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-                Map<String, Stream> streamParams,
-              ) => (endpoints['agents'] as _i8yc5wb0.AgentsEndpoint).terminal(
-                session,
-                params['chatId'],
-                streamParams['drawn']!.cast<int>(),
-              ),
         ),
         'sizedTerminal': _is.MethodStreamConnector(
           name: 'sizedTerminal',
@@ -3462,42 +3338,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['path'],
               ),
         ),
-        'tokens': _is.MethodConnector(
-          name: 'tokens',
-          params: {
-            'projectId': _is.ParameterDescription(
-              name: 'projectId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-            'worktree': _is.ParameterDescription(
-              name: 'worktree',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'path': _is.ParameterDescription(
-              name: 'path',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'hash': _is.ParameterDescription(
-              name: 'hash',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['files'] as _idx8vriz.FilesEndpoint).tokens(
-                session,
-                params['projectId'],
-                params['worktree'],
-                params['path'],
-                params['hash'],
-              ),
-        ),
         'code': _is.MethodConnector(
           name: 'code',
           params: {
@@ -3575,37 +3415,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['line'],
                 params['start'],
               ),
-        ),
-        'symbolsNamed': _is.MethodConnector(
-          name: 'symbolsNamed',
-          params: {
-            'projectId': _is.ParameterDescription(
-              name: 'projectId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-            'worktree': _is.ParameterDescription(
-              name: 'worktree',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'words': _is.ParameterDescription(
-              name: 'words',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async =>
-                  (endpoints['files'] as _idx8vriz.FilesEndpoint).symbolsNamed(
-                    session,
-                    params['projectId'],
-                    params['worktree'],
-                    params['words'],
-                  ),
         ),
         'blame': _is.MethodConnector(
           name: 'blame',
@@ -7283,25 +7092,6 @@ class Endpoints extends _is.EndpointDispatch {
               ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
                   .list(session),
         ),
-        'artifacts': _is.MethodConnector(
-          name: 'artifacts',
-          params: {
-            'projectId': _is.ParameterDescription(
-              name: 'projectId',
-              type: _is.getType<int>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
-                  .artifacts(
-                    session,
-                    params['projectId'],
-                  ),
-        ),
         'gitHubWords': _is.MethodConnector(
           name: 'gitHubWords',
           params: {
@@ -9686,30 +9476,6 @@ class Endpoints extends _is.EndpointDispatch {
                 Map<String, dynamic> params,
               ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).teams(
                 session,
-                projectId: params['projectId'],
-              ),
-        ),
-        'team': _is.MethodConnector(
-          name: 'team',
-          params: {
-            'name': _is.ParameterDescription(
-              name: 'name',
-              type: _is.getType<String>(),
-              nullable: false,
-            ),
-            'projectId': _is.ParameterDescription(
-              name: 'projectId',
-              type: _is.getType<int?>(),
-              nullable: true,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['roles'] as _inhwd6cx.RolesEndpoint).team(
-                session,
-                params['name'],
                 projectId: params['projectId'],
               ),
         ),

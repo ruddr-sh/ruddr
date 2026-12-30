@@ -204,7 +204,7 @@ final class QueuePulls {
   Future<void> _emptyBox(String agentId, String name, QueuePull queue) async {
     final waited = Stopwatch()..start();
     while (true) {
-      final box = queue.boxOn((await agents.screen(agentId)).text);
+      final box = queue.boxOn(await agents.screen(agentId));
       if (box != null && box.isEmpty) return;
       if (waited.elapsed >= boxWait) {
         throw refusal(

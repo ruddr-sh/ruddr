@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -11,7 +13,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/agent_chat.dart';
-import 'support/held_messages.dart' show heldOnDisk;
+import 'support/held_messages.dart' show heldOnDisk, untilHeld;
 import 'support/pull_world.dart' show claudeScreen;
 import 'support/timer_gate.dart';
 
@@ -148,15 +150,15 @@ void main() {
           );
 
           test(
-            'when you stop its agent, '
-            'then both are Not sent, as you stopped its agent.',
+            'when its coordinator stops its agent, '
+            'then both are Not sent, as its agent was stopped.',
             () async {
-              await world.agents.stop(agent.id, byYou: true);
+              await world.agents.stop(agent.id);
               final shown = await settledIn(world, agent.chatId);
 
               expect(shown, [
-                ('Fix the parser.', 'you stopped its agent'),
-                ('And its tests.', 'you stopped its agent'),
+                ('Fix the parser.', 'its agent was stopped'),
+                ('And its tests.', 'its agent was stopped'),
               ]);
             },
           );
@@ -261,15 +263,15 @@ void main() {
           );
 
           test(
-            'when you stop its agent, '
-            'then both are Not sent, as you stopped its agent.',
+            'when its coordinator stops its agent, '
+            'then both are Not sent, as its agent was stopped.',
             () async {
-              await world.agents.stop(agent.id, byYou: true);
+              await world.agents.stop(agent.id);
               final shown = await settledIn(world, agent.chatId);
 
               expect(shown, [
-                ('Fix the parser.', 'you stopped its agent'),
-                ('And its tests.', 'you stopped its agent'),
+                ('Fix the parser.', 'its agent was stopped'),
+                ('And its tests.', 'its agent was stopped'),
               ]);
             },
           );
@@ -374,15 +376,15 @@ void main() {
           );
 
           test(
-            'when you stop its agent, '
-            'then both are Not sent, as you stopped its agent.',
+            'when its coordinator stops its agent, '
+            'then both are Not sent, as its agent was stopped.',
             () async {
-              await world.agents.stop(agent.id, byYou: true);
+              await world.agents.stop(agent.id);
               final shown = await settledIn(world, agent.chatId);
 
               expect(shown, [
-                ('Fix the parser.', 'you stopped its agent'),
-                ('And its tests.', 'you stopped its agent'),
+                ('Fix the parser.', 'its agent was stopped'),
+                ('And its tests.', 'its agent was stopped'),
               ]);
             },
           );
@@ -471,15 +473,15 @@ void main() {
           );
 
           test(
-            'when you stop its agent, '
-            'then both are Not sent, as you stopped its agent.',
+            'when its coordinator stops its agent, '
+            'then both are Not sent, as its agent was stopped.',
             () async {
-              await world.agents.stop(agent.id, byYou: true);
+              await world.agents.stop(agent.id);
               final shown = await settledIn(world, agent.chatId);
 
               expect(shown, [
-                ('Fix the parser.', 'you stopped its agent'),
-                ('And its tests.', 'you stopped its agent'),
+                ('Fix the parser.', 'its agent was stopped'),
+                ('And its tests.', 'its agent was stopped'),
               ]);
             },
           );
@@ -783,6 +785,82 @@ void main() {
                 world.typedInto(back.id),
                 isNot(contains('Fix the parser.')),
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat that keeps your "Fix the parser." for the agent that comes back, as its terminal\'s holder died, and your "And its tests." sent since, the server yet to keep that it came,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String transcript;
+          late HeldWrites writes;
+          late Completer<void> choicesRead;
+          late ({Future<void> reached, void Function() release}) coming;
+          late Future<bool> sent;
+
+          setUp(() async {
+            writes = HeldWrites(builder);
+            choicesRead = Completer();
+            addTearDown(() {
+              if (!choicesRead.isCompleted) choicesRead.complete();
+            });
+            var reads = Future<void>.value();
+            world = await PauseWorld.start(
+              builder,
+              agentSessions: writes.call,
+              launchReadWait: () => reads,
+            );
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            transcript = transcriptOf(world, agent);
+            await world.status(agent.id, 'working');
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
+            // Its transcript is read back only after this.
+            reads = choicesRead.future;
+            world.terminals.finish(agent.id, reason: 'holder_lost');
+            await until(
+              () => world.agents
+                  .recordOf(agent.chatId)!
+                  .asks
+                  .any((ask) => ask.held != null),
+              what: 'it kept for the agent that comes back',
+            );
+            coming = writes.hold<Chat>();
+            sent = world.agents.sendToChat(agent.chatId, 'And its tests.');
+            await untilDone(coming.reached, 'the server keeping that it came');
+          });
+
+          test(
+            'when the first\'s line is read then, and kept once your second is, and its agent comes back by itself, '
+            'then your second goes into it.',
+            () async {
+              await appendLines(transcript, [
+                codexPrompt(
+                  'its-line',
+                  'Fix the parser.',
+                  DateTime.now().toUtc(),
+                ),
+              ]);
+              await world.agents.readLate(agent.chatId);
+              await untilHeld(builder, agent.chatId, []);
+              final line = writes.hold<Chat>();
+              coming.release();
+              await untilDone(line.reached, 'the server keeping its line');
+              await untilHeld(builder, agent.chatId, [
+                ('And its tests.', HeldState.waiting),
+              ]);
+              line.release();
+              choicesRead.complete();
+              await untilDone(sent, 'your second message taken');
+              final back = await world.readyResumed(agent);
+              await until(
+                () => world.typedInto(back.id).isNotEmpty,
+                what: 'what goes into the agent that came back',
+              );
+
+              expect(world.typedInto(back.id), ['And its tests.']);
             },
           );
         },

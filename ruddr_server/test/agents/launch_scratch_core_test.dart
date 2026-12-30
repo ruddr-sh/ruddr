@@ -190,7 +190,7 @@ void main() {
 
           setUpAll(() async {
             turnBefore = agents.gateway.terminals[launched.id]!.turn;
-            await agents.send(launched.id, 'second line please');
+            await agents.sendToChat(launched.chatId, 'second line please');
             await hcHolds(
               agents.gateway,
               address: launched.id,

@@ -12,11 +12,11 @@ import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 import '../support/sessions.dart';
 
-/// A worktree's file's symbols, the places of the symbol at the cursor,
-/// and the worktree's symbols by name in Files (S198; review.md, Round 4,
-/// The code), through Files' endpoint, read by Dart's own language server,
-/// `dart language-server` as `dart` on PATH runs it, on a small scratch
-/// package: skipped where Dart isn't installed.
+/// A worktree's file's symbols and the places of the symbol at the cursor
+/// in Files (S198; review.md, Round 4, The code), through Files' endpoint,
+/// read by Dart's own language server, `dart language-server` as `dart` on
+/// PATH runs it, on a small scratch package: skipped where Dart isn't
+/// installed.
 void main() {
   final noDartHere = noDart();
 
@@ -167,47 +167,6 @@ void main() {
                 (9, 4, 5, ReviewSymbolUse.text),
                 (9, 12, 5, ReviewSymbolUse.text),
               ],
-            );
-          },
-          skip: noDartHere,
-        );
-
-        test(
-          'when the app has read lib/sled.dart and looks for the symbols named "Runner", '
-          'then it finds the class SledRunner alone, declared in lib/sled.dart from its doc comment\'s line, none of the SDK\'s.',
-          () async {
-            final file = await endpoints.files.file(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'lib/sled.dart',
-            );
-            await endpoints.files.code(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'lib/sled.dart',
-              file.hash!,
-            );
-            final found = await endpoints.files.symbolsNamed(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'Runner',
-            );
-
-            expect(
-              [
-                for (final symbol in found)
-                  (
-                    symbol.name,
-                    symbol.kind,
-                    symbol.container,
-                    symbol.place.path,
-                    symbol.place.line,
-                  ),
-              ],
-              [('SledRunner', 5, null, 'lib/sled.dart', 13)],
             );
           },
           skip: noDartHere,

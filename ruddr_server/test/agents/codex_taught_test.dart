@@ -147,7 +147,7 @@ void main() {
             // A round trip after readiness: anything typed at once is in.
             await world.agents.gateway.get(agent.id);
             atRest = typedInto(world, agent.id);
-            await world.agents.send(agent.id, 'Fix the parser.');
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
             await until(
               () => world.agents.chat(agent.chatId)?.skillsHash != null,
             );
@@ -191,7 +191,7 @@ void main() {
           agent = await world.launch(kind: AgentKind.codex);
           world.agents.taughtSkills = skills;
           await report(world, agent.id, 'idle');
-          await world.agents.send(agent.id, 'Fix the parser.');
+          await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
           await until(
             () => world.agents.chat(agent.chatId)?.skillsHash != null,
           );
@@ -203,7 +203,7 @@ void main() {
           () async {
             await report(world, agent.id, 'working');
             await report(world, agent.id, 'idle');
-            await world.agents.send(agent.id, 'And the next?');
+            await world.agents.sendToChat(agent.chatId, 'And the next?');
             await until(
               () => typedInto(world, agent.id).length > 1,
               what: 'both messages typed',
@@ -239,7 +239,7 @@ void main() {
               quiet: '## quiet: Work quietly in Ruddr.\n\nWork quietly.',
             );
             await report(world, agent.id, 'idle');
-            await world.agents.send(agent.id, 'Fix the parser.');
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
             await until(() => typedInto(world, agent.id).isNotEmpty);
 
             expect(typedInto(world, agent.id), [
@@ -280,13 +280,13 @@ void main() {
 
             setUpAll(() async {
               try {
-                await world.agents.send(agent.id, 'Fix the parser.');
+                await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
               } on AgentException catch (error) {
                 refused = error.kind;
               }
               refusedHash = world.agents.chat(agent.chatId)?.skillsHash;
               world.terminals.refuseSend = null;
-              await world.agents.send(agent.id, 'Fix the parser.');
+              await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
               typed = typedInto(world, agent.id);
             });
 
@@ -325,7 +325,7 @@ void main() {
           'then that goes in alone: its plugins teach it.',
           () async {
             await report(world, agent.id, 'idle');
-            await world.agents.send(agent.id, 'Fix the parser.');
+            await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
 
             expect(typedInto(world, agent.id), ['Fix the parser.']);
           },
@@ -384,7 +384,7 @@ void main() {
           agent = await before.launch(kind: AgentKind.codex);
           before.agents.taughtSkills = skills;
           await before.status(agent.id, 'idle');
-          await before.agents.send(agent.id, 'Fix the parser.');
+          await before.agents.sendToChat(agent.chatId, 'Fix the parser.');
           await until(
             () => before.agents.chat(agent.chatId)?.skillsHash != null,
           );
@@ -403,7 +403,7 @@ void main() {
             );
             after.agents.taughtSkills = skills;
             await after.status(agent.id, 'idle');
-            await after.agents.send(agent.id, 'And the next?');
+            await after.agents.sendToChat(agent.chatId, 'And the next?');
 
             expect(after.typedInto(agent.id), [
               '$taught\nFix the parser.',

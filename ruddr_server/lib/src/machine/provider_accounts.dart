@@ -231,12 +231,11 @@ final class ProviderAccounts implements AccountReads {
   /// the one [tokenLogins] makes, its token's file written in
   /// [credentials].
   ///
-  /// [claude], [claudeCheck] and [codex] are Claude's and Codex's, by
-  /// name, as before S180: S179's contract suite and the tests build it
-  /// so.
+  /// Each map is read as it stands when asked, as the server's are, made of
+  /// the agents found here now (S580; MachineAdds.byAgent).
   ProviderAccounts({
-    Map<AgentKind, List<String>> reads = const {},
-    Map<AgentKind, List<String>> checks = const {},
+    this.reads = const {},
+    this.checks = const {},
     this.logins = const {},
     this.signedIns = const {},
     this.models = const {},
@@ -245,19 +244,11 @@ final class ProviderAccounts implements AccountReads {
     this.credentials,
     this.homes = const {},
     this.shell,
-    List<String>? claude,
-    List<String>? claudeCheck,
-    List<String>? codex,
     Duration? wait,
     Directory? under,
     DateTime Function()? now,
     void Function(String message)? log,
-  }) : reads = _withOld(reads, {
-         AgentKind.claude: ?claude,
-         AgentKind.codex: ?codex,
-       }),
-       checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),
-       wait = wait ?? const Duration(minutes: 1),
+  }) : wait = wait ?? const Duration(minutes: 1),
        under = under ?? Directory.systemTemp,
        _now = now ?? serverNow,
        _log = log ?? ((_) {});
@@ -273,15 +264,6 @@ final class ProviderAccounts implements AccountReads {
   /// The command line that reads whether each agent's login works (S318),
   /// by its kind; none reads none.
   final Map<AgentKind, List<String>> logins;
-
-  /// [given] as it is, read as it stands when asked, as the server's are,
-  /// made of the agents found here now (S580; MachineAdds.byAgent); a copy
-  /// with [old]'s besides when a caller gives any, the commands of the
-  /// entry points from before S180.
-  static Map<AgentKind, List<String>> _withOld(
-    Map<AgentKind, List<String>> given,
-    Map<AgentKind, List<String>> old,
-  ) => old.isEmpty ? given : {...given, ...old};
 
   /// The command line that reads whether each agent's own login is in
   /// (S580; AccountPart.signedInFlags), by its kind; none reads none.

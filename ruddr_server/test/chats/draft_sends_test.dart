@@ -64,7 +64,7 @@ void main() {
             'when you send "Fix the parser" to its agent and it is typed in, '
             'then its watcher gets the draft cleared, numbered 2.',
             () async {
-              await world.agents.send(agent.id, 'Fix the parser');
+              await world.agents.sendToChat(agent.chatId, 'Fix the parser');
               await until(() => draftsIn(events).isNotEmpty);
 
               expect(draftsIn(events), [('', 2)]);

@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import '../account/support/account_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// What ruddr.sh keeps of the machine for Anywhere, its keys and its home
 /// relay (S480, S633; anywhere.md, What ruddr.sh does): the machine's
@@ -104,7 +105,7 @@ void main() {
 
     /// A phone's claim, naming [endpointId], of a code your app made.
     Future<void> phoneClaims(Pairing pairing, String endpointId) async {
-      final qr = await pairing.makeCode();
+      final qr = await codeShown(pairing);
       await pairing.claim(
         DevicePlatform.android,
         code: qr.code,

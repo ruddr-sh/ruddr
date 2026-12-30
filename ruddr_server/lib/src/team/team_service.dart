@@ -688,7 +688,7 @@ final class TeamService {
         message: '$name is ${member.state}: it has no terminal to peek at',
       );
     }
-    return (member: member, screen: (await agents.screen(agent.id)).text);
+    return (member: member, screen: await agents.screen(agent.id));
   }
 
   /// Stops the caller's member [name], as Stop does: its terminal ends and

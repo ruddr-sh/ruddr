@@ -1,6 +1,7 @@
-### The fleet stream's one envelope (SPEC §12.1): a snapshot first, and again
-### after every resync, then changes.
+### What the fleet tells the server's own parts, for no app: a snapshot
+### first, and again after every resync, then changes.
 class: FleetEvent
+serverOnly: true
 fields:
   kind: FleetEventKind
   ### snapshot: every agent.

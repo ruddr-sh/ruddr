@@ -63,7 +63,7 @@ void main() {
               AgentKind.codex,
               's782-codex-${++_runs}',
             );
-            await world.agents.send(agent.id, 'Look at the parser.');
+            await world.agents.sendToChat(agent.chatId, 'Look at the parser.');
             await until(
               () => world.agents.chat(agent.chatId)?.skillsHash != null,
               what: 'its skills given',
@@ -84,8 +84,8 @@ void main() {
             () async {
               world.agents.taughtSkills = _skills('Ask through Ruddr.');
               world.agents.taughtSkills = _skills('Work through Ruddr.');
-              await world.agents.send(agent.id, 'And the next?');
-              await world.agents.send(agent.id, 'And the last?');
+              await world.agents.sendToChat(agent.chatId, 'And the next?');
+              await world.agents.sendToChat(agent.chatId, 'And the last?');
 
               expect(world.typedInto(agent.id).sublist(before), [
                 '${_given('Work through Ruddr.')}\nAnd the next?',
@@ -99,8 +99,11 @@ void main() {
             'then the command goes in alone, and they go in ahead of your message.',
             () async {
               world.agents.taughtSkills = _skills('Work through Ruddr.');
-              await world.agents.send(agent.id, '/goal Land the parser');
-              await world.agents.send(agent.id, 'And the next?');
+              await world.agents.sendToChat(
+                agent.chatId,
+                '/goal Land the parser',
+              );
+              await world.agents.sendToChat(agent.chatId, 'And the next?');
 
               expect(world.typedInto(agent.id).sublist(before), [
                 '/goal Land the parser',
@@ -114,7 +117,7 @@ void main() {
             'then its thread shows your words alone, and Ruddr\'s line of the skills.',
             () async {
               world.agents.taughtSkills = _skills('Work through Ruddr.');
-              await world.agents.send(agent.id, 'And the next?');
+              await world.agents.sendToChat(agent.chatId, 'And the next?');
               final path = transcriptOf(world, agent);
               final at = DateTime.now().toUtc();
               await appendLines(path, [
@@ -157,8 +160,8 @@ void main() {
             () async {
               final other = await world.launch();
               world.agents.taughtSkills = _skills('Work through Ruddr.');
-              await world.agents.send(
-                agent.id,
+              await world.agents.sendToChat(
+                agent.chatId,
                 'The release is cut.',
                 caller: other.id,
               );
@@ -200,7 +203,7 @@ void main() {
               role: 'reviewer',
               state: 'idle',
             );
-            await world.agents.send(agent.id, 'Look at the parser.');
+            await world.agents.sendToChat(agent.chatId, 'Look at the parser.');
             await until(
               () => world.agents.chat(agent.chatId)?.skillsHash != null,
               what: 'its skills given',
@@ -271,7 +274,10 @@ void main() {
               world.agents.taughtSkills = _skills('Run your team.');
               await world.status(agent.id, 'done');
               await world.agents.gateway.get(agent.id);
-              await world.agents.send(agent.id, 'Look at the parser.');
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Look at the parser.',
+              );
 
               expect(world.typedInto(agent.id), [
                 '${_given('Run your team.')}\nLook at the parser.',

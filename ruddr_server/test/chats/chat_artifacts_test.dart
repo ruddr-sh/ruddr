@@ -870,15 +870,12 @@ void main() {
             projectId = world.agents.chat(first)!.projectId!;
           });
 
-          group('when the project\'s artifacts are listed,', () {
+          group('when the project\'s artifacts are watched,', () {
             late List<ArtifactLink> listed;
 
             setUpAll(() async {
-              serving(world.list);
-              listed = await endpoints.projects.artifacts(
-                asOwner(builder),
-                projectId,
-              );
+              final watch = await watching(world.list, projectId);
+              listed = watch.told.first.artifacts!;
             });
 
             test(
@@ -1330,7 +1327,10 @@ void main() {
               ),
             ]);
             projectId = first.agents.chat(one)!.projectId!;
-            await first.list.artifacts.of(projectId);
+            await untilDone(
+              first.list.artifacts.watch(projectId).first,
+              'the project\'s artifacts',
+            );
             await first.close();
           });
 

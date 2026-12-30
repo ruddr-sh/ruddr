@@ -161,7 +161,7 @@ void main() {
           () => world.chats.list.follows(agent.chatId),
           what: 'its tail on its transcript',
         );
-        await world.chats.agents.send(agent.id, message);
+        await world.chats.agents.sendToChat(agent.chatId, message);
         await world.status(agent.id, 'working');
         return agent;
       }
@@ -532,7 +532,7 @@ void main() {
           final home = (await scratchFolder()).path;
           final world = await worldOn(home);
           final agent = await atWork(world, session, home: home);
-          await world.chats.agents.send(agent.agentId, 'And the docs?');
+          await world.chats.agents.sendToChat(agent.chatId, 'And the docs?');
           final before = world.chats.agents.proofFrom(agent.chatId)!;
           final moved = '$home/projects/-work-worktree/$session.jsonl';
           await Directory(File(moved).parent.path).create();
@@ -579,7 +579,10 @@ void main() {
               () => world.chats.list.follows(agent.chatId),
               what: 'its tail on its transcript',
             );
-            await world.chats.agents.send(agent.id, 'Check the parser.');
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              'Check the parser.',
+            );
             await world.status(agent.id, 'working');
             told = [];
             final tail = await world.chats.transcripts.tailOf(agent.chatId);

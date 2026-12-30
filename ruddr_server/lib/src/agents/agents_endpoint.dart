@@ -12,11 +12,6 @@ class AgentsEndpoint extends Endpoint {
   @override
   Set<Scope> get requiredScopes => {Pairing.owner};
 
-  /// The fleet: a snapshot, then changes, and a fresh snapshot after each
-  /// hc resync.
-  Stream<FleetEvent> watchFleet(Session session) =>
-      RuddrServices.agents.watchFleet();
-
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5). One with a first
   /// task, your first message, or its images (S72), refuses an agent's
@@ -59,15 +54,11 @@ class AgentsEndpoint extends Endpoint {
       );
 
   /// Your sessions no chat holds, by repository, running or not (S100;
-  /// agents.md, A first start shows your running agents): each with its
-  /// title, how it stands, where it runs and its face's seed. At once, as
-  /// the server last read them, while it reads them again (S174).
-  Future<List<FoundRepository>> found(Session session) =>
-      RuddrServices.found.list();
-
-  /// [found]'s list, then all of it again each time it changes, as a
-  /// newer read finds it or a session coming in leaves it (S174), for
-  /// Bring in while it's open.
+  /// agents.md, A first start shows your running agents), for Bring in while
+  /// it's open: each with its title, how it stands, where it runs and its
+  /// face's seed. At once, as the server last read them, then all of them
+  /// again each time they change, as a newer read finds them or a session
+  /// coming in leaves them (S174).
   Stream<FoundEvent> watchFound(Session session) => RuddrServices.found.watch();
 
   /// Brings a found session in, the app's way (S100; agents.md, No form):
@@ -82,25 +73,6 @@ class AgentsEndpoint extends Endpoint {
     return request.coordinatorChatId == null
         ? RuddrServices.agents.beginBringIn(request)
         : RuddrServices.team.bringInDropped(request);
-  });
-
-  /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
-  /// Your message: an agent's process is refused (§20, Only the app speaks
-  /// for you). Its [chips] reach the agent in its own form (S230), and one
-  /// that starts with a command its terminal keeps is refused.
-  Future<void> send(
-    Session session,
-    String agentId,
-    String text, {
-    bool? interrupt,
-    List<MessageChip>? chips,
-  }) => RuddrServices.ownerVoice.speak(session, () async {
-    await RuddrServices.agents.send(
-      agentId,
-      text,
-      interrupt: interrupt ?? false,
-      chips: chips ?? const [],
-    );
   });
 
   /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
@@ -148,52 +120,32 @@ class AgentsEndpoint extends Endpoint {
   Future<PulledMessages?> pullQueue(Session session, int chatId) =>
       RuddrServices.pulls.pull(chatId);
 
-  /// The agent's screen as text and when it was read, for the screen view;
-  /// the app asks every second while it's open.
-  Future<ScreenView> screen(Session session, String agentId) =>
-      RuddrServices.agents.screen(agentId);
-
-  /// Chat [chatId]'s live terminal, for the screen view of an app from
-  /// before S228, which tells no size (S142; shell.md, The agent's live
-  /// terminal): its size, then its output from hc's history and the screen
-  /// now on, raw, for a terminal emulator, a new size before the output
-  /// drawn at it, and its end when its program ends. It only watches, and
-  /// never resizes the agent's terminal. [sizedTerminal] is the app's since.
-  ///
-  /// The app sends in [drawn] how many bytes of output it has drawn, in
-  /// all, as it draws them: past a mebibyte sent and not drawn, the server
-  /// sends no more until it catches up, and hc then paints the screen
-  /// afresh, its output starting with CAN (0x18). Closing the stream lets
-  /// hc's viewer go. Only the app watches: an agent's process is refused,
-  /// as a terminal shows whatever its agent saw (§20, Only the app speaks
-  /// for you).
-  Stream<TerminalEvent> terminal(
-    Session session,
-    int chatId,
-    Stream<int> drawn,
-  ) async* {
-    await RuddrServices.ownerVoice.check(session);
-    yield* RuddrServices.agents.terminal(chatId, drawn);
-  }
-
-  /// Chat [chatId]'s live terminal, sized by the views open on it (S228;
-  /// terminal.md, *Its size*): as [terminal] streams it, each size saying
-  /// whether it's narrower than the agent's screen's readers need
+  /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md, The
+  /// agent's live terminal), sized by the views open on it (S228;
+  /// terminal.md, *Its size*): its size, then its output from hc's history
+  /// and the screen now on, raw, for a terminal emulator, a new size before
+  /// the output drawn at it, and its end when its program ends. Each size
+  /// says whether it's narrower than the agent's screen's readers need
   /// (`narrow`, under 100 columns).
   ///
   /// [view] tells the view's size in cells at its font, first as it opens
-  /// and again as it changes, and how many bytes of output it has drawn,
-  /// as [terminal]'s `drawn` does. The terminal takes the size of the
-  /// narrowest view open on it, whole, and with none, hc's own, 200 × 120.
-  /// The watch starts once [view] told its first size, so hc's history and
-  /// the first paint come at the terminal's new size.
+  /// and again as it changes. The terminal takes the size of the narrowest
+  /// view open on it, whole, and with none, hc's own, 200 × 120. The watch
+  /// starts once [view] told its first size, so hc's history and the first
+  /// paint come at the terminal's new size.
+  ///
+  /// It tells too how many bytes of output it has drawn, in all, as it draws
+  /// them: past a mebibyte sent and not drawn, the server sends no more
+  /// until it catches up, and hc then paints the screen afresh, its output
+  /// starting with CAN (0x18). Closing the stream lets hc's viewer go.
   ///
   /// The view that holds the keys tells in [view] what it types, as bytes
   /// (`input`), as a terminal sends a key press or a paste in the program's
   /// modes (terminal/p2 A; terminal.md, *Your keys reach the program as
   /// bytes*). The server types them in order through the terminal's one
-  /// sizer, so the narrowest view keeps the size. Refused, and only the app
-  /// watches and types, as [terminal].
+  /// sizer, so the narrowest view keeps the size. Only the app watches and
+  /// types: an agent's process is refused, as a terminal shows whatever its
+  /// agent saw (§20, Only the app speaks for you).
   Stream<TerminalEvent> sizedTerminal(
     Session session,
     int chatId,
@@ -202,10 +154,6 @@ class AgentsEndpoint extends Endpoint {
     await RuddrServices.ownerVoice.check(session);
     yield* RuddrServices.agents.sizedTerminal(chatId, view);
   }
-
-  /// Ends the agent's program and removes its terminal.
-  Future<void> stop(Session session, String agentId) =>
-      RuddrServices.agents.stop(agentId, byYou: true);
 
   /// Pauses chat [chatId]'s agent (§21): once its step ends, a minute from
   /// now at the latest, its terminal ends and its session stays. A
@@ -412,7 +360,7 @@ class AgentsEndpoint extends Endpoint {
   });
 
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
-  /// live and nothing waits, as [send]; else kept until it takes it, after
+  /// live and nothing waits (D11); else kept until it takes it, after
   /// what waits, and a paused agent resumes for it; so does an ended one
   /// that isn't archived, on the session it ran last, else it's refused as
   /// having none (S111). Returns whether it waits. Your message: an

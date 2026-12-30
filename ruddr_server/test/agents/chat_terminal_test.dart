@@ -41,9 +41,9 @@ void main() {
           late TerminalWatch watch;
 
           setUp(() async {
-            watch = TerminalWatch(
-              (drawn) => world.agents.terminal(agent.chatId, drawn),
-            );
+            watch = TerminalWatch.sized(
+              (view) => world.agents.sizedTerminal(agent.chatId, view),
+            )..size(200, 120);
             addTearDown(watch.close);
             await watch.untilOutputHas('ready');
           });
@@ -51,20 +51,6 @@ void main() {
           test('then it gets "ready".', () {
             expect(watch.text, 'ready');
           });
-
-          test(
-            'then hc is asked to watch its agent\'s terminal, only watching: never typing into it or resizing it.',
-            () {
-              expect(
-                [
-                  for (final (method, params) in world.core.calls)
-                    if (method == 'terminal.attach')
-                      (params['terminal'], params['observe']),
-                ],
-                [(agent.id, true)],
-              );
-            },
-          );
         });
 
         group(
@@ -130,8 +116,8 @@ void main() {
         'when the app watches the chat\'s live terminal, '
         'then it gets its last screen and its end, and hc is asked to watch nothing.',
         () async {
-          final watch = TerminalWatch(
-            (drawn) => world.agents.terminal(agent.chatId, drawn),
+          final watch = TerminalWatch.sized(
+            (view) => world.agents.sizedTerminal(agent.chatId, view),
           );
           final error = await untilDone(watch.ended, 'the end');
 
@@ -161,8 +147,8 @@ void main() {
         'when the app watches its live terminal, '
         'then it is refused as not found.',
         () async {
-          final watch = TerminalWatch(
-            (drawn) => world.agents.terminal(999999, drawn),
+          final watch = TerminalWatch.sized(
+            (view) => world.agents.sizedTerminal(999999, view),
           );
           final error = await untilDone(watch.ended, 'the refusal');
 

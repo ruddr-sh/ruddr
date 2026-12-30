@@ -127,7 +127,7 @@ void main() {
           );
           final projectId = world.projectOf(await world.chatIn(app));
           final file = await world.files.file(projectId, app, 'lib/a.sled');
-          await world.files.tokens(projectId, app, 'lib/a.sled', file.hash!);
+          await world.files.code(projectId, app, 'lib/a.sled', file.hash!);
         });
 
         group('when lib/a.sled is written anew,', () {

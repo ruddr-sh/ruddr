@@ -8,7 +8,6 @@ import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
 import 'package:ruddr_server/src/agents/server_hc.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/fake_core.dart';
@@ -16,7 +15,6 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/agent_state.dart';
 import 'support/fake_terminals.dart';
-import '../support/sessions.dart';
 
 const hooks = '/srv/ruddr/hooks';
 
@@ -260,7 +258,7 @@ void main() {
             'when a message is sent, '
             'then hc pastes it into the agent.',
             () async {
-              await agents.send(agent.id, 'Also check the docs');
+              await agents.sendToChat(agent.chatId, 'Also check the docs');
 
               // Its screen may be read after it, to see that it went in.
               expect(
@@ -281,7 +279,7 @@ void main() {
             () async {
               terminals.refuseSend = 'blocked';
 
-              final waits = await agents.send(agent.id, 'Go on');
+              final waits = await agents.sendToChat(agent.chatId, 'Go on');
 
               expect(waits, isTrue);
             },
@@ -298,10 +296,10 @@ void main() {
           });
 
           test(
-            'when a message is sent without interrupt, '
+            'when a message is sent, '
             'then it goes straight in, its Enter after its words, while the agent still works (S661).',
             () async {
-              await agents.send(agent.id, 'Also check the docs');
+              await agents.sendToChat(agent.chatId, 'Also check the docs');
               final sentWhile = agents.agents[agent.id]!.status?.state;
 
               expect(terminals.typed, [
@@ -315,39 +313,6 @@ void main() {
               expect(sentWhile, AgentState.working);
             },
           );
-
-          group('and an interrupt that leaves it working,', () {
-            late AgentState? stateAtSend;
-
-            setUp(() {
-              stateAtSend = null;
-              terminals.onSend = () =>
-                  stateAtSend = agents.agents[agent.id]!.status?.state;
-            });
-
-            test(
-              'when a message is sent with interrupt, '
-              'then hc presses its stop key and pastes the message at once, while it still works.',
-              () async {
-                await agents.send(
-                  agent.id,
-                  'Stop and do this',
-                  interrupt: true,
-                );
-
-                expect(
-                  [
-                    for (final (method, _) in core.calls)
-                      if (method == 'terminal.interrupt' ||
-                          method == 'terminal.send')
-                        method,
-                  ],
-                  ['terminal.interrupt', 'terminal.send'],
-                );
-                expect(stateAtSend, AgentState.working);
-              },
-            );
-          });
         });
 
         test(
@@ -402,26 +367,24 @@ void main() {
       });
 
       test(
-        'when a message is sent to an agent the fleet does not hold, '
+        'when a message is sent to a chat the server doesn\'t have, '
         'then it fails as not found.',
         () async {
           await expectLater(
-            agents.send('t99', 'Hello'),
+            agents.sendToChat(999999, 'Hello'),
             throwsA(isAgentException(AgentErrorKind.notFound)),
           );
         },
       );
 
       test(
-        'when the fleet is watched through the endpoint, '
+        'when the fleet is watched, '
         'then a snapshot comes first.',
         () async {
-          RuddrServices.agents = agents;
-          addTearDown(() => RuddrServices.agents = null);
-
-          final first = await endpoints.agents
-              .watchFleet(asOwner(sessionBuilder))
-              .first;
+          final first = await untilDone(
+            agents.watchFleet().first,
+            'the snapshot',
+          );
 
           expect(first.kind, FleetEventKind.snapshot);
         },

@@ -215,7 +215,10 @@ void main() {
             'then its skills go in ahead of it, in the session it ran, as S45 gives them.',
             () async {
               await world.status(agent.id, 'idle');
-              await world.agents.send(agent.id, 'Review the new patch.');
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Review the new patch.',
+              );
 
               expect(
                 [world.typedInto(agent.id), world.runsOf(agent.chatId).length],
@@ -260,7 +263,10 @@ void main() {
             'then its skills go in ahead of it, as it has no thread to leave.',
             () async {
               await world.status(agent.id, 'idle');
-              await world.agents.send(agent.id, 'Review the new patch.');
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Review the new patch.',
+              );
 
               expect(
                 [world.typedInto(agent.id), world.runsOf(agent.chatId).length],
@@ -468,7 +474,7 @@ void main() {
                 () => !world.agents.recordOf(old.chatId)!.launchesFirst,
                 what: 'its fresh start owed no longer',
               );
-              await world.agents.send(old.id, 'Review the patch.');
+              await world.agents.sendToChat(old.chatId, 'Review the patch.');
 
               expect(
                 [world.typedInto(old.id), world.runsOf(old.chatId).length],

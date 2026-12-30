@@ -205,8 +205,8 @@ void main() {
 
           group('and you send each of them "Go on.",', () {
             setUpAll(() async {
-              await after.agents.send(busy.id, 'Go on.');
-              await after.agents.send(idle.id, 'Go on.');
+              await after.agents.sendToChat(busy.chatId, 'Go on.');
+              await after.agents.sendToChat(idle.chatId, 'Go on.');
               await backAgain(after, idle);
             });
 
@@ -273,7 +273,7 @@ void main() {
                 relaunching: true,
               );
               await workFor(after, free);
-              await after.agents.send(running.id, 'Go on.');
+              await after.agents.sendToChat(running.chatId, 'Go on.');
               await backAgain(after, free);
             });
 

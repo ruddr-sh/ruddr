@@ -53,14 +53,16 @@ void main() {
             'when the app sends to the agent, '
             'then the send fails as unavailable.',
             () async {
-              final sent = await _outcome(agents.send(agent.id, 'Go on.'));
+              final sent = await _outcome(
+                agents.sendToChat(agent.chatId, 'Go on.'),
+              );
 
               expect(sent, _unavailable);
             },
           );
 
           test(
-            'when the app reads the agent\'s screen, '
+            'when the server reads the agent\'s screen, '
             'then the read fails as unavailable.',
             () async {
               final screen = await _outcome(agents.screen(agent.id));

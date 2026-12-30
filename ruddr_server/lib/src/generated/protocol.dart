@@ -16,8 +16,6 @@ import 'package:ruddr_server/src/generated/agents/agent_descriptor.dart'
     as _is60tpj7;
 import 'package:ruddr_server/src/generated/agents/agent_models.dart'
     as _ic7lec9i;
-import 'package:ruddr_server/src/generated/agents/found_repository.dart'
-    as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
     as _ihhibz0x;
 import 'package:ruddr_server/src/generated/chats/chat_image.dart' as _iq5rt0mt;
@@ -55,15 +53,11 @@ import 'package:ruddr_server/src/generated/reviews/review_symbol_place.dart'
     as _inetmwt8;
 import 'package:ruddr_server/src/generated/reviews/review_text.dart'
     as _ibmyhy2k;
-import 'package:ruddr_server/src/generated/reviews/review_token.dart'
-    as _ikrgcnie;
 import 'package:ruddr_server/src/generated/roles/agent_role.dart' as _inchexlm;
 import 'package:ruddr_server/src/generated/roles/team_template.dart'
     as _izi3j5yl;
 import 'package:ruddr_server/src/generated/team/team_member_view.dart'
     as _iraysovv;
-import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
-    as _im1p91kr;
 import 'package:serverpod/protocol.dart' as _isp;
 import 'package:serverpod/serverpod.dart' as _is;
 import 'account/ruddr_account.dart' as _irb0gbfv;
@@ -114,7 +108,6 @@ import 'agents/message_chip_kind.dart' as _iq186e3t;
 import 'agents/next_agent.dart' as _i97kj96s;
 import 'agents/pulled_messages.dart' as _ivy343fl;
 import 'agents/runs_on.dart' as _i57yxfei;
-import 'agents/screen_view.dart' as _igpmwh8l;
 import 'agents/send_fate.dart' as _iwyenrhc;
 import 'agents/send_fate_kind.dart' as _i1on0z1k;
 import 'agents/sent_message.dart' as _i74gh3uf;
@@ -602,7 +595,6 @@ export 'agents/message_chip_kind.dart';
 export 'agents/next_agent.dart';
 export 'agents/pulled_messages.dart';
 export 'agents/runs_on.dart';
-export 'agents/screen_view.dart';
 export 'agents/send_fate.dart';
 export 'agents/send_fate_kind.dart';
 export 'agents/sent_message.dart';
@@ -1102,7 +1094,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i97kj96s.NextAgent>,
           _is.getType<_ivy343fl.PulledMessages>,
           _is.getType<_i57yxfei.RunsOn>,
-          _is.getType<_igpmwh8l.ScreenView>,
           _is.getType<_iwyenrhc.SendFate>,
           _is.getType<_i1on0z1k.SendFateKind>,
           _is.getType<_i74gh3uf.SentMessage>,
@@ -1589,7 +1580,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_i97kj96s.NextAgent?>,
           _is.getType<_ivy343fl.PulledMessages?>,
           _is.getType<_i57yxfei.RunsOn?>,
-          _is.getType<_igpmwh8l.ScreenView?>,
           _is.getType<_iwyenrhc.SendFate?>,
           _is.getType<_i1on0z1k.SendFateKind?>,
           _is.getType<_i74gh3uf.SentMessage?>,
@@ -2232,13 +2222,12 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ie1tql5m.LandFlake>>,
           _is.getType<List<_ie1tql5m.LandFlake>?>,
           _is.getType<List<_is60tpj7.AgentDescriptor>>,
-          _is.getType<List<_iozmkkfm.FoundRepository>>,
-          _is.getType<List<_ihhibz0x.MessageChip>>,
-          _is.getType<List<_ihhibz0x.MessageChip>?>,
           _is.getType<List<int>>,
           _is.getType<List<_ic7lec9i.AgentModels>>,
           _is.getType<List<_iq5rt0mt.ChatImage>>,
           _is.getType<List<_iq5rt0mt.ChatImage>?>,
+          _is.getType<List<_ihhibz0x.MessageChip>>,
+          _is.getType<List<_ihhibz0x.MessageChip>?>,
           _is.getType<List<_iqihcwyl.DraftImage>>,
           _is.getType<List<_iqihcwyl.DraftImage>?>,
           _is.getType<List<_iodsdy6r.HeldChat>>,
@@ -2247,9 +2236,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i5ci4m4n.DecisionMatch>>,
           _is.getType<List<_ibbbyx05.FilesWorktree>>,
           _is.getType<List<_i56rni1b.FilesEntry>>,
-          _is.getType<List<_ikrgcnie.ReviewToken>>,
           _is.getType<List<_inetmwt8.ReviewSymbolPlace>>,
-          _is.getType<List<_i10q24wr.ReviewFoundSymbol>>,
           _is.getType<List<_ii08vbso.ReviewPlace>>,
           _is.getType<List<_if52gtsk.NamedFile>>,
           _is.getType<List<_i48h6zuz.NamedText>>,
@@ -2259,11 +2246,11 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_ivib2mdu.NotePlace>>,
           _is.getType<List<_ivib2mdu.NotePlace>?>,
           _is.getType<List<_i5opgst2.ProjectView>>,
-          _is.getType<List<_im1p91kr.ArtifactLink>>,
           _is.getType<List<_iy62xirw.RepositoryPulls>>,
           _is.getType<List<_ig2k17o8.ProjectFolder>>,
           _is.getType<Map<String, String>>,
           _is.getType<Map<String, String>?>,
+          _is.getType<List<_i10q24wr.ReviewFoundSymbol>>,
           _is.getType<List<_ivci8ckf.ReviewCommitChanges>>,
           _is.getType<List<_ibmyhy2k.ReviewText>>,
           _is.getType<List<_inchexlm.AgentRole>>,
@@ -2333,7 +2320,6 @@ class Protocol extends _is.DatabaseSerializationManager
           'NextAgent',
           'PulledMessages',
           'RunsOn',
-          'ScreenView',
           'SendFate',
           'SendFateKind',
           'SentMessage',
@@ -11246,9 +11232,6 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _i57yxfei.RunsOn) {
       return _i57yxfei.RunsOn.fromJson(data) as T;
     }
-    if (t == _igpmwh8l.ScreenView) {
-      return _igpmwh8l.ScreenView.fromJson(data) as T;
-    }
     if (t == _iwyenrhc.SendFate) {
       return _iwyenrhc.SendFate.fromJson(data) as T;
     }
@@ -12725,9 +12708,6 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_i57yxfei.RunsOn?>()) {
       return (data != null ? _i57yxfei.RunsOn.fromJson(data) : null) as T;
-    }
-    if (t == _is.getType<_igpmwh8l.ScreenView?>()) {
-      return (data != null ? _igpmwh8l.ScreenView.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iwyenrhc.SendFate?>()) {
       return (data != null ? _iwyenrhc.SendFate.fromJson(data) : null) as T;
@@ -15655,26 +15635,6 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    if (t == List<_iozmkkfm.FoundRepository>) {
-      return (data as List)
-              .map((e) => deserialize<_iozmkkfm.FoundRepository>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_ihhibz0x.MessageChip>) {
-      return (data as List)
-              .map((e) => deserialize<_ihhibz0x.MessageChip>(e))
-              .toList()
-          as T;
-    }
-    if (t == _is.getType<List<_ihhibz0x.MessageChip>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_ihhibz0x.MessageChip>(e))
-                    .toList()
-              : null)
-          as T;
-    }
     if (t == List<int>) {
       return (data as List).map((e) => deserialize<int>(e)).toList() as T;
     }
@@ -15694,6 +15654,20 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data != null
               ? (data as List)
                     .map((e) => deserialize<_iq5rt0mt.ChatImage>(e))
+                    .toList()
+              : null)
+          as T;
+    }
+    if (t == List<_ihhibz0x.MessageChip>) {
+      return (data as List)
+              .map((e) => deserialize<_ihhibz0x.MessageChip>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_ihhibz0x.MessageChip>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_ihhibz0x.MessageChip>(e))
                     .toList()
               : null)
           as T;
@@ -15747,21 +15721,9 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    if (t == List<_ikrgcnie.ReviewToken>) {
-      return (data as List)
-              .map((e) => deserialize<_ikrgcnie.ReviewToken>(e))
-              .toList()
-          as T;
-    }
     if (t == List<_inetmwt8.ReviewSymbolPlace>) {
       return (data as List)
               .map((e) => deserialize<_inetmwt8.ReviewSymbolPlace>(e))
-              .toList()
-          as T;
-    }
-    if (t == List<_i10q24wr.ReviewFoundSymbol>) {
-      return (data as List)
-              .map((e) => deserialize<_i10q24wr.ReviewFoundSymbol>(e))
               .toList()
           as T;
     }
@@ -15821,12 +15783,6 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    if (t == List<_im1p91kr.ArtifactLink>) {
-      return (data as List)
-              .map((e) => deserialize<_im1p91kr.ArtifactLink>(e))
-              .toList()
-          as T;
-    }
     if (t == List<_iy62xirw.RepositoryPulls>) {
       return (data as List)
               .map((e) => deserialize<_iy62xirw.RepositoryPulls>(e))
@@ -15852,6 +15808,12 @@ class Protocol extends _is.DatabaseSerializationManager
                       MapEntry(deserialize<String>(k), deserialize<String>(v)),
                 )
               : null)
+          as T;
+    }
+    if (t == List<_i10q24wr.ReviewFoundSymbol>) {
+      return (data as List)
+              .map((e) => deserialize<_i10q24wr.ReviewFoundSymbol>(e))
+              .toList()
           as T;
     }
     if (t == List<_ivci8ckf.ReviewCommitChanges>) {
@@ -15983,7 +15945,6 @@ class Protocol extends _is.DatabaseSerializationManager
       _i97kj96s.NextAgent => 'NextAgent',
       _ivy343fl.PulledMessages => 'PulledMessages',
       _i57yxfei.RunsOn => 'RunsOn',
-      _igpmwh8l.ScreenView => 'ScreenView',
       _iwyenrhc.SendFate => 'SendFate',
       _i1on0z1k.SendFateKind => 'SendFateKind',
       _i74gh3uf.SentMessage => 'SentMessage',
@@ -16540,8 +16501,6 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'PulledMessages';
       case _i57yxfei.RunsOn():
         return 'RunsOn';
-      case _igpmwh8l.ScreenView():
-        return 'ScreenView';
       case _iwyenrhc.SendFate():
         return 'SendFate';
       case _i1on0z1k.SendFateKind():
@@ -17587,9 +17546,6 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'RunsOn') {
       return deserialize<_i57yxfei.RunsOn>(data['data']);
-    }
-    if (dataClassName == 'ScreenView') {
-      return deserialize<_igpmwh8l.ScreenView>(data['data']);
     }
     if (dataClassName == 'SendFate') {
       return deserialize<_iwyenrhc.SendFate>(data['data']);

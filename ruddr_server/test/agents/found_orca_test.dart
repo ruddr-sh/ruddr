@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/fake_orca.dart';
 import 'support/fake_proc.dart';
+import 'support/found_look.dart';
 import 'support/outside_homes.dart';
 
 /// Your sessions kept in Orca's worktrees, for Bring in (S123): one that
@@ -60,7 +61,7 @@ void main() {
 
           setUpAll(() async {
             agents = {
-              for (final repository in await found.list())
+              for (final repository in await found.look())
                 for (final agent in repository.agents) agent.session: agent,
             };
           });
@@ -157,7 +158,7 @@ void main() {
           'when it is listed, '
           'then it says Orca, by the worktree\'s name, as before.',
           () async {
-            final agent = (await found.list()).single.agents.single;
+            final agent = (await found.look()).single.agents.single;
 
             expect(
               (agent.state, agent.place, agent.placeName),
@@ -199,7 +200,7 @@ void main() {
           'when it is listed, '
           'then it is listed at once, with no place.',
           () async {
-            final agent = (await found.list()).single.agents.single;
+            final agent = (await found.look()).single.agents.single;
 
             expect(
               (agent.state, agent.place, agent.placeName),
@@ -233,7 +234,7 @@ void main() {
           orca = await gatedOrca([(path: world.radar, name: 'radar')]);
           found = world.found(orca.orca);
           reading = found.readWorktrees();
-          await found.list();
+          await found.look();
         });
 
         test(
@@ -243,7 +244,7 @@ void main() {
             await orca.open();
             await reading;
             await found.readFound();
-            final agent = (await found.list()).single.agents.single;
+            final agent = (await found.look()).single.agents.single;
 
             expect(
               (agent.state, agent.place, agent.placeName),

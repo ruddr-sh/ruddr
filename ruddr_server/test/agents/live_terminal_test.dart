@@ -18,16 +18,18 @@ const echoInRed =
 
 /// An agent's live terminal, watched (S142; shell.md, The agent's live
 /// terminal), on a real hc core of the test's own: its size and its raw
-/// output, colours kept, as they come; never resized; its viewer let go
-/// as the view closes, the terminal running on; and its end ending it.
+/// output, colours kept, as they come; at its view's size; its viewer let
+/// go as the view closes, the terminal running on; and its end ending it.
 void main() {
   late ScratchTerminals terminals;
   late HcGateway gateway;
+  late TerminalSizes sizes;
 
   setUpAll(() async {
     terminals = await ScratchTerminals.start();
     addTearDown(terminals.stop);
     gateway = terminals.gateway;
+    sizes = TerminalSizes(gateway);
   });
 
   group(
@@ -43,15 +45,16 @@ void main() {
       });
 
       group(
-        'when the app watches it, drawing what it gets, and the program is sent "hello",',
+        'when the app watches it in a view of 200 × 120, drawing what it gets, and the program is sent "hello",',
         () {
           late TerminalWatch watch;
           late (int, int) after;
 
           setUpAll(() async {
             watch = TerminalWatch.sized(
-              (view) => watchTerminal(gateway, address, view: view),
-            );
+              (view) =>
+                  watchTerminal(gateway, address, view: view, sizes: sizes),
+            )..size(200, 120);
             addTearDown(watch.close);
             await watch.untilOutputHas('ready');
             watch.draw();
@@ -92,7 +95,7 @@ void main() {
           );
 
           test(
-            'then the terminal is still 200 × 120, never the 80 × 24 the watch attached with: watching it never resized it.',
+            'then the terminal is still 200 × 120, never the 80 × 24 the watch attached with.',
             () {
               expect(after, (200, 120));
             },
@@ -103,7 +106,7 @@ void main() {
   );
 
   group(
-    'Given a terminal of 200 × 120 whose program printed "ready" in green and prints each line it\'s sent in red, watched by the app,',
+    'Given a terminal of 200 × 120 whose program printed "ready" in green and prints each line it\'s sent in red, watched by the app in a view of its size,',
     () {
       late String address;
       late TerminalWatch watch;
@@ -114,8 +117,8 @@ void main() {
           ready: 'ready',
         );
         watch = TerminalWatch.sized(
-          (view) => watchTerminal(gateway, address, view: view),
-        );
+          (view) => watchTerminal(gateway, address, view: view, sizes: sizes),
+        )..size(200, 120);
         addTearDown(watch.close);
         await watch.untilOutputHas('ready');
       });
@@ -149,7 +152,7 @@ void main() {
   );
 
   group(
-    'Given a terminal of 200 × 120 whose program printed "ready" in green and ends with code 3 once it\'s sent "bye", watched by the app,',
+    'Given a terminal of 200 × 120 whose program printed "ready" in green and ends with code 3 once it\'s sent "bye", watched by the app in a view of its size,',
     () {
       late String address;
       late TerminalWatch watch;
@@ -160,8 +163,8 @@ void main() {
           ready: 'ready',
         );
         watch = TerminalWatch.sized(
-          (view) => watchTerminal(gateway, address, view: view),
-        );
+          (view) => watchTerminal(gateway, address, view: view, sizes: sizes),
+        )..size(200, 120);
         addTearDown(watch.close);
         await watch.untilOutputHas('ready');
       });

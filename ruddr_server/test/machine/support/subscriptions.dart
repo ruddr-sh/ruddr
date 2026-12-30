@@ -150,15 +150,17 @@ ProviderAccounts checkReportingWeek({
   DateTime Function()? now,
 }) {
   final accounts = ProviderAccounts(
-    claudeCheck: [
-      '/bin/sh',
-      '-c',
-      'read -r line; printf \'%s\\n\' '
-          '\'{"type":"rate_limit_event","rate_limit_info":{"status":"allowed",'
-          '"unifiedWindows":{"seven_day":{"utilization":${usedPercent / 100},'
-          '"resetsAt":${weekEnds.millisecondsSinceEpoch ~/ 1000}}}}}\' '
-          '\'{"type":"result","subtype":"success","is_error":false,"result":"OK"}\'',
-    ],
+    checks: {
+      AgentKind.claude: [
+        '/bin/sh',
+        '-c',
+        'read -r line; printf \'%s\\n\' '
+            '\'{"type":"rate_limit_event","rate_limit_info":{"status":"allowed",'
+            '"unifiedWindows":{"seven_day":{"utilization":${usedPercent / 100},'
+            '"resetsAt":${weekEnds.millisecondsSinceEpoch ~/ 1000}}}}}\' '
+            '\'{"type":"result","subtype":"success","is_error":false,"result":"OK"}\'',
+      ],
+    },
     now: now,
   );
   addTearDown(accounts.close);
@@ -170,14 +172,16 @@ ProviderAccounts checkReportingWeek({
 /// [log]. Closed after the test or group that made them.
 ProviderAccounts checkRefusing(int status, {List<String>? log}) {
   final accounts = ProviderAccounts(
-    claudeCheck: [
-      '/bin/sh',
-      '-c',
-      'read -r line; '
-          'printf \'{"type":"result","is_error":true,'
-          '"api_error_status":$status,"result":"Refused %s"}\\n\' '
-          '"\$${LaunchRecipe.credentialVariable}"',
-    ],
+    checks: {
+      AgentKind.claude: [
+        '/bin/sh',
+        '-c',
+        'read -r line; '
+            'printf \'{"type":"result","is_error":true,'
+            '"api_error_status":$status,"result":"Refused %s"}\\n\' '
+            '"\$${LaunchRecipe.credentialVariable}"',
+      ],
+    },
     log: log?.add,
   );
   addTearDown(accounts.close);

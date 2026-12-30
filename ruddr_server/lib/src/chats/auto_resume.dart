@@ -2031,7 +2031,7 @@ final class AutoResume {
   /// [agentId]'s screen as hc reads it now; null when it can't be read.
   Future<String?> _screenOf(String agentId) async {
     try {
-      return (await agents.screen(agentId)).text;
+      return await agents.screen(agentId);
     } on Object catch (error) {
       _log('could not read $agentId\'s screen for its limit: $error');
       return null;

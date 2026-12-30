@@ -181,23 +181,15 @@ final class ChatArtifacts {
   static bool _same(List<ArtifactLink> a, List<ArtifactLink> b) =>
       jsonEncode(a) == jsonEncode(b);
 
-  /// Project [projectId]'s artifacts (S113; pages.md, The rows keep their
-  /// groups): every one of its chats', each naming its chat, the newest
-  /// first, from what's kept, a chat never read read first. An artifact
-  /// two chats tell comes once for each. None for a project with no chat
-  /// here. While the server starts, it waits for the chat rows.
-  Future<List<ArtifactLink>> of(int projectId) async {
-    await _read(projectId);
-    return _listOf(projectId);
-  }
-
   /// Project [projectId]'s kept list as `projects.watchArtifacts` streams
-  /// it (S171, S173): all of it at once, its artifacts as [of] gives them
-  /// and its pages as [pages] keeps them, with their questions, then each
-  /// chat's whose change, its artifacts in the project whole, and each
-  /// page and question as it moves. With [cards], each page and question
-  /// as its card reads it, then what moved of it (S527; RecordCards),
-  /// else each question whole, as [wholePages] keep them (S545).
+  /// it (S171, S173): all of it at once, once each chat never read is read
+  /// and, while the server starts, the chat rows are; its artifacts, the
+  /// newest first, each naming its chat, one that two chats tell once for
+  /// each, and its pages as [pages] keeps them, with their questions, then
+  /// each chat's whose change, its artifacts in the project whole, and each
+  /// page and question as it moves. With [cards], each page and question as
+  /// its card reads it, then what moved of it (S527; RecordCards), else each
+  /// question whole, as [wholePages] keep them (S545).
   Stream<ArtifactsEvent> watch(int projectId, {bool cards = false}) {
     final pages = cards ? this.pages : wholePages;
     final watched = _feed.watch(

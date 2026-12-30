@@ -6,11 +6,9 @@ import 'package:test/test.dart';
 /// contract*): the server's pieces speak to the contract, and adding an
 /// agent adds a folder and a row in the registry. Outside the agents'
 /// folders, `lib/src/claude/`, `lib/src/codex/`, `lib/src/antigravity/` and
-/// `lib/src/grok/`, and the registry, a line of code names an agent only
-/// in the entry points from before S180 that S179's contract suite and the
-/// wire still call by an agent's name, each delegating to the contract.
-/// One name that isn't an agent's code counts for none: claude.ai's links,
-/// a site's.
+/// `lib/src/grok/`, and the registry, no line of code names an agent. One
+/// name that isn't an agent's code counts for none: claude.ai's links, a
+/// site's.
 void main() {
   /// The agents' folders and the registry, which name the agents.
   bool isTheAgents(String path) =>
@@ -33,7 +31,7 @@ void main() {
   test(
     'Given the server\'s code outside the agents\' folders, '
     'when each line of code is read for an agent\'s name, its comments left out, '
-    'then only the entry points from before S180 name one.',
+    'then none names one.',
     () {
       final naming = [
         for (final file in sources())
@@ -45,14 +43,7 @@ void main() {
               '${file.path}: ${line.trim()}',
       ]..sort();
 
-      expect(naming, [
-        'lib/src/machine/provider_accounts.dart: AgentKind.claude: ?claude,',
-        'lib/src/machine/provider_accounts.dart: AgentKind.codex: ?codex,',
-        'lib/src/machine/provider_accounts.dart: List<String>? claude,',
-        'lib/src/machine/provider_accounts.dart: List<String>? claudeCheck,',
-        'lib/src/machine/provider_accounts.dart: List<String>? codex,',
-        'lib/src/machine/provider_accounts.dart: checks = _withOld(checks, {AgentKind.claude: ?claudeCheck}),',
-      ]);
+      expect(naming, isEmpty);
     },
   );
 }

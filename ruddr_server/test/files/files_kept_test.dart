@@ -84,16 +84,21 @@ void main() {
     }
 
     group(
-      'Given app, its lib/a.sled and lib/b.sled, sled served by the fake server, logging what it\'s asked, the app watching app\'s tree, and both files\' tokens read once (S161),',
+      'Given app, its lib/a.sled and lib/b.sled, sled served by the fake server, logging what it\'s asked, the app watching app\'s tree, and both files\' code read once (S161),',
       () {
         late String log;
         late String app;
         late int projectId;
         late String aHash;
 
-        /// [path]'s tokens by [hash], as the app asks them.
-        Future<void> tokensOf(String path, String hash) => endpoints.files
-            .tokens(asOwner(sessionBuilder), projectId, app, path, hash);
+        /// Reads [path]'s code by [hash], as the app asks it.
+        Future<void> codeOf(String path, String hash) => endpoints.files.code(
+          asOwner(sessionBuilder),
+          projectId,
+          app,
+          path,
+          hash,
+        );
 
         setUpAll(() async {
           log = await scratchFile('server.log');
@@ -119,12 +124,12 @@ void main() {
               path,
             );
             if (path == 'lib/a.sled') aHash = file.hash!;
-            await tokensOf(path, file.hash!);
+            await codeOf(path, file.hash!);
           }
         });
 
         group(
-          'when lib/b.sled is written anew, its server given its new text, and the app asks lib/a.sled\'s tokens again by its hash,',
+          'when lib/b.sled is written anew, its server given its new text, and the app asks lib/a.sled\'s code again by its hash,',
           () {
             late int asked;
 
@@ -142,7 +147,7 @@ void main() {
                 ),
                 within: const Duration(seconds: 30),
               );
-              await tokensOf('lib/a.sled', aHash);
+              await codeOf('lib/a.sled', aHash);
               asked = [
                 for (final line in serverLines(log))
                   if (line.contains(' textDocument/semanticTokens/full ') &&
@@ -159,6 +164,66 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    group(
+      'Given app, its lib/a.sled, sled served by the fake server, logging what it\'s asked,',
+      () {
+        late String log;
+        late String app;
+        late int projectId;
+
+        setUpAll(() async {
+          log = await scratchFile('server.log');
+          (app, projectId) = await filesOn(
+            log,
+            files: {'lib/a.sled': 'fn brake(speed) {\n  return 1\n}\n'},
+            logAsks: true,
+          );
+        });
+
+        group('when the app shows lib/a.sled, then asks its code,', () {
+          late List<String> asked;
+
+          setUpAll(() async {
+            final file = await endpoints.files.file(
+              asOwner(sessionBuilder),
+              projectId,
+              app,
+              'lib/a.sled',
+            );
+            await endpoints.files.code(
+              asOwner(sessionBuilder),
+              projectId,
+              app,
+              'lib/a.sled',
+              file.hash!,
+            );
+            asked = [
+              for (final line in serverLines(log))
+                if (line.split(' ') case [
+                  'asked',
+                  _,
+                  final method &&
+                      ('textDocument/semanticTokens/full' ||
+                          'textDocument/documentSymbol'),
+                  _,
+                ])
+                  method,
+            ];
+          });
+
+          test(
+            'then its server is asked for its tokens once, and for its symbols once.',
+            () {
+              expect(asked, [
+                'textDocument/semanticTokens/full',
+                'textDocument/documentSymbol',
+              ]);
+            },
+          );
+        });
       },
     );
 
@@ -229,12 +294,12 @@ void main() {
         });
 
         group(
-          'when the app asks its tokens by its hash, and the gate opens,',
+          'when the app asks its code by its hash, and the gate opens,',
           () {
             late List<ReviewToken> tokens;
 
             setUpAll(() async {
-              final asking = endpoints.files.tokens(
+              final asking = endpoints.files.code(
                 asOwner(sessionBuilder),
                 projectId,
                 app,
@@ -247,7 +312,7 @@ void main() {
                 ).any((line) => line.startsWith('held tokens ')),
               );
               await File(gate).writeAsString('');
-              tokens = await asking;
+              tokens = (await asking)!.tokens;
             });
 
             test(
@@ -293,15 +358,15 @@ void main() {
         });
 
         group(
-          'when lib/held.sled is written anew, HOLD named GRIP there, and the app asks its tokens by the hash it had,',
+          'when lib/held.sled is written anew, HOLD named GRIP there, and the app asks its code by the hash it had,',
           () {
-            late List<ReviewToken> tokens;
+            late FilesCode? code;
 
             setUpAll(() async {
               await File(
                 '$app/lib/held.sled',
               ).writeAsString(held.replaceAll('HOLD', 'GRIP'));
-              tokens = await endpoints.files.tokens(
+              code = await endpoints.files.code(
                 asOwner(sessionBuilder),
                 projectId,
                 app,
@@ -310,8 +375,8 @@ void main() {
               );
             });
 
-            test('then none come: that hash is no longer its text\'s.', () {
-              expect(tokens, isEmpty);
+            test('then none comes: that hash is no longer its text\'s.', () {
+              expect(code, isNull);
             });
           },
         );
@@ -413,11 +478,11 @@ void main() {
     );
 
     group(
-      'Given app, its lib/held.sled holding HOLD, whose tokens its sled server, the fake one, holds until the gate is there, the file read once, and its tokens asked by its hash, held there,',
+      'Given app, its lib/held.sled holding HOLD, whose tokens its sled server, the fake one, holds until the gate is there, the file read once, and its code asked by its hash, held there,',
       () {
         late String app;
         late String gate;
-        late Future<List<ReviewToken>> asking;
+        late Future<FilesCode?> asking;
 
         setUpAll(() async {
           final log = await scratchFile('server.log');
@@ -434,7 +499,7 @@ void main() {
             app,
             'lib/held.sled',
           );
-          asking = endpoints.files.tokens(
+          asking = endpoints.files.code(
             asOwner(sessionBuilder),
             projectId,
             app,
@@ -451,20 +516,20 @@ void main() {
         group(
           'when lib/held.sled is written anew, HOLD named GRIP there, and the gate opens after,',
           () {
-            late List<ReviewToken> tokens;
+            late FilesCode? code;
 
             setUpAll(() async {
               await File(
                 '$app/lib/held.sled',
               ).writeAsString(held.replaceAll('HOLD', 'GRIP'));
               await File(gate).writeAsString('');
-              tokens = await asking;
+              code = await asking;
             });
 
             test(
-              'then none come: the hash asked is no longer its text\'s once they came.',
+              'then none comes: the hash asked is no longer its text\'s once it was read.',
               () {
-                expect(tokens, isEmpty);
+                expect(code, isNull);
               },
             );
           },

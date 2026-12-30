@@ -61,17 +61,17 @@ void main() {
             await until(
               () => agents.agents[agent.id]?.status?.state == AgentState.idle,
             );
-            await agents.send(agent.id, claude.pasted(dialog).single);
+            await agents.sendToChat(agent.chatId, claude.pasted(dialog).single);
             await _screenShows(agents, agent.id, question);
           });
 
           test(
-            'when the app reads its screen, '
+            'when the server reads its screen, '
             'then it gets the choice as text.',
             () async {
-              final view = await agents.screen(agent.id);
+              final screen = await agents.screen(agent.id);
 
-              expect(view.text, allOf(contains(question), contains(yes)));
+              expect(screen, allOf(contains(question), contains(yes)));
             },
           );
         },
@@ -88,7 +88,7 @@ Future<void> _screenShows(
   String text,
 ) async {
   final deadline = DateTime.now().add(const Duration(seconds: 30));
-  while (!(await agents.screen(agentId)).text.contains(text)) {
+  while (!(await agents.screen(agentId)).contains(text)) {
     if (DateTime.now().isAfter(deadline)) {
       throw StateError('the screen never showed $text');
     }

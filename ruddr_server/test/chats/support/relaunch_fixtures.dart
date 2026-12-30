@@ -343,7 +343,7 @@ Future<void> workFor(
   String words = 'Go on.',
 }) async {
   await owesLaunch(world, agent);
-  await world.agents.send(agent.id, words);
+  await world.agents.sendToChat(agent.chatId, words);
 }
 
 /// Has a line come for [agent], at rest in [world], as a wake's does, once

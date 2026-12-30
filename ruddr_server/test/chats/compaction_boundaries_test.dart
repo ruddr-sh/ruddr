@@ -40,52 +40,6 @@ void main() {
       return agent;
     }
 
-    group('Given a first send whose interrupt is awaiting hc,', () {
-      late CompactionWorld world;
-      late AgentView agent;
-      late Completer<void> release;
-      late Future<void> first;
-
-      setUpAll(() async {
-        world = await CompactionWorld.start(builder);
-        agent = await idleChat(world);
-        release = Completer<void>();
-        addTearDown(() {
-          if (!release.isCompleted) release.complete();
-        });
-        final entered = Completer<void>();
-        final answer = world.core.onCall;
-        world.core.onCall = (method, params) {
-          if (method == 'terminal.interrupt') {
-            entered.complete();
-            return release.future.then((_) => answer(method, params));
-          }
-          return answer(method, params);
-        };
-        first = world.agents.send(agent.id, 'First', interrupt: true);
-        await entered.future;
-      });
-
-      group('when a second send arrives before the interrupt reply,', () {
-        late List<String> sent;
-
-        setUpAll(() async {
-          final second = world.agents.send(agent.id, 'Second');
-          await pumpEventQueue();
-          release.complete();
-          await Future.wait([first, second]);
-          sent = world.typedInto(agent.id);
-        });
-
-        test(
-          'then the agent receives the messages in their requested order.',
-          () {
-            expect(sent, ['First', 'Second']);
-          },
-        );
-      });
-    });
-
     group('Given an idle chat whose attempted send hc explicitly refused,', () {
       late CompactionWorld world;
       late AgentView agent;
@@ -96,7 +50,7 @@ void main() {
         agent = await idleChat(world);
         world.terminals.refuseSend = 'finished';
         try {
-          await world.agents.send(agent.id, 'Not typed');
+          await world.agents.sendToChat(agent.chatId, 'Not typed');
         } on Object catch (error) {
           refusal = error;
         }

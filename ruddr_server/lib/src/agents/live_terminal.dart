@@ -30,16 +30,14 @@ const terminalHistory = 5000;
 /// new size before the output drawn at it, and the end when the program
 /// ends, the last.
 ///
-/// With [sizes], its view sizes the terminal (S228; terminal.md, *Its
-/// size*): each size [view] tells goes to [sizes], which sizes the
-/// terminal to the narrowest view open on it, and the watch attaches once
-/// the first is in, so its history and its first paint come at that size.
-/// What the view types, as the view that holds the keys (terminal/p2 A),
-/// [sizes] types through the terminal's one sizer, in the order it came.
-/// Without, it only watches, as for an app from before S228, and never
-/// resizes or types into the terminal. A terminal with no [readers], as a
-/// terminal of yours (S378; ChatTerminals), whose screen Ruddr never reads,
-/// is never narrow, whatever its size.
+/// Its view sizes the terminal (S228; terminal.md, *Its size*): each size
+/// [view] tells goes to [sizes], which sizes the terminal to the narrowest
+/// view open on it, and the watch attaches once the first is in, so its
+/// history and its first paint come at that size. What the view types, as
+/// the view that holds the keys (terminal/p2 A), [sizes] types through the
+/// terminal's one sizer, in the order it came. A terminal with no
+/// [readers], as a terminal of yours (S378; ChatTerminals), whose screen
+/// Ruddr never reads, is never narrow, whatever its size.
 ///
 /// The app tells in [view] how many of the output's bytes it has drawn,
 /// in all, as it draws them. Once it has been sent [window] bytes more
@@ -51,16 +49,16 @@ const terminalHistory = 5000;
 /// can't take, is left out.
 ///
 /// It ends when its listener cancels, as when the app's view closes or the
-/// app goes, after hc let its viewer go; when the program ends; with
-/// [sizes], when [view] ends before it told a size; and with an error,
-/// [failure]'s of hc's when given, when the attach fails or hc's
-/// connection goes, at once, though the app is behind on its output. No
-/// viewer of it stays on the core, and [sizes] forgets its view.
+/// app goes, after hc let its viewer go; when the program ends; when
+/// [view] ends before it told a size; and with an error, [failure]'s of
+/// hc's when given, when the attach fails or hc's connection goes, at once,
+/// though the app is behind on its output. No viewer of it stays on the
+/// core, and [sizes] forgets its view.
 Stream<TerminalEvent> watchTerminal(
   HcGateway gateway,
   String address, {
   required Stream<TerminalView> view,
-  TerminalSizes? sizes,
+  required TerminalSizes sizes,
   bool readers = true,
   int window = terminalWindow,
   int history = terminalHistory,
@@ -89,7 +87,7 @@ Stream<TerminalEvent> watchTerminal(
     await tells?.cancel();
     await events?.cancel();
     await viewer?.close();
-    await sizes?.forget(address, shown);
+    await sizes.forget(address, shown);
   }();
 
   void finish() => unawaited(end().whenComplete(out.close));
@@ -138,10 +136,10 @@ Stream<TerminalEvent> watchTerminal(
             rows: final rows?,
           )
           when _fits(cols) && _fits(rows):
-        final moved = sizes?.show(address, shown, cols: cols, rows: rows);
-        if (moved != null && !sized.isCompleted) sized.complete(moved);
+        final moved = sizes.show(address, shown, cols: cols, rows: rows);
+        if (!sized.isCompleted) sized.complete(moved);
       case TerminalView(kind: TerminalViewKind.input, bytes: final bytes?):
-        unawaited(sizes?.type(address, shown, Uint8List.sublistView(bytes)));
+        unawaited(sizes.type(address, shown, Uint8List.sublistView(bytes)));
       default:
     }
   }
@@ -179,10 +177,10 @@ Stream<TerminalEvent> watchTerminal(
         // An app that stops telling is one that draws no more.
         onError: (Object _) {},
         onDone: () {
-          if (sizes != null && !sized.isCompleted) finish();
+          if (!sized.isCompleted) finish();
         },
       );
-      if (sizes != null) await sized.future;
+      await sized.future;
       if (ending != null) return;
       // hc's connection going ends the watch, and its view leaves [sizes],
       // while the output is held back for an app behind on it: the viewer's

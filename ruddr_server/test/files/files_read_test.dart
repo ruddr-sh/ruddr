@@ -329,19 +329,19 @@ void main() {
         );
 
         group(
-          'when the app reads lib/sled.sled and asks its tokens by its hash,',
+          'when the app reads lib/sled.sled and asks its code by its hash,',
           () {
             late FilesFile file;
             late List<ReviewToken> tokens;
 
             setUpAll(() async {
               file = await world.files.file(projectId, app, 'lib/sled.sled');
-              tokens = await world.files.tokens(
+              tokens = (await world.files.code(
                 projectId,
                 app,
                 'lib/sled.sled',
                 file.hash!,
-              );
+              ))!.tokens;
             });
 
             test(
@@ -445,7 +445,7 @@ void main() {
           );
           final projectId = world.projectOf(await world.chatIn(app));
           final read = await world.files.file(projectId, app, 'lib/sled.sled');
-          await world.files.tokens(
+          await world.files.code(
             projectId,
             app,
             'lib/sled.sled',
@@ -510,7 +510,7 @@ void main() {
           );
           projectId = world.projectOf(await world.chatIn(app));
           final read = await world.files.file(projectId, app, 'lib/sled.sled');
-          await world.files.tokens(
+          await world.files.code(
             projectId,
             app,
             'lib/sled.sled',
@@ -519,7 +519,7 @@ void main() {
         });
 
         group(
-          'when the app reads lib/held.sled and asks its tokens, every quiet timer running fires as they wait, and the gate opens,',
+          'when the app reads lib/held.sled and asks its code, every quiet timer running fires as they wait, and the gate opens,',
           () {
             late List<ReviewToken> tokens;
             late List<Duration> running;
@@ -530,7 +530,7 @@ void main() {
                 app,
                 'lib/held.sled',
               );
-              final reading = world.files.tokens(
+              final reading = world.files.code(
                 projectId,
                 app,
                 'lib/held.sled',
@@ -543,7 +543,7 @@ void main() {
               );
               world.timers.fireAll();
               await File(gate).writeAsString('');
-              tokens = await reading;
+              tokens = (await reading)!.tokens;
               running = world.timers.running;
             });
 

@@ -14,6 +14,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/fake_orca.dart';
 import 'support/fake_proc.dart';
+import 'support/found_look.dart';
 import 'support/outside_homes.dart';
 
 /// Your sessions, found by repository for Bring in (S100; agents.md, A
@@ -162,8 +163,8 @@ void main() {
           late Map<String, FoundAgent> agents;
 
           setUpAll(() async {
-            first = await found.list();
-            second = await found.list();
+            first = await found.look();
+            second = await found.look();
             agents = {
               for (final repository in first)
                 for (final agent in repository.agents) agent.session: agent,

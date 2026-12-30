@@ -252,6 +252,37 @@ void main() {
       );
 
       group(
+        'Given the review of the branch "stop" of lib/sled.sled, its language\'s server finding symbols by name, the first it finds with its kind a word, not a number, the file shown,',
+        () {
+          late DecisionWorld world;
+          late int pageId;
+
+          setUp(() async {
+            (:world, :pageId, repository: _) = await stopShown(
+              sledLanguage(
+                '${await scratch()}/server.log',
+                symbols: true,
+                oddKind: true,
+              ),
+            );
+          });
+
+          test(
+            'when the device looks for the symbols named "s", '
+            'then it finds both, slow, of no kind, then stop, a function.',
+            () async {
+              final found = await world.reviews.symbolsNamed(pageId, 's');
+
+              expect(
+                [for (final symbol in found) (symbol.name, symbol.kind)],
+                [('slow', 0), ('stop', 12)],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given the review of a coordinator\'s work in "app" on the branch "picker", whose lib/brake.sled declares brake on line 1, '
         'and in the worktree app-sled beside it on the branch "sled", whose lib/brakes.sled declares brakes, its language\'s server finding symbols by name, holding them while .hold stands in its folder, both files shown, a device following it,',
         () {

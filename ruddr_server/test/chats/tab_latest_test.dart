@@ -200,7 +200,7 @@ void main() {
                   repicked,
                   pinned,
                 ]) {
-                  await world.agents.send(each.id, 'Go on.');
+                  await world.agents.sendToChat(each.chatId, 'Go on.');
                 }
                 final back = [
                   for (final each in followers) await world.readyResumed(each),

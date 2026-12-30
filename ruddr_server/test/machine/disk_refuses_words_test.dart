@@ -97,7 +97,7 @@ void main() {
           final app = world.app;
           answers = {
             'agent': await answerOf(
-              () => app.agents.send(agents.terminal, 'Go on'),
+              () => app.agents.sendToChat(agents.chatId, 'Go on'),
             ),
             'new thread': await answerOf(
               () => app.threads.start(starts.chatId, 'And on Linux?'),

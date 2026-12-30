@@ -63,7 +63,7 @@ abstract class ArtifactLink
   int? version;
 
   /// The chat whose record tells it (S113): in a project's artifacts
-  /// (`projects.artifacts`), the chat each is listed under, an artifact
+  /// (`projects.watchArtifacts`), the chat each is listed under, an artifact
   /// two chats tell once in each; null from a server before it.
   int? chatId;
 

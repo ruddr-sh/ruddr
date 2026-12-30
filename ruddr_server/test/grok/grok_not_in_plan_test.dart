@@ -560,7 +560,10 @@ grok:
             'when you send "Count the files." as it waits, and the server is watched as long as a test watches for what must not happen, '
             'then it\'s held: nothing went into its agent, no process of its own was launched, and it still waits for you since hc\'s error (S506).',
             () async {
-              await world.chats.agents.send(agent.agentId, 'Count the files.');
+              await world.chats.agents.sendToChat(
+                agent.chatId,
+                'Count the files.',
+              );
               await watchedFor(world, agent);
               final told = world.interruptionOf(agent.chatId);
 
@@ -590,8 +593,8 @@ grok:
             'when its coordinator sends it "Run the tests." as it waits, as `ruddr agent send` does, and the server is watched as long as a test watches for what must not happen, '
             'then it\'s held: nothing went into its agent, no process of its own was launched, and it still waits for you since hc\'s error (S506).',
             () async {
-              await world.chats.agents.send(
-                agent.agentId,
+              await world.chats.agents.sendToChat(
+                agent.chatId,
                 'Run the tests.',
                 caller: 'coordinator',
               );
@@ -643,7 +646,10 @@ grok:
               effort: 'low',
             );
             await stopsIn(world, agent, _notIncluded);
-            await world.chats.agents.send(agent.agentId, 'Count the files.');
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              'Count the files.',
+            );
           });
 
           group(

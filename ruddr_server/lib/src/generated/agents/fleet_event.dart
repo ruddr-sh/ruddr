@@ -15,8 +15,8 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_view.dart' as _i32tk0i2;
 import '../agents/fleet_event_kind.dart' as _i5kl8bvo;
 
-/// The fleet stream's one envelope (SPEC §12.1): a snapshot first, and again
-/// after every resync, then changes.
+/// What the fleet tells the server's own parts, for no app: a snapshot
+/// first, and again after every resync, then changes.
 abstract class FleetEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   FleetEvent._({
@@ -87,14 +87,7 @@ abstract class FleetEvent
 
   @override
   Map<String, dynamic> toJsonForProtocol() {
-    return {
-      '__className__': 'FleetEvent',
-      'kind': kind.toJson(),
-      if (agents != null)
-        'agents': agents?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
-      if (agent != null) 'agent': agent?.toJsonForProtocol(),
-      if (agentId != null) 'agentId': agentId,
-    };
+    return {};
   }
 
   @override

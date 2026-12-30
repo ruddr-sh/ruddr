@@ -37,7 +37,7 @@ void main() {
               leftRunning: 'sleep 600',
             );
             (busy, _) = await idleChat(world, 'ra-busy');
-            await world.agents.send(busy.id, 'Go on');
+            await world.agents.sendToChat(busy.chatId, 'Go on');
             await world.status(busy.id, 'working');
             await world.pauses.pauseAll();
             await until(() => world.stateOf(idle.chatId).pausedAt != null);

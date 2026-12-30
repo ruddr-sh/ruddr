@@ -12,13 +12,12 @@ import '../team/support/team_support.dart';
 import 'support/files_world.dart';
 import '../support/sessions.dart';
 
-/// The places of the symbol at the cursor in Files, read or written, the
-/// worktree's symbols by name, and the parts of a file's code its
-/// language's server lacks, said once with its code (S198;
-/// other-agents.md, Ten parts), so the app asks them no more: one its
-/// server says it lacks, every one for a server that can't start or isn't
-/// on this machine. Through Files' endpoint, the file's language sled,
-/// served by the tests' fake server.
+/// The places of the symbol at the cursor in Files, read or written, and
+/// the parts of a file's code its language's server lacks, said once with
+/// its code (S198; other-agents.md, Ten parts), so the app asks them no
+/// more: one its server says it lacks, every one for a server that can't
+/// start or isn't on this machine. Through Files' endpoint, the file's
+/// language sled, served by the tests' fake server.
 void main() {
   withServerpod('A file\'s code parts in Files', (sessionBuilder, endpoints) {
     /// lib/sled.sled: brake lets grip on line 2, lets it again on line 3
@@ -211,58 +210,6 @@ void main() {
     );
 
     group(
-      'Given lib/sled.sled, its language\'s server holding a document\'s symbols while .hold stands in its folder, and it there,',
-      () {
-        late String app;
-        late int projectId;
-
-        setUpAll(() async {
-          final log = '${await scratch()}/server.log';
-          (:app, :projectId) = await inFiles(
-            Languages([
-              sledLanguage(
-                log,
-                held: (method: 'textDocument/documentSymbol', name: '.hold'),
-              ),
-            ]),
-            {'lib/sled.sled': sled},
-          );
-          final hold = File('$app/.hold');
-          await hold.writeAsString('');
-          addTearDown(() => hold.delete());
-        });
-
-        test(
-          'when the app asks for the file\'s tokens, '
-          'then they come while its symbols are held, those of its first line fn, brake and speed among them.',
-          () async {
-            final file = await endpoints.files.file(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'lib/sled.sled',
-            );
-            final tokens = await endpoints.files.tokens(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'lib/sled.sled',
-              file.hash!,
-            );
-
-            expect(
-              [
-                for (final token in tokens)
-                  if (token.line == 1) (token.line, token.start, token.length),
-              ],
-              [(1, 0, 2), (1, 3, 5), (1, 9, 5)],
-            );
-          },
-        );
-      },
-    );
-
-    group(
       'Given lib/sled.sled, its language\'s server a command that can\'t start,',
       () {
         late String app;
@@ -336,102 +283,6 @@ void main() {
             final code = await codeOf(projectId, app, 'notes.txt');
 
             expect(code, isNull);
-          },
-        );
-      },
-    );
-
-    group(
-      'Given lib/sled.sled, where brake lets grip twice and returns it, its language\'s server finding its workspace\'s symbols by name,',
-      () {
-        late String app;
-        late int projectId;
-
-        setUp(() async {
-          final log = '${await scratch()}/server.log';
-          (:app, :projectId) = await inFiles(
-            Languages([sledLanguage(log, symbols: true)]),
-            {'lib/sled.sled': sled},
-          );
-        });
-
-        test(
-          'when the app, none of its files read, looks for the symbols named "brake", '
-          'then it finds none, as no server runs for it yet.',
-          () async {
-            final found = await endpoints.files.symbolsNamed(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'brake',
-            );
-
-            expect(found, isEmpty);
-          },
-        );
-
-        test(
-          'when the app reads lib/sled.sled\'s code, then looks for the symbols named "brake", '
-          'then it finds brake, declared in lib/sled.sled on line 1.',
-          () async {
-            await codeOf(projectId, app, 'lib/sled.sled');
-            final found = await endpoints.files.symbolsNamed(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'brake',
-            );
-
-            expect(
-              [
-                for (final symbol in found)
-                  (symbol.name, symbol.place.path, symbol.place.line),
-              ],
-              [('brake', 'lib/sled.sled', 1)],
-            );
-          },
-        );
-      },
-    );
-
-    group(
-      'Given lib/sled.sled declaring brake, then brakes, its language\'s server finding them by name, the first it finds with its kind a word, not a number, the file\'s code read,',
-      () {
-        late String app;
-        late int projectId;
-
-        setUpAll(() async {
-          final log = '${await scratch()}/server.log';
-          (:app, :projectId) = await inFiles(
-            Languages([sledLanguage(log, symbols: true, oddKind: true)]),
-            {
-              'lib/sled.sled':
-                  'fn brake() {\n'
-                  '  return 0\n'
-                  '}\n'
-                  'fn brakes() {\n'
-                  '  return 1\n'
-                  '}\n',
-            },
-          );
-          await codeOf(projectId, app, 'lib/sled.sled');
-        });
-
-        test(
-          'when the app looks for the symbols named "brake", '
-          'then it finds both, brake, of no kind, then brakes, a function.',
-          () async {
-            final found = await endpoints.files.symbolsNamed(
-              asOwner(sessionBuilder),
-              projectId,
-              app,
-              'brake',
-            );
-
-            expect(
-              [for (final symbol in found) (symbol.name, symbol.kind)],
-              [('brake', 0), ('brakes', 12)],
-            );
           },
         );
       },

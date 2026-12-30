@@ -9,6 +9,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import 'support/found_look.dart';
 import 'support/outside_homes.dart';
 
 /// Bring in lists each session by its title, as its agent titles it, else
@@ -50,7 +51,7 @@ void main() {
 
     /// The title each session [found] lists has, by its session.
     Future<Map<String, String?>> titlesListed(FoundAgents found) async => {
-      for (final repository in await found.list())
+      for (final repository in await found.look())
         for (final agent in repository.agents) agent.session: agent.title,
     };
 
@@ -137,7 +138,7 @@ void main() {
           firstMessage: 'Reply with the word blue.',
         );
         (:found, :index) = await foundIn(homes);
-        await found.list();
+        await found.look();
       });
 
       test(

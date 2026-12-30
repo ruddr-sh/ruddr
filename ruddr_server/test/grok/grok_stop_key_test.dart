@@ -38,7 +38,7 @@ void main() {
         ]);
         await world.labelSession(agent.id, sessionId: session, path: path);
         await world.status(agent.id, 'idle');
-        await world.agents.send(agent.id, text);
+        await world.agents.sendToChat(agent.chatId, text);
         await appendLines(path, [
           grokUser(session, 3, text, DateTime.now().toUtc()),
         ]);
@@ -187,24 +187,6 @@ void main() {
 
             expect(callsOf(world, agent.id), ['Go on', 'ctrl+c']);
           });
-
-          test(
-            'when the server sends it "Do this instead" with interrupt, '
-            'then Ctrl+C stops its turn before the message is typed.',
-            () async {
-              await world.agents.send(
-                agent.id,
-                'Do this instead',
-                interrupt: true,
-              );
-
-              expect(callsOf(world, agent.id), [
-                'Go on',
-                'ctrl+c',
-                'Do this instead',
-              ]);
-            },
-          );
         },
       );
     },

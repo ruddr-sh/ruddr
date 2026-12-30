@@ -51,7 +51,7 @@ void main() {
             return answer(method, params);
           };
           first = world.agents
-              .send(agent.id, 'Look at the parser.')
+              .sendToChat(agent.chatId, 'Look at the parser.')
               .then<Object?>((_) => null, onError: (Object error) => error);
           await arrived.future;
         });
@@ -64,12 +64,15 @@ void main() {
             late Chat stored;
 
             setUpAll(() async {
-              final second = world.agents.send(agent.id, 'And at its tests.');
+              final second = world.agents.sendToChat(
+                agent.chatId,
+                'And at its tests.',
+              );
               await pumpEventQueue();
               release.complete();
               refused = await first;
               await second;
-              await world.agents.send(agent.id, 'Then at its docs.');
+              await world.agents.sendToChat(agent.chatId, 'Then at its docs.');
               await until(
                 () => world.agents.chat(agent.chatId)?.skillsHash != null,
               );

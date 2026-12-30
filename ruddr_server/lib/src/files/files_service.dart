@@ -69,8 +69,8 @@ import 'named_files.dart';
 /// At an editor's speed (S148): a file asked of stays open in its server,
 /// the [mostOpen] latest of each worktree, and is given its file's text
 /// as that changes, so a definition or a hover is asked at once, with no
-/// wait for an analysis; a file's text comes with its hash, its tokens
-/// read meanwhile and kept by it ([tokens]); and each worktree's files
+/// wait for an analysis; a file's text comes with its hash, its code
+/// read meanwhile and kept by it ([code]); and each worktree's files
 /// are kept from its first call, listed again as its folders change, and
 /// sent whole to who watches its tree ([watchTree]). Each project's
 /// worktrees are kept as last listed, listed again for one they don't
@@ -205,9 +205,6 @@ final class FilesService {
   /// The most files [findByName] gives, the most lines [findWords] gives,
   /// and how long one of those lines is cut at.
   static const mostNames = 50;
-
-  /// The most symbols [symbolsNamed] gives.
-  static const mostSymbols = 50;
 
   static const mostMatches = 200;
 
@@ -383,8 +380,8 @@ final class FilesService {
   /// The file at [path] of [worktree] as it stands there: its text, its
   /// hash and its language, at once, its tokens and symbols read meanwhile
   /// from that language's server, started for it when none runs, for
-  /// [tokens] and [code] to give (S148, S198); no text for a binary file or
-  /// one over [mostBytes]. With where each thread on its lines stands in that
+  /// [code] to give (S148, S198); no text for a binary file or one over
+  /// [mostBytes]. With where each thread on its lines stands in that
   /// text (A617).
   ///
   /// Throws [AgentException]: `notFound` for no such project; `invalid`
@@ -397,16 +394,10 @@ final class FilesService {
     final (:text, :hash, size: _, bytes: _) = read;
     final language = text == null ? null : languages.of(local);
     if (text != null && hash != null && language != null) {
-      // Its tokens are read meanwhile, as the app asks for them ([tokens]);
+      // Its code is read meanwhile, once, as the app asks for it ([code]);
       // one whose server can't start is told as it asks.
       unawaited(
-        _codeRead(
-          top,
-          local,
-          text,
-          hash,
-          symbols: false,
-        ).then((_) {}, onError: (_) {}),
+        _codeRead(top, local, text, hash).then((_) {}, onError: (_) {}),
       );
     }
     return FilesFile(
@@ -425,30 +416,6 @@ final class FilesService {
     );
   }
 
-  /// The tokens of the file at [path] of [worktree] whose text has [hash]
-  /// ([FilesFile.hash]), from its language's server, by their lines'
-  /// numbers from 1, once it has them (S148): those [file] began to read,
-  /// or read now, as [code] reads them, no symbols with them, so a server
-  /// slow to give a document's symbols never holds them (S198). None for
-  /// a hash that's no longer its text's, as asked or once they came, a
-  /// file of no language, or one its server can't read.
-  ///
-  /// Throws [AgentException] as [file] does.
-  Future<List<ReviewToken>> tokens(
-    int projectId,
-    String worktree,
-    String path,
-    String hash,
-  ) async =>
-      (await _codeAt(
-        projectId,
-        worktree,
-        path,
-        hash,
-        symbols: false,
-      ))?.tokens ??
-      const [];
-
   /// The code of the file at [path] of [worktree] whose text has [hash]
   /// ([FilesFile.hash]), from its language's server, once it has it
   /// (S198): its tokens, the symbols it declares, as a tree, and the parts
@@ -464,17 +431,7 @@ final class FilesService {
     String worktree,
     String path,
     String hash,
-  ) => _codeAt(projectId, worktree, path, hash, symbols: true);
-
-  /// The code of the file at [path] of [worktree] whose text has [hash],
-  /// as [code] gives it, its symbols read too with [symbols].
-  Future<FilesCode?> _codeAt(
-    int projectId,
-    String worktree,
-    String path,
-    String hash, {
-    required bool symbols,
-  }) async {
+  ) async {
     final top = await _worktreeOf(projectId, worktree);
     final local = _local(path);
     final read = await _read(top, local);
@@ -485,7 +442,7 @@ final class FilesService {
     }
     final CodeRead? code;
     try {
-      code = await _codeRead(top, local, text, hash, symbols: symbols);
+      code = await _codeRead(top, local, text, hash);
     } on LspUnstarted {
       return _lackingAll();
     }
@@ -743,59 +700,6 @@ final class FilesService {
       _log('$top: no places in $local: ${error.message}');
       return const [];
     }
-  }
-
-  /// The symbols of [worktree] whose names match [words] (S198; Go to), as
-  /// the language servers running for it find them, none started for it,
-  /// its own alone, never the SDK's, the closest first, as a review's
-  /// [ReviewService.symbolsNamed] orders them: at most [mostSymbols], each
-  /// declared at its place, as a definition's ([definition]), the files
-  /// of those alone read. None for no words, or when no server running can
-  /// answer, logged.
-  ///
-  /// Throws [AgentException] as [tree] does.
-  Future<List<ReviewFoundSymbol>> symbolsNamed(
-    int projectId,
-    String worktree,
-    String words,
-  ) async {
-    final top = await _worktreeOf(projectId, worktree);
-    final asked = words.trim();
-    if (asked.isEmpty) return const [];
-    final symbols = await _servers.symbolsNamed(
-      top,
-      asked,
-      holder: _filesHolder(top),
-      failed: (error) =>
-          _log('$top: no symbols named $asked: ${error.message}'),
-    );
-    if (symbols.isEmpty) return const [];
-    final generated = await _generatedIn(top);
-    final files = <String, Future<({String? text, List<String> lines})>>{};
-    final placed = <ReviewFoundSymbol>[];
-    // The closest first, and only as many files read as it gives.
-    for (final symbol in closestSymbols(
-      [
-        for (final symbol in symbols)
-          // The worktree's alone, never the SDK's.
-          if (inFolder(symbol.place.uri, top)) symbol,
-      ],
-      asked,
-      (each) => each.name,
-    )) {
-      if (placed.length == mostSymbols) break;
-      final place = await _placeOf(top, symbol.place, generated, files);
-      if (place == null) continue;
-      placed.add(
-        ReviewFoundSymbol(
-          name: symbol.name,
-          kind: symbol.kind,
-          container: symbol.container,
-          place: place,
-        ),
-      );
-    }
-    return placed;
   }
 
   /// The places [ask] answers of the file at [path] of [worktree], as it
@@ -1633,10 +1537,9 @@ final class FilesService {
   }
 
   /// The code of [text], the file at [path] of worktree [top] whose hash
-  /// is [hash], its tokens, its symbols with [symbols], and the parts its
-  /// server lacks: as the pool keeps it ([LanguageServers.codeOf]), else
-  /// read now from its language's server (S148, S161, S198). None when its
-  /// server can't read
+  /// is [hash], its tokens, its symbols, and the parts its server lacks: as
+  /// the pool keeps it ([LanguageServers.codeOf]), else read now from its
+  /// language's server (S148, S161, S198). None when its server can't read
   /// it, logged, which is asked again next time. A file whose code is kept
   /// is opened again in its server when it's no longer open there, as
   /// after its worktree's quiet, so it stays open while it's shown.
@@ -1646,15 +1549,13 @@ final class FilesService {
     String top,
     String path,
     String text,
-    String hash, {
-    required bool symbols,
-  }) async {
+    String hash,
+  ) async {
     var reading = false;
     final read = _servers.codeOf(
       top,
       path,
       hash,
-      symbols: symbols,
       read: (_) {
         reading = true;
         return _asking(
@@ -1664,7 +1565,6 @@ final class FilesService {
           (server, uri) => readCode(
             server,
             uri,
-            symbols: symbols,
             failed: (error) =>
                 _log('$top: no symbols in $path: ${error.message}'),
           ),

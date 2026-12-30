@@ -77,7 +77,7 @@ void main() {
         () async {
           final answers = (
             await answerOf(() => none.agents.descriptors()),
-            await answerOf(() => none.agents.watchFleet().first),
+            await answerOf(() => none.agents.watchPauseAll().first),
           );
 
           expect(answers, (_unauthenticated, _unauthenticated));
@@ -293,7 +293,7 @@ void main() {
         () async {
           final answers = (
             await answerOf(() => app.agents.descriptors()),
-            await answerOf(() => app.agents.watchFleet().first),
+            await answerOf(() => app.agents.watchPauseAll().first),
           );
 
           expect(answers, (_taken, _taken));
@@ -628,14 +628,10 @@ void main() {
             (core.calls.lastWhere((call) => call.$1 == 'terminal.run').$2['env']
                     as Map)['RUDDR_TOKEN']
                 as String;
-        final ended = app.agents.watchFleet().firstWhere(
-          (event) => switch (event) {
-            FleetEvent(:final agents?) => !agents.any(
-              (agent) => agent.id == launched.id && agent.live,
-            ),
-            FleetEvent(:final agent?) => agent.id == launched.id && !agent.live,
-            FleetEvent(:final agentId) => agentId == launched.id,
-          },
+        final ended = app.chats.watchList().firstWhere(
+          (event) => [...?event.rows, ?event.row].any(
+            (row) => row.chatId == launched.chatId && row.stopped != null,
+          ),
         );
         terminals.exit(launched.id);
         await ended.timeout(const Duration(seconds: 30));

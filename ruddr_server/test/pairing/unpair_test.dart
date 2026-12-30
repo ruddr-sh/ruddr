@@ -14,6 +14,7 @@ import '../account/support/account_world.dart';
 import '../calls/support/pushes.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// Unpair ends one phone, from the list of them on your desktop or on the
 /// phone itself (S574; phone.md, On your own Wi-Fi; unpair/p1 B): the pairing
@@ -62,7 +63,7 @@ void main() {
     }) async {
       final token = await pairing.claim(
         platform,
-        code: (await pairing.makeCode()).code,
+        code: (await codeShown(pairing)).code,
         deviceEndpointId: key,
         model: model,
       );
@@ -315,7 +316,7 @@ void main() {
               closed = [];
               final token = await pairing.claim(
                 DevicePlatform.android,
-                code: (await pairing.makeCode()).code,
+                code: (await codeShown(pairing)).code,
                 deviceEndpointId: pixelKey,
                 model: 'Pixel 9',
                 revoke: (app) async => closed.add(app),
@@ -360,7 +361,7 @@ void main() {
           'when your desktop unpairs the Pixel 9 as Pair a phone shows a code, and a new phone claims with that code, '
           'then the new phone is paired.',
           () async {
-            final code = (await pairing.makeCode()).code;
+            final code = (await codeShown(pairing)).code;
             await pairing.unpair(pixel.app);
 
             final token = await pairing.claim(
@@ -731,7 +732,8 @@ void main() {
           'when the Pixel 9 pairs again with a new code, the database slow to read once its pairing from before is ended, '
           'then its watch from before hears it\'s unpaired before its streams are closed.',
           () async {
-            final code = (await pairing.makeCode()).code;
+            final code = (await codeShown(pairing)).code;
+            heard.clear();
 
             await holding(
               () => pairing.claim(
@@ -745,9 +747,9 @@ void main() {
             );
 
             expect(
-              [heard.take(3).toList(), heard.skip(3).toSet()],
+              [heard.first, heard.skip(1).toSet()],
               [
-                ['your network is let in', 'it is paired', 'it is held'],
+                'it is held',
                 {
                   'its other stream ends',
                   'its streams are closed',

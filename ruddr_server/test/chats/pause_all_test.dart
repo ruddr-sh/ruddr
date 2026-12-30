@@ -188,7 +188,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             (agent, _) = await idleChat(world, 'pa-busy');
-            await world.agents.send(agent.id, 'Go on');
+            await world.agents.sendToChat(agent.chatId, 'Go on');
             await world.status(agent.id, 'working');
           });
 

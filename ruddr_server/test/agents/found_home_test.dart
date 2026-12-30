@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
+import 'support/found_look.dart';
 import 'support/found_world.dart';
 
 /// Bring in, where your home is a repository of your dotfiles (S831): a
@@ -39,7 +40,7 @@ void main() {
         group('when Bring in lists them,', () {
           late List<FoundRepository> listed;
 
-          setUpAll(() async => listed = await world.found.list());
+          setUpAll(() async => listed = await world.found.look());
 
           test('then each stands by its own folder.', () {
             expect(

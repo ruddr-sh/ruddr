@@ -252,7 +252,7 @@ void main() {
             claudeReply('r1', 'Written.', at, tokens: 20000),
             claudeTurnEnd('e1', at.add(const Duration(milliseconds: 1))),
           ]);
-          await world.agents.send(agent.id, 'Go on.');
+          await world.agents.sendToChat(agent.chatId, 'Go on.');
           await world.status(agent.id, 'working');
           await world.compactor.compactMember(agent.chatId);
         });

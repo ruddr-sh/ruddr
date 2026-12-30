@@ -44,7 +44,7 @@ void main() {
           world = await PauseWorld.start(builder);
           serve(world);
           (agent, _) = await idleChat(world, 'pa-busy');
-          await world.agents.send(agent.id, 'Go on');
+          await world.agents.sendToChat(agent.chatId, 'Go on');
           await world.status(agent.id, 'working');
         });
 
@@ -130,7 +130,7 @@ void main() {
           world = await PauseWorld.start(builder);
           serve(world);
           (agent, _) = await idleChat(world, 'pa-gone');
-          await world.agents.send(agent.id, 'Go on');
+          await world.agents.sendToChat(agent.chatId, 'Go on');
           await world.status(agent.id, 'working');
           await endpoints.agents.pause(asOwner(builder), agent.chatId);
         });

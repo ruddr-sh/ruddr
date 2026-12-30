@@ -115,7 +115,7 @@ Future<void> typedTurn(
   String path,
   String text,
 ) async {
-  await world.agents.send(agent.id, text);
+  await world.agents.sendToChat(agent.chatId, text);
   final at = DateTime.now().toUtc();
   await appendLines(path, [
     claudePrompt('prompt-${at.microsecondsSinceEpoch}', text, at),

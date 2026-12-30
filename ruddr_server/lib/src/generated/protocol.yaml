@@ -7,21 +7,15 @@ account:
   - price:
   - siteLink:
 agents:
-  - watchFleet:
   - launch:
   - descriptors:
-  - found:
   - watchFound:
   - bringInFound:
-  - send:
   - watchShortcuts:
   - watchShortcutsFor:
   - interrupt:
   - pullQueue:
-  - screen:
-  - terminal:
   - sizedTerminal:
-  - stop:
   - pause:
   - resume:
   - startFresh:
@@ -131,10 +125,8 @@ files:
   - tree:
   - machineFolder:
   - file:
-  - tokens:
   - code:
   - places:
-  - symbolsNamed:
   - blame:
   - hover:
   - definition:
@@ -258,7 +250,6 @@ notes:
   - image:
 projects:
   - list:
-  - artifacts:
   - watchArtifacts:
   - gitHubWords:
   - homeFolders:
@@ -339,7 +330,6 @@ roles:
   - save:
   - move:
   - teams:
-  - team:
   - saveTeam:
   - moveTeam:
   - saveTeamFrom:

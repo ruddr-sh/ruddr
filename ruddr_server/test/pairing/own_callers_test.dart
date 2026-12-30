@@ -29,11 +29,7 @@ void main() {
       setUpAll(() async {
         server = await startWithWifi();
         token = await server.appToken;
-        final qr = await onApi(
-          server,
-          token,
-          (client) => client.pairing.code(),
-        );
+        final qr = await shownQr(server, token);
         wifi = await pinnedWay(server.wifiPort!, qr.key!);
       });
 

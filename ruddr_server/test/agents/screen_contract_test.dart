@@ -1,12 +1,6 @@
-import 'dart:convert';
-
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
-// Exercise the checked-in client against the server's generated wire model.
-// ignore: avoid_relative_lib_imports
-import '../../../ruddr_client/lib/src/protocol/agents/screen_view.dart'
-    as client;
 import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
@@ -33,10 +27,9 @@ void main() {
           'when its screen is read, '
           'then the final screen is still available.',
           () async {
-            final view = await world.agents.screen(agent.id);
+            final screen = await world.agents.screen(agent.id);
 
-            expect(view.text, text);
-            expect(view.readAt.isUtc, isTrue);
+            expect(screen, text);
           },
         );
       },
@@ -71,53 +64,6 @@ void main() {
       );
     });
   }, rollbackDatabase: RollbackDatabase.disabled);
-
-  group(
-    'Given a server screen with Unicode, line breaks and a UTC read time,',
-    () {
-      late ScreenView screen;
-      const text = '❯ 1. Yes\n  2. Não\n';
-      final readAt = DateTime.utc(2026, 11, 7, 12, 30, 15, 123);
-
-      setUpAll(() {
-        screen = ScreenView(text: text, readAt: readAt);
-      });
-
-      group('when its wire JSON is decoded by the checked-in client,', () {
-        late client.ScreenView received;
-
-        setUpAll(() {
-          final wire = jsonDecode(jsonEncode(screen.toJsonForProtocol()));
-          received = client.ScreenView.fromJson(wire);
-        });
-
-        test('then the client receives the screen text without changes.', () {
-          expect(received.text, text);
-        });
-
-        test('then the client receives the UTC time it was read.', () {
-          expect(received.readAt, readAt);
-          expect(received.readAt.isUtc, isTrue);
-        });
-      });
-    },
-  );
-
-  test(
-    'Given a screen wire payload with an extra field and an empty screen, '
-    'when the checked-in client decodes it, '
-    'then an empty screen is preserved and the extra field is ignored.',
-    () {
-      final readAt = DateTime.utc(2026, 11, 7);
-      final wire = ScreenView(text: '', readAt: readAt).toJsonForProtocol()
-        ..['futureField'] = 'new server data';
-
-      final received = client.ScreenView.fromJson(wire);
-
-      expect(received.text, isEmpty);
-      expect(received.readAt, readAt);
-    },
-  );
 }
 
 List<ChatItem> notices(List<ChatEvent> events) => [
