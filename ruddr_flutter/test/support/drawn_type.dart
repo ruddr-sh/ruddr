@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:ruddr_flutter/src/app.dart' show AppRoot, RuddrApp;
+import 'package:ruddr_flutter/src/widgets/own_menu.dart' show HeldMenu;
 
 /// Reads the type of every word of the app that a test's frames draw, and
 /// fails the test on one the app gave no style ([MotionBinding.drawFrame]):
@@ -69,7 +70,10 @@ class DrawnType {
     var found = false;
     if (drawn.debugCreator case DebugCreator(:final element)) {
       element.visitAncestorElements((above) {
-        if (above.widget is AdaptiveTextSelectionToolbar) return false;
+        if (above.widget is HeldMenu ||
+            above.widget is AdaptiveTextSelectionToolbar) {
+          return false;
+        }
         found = above.widget is AppRoot || above.widget is RuddrApp;
         return !found;
       });

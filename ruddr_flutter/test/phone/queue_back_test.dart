@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show AdaptiveTextSelectionToolbar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -13,7 +12,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
-import '../support/selection.dart' show inMenu, longPressAt;
+import '../support/selection.dart' show heldMenu, inMenu, longPressAt;
 import 'staged_test.dart' show hapticsHeard;
 
 // A queued message comes back into the box on the phone with a long press
@@ -133,8 +132,7 @@ void main() {
         "then no menu shows over its words, held or in any frame after the touch lifts until motion.md's limit passes.",
         (tester) async {
           await openDesignPages(tester, backend);
-          int menus() =>
-              find.byType(AdaptiveTextSelectionToolbar).evaluate().length;
+          int menus() => heldMenu.evaluate().length;
 
           final touch = await longPressAt(
             tester,

@@ -48,7 +48,7 @@ List<Rect> handlesOf(WidgetTester tester) {
 /// Whether handles show, and whether the menu of the words held does.
 ({bool handles, bool menu}) shown(WidgetTester tester) => (
   handles: handlesOf(tester).isNotEmpty,
-  menu: find.byType(AdaptiveTextSelectionToolbar).evaluate().isNotEmpty,
+  menu: heldMenu.evaluate().isNotEmpty,
 );
 
 /// Writes [words] in [box] over a keyboard, and taps the word [at] in them.

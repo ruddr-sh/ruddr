@@ -1,7 +1,12 @@
+import 'package:flutter/cupertino.dart'
+    show CupertinoTextSelectionToolbar, CupertinoTextSelectionToolbarButton;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart' show onPhoneProvider;
+import '../theme/palette.dart';
+import '../theme/tokens.dart' show Radii;
 import 'touch_target.dart' show TouchTarget;
 import 'zoom.dart' show Zoom;
 
@@ -144,12 +149,10 @@ Widget _phoneSelectionToolbar(
   required List<ContextMenuButtonItem> items,
 }) {
   final scale = Zoom.factorOf(source) / Zoom.factorOf(context);
+  final ground = StandingOn.floatOver(source);
   if (scale == 1) {
     return TouchTarget.over(
-      child: AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: anchors,
-        buttonItems: items,
-      ),
+      child: HeldMenu(anchors: anchors, items: items, ground: ground),
     );
   }
 
@@ -175,10 +178,187 @@ Widget _phoneSelectionToolbar(
     alignment: Alignment.topLeft,
     origin: toolbarOrigin,
     child: TouchTarget.over(
-      child: AdaptiveTextSelectionToolbar.buttonItems(
-        anchors: screenAnchors,
-        buttonItems: items,
-      ),
+      child: HeldMenu(anchors: screenAnchors, items: items, ground: ground),
     ),
   );
+}
+
+/// The menu over the words you hold on the phone, as Android draws its own,
+/// or on an iPhone as iOS does, with Flutter's own buttons, but on the ground
+/// and in the line that the app's own menus wear (L744): Flutter's takes the
+/// page's colour on Android, on which it can't be told from the page in dark,
+/// and a grey of its own on an iPhone.
+class HeldMenu extends StatelessWidget {
+  const HeldMenu({
+    super.key,
+    required this.anchors,
+    required this.items,
+    required this.ground,
+  });
+
+  final TextSelectionToolbarAnchors anchors;
+  final List<ContextMenuButtonItem> items;
+
+  /// What it's drawn on, as [StandingOn.floatOver] says.
+  final Color ground;
+
+  /// How tall Android's row stands, its ends round.
+  static const _androidRow = 44.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) return const SizedBox.shrink();
+    final line = Palette.of(context).line;
+    final above = anchors.primaryAnchor;
+    final below = anchors.secondaryAnchor ?? above;
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      final buttons = [
+        for (final item in items)
+          CupertinoTextSelectionToolbarButton.buttonItem(buttonItem: item),
+      ];
+      // Its shape and its arrow are Flutter's, which draws them round
+      // whatever it's given.
+      final shaped = CupertinoTextSelectionToolbar(
+        anchorAbove: above,
+        anchorBelow: below,
+        children: buttons,
+      ).toolbarBuilder;
+      return CupertinoTextSelectionToolbar(
+        anchorAbove: above,
+        anchorBelow: below,
+        toolbarBuilder: (context, above, below, child) => shaped(
+          context,
+          above,
+          below,
+          _IPhoneGround(
+            above: above,
+            below: below,
+            ground: ground,
+            line: line,
+            child: child,
+          ),
+        ),
+        children: buttons,
+      );
+    }
+    return TextSelectionToolbar(
+      anchorAbove: above,
+      anchorBelow: below,
+      toolbarBuilder: (context, child) => Material(
+        type: MaterialType.card,
+        color: ground,
+        elevation: 1,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_androidRow / 2),
+          side: BorderSide(color: line),
+        ),
+        child: child,
+      ),
+      // Android's own whatever the theme's platform, as its row is: a
+      // desktop's take a menu's whole width each, and the row shows none.
+      children: [
+        for (final (index, item) in items.indexed)
+          TextSelectionToolbarTextButton(
+            padding: TextSelectionToolbarTextButton.getPadding(
+              index,
+              items.length,
+            ),
+            onPressed: item.onPressed,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              AdaptiveTextSelectionToolbar.getButtonLabel(context, item),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The ground and the line of the iPhone's menu, inside the shape that
+/// Flutter cuts it to, whose edge and arrow the line follows. Flutter keeps
+/// that shape to itself, so the line's is drawn here to the same figures.
+class _IPhoneGround extends SingleChildRenderObjectWidget {
+  const _IPhoneGround({
+    required this.above,
+    required this.below,
+    required this.ground,
+    required this.line,
+    required super.child,
+  });
+
+  /// What its arrow points at, on the screen: over it, or under it where it
+  /// has no room over it.
+  final Offset above;
+  final Offset below;
+  final Color ground;
+  final Color line;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderIPhoneGround(above, below, ground, line);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderIPhoneGround renderObject,
+  ) => renderObject
+    ..above = above
+    ..below = below
+    ..ground = ground
+    ..line = line
+    ..markNeedsPaint();
+}
+
+class _RenderIPhoneGround extends RenderProxyBox {
+  _RenderIPhoneGround(this.above, this.below, this.ground, this.line);
+
+  Offset above;
+  Offset below;
+  Color ground;
+  Color line;
+
+  /// Its arrow, and its corners.
+  static const _arrow = Size(14, 7);
+  static const _corner = Radius.circular(Radii.iPhoneMenu);
+
+  /// The edge of what shows of it: its row, the arrow's height in from its
+  /// top and its foot, and the arrow at the one that faces the words.
+  Path _edge() {
+    final row = RRect.fromRectAndRadius(
+      Rect.fromLTRB(0, _arrow.height, size.width, size.height - _arrow.height),
+      _corner,
+    );
+    final shape = Path()..addRRect(row);
+    final least = _corner.x + _arrow.width / 2;
+    if (size.width < 2 * least) return shape;
+    final over = above.dy >= size.height - _arrow.height;
+    final tip = globalToLocal(
+      over ? above : below,
+    ).dx.clamp(least, size.width - least);
+    final (base, point) = over ? (row.bottom, size.height) : (row.top, 0.0);
+    return Path.combine(
+      PathOperation.union,
+      shape,
+      Path()..addPolygon([
+        Offset(tip - _arrow.width / 2, base),
+        Offset(tip, point),
+        Offset(tip + _arrow.width / 2, base),
+      ], true),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.canvas.drawRect(offset & size, Paint()..color = ground);
+    super.paint(context, offset);
+    // Its outer half is cut off with the shape's outside, a point staying.
+    context.canvas.drawPath(
+      _edge().shift(offset),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = line,
+    );
+  }
 }

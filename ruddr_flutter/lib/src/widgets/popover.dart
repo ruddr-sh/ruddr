@@ -2552,20 +2552,23 @@ class PopPanel extends StatelessWidget {
     final sheet = _Sheet.of(context);
     // In the phone's sheet, fading at its foot while more stands below
     // (A96).
-    final parts = SheetFade(
-      on: sheet != null,
-      child: GlideScrollView(
-        bars: sheet == null ? BarsAt.both : BarsAt.none,
-        controller: sheet?.scroll,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (index, part) in children.indexed) ...[
-              if (index > 0) const SizedBox(height: gap),
-              part,
+    final parts = StandingOn(
+      raised: true,
+      child: SheetFade(
+        on: sheet != null,
+        child: GlideScrollView(
+          bars: sheet == null ? BarsAt.both : BarsAt.none,
+          controller: sheet?.scroll,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, part) in children.indexed) ...[
+                if (index > 0) const SizedBox(height: gap),
+                part,
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
