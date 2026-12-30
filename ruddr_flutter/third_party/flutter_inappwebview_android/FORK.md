@@ -2,15 +2,15 @@
 
 The Android part of flutter_inappwebview 1.1.3, as pub.dev has it, under its
 LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
-change is marked `Ruddr (L56)`, `Ruddr (A93)`, `Ruddr (L260)` or
-`Ruddr (S444)` where it is. The example, the Dart tests, the README, the
+change is marked `Ruddr (L56)`, `Ruddr (A93)`, `Ruddr (L260)`, `Ruddr (S444)`
+or `Ruddr (A748)` where it is. The example, the Dart tests, the README, the
 changelog and the build and analysis options are left out, and line endings
 are LF. Everything else is 1.1.3's, with the notice of the code it carries
 from Flutter's webview_flutter_android added where 1.1.3 left it out (S444):
 its own head, and the BSD-style LICENSE that head names, at the head of
 `DisplayListenerProxy.java`, `InputAwareWebView.java` and
-`ThreadedInputConnectionProxyAdapterView.java`, as flutter/plugins has them
-at 557d3284ac9dda32a1106bb75be8a23bdccd2f96.
+`ThreadedInputConnectionProxyAdapterView.java`, as flutter/plugins has them at
+557d3284ac9dda32a1106bb75be8a23bdccd2f96.
 
 Why: a page opens on the phone, inside the app (design page 9 v3, *Phone*;
 L56). It needs the desktop's script added at the document's start and its
@@ -40,10 +40,17 @@ only as one with every other web view's, through any of them:
    hearing that one call on the view's channel, until its next build hears
    them all again, or `disposeKeepAlive` lets the view go and stops it.
 
+And closing the app closes it (A748):
+
+4. **A view let go leaves the kept ones.** 1.1.3's `disposeKeepAlive` keeps a
+   null in its place, and the manager's `dispose`, which Android calls as the
+   app closes, fails on it: once a page had been open, closing Ruddr ended in
+   a crash.
+
 And a page's new version takes the shown one's place once painted (L260;
 pages.md, *One controller for each page view*), where 1.1.3 tells no draw:
 
-4. **Once what the page draws shows.** The view's channel takes
+5. **Once what the page draws shows.** The view's channel takes
    `postVisualStateCallback`, which answers true once Android's visual state
    callback (`WebViewCompat.postVisualStateCallback`) tells that what the
    page draws now shows in the view's next draw, or false at once where the

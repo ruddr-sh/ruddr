@@ -19,7 +19,7 @@ import com.pichillilorenzo.flutter_inappwebview_android.InAppWebViewFlutterPlugi
 import com.pichillilorenzo.flutter_inappwebview_android.types.ChannelDelegateImpl;
 import com.pichillilorenzo.flutter_inappwebview_android.webview.in_app_webview.FlutterWebView;
 
-import java.util.Collection;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -190,8 +190,12 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
     return webViewPackageInfoMap;
   }
 
+  /**
+   * Ruddr (A748): one let go leaves the kept ones, where 1.1.3 kept a null in
+   * its place, on which dispose() failed as the app closed.
+   */
   public void disposeKeepAlive(@NonNull String keepAliveId) {
-    FlutterWebView flutterWebView = keepAliveWebViews.get(keepAliveId);
+    FlutterWebView flutterWebView = keepAliveWebViews.remove(keepAliveId);
     if (flutterWebView != null) {
       flutterWebView.keepAliveId = null;
       // be sure to remove the view from the previous parent.
@@ -203,9 +207,6 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
         }
       }
       flutterWebView.dispose();
-    }
-    if (keepAliveWebViews.containsKey(keepAliveId)) {
-      keepAliveWebViews.put(keepAliveId, null);
     }
   }
 
@@ -219,7 +220,7 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
   public void setTimers(boolean running) {
     WebView kept = null;
     for (FlutterWebView each : keepAliveWebViews.values()) {
-      if (each != null && each.webView != null) {
+      if (each.webView != null) {
         kept = each.webView;
         break;
       }
@@ -255,14 +256,9 @@ public class InAppWebViewManager extends ChannelDelegateImpl {
   @Override
   public void dispose() {
     super.dispose();
-    Collection<FlutterWebView> flutterWebViews = keepAliveWebViews.values();
-    for (FlutterWebView flutterWebView : flutterWebViews) {
-      String keepAliveId = flutterWebView.keepAliveId;
-      if (keepAliveId != null) {
-        disposeKeepAlive(flutterWebView.keepAliveId);
-      }
+    for (String keepAliveId : new ArrayList<>(keepAliveWebViews.keySet())) {
+      disposeKeepAlive(keepAliveId);
     }
-    keepAliveWebViews.clear();
     windowWebViewMessages.clear();
     plugin = null;
   }
