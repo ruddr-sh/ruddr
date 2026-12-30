@@ -13,6 +13,7 @@ import '../model/notifying_device.dart';
 import 'clock_icon.dart';
 import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
+import 'reopen.dart' show NotStarted;
 import 'windows_package.dart';
 
 /// The desktop's notifications, for the calls made while its window is
@@ -87,26 +88,50 @@ String toastXml(Call call, {ChatNames chats = ChatNames.none}) {
 /// What Windows' notification says as you first close the window (design page
 /// 129): Ruddr goes on, and where it is and how to quit it. Quit Ruddr quits
 /// it, and a click on it opens it.
-String closedToastXml() {
+String closedToastXml() => _ownToastXml(
+  title: ClosedNote.title,
+  line: "It's under ^ by the clock. Quit is there too.",
+  action: ClockIcon.quit,
+  pick: ClockPick.quit,
+);
+
+/// What Windows' notification says of [version], a new one that didn't start
+/// while the window was closed ([NotStarted]; A665). Open opens this one, as a
+/// click on it does.
+String notStartedToastXml(String? version) => _ownToastXml(
+  title: NotStarted.title(version == null ? null : escapedMarkup(version)),
+  line: NotStarted.line,
+  action: 'Open',
+  pick: ClockPick.open,
+);
+
+/// A notification of Ruddr's own, [title] over [line], as markup, with
+/// [action], which does [pick], and Windows' Dismiss.
+String _ownToastXml({
+  required String title,
+  required String line,
+  required String action,
+  required ClockPick pick,
+}) {
   String picks(ClockPick pick) => escapedMarkup(closedPayload(pick));
   return '<toast launch="${picks(ClockPick.open)}">'
       '<visual><binding template="ToastGeneric">'
-      '<text>${ClosedNote.title}</text>'
-      "<text>It's under ^ by the clock. Quit is there too.</text>"
+      '<text>$title</text>'
+      '<text>$line</text>'
       '</binding></visual>'
       '<actions>'
-      '<action content="${ClockIcon.quit}" '
-      'arguments="${picks(ClockPick.quit)}" activationType="foreground"/>'
+      '<action content="$action" '
+      'arguments="${picks(pick)}" activationType="foreground"/>'
       '<action content="Dismiss" arguments="dismiss" activationType="system"/>'
       '</actions>'
       '</toast>';
 }
 
-/// What the first closing's notification keeps of [pick], which its
-/// activation gives back ([closedPickOf]).
+/// What a notification of Ruddr's own keeps of [pick], which its activation
+/// gives back ([closedPickOf]).
 String closedPayload(ClockPick pick) => jsonEncode({'ruddr': pick.name});
 
-/// What you picked on [closedToastXml]'s notification, as its activation gave
+/// What you picked on a notification of Ruddr's own, as its activation gave
 /// it back; null for anything else.
 ClockPick? closedPickOf(String? payload) {
   if (payload == null) return null;
@@ -316,12 +341,24 @@ final class WindowsNotifications
   /// id is.
   static const _closedTag = 'closed';
 
+  /// The same, for a new version that didn't start.
+  static const _notStartedTag = 'not-started';
+
   @override
   Future<void> showClosed() =>
       _call('show', {'tag': _closedTag, 'xml': closedToastXml()});
 
   @override
   Future<void> takeClosedDown() => _call('remove', {'tag': _closedTag});
+
+  @override
+  Future<void> showNotStarted(String? version) => _call('show', {
+    'tag': _notStartedTag,
+    'xml': notStartedToastXml(version),
+  });
+
+  @override
+  Future<void> takeNotStartedDown() => _call('remove', {'tag': _notStartedTag});
 
   Future<void> _call(String method, Map<String, String> arguments) async {
     try {

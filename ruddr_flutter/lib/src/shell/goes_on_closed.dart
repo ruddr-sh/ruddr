@@ -31,7 +31,14 @@ abstract interface class ClosedNote {
   /// Takes it down, if it's still there.
   Future<void> takeClosedDown();
 
-  /// What you pick on it: Quit Ruddr, or a click on it, which opens Ruddr.
+  /// Says, in one of its own, that [version] didn't start while the window was
+  /// closed, and that this one goes on ([NotStarted]; A665).
+  Future<void> showNotStarted(String? version);
+
+  /// Takes that one down, as Ruddr tries a new version again.
+  Future<void> takeNotStartedDown();
+
+  /// What you pick on either: Quit Ruddr, or a click on it, which opens Ruddr.
   Stream<ClockPick> get closedPicked;
 }
 
@@ -108,7 +115,10 @@ class _Closed {
       _ref.listenManual(chatsProvider, (_, _) => _read()).close,
       _ref.listenManual(pauseAllToldProvider, (_, _) => _read()).close,
       _ref.listenManual(pauseAllAsksProvider, (_, _) => _read()).close,
-      _ref.listenManual(newBuildProvider, (_, _) => _renewLater()).close,
+      // Each new version by its name, so that one after another is heard too.
+      // It's what [_renewLater] asks: a state worked out from the same build may
+      // still hold what it was as this is told.
+      _ref.listenManual(nextBuildProvider, (_, _) => _renewLater()).close,
       _icon.picked.listen(_does).cancel,
       ?_note?.closedPicked.listen(_does).cancel,
     ];
@@ -137,9 +147,6 @@ class _Closed {
 
   /// Until Ruddr takes the new version it found.
   Timer? _renewing;
-
-  /// The new version it tried to take, which it tries once.
-  String? _tried;
 
   void dispose() {
     _gone = true;
@@ -244,7 +251,7 @@ class _Closed {
 
   void _renewLater() {
     _renewing?.cancel();
-    if (!_frame.closed.value || !_ref.read(newBuildProvider)) return;
+    if (!_frame.closed.value || _ref.read(nextBuildProvider) == null) return;
     _renewing = Timer(renewsAfter, _renew);
   }
 
@@ -252,17 +259,14 @@ class _Closed {
   /// alone holds something you began, or did, which waits for your Reopen, or
   /// for when it no longer does.
   Future<void> _renew() async {
-    final build = _ref.read(installedBuildProvider).value;
-    if (build == null || build == _tried) return;
+    final build = _ref.read(nextBuildProvider);
+    final reopener = _ref.read(reopenProvider.notifier);
+    if (build == null || !reopener.takes(build)) return;
     if (HeldHere.any ||
         _ref.read(draftSyncProvider).holdsYours ||
         _ref.read(actsProvider).any((act) => !act.answered)) {
       return _renewLater();
     }
-    // One it gave up, as you opened the window meanwhile, comes in as you next
-    // close it.
-    if (await _ref.read(reopenProvider.notifier).reopen(closed: true)) {
-      _tried = build;
-    }
+    await reopener.reopen(closed: true);
   }
 }

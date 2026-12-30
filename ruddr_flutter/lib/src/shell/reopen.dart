@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show Random;
+import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ruddr_client/baked_changes.dart' show newestVersion;
 
 import '../model/change.dart';
 import '../model/chat.dart';
@@ -19,9 +23,11 @@ import 'decisions_state.dart';
 import 'draft_sync.dart' show draftSyncProvider;
 import 'files_state.dart'
     show FilesHanded, FilesOf, FilesPlace, FilesSpot, FilesSpots;
+import 'goes_on_closed.dart' show ClosedNote, closedNoteProvider;
 import 'project_work.dart' show CodeShows;
 import 'list_spots.dart' show ChatsStand;
 import 'live_pages.dart';
+import 'menu_toast.dart' show menuToastProvider;
 import 'new_chat.dart' show NewChatPlace;
 import 'pages_state.dart';
 import 'rail_state.dart';
@@ -54,13 +60,25 @@ abstract interface class Install {
   /// The changes that build carries; none when they can't be read.
   Future<List<Change>> changes();
 
-  /// Starts the app installed there to the view [args] name. True once it
-  /// starts in a window of its own, for this one to close; false when this
-  /// one stays, for Reopen to ask again, as when it's the platform that ends
-  /// the app to put the new one in, and it didn't. One that takes the place
-  /// of a [closed] window comes back so (A546), and asks you nothing: false
-  /// where it would have to.
-  Future<bool> start(List<String> args, {bool closed = false});
+  /// Starts the app installed there to the view [args] name: the one that
+  /// starts in a window of its own, for this one to end once it's up (A665);
+  /// none when this one stays, for Reopen to ask again, as when it's the
+  /// platform that ends the app to put the new one in, and it didn't. One that
+  /// takes the place of a [closed] window comes back so (A546), and asks you
+  /// nothing: none where it would have to.
+  Future<StartingApp?> start(List<String> args, {bool closed = false});
+}
+
+/// The installed app as it starts, which the one that started it waits for.
+abstract interface class StartingApp {
+  /// Once it says that it's up: its window drawn, and shown, or left closed.
+  Future<void> get up;
+
+  /// Once it has ended, by itself or by [end].
+  Future<void> get ended;
+
+  /// Ends it, however it stands.
+  void end();
 }
 
 /// The install the app runs from, which `main` sets on a desktop. A phone
@@ -72,12 +90,18 @@ final installedBuildProvider = StreamProvider<String?>(
   (ref) => ref.watch(installProvider)?.build ?? const Stream.empty(),
 );
 
-/// Whether another build than the app's own is installed, for Reopen to
-/// open. Never without a `ruddr.build`.
-final newBuildProvider = Provider<bool>((ref) {
+/// The build installed, where it's another than the app's own; null without
+/// one, as without a `ruddr.build`.
+final nextBuildProvider = Provider<String?>((ref) {
   final installed = ref.watch(installedBuildProvider).value;
-  return installed != null && installed != ref.watch(ownBuildProvider);
+  return installed == ref.watch(ownBuildProvider) ? null : installed;
 });
+
+/// Whether another build than the app's own is installed, for Reopen to
+/// open.
+final newBuildProvider = Provider<bool>(
+  (ref) => ref.watch(nextBuildProvider) != null,
+);
 
 /// The app installed beside [executable], the one running, as the install
 /// puts it there: it renames each file it replaces aside, puts the new one
@@ -102,6 +126,11 @@ class InstalledApp implements Install {
   /// was, before its view. Linux's runner, which shows the window once it's
   /// drawn, reads it too (`my_application.cc`, kClosed).
   static const startsClosed = '--closed';
+
+  /// What tells the new one where the running one hears that it's up, before
+  /// its view: a port on this machine, and the word to say there ([tellUp]). A
+  /// version from before A665 says nothing there, so Reopen goes back to none.
+  static const saysUp = '--says-up=';
 
   @override
   Stream<String?> get build {
@@ -180,22 +209,127 @@ class InstalledApp implements Install {
   Future<String?> version() async => null;
 
   @override
-  Future<bool> start(List<String> args, {bool closed = false}) async {
-    await Process.start(executable, [
-      replaces,
-      if (closed) startsClosed,
-      ...args,
-    ], mode: ProcessStartMode.detached);
-    return true;
+  Future<StartingApp?> start(List<String> args, {bool closed = false}) async {
+    final hears = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final word = _word();
+    try {
+      final app = await Process.start(
+        executable,
+        [
+          replaces,
+          if (closed) startsClosed,
+          '$saysUp${hears.port}:$word',
+          ...args,
+        ],
+        // Both tell when it ends, where a detached one doesn't, and neither
+        // ends it with this one. On Linux it writes where this one does, since
+        // a pipe that breaks as this one goes can end it. On Windows, one that
+        // does holds all that this one has open, its connections and its ports
+        // too, long after it; and a pipe that breaks there fails only what's
+        // written to it, which Ruddr never does.
+        mode: Platform.isWindows
+            ? ProcessStartMode.normal
+            : ProcessStartMode.inheritStdio,
+      );
+      if (Platform.isWindows) {
+        unawaited(app.stdout.drain<void>());
+        unawaited(app.stderr.drain<void>());
+      }
+      return _StartedApp(app, hears, word);
+    } catch (_) {
+      await hears.close();
+      rethrow;
+    }
+  }
+
+  /// A word no other program would say.
+  static String _word() {
+    final random = Random.secure();
+    return [
+      for (var at = 0; at < 4; at++)
+        random.nextInt(1 << 32).toRadixString(16).padLeft(8, '0'),
+    ].join();
+  }
+
+  /// Whether what this one was [given] has it take the place of a Ruddr that
+  /// waits for it to be up.
+  static bool takesPlace(List<String> given) =>
+      given.any((arg) => arg.startsWith(saysUp));
+
+  /// Tells the Ruddr whose place this one takes, by what it was [given]
+  /// ([takesPlace]), that it's up: done once that one has gone.
+  static Future<void> tellUp(List<String> given) async {
+    final said = given.firstWhere((arg) => arg.startsWith(saysUp));
+    final [port, word] = said.substring(saysUp.length).split(':');
+    try {
+      final before = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        int.parse(port),
+      );
+      // Where that one goes first, the drain says so.
+      before.done.ignore();
+      before.write(word);
+      await before.drain<void>();
+      before.destroy();
+    } on SocketException {
+      // It has gone already, or went as it was told.
+    }
+  }
+}
+
+/// The installed app, [_app], as this one started it, which says [_word] to
+/// [_hears] once it's up ([InstalledApp.tellUp]).
+class _StartedApp implements StartingApp {
+  _StartedApp(this._app, this._hears, this._word) {
+    _hears.listen((said) {
+      // It stays open until this one ends, which the new one waits for.
+      _said.add(said);
+      final heard = StringBuffer();
+      utf8.decoder
+          .bind(said)
+          .listen(
+            (part) {
+              heard.write(part);
+              if (heard.toString() == _word && !_up.isCompleted) _up.complete();
+            },
+            onError: (Object _) {},
+            cancelOnError: true,
+          );
+    });
+    unawaited(ended.then((_) => _hearsNoMore()));
+  }
+
+  final Process _app;
+  final ServerSocket _hears;
+  final String _word;
+  final _said = <Socket>[];
+
+  final _up = Completer<void>();
+
+  @override
+  Future<void> get up => _up.future;
+
+  @override
+  Future<void> get ended => _app.exitCode;
+
+  @override
+  void end() => _app.kill(ProcessSignal.sigkill);
+
+  void _hearsNoMore() {
+    unawaited(_hears.close());
+    for (final said in _said) {
+      said.destroy();
+    }
   }
 }
 
 /// What of [given], all that Ruddr was started with, is its view's
-/// ([reopenArgs]): not that it starts closed, nor the notifications the
-/// version before handed over.
+/// ([reopenArgs]): not that it starts closed, nor where it says that it's up,
+/// nor the notifications the version before handed over.
 List<String> viewIn(List<String> given) => [
   for (final arg in given)
     if (arg != InstalledApp.startsClosed &&
+        !arg.startsWith(InstalledApp.saysUp) &&
         !arg.startsWith(HandsOverNotifications.flag))
       arg,
 ];
@@ -1005,26 +1139,41 @@ SidePanel? _panelOf(
 }
 
 /// Reopen: it starts the installed app with the view as it stands
-/// ([reopenArgs]), then closes this window, so that the new one opens to
-/// it, where this one was (DesktopFrame). Once it has started it, it asks
-/// no more, as this one ends. A closed Ruddr reopens closed, by itself
-/// (goes_on_closed.dart).
+/// ([reopenArgs]), so that the new one opens to it, where this one is
+/// (DesktopFrame), and ends this one once that one is up, or goes on where it
+/// doesn't start (A665). It asks no more meanwhile. A closed Ruddr reopens
+/// closed, by itself (goes_on_closed.dart).
 final reopenProvider = NotifierProvider<Reopener, bool>(Reopener.new);
 
 class Reopener extends Notifier<bool> {
+  /// How long a new version has to say that it's up (A665).
+  static const waits = Duration(seconds: 30);
+
   /// Whether it has started the installed app.
   @override
   bool build() => false;
 
-  /// Starts the installed app in this one's place, and ends this one once it
-  /// started: whether it asked for it to start. [closed], as Ruddr takes a new
-  /// version by itself, it asks only while the window is closed still, as the
-  /// system has it: one you opened meanwhile stays, for your Reopen (A664).
-  Future<bool> reopen({bool closed = false}) async {
+  /// The build it doesn't take by itself: it didn't start, or was tried so,
+  /// and waits for your Reopen, or for a newer one.
+  String? _tried;
+
+  /// Whether it takes [build] by itself, its window closed.
+  bool takes(String build) => build != _tried;
+
+  /// Starts the installed app in this one's place, and ends this one once that
+  /// one says it's up. One that ends before, or says nothing for [waits], is
+  /// ended, and this one stays as it was, and says so (A665). [closed], as
+  /// Ruddr takes a new version by itself, it asks only while the window is
+  /// closed still, as the system has it: one you opened meanwhile stays, for
+  /// your Reopen (A664).
+  Future<void> reopen({bool closed = false}) async {
     final install = ref.read(installProvider);
     final frame = ref.read(windowFrameProvider);
-    if (state || install == null || frame == null) return false;
+    if (state || install == null || frame == null) return;
     state = true;
+    final build = ref.read(installedBuildProvider).value;
+    final note = ref.read(closedNoteProvider);
+    unawaited(note?.takeNotStartedDown());
     // Where the platform opens the new version itself, it finds the view in
     // the file every start reads (A490).
     final keeper = ref.read(viewKeeperProvider);
@@ -1039,29 +1188,110 @@ class Reopener extends Notifier<bool> {
     // stand (L105).
     await ref.read(livePagesProvider.notifier).kept();
     // What you've begun writing is the server's, or in this device's file,
-    // for it to take up (A533).
+    // for it to take up (A533). What you write or send from now on is there
+    // too as this one ends, which the new one waits for ([KeptAtStart]).
     await ref.read(draftSyncProvider).putDown();
-    if (closed && !await frame.closedNow()) {
-      _stays(keeper);
-      return false;
-    }
-    var started = false;
+    // As its files have it now, whatever is installed over it meanwhile.
+    final version = await _versionOf(install);
+    if (closed && !await frame.closedNow()) return _stays(keeper);
+    final before = _tried;
+    if (closed) _tried = build;
+    final _Went went;
+    StartingApp? starting;
     try {
-      started = await install.start([
+      starting = await install.start([
         if (ref.read(systemNotificationsProvider)
             case final HandsOverNotifications notifications)
           ...notifications.handedOver,
         ...args,
       ], closed: closed);
+      went = starting == null
+          ? _Went.notPutIn
+          : await _wait(starting, frame, closed: closed);
     } catch (error, stack) {
       _report(error, stack, 'while starting the installed app');
-    }
-    if (started) {
-      frame.quit();
-    } else {
+      starting?.end();
       _stays(keeper);
+      // A platform that puts it in itself says why it didn't.
+      if (error is PlatformException) return;
+      _tried = build;
+      return _sayNotStarted(version, frame, note);
     }
-    return true;
+    switch (went) {
+      case _Went.up:
+        frame.quit();
+      case _Went.notPutIn:
+        _stays(keeper);
+      case _Went.givenUp:
+        starting!.end();
+        _tried = before;
+        _stays(keeper);
+      case _Went.notUp:
+        starting!.end();
+        _tried = build;
+        _stays(keeper);
+        _sayNotStarted(version, frame, note);
+    }
+  }
+
+  /// How [starting] goes, this one's window [closed] or open. It's given up
+  /// once you open this one or close it meanwhile, which stays as you have it;
+  /// and once you quit this one, it ends with it.
+  Future<_Went> _wait(
+    StartingApp starting,
+    WindowFrame frame, {
+    required bool closed,
+  }) async {
+    final went = Completer<_Went>();
+    void goes(_Went how) {
+      if (!went.isCompleted) went.complete(how);
+    }
+
+    void turned() {
+      if (frame.closed.value != closed) goes(_Went.givenUp);
+    }
+
+    final late = Timer(waits, () => goes(_Went.notUp));
+    final quitting = AppLifecycleListener(
+      onExitRequested: () async {
+        goes(_Went.givenUp);
+        starting.end();
+        return AppExitResponse.exit;
+      },
+    );
+    frame.closed.addListener(turned);
+    turned();
+    unawaited(starting.ended.then((_) => goes(_Went.notUp)));
+    unawaited(starting.up.then((_) => goes(_Went.up)));
+    final how = await went.future;
+    // The system has it, where the window's word of it is on its way.
+    final opened = how == _Went.up && closed && !await frame.closedNow();
+    late.cancel();
+    frame.closed.removeListener(turned);
+    quitting.dispose();
+    return opened ? _Went.givenUp : how;
+  }
+
+  /// The version [install] has, by the changes it carries where only they say
+  /// it; null where that's this one's too, or none.
+  Future<String?> _versionOf(Install install) async {
+    String? newest(List<Change> changes) =>
+        newestVersion([for (final change in changes) ?change.version]);
+    final own = newest(ref.read(changesAtStartProvider).own);
+    final next = await install.version() ?? newest(await install.changes());
+    return next == own ? null : next;
+  }
+
+  /// Says that [version] didn't start: in the window, or by the system's
+  /// notification, [note], where it's closed.
+  void _sayNotStarted(String? version, WindowFrame frame, ClosedNote? note) {
+    if (frame.closed.value) {
+      unawaited(note?.showNotStarted(version));
+    } else if (ref.mounted) {
+      ref
+          .read(menuToastProvider.notifier)
+          .show(NotStarted.title(version), line: NotStarted.line);
+    }
   }
 
   /// This one goes on, for Reopen to try again.
@@ -1092,6 +1322,31 @@ class Reopener extends Notifier<bool> {
           context: ErrorDescription(doing),
         ),
       );
+}
+
+/// How a new version went, once this one started it.
+enum _Went {
+  /// It says it's up.
+  up,
+
+  /// It ended before that, or said nothing in time.
+  notUp,
+
+  /// You opened this one's window, or closed it, as it started.
+  givenUp,
+
+  /// The platform that puts it in didn't.
+  notPutIn,
+}
+
+/// What Ruddr says of a new version that didn't start (A665).
+abstract final class NotStarted {
+  /// Over its [line], with the [version] it tried, where that's known.
+  static String title(String? version) => version == null
+      ? "Ruddr's new version didn't start"
+      : "Ruddr $version didn't start";
+
+  static const line = 'This version goes on. Reopen tries again.';
 }
 
 /// Reopen in the window's bar, once another build is installed: golden, as

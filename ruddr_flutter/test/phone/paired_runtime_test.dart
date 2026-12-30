@@ -536,7 +536,7 @@ void main() {
           final root = ProviderContainer(overrides: runtimes.root.overrides);
           addTearDown(root.dispose);
 
-          final started = root.read(keptSendsAtStartProvider);
+          final started = root.read(keptSendsAtStartProvider)!;
 
           expect(
             (

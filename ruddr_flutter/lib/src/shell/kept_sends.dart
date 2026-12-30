@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../backend/backend.dart';
 import '../backend/token_keep.dart' show pairingNameOf;
@@ -157,12 +158,29 @@ class KeptSendsFile with KeptWhole<KeptSends> {
 /// none in tests, unless one gives it.
 final keptSendsFileProvider = Provider<KeptSendsFile?>((ref) => null);
 
-/// What it kept as the window started, which `main` sets.
-final keptSendsAtStartProvider = Provider<KeptSends>((ref) => KeptSends.none);
+/// What it kept as the window started, which `main` sets. Null while the Ruddr
+/// whose place this one takes is there still, which goes on keeping there what
+/// you write and send in it until it ends (A665; [keptSendsOnce]).
+final keptSendsAtStartProvider = Provider<KeptSends?>((ref) => KeptSends.none);
+
+/// [keptSendsAtStartProvider], as [read] gives it once [gone]: the Ruddr whose
+/// place this one takes has ended.
+Override keptSendsOnce(Future<void> gone, Future<KeptSends> Function() read) {
+  final left = ValueNotifier<KeptSends?>(null);
+  unawaited(gone.then((_) async => left.value = await read()));
+  return keptSendsAtStartProvider.overrideWith((ref) {
+    left.addListener(ref.invalidateSelf);
+    ref.onDispose(() => left.removeListener(ref.invalidateSelf));
+    return left.value;
+  });
+}
 
 /// What names this app's pairing with its server, which what waits is tied
-/// to: never its token. None while it isn't paired.
+/// to: never its token. None while it isn't paired, nor while another Ruddr
+/// keeps what waits ([keptSendsAtStartProvider]): one alone sends it, and
+/// writes to its file.
 final pairingNameProvider = Provider<String?>((ref) {
+  if (ref.watch(keptSendsAtStartProvider) == null) return null;
   if (ref.watch(appPairingProvider) != AppPairing.paired) return null;
   return switch (ref.read(backendProvider).pairedToken) {
     final token? => pairingNameOf(token),
@@ -185,7 +203,7 @@ class TakenBack extends Refused {
 /// each box that the server doesn't have, until it does. An app that isn't
 /// paired keeps none.
 class KeepsSends {
-  KeepsSends(this._ref) : _started = _ref.read(keptSendsAtStartProvider) {
+  KeepsSends(this._ref) {
     _ref.onDispose(() {
       for (final soon in _soon) {
         soon.cancel();
@@ -196,8 +214,9 @@ class KeepsSends {
 
   final Ref _ref;
 
-  /// What the last start left, until this app's pairing is known.
-  KeptSends? _started;
+  /// Whether it has what the last start left, as it does once this app's
+  /// pairing is known.
+  var _hasStarted = false;
 
   /// What of it is this pairing's, until it goes on ([left]).
   var _left = const <KeptSend>[];
@@ -626,9 +645,10 @@ class KeepsSends {
   /// is kept on, and what it left through another goes.
   void _paired(String pairing) {
     _pairing = pairing;
-    final started = _started;
-    _started = null;
-    if (started == null || started.isEmpty) return;
+    if (_hasStarted) return;
+    _hasStarted = true;
+    final started = _ref.read(keptSendsAtStartProvider)!;
+    if (started.isEmpty) return;
     if (started.pairing != pairing) return _write();
     _left = [...started.sends]..sort((a, b) => a.at.compareTo(b.at));
     for (final send in _left) {

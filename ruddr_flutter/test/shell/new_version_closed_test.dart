@@ -51,13 +51,14 @@ import 'window_closed_test.dart' show startClosed;
 // with nothing of yours lost.
 
 /// Starts Ruddr as build b1, [install] beside it, on Search's chat, in [frame]
-/// with [icon] by the clock.
+/// with [icon] by the clock, and [note] for what it says closed.
 Future<void> startB1(
   WidgetTester tester, {
   required FakeInstall install,
   required WindowFrame frame,
   required FakeBackend backend,
   FakeClockIcon? icon,
+  FakeClosedNote? note,
   SystemNotifications? notifications,
   List<Override> overrides = const [],
 }) async {
@@ -69,7 +70,7 @@ Future<void> startB1(
     clock: drawingClock(CallsPage.at),
     overrides: [
       ...runningBuild('b1', install: install),
-      ...byTheClock(icon ?? FakeClockIcon()),
+      ...byTheClock(icon ?? FakeClockIcon(), note: note),
       systemNotificationsProvider.overrideWithValue(notifications),
       ...overrides,
     ],

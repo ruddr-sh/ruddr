@@ -368,13 +368,15 @@ class SendsOnDevice extends KeptSendsFile {
 }
 
 /// The app's build numbered [app] and [backend]'s server's numbered
-/// [server], with [sends] the device's file and what it holds now: a server
-/// at the app's build or later takes each send's id once.
+/// [server], with [sends] the device's file and what it holds now, or, started
+/// in the place of a Ruddr that's there still, once that one has [gone]: a
+/// server at the app's build or later takes each send's id once.
 List<Override> cutOffStart(
   FakeBackend backend, {
   required SendsOnDevice sends,
   int app = 7,
   int server = 7,
+  Future<void>? gone,
 }) {
   backend.serverRuns = ServerChanges(
     build: 'build-$server',
@@ -384,9 +386,13 @@ List<Override> cutOffStart(
   return [
     installedBuildNumberProvider.overrideWithValue(app),
     keptSendsFileProvider.overrideWithValue(sends),
-    keptSendsAtStartProvider.overrideWithValue(
-      sends.holds == null ? KeptSends.none : KeptSendsFile.decode(sends.holds!),
-    ),
+    gone == null
+        ? keptSendsAtStartProvider.overrideWithValue(
+            sends.holds == null
+                ? KeptSends.none
+                : KeptSendsFile.decode(sends.holds!),
+          )
+        : keptSendsOnce(gone, sends.read),
     writeCountProvider.overrideWithValue(sends.startsCounting()),
   ];
 }
