@@ -42,11 +42,11 @@ abstract interface class AnywhereWay {
   /// for the phone to dial again.
   void networkChanged();
 
-  /// A connection to [pc]'s server's Wi-Fi listener, as a socket of the
-  /// phone's own, over the connection [reach] stands: TLS is the https's,
-  /// inside it, pinned by the QR's key ([PinnedHttps]). Fails while none
-  /// stands.
-  Future<Socket> open(PairedPc pc);
+  /// A stream to [pc]'s server's Wi-Fi listener, over the connection [reach]
+  /// stands: TLS is the https's, inside it, pinned by the QR's key
+  /// ([PinnedHttps]), over a socket of the phone's own ([pairedOver]). Fails
+  /// while none stands.
+  Future<PassSide> open(PairedPc pc);
 
   /// Asks ruddr.sh to let the phone through Anywhere's relays to [pc]'s
   /// server with the pairing [ticket] its QR carried (S480; anywhere.md,
@@ -318,8 +318,7 @@ final class IrohAnywhere implements AnywhereWay {
   };
 
   @override
-  Future<Socket> open(PairedPc pc) async =>
-      pairedOver(await _stream(pc.endpointId, pc.name));
+  Future<PassSide> open(PairedPc pc) => _stream(pc.endpointId, pc.name);
 
   /// Reaches the server whose EndpointId is [server] ([reach]).
   Future<bool> _reach(String server) {
@@ -886,7 +885,7 @@ final class AnywhereBehind implements AnywhereWay {
   }
 
   @override
-  Future<Socket> open(PairedPc pc) async {
+  Future<PassSide> open(PairedPc pc) async {
     final server = pc.endpointId;
     if (!_lent || server == null) {
       return switch (_own) {
@@ -900,7 +899,7 @@ final class AnywhereBehind implements AnywhereWay {
     if (await _ask(_openAsk, server, also: ours.sendPort) case (
       answer: final SendPort theirs,
     )) {
-      return pairedOver(portSide(ours, theirs));
+      return portSide(ours, theirs);
     }
     ours.close();
     throw SocketException('Anywhere reaches no server of ${pc.name} now');

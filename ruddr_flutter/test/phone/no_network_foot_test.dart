@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -28,7 +30,7 @@ import '../support/unreached_head.dart';
 /// in listening to its runner as the app's do. What they do is real time's,
 /// so a test's steps run outside its fake one.
 final class PairedPhone {
-  PairedPhone._(this._ways, this.runner, this.backend);
+  PairedPhone._(this._ways, this._port, this.runner, this.backend);
 
   /// One that has a network as it starts, unless it [hasNetwork] none.
   static Future<PairedPhone> make({required bool hasNetwork}) async {
@@ -56,10 +58,11 @@ final class PairedPhone {
     void answers() => backend.pcAnswers.value = ways.answers.value;
     ways.answers.addListener(answers);
     answers();
-    return PairedPhone._(ways, runner, backend);
+    return PairedPhone._(ways, port, runner, backend);
   }
 
   final PhoneWays _ways;
+  final int _port;
   final Runner runner;
   final FakeBackend backend;
 
@@ -83,12 +86,33 @@ final class PairedPhone {
     await settle(tester);
   }
 
+  /// Studio-PC is back at its address, so busy that it takes each connection
+  /// and answers nothing on it, and the phone's next look waits for its answer.
+  Future<void> looksAtBusyPc(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await fakeRuddr(_port, secure: testPcSecurity(), takes: () => _never);
+      final said = Completer<void>();
+      void answers() => said.isCompleted ? null : said.complete();
+      _ways.answers.addListener(answers);
+      unawaited(_ways.server.lookAgain());
+      await said.future
+          .timeout(const Duration(seconds: 8))
+          .then((_) {}, onError: (Object _) {});
+      _ways.answers.removeListener(answers);
+    });
+    await settle(tester);
+  }
+
   /// A look for its PC ends, and the app shows what it found.
   Future<void> looks(WidgetTester tester) async {
     await tester.runAsync(_ways.server.lookAgain);
     await settle(tester);
   }
 }
+
+/// The answer of a PC that never gives one, held here: a connection nothing
+/// holds is closed as the memory it stood in is swept.
+final Future<bool> _never = Completer<bool>().future;
 
 /// What Home's foot says of the server: that it can't be reached, and that
 /// its PC isn't where it was, with Scan again.
@@ -132,6 +156,36 @@ void main() {
           await phone.looks(tester);
 
           expect(footSays(), (unreached: false, scanAgain: true));
+        },
+        variant: bothPhones,
+      );
+    },
+  );
+
+  group(
+    'Given a phone paired with Studio-PC, nobody at its address as the app starts,',
+    () {
+      late PairedPhone phone;
+
+      setUp(() async => phone = await PairedPhone.make(hasNetwork: true));
+
+      testWidgets(
+        'when Studio-PC is back there, so busy that it takes the connection of the next look and answers nothing yet, '
+        "then Home's foot says it can't reach your server, where it offered Scan again (A726).",
+        (tester) async {
+          phone.backend.loseServer(after: const Duration(seconds: 5));
+          await phone.starts(tester);
+          final before = footSays();
+
+          await phone.looksAtBusyPc(tester);
+
+          expect(
+            [before, footSays()],
+            [
+              (unreached: false, scanAgain: true),
+              (unreached: true, scanAgain: false),
+            ],
+          );
         },
         variant: bothPhones,
       );

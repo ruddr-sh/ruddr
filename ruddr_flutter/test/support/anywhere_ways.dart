@@ -8,9 +8,8 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 /// A stand-in of Anywhere's way (A332), mechanics only, in iroh's place: it
 /// reaches the PC's server while [reaches] holds, each reach told in
 /// [reached]; opens each connection to 127.0.0.1's [behind], as a stream
-/// of its connection reaches the server's Wi-Fi listener, through the
-/// phone's own loopback pair ([pairedOver]), or fails each, its connection
-/// closed ([opens]); and admits a pairing's ticket
+/// of its connection reaches the server's Wi-Fi listener, or fails each, its
+/// connection closed ([opens]); and admits a pairing's ticket
 /// while [admits] holds, each ticket told in [admitted]. Each reach
 /// answers once [answering] has, as a dial that takes its time; it says a
 /// server doesn't admit the phone ([refusedBy]); and it tells whether it was
@@ -64,12 +63,8 @@ final class StandInAnywhere implements AnywhereWay {
   }
 
   @override
-  Future<Socket> open(PairedPc pc) async => opens
-      ? pairedOver(
-          socketSide(
-            await Socket.connect(InternetAddress.loopbackIPv4, behind),
-          ),
-        )
+  Future<PassSide> open(PairedPc pc) async => opens
+      ? socketSide(await Socket.connect(InternetAddress.loopbackIPv4, behind))
       : throw const SocketException('Its connection closed');
 
   @override

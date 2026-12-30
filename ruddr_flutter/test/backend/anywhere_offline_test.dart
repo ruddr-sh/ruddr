@@ -1,11 +1,10 @@
 @Tags(['server'])
 library;
 
-import 'dart:io' show Socket;
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iroh_flutter/iroh_flutter.dart' show SecretKey;
 import 'package:ruddr_client/endpoint_id.dart';
+import 'package:ruddr_client/socket_pass.dart' show PassSide;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/phone_key.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
@@ -354,7 +353,7 @@ void main() {
     "Given a phone away from home on the one connection to Studio-PC's server, a direct path and no relay between them,",
     () {
       late DirectServer server;
-      late Socket stream;
+      late PassSide stream;
 
       setUp(() async {
         reachLoopback();
@@ -380,7 +379,7 @@ void main() {
         () async {
           final silence = Stopwatch()..start();
           server.fallsSilent();
-          await stream
+          await stream.sends
               .drain<void>()
               .then((_) {}, onError: (Object _) {})
               .timeout(const Duration(minutes: 1));
