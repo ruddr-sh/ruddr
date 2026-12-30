@@ -363,6 +363,10 @@ abstract interface class ServerApi {
   /// server reads it back (S758).
   Stream<wire.ChatFound> findInChat(int chatId, String words);
 
+  /// `chats.findSaid(words)`: every chat where they were said, as the server
+  /// finds them (S836).
+  Stream<wire.ChatsFound> findInMessages(String words);
+
   /// `chat.links(chatId)`: its artifacts and links.
   Future<wire.ChatLinks> chatLinks(int chatId);
 
@@ -2790,6 +2794,10 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.ChatFound> findInChat(int chatId, String words) =>
       client.chat.find(chatId, words);
+
+  @override
+  Stream<wire.ChatsFound> findInMessages(String words) =>
+      client.chats.findSaid(words);
 
   @override
   Future<wire.ChatLinks> chatLinks(int chatId) => client.chat.links(chatId);

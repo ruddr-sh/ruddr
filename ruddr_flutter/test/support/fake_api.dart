@@ -1398,6 +1398,18 @@ class FakeApi implements ServerApi {
     return _streamOf('chat.find', finds.stream);
   }
 
+  /// Each search of every chat's messages asked for, in order: the test tells
+  /// it, or fails it, on its stream (S836).
+  final messagesFinds = <StreamController<wire.ChatsFound>>[];
+
+  @override
+  Stream<wire.ChatsFound> findInMessages(String words) {
+    calls.add(['findInMessages', words]);
+    final finds = StreamController<wire.ChatsFound>();
+    messagesFinds.add(finds);
+    return finds.stream;
+  }
+
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
   /// where none is set.
   final chatLinksOf = <int, wire.ChatLinks>{};

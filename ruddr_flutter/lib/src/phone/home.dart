@@ -18,6 +18,7 @@ import '../shell/empty_states.dart';
 import '../shell/feedback.dart' show FeedbackDoor;
 import '../shell/found_words.dart' show FoundWords;
 import '../shell/list_spots.dart' show chatsSpotProvider;
+import '../shell/messages_find_state.dart' show messagesWaitOf;
 import '../shell/on_its_way.dart';
 import '../shell/pairing_state.dart';
 import '../shell/out_of_reach.dart' show phoneUnreachedProvider;
@@ -358,6 +359,10 @@ class _HomeList extends HookConsumerWidget {
           )
         : chatsListed(ref, find);
     final looks = find.trim().isNotEmpty;
+    // Whether Find still looks in the messages, or couldn't, with no row
+    // found so far, which the list's middle says.
+    final none = looks && allFound(ref, find).isEmpty;
+    final wait = none ? messagesWaitOf(ref) : null;
     final scroll = useViewsScroll(
       ref,
       view: projects ? RailView.projects : RailView.chats,
@@ -437,6 +442,7 @@ class _HomeList extends HookConsumerWidget {
                         ),
                 ),
               ),
+              FoundInMessages(find: find),
             ],
           ),
         ),
@@ -444,7 +450,13 @@ class _HomeList extends HookConsumerWidget {
           duration: motion.medium,
           switchInCurve: Motion.curve,
           switchOutCurve: Motion.reverseCurve,
-          child: !projects && chats.isEmpty
+          child: wait != null
+              ? WaitsFor(
+                  key: const ValueKey('looks'),
+                  wait: wait,
+                  builder: (_) => const SizedBox.shrink(),
+                )
+              : !projects && (looks ? none : chats.isEmpty)
               ? KeyedSubtree(
                   key: ValueKey(looks),
                   child: looks

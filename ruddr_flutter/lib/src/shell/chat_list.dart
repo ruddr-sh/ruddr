@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/find_words.dart';
 
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/answered_thread.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart';
 import '../model/chat_thread.dart';
 import '../model/found.dart';
 import '../model/project.dart';
@@ -24,6 +26,7 @@ import '../widgets/count_pill.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/floating.dart';
 import '../widgets/fold.dart';
+import '../widgets/found_words.dart' as lit;
 import '../widgets/glide_list.dart';
 import '../widgets/hover_rest.dart';
 import '../widgets/layout_table.dart';
@@ -44,6 +47,7 @@ import 'bring_in.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'chat_acts.dart' show chatActLateProvider;
+import 'chat_find_view.dart' show openFoundIn;
 import 'chat_menu.dart';
 import 'found_words.dart';
 import 'info_run.dart'
@@ -973,6 +977,51 @@ Widget latestOf(
   DateTime? now,
   String? answeredName,
   String find = '',
+}) =>
+    _insteadOfLatest(
+      chat,
+      style,
+      agent: agent,
+      from: from,
+      coordinator: coordinator,
+      chats: chats,
+      dotted: dotted,
+      now: now,
+      answeredName: answeredName,
+      find: find,
+    ) ??
+    MessageLine(
+      chat.latest ?? '',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+      chats: chats,
+      find: find,
+    );
+
+/// Whether what [chat]'s row says, [dotted] or not, is its latest message
+/// ([latestOf]), and nothing in its place.
+bool saysLatest(
+  Chat chat, {
+  required AgentDescriptor agent,
+  bool dotted = false,
+}) =>
+    _insteadOfLatest(chat, const TextStyle(), agent: agent, dotted: dotted) ==
+    null;
+
+/// What [chat]'s row says in its latest message's place ([latestOf]); null
+/// while it says that message.
+Widget? _insteadOfLatest(
+  Chat chat,
+  TextStyle style, {
+  required AgentDescriptor agent,
+  FoundAgent? from,
+  String? coordinator,
+  ChatNames chats = ChatNames.none,
+  bool dotted = false,
+  DateTime? now,
+  String? answeredName,
+  String find = '',
 }) => switch (chat) {
   // Where it came from, by its agent's name where that names it (A147).
   Chat(:final comingIn?) => Text(
@@ -1096,14 +1145,7 @@ Widget latestOf(
     written: true,
     find: find,
   ),
-  _ => MessageLine(
-    chat.latest ?? '',
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: style,
-    chats: chats,
-    find: find,
-  ),
+  _ => null,
 };
 
 /// Whether [thread]'s news came after the chat's latest message, which
@@ -1214,6 +1256,51 @@ class _ProjectFadeState extends State<_ProjectFade>
   }
 }
 
+/// What was [said] in a chat of [words], as you typed them, as a Find among
+/// your chats found it.
+typedef FoundMessage = ({String words, MessagesIn said});
+
+/// [found]'s message on a row's one line, its words lit: "You: " before
+/// yours, and cut before them where they'd stand too far along it.
+class _FoundLine extends StatelessWidget {
+  const _FoundLine(this.found, {required this.style});
+
+  final FoundMessage found;
+  final TextStyle style;
+
+  /// How many characters it leaves before the first word, at the most.
+  static const _before = 12;
+
+  @override
+  Widget build(BuildContext context) {
+    final words = FindWords.of(found.words);
+    final text = found.said.newest.text;
+    final lead = switch (found.said.by) {
+      FoundKind.yours || FoundKind.attached => 'You: ',
+      _ => '',
+    };
+    return lit.FoundWords.of(
+      words,
+      skips: lead.length,
+      child: Text(
+        '$lead${_cut(text, words.marksIn(text).firstOrNull?.start ?? 0)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+
+  /// [text] from the first word that starts near enough before [first].
+  static String _cut(String text, int first) {
+    if (first <= _before) return text;
+    final from = first - _before;
+    // None starts there in a long word, which it cuts.
+    final word = text.substring(from - 1, first).indexOf(' ');
+    return '\u2026${text.substring(word < 0 ? from : from + word)}';
+  }
+}
+
 /// What a click on a chat's row opens, whatever waits on it: its chat
 /// alone, its side panel as you left it, the row working as the chat
 /// (needs-you/p4 A). What waits opens from the row's card ([NeedCard]),
@@ -1261,9 +1348,13 @@ class ListedRow extends StatelessWidget {
     this.selected = false,
     this.picked = false,
     this.reads = RowReads.news,
+    this.found,
   });
 
   final ChatId chat;
+
+  /// As [ChatRow]'s.
+  final FoundMessage? found;
 
   /// The chat a new one's row stands for, which the window doesn't list.
   final Chat? draft;
@@ -1288,6 +1379,7 @@ class ListedRow extends StatelessWidget {
       left?.key == other.left?.key &&
       newsAt == other.newsAt &&
       reads == other.reads &&
+      found == other.found &&
       picked == other.picked &&
       selected == other.selected;
 
@@ -1316,6 +1408,7 @@ class ListedRow extends StatelessWidget {
         reads: reads,
         selected: selected,
         faces: faces,
+        found: found,
       ),
     );
   }
@@ -1417,9 +1510,15 @@ class ChatRow extends HookConsumerWidget {
     this.selected = false,
     this.faces,
     this.reads = RowReads.news,
+    this.found,
   });
 
   final Chat chat;
+
+  /// The message in it that a Find among your chats found, which it says in
+  /// its line's place, with when that was, and how many say the words in its
+  /// faces'; a tap opens the chat there. None in any other list (A630).
+  final FoundMessage? found;
 
   /// The new chat you left with words in its box that it stands for, and
   /// the one of them open again; null for a chat's row (A206).
@@ -1449,8 +1548,8 @@ class ChatRow extends HookConsumerWidget {
     final ground = rowGround(context);
     final hovered = useState(false);
     // An archived chat's says when it was archived (design page 17).
-    final archivedAt = chat.archivedAt;
-    final at = newsAt ?? chat.newsAt ?? chat.latestAt;
+    final archivedAt = found == null ? chat.archivedAt : null;
+    final at = found?.said.at ?? newsAt ?? chat.newsAt ?? chat.latestAt;
     // A start, or a command left running in the background, says since when
     // on its line, which changes at midnight.
     final since = chat.starting
@@ -1460,7 +1559,9 @@ class ChatRow extends HookConsumerWidget {
         : null;
     // A usage limit's wait says when it resumes in its time's place
     // (A165; the limits page's `#desk`), until that minute is over (L619).
-    final wait = chat.state == AgentState.idle ? chat.limitWait : null;
+    final wait = chat.state == AgentState.idle && found == null
+        ? chat.limitWait
+        : null;
     // What waits on you there, and in Focus's waiting parts, since when it
     // has waited, which its time says.
     final waits =
@@ -1497,7 +1598,9 @@ class ChatRow extends HookConsumerWidget {
     // A new chat whose start has been on its way past its wait says so in
     // its time's place (A425's answer 2), as does a chat with an act of
     // yours on it as long (A426's answer 1).
-    final startsLate = chat.id == NewChat.id
+    final startsLate = found != null
+        ? false
+        : chat.id == NewChat.id
         ? ref.watch(newChatProvider.select((draft) => draft?.late ?? false))
         : (this.left?.late ?? false) || ref.watch(chatActLateProvider(chat.id));
     final time = switch ((archivedAt, at)) {
@@ -1664,6 +1767,8 @@ class ChatRow extends HookConsumerWidget {
               hideCard();
               if (left != null) {
                 ref.read(newChatProvider.notifier).reopen(left.key);
+              } else if (found case final found?) {
+                openFoundIn(context, ref, found.said, found.words);
               } else {
                 openRowsChat(ref, chat);
               }
@@ -1885,6 +1990,10 @@ class ChatRow extends HookConsumerWidget {
                               : KeyedSubtree(
                                   key: const ValueKey(#line),
                                   child: switch (waits.turn) {
+                                    _ when found != null => _FoundLine(
+                                      found!,
+                                      style: lineStyle,
+                                    ),
                                     // A new chat's draft: Draft:, then
                                     // its words or its pictures, while its
                                     // box holds any (A206).
@@ -1949,13 +2058,24 @@ class ChatRow extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    // Its working members.
+                    // Its working members; or how many of its messages say
+                    // what Find looks for, where it's more than one.
                     Align(
                       alignment: Alignment.centerRight,
-                      child: _FacesRing(
-                        ring: ring,
-                        child: faces ?? const SizedBox.shrink(),
-                      ),
+                      child: switch (found) {
+                        (said: MessagesIn(:final count), words: _)
+                            when count > 1 =>
+                          Semantics(
+                            label: '$count messages',
+                            excludeSemantics: true,
+                            child: CountBadge(count),
+                          ),
+                        _? => const SizedBox.shrink(),
+                        null => _FacesRing(
+                          ring: ring,
+                          child: faces ?? const SizedBox.shrink(),
+                        ),
+                      },
                     ),
                   ],
                 ),

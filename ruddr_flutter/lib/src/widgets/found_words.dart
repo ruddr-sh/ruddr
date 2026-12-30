@@ -49,9 +49,12 @@ class FoundWords extends StatelessWidget {
 
   /// [child] with [words] lit in it, whatever Find is around it, as in a row
   /// of what one found.
-  const FoundWords.of(FindWords this.words, {super.key, required this.child})
-    : item = null,
-      skips = 0;
+  const FoundWords.of(
+    FindWords this.words, {
+    super.key,
+    this.skips = 0,
+    required this.child,
+  }) : item = null;
 
   final FindWords? words;
   final String? item;
