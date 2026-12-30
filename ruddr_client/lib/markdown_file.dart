@@ -9,7 +9,8 @@ import 'dart:convert';
 import 'package:markdown/markdown.dart' as md;
 
 import 'github_alerts.dart';
-import 'message_words.dart' show ImageWordsSyntax, NearAddressSyntax;
+import 'message_words.dart'
+    show ImageWordsSyntax, LineMarks, NearAddressSyntax, pictureWordsOf;
 
 export 'github_alerts.dart' show AlertKind;
 

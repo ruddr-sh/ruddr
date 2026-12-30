@@ -12,6 +12,11 @@ import 'review_generated.dart';
 /// busy PC. A longer one's stays on the disk ([BlobText.on]).
 const longText = 256 << 10;
 
+/// The text of [bytes], as UTF-8, a malformed byte as U+FFFD: decoded aside
+/// where they're more than [longText].
+Future<String> textIn(Uint8List bytes) =>
+    _DiskText._taken(bytes, _DiskText._whole);
+
 /// A file's text as a review reads it: its lines by their numbers, or the
 /// whole of it (S835).
 abstract interface class BlobText {

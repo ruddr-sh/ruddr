@@ -1,0 +1,343 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'blob_text.dart';
+import 'docusaurus_site.dart';
+import 'review_git.dart';
+
+// Where an address written in a Markdown file leads in its repository, as it was
+// at a commit (S946; review.md, *A Markdown file reads as its page*): the one
+// reading of it, for its pictures and for its links. What's on the web, or out of
+// the repository, leads nowhere.
+
+/// Where an address leads: a file's path, from its repository's top, and the
+/// heading of it that it names.
+typedef LinkedFile = ({String path, String? heading});
+
+/// What [LinkedFiles] reads of its commit, beside its list of files.
+abstract interface class CommitReads {
+  /// [blob]'s bytes, and how many they are: their count alone past [most].
+  Future<BlobBytes?> bytes(String blob, {required int most});
+
+  /// The texts of [blobs], by their ids.
+  Future<Map<String, BlobText>> texts(List<String> blobs);
+
+  /// Which of [paths] have a line that [pattern] matches among their first
+  /// [within].
+  Future<Set<String>> headed(
+    List<String> paths, {
+    required String pattern,
+    required int within,
+  });
+}
+
+/// A commit's, by [git], in [folder].
+final class GitCommitReads implements CommitReads {
+  GitCommitReads(this.git, this.folder, this.commit);
+
+  final ReviewGit git;
+  final String folder;
+  final String commit;
+
+  @override
+  Future<BlobBytes?> bytes(String blob, {required int most}) =>
+      git.blobBytes(folder, blob, most: most);
+
+  @override
+  Future<Map<String, BlobText>> texts(List<String> blobs) =>
+      git.blobTexts(folder, blobs);
+
+  @override
+  Future<Set<String>> headed(
+    List<String> paths, {
+    required String pattern,
+    required int within,
+  }) => git.headedAt(folder, commit, paths, pattern: pattern, within: within);
+}
+
+/// Where the addresses in the Markdown of a commit's [files] lead.
+final class LinkedFiles {
+  LinkedFiles(this.files, this._reads);
+
+  final CommitFiles files;
+  final CommitReads _reads;
+
+  /// The pages of each site a link was followed in, by its folder.
+  final _sites = <String, Future<SitePages>>{};
+
+  /// The file a link to [address] leads to, as it's written in the file at
+  /// [from]; null for none, or where two would do.
+  ///
+  /// It's read from that file's folder, and one that starts with `/` from the
+  /// repository's top. In a site of Docusaurus's, one that names no `.md` is first
+  /// a page's address, as a browser takes it from the page it's in
+  /// ([SitePages.at]); then what [pictureOf] finds; then a page by its file's
+  /// path, as the site names one ([_pageAt]).
+  Future<LinkedFile?> linkOf(String address, {required String from}) async {
+    final written = _read(address);
+    if (written == null) return null;
+    final (:path, :heading) = written;
+    LinkedFile? found(String? path) =>
+        path == null ? null : (path: path, heading: heading);
+    // A heading of the file itself.
+    if (path.isEmpty) return found(heading == null ? null : from);
+    final site = _siteOf(from);
+    if (site != null && SitePages.endingOf(path) == null) {
+      switch ((await _pagesOf(site)).at(path, from: from)) {
+        case []:
+          break;
+        case [final page]:
+          return found(await _fileAt(page.split('/')));
+        default:
+          return null;
+      }
+    }
+    return found(
+      await _named(path, from, site) ??
+          (site == null
+              ? null
+              : await _fileAt(_pageAt(_wanted(path, from), site.folder))),
+    );
+  }
+
+  /// The file of the picture at [address], as it's written in the file at [from]:
+  /// as a link's, but by its path alone. One that starts with `/` is first of the
+  /// `static` folder of the site it's in.
+  Future<String?> pictureOf(String address, {required String from}) async {
+    final path = _read(address)?.path ?? '';
+    return path.isEmpty ? null : _named(path, from, _siteOf(from));
+  }
+
+  /// What [address] says: a path, and the heading after its `#`; null for one on
+  /// the web.
+  static ({String path, String? heading})? _read(String address) {
+    if (_onTheWeb.hasMatch(address)) return null;
+    final mark = address.indexOf('#');
+    final heading = mark < 0 ? '' : _decoded(address.substring(mark + 1));
+    return (
+      path: _decoded(
+        (mark < 0 ? address : address.substring(0, mark)).split('?').first,
+      ),
+      heading: heading.isEmpty ? null : heading,
+    );
+  }
+
+  /// One with a scheme, as `https:`, `mailto:` or `data:`, or with a host alone,
+  /// as `//tide.example`.
+  static final _onTheWeb = RegExp(
+    r'^\s*(?:[a-z][a-z0-9+.-]*:|//)',
+    caseSensitive: false,
+  );
+
+  static String _decoded(String written) {
+    try {
+      return Uri.decodeComponent(written);
+    } on ArgumentError {
+      // A `%` that stands for itself.
+      return written;
+    } on FormatException {
+      return written;
+    }
+  }
+
+  /// The file at [path], as the file at [from], in [site], names it.
+  Future<String?> _named(String path, String from, _Site? site) async {
+    if (site != null && path.startsWith('/')) {
+      final own = [...site.folder, 'static'];
+      final file = await _fileAt(_joined(own, path, within: own.length));
+      if (file != null) return file;
+    }
+    return _fileAt(_wanted(path, from));
+  }
+
+  static List<String>? _wanted(String path, String from) =>
+      _joined(path.startsWith('/') ? const [] : _folderOf(from), path);
+
+  static List<String> _folderOf(String path) => path.split('/')..removeLast();
+
+  /// [path] from [folder], its `.` and `..` followed; null for one that goes up
+  /// past the first [within] of its folders, the repository's top by default.
+  static List<String>? _joined(
+    List<String> folder,
+    String path, {
+    int within = 0,
+  }) {
+    final joined = [...folder];
+    for (final part in path.split('/')) {
+      switch (part) {
+        case '' || '.':
+          break;
+        case '..':
+          if (joined.length <= within) return null;
+          joined.removeLast();
+        default:
+          joined.add(part);
+      }
+    }
+    return joined;
+  }
+
+  /// The file at [wanted], each link of git's on its way followed as the system
+  /// does: name by name, a `..` going up from where the names before it led. Null
+  /// for none, for a folder, and for one a link leads out of the repository.
+  Future<String?> _fileAt(List<String>? wanted) async {
+    if (wanted == null) return null;
+    final at = <String>[];
+    var ahead = wanted;
+    var followed = 0;
+    while (ahead.isNotEmpty) {
+      final name = ahead.first;
+      ahead = ahead.sublist(1);
+      if (name.isEmpty || name == '.') continue;
+      if (name == '..') {
+        if (at.isEmpty) return null;
+        at.removeLast();
+        continue;
+      }
+      at.add(name);
+      final path = at.join('/');
+      if (!files.links.contains(path)) continue;
+      final to = await _targetOf(files.blobs[path]!);
+      if (to == null || to.startsWith('/') || ++followed > _mostLinks) {
+        return null;
+      }
+      at.removeLast();
+      ahead = [...to.split('/'), ...ahead];
+    }
+    final path = at.join('/');
+    return files.blobs.containsKey(path) ? path : null;
+  }
+
+  /// As many as Linux follows, so that two that lead to each other end.
+  static const _mostLinks = 40;
+
+  /// The path a link of git's leads to, its [blob]'s text; null for one longer
+  /// than a path may be.
+  Future<String?> _targetOf(String blob) async =>
+      switch ((await _reads.bytes(blob, most: _longestPath))?.bytes) {
+        final bytes? => utf8.decode(bytes, allowMalformed: true),
+        null => null,
+      };
+
+  /// As Linux has it.
+  static const _longestPath = 4096;
+
+  /// The site of Docusaurus's the file at [from] is in: the nearest folder above
+  /// it that holds one's settings; null for none.
+  _Site? _siteOf(String from) {
+    final folder = _folderOf(from);
+    while (true) {
+      final prefix = folder.isEmpty ? '' : '${folder.join('/')}/';
+      for (final ending in const ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs']) {
+        if (files.blobs['${prefix}docusaurus.config.$ending']
+            case final settings?) {
+          return (folder: folder, settings: settings);
+        }
+      }
+      if (folder.isEmpty) return null;
+      folder.removeLast();
+    }
+  }
+
+  /// The pages of [site], read once, at the first link followed in it.
+  Future<SitePages> _pagesOf(_Site site) async {
+    final key = site.folder.join('/');
+    final reading = _sites[key] ??= _readPages(site);
+    try {
+      return await reading;
+    } on Object {
+      if (identical(_sites[key], reading)) unawaited(_sites.remove(key));
+      rethrow;
+    }
+  }
+
+  Future<SitePages> _readPages(_Site site) async {
+    Future<String> topOf(Map<String, BlobText> texts, String blob) async =>
+        await texts[blob]?.top() ?? '';
+
+    final settings = SiteSettings.of(
+      await topOf(await _reads.texts([site.settings]), site.settings),
+    );
+    // Its folders of pages, one inside another before it.
+    final folders = [
+      for (final MapEntry(key: path, value: route) in settings.docs.entries)
+        if (_joined(site.folder, path) case final names?)
+          (prefix: names.map((name) => '$name/').join(), route: route),
+    ]..sort((a, b) => b.prefix.length.compareTo(a.prefix.length));
+    final pages = {
+      for (final path in files.blobs.keys)
+        if (SitePages.endingOf(path) != null)
+          path: ?folders
+              .where((folder) => path.startsWith(folder.prefix))
+              .firstOrNull,
+    };
+    final slugged = await _reads.headed(
+      [...pages.keys],
+      // However its key is written: what the front matter says is read of each.
+      pattern: 'slug["\']?[[:space:]]*:',
+      within: _longestFrontMatter,
+    );
+    final texts = await _reads.texts([
+      for (final path in slugged) files.blobs[path]!,
+    ]);
+    final read = SitePages(settings);
+    for (final MapEntry(key: path, value: folder) in pages.entries) {
+      read.add(
+        path,
+        path.substring(folder.prefix.length).split('/'),
+        route: folder.route,
+        slug: slugged.contains(path)
+            ? slugIn(await topOf(texts, files.blobs[path]!))
+            : null,
+      );
+    }
+    return read;
+  }
+
+  /// In lines.
+  static const _longestFrontMatter = 200;
+
+  /// The page of the site in [folder] whose file is at [wanted], as the site names
+  /// one: with no ending, a folder by its `index` or its `README`, and a name
+  /// without the number that orders it. Null for none, and for two.
+  List<String>? _pageAt(List<String>? wanted, List<String> folder) {
+    if (wanted == null) return null;
+    final prefix = folder.map((name) => '$name/').join();
+    List<String>? found;
+    for (final path in files.blobs.keys) {
+      if (!path.startsWith(prefix)) continue;
+      final ending = SitePages.endingOf(path);
+      if (ending == null) continue;
+      final names = path.split('/');
+      if (!_isNamed(names, ending, wanted)) continue;
+      if (found != null) return null;
+      found = names;
+    }
+    return found;
+  }
+
+  /// Whether [wanted] names the page at [path], which ends in [ending].
+  static bool _isNamed(List<String> path, String ending, List<String> wanted) {
+    final folders = path.length - 1;
+    for (var at = 0; at < folders; at++) {
+      if (at >= wanted.length || !_isNameOf(path[at], wanted[at])) return false;
+    }
+    final name = path.last.substring(0, path.last.length - ending.length);
+    return wanted.length == folders
+        ? _folderPage.hasMatch(name)
+        : wanted.length == path.length &&
+              (_isNameOf(name, wanted.last) ||
+                  _isNameOf(path.last, wanted.last));
+  }
+
+  static final _folderPage = RegExp(
+    r'^(?:index|readme)$',
+    caseSensitive: false,
+  );
+
+  static bool _isNameOf(String name, String wanted) =>
+      name == wanted || SitePages.nameOf(name) == wanted;
+}
+
+/// A site's folder, and the blob of its settings.
+typedef _Site = ({List<String> folder, String settings});

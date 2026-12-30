@@ -543,6 +543,40 @@ class ReviewsEndpoint extends Endpoint {
     () => RuddrServices.reviews.texts(pageId, blobs, commit: commit),
   );
 
+  /// The file a link to [address] leads to, as it's written in the Markdown file at
+  /// [from] of review [pageId] (S946; review.md, *A Markdown file reads as its
+  /// page*), both as the review names its files. It's looked for in the repository
+  /// as it was at [at], the commit of the end shown: a folder's
+  /// [ReviewFolderView.base], or its uncommitted commit, else its head; in History,
+  /// a commit's sha, or its first parent's. [address] is as the file has it, its
+  /// `%20` and its `#` in it. Null for one on the web, or out of the repository,
+  /// for a folder, and where two files would do.
+  Future<ReviewLinked?> linked(
+    Session session,
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.linked(pageId, from, at, address),
+  );
+
+  /// The picture at [address], as [linked] takes its arguments (S946). [has] is
+  /// the blob of one whose bytes the caller holds, such as the other end's:
+  /// they're left out where the picture is that one.
+  Future<ReviewPicture?> picture(
+    Session session,
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) => RuddrServices.ownerVoice.checked(
+    session,
+    () => RuddrServices.reviews.picture(pageId, from, at, address, has: has),
+  );
+
   /// The code of the file at [path] in review [pageId] (S161): every line's
   /// tokens at each end, from one read of each (S410), each change's
   /// enclosing symbol, and the symbols it declares at each end, with the

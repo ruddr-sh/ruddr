@@ -54,8 +54,9 @@ const callsThatRead = {
   'reviews.usages', 'reviews.implementations', 'reviews.places',
   'reviews.symbolsNamed', 'reviews.hover', 'reviews.changes',
   'reviews.changeCommits', 'reviews.commitChanges', 'reviews.lines',
-  'reviews.texts', 'reviews.code', 'reviews.blame', 'reviews.postSheet',
-  'reviews.work', 'reviews.get', 'star.watch',
+  'reviews.texts', 'reviews.linked', 'reviews.picture', 'reviews.code',
+  'reviews.blame', 'reviews.postSheet', 'reviews.work', 'reviews.get',
+  'star.watch',
   // This computer and your account.
   'machine.watch', 'machine.watchDisk', 'account.watch', 'account.price',
   // What this computer's own app says of its hold and its sleeps (S892), which

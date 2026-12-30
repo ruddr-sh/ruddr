@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/markdown_file.dart';
+import 'package:ruddr_client/message_words.dart' show LineRun, wordRunsOf;
 import 'package:test/test.dart';
 
 /// Each of [blocks] in a line of words: the lines it stands on, what it stands
@@ -447,6 +448,93 @@ Some *words*.
       );
       expect(of('img'), {'src': 'pier.png', 'alt': 'the "old" pier'});
       expect(of('a'), {'href': 'chart.md#tides'});
+    },
+  );
+
+  group(
+    'Given a file with a picture alone in its paragraph, one alone in an item, one that is a link, two in a paragraph and one among words,',
+    () {
+      const file = '''
+![The pier at dawn](img/pier.png "Pier")
+
+- ![](img/old%20pier.png?raw=true)
+
+[![Tides](/img/tides.svg)](charts.md#tides)
+
+![Bow](bow.png) ![Stern](stern.png)
+
+Moor at ![the *old* pier](pier.png) first.
+''';
+
+      test(
+        'when its blocks are read, '
+        'then each picture alone says its lines, its address, its words or its file\'s name, and where its link leads.',
+        () {
+          expect(
+            [
+              for (final block in markdownBlocksOf(file))
+                if (block case MarkdownParagraph(:final lines, :final picture?))
+                  (
+                    lines.first,
+                    picture.address,
+                    picture.words,
+                    picture.link,
+                  ),
+            ],
+            [
+              (1, 'img/pier.png', 'The pier at dawn', null),
+              (3, 'img/old%20pier.png?raw=true', 'old pier.png', null),
+              (5, '/img/tides.svg', 'Tides', 'charts.md#tides'),
+            ],
+          );
+        },
+      );
+
+      test(
+        'when the words of its last paragraph are read, '
+        'then the picture is a run of its words, at its address, between the others.',
+        () {
+          final last = markdownBlocksOf(file).last as MarkdownParagraph;
+
+          final runs = wordRunsOf(last.node.children!);
+
+          expect(
+            [for (final run in runs) (run.words, run.marks.picture)],
+            [
+              ('Moor at ', null),
+              ('the old pier', 'pier.png'),
+              (' first.', null),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a paragraph with a picture of no words that is a link, among words in bold, '
+    'when its words are read, '
+    'then the picture is its file\'s name, in bold, with its address and its link\'s.',
+    () {
+      final paragraph =
+          markdownBlocksOf(
+                '**See [![](img/slack%20water.png)](charts.md) now**\n',
+              ).single
+              as MarkdownParagraph;
+
+      final runs = wordRunsOf(paragraph.node.children!);
+
+      expect(
+        [
+          for (final LineRun(:words, :marks) in runs)
+            (words, marks.bold, marks.picture, marks.link),
+        ],
+        [
+          ('See ', true, null, null),
+          ('slack water.png', true, 'img/slack%20water.png', 'charts.md'),
+          (' now', true, null, null),
+        ],
+      );
     },
   );
 
