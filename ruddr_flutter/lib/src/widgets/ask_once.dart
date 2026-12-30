@@ -16,6 +16,7 @@ import 'fold.dart';
 import 'pointer_gate.dart';
 import 'popover.dart';
 import 'room_to_come.dart';
+import 'said_aloud.dart' show SaidAloud;
 import 'tip.dart';
 import 'wheel_glide.dart';
 import 'whole_pixels.dart';
@@ -537,8 +538,9 @@ class AskedWhy extends StatelessWidget {
     child: switch (why) {
       final why? => Padding(
         padding: const EdgeInsets.only(top: PopPanel.gap),
-        child: Semantics(
-          liveRegion: true,
+        child: SaidAloud(
+          words: why,
+          asks: true,
           child: Text(
             why,
             style: style.copyWith(color: Palette.of(context).negative),

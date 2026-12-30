@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
@@ -1037,8 +1038,9 @@ class FoundRow extends HookConsumerWidget {
                     ? null
                     : Padding(
                         padding: EdgeInsets.only(left: faceSize + gap, top: 3),
-                        child: Semantics(
-                          liveRegion: true,
+                        child: SaidAloud(
+                          words: refusal,
+                          asks: true,
                           child: Text(
                             refusal,
                             style: TextStyle(

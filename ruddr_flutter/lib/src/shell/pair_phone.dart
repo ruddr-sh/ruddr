@@ -16,6 +16,7 @@ import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -682,8 +683,9 @@ class _NoWayIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
-      liveRegion: true,
+    return SaidAloud(
+      words: words,
+      asks: true,
       child: Container(
         padding: const EdgeInsets.all(12),
         alignment: Alignment.center,

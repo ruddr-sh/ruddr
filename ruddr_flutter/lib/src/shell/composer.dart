@@ -61,6 +61,7 @@ import 'window_frame.dart';
 import 'window_keys.dart' show Keys;
 import 'wsl.dart' show wslDistroProvider, wslProvider;
 import '../widgets/primary_key.dart';
+import '../widgets/said_aloud.dart' show SaidAloud;
 
 /// What each chat's composer holds, by the key its chat is drawn with: each
 /// chat keeps its own, while it is closed too. The other message boxes keep
@@ -3630,9 +3631,9 @@ class MessageBox extends HookConsumerWidget {
               child: switch (keptOut ?? notSent) {
                 final said? => Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Semantics(
-                    container: true,
-                    liveRegion: true,
+                  child: SaidAloud(
+                    words: said,
+                    asks: true,
                     child: Text(
                       said,
                       style: TextStyle(

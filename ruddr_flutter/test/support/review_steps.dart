@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/review_arrival.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/review_steps.dart';
+import 'package:ruddr_flutter/src/widgets/said_aloud.dart' show SaidAloud;
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'app.dart' show deliver;
@@ -210,13 +211,13 @@ List<String> tipSays(WidgetTester tester) => [
 
 /// What a screen reader was told last of its steps; null for nothing yet.
 String? stepsSaid(WidgetTester tester) => tester
-    .widgetList<Semantics>(
+    .widgetList<SaidAloud>(
       find.descendant(
         of: find.byType(ReviewStepsSaid),
-        matching: find.byType(Semantics),
+        matching: find.byType(SaidAloud),
       ),
     )
-    .map((semantics) => semantics.properties.label)
+    .map((said) => said.words)
     .nonNulls
     .firstOrNull;
 

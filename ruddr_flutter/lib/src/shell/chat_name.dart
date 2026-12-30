@@ -20,6 +20,7 @@ import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart' show PopPanel;
+import '../widgets/said_aloud.dart' show SaidAloud;
 import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/whole_pixels.dart';
@@ -601,8 +602,9 @@ class RefusalUnder extends HookWidget {
       place: (floated) =>
           FloatBelow(gap: 6, foot: floatingFootOf(floated), orAbove: true),
       growth: growing,
-      floating: (context) => Semantics(
-        liveRegion: true,
+      floating: (context) => SaidAloud(
+        words: words,
+        asks: true,
         // Its words wrap, whatever the name's place cuts to one line.
         child: IgnorePointer(
           ignoring: pressesPass,
