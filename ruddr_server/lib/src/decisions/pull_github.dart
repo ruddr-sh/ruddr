@@ -200,15 +200,19 @@ final class _PullGitHub {
           comments.items,
           replaced: replaced,
         ),
-        threads: await _withTexts(
-          codeIn ? row.folder : null,
-          _threadsOf(
-            comments.items,
-            pendingId: pending?.id,
-            resolved: _resolved[pageId] ?? const {},
+        threads: await _namedNow(
+          pageId,
+          await _withTexts(
+            codeIn ? row.folder : null,
+            _threadsOf(
+              comments.items,
+              pendingId: pending?.id,
+              resolved: _resolved[pageId] ?? const {},
+            ),
+            comments: comments.items,
+            before: readBefore,
           ),
-          comments: comments.items,
-          before: readBefore,
+          codeIn: codeIn,
         ),
         pending: pending,
         login: login,
@@ -703,6 +707,46 @@ query($ids: [ID!]!) {
               : await _textOf(folder, thread, hunks[thread.id]),
         ),
     ];
+  }
+
+  /// [threads] of review [pageId]'s PR, each by its file's name at the review's
+  /// head (A730): GitHub can call it by the one it had at the commit it was
+  /// written on, or at the base, which a push has renamed since. GitHub's name
+  /// stays for one git finds no other for, and while the code isn't in, as
+  /// [codeIn] says.
+  Future<List<ReviewGitHubThread>> _namedNow(
+    int pageId,
+    List<ReviewGitHubThread> threads, {
+    required bool codeIn,
+  }) async {
+    final row = _reviews._rows[pageId];
+    if (!codeIn || threads.isEmpty || row == null) return threads;
+    final source = _reviews._sourcesOf(pageId).firstOrNull;
+    if (source == null) return threads;
+    final files = await _filesBetween(source, row.base, source.at);
+    final here = {
+      for (final file in files)
+        if (file.status != 'D') file.path,
+    };
+    final ofBase = _renamedIn(files);
+    // By the commit a thread was written on: what's renamed from it to the
+    // head.
+    final since = <String, Map<String, String>>{};
+    final named = <ReviewGitHubThread>[];
+    for (final thread in threads) {
+      final path = thread.path;
+      if (here.contains(path)) {
+        named.add(thread);
+        continue;
+      }
+      final renamed = since[thread.commit] ??= switch (await _reviews._git
+          .commitOf(source.folder, thread.commit)) {
+        final at? => _renamedIn(await _filesBetween(source, at, source.at)),
+        null => const {},
+      };
+      named.add(thread.copyWith(path: renamed[path] ?? ofBase[path] ?? path));
+    }
+    return named;
   }
 
   /// [thread]'s lines' text where it was written, in the review's clone
@@ -1201,12 +1245,12 @@ query($ids: [ID!]!) {
       ),
       side: side,
     );
-    final on = source == null
-        ? (first: named.first, last: named.last)
+    final landed = source == null
+        ? (file: named.path, first: named.first, last: named.last)
         : await _landedLines(now, source, drafted, commit);
     // The base changed the lines it was written on, or a push those its
     // suggestion replaces.
-    if (on == null ||
+    if (landed == null ||
         source != null &&
             suggestionsIn('${draft.text}') > 0 &&
             await _landedLines(now, source, drafted, pull.headSha) == null) {
@@ -1218,13 +1262,11 @@ query($ids: [ID!]!) {
         says: '$itsLinesChanged. Your comment stays a draft in your review.',
       );
     }
-    final shown = source == null
-        ? on
-        : (await _gitHubShows(now, source, commit, {named.path}))(
-            named.path,
-            side,
-            on,
-          );
+    final on = (first: landed.first, last: landed.last);
+    final diff = source == null
+        ? null
+        : await _gitHubShows(now, source, commit, {landed.file});
+    final shown = diff == null ? on : diff.shows(landed.file, side, on);
     if (shown == null || _suggestsMore('${draft.text}', on, shown)) {
       final why = shown == null
           ? nearAChange
@@ -1257,7 +1299,7 @@ query($ids: [ID!]!) {
     }
     final comment = ReviewPostComment(
       note: note,
-      path: named.path,
+      path: _gitHubPathOf(landed.file, side, diff?.renamed ?? const {}),
       line: shown.last,
       startLine: shown.first == shown.last ? null : shown.first,
       side: side,
@@ -1267,7 +1309,7 @@ query($ids: [ID!]!) {
     final sent = (
       what: 'your comment on $lines',
       drafts: [(note: note, draft: draft.id!)],
-      lines: const <String, ({int first, int last})>{},
+      lines: const <String, _Went>{},
       pendingId: null,
       commit: commit,
       to: null,
@@ -1840,7 +1882,11 @@ query($ids: [ID!]!) {
         lines: {
           for (final comment in going)
             if ((comment.note, comment.line) case (final note?, final last?))
-              drafted[note]!: (first: comment.startLine ?? last, last: last),
+              drafted[note]!: (
+                file: comment.path,
+                first: comment.startLine ?? last,
+                last: last,
+              ),
         },
         pendingId: review.pendingId,
         commit: review.commit,
@@ -1904,7 +1950,7 @@ query($ids: [ID!]!) {
       final sent = (
         what: 'your reply on $lines',
         drafts: [(note: reply.note, draft: drafted[reply.note]!)],
-        lines: const <String, ({int first, int last})>{},
+        lines: const <String, _Went>{},
         pendingId: null,
         commit: null,
         to: reply.to,
@@ -2053,12 +2099,16 @@ query($ids: [ID!]!) {
     };
     if (sent.to != null || sent.anchor != null) {
       final comments = await _commentsOf(github, pageId, address);
+      final fileOf = switch (sent.anchor) {
+        null => null,
+        final anchor => await _filesNamed(pageId, anchor.commit),
+      };
       for (final comment in comments.items.whereType<Map<String, Object?>>()) {
         if (comment case {'id': final int id}
             when comment['in_reply_to_id'] == sent.to &&
                 switch (sent.anchor) {
                   null => true,
-                  final anchor => _anchoredAt(comment, anchor),
+                  final anchor => _anchoredAt(comment, anchor, fileOf!),
                 } &&
                 yours(comment) &&
                 !sent.before.contains(id) &&
@@ -2093,11 +2143,16 @@ query($ids: [ID!]!) {
   }
 
   /// Whether [comment], a review comment as GitHub gives it, is on
-  /// [anchor]'s commit, file, lines and side, as it was written there.
-  static bool _anchoredAt(Map<String, Object?> comment, _Anchor anchor) =>
+  /// [anchor]'s commit, file, lines and side, as it was written there, its
+  /// file by whichever of its names [fileOf] knows it by.
+  static bool _anchoredAt(
+    Map<String, Object?> comment,
+    _Anchor anchor,
+    String Function(String path) fileOf,
+  ) =>
       (comment['original_commit_id'] ?? comment['commit_id']) ==
           anchor.commit &&
-      comment['path'] == anchor.path &&
+      fileOf('${comment['path']}') == fileOf(anchor.path) &&
       _int(comment['original_line'] ?? comment['line']) == anchor.line &&
       _int(comment['original_start_line'] ?? comment['start_line']) ==
           anchor.startLine &&
@@ -2153,6 +2208,7 @@ query($ids: [ID!]!) {
         'note': note,
         'sent': draft,
         if (summaries.contains(note)) 'text': sent.body,
+        'file': ?sent.lines[draft]?.file,
         'first': ?sent.lines[draft]?.first,
         'last': ?sent.lines[draft]?.last,
         (inReview ? 'review' : 'github'): ?took.id,
@@ -2272,6 +2328,7 @@ query($ids: [ID!]!) {
             .map((comment) => comment['original_commit_id'])
             .whereType<String>()
             .firstOrNull;
+        final fileOf = await _filesNamed(pageId, commit);
         final mine = <_PostedLines>[];
         for (final entry in went) {
           final on = entries[entry['note']];
@@ -2279,9 +2336,17 @@ query($ids: [ID!]!) {
           final drafted = fileLinesOf('${on['path']}')!;
           final address = '${on['address']}';
           final side = await _sideOfDraft(review, address);
-          final written = (first: drafted.first, last: drafted.last);
+          final written = (
+            file: drafted.path,
+            first: drafted.first,
+            last: drafted.last,
+          );
           final lines = switch ((entry['first'], entry['last'])) {
-            (final int first, final int last) => (first: first, last: last),
+            (final int first, final int last) => (
+              file: drafted.path,
+              first: first,
+              last: last,
+            ),
             _ when source != null && commit != null =>
               await _landedLines(review, source, (
                     note: '${on['id']}',
@@ -2299,14 +2364,22 @@ query($ids: [ID!]!) {
           };
           mine.add((
             entry: entry,
-            path: drafted.path,
+            // What the base's lines are drafted under is the file's name there
+            // already.
+            path: switch (entry['file']) {
+              final String went => fileOf(went),
+              _ when side == ReviewSide.base => lines.file,
+              _ => fileOf(lines.file),
+            },
             first: lines.first,
             last: lines.last,
             side: side,
             words: await said('${entries[entry['sent']]?['text'] ?? ''}'),
           ));
         }
-        again.addAll(_pairedWith(mine, theirs, review: id));
+        again.addAll(
+          _pairedWith(mine, theirs, review: id, fileOf: fileOf),
+        );
       }
     }
     if (again.isEmpty) return;
@@ -2335,6 +2408,7 @@ query($ids: [ID!]!) {
     List<_PostedLines> mine,
     List<Map<String, Object?>> theirs, {
     required int review,
+    required String Function(String path) fileOf,
   }) {
     int? last(Map<String, Object?> comment) =>
         _int(comment['original_line']) ?? _int(comment['line']);
@@ -2385,7 +2459,7 @@ query($ids: [ID!]!) {
     Object? linesOf(Map<String, Object?> comment) => last(comment) == null
         ? null
         : (
-            comment['path'],
+            fileOf('${comment['path']}'),
             first(comment),
             last(comment),
             _sideOf(comment['side']),
@@ -2402,8 +2476,9 @@ query($ids: [ID!]!) {
     );
     pair(
       (each) => (each.path, each.words),
-      (comment) =>
-          last(comment) == null ? (comment['path'], comment['body']) : null,
+      (comment) => last(comment) == null
+          ? (fileOf('${comment['path']}'), comment['body'])
+          : null,
       alone: true,
     );
     return paired;
@@ -2570,21 +2645,33 @@ query($ids: [ID!]!) {
           if (draft.side == ReviewSide.head) draft.lines.address,
       ]);
       final source = read.sources.firstOrNull;
-      final shows = source == null || lines.isEmpty
+      // Where each draft's lines are there, in their file by its name there.
+      final landings = {
+        for (final draft in lines)
+          draft.note: source == null
+              ? (
+                  file: draft.lines.file,
+                  first: draft.lines.first,
+                  last: draft.lines.last,
+                )
+              : await _landedLines(row, source, draft, landing),
+      };
+      final diff = source == null || lines.isEmpty
           ? null
           : await _gitHubShows(row, source, landing, {
-              for (final draft in lines) draft.lines.file,
+              for (final landed in landings.values) ?landed?.file,
             });
       final comments = <ReviewPostComment>[];
       for (final draft in lines) {
         final written = (first: draft.lines.first, last: draft.lines.last);
-        final landed = source == null
-            ? written
-            : await _landedLines(row, source, draft, landing);
+        final there = landings[draft.note];
+        final landed = there == null
+            ? null
+            : (first: there.first, last: there.last);
         // Of them, those GitHub's diff shows (A723).
-        final taken = landed == null || shows == null
+        final taken = landed == null || diff == null
             ? landed
-            : shows(draft.lines.file, draft.side, landed);
+            : diff.shows(there!.file, draft.side, landed);
         final whole = !_suggestsMore(texts[draft.note]!, landed, taken);
         // Lines that changed go as written, and stop Post; one that can't go
         // is named on the lines it stands on, and doesn't.
@@ -2593,7 +2680,11 @@ query($ids: [ID!]!) {
           ReviewPostComment(
             note: draft.note,
             draft: drafted[draft.note],
-            path: draft.lines.file,
+            path: _gitHubPathOf(
+              there?.file ?? draft.lines.file,
+              draft.side,
+              diff?.renamed ?? const {},
+            ),
             line: on.last,
             startLine: on.first == on.last ? null : on.first,
             side: draft.side,
@@ -2704,10 +2795,10 @@ query($ids: [ID!]!) {
 
   /// Where [draft]'s lines are at [landing], where its review lands, as
   /// what changed above them since the older commit it was written on
-  /// moved them; on the base's lines, at the review's base. Null when they
-  /// changed by then, or their file was renamed, as for a commit git can't
+  /// moved them, in their file by its name there; on the base's lines, at the
+  /// review's base. Null when they changed by then, as for a commit git can't
   /// read.
-  Future<({int first, int last})?> _landedLines(
+  Future<({String file, int first, int last})?> _landedLines(
     Review row,
     _Source source,
     ({String note, _LinesNote lines, ReviewSide side}) draft,
@@ -2715,18 +2806,64 @@ query($ids: [ID!]!) {
   ) async {
     final to = draft.side == ReviewSide.base ? row.base : landing;
     if (draft.lines.address == to) {
-      return (first: draft.lines.first, last: draft.lines.last);
+      return (
+        file: draft.lines.file,
+        first: draft.lines.first,
+        last: draft.lines.last,
+      );
     }
-    final now = await _reviews._linesOn(
-      source,
-      draft.lines.file,
-      draft.lines,
-      to,
-    );
-    // A comment stays on the file it was drafted on: a rename stops its
-    // Post as changed lines do.
-    if (now == null || now.file != draft.lines.file) return null;
-    return (first: now.first, last: now.last);
+    return _reviews._linesOn(source, draft.lines.file, draft.lines, to);
+  }
+
+  /// The files changed from commit [from] to [to], as [source]'s folder has
+  /// them, none of their hunks read. None where git can't read one of the two.
+  Future<List<DiffFile>> _filesBetween(
+    _Source source,
+    String from,
+    String to,
+  ) async {
+    try {
+      return await _reviews._git.diff(source.folder, from, to, hunks: false);
+    } on ReviewGitException {
+      return const [];
+    }
+  }
+
+  /// The files a diff renames, among [files]: each one's name after it, by its
+  /// name before.
+  static Map<String, String> _renamedIn(List<DiffFile> files) => {
+    for (final file in files)
+      if (file case DiffFile(status: 'R', :final from?)) from: file.path,
+  };
+
+  /// What GitHub calls [file] in a comment on its lines at [side] (A730): its
+  /// name where the comment lands, on the base's lines too, which the diff
+  /// [renamed] from there; a file that's gone has its one name.
+  static String _gitHubPathOf(
+    String file,
+    ReviewSide side,
+    Map<String, String> renamed,
+  ) => side == ReviewSide.base ? renamed[file] ?? file : file;
+
+  /// What tells whether two names of review [pageId]'s files, as GitHub gives
+  /// them, are one file's (A730): each to its file's name at the review's
+  /// base, renamed by [commit], where a comment was written, or by the head,
+  /// since GitHub may call it by either. A name neither renamed is its own.
+  Future<String Function(String path)> _filesNamed(
+    int pageId,
+    String? commit,
+  ) async {
+    final row = _reviews._rows[pageId];
+    final source = _reviews._sourcesOf(pageId).firstOrNull;
+    if (row == null || source == null) return (String path) => path;
+    final names = <String, String>{};
+    for (final at in {source.at, ?commit}) {
+      final files = await _filesBetween(source, row.base, at);
+      for (final MapEntry(key: from, value: to) in _renamedIn(files).entries) {
+        names[to] = from;
+      }
+    }
+    return (String path) => names[path] ?? path;
   }
 
   /// What the diff of review [row] from its base to commit [at], where its
@@ -2736,25 +2873,29 @@ query($ids: [ID!]!) {
   /// ([linesGitHubTakes]); null for none, as in a file git reads as binary.
   ///
   /// It's read once for all of [files], and holds where their hunks stand, none
-  /// of their lines, so that a file of any length says.
+  /// of their lines, so that a file of any length says, with each file it
+  /// renamed, by its name at the base ([_gitHubPathOf]).
   /// Throws [AgentException] `failed` when git can't read the diff, so that no
   /// line it hasn't seen there goes.
-  Future<_GitHubShows> _gitHubShows(
+  Future<_GitHubDiff> _gitHubShows(
     Review row,
     _Source source,
     String at,
     Set<String> files,
   ) async {
     final hunks = <(String, ReviewSide), List<HunkLines>>{};
+    final renamed = <String, String>{};
     try {
       // Its files first, as git finds a rename among them all.
+      final listed = await _reviews._git.diff(
+        source.folder,
+        row.base,
+        at,
+        hunks: false,
+      );
+      renamed.addAll(_renamedIn(listed));
       final paths = {
-        for (final file in await _reviews._git.diff(
-          source.folder,
-          row.base,
-          at,
-          hunks: false,
-        ))
+        for (final file in listed)
           if (files.contains(file.path) || files.contains(file.from)) ...[
             ':(top,literal)${file.path}',
             if (file.from case final from?) ':(top,literal)$from',
@@ -2785,12 +2926,15 @@ query($ids: [ID!]!) {
         says: 'This pull request\'s code couldn\'t be read. Try again.',
       );
     }
-    return (String file, ReviewSide side, ({int first, int last}) lines) =>
-        linesGitHubTakes(
-          lines.first,
-          lines.last,
-          hunks[(file, side)] ?? const [],
-        );
+    return (
+      shows: (String file, ReviewSide side, ({int first, int last}) lines) =>
+          linesGitHubTakes(
+            lines.first,
+            lines.last,
+            hunks[(file, side)] ?? const [],
+          ),
+      renamed: renamed,
+    );
   }
 
   /// Review [pageId] as GitHub has its [pull] now (A723): its head and its base
@@ -2925,7 +3069,7 @@ query($ids: [ID!]!) {
 typedef _Sent = ({
   String what,
   List<({String note, String draft})> drafts,
-  Map<String, ({int first, int last})> lines,
+  Map<String, _Went> lines,
   int? pendingId,
   String? commit,
   int? to,
@@ -2942,6 +3086,15 @@ typedef _GitHubShows =
       ReviewSide side,
       ({int first, int last}) lines,
     );
+
+/// What a PR's diff to where its comments land says of them: which of a file's
+/// lines GitHub takes one on, and each file it renamed, its name there by its
+/// name at the base.
+typedef _GitHubDiff = ({_GitHubShows shows, Map<String, String> renamed});
+
+/// Where a review's comment went: its file, by the name GitHub got (A730), and
+/// its lines.
+typedef _Went = ({String file, int first, int last});
 
 /// What one of Post's writes wrote on GitHub, known by its id there: a
 /// review, or a review comment, as their ids are counted apart.

@@ -7712,13 +7712,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _openGitHubThread(ReviewGitHubThread thread) {
     final key = _keyOf(gitHubThreadKey(thread.id));
     if (_phone) {
-      if (thread.line case final line? when !thread.outdated) {
-        final lines = (
-          file: thread.path,
-          first: thread.startLine ?? line,
-          last: line,
-          side: thread.side,
-        );
+      final lines = reviewThreadLinesOf(
+        ReviewThread.ofGitHub(thread),
+        ref.read(reviewShownProvider(widget.page)).value,
+      );
+      if (lines != null) {
         void go() => _goToLines(lines, again: go);
         go();
       }

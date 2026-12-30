@@ -702,7 +702,7 @@ List<GoToEntry> _threadsFound(
     final outdated = reviewThreadOutdated(thread, review);
     final _Named? lines = switch (reviewThreadLinesOf(thread, review)) {
       (:final file, :final first, :final last, side: _) => (
-        file: file,
+        file: thread.github?.path ?? file,
         first: first,
         last: last,
         outdated: false,
