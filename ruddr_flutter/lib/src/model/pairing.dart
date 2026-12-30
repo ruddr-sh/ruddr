@@ -24,7 +24,9 @@ enum AppPairing {
 
   /// Another app holds the pairing of this desktop's own computer, its
   /// server's, as after Ruddr is put in again there: Pair this app pairs
-  /// this one in its place, by one click (A537).
+  /// this one in its place, by one click (A537). So does a pairing that's free
+  /// and was refused this app, as while the key of the account its server runs
+  /// in can't be read (S956).
   heldHere,
 
   /// A phone that holds no token and keeps no PC, as a new one: it opens

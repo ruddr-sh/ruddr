@@ -1,15 +1,13 @@
 import 'package:serverpod/serverpod.dart';
 
-import '../generated/protocol.dart';
-import '../loopback.dart' show fromThisMachine;
 import '../refusals.dart';
 import '../services.dart';
 
 /// `ruddr feedback` (S652; feedback.md, How it travels): the agents' answers
 /// people reported, for a machine signed in to an account on ruddr.sh's
-/// admin list, which ruddr.sh holds each call to. From this machine alone
-/// ([fromThisMachine]), your agents' calls and yours, which take no token,
-/// as from your own terminal or a nightly step.
+/// admin list, which ruddr.sh holds each call to. From your own account on
+/// this machine alone (HereKey), your agents' calls and yours, which take no
+/// token, as from your own terminal or a nightly step.
 ///
 /// Errors are [AgentException]s: `unauthorized` for a call from elsewhere
 /// and for an account that isn't an admin's, `invalid` while the machine is
@@ -36,11 +34,8 @@ class ReportedAnswersEndpoint extends Endpoint {
     return RuddrServices.reportedAnswers.remove(id);
   }
 
-  static void _here(Session session) {
-    if (fromThisMachine(session)) return;
-    throw AgentException(
-      kind: AgentErrorKind.unauthorized,
-      message: 'the reports can be read only on $yourPc',
-    );
-  }
+  static void _here(Session session) => RuddrServices.hereKey.check(
+    session,
+    elsewhere: 'the reports can be read only on $yourPc',
+  );
 }

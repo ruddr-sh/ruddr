@@ -8,12 +8,20 @@ import 'package:ruddr_flutter/src/backend/linux_keyring.dart'
     show KeyringClosed;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/phone/push.dart' show pairBehind;
 
 import '../support/fake_api.dart';
 import '../support/keychains.dart';
 import 'server_backend_test.dart' show backendOver, heard, snapshotOf;
+
+/// How a server refuses a claim that names no key of the account it runs in
+/// (S956).
+final _notThisAccount = wire.AgentException(
+  kind: wire.AgentErrorKind.unauthorized,
+  message: 'only the account that Ruddr runs in can do this',
+);
 
 /// Where the server says an app stands, on its pairing's watch (S269).
 wire.PairingState standing(wire.PairingStand stand) =>
@@ -512,6 +520,163 @@ void main() {
         ],
         [AppPairing.unknown, null],
       );
+    },
+  );
+
+  group(
+    'Given the desktop app with no token kept, on the computer of its server, which wrote the key "here-1" as it started (S956),',
+    () {
+      late String? written;
+
+      setUp(() async {
+        written = 'here-1';
+        await backend.startPairing(
+          keep: MemoryTokens(),
+          platform: TargetPlatform.linux,
+          phone: false,
+          hereKeys: () async => [() async => written],
+        );
+        await pumpEventQueue();
+      });
+
+      test(
+        'when the server offers the open claim and gives it "token-1", '
+        'then it claimed with "here-1", and its calls carry "token-1".',
+        () async {
+          api.claimAnswers.add('token-1');
+
+          await serverSays(wire.PairingStand.open);
+
+          expect(
+            (api.claimedKeys.single, api.pairedToken),
+            ('here-1', 'token-1'),
+          );
+        },
+      );
+
+      test(
+        'when the server starts again as the app claims, its key "here-2" by the time it refuses "here-1", '
+        'then the app claims with "here-2", and its calls carry the token that gives.',
+        () async {
+          final refuses = Completer<String>();
+          api.claimAnswers
+            ..add(refuses.future)
+            ..add('token-1');
+          await serverSays(wire.PairingStand.open);
+
+          written = 'here-2';
+          refuses.completeError(asRefused(_notThisAccount));
+          await pumpEventQueue();
+
+          expect(
+            (api.claimedKeys.join(', '), api.pairedToken),
+            ('here-1, here-2', 'token-1'),
+          );
+        },
+      );
+
+      test(
+        'when the server refuses the open claim, still free, as another account\'s, '
+        'then the app stands held there, and asks no more by itself.',
+        () async {
+          api.claimAnswers.add(_notThisAccount);
+
+          await serverSays(wire.PairingStand.open);
+          await serverSays(wire.PairingStand.open);
+
+          expect(
+            (backend.pairing.value, api.claimedKeys.join(', ')),
+            (AppPairing.heldHere, 'here-1'),
+          );
+        },
+      );
+
+      test(
+        'when the server refuses the open claim, and you press Pair this app once its key can be read, '
+        'then the app is paired by it.',
+        () async {
+          written = null;
+          api.claimAnswers.add(_notThisAccount);
+          await serverSays(wire.PairingStand.open);
+          await serverSays(wire.PairingStand.open);
+
+          written = 'here-1';
+          api.claimAnswers.add('token-1');
+          unawaited(backend.pairThisApp());
+          await pumpEventQueue();
+
+          expect(
+            (api.claimedKeys.map((key) => '$key').join(', '), api.pairedToken),
+            ('null, here-1', 'token-1'),
+          );
+        },
+      );
+
+      test(
+        'when the server refuses the open claim, and starts again with the key "here-2", '
+        'then the app claims with it by itself, and is paired.',
+        () async {
+          api.claimAnswers.add(_notThisAccount);
+          await serverSays(wire.PairingStand.open);
+          await serverSays(wire.PairingStand.open);
+
+          written = 'here-2';
+          api.claimAnswers.add('token-1');
+          await api.pairingWatches.last.states.close();
+          await pumpEventQueue();
+          await serverSays(wire.PairingStand.open);
+
+          expect(
+            (api.claimedKeys.join(', '), api.pairedToken),
+            ('here-1, here-2', 'token-1'),
+          );
+        },
+      );
+
+      test(
+        'when another app takes the open claim first, and a reset frees it again, '
+        'then the app claims it by itself.',
+        () async {
+          api.claimAnswers.add(_notThisAccount);
+          await serverSays(wire.PairingStand.open);
+          await serverSays(wire.PairingStand.held);
+
+          api.claimAnswers.add('token-1');
+          await serverSays(wire.PairingStand.open);
+
+          expect(api.pairedToken, 'token-1');
+        },
+      );
+    },
+  );
+
+  test(
+    'Given the desktop app on a PC whose server may be in Ubuntu, its key "here-1", or in Debian, '
+    'when the server gives it "token-1" for "here-1", '
+    'then Debian was never asked for a key.',
+    () async {
+      final read = <String>[];
+      await backend.startPairing(
+        keep: MemoryTokens(),
+        platform: TargetPlatform.windows,
+        phone: false,
+        hereKeys: () async => [
+          for (final (distro, key) in [
+            ('Ubuntu', 'here-1'),
+            ('Debian', 'here-2'),
+          ])
+            () async {
+              read.add(distro);
+              return key;
+            },
+        ],
+      );
+      await pumpEventQueue();
+      api.claimAnswers.add('token-1');
+
+      await serverSays(wire.PairingStand.open);
+
+      expect((read.join(', '), api.pairedToken), ('Ubuntu', 'token-1'));
     },
   );
 

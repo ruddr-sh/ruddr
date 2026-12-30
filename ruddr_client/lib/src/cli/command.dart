@@ -59,7 +59,8 @@ final class CliContext {
   /// and a class that requires a login takes an agent's. With [tokenless],
   /// a call that is the owner's too, as a read-only one (S87) or the
   /// pairing's reset (S269), it goes without one where none is set, as in
-  /// the owner's own terminal: the server takes it from this machine. With
+  /// the owner's own terminal: the server takes it from this machine by the
+  /// key it keeps for the account it runs in (S956; [hereKeyIn]). With
   /// [silent], an answer that holds nothing prints nothing, not even its
   /// line's end, for a step that reads whether there's anything (S652). A
   /// refusal names a text's way as [textWay] reads it.
@@ -97,10 +98,10 @@ final class CliContext {
       );
       return 1;
     }
-    final client = Client(
-      localServerAddress(environment),
-      connectionTimeout: timeout,
-    )..authKeyProvider = token.isEmpty ? null : PairedKey(token);
+    final address = localServerAddress(environment);
+    final carried = (tokenless ? _hereKeyFor(address) : null) ?? token;
+    final client = Client(address, connectionTimeout: timeout)
+      ..authKeyProvider = carried.isEmpty ? null : PairedKey(carried);
     try {
       final went = [
         for (final request in requests)
@@ -117,6 +118,17 @@ final class CliContext {
       client.close();
     }
   }
+
+  /// The key of the server installed on this machine, for a call to it at
+  /// [address]; none for a server elsewhere, which is never sent it.
+  String? _hereKeyFor(String address) {
+    final folder = installedDataFolder(environment);
+    return folder == null || !_here.contains(Uri.parse(address).host)
+        ? null
+        : hereKeyIn(folder);
+  }
+
+  static const _here = {'localhost', '127.0.0.1', '::1'};
 
   /// The line [request] prints: its answer, or why it was refused or failed.
   static Future<({String line, bool refused})> _lineOf(

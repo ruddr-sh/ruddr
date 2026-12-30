@@ -1594,21 +1594,25 @@ abstract interface class ServerApi {
   /// none. A phone names [endpointId], its own (anywhere.md, *How the two
   /// meet*; A331), and its [model] (S574); a desktop names neither. A claim
   /// asked again names the [secret] it was first asked with, by which a
-  /// server whose answer was lost gives the app a token again (A537).
+  /// server whose answer was lost gives the app a token again (A537). The open
+  /// claim carries [hereKey], the key by which its computer's server knows the
+  /// account it runs in (S956); none where none was read.
   Future<wire.PairingToken> claimPairing(
     wire.DevicePlatform platform,
     String? code, {
     String? endpointId,
     String? model,
     String? secret,
+    String? hereKey,
   });
 
   /// `pairing.claimInstead(platform)` (A537): this desktop's token, in the
-  /// place of the app that holds its computer's pairing, with [secret] as
-  /// [claimPairing] names one.
+  /// place of the app that holds its computer's pairing, with [secret] and
+  /// [hereKey] as [claimPairing] names them.
   Future<wire.PairingToken> claimPairingInstead(
     wire.DevicePlatform platform, {
     String? secret,
+    String? hereKey,
   });
 
   /// [claimPairing] at [address], a PC the phone pairs with on the Wi-Fi
@@ -4643,19 +4647,36 @@ class ClientApi implements ServerApi {
     String? endpointId,
     String? model,
     String? secret,
-  }) => streams.pairing.claimWithKeys(
-    platform,
-    code,
-    endpointId: endpointId,
-    model: model,
-    secret: secret,
+    String? hereKey,
+  }) => _withHereKey(
+    hereKey,
+    (client) => client.pairing.claimWithKeys(
+      platform,
+      code,
+      endpointId: endpointId,
+      model: model,
+      secret: secret,
+    ),
   );
 
   @override
   Future<wire.PairingToken> claimPairingInstead(
     wire.DevicePlatform platform, {
     String? secret,
-  }) => streams.pairing.claimInstead(platform, secret: secret);
+    String? hereKey,
+  }) => _withHereKey(
+    hereKey,
+    (client) => client.pairing.claimInstead(platform, secret: secret),
+  );
+
+  /// [claim] through a client of its own that carries [key] as its token
+  /// (S956), where the streams go; through theirs with none.
+  Future<wire.PairingToken> _withHereKey(
+    String? key,
+    Future<wire.PairingToken> Function(wire.Client client) claim,
+  ) => key == null
+      ? claim(streams)
+      : _bare(streams.host, key: key, claim: claim);
 
   @override
   Future<wire.PairingToken> claimPairingAt(
@@ -4665,17 +4686,29 @@ class ClientApi implements ServerApi {
     String? endpointId,
     String? model,
     String? secret,
+  }) => _bare(
+    '$address',
+    claim: (client) => client.pairing.claimWithKeys(
+      platform,
+      code,
+      endpointId: endpointId,
+      model: model,
+      secret: secret,
+    ),
+  );
+
+  /// [claim] through a client of the server at [host] made for it alone, which
+  /// carries [key], or no token.
+  static Future<wire.PairingToken> _bare(
+    String host, {
+    String? key,
+    required Future<wire.PairingToken> Function(wire.Client client) claim,
   }) async {
     final connections = CallConnections();
-    final bare = _made('$address', {}, connections);
+    final bare = _made(host, {}, connections);
+    if (key != null) bare.authKeyProvider = PairedKey(key);
     try {
-      return await bare.pairing.claimWithKeys(
-        platform,
-        code,
-        endpointId: endpointId,
-        model: model,
-        secret: secret,
-      );
+      return await claim(bare);
     } finally {
       bare.close();
       connections.close();
@@ -4687,7 +4720,7 @@ class ClientApi implements ServerApi {
     String? pushTarget, {
     String? model,
   }) => _watched<wire.PairingState>(
-    () => streams.pairing.watch(pushTarget, model: model),
+    () => streams.pairing.watch(pushTarget, model: model, byKey: true),
     pairing: true,
   ).transform(_orNone());
 

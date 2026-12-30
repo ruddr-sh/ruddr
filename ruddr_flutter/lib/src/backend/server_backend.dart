@@ -5764,7 +5764,8 @@ final class ServerBackend implements Backend {
   /// ([PhoneWays.refused]), and is listed there by its [model] (S574), which
   /// its watch, opened again, tells once the phone's runner said it. Each event
   /// of [asleepBehind] says that a push had the phone keep the word that its
-  /// computer sleeps ([Reach.sleeps]).
+  /// computer sleeps ([Reach.sleeps]). A desktop's claims of its own
+  /// computer's pairing carry the key [hereKeys] reads (S956).
   Future<void> startPairing({
     required TokenKeep keep,
     required TargetPlatform platform,
@@ -5775,8 +5776,10 @@ final class ServerBackend implements Backend {
     Stream<void>? asleepBehind,
     PhoneWays? ways,
     Future<String?> Function()? model,
+    Future<List<Future<String?> Function()>> Function()? hereKeys,
   }) async {
     _keep = keep;
+    _hereKeys = hereKeys;
     _ways?.refused.removeListener(_refusedThere);
     _ways = ways;
     ways?.refused.addListener(_refusedThere);
@@ -6125,6 +6128,7 @@ final class ServerBackend implements Backend {
         pairing.value = _pairsByQr ? AppPairing.unpaired : AppPairing.unknown;
         _goesPaired();
       case wire.PairingStand.paired:
+        _justRefused = false;
         pairing.value = AppPairing.paired;
         _goesPaired();
       case final stand:
@@ -6136,12 +6140,14 @@ final class ServerBackend implements Backend {
         // keeps one behind the app, pairs it.
         if (await _takeUpKept() || newer()) return;
         await _forgetToken();
+        final refused = _justRefused;
+        _justRefused = false;
+        final free = stand == wire.PairingStand.open;
         // The open claim is free, or it's held since this app asked for it
         // and lost the answer, which is asked for again.
-        if (!_phone &&
-            (stand == wire.PairingStand.open || _secrets.containsKey(null))) {
+        if (!_phone && (free && !refused || _secrets.containsKey(null))) {
           await _claimOpen();
-        } else if (!_phone && (state?.pairsHere ?? false)) {
+        } else if (!_phone && (free || (state?.pairsHere ?? false))) {
           pairing.value = AppPairing.heldHere;
           _pressEnds();
         } else {
@@ -6159,24 +6165,33 @@ final class ServerBackend implements Backend {
   }
 
   /// Takes the open claim, as the desktop app after the update or a reset,
-  /// or asks again for the one it lost the answer of. One that another took
-  /// first is held, as the watch then says.
+  /// or asks again for the one it lost the answer of. One it's refused, as
+  /// another took it first, or as the key of its computer's server wasn't read
+  /// (S956), isn't asked for again as its watch opens after it: Pair this app
+  /// asks, and so does what the watch says next, as once a server that started
+  /// again has another key.
   Future<void> _claimOpen() async {
     try {
       await _claimHere(
-        (secret) => _api.claimPairing(_platform, null, secret: secret),
+        (secret, key) =>
+            _api.claimPairing(_platform, null, secret: secret, hereKey: key),
       );
     } on RefusedByServer {
-      // Another holds it: the watch says so.
+      // Its watch says where the app stands.
     }
   }
+
+  /// Whether a claim of this computer's pairing was just refused this app,
+  /// until its watch, opened again after it, says where the app stands.
+  var _justRefused = false;
 
   @override
   Future<void> pairThisApp() async {
     final pressed = _pressed ??= Completer<void>();
     try {
       await _claimHere(
-        (secret) => _api.claimPairingInstead(_platform, secret: secret),
+        (secret, key) =>
+            _api.claimPairingInstead(_platform, secret: secret, hereKey: key),
       );
     } on RefusedByServer {
       _pressEnds();
@@ -6187,6 +6202,38 @@ final class ServerBackend implements Backend {
     await pressed.future;
   }
 
+  /// Where the key of this computer's server may be read, the likeliest first
+  /// (S956); none for a phone, and for a build that names its server.
+  Future<List<Future<String?> Function()>> Function()? _hereKeys;
+
+  /// What [claim] gives with the key its computer's server wrote, wherever it
+  /// may be read, one place after another. One that's refused is read there
+  /// again, since a server that started meanwhile wrote another. With none
+  /// read, it's asked with none, as a server from before the key takes it.
+  ///
+  /// Throws the server's [RefusedByServer] once every key read is refused.
+  Future<wire.PairingToken> _withHereKey(
+    Future<wire.PairingToken> Function(String? key) claim,
+  ) async {
+    RefusedByServer? refused;
+    final tried = <String>{};
+    for (final read in await _hereKeys?.call() ?? const []) {
+      for (
+        var key = await read();
+        key != null && tried.add(key);
+        key = await read()
+      ) {
+        try {
+          return await claim(key);
+        } on RefusedByServer catch (refusal) {
+          refused = refusal;
+        }
+      }
+    }
+    if (refused != null) throw refused;
+    return claim(null);
+  }
+
   /// Claims this computer's pairing by [claim]: its token is used at once,
   /// kept or not, and the watch opened again with it (A537). With no answer,
   /// as from a server that went or that's slow, the watch says where the app
@@ -6194,18 +6241,20 @@ final class ServerBackend implements Backend {
   ///
   /// Throws the server's [RefusedByServer] when it refuses it.
   Future<void> _claimHere(
-    Future<wire.PairingToken> Function(String secret) claim,
+    Future<wire.PairingToken> Function(String secret, String? key) claim,
   ) async {
     if (_claiming) return;
     _claiming = true;
     try {
-      final token = (await claim(_secrets[null] ??= _newSecret())).token;
+      final secret = _secrets[null] ??= _newSecret();
+      final token = (await _withHereKey((key) => claim(secret, key))).token;
       _secrets.remove(null);
       if (_ended) return;
       _useToken(token);
       unawaited(_keeps(token));
-    } on RefusedByServer {
+    } on RefusedByServer catch (refused) {
       _secrets.remove(null);
+      _justRefused = !refused.passes;
       rethrow;
     } catch (_) {
       // Its secret stays, for the next ask.

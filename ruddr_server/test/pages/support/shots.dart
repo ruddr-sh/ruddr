@@ -50,6 +50,9 @@ final class Shots {
     images.listen((request) async {
       final name = request.uri.pathSegments.last;
       shots.asked.add(name);
+      if (request.headers.value(HttpHeaders.refererHeader) case final from?) {
+        shots.servedAt[name] = Uri.parse(from);
+      }
       await shots._letGo.putIfAbsent(name, Completer<void>.new).future;
       request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
@@ -64,6 +67,10 @@ final class Shots {
   /// open, and waits for its own until it's let go ([letGo]).
   final asked = <String>[];
   final _letGo = <String, Completer<void>>{};
+
+  /// Where the page that asked for each was served to its browser, by the
+  /// image's name.
+  final servedAt = <String, Uri>{};
 
   void letGo(String name) =>
       _letGo.putIfAbsent(name, Completer<void>.new).complete();

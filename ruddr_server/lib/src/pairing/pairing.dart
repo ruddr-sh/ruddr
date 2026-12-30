@@ -28,8 +28,9 @@ import '../tells_in_order.dart';
 /// - **The open claim:** the first app to claim with no code while none
 ///   holds the open claim is paired, with nothing to type: the desktop app
 ///   you run, at its first connection after the update, or after a
-///   [reset]. Only an app on this machine takes it (S446): its endpoint
-///   refuses one from elsewhere, the tailnet's included.
+///   [reset]. Only an app of the account Ruddr runs in, on this machine,
+///   takes it (S446, S956): its endpoint refuses one from elsewhere, the
+///   tailnet's included, and one with no key of that account's (HereKey).
 /// - **In another's place** (A537), an app on this machine is paired by your
 ///   click on Pair this app where another holds the open claim, as after
 ///   Ruddr is put in again there: the pairing from before ends, and every
@@ -1061,15 +1062,20 @@ final class Pairing {
   /// The open claim is this machine's alone (S446; [fromThisMachine]): to
   /// a desktop calling from elsewhere it reads as held, and it pairs with
   /// a code a paired app made. One on this machine is told that it can be
-  /// paired in the holder's place (A537; [claim]).
-  Future<PairingState> stateOf(Session session, {String? pushTarget}) async {
+  /// paired in the holder's place (A537; [claim]), and so is one there that
+  /// can't claim it as it is ([claims]; S956), held or not.
+  Future<PairingState> stateOf(
+    Session session, {
+    String? pushTarget,
+    bool claims = true,
+  }) async {
     final app = appOf(session);
     if (app != null && (await _known()).containsValue(app)) {
       return PairingState(stand: PairingStand.paired);
     }
     if (pushTarget == null) {
       final here = fromThisMachine(session);
-      return here && !await _openHeldNow()
+      return here && claims && !await _openHeldNow()
           ? PairingState(stand: PairingStand.open)
           : PairingState(stand: PairingStand.held, pairsHere: here);
     }
@@ -1088,11 +1094,13 @@ final class Pairing {
 
   /// [stateOf] the app whose call [session] is, then again each time it
   /// changes with a claim, an unpair or a reset. A paired app is here while
-  /// it holds one open, and tells its [model] as it opens it (S574).
+  /// it holds one open, and tells its [model] as it opens it (S574). Whether
+  /// it [claims] the open claim as it is, its endpoint says.
   Stream<PairingState> watch(
     Session session, {
     String? pushTarget,
     String? model,
+    bool claims = true,
   }) {
     final app = appOf(session);
     late final StreamController<PairingState> out;
@@ -1101,7 +1109,11 @@ final class Pairing {
     var reading = Future<void>.value();
     Future<void> read() => reading = reading.then((_) async {
       try {
-        final now = await stateOf(session, pushTarget: pushTarget);
+        final now = await stateOf(
+          session,
+          pushTarget: pushTarget,
+          claims: claims,
+        );
         if (now.stand != told && !out.isClosed) {
           told = now.stand;
           out.add(now);

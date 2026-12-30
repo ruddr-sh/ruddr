@@ -1,15 +1,15 @@
 import 'package:serverpod/serverpod.dart';
 
 import '../generated/protocol.dart';
-import '../loopback.dart' show fromThisMachine;
 import '../refusals.dart';
 import '../services.dart';
+import 'here_key.dart';
 import 'pairing.dart' show Pairing;
 
 /// Pairing the apps that answer as you (S269; platform.md, *Answering as
 /// you*): each gets its own token here, which every call to the server
-/// carries (S446). Its watch and a claim with a code take none, and from
-/// this machine alone ([fromThisMachine]) the open claim, a claim in
+/// carries (S446). Its watch and a claim with a code take none, and from your
+/// own account on this machine alone ([HereKey]) the open claim, a claim in
 /// another's place and a reset take none either. Errors are [AgentException]s.
 class PairingEndpoint extends Endpoint {
   /// Pairs the app on [platform] that calls: with [code], one a paired app
@@ -35,7 +35,8 @@ class PairingEndpoint extends Endpoint {
   /// again, the code it named spent or not.
   ///
   /// Throws [AgentException] `unauthorized` for a claim with no code from
-  /// elsewhere, the tailnet's included.
+  /// elsewhere, the tailnet's included, or from another account of this
+  /// computer.
   Future<PairingToken> claimWithKeys(
     Session session,
     DevicePlatform platform,
@@ -44,10 +45,10 @@ class PairingEndpoint extends Endpoint {
     String? model,
     String? secret,
   }) async {
-    if (code == null && !fromThisMachine(session)) {
-      throw AgentException(
-        kind: AgentErrorKind.unauthorized,
-        message: 'enter the code $yourPc shows',
+    if (code == null) {
+      RuddrServices.hereKey.check(
+        session,
+        elsewhere: 'enter the code $yourPc shows',
       );
     }
     return _answer(
@@ -72,20 +73,23 @@ class PairingEndpoint extends Endpoint {
   /// [claimWithKeys] does.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
-  /// tailnet's included, and for an app that isn't a desktop's.
+  /// tailnet's included, or from another account of this computer, and for an
+  /// app that isn't a desktop's.
   Future<PairingToken> claimInstead(
     Session session,
     DevicePlatform platform, {
     String? secret,
   }) async {
-    if (!fromThisMachine(session) || !Pairing.onDesktop(platform)) {
+    const elsewhere =
+        'an app is paired in another\'s place on its server\'s own '
+        'computer alone';
+    if (!Pairing.onDesktop(platform)) {
       throw AgentException(
         kind: AgentErrorKind.unauthorized,
-        message:
-            'an app is paired in another\'s place on its server\'s own '
-            'computer alone',
+        message: elsewhere,
       );
     }
+    RuddrServices.hereKey.check(session, elsewhere: elsewhere);
     return _answer(
       await RuddrServices.pairing.claim(
         platform,
@@ -133,12 +137,14 @@ class PairingEndpoint extends Endpoint {
   /// command prints.
   ///
   /// Throws [AgentException] `unauthorized` for one from elsewhere, the
-  /// tailnet's included, that carries no paired app's token.
+  /// tailnet's included, or from another account of this computer, that
+  /// carries no paired app's token.
   Future<String> reset(Session session) async {
-    if (!fromThisMachine(session) && Pairing.appOf(session) == null) {
-      throw AgentException(
-        kind: AgentErrorKind.unauthorized,
-        message: 'only a terminal on $yourPc or a paired app can reset pairing',
+    if (Pairing.appOf(session) == null) {
+      RuddrServices.hereKey.check(
+        session,
+        elsewhere:
+            'only a terminal on $yourPc or a paired app can reset pairing',
       );
     }
     final unpaired = await RuddrServices.pairing.reset(
@@ -203,13 +209,21 @@ class PairingEndpoint extends Endpoint {
   /// Where the calling app stands with the pairing, then again each time
   /// that changes: a phone names [pushTarget], its FCM token, and its
   /// [model] (S574). A paired app is here now while it holds this open.
+  ///
+  /// With [byKey], it claims by the key of its server's account (S956). One
+  /// that doesn't, as from before the key, is never told that the open claim
+  /// is free where the claim asks for the key: it would ask for it again and
+  /// again. It's told that it can be paired by your click instead, whose
+  /// refusal tells you to update it.
   Stream<PairingState> watch(
     Session session,
     String? pushTarget, {
     String? model,
+    bool? byKey,
   }) => RuddrServices.pairing.watch(
     session,
     pushTarget: pushTarget,
     model: model,
+    claims: (byKey ?? false) || RuddrServices.hereKey.isYours(session),
   );
 }

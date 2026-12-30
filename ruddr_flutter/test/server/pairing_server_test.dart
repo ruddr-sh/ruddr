@@ -219,6 +219,7 @@ final class LosingApi extends ClientApi {
     String? endpointId,
     String? model,
     String? secret,
+    String? hereKey,
   }) async {
     Future<wire.PairingToken> claim() => super.claimPairing(
       platform,
@@ -226,6 +227,7 @@ final class LosingApi extends ClientApi {
       endpointId: endpointId,
       model: model,
       secret: secret,
+      hereKey: hereKey,
     );
     if (lost > 0) return claim();
     lost++;

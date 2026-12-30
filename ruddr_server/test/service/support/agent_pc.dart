@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ruddr_client/local_server.dart' show answersAsRuddr;
+import 'package:ruddr_client/local_server.dart' show answersAsRuddr, hereKeyIn;
 import 'package:ruddr_client/paired_key.dart';
 import 'package:ruddr_client/ruddr_client.dart';
 import 'package:test/test.dart' show addTearDown;
@@ -43,7 +43,8 @@ final class AgentPc {
       ..onLabel = agentPc._hookReads;
     final ran = await pc.install(await pc.bundle('old'));
     if (ran.code != 0) throw StateError('the install failed: ${ran.err}');
-    final client = Client('http://127.0.0.1:$port/');
+    final client = Client('http://127.0.0.1:$port/')
+      ..authKeyProvider = PairedKey(hereKeyIn(pc.data));
     agentPc._token = (await client.pairing.claimWithKeys(
       DevicePlatform.windows,
       null,

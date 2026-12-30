@@ -25,6 +25,7 @@ import 'src/shell/decisions_state.dart';
 import 'src/shell/desktop_roots.dart';
 import 'src/shell/goes_on_closed.dart';
 import 'src/shell/handed_view.dart';
+import 'src/shell/here_keys.dart';
 import 'src/shell/dialog_folders.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/key_layout_reader.dart';
@@ -465,6 +466,12 @@ Future<void> _starts(List<String> given) async {
         keep: keep,
         platform: defaultTargetPlatform,
         phone: false,
+        // Its own computer's server knows by it the account it runs in (S956).
+        hereKeys: local == null
+            ? null
+            : wsl == null
+            ? hereKeysHere(Platform.environment)
+            : hereKeysInWsl(wsl, named: () async => wslFile?.read()),
       ),
     );
   }
