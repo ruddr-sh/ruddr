@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show KeptList;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
@@ -147,6 +148,21 @@ void main() {
       );
 
       expect(said, everyElement(isNot(contains('No chats yet'))));
+    },
+  );
+
+  testWidgets(
+    'Given a phone that kept harbor with no chat, which its server has yet to tell, '
+    'when its Overview shows and a second passes, '
+    'then the face works over Reading your chats.',
+    (tester) async {
+      final backend = HarborViews.backend(chats: notHarbors)
+        ..asKept.value = {KeptList.chats};
+      await startPhoneOnHarbor(tester, backend, page: ProjectPage.overview);
+
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(faceRead(tester, overview), ['Reading your chats…']);
     },
   );
 

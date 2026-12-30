@@ -71,7 +71,10 @@ class Home extends HookConsumerWidget {
     // The first list shows at once; only what changes after it moves.
     // Until it's in, Ruddr's face once it has been on its way a while
     // (loading.md).
-    final listed = ref.watch(chatsProvider.select(readingOf));
+    final told = ref.watch(serverToldProvider(KeptList.chats));
+    final listed = ref.watch(
+      chatsProvider.select((chats) => readingOfList(chats, told: told)),
+    );
     final blank =
         !listed.hasValue && !listed.hasError && ref.watch(readsNothingProvider);
     final locked = ref.watch(appPairingProvider) == AppPairing.locked;

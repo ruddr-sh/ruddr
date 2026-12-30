@@ -371,6 +371,154 @@ void main() {
     );
   });
 
+  group(
+    'Given Retry fix open in the desktop window, seen up to its answer of 13:00, and the connection back after a drop, its agent having answered at 14:01,',
+    () {
+      final before = DateTime.utc(2026, 11, 6, 13);
+      final since = DateTime.utc(2026, 11, 6, 14, 1);
+      late FakeApi api;
+
+      /// Its agent's answer of [at].
+      wire.ChatItem answerOf(DateTime at) => wire.ChatItem(
+        id: 'answer-${at.toIso8601String()}',
+        kind: wire.ChatItemKind.assistantText,
+        text: 'Pushed.',
+        truncated: false,
+        running: false,
+        queued: false,
+        at: at,
+      );
+
+      /// Its row, as its agent last answered at [at].
+      wire.ChatListRow answered(DateTime at) =>
+          retryFixRow().copyWith(forYouAt: at, line: answerOf(at));
+
+      setUp(() {
+        api = FakeApi()
+          ..pages[(retryFix.value, null)] = wire.ChatPage(
+            items: [answerOf(before)],
+          );
+      });
+
+      /// Comes back to it, the row told and its messages still in line.
+      Future<void> comesBack(WidgetTester tester) async {
+        setDesktopDrawingSize(tester);
+        await openRetryFix(tester, api, row: answered(before));
+        api.modelsInLine.add(retryFix.value);
+        final back = api.listOpened;
+        await api.close();
+        await tester.pump(const Duration(seconds: 4));
+        await back;
+        api.send(
+          wire.ChatListEvent(
+            kind: wire.ChatListEventKind.snapshot,
+            rows: [
+              answered(since),
+              retryFixRow(name: 'Search').copyWith(chatId: 2, agentId: 't8'),
+            ],
+          ),
+        );
+        await deliver(tester);
+      }
+
+      testWidgets('when its row alone has come, '
+          'then the server has heard of nothing you saw since 13:00.', (
+        tester,
+      ) async {
+        await comesBack(tester);
+
+        expect({for (final seen in seensOf(api)) seen.last}, {before});
+      });
+
+      testWidgets('when its messages come after its row, '
+          'then the server hears that you saw it up to 14:01.', (tester) async {
+        await comesBack(tester);
+
+        api.pages[(retryFix.value, null)] = wire.ChatPage(
+          items: [answerOf(before), answerOf(since)],
+        );
+        api.letModelCome(retryFix.value);
+        await deliver(tester);
+
+        expect(seensOf(api).last, ['seenChat', retryFix.value, null, since]);
+      });
+
+      testWidgets(
+        'when its messages come after its row, as they stood before that answer, '
+        'then the server has heard of nothing you saw since 13:00.',
+        (tester) async {
+          await comesBack(tester);
+
+          api.letModelCome(retryFix.value);
+          await deliver(tester);
+
+          expect({for (final seen in seensOf(api)) seen.last}, {before});
+        },
+      );
+
+      testWidgets(
+        'when its messages come after its row, as they stood before that answer, a message of yours of 14:02 waiting under them, '
+        'then the server has heard of nothing you saw since 13:00.',
+        (tester) async {
+          await comesBack(tester);
+
+          api.pages[(retryFix.value, null)] = wire.ChatPage(
+            items: [
+              answerOf(before),
+              wire.ChatItem(
+                id: 'waits',
+                kind: wire.ChatItemKind.userText,
+                text: 'And the tests?',
+                truncated: false,
+                running: false,
+                queued: true,
+                at: DateTime.utc(2026, 11, 6, 14, 2),
+              ),
+            ],
+          );
+          api.letModelCome(retryFix.value);
+          await deliver(tester);
+
+          expect({for (final seen in seensOf(api)) seen.last}, {before});
+        },
+      );
+
+      testWidgets(
+        'when its messages come after its row, as they stood before that answer, and the answer comes next, '
+        'then the server hears that you saw it up to 14:01.',
+        (tester) async {
+          await comesBack(tester);
+          api.letModelCome(retryFix.value);
+          await deliver(tester);
+
+          api.chats[retryFix.value]!.last.add(
+            wire.ChatEvent(
+              kind: wire.ChatEventKind.items,
+              items: [answerOf(since)],
+            ),
+          );
+          await deliver(tester);
+
+          expect(seensOf(api).last, ['seenChat', retryFix.value, null, since]);
+        },
+      );
+
+      testWidgets('when Search is opened before its messages come, '
+          'then the server hears that you left it as you saw it at 13:00.', (
+        tester,
+      ) async {
+        await comesBack(tester);
+
+        await showChat(tester, const ChatId(2));
+
+        expect(
+          seensOf(api),
+          contains(orderedEquals(['seenChat', retryFix.value, false, before])),
+        );
+      });
+    },
+  );
+
   testWidgets(
     'Given Brief open at 14:00 in the desktop window, over a server that loses the next seen, and your phone at its list, '
     'when its agent replies at 14:01 and again at 14:05, '

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show latin1;
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show Size;
@@ -16,6 +17,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fixtures.dart';
 import '../support/images.dart';
+import '../support/phone_copy.dart' show sealedPictures;
 import '../support/picture_server.dart';
 
 // A picture crosses your connection once (A585): up as you put it in a box,
@@ -340,7 +342,7 @@ void main() {
 
       test('when Ruddr, which showed it, starts again and shows it, '
           'then nothing of it comes down again.', () async {
-        final had = DevicePictures.here(phone: false, folder: folder);
+        final had = DevicePictures(folder: folder);
         await ServerBackend(
           server,
           pictures: had,
@@ -389,7 +391,7 @@ void main() {
         late int cameDown;
 
         setUp(() async {
-          final had = DevicePictures.here(phone: true, folder: folder);
+          final had = sealedPictures(folder);
           final phone = ServerBackend(server, pictures: had);
           await phone.readPicture(id, inSearch, room: bubble);
           await phone.readPicture(id, inSearch, room: bubble);
@@ -402,12 +404,41 @@ void main() {
         });
 
         test(
-          "then nothing of it is on the phone's disk (phone-open/p1 B).",
+          "then what's on the phone's disk reads as no picture (phone-open/p3 A).",
           () {
-            expect(folder.listSync(), isEmpty);
+            final [kept] = folder.listSync().cast<File>();
+
+            expect(
+              latin1.decode(kept.readAsBytesSync()),
+              isNot(contains(latin1.decode(beltDrawn))),
+            );
           },
         );
       });
+
+      test(
+        'when your phone showed it, and Ruddr starts again there and shows it, '
+        'then nothing of it comes down again.',
+        () async {
+          final had = sealedPictures(folder);
+          await ServerBackend(
+            server,
+            pictures: had,
+          ).readPicture(id, inSearch, room: bubble);
+          await had.written;
+          server.down = 0;
+
+          final shown = await ServerBackend(
+            server,
+            pictures: sealedPictures(folder),
+          ).readPicture(id, inSearch, room: bubble);
+
+          expect(
+            [shown.bytes, shown.whole, server.down],
+            [beltDrawn, const Size(1200, 900), 0],
+          );
+        },
+      );
     },
   );
 

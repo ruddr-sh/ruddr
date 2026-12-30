@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/services.dart' show PlatformException;
@@ -127,6 +128,12 @@ final class SlowKeychain implements TokenKeep {
     if (failsAnywhereKeeps) throw StateError('the keychain can\'t write');
     await _kept.keepAnywhereAt(server, at);
   }
+
+  @override
+  Future<Uint8List> copyKey() => _kept.copyKey();
+
+  @override
+  Future<void> forgetCopyKey() => _kept.forgetCopyKey();
 
   @override
   Future<bool> owesForgetting() => _kept.owesForgetting();

@@ -678,9 +678,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
           place: id,
     };
     // Whether the list of them hasn't been read yet, as while Ruddr starts.
+    // As the phone kept it, it tells nothing of a chat it hasn't (A619).
     final unread =
         stand != AppPairing.unpaired &&
-        !ref.watch(chatsProvider.select((chats) => chats.hasValue));
+        !(ref.watch(serverToldProvider(KeptList.chats)) &&
+            ref.watch(chatsProvider.select((chats) => chats.hasValue)));
     // Those further down than right under the top stay as they were drawn.
     bool nearTop(int at) => at >= line.length - 2;
     // A new chat keeps its key once it starts, so its chat carries on in
@@ -1267,24 +1269,30 @@ class _KeyboardBack extends HookWidget {
 /// The chat you opened, until the list is read and has it, as one a
 /// notification opened as it started Ruddr (A614): ←, and Ruddr's face where
 /// the chat will stand, once that has taken a while (loading.md). The chat
-/// takes its place as the list has it.
+/// takes its place as the list has it. The list as the phone kept it, which
+/// hasn't the chat, isn't read yet for this (A619).
 class _ChatOnItsWay extends ConsumerWidget {
   const _ChatOnItsWay();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListScreen(
-    title: '',
-    detail: null,
-    child: WaitsFor(
-      wait: waitOf(
-        ref.watch(chatsProvider.select(readingOf)),
-        reading: 'Reading your chats',
-        failed: "Couldn't read your chats",
-        again: () => ref.invalidate(chatsProvider),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final told = ref.watch(serverToldProvider(KeptList.chats));
+    return ListScreen(
+      title: '',
+      detail: null,
+      child: WaitsFor(
+        wait: waitOf(
+          told
+              ? ref.watch(chatsProvider.select(readingOf))
+              : const AsyncLoading<void>(),
+          reading: 'Reading your chats',
+          failed: "Couldn't read your chats",
+          again: () => ref.invalidate(chatsProvider),
+        ),
+        builder: (_) => const SizedBox.expand(),
       ),
-      builder: (_) => const SizedBox.expand(),
-    ),
-  );
+    );
+  }
 }
 
 /// Home, or Pair with your PC in its place while the phone keeps nothing

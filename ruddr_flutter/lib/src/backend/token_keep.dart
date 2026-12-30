@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' show Random;
+import 'dart:typed_data';
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart'
     show ValueListenable, ValueNotifier, mapEquals;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -80,6 +83,15 @@ abstract interface class TokenKeep {
   /// was kept.
   Future<void> keepAnywhereAt(String server, AnywhereAt at);
 
+  /// The key this phone seals what it keeps of your chats with (A619;
+  /// chat.md, *The phone keeps your chats as you last saw them*): the one
+  /// kept, else a new one, kept now. It goes with the pairing, and what it
+  /// sealed can't be read from then on.
+  Future<Uint8List> copyKey();
+
+  /// Forgets [copyKey], as the pairing whose chats it seals ends.
+  Future<void> forgetCopyKey();
+
   /// Whether the phone still owes Google its forgetting (L497): a pairing
   /// ended, owing it from before its token went, and its push token and
   /// its installation at Firebase weren't both deleted yet, as with no
@@ -150,6 +162,12 @@ final class KeychainTokens implements TokenKeep {
 
   /// Whether the phone owes Google its forgetting.
   static const _forgettingOwed = 'ruddr.push.forgetting-owed';
+
+  /// The key of what the phone keeps of your chats.
+  static const _copyKey = 'ruddr.chats.key';
+
+  /// What was asked of it last ([_copyKeyStep]).
+  Future<void> _copyKeySteps = Future.value();
 
   /// The phone's key as this keychain read or made it: two claims that ask
   /// at once, as Scan reopened while its first claims, are given the same.
@@ -275,6 +293,28 @@ final class KeychainTokens implements TokenKeep {
     } on FormatException {
       return null;
     }
+  }
+
+  @override
+  Future<Uint8List> copyKey() => _copyKeyStep(() async {
+    final kept = copyKeyOf(await _storage.read(key: _copyKey));
+    if (kept != null) return kept;
+    final made = newCopyKey();
+    await _storage.write(key: _copyKey, value: base64Url.encode(made));
+    return made;
+  });
+
+  @override
+  Future<void> forgetCopyKey() =>
+      _copyKeyStep(() => _storage.delete(key: _copyKey));
+
+  /// Asks the keychain for the copy's key, or forgets it, once all asked of
+  /// it before is done: the first chats kept and the first picture, which ask
+  /// at once, are given the one key made.
+  Future<T> _copyKeyStep<T>(Future<T> Function() step) {
+    final done = _copyKeySteps.then((_) => step());
+    _copyKeySteps = done.then((_) {}, onError: (_) {});
+    return done;
   }
 
   @override
@@ -568,6 +608,16 @@ final class MemoryTokens implements TokenKeep {
   Future<PhoneKey> phoneKey() async =>
       key ??= await (_making ??= PhoneKey.make());
 
+  /// The key of what the phone keeps of your chats; none before [copyKey]
+  /// first made one, or once it's forgotten.
+  Uint8List? copy;
+
+  @override
+  Future<Uint8List> copyKey() async => copy ??= newCopyKey();
+
+  @override
+  Future<void> forgetCopyKey() async => copy = null;
+
   /// Where Anywhere last reached its server, and which server that was.
   ({String server, AnywhereAt at})? anywhere;
 
@@ -636,3 +686,29 @@ abstract final class KeptBehind {
     return out.stream;
   }
 }
+
+/// A new key for what a phone keeps of your chats ([TokenKeep.copyKey]), from
+/// a secure random source.
+Uint8List newCopyKey() {
+  final random = Random.secure();
+  return Uint8List.fromList([
+    for (var n = 0; n < _copyKeyBytes; n++) random.nextInt(256),
+  ]);
+}
+
+/// The key [kept] holds; none for anything but one's bytes.
+Uint8List? copyKeyOf(String? kept) {
+  if (kept == null) return null;
+  try {
+    final key = base64Url.decode(base64Url.normalize(kept));
+    return key.length == _copyKeyBytes ? key : null;
+  } on FormatException {
+    return null;
+  }
+}
+
+const _copyKeyBytes = 32;
+
+/// What names an app's pairing with its server, by the [token] it holds of
+/// it: never the token itself.
+String pairingNameOf(String token) => '${sha256.convert(utf8.encode(token))}';

@@ -1587,6 +1587,7 @@ class FakeBackend implements Backend {
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
+    ChatId? Function()? opens,
   }) => Stream.multi((listener) {
     modelWatches++;
     viewsTold.add(view);
@@ -14789,6 +14790,16 @@ class FakeBackend implements Backend {
   /// one or the phone pairs ([pairOnWiFi]).
   @override
   final ValueNotifier<PairedPc?> pairedPc = ValueNotifier(null);
+
+  /// What the phone shows as it kept it: nothing, unless a test says so.
+  @override
+  final ValueNotifier<Set<KeptList>> asKept = ValueNotifier(const {});
+
+  @override
+  Machine? machineKept;
+
+  @override
+  Map<DecisionId, DecisionView> decisionsKept = const {};
 
   /// Whether one of the phone's ways in answered at its last look: they
   /// do, unless a test says none did, as when its PC moved.

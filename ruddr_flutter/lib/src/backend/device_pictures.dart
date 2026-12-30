@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' show Size;
 
@@ -7,6 +8,7 @@ import 'package:clock/clock.dart';
 import 'package:ruddr_client/pictures.dart';
 
 import '../model/picture.dart';
+import 'phone_copy.dart' show Seal;
 
 /// The pictures this device has (A585): those you put in a box here, and
 /// those it read, whole or as large as they were drawn. Each is kept by what
@@ -16,24 +18,23 @@ import '../model/picture.dart';
 ///
 /// They rest in [folder], where the system keeps what an app can read again:
 /// no backup holds it, and a system short of room may empty it. Over [most]
-/// bytes, those not shown for longest go first. With no folder, as on the
-/// phone ([DevicePictures.here]), or while it can't be written, it has those
-/// of this run alone.
+/// bytes, those not shown for longest go first. A phone's are sealed there
+/// ([seal]; A619). With no folder, or while it can't be written, it has
+/// those of this run alone.
 class DevicePictures {
   DevicePictures({
     this.folder,
     this.most = 256 * 1024 * 1024,
     this.mostHeld = 32 * 1024 * 1024,
+    this.seal,
     Clock? clock,
   }) : _clock = clock ?? const Clock();
 
-  /// Those of this device: a computer keeps them in [folder], and a [phone]
-  /// none past its run, as nothing of your chats is on it while Ruddr is
-  /// closed (phone-open/p1 B).
-  DevicePictures.here({required bool phone, required Directory? folder})
-    : this(folder: phone ? null : folder);
-
   final Directory? folder;
+
+  /// What seals each file, as the phone's do; none where they rest as they
+  /// are.
+  final Future<Seal> Function()? seal;
 
   /// How many bytes it keeps in its folder at most.
   final int most;
@@ -80,17 +81,32 @@ class DevicePictures {
     for (final name in names) {
       final file = File('${folder.path}/$name');
       try {
-        final picture = _pictureIn(await file.readAsBytes());
+        final kept = await file.readAsBytes();
+        final picture = switch (await seal?.call()) {
+          final seal? => switch (await _apart(seal.opens, kept, name)) {
+            final opened? => _pictureIn(opened),
+            null => null,
+          },
+          null => _pictureIn(kept),
+        };
         if (picture == null) continue;
         _hold(name, picture);
         _lookedAt(name);
         return picture;
-      } on FileSystemException {
-        // It isn't here.
+      } on Exception {
+        // It isn't here, or the keychain doesn't open.
       }
     }
     return null;
   }
+
+  /// What [act] makes of [bytes], [name]'s, off the interface's isolate, as
+  /// a picture is some work to seal or to open.
+  static Future<T> _apart<T>(
+    Future<T> Function(Uint8List bytes, {required String name}) act,
+    Uint8List bytes,
+    String name,
+  ) => Isolate.run(() => act(bytes, name: name));
 
   /// The picture in the file [name] is looked at: as the one last shown, it
   /// goes last.
@@ -112,7 +128,11 @@ class DevicePictures {
       await folder.create(recursive: true);
       final file = File('${folder.path}/$name');
       final beside = File('${file.path}.new');
-      final bytes = _fileOf(picture);
+      final clear = _fileOf(picture);
+      final bytes = switch (await seal?.call()) {
+        final seal? => await _apart(seal.seals, clear, name),
+        null => clear,
+      };
       await beside.writeAsBytes(bytes, flush: true);
       await beside.setLastModified(now);
       await beside.rename(file.path);
@@ -138,8 +158,8 @@ class DevicePictures {
   static Future<void> _quietly(Future<void> Function() act) async {
     try {
       await act();
-    } on FileSystemException {
-      // As with no folder.
+    } on Exception {
+      // As with no folder, or with a keychain that doesn't open.
     }
   }
 

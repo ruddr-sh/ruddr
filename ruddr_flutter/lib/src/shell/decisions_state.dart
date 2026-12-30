@@ -67,9 +67,11 @@ import 'trail.dart';
 /// options' bodies, its commits and its thread, by its id, kept in memory
 /// for the window's life: a decision you opened before opens on it at
 /// once, and its read's snapshot brings what changed (loading.md, *What it
-/// read rises in as the face goes*). Nothing goes to the device's disk.
+/// read rises in as the face goes*). Of these, a phone keeps those of the
+/// open decisions you opened on it, which a start has here from the first
+/// ([Backend.decisionsKept]; A619); a computer keeps none past its window.
 final decisionViewsKeptProvider = Provider<Map<DecisionId, DecisionView>>(
-  (_) => {},
+  (ref) => {...ref.watch(backendProvider).decisionsKept},
 );
 
 /// Decision [id] as its panel shows it, as its own read has it
@@ -115,6 +117,16 @@ class DecisionViewFollow extends KeptFollow<DecisionId, DecisionView> {
     );
   }
 }
+
+/// Whether the server told decision [DecisionId]'s own view since it opened
+/// ([KeptFollow.told]).
+final decisionViewToldProvider = Provider.autoDispose.family<bool, DecisionId>((
+  ref,
+  id,
+) {
+  ref.watch(decisionViewProvider(id));
+  return ref.read(decisionViewProvider(id).notifier).told;
+});
 
 /// Decision [id]'s view as [kept], your edit of its [note], makes it, as the
 /// server will (S136; A517): its words in the place of those it had.

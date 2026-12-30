@@ -17,6 +17,19 @@ import 'time.dart';
 /// (A426): a plan you pick on a token's row.
 const subscriptionActs = ActsOn<Subscription>('subscriptions');
 
+/// The machine's last reading as the phone kept it (A619), for Home's foot
+/// alone, dim, until the server's first one: never [machineProvider]'s, which
+/// says that the server answers, that hc does and how its disk is. None once
+/// it comes, and on a computer.
+final machineKeptProvider = Provider<Machine?>(
+  (ref) => ref.watch(machineProvider.select((machine) => machine.hasValue))
+      ? null
+      : switch (ref.watch(backendProvider).machineKept) {
+          final kept? => standing(kept),
+          null => null,
+        },
+);
+
 /// The machine as the server read it last (SPEC §23), the last reading
 /// standing while its stream opens again after a drop, each of its windows
 /// as it stands ([standing]), and its subscriptions as your acts on their

@@ -7,7 +7,8 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 /// brings what changed, then each change. An error stands only while it
 /// has told none that [ended]: what it told stays meanwhile, unless it was
 /// a reading still going on, which the error ends. Nothing goes to the
-/// device's disk.
+/// device's disk from here: a phone keeps what was told of the open decisions
+/// you opened on it (`Backend.decisionsKept`; A619).
 abstract class KeptFollow<K, T> extends Notifier<AsyncValue<T>> {
   KeptFollow(this.key);
 

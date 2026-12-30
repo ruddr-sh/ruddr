@@ -5,7 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart'
-    show Refused, backendProvider, chatActs, chatDecisionActs, chatsProvider;
+    show
+        KeptList,
+        Refused,
+        backendProvider,
+        chatActs,
+        chatDecisionActs,
+        chatsProvider,
+        serverToldProvider;
 import '../model/chat.dart' show ChatId;
 import '../model/decision.dart' show DecisionEntry;
 import '../model/page.dart' show PageEntry, PageId;
@@ -62,6 +69,8 @@ final sendsGoOnProvider = Provider<void>((ref) {
     // One you delete stands until the server says it's deleted, as it may
     // refuse.
     ref.listen(chatsProvider, (_, chats) {
+      // One made since the phone kept its chats isn't among them (A619).
+      if (!ref.read(serverToldProvider(KeptList.chats))) return;
       if (chats.value case final listed?) {
         final there = {for (final chat in listed) chat.id};
         final acts = ref.read(actsProvider.notifier);

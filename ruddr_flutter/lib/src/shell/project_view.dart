@@ -687,13 +687,16 @@ class ProjectOverview extends ConsumerWidget {
         )
         .chats;
     final read = ref.watch(chatsProvider.select((chats) => chats.hasValue));
+    final told = ref.watch(serverToldProvider(KeptList.chats));
     final find = ref.watch(overviewFindProvider(project.id));
     final found = overviewFound(chats, find);
     final all = listedChats(byActivity(found));
     return WaitsFor(
-      wait: read && chats.isEmpty
+      wait: !read || chats.isNotEmpty
+          ? null
+          : told
           ? const ViewNone('No chats yet', where: 'The + in Chats starts one')
-          : null,
+          : const ViewReading('Reading your chats'),
       builder: (_) => _OverviewTree(
         project: project,
         chats: chats,

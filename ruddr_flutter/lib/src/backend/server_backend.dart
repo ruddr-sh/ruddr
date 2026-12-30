@@ -51,9 +51,11 @@ import '../model/state.dart';
 import '../model/thread.dart';
 import '../model/unposted.dart';
 import '../model/work.dart';
+import 'as_told.dart';
 import 'backend.dart';
 import 'device_pictures.dart';
 import 'keyed_reads.dart';
+import 'phone_copy.dart';
 import 'phone_ways.dart';
 import 'picture_ways.dart';
 import 'reach.dart';
@@ -74,8 +76,14 @@ final class ServerBackend implements Backend {
     this.wait = backoff,
     Clock? clock,
     DevicePictures? pictures,
+    this._copy,
+    KeptCopy? kept,
   }) : _clock = clock ?? const Clock() {
     _pictures = PictureWays(_api, reach, pictures ?? DevicePictures());
+    if (_copy != null) {
+      _asTold = AsTold(lists: kept?.lists ?? const ListsAsTold());
+    }
+    if (kept != null) _startsFrom(kept);
   }
 
   /// The backend over the server at [uri].
@@ -96,6 +104,108 @@ final class ServerBackend implements Backend {
   }
 
   final ServerApi _api;
+
+  /// Where the phone keeps your chats as you last saw them (A619): none on
+  /// a computer.
+  final PhoneCopy? _copy;
+
+  /// What the server last told, as the phone keeps it: none where it keeps
+  /// none.
+  AsTold? _asTold;
+
+  /// The chats kept, for the first stream of their models to tell again
+  /// before the server's own.
+  Stream<ChatAsTold> Function({int? Function()? opens})? _keptChats;
+
+  /// The decisions kept that aren't open, for the first watch of them to
+  /// tell with the others.
+  Future<List<wire.Decision>> Function()? _keptPast;
+
+  /// The chat Ruddr opens on, as its notification started it, which is read
+  /// ahead of the others kept until you have one open.
+  ChatId? opensOn;
+
+  @override
+  final ValueNotifier<Set<KeptList>> asKept = ValueNotifier(const {});
+
+  @override
+  Machine? machineKept;
+
+  @override
+  Map<DecisionId, DecisionView> decisionsKept = const {};
+
+  /// Whether [_agents] are as the phone kept them, the server not read yet.
+  var _agentsKept = false;
+
+  /// Starts from [kept], what this phone kept as Ruddr was last behind:
+  /// each list is told as it was, until the server tells it.
+  void _startsFrom(KeptCopy kept) {
+    final lists = kept.lists;
+    _keptChats = kept.chats;
+    _keptPast = kept.past;
+    if (lists.projects case final projects?) {
+      _projects = _listed = List.unmodifiable([
+        for (final view in projects.values) projectOfView(view),
+      ]);
+      _projectsRead = true;
+    }
+    if (lists.agents case final agents?) {
+      _agents = agentsOf(agents);
+      _agentsKept = true;
+    }
+    if (lists.machine case final machine?) machineKept = machineOf(machine);
+    decisionsKept = {
+      for (final MapEntry(key: id, value: events) in lists.opened.entries)
+        DecisionId(id): ?events.fold<DecisionView?>(null, _viewAfter),
+    };
+    asKept.value = {
+      if (lists.rows != null) KeptList.chats,
+      if (lists.projects != null) KeptList.projects,
+      if (lists.decisions != null) KeptList.decisions,
+      if (lists.pages != null) KeptList.pages,
+      if (lists.machine != null) KeptList.machine,
+    };
+  }
+
+  /// The server told [list] anew, as [now] has it: what the phone keeps from
+  /// here on, and no more as it was kept.
+  void _tells(KeptList? list, ListsAsTold Function(ListsAsTold lists) now) {
+    if (_asTold case final told?) told.tells(now(told.lists));
+    if (asKept.value.contains(list)) {
+      asKept.value = asKept.value.difference({list});
+    }
+  }
+
+  /// Keeps on this phone what the server told since it last did, as Ruddr
+  /// goes behind (A619): what comes after it, the server tells again.
+  void keepCopy() {
+    final (told, copy, token) = (_asTold, _copy, _token);
+    if (told == null || copy == null || token == null || _ended) return;
+    final decisions = told.lists.decisions;
+    final settled = {
+      for (final id in told.lists.opened.keys)
+        if (decisions?[id] case final row when row == null || !isOpen(row)) id,
+    };
+    if (settled.isNotEmpty) {
+      told.tells(
+        told.lists.copyWith(
+          opened: {
+            for (final MapEntry(:key, :value) in told.lists.opened.entries)
+              if (!settled.contains(key)) key: value,
+          },
+        ),
+      );
+    }
+    copy.keep(
+      told,
+      token: token,
+      // As you saw them here, which the server may not have said yet.
+      rows: {
+        for (final MapEntry(:key, :value) in {...?told.lists.rows}.entries)
+          key: _seenIn(value),
+      },
+    );
+  }
 
   /// How long it waits before it opens a dropped stream again.
   final Duration Function(int attempt) wait;
@@ -283,9 +393,21 @@ final class ServerBackend implements Backend {
       );
     }
 
+    if (asKept.value.contains(KeptList.chats)) {
+      for (final row in _asTold!.lists.rows!.values) {
+        rows[row.chatId] = _seenIn(row);
+      }
+      _rows
+        ..clear()
+        ..addAll(rows);
+      listed = true;
+      list();
+    }
     final changes = _watched(_api.watchList).listen((event) {
+      _tellsRows(event);
       switch (event.kind) {
         case wire.ChatListEventKind.snapshot:
+          if (_agentsKept) unawaited(agents());
           rows
             ..clear()
             ..addAll({
@@ -343,6 +465,28 @@ final class ServerBackend implements Backend {
     };
   });
 
+  /// Takes [event], the chats' rows, for the phone to keep.
+  void _tellsRows(wire.ChatListEvent event) {
+    final rows = _asTold?.lists.rows ?? const <int, wire.ChatListRow>{};
+    final now = switch (event) {
+      wire.ChatListEvent(kind: wire.ChatListEventKind.snapshot) => {
+        for (final row in event.rows ?? const <wire.ChatListRow>[])
+          row.chatId: row,
+      },
+      wire.ChatListEvent(
+        kind: wire.ChatListEventKind.added || wire.ChatListEventKind.changed,
+        :final row?,
+      ) =>
+        {...rows, row.chatId: row},
+      wire.ChatListEvent(kind: wire.ChatListEventKind.removed, :final chatId) =>
+        {...rows}..remove(chatId),
+      _ => null,
+    };
+    if (now != null) {
+      _tells(KeptList.chats, (lists) => lists.copyWith(rows: now));
+    }
+  }
+
   @override
   Stream<List<Project>> watchProjects() => Stream.multi((listener) {
     List<Project>? told;
@@ -385,6 +529,16 @@ final class ServerBackend implements Backend {
   void _heard(wire.ProjectEvent event) {
     switch (event.kind) {
       case wire.ProjectEventKind.snapshot:
+        _tells(
+          KeptList.projects,
+          (lists) => lists.copyWith(
+            projects: {
+              ...?lists.projects,
+              for (final view in event.projects ?? const <wire.ProjectView>[])
+                view.id: view,
+            },
+          ),
+        );
         final telling = ++_tellings;
         _told = {
           for (final view in event.projects ?? const <wire.ProjectView>[])
@@ -397,6 +551,11 @@ final class ServerBackend implements Backend {
       case wire.ProjectEventKind.changed:
         final view = event.project;
         if (view == null) return;
+        _tells(
+          KeptList.projects,
+          (lists) =>
+              lists.copyWith(projects: {...?lists.projects, view.id: view}),
+        );
         _told[view.id] = projectOfView(view);
         final telling = _toldAt[view.id] = ++_tellings;
         if (view.renaming == null) _settledAt[view.id] = telling;
@@ -552,8 +711,14 @@ final class ServerBackend implements Backend {
   Future<void> _readProjects() async {
     final asked = _tellings;
     try {
+      final views = await _api.projects();
+      _tells(
+        KeptList.projects,
+        (lists) =>
+            lists.copyWith(projects: {for (final view in views) view.id: view}),
+      );
       _listed = List.unmodifiable([
-        for (final view in await _api.projects()) projectOfView(view),
+        for (final view in views) projectOfView(view),
       ]);
       _listedAt = asked;
     } catch (_) {
@@ -750,6 +915,7 @@ final class ServerBackend implements Backend {
   Stream<ChatModelChange> watchModels({
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
+    ChatId? Function()? opens,
   }) {
     // Each chat's state as it last stood, which its changes fold into, and
     // what each chat's results answered their calls with, which a team
@@ -758,7 +924,10 @@ final class ServerBackend implements Backend {
     final states = <int, StateView>{};
     final answers = <int, Map<String, CliAnswer>>{};
     var opened = 0;
-    return _watched<ChatModelChange>(() {
+    final told = _asTold;
+    List<ChatModelChange> changesOf(wire.ChatModelEvent event) =>
+        _modelChangesOf(event, states: states, answers: answers);
+    final live = _watched<ChatModelChange>(() {
       final again = opened++ > 0;
       return _api
           // It takes each record as its card reads it, and what moves of it
@@ -779,11 +948,8 @@ final class ServerBackend implements Backend {
             if (again && event.kind == wire.ChatModelEventKind.listed) {
               _tellShows();
             }
-            final changes = _modelChangesOf(
-              event,
-              states: states,
-              answers: answers,
-            );
+            told?.heard(event);
+            final changes = changesOf(event);
             return switch ((event.chatId, event.mark)) {
               (final chat?, final mark?) => [
                 ChatMarked(
@@ -796,6 +962,48 @@ final class ServerBackend implements Backend {
             };
           });
     }, dropped: () => const ChatModelsDropped());
+    final kept = _keptChats;
+    _keptChats = null;
+    return kept == null
+        ? live
+        : _keptThenLive(
+            kept,
+            live,
+            changesOf: changesOf,
+            opens: () => (opens?.call() ?? opensOn)?.value,
+          );
+  }
+
+  /// The chats [kept] on this phone, told as a stream that told them and
+  /// then dropped, as while it was locked (S643), then [live], which names
+  /// them by their marks as it opens, once all of them are in.
+  Stream<ChatModelChange> _keptThenLive(
+    Stream<ChatAsTold> Function({int? Function()? opens}) kept,
+    Stream<ChatModelChange> live, {
+    required List<ChatModelChange> Function(wire.ChatModelEvent event)
+    changesOf,
+    required int? Function() opens,
+  }) async* {
+    final told = _asTold!;
+    yield ChatsListed(
+      List.unmodifiable([for (final chat in told.lists.order) ChatId(chat)]),
+      asKept: true,
+    );
+    try {
+      await for (final chat in kept(opens: opens)) {
+        told.chats[chat.chat] = chat;
+        yield ChatMarked(
+          ChatId(chat.chat),
+          chat.mark,
+          changes: [for (final event in chat.events) ...changesOf(event)],
+        );
+      }
+    } on Object catch (error) {
+      // What can't be read, the server brings.
+      debugPrint("the chats this phone kept: $error");
+    }
+    yield const ChatModelsDropped();
+    yield* live;
   }
 
   /// Tells the server again the chat that shows, if one does ([_shows]); a
@@ -2121,6 +2329,17 @@ final class ServerBackend implements Backend {
   Future<Agents> agents() async {
     final heard = reach.heardAgain.value;
     final kept = _agents;
+    if (kept != null && _agentsKept) {
+      // As the phone kept them till the server describes them, which tells
+      // whoever reads them ([agentsMoved]).
+      if (_readingAgents == null) {
+        final reading = _readingAgents = _api.descriptors().whenComplete(
+          () => _readingAgents = null,
+        );
+        unawaited(reading.then(_describe, onError: (Object _) {}));
+      }
+      return kept;
+    }
     if (kept != null && _agentsHeard == heard) return kept;
     final List<wire.AgentDescriptor> read;
     try {
@@ -2132,6 +2351,7 @@ final class ServerBackend implements Backend {
       return kept;
     }
     if (_agents case final agents? when _agentsHeard == heard) return agents;
+    _tells(null, (lists) => lists.copyWith(agents: read));
     final agents = _agents = agentsOf(read);
     _agentsHeard = heard;
     _agentsRead.add(null);
@@ -2141,6 +2361,8 @@ final class ServerBackend implements Backend {
   /// Takes [described], the server's agents as it told them anew (S534), in
   /// place of those read.
   void _describe(List<wire.AgentDescriptor> described) {
+    _tells(null, (lists) => lists.copyWith(agents: described));
+    _agentsKept = false;
     _agents = agentsOf(described);
     _agentsHeard = reach.heardAgain.value;
     _agentsRead.add(null);
@@ -2311,7 +2533,7 @@ final class ServerBackend implements Backend {
     // By their row's id, in the order they were opened: a changed row keeps
     // its place, and a new one comes last.
     final rows = <int, Decision>{};
-    final changes = _watched(_api.watchDecisions).listen((event) {
+    void heard(wire.DecisionEvent event) {
       switch (event.kind) {
         case wire.DecisionEventKind.snapshot:
           rows
@@ -2338,9 +2560,70 @@ final class ServerBackend implements Backend {
           return;
       }
       listener.add(List.unmodifiable(rows.values));
+    }
+
+    void tellsKept() => heard(
+      wire.DecisionEvent(
+        kind: wire.DecisionEventKind.snapshot,
+        decisions: [..._asTold!.lists.decisions!.values],
+      ),
+    );
+    if (asKept.value.contains(KeptList.decisions)) {
+      tellsKept();
+      final past = _keptPast;
+      _keptPast = null;
+      if (past != null) {
+        unawaited(
+          past().then((past) {
+            if (listener.isClosed || !_takesPast(past)) return;
+            tellsKept();
+          }),
+        );
+      }
+    }
+    final changes = _watched(_api.watchDecisions).listen((event) {
+      _tellsDecisions(event);
+      heard(event);
     }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
+
+  /// Takes [past], the decisions this phone kept that aren't open, among
+  /// those that are, in the order they were opened, unless the server told
+  /// them all meanwhile: whether it took them.
+  bool _takesPast(List<wire.Decision> past) {
+    if (!asKept.value.contains(KeptList.decisions)) return false;
+    final told = _asTold!;
+    final all = [...past, ...?told.lists.decisions?.values]
+      ..sort((a, b) => (a.id ?? 0).compareTo(b.id ?? 0));
+    told.lists = told.lists.copyWith(
+      decisions: {for (final decision in all) ?decision.id: decision},
+      openAlone: false,
+    );
+    return true;
+  }
+
+  /// Takes [event], the decisions' rows, for the phone to keep.
+  void _tellsDecisions(wire.DecisionEvent event) {
+    final now = switch (event) {
+      wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot) => {
+        for (final row in event.decisions ?? const <wire.Decision>[])
+          ?row.id: row,
+      },
+      wire.DecisionEvent(
+        kind: wire.DecisionEventKind.changed,
+        decision: final row? && wire.Decision(:final id?),
+      ) =>
+        {...?_asTold?.lists.decisions, id: row},
+      _ => null,
+    };
+    if (now != null) {
+      _tells(
+        KeptList.decisions,
+        (lists) => lists.copyWith(decisions: now, openAlone: false),
+      );
+    }
+  }
 
   /// After a drop, the server's snapshot gives the view again, and its
   /// captures are read again, since one may have been replaced meanwhile.
@@ -2349,42 +2632,64 @@ final class ServerBackend implements Backend {
   @override
   Stream<DecisionView> watchDecision(DecisionId id, {int? version}) {
     DecisionView? view;
-    var reads = 0;
     return _watched(
       () => _api.watchDecision(id.value, version: version),
     ).expand((event) {
-      final shown = view;
-      switch (event.kind) {
-        case wire.DecisionViewEventKind.snapshot:
-          final version = event.version;
-          if (version == null) return const <DecisionView>[];
-          view = decisionViewOf(
-            version,
-            event.thread ?? const [],
-          ).copyWith(capturesRead: shown == null ? 0 : ++reads);
-        case wire.DecisionViewEventKind.entry:
-          final entry = switch (event.entry) {
-            final entry? => decisionEntryOf(entry),
-            null => null,
-          };
-          if (shown == null || entry == null) return const <DecisionView>[];
-          view = shown.gained(entry);
-        case wire.DecisionViewEventKind.captures:
-          if (shown == null) return const <DecisionView>[];
-          view = shown.copyWith(
-            captures: List.unmodifiable(event.captures ?? const <String>[]),
-            capturesRead: ++reads,
-          );
-        case wire.DecisionViewEventKind.commits:
-          if (shown == null) return const <DecisionView>[];
-          view = shown.copyWith(commits: decisionCommitsOf(event.commits));
-        // A kind the server adds later, which the app doesn't know yet,
-        // changes nothing.
-        default:
-          return const <DecisionView>[];
-      }
-      return [view!];
+      if (version == null) _tellsView(id.value, event);
+      final now = _viewAfter(view, event);
+      if (now == null || identical(now, view)) return const <DecisionView>[];
+      return [view = now];
     });
+  }
+
+  /// Decision [id]'s own view, opened on this phone, for it to keep while
+  /// the decision is open (A619).
+  void _tellsView(int id, wire.DecisionViewEvent event) {
+    if (_asTold == null) return;
+    _tells(null, (lists) {
+      final told = event.kind == wire.DecisionViewEventKind.snapshot
+          ? null
+          : lists.opened[id];
+      return lists.copyWith(
+        opened: {
+          ...lists.opened,
+          id: [...?told, event],
+        },
+      );
+    });
+  }
+
+  /// [shown], a decision's view, after [event] of its stream, the same one
+  /// where nothing of it changes, as a kind the server adds later, which the
+  /// app doesn't know yet.
+  static DecisionView? _viewAfter(
+    DecisionView? shown,
+    wire.DecisionViewEvent event,
+  ) {
+    switch (event.kind) {
+      case wire.DecisionViewEventKind.snapshot:
+        final version = event.version;
+        if (version == null) return shown;
+        final view = decisionViewOf(version, event.thread ?? const []);
+        return shown == null
+            ? view.copyWith(capturesRead: 0)
+            : view.copyWith(capturesRead: shown.capturesRead + 1);
+      case wire.DecisionViewEventKind.entry:
+        final entry = switch (event.entry) {
+          final entry? => decisionEntryOf(entry),
+          null => null,
+        };
+        return entry == null ? shown : shown?.gained(entry);
+      case wire.DecisionViewEventKind.captures:
+        return shown?.copyWith(
+          captures: List.unmodifiable(event.captures ?? const <String>[]),
+          capturesRead: shown.capturesRead + 1,
+        );
+      case wire.DecisionViewEventKind.commits:
+        return shown?.copyWith(commits: decisionCommitsOf(event.commits));
+      default:
+        return shown;
+    }
   }
 
   @override
@@ -2550,7 +2855,33 @@ final class ServerBackend implements Backend {
 
   /// The server's one watch of the pages' rows, which tells the issues' too
   /// (S591): [watchAgentPages] and [watchIssuePages] each take theirs.
-  late final _pages = _PagesHeard(() => _watched(_api.watchPages));
+  late final _pages = _PagesHeard(
+    () => _watched(_api.watchPages).map((event) {
+      _tellsPages(event);
+      return event;
+    }),
+    kept: asKept.value.contains(KeptList.pages)
+        ? _asTold!.lists.pages!.values
+        : null,
+  );
+
+  /// Takes [event], the pages' rows, for the phone to keep.
+  void _tellsPages(wire.PageEvent event) {
+    final now = switch (event) {
+      wire.PageEvent(kind: wire.PageEventKind.snapshot) => {
+        for (final row in event.pages ?? const <wire.Page>[]) ?row.id: row,
+      },
+      wire.PageEvent(
+        kind: wire.PageEventKind.changed,
+        page: final row? && wire.Page(:final id?),
+      ) =>
+        {...?_asTold?.lists.pages, id: row},
+      _ => null,
+    };
+    if (now != null) {
+      _tells(KeptList.pages, (lists) => lists.copyWith(pages: now));
+    }
+  }
 
   @override
   Stream<List<AgentPage>> watchAgentPages() => _pages.listed(issues: false);
@@ -4963,6 +5294,7 @@ final class ServerBackend implements Backend {
         kind: wire.MachineEventKind.reading,
         :final machine?,
       ):
+        _tells(KeptList.machine, (lists) => lists.copyWith(machine: machine));
         final reading = machineOf(machine);
         // The name the phone keeps for its PC follows the machine's
         // (A309).
@@ -6216,7 +6548,8 @@ final class ServerBackend implements Backend {
 /// with the last, and a list that comes meanwhile starts on the rows as
 /// they stand.
 class _PagesHeard {
-  _PagesHeard(this._watch);
+  _PagesHeard(this._watch, {Iterable<wire.Page>? kept})
+    : _rows = kept == null ? null : _byId(kept);
 
   final Stream<wire.PageEvent> Function() _watch;
 
@@ -6256,13 +6589,7 @@ class _PagesHeard {
   void _heard(wire.PageEvent event) {
     switch (event.kind) {
       case wire.PageEventKind.snapshot:
-        _rows = {
-          for (final page in [
-            for (final row in event.pages ?? const <wire.Page>[])
-              ?agentPageOf(row),
-          ])
-            page.id.value: page,
-        };
+        _rows = _byId(event.pages ?? const []);
         _lists.keys.toList().forEach(_tell);
       case wire.PageEventKind.changed:
         final page = switch (event.page) {
@@ -6279,6 +6606,11 @@ class _PagesHeard {
         return;
     }
   }
+
+  static Map<int, AgentPage> _byId(Iterable<wire.Page> rows) => {
+    for (final page in [for (final row in rows) ?agentPageOf(row)])
+      page.id.value: page,
+  };
 
   void _tell(MultiStreamController<List<AgentPage>> list) {
     final rows = _rows;

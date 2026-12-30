@@ -647,18 +647,21 @@ class _DecisionsIn extends ConsumerWidget {
   final ViewNone? none;
   final Widget child;
 
+  static const _reading = 'Reading the decisions';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final read = ref.watch(decisionsProvider.select(readingOf));
+    final told = ref.watch(serverToldProvider(KeptList.decisions));
     return WaitsFor(
       wait: waits
           ? waitOf(
                   read,
-                  reading: 'Reading the decisions',
+                  reading: _reading,
                   failed: "Couldn't read the decisions",
                   again: () => ref.invalidate(decisionsProvider),
                 ) ??
-                none
+                (none == null || told ? none : const ViewReading(_reading))
           : null,
       builder: (_) => child,
     );

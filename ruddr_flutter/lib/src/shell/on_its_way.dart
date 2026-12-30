@@ -295,6 +295,16 @@ AsyncValue<void> readingOf(AsyncValue<Object?> value) => switch (value) {
   _ => const AsyncLoading<void>(),
 };
 
+/// [readingOf] a list the phone may show as it kept it (A619): with nothing
+/// in it, it's on its way until the server [told] it, as what it hadn't then
+/// says nothing of what there is now.
+AsyncValue<void> readingOfList(
+  AsyncValue<List<Object?>> value, {
+  required bool told,
+}) => told || (value.value?.isNotEmpty ?? false)
+    ? readingOf(value)
+    : const AsyncLoading<void>();
+
 /// Why a reading failed, in the server's own words when it gave some, or
 /// that it didn't answer in time, or is older than the app; null for none to
 /// say.

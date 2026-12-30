@@ -287,7 +287,9 @@ class _CalledWhileOff extends ConsumerWidget {
 /// machine's half stands alone over the whole line, with no line before
 /// it (L499). The line gives way as the PC goes out of reach, and the sheets
 /// stand: so what they do is given to them, none of it this line's to read
-/// (A570).
+/// (A570). Until the server's first reading, its figures are the last the
+/// phone kept, dim, as they're from before (loading.md, *Out of reach*;
+/// A619).
 class _Figures extends ConsumerWidget {
   const _Figures({
     required this.pulls,
@@ -311,7 +313,8 @@ class _Figures extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final machine = ref.watch(machineProvider).value ?? const Machine();
+    final kept = ref.watch(machineKeptProvider);
+    final machine = ref.watch(machineProvider).value ?? kept ?? const Machine();
     Widget half({
       required String label,
       required List<(GlyphData, String, Figure)> figures,
@@ -421,32 +424,35 @@ class _Figures extends ConsumerWidget {
       // Its halves at its ends, every part the same room from the next,
       // the line between the halves too, or on a phone too narrow for them,
       // as small as they must be to stay whole.
-      child: LayoutBuilder(
-        builder: (context, room) => FittedBox(
-          fit: BoxFit.scaleDown,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minWidth: room.maxWidth),
-            child: SizedBox(
-              height: room.maxHeight,
-              child: _EvenLine(
-                gaps: [
-                  if (shown.isNotEmpty) ...[shown.length - 1, 0],
-                  2,
-                ],
-                least: _gap,
-                children: [
-                  if (shown.isNotEmpty) ...[
-                    providers,
-                    Center(
-                      child: SizedBox(
-                        width: 1,
-                        height: 14,
-                        child: ColoredBox(color: palette.line2),
-                      ),
-                    ),
+      child: Opacity(
+        opacity: kept == null ? 1 : unreachedFigures,
+        child: LayoutBuilder(
+          builder: (context, room) => FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: room.maxWidth),
+              child: SizedBox(
+                height: room.maxHeight,
+                child: _EvenLine(
+                  gaps: [
+                    if (shown.isNotEmpty) ...[shown.length - 1, 0],
+                    2,
                   ],
-                  figures,
-                ],
+                  least: _gap,
+                  children: [
+                    if (shown.isNotEmpty) ...[
+                      providers,
+                      Center(
+                        child: SizedBox(
+                          width: 1,
+                          height: 14,
+                          child: ColoredBox(color: palette.line2),
+                        ),
+                      ),
+                    ],
+                    figures,
+                  ],
+                ),
               ),
             ),
           ),
