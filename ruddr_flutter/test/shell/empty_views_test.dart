@@ -15,7 +15,7 @@ import 'package:ruddr_flutter/src/shell/project_view.dart'
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
-import 'package:ruddr_flutter/src/widgets/glide_column.dart' show GlideColumn;
+import 'package:ruddr_flutter/src/widgets/glide_list.dart' show GlideList;
 import '../support/app.dart' show deliver, notesPlus;
 import '../support/decisions_view.dart' show clickInView, inView, typeInFind;
 import '../support/empty_views.dart';
@@ -361,7 +361,7 @@ void main() {
         await startOnHarbor(tester, backend, page: ProjectPage.pages);
         final list = find.descendant(
           of: pagesList,
-          matching: find.byType(GlideColumn),
+          matching: find.byType(GlideList),
         );
 
         backend.agentPages = [HarborViews.outline];

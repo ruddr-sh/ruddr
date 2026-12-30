@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/chat_pages.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListRowGround;
 import 'package:ruddr_flutter/src/shell/page_pane.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_column.dart';
@@ -537,7 +538,9 @@ void main() {
 
         final panel = tester.getRect(pagesList);
         final rows = tester.getRect(
-          find.descendant(of: pagesList, matching: find.byType(GlideColumn)),
+          find
+              .descendant(of: pagesList, matching: find.byType(ListRowGround))
+              .first,
         );
         expect(
           (

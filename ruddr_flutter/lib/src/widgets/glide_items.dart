@@ -115,7 +115,8 @@ class _Fold {
 ///
 /// A child the list's owner moves to it from a list beside it, or from it
 /// to one, in the same group of lists, stands where it stood: it comes
-/// whole, and goes at once ([update]'s `whole`).
+/// whole, and goes at once, one still folding away from a change before too
+/// ([update]'s `whole`).
 class GlideItems {
   GlideItems({
     required this.vsync,
@@ -399,8 +400,7 @@ class GlideItems {
         continue;
       }
       if (item._goingOff == null &&
-          !item._leaving &&
-          (!builds(item) || _whole(item.key))) {
+          (_whole(item.key) || (!item._leaving && !builds(item)))) {
         _detach(item);
         continue;
       }
@@ -497,9 +497,10 @@ class GlideItems {
   }
 
   /// Whether [item] left the list and stays where it stood, after the child
-  /// it followed: folding away, or shut and kept.
+  /// it followed: folding away, but one that goes at once now, or shut and
+  /// kept.
   bool _staysGone(GlideItem item) =>
-      item._leaving && (!item._shut || _keeps(item.key));
+      item._leaving && (item._shut ? _keeps(item.key) : !_whole(item.key));
 
   /// Lets more of those waiting on [fold] open with it, as many as the list
   /// finds room for past those opening with it, once they have heights.
