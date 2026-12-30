@@ -26,7 +26,8 @@ import 'pull_shapes.dart';
 /// [teams] to review it, described by [body], opened [at]; its branch's one
 /// commit writes [writes], each file's text by its path, over main, or, for
 /// one stacked on another, over the head of PR [over], and it goes into main,
-/// or [into] another branch, there once it's named; GitHub
+/// or [into] another branch, there once it's named; its branch is in [fork], as
+/// `tove/harbor`, or in harbor itself with none; GitHub
 /// lists its files as [listed], else each written file with its lines
 /// added; and its [timeline], its head's check [runs] and commit
 /// [statuses], and its [reviews], each in GitHub's shape.
@@ -36,6 +37,7 @@ final class HarborPull {
     required this.title,
     required this.author,
     required this.association,
+    this.fork,
     this.draft = false,
     this.requested = const [],
     this.teams = const [],
@@ -55,6 +57,7 @@ final class HarborPull {
   final String title;
   final String author;
   final String association;
+  final String? fork;
   final bool draft;
   final List<String> requested;
   final List<String> teams;
@@ -166,6 +169,7 @@ final class HarborPulls {
         title: pull.title,
         author: pull.author,
         association: pull.association,
+        headRepository: pull.fork ?? repository,
         at: pull.at,
         updated: updated,
         draft: pull.draft,
@@ -537,25 +541,50 @@ final class HarborPulls {
     return events;
   }
 
-  /// A second project named [name] on harbor's repository, in a checkout
-  /// of its own whose remote names it: its id (S579).
+  /// A second project named [name] on harbor's repository, in a checkout of
+  /// its own: its id (S579). Its folder names that repository once the project
+  /// is made, and it's done once the project reads it: a folder that names it
+  /// before is a clone of harbor's, and so in harbor's project (S100).
   Future<int> projectOnRepository(String name) async {
-    final other = await gitRepository(name: name);
+    final folder = await _checkoutOf(name);
+    final id = (await world.projects.make(folder, name: name)).id;
+    await _remoteOf(folder, repository);
+    await until(
+      () async => (await world.projects.view(id)).gitHub == repository,
+      what: '$name to read $repository',
+    );
+    return id;
+  }
+
+  /// A project named [name] on [repository], which no other is on, in a
+  /// checkout of its own whose remote names it as the project is made: its id
+  /// (S961).
+  Future<int> projectOn(String repository, {required String name}) async {
+    final folder = await _checkoutOf(name);
+    await _remoteOf(folder, repository);
+    return (await world.projects.make(folder, name: name)).id;
+  }
+
+  /// A checkout of its own for a project named [name], with no remote.
+  Future<String> _checkoutOf(String name) async {
+    final folder = await gitRepository(name: name);
     await commitChanges(
-      other,
+      folder,
       'chore: Lay the $name out',
       branch: 'main',
       at: '2026-12-01T08:00:00Z',
       files: {'lib/$name.dart': '$name\n'},
     );
-    await gitIn(other, [
-      'remote',
-      'add',
-      'origin',
-      'https://github.com/$repository.git',
-    ]);
-    return (await world.projects.make(other, name: name)).id;
+    return folder;
   }
+
+  /// [folder]'s remote origin is [repository] on GitHub from now on.
+  Future<void> _remoteOf(String folder, String repository) => gitIn(folder, [
+    'remote',
+    'add',
+    'origin',
+    'https://github.com/$repository.git',
+  ]);
 
   /// What a device that opens the project's open issues is told until the
   /// read of GitHub its opening started ends and #[number]'s row names PR

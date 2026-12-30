@@ -5794,6 +5794,17 @@ class EndpointReviews extends _isc.EndpointRef {
     {'pageId': pageId},
   );
 
+  /// Prepare, on review [pageId] of a pull request from somebody you don't work
+  /// with ([ReviewComing.waitsFor]; S961): its code may be run from then on, by
+  /// `pub get` and the languages' servers, its later commits' too. How it goes
+  /// comes as `coming` does, on every device. Nothing for a review that waits
+  /// for no word of yours. An agent's process is refused.
+  _ida.Future<void> prepare(int pageId) => caller.callServerEndpoint<void>(
+    'reviews',
+    'prepare',
+    {'pageId': pageId},
+  );
+
   /// Review [pageId]'s tests as sentences (S518; review.md, *Tests as
   /// sentences*): each test file a language's reader reads, its calls at
   /// the head and those it removed, each with its kind of change, its

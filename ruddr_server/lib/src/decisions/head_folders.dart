@@ -10,12 +10,16 @@ part of 'decision_service.dart';
 /// turn:
 ///
 ///     asked ─► made ─► its packages, each: waits ─► runs ─► ended ─► put back ─► whole
-///       ▲                                                              │
+///       ▲        └─► your word ─┘ ([_WhoseCode])                       │
 ///       └── another head is asked: what runs is stopped first ◄────────┘
 ///
 /// - **Made**: its worktree stands at the head, in its clone's line, which
 ///   holds nothing else of it. One that can't be is said, and why, until it's
 ///   asked again: by you ([again]; S933), or as its review is read again.
+/// - **Your word**: what a pull request brings from somebody you don't work with
+///   runs nothing until you say so ([_WhoseCode]; S961). Its packages are named,
+///   and none begins; its folder is yours to open meanwhile. A stop leaves it
+///   there, for the next server.
 /// - **Its packages**: at each package root of a file the review changes
 ///   whose language has one, its configuring runs once, offline
 ///   ([Language.configuring]), [atOnce] at a time over every folder: the one
@@ -127,9 +131,19 @@ final class _HeadFolders {
   bool isThere(String path, {_HeadFolder? of}) {
     final folder = of ?? _folders[path];
     if (folder != null) {
-      return folder.stood || folder.ended && !folder.failed && !folder.stopped;
+      return folder.stands || folder.ended && !folder.failed && !folder.stopped;
     }
     return Directory(path).existsSync() && !_noteOf(path).existsSync();
+  }
+
+  /// Whose code may run moved ([_WhoseCode.moved]): each folder whose packages
+  /// waited for it, and may be prepared now, goes on.
+  void letGo() {
+    for (final MapEntry(key: path, value: folder) in _folders.entries) {
+      if (folder.waits && _reviews._whose.mayRunIn(path)) {
+        folder.word!.complete();
+      }
+    }
   }
 
   /// Stops what's under way in the folder at [path], and gives it back once
@@ -249,7 +263,7 @@ final class _HeadFolders {
     } finally {
       folder.end();
       if (!folder.stopped) {
-        _reviews._folderMoved(path, whole: !folder.stood && !folder.failed);
+        _reviews._folderMoved(path, whole: !folder.stands && !folder.failed);
       }
     }
   }
@@ -370,10 +384,12 @@ final class _HeadFolders {
   }
 
   /// Makes the folder [layout] says, in its clone's line for one of the
-  /// server's; [afresh], once the one there is removed.
+  /// server's, where none of its files' hooks runs ([ReviewGit.letNoHookRun]);
+  /// [afresh], once the one there is removed.
   Future<void> _layOut(_HeadLayout layout, {bool afresh = false}) {
     final _HeadLayout(:repository, :name, :what) = layout;
     Future<void> make() async {
+      if (layout.inClone) await _reviews._clone.letNoHookRun(repository);
       if (afresh) {
         await _reviews._worktrees.removeAt(repository, name, what: what);
       }
@@ -390,12 +406,32 @@ final class _HeadFolders {
     return layout.inClone ? _reviews._inClone(repository, make) : make();
   }
 
-  /// Prepares [folder]'s packages, then puts it back as it was made. One that
-  /// can't be put back is made again, with nothing run there: its servers
-  /// answer from the files they open, as after a failed run.
+  /// Prepares [folder]'s packages, once they may be ([_WhoseCode]), then puts it
+  /// back as it was made. One that can't be put back is made again, with nothing
+  /// run there: its servers answer from the files they open, as after a failed
+  /// run.
   Future<void> _packagesOf(_HeadFolder folder) async {
     final roots = await _rootsOf(folder);
     if (roots.isEmpty || folder.stopped) return;
+    folder.list([
+      // Those prepared before, as the ones that failed are again.
+      for (final each in folder.earlier)
+        if (!roots.containsKey(each.dir))
+          _HeadPackage(folder, each.dir, each.language)..end(),
+      for (final MapEntry(key: dir, value: language) in roots.entries)
+        _HeadPackage(folder, dir, language),
+    ]);
+    if (!_reviews._whose.mayRunIn(folder.path)) {
+      await _reviews._whose.learn();
+      if (folder.stopped) return;
+    }
+    if (!_reviews._whose.mayRunIn(folder.path)) {
+      final stood = folder.stands;
+      final word = folder.word = Completer<void>();
+      _reviews._folderMoved(folder.path, whole: !stood);
+      await word.future;
+      if (folder.stopped) return;
+    }
     final git = _reviews._git;
     final String head;
     final String prepared;
@@ -422,14 +458,6 @@ final class _HeadFolders {
       prepared,
     );
     if (folder.stopped) return;
-    folder.list([
-      // Those prepared before, as the ones that failed are again.
-      for (final each in folder.earlier)
-        if (!roots.containsKey(each.dir))
-          _HeadPackage(folder, each.dir, each.language)..end(),
-      for (final MapEntry(key: dir, value: language) in roots.entries)
-        _HeadPackage(folder, dir, language),
-    ]);
     _waiting.addAll(
       folder.packages.where((package) => !package.ended.isCompleted),
     );
@@ -700,6 +728,17 @@ final class _HeadFolder {
   /// Its packages, in the order of the files that need them.
   List<_HeadPackage> packages = const [];
 
+  /// Done once its packages may run, for one that waits, or waited, for your
+  /// word, or as it's stopped; null for one that never had to.
+  Completer<void>? word;
+
+  /// Whether its packages wait for your word.
+  bool get waits => !(word?.isCompleted ?? true);
+
+  /// Whether a folder stands whole at [path], whatever is under way: one did as
+  /// it was asked, or it was yours to open while it waited for your word.
+  bool get stands => stood || word != null;
+
   /// The files asked for, each with its place among all asks.
   final asked = <String, int>{};
 
@@ -749,14 +788,18 @@ final class _HeadFolder {
   void stop() {
     if (stopped || ended) return;
     stopped = true;
+    if (waits) word!.complete();
     for (final package in packages) {
       package.stop();
     }
   }
 
-  /// Nothing more of it comes.
+  /// Nothing more of it comes, for whoever waits for one of its packages either.
   void end() {
     ended = true;
+    for (final package in packages) {
+      package.end();
+    }
     if (!made.isCompleted) made.complete();
     if (!listed.isCompleted) listed.complete();
   }

@@ -8326,6 +8326,25 @@ class Endpoints extends _is.EndpointDispatch {
                     params['pageId'],
                   ),
         ),
+        'prepare': _is.MethodConnector(
+          name: 'prepare',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).prepare(
+                    session,
+                    params['pageId'],
+                  ),
+        ),
         'tests': _is.MethodConnector(
           name: 'tests',
           params: {

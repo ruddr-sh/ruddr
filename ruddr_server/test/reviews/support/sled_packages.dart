@@ -51,6 +51,7 @@ final class DartPackages implements SledLanguage {
 held=$(dirname "$0")
 [ "$1" = pub ] || exec "$@"
 name=$(basename "$PWD")
+echo "$$" > "$held/pid-$name"
 echo "$name: $*" >> "$held/ran"
 if [ "$*" = 'pub get' ] && [ -e "$held/slow-$name" ]; then
   said=0
@@ -104,6 +105,10 @@ mkdir -p .dart_tool && echo '{}' > .dart_tool/package_config.json
 
   /// Has the download that goes on say one more word.
   void sayWord() => File('$_folder/word-${++_words}').writeAsStringSync('');
+
+  /// Whether the last `dart` that ran at [package] runs still.
+  bool goesOn(String package) =>
+      runs(int.parse(File('$_folder/pid-$package').readAsStringSync().trim()));
 
   /// What its `dart` ran at [package], in order.
   List<String> ranAt(String package) => [
@@ -231,8 +236,9 @@ mkdir -p .sled && echo "$name" > .sled/config
 
 /// The repository acme/sleds on a fake GitHub, with its packages "brakes",
 /// "runners" and "skids", each a folder with its one file,
-/// `<package>/lib/<package>.sled`; and its open PRs, each a branch whose one
-/// commit changes the file of each package [open]ed for it.
+/// `<package>/lib/<package>.sled`; and its open PRs, each yours, whose code is
+/// prepared by itself, a branch whose one commit changes the file of each
+/// package [open]ed for it.
 final class SledPulls {
   SledPulls._(
     this._builder,
@@ -321,7 +327,7 @@ final class SledPulls {
               repository: 'acme/sleds',
               number: number,
               title: 'Tune ${changed.join(' and ')}',
-              author: 'maker',
+              author: 'you',
               at: DateTime.utc(2026, 12, 1, 8, 30),
               body: null,
               head: head,
@@ -329,6 +335,7 @@ final class SledPulls {
               base: main,
               baseRef: 'main',
               cloneUrl: bare,
+              association: 'OWNER',
             ),
             'commits': 1,
             'changed_files': changed.length,

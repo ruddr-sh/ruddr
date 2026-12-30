@@ -122,6 +122,7 @@ part 'review_gives.dart';
 part 'reviews.dart';
 part 'start_reads.dart';
 part 'unposted.dart';
+part 'whose_code.dart';
 part 'work.dart';
 
 /// The decisions (SPEC §25; decisions.md): the agent opens one through the
@@ -733,6 +734,8 @@ final class DecisionService {
         unitRows,
         issueChats,
         notePlaces,
+        logins,
+        prepared,
       ) = await withSession(
         (session) async => (
           await Decision.db.find(session, orderBy: (t) => t.id),
@@ -742,6 +745,8 @@ final class DecisionService {
           await ReviewUnit.db.find(session, orderBy: (t) => t.id),
           await IssueChat.db.find(session, orderBy: (t) => t.id),
           await IssueNotePlace.db.find(session, orderBy: (t) => t.id),
+          await CollaboratorLogin.db.find(session, orderBy: (t) => t.id),
+          await PullRequestPrepared.db.find(session),
         ),
       );
       // A review's page is titled by its review's row (S115).
@@ -750,6 +755,9 @@ final class DecisionService {
       reviews._issueLists._take(issueChats);
       // Where each issue's notes' words stand now (S591).
       reviews._issuePages._take(notePlaces);
+      // Whose code may be run (S961).
+      reviews._lanes._take(logins);
+      reviews._whose._take(prepared);
       final read = await (_ahead ?? _StartReads.of(directory, rows, pageRows));
       _ahead = null;
       _threads.hold(read.threads);

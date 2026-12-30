@@ -30,6 +30,7 @@ abstract class ReviewComing
     this.failed,
     this.whyFailed,
     this.whyNoFolder,
+    this.waitsFor,
   });
 
   factory ReviewComing({
@@ -42,6 +43,7 @@ abstract class ReviewComing
     List<String>? failed,
     Map<String, String>? whyFailed,
     String? whyNoFolder,
+    String? waitsFor,
   }) = _ReviewComingImpl;
 
   factory ReviewComing.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -69,6 +71,7 @@ abstract class ReviewComing
               jsonSerialization['whyFailed'],
             ),
       whyNoFolder: jsonSerialization['whyNoFolder'] as String?,
+      waitsFor: jsonSerialization['waitsFor'] as String?,
     );
   }
 
@@ -104,6 +107,14 @@ abstract class ReviewComing
   /// for one that was, and from a server before it.
   String? whyNoFolder;
 
+  /// Who wrote the PR, by their GitHub login, while its packages wait for
+  /// your Prepare (S961; github.md, *Whose code your PC prepares*): somebody
+  /// you don't work with, `ghost` for an account that's gone. It comes with
+  /// [step] ready, as nothing more comes until `reviews.prepare`, or until a
+  /// login comes to your Collaborators list; and it comes back as one goes.
+  /// Null for a review that waits for nothing, and from a server before it.
+  String? waitsFor;
+
   /// Returns a shallow copy of this [ReviewComing]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -117,6 +128,7 @@ abstract class ReviewComing
     List<String>? failed = const _is.$UndefinedList<String>(),
     Map<String, String>? whyFailed = const _is.$UndefinedMap<String, String>(),
     String? whyNoFolder,
+    String? waitsFor,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -131,6 +143,7 @@ abstract class ReviewComing
       if (failed != null) 'failed': failed?.toJson(),
       if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
       if (whyNoFolder != null) 'whyNoFolder': whyNoFolder,
+      if (waitsFor != null) 'waitsFor': waitsFor,
     };
   }
 
@@ -147,6 +160,7 @@ abstract class ReviewComing
       if (failed != null) 'failed': failed?.toJson(),
       if (whyFailed != null) 'whyFailed': whyFailed?.toJson(),
       if (whyNoFolder != null) 'whyNoFolder': whyNoFolder,
+      if (waitsFor != null) 'waitsFor': waitsFor,
     };
   }
 
@@ -169,6 +183,7 @@ class _ReviewComingImpl extends ReviewComing {
     List<String>? failed,
     Map<String, String>? whyFailed,
     String? whyNoFolder,
+    String? waitsFor,
   }) : super._(
          step: step,
          received: received,
@@ -179,6 +194,7 @@ class _ReviewComingImpl extends ReviewComing {
          failed: failed,
          whyFailed: whyFailed,
          whyNoFolder: whyNoFolder,
+         waitsFor: waitsFor,
        );
 
   /// Returns a shallow copy of this [ReviewComing]
@@ -195,6 +211,7 @@ class _ReviewComingImpl extends ReviewComing {
     List<String>? failed = const _is.$UndefinedList<String>(),
     Map<String, String>? whyFailed = const _is.$UndefinedMap<String, String>(),
     Object? whyNoFolder = _Undefined,
+    Object? waitsFor = _Undefined,
   }) {
     return ReviewComing(
       step: step ?? this.step,
@@ -220,6 +237,7 @@ class _ReviewComingImpl extends ReviewComing {
             )
           : whyFailed,
       whyNoFolder: whyNoFolder is String? ? whyNoFolder : this.whyNoFolder,
+      waitsFor: waitsFor is String? ? waitsFor : this.waitsFor,
     );
   }
 }

@@ -100,6 +100,23 @@ final class _PullLanes {
   /// Each project's PRs as last read, by its id.
   final _projects = <int, _ProjectPulls>{};
 
+  /// The logins each project's Collaborators list moved, by its id, read once
+  /// as the decisions start: whose code runs by itself goes by them before its
+  /// PRs are ever read ([_WhoseCode]; S961).
+  final _standings = <int, _Standings>{};
+
+  /// Takes the [rows] kept, as the decisions' start reads them.
+  void _take(List<CollaboratorLogin> rows) {
+    _standings.clear();
+    for (final row in rows) {
+      (_standings[row.projectId] ??= {})[row.login.toLowerCase()] = (
+        login: row.login,
+        standing: row.standing,
+        at: row.movedAt,
+      );
+    }
+  }
+
   /// How many streams watch each project.
   final _watchers = <int, int>{};
 
@@ -605,6 +622,7 @@ final class _PullLanes {
       }
     }
     _tellList(projectId);
+    _reviews._whose.moved();
   });
 
   /// Whether [login] is a member from GitHub on [project]'s list: the
@@ -733,7 +751,7 @@ final class _PullLanes {
   /// or move asks.
   Future<_ProjectPulls> _loaded(int projectId, String repository) async {
     if (_projects[projectId] case final held?) return held;
-    final (pins, ignores, logins, copy) = await _decisions.withSession(
+    final (pins, ignores, copy) = await _decisions.withSession(
       (session) async => (
         await PullRequestPin.db.find(
           session,
@@ -745,10 +763,6 @@ final class _PullLanes {
           where: (t) =>
               t.projectId.equals(projectId) & t.repository.equals(repository),
         ),
-        await CollaboratorLogin.db.find(
-          session,
-          where: (t) => t.projectId.equals(projectId),
-        ),
         await _reviews._issueLists.pullsOf(session, repository.toLowerCase()),
       ),
     );
@@ -758,19 +772,12 @@ final class _PullLanes {
             copiedYou: copy.read?.login,
             readAt: copy.read?.pullsReadAt,
             since: copy.read?.pullsSince,
+            standings: _standings[projectId] ??= {},
           )
           ..pulls.addAll({for (final pull in copy.pulls) pull.number: pull})
           ..pins.addAll({for (final pin in pins) pin.number: pin.place})
           ..ignores.addAll({
             for (final ignore in ignores) ignore.number: ignore.ignoredAt,
-          })
-          ..standings.addAll({
-            for (final login in logins)
-              login.login.toLowerCase(): (
-                login: login.login,
-                standing: login.standing,
-                at: login.movedAt,
-              ),
           });
     // Your reviews begun there, as the copy keeps them (S709).
     for (final pull in project.pulls.values) {
@@ -1934,17 +1941,28 @@ final class _PullLanes {
 
   /// The lane [pull] stands in, by its author's association and
   /// [project]'s list.
-  PullRequestLane _laneOfPull(_ProjectPulls project, PullCopy pull) => laneOf(
-    pull.author.toLowerCase(),
-    pull.association,
+  static PullRequestLane _laneOfPull(_ProjectPulls project, PullCopy pull) =>
+      _laneIn(project.standings, pull.author, pull.association);
+
+  /// The lane a PR of [login]'s to project [projectId]'s repository stands in,
+  /// whose [association] there is GitHub's, by the project's list, whether its
+  /// PRs were ever read or not.
+  PullRequestLane laneIn(int projectId, String login, String? association) =>
+      _laneIn(_standings[projectId] ?? const {}, login, association);
+
+  static PullRequestLane _laneIn(
+    _Standings standings,
+    String login,
+    String? association,
+  ) => laneOf(
+    login.toLowerCase(),
+    association,
     added: {
-      for (final MapEntry(key: login, value: entry)
-          in project.standings.entries)
+      for (final MapEntry(key: login, value: entry) in standings.entries)
         if (entry.standing == CollaboratorStanding.added) login,
     },
     community: {
-      for (final MapEntry(key: login, value: entry)
-          in project.standings.entries)
+      for (final MapEntry(key: login, value: entry) in standings.entries)
         if (entry.standing == CollaboratorStanding.community) login,
     },
   );
@@ -2274,6 +2292,12 @@ final class _FirstReading {
       '${calls.made} calls to GitHub, ${calls.failed} failed';
 }
 
+/// The logins a project's Collaborators list moved, by their logins in lower
+/// case, as GitHub compares them: each as you wrote it, where it stands and
+/// since when.
+typedef _Standings =
+    Map<String, ({String login, CollaboratorStanding standing, DateTime at})>;
+
 /// A project's PRs as held: its repository on GitHub, each open PR as last
 /// read by its number, its pins' places by their PRs' numbers, when you
 /// ignored those you did, its PRs with a draft, and the logins its
@@ -2286,6 +2310,7 @@ final class _ProjectPulls {
     required this.copiedYou,
     required this.readAt,
     required this.since,
+    required this.standings,
   });
 
   final String repository;
@@ -2321,11 +2346,9 @@ final class _ProjectPulls {
   /// moves ([_PullLanes.draftsMoved]). Null before that.
   Set<int>? drafted;
 
-  /// The logins its Collaborators list moved, by their logins in lower
-  /// case, as GitHub compares them: each as you wrote it, where it stands
-  /// and since when.
-  final standings =
-      <String, ({String login, CollaboratorStanding standing, DateTime at})>{};
+  /// The logins its project's Collaborators list moved
+  /// ([_PullLanes._standings]).
+  final _Standings standings;
 
   /// Your login, as its last read since the server started took it.
   String? you;

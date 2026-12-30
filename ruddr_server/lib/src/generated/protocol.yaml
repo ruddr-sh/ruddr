@@ -301,6 +301,7 @@ reviews:
   - markCommit:
   - markTests:
   - prepareAgain:
+  - prepare:
   - tests:
   - commitDiff:
   - seen:

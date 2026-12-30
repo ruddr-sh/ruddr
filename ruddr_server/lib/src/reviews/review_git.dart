@@ -1874,7 +1874,8 @@ final class ReviewGit {
   /// given, as `sha256`, else git's default. With [borrows], another
   /// repository's object folder, of that format, it reads that one's
   /// objects as its own (git's alternates), so a commit there needs no
-  /// fetch, and nothing is written there (S283).
+  /// fetch, and nothing is written there (S283). No hook runs there
+  /// ([letNoHookRun]).
   Future<void> init(
     String folder, {
     String? borrows,
@@ -1888,6 +1889,7 @@ final class ReviewGit {
         if (objectFormat != null) '--object-format=$objectFormat',
       ]);
     }
+    await letNoHookRun(folder);
     if (borrows == null) return;
     final alternates = File('$folder/.git/objects/info/alternates');
     if (await alternates.exists() &&
@@ -1896,6 +1898,19 @@ final class ReviewGit {
     }
     await alternates.parent.create(recursive: true);
     await alternates.writeAsString('$borrows\n');
+  }
+
+  /// Has git run no hook in [folder], a repository of the server's own, nor in
+  /// its worktrees (S961): your configuration may name yours by a path of each
+  /// repository's, as `.hooks`, and there, those of a pull request's head are
+  /// whoever wrote it. Nothing for a folder that's no repository.
+  Future<void> letNoHookRun(String folder) async {
+    final config = File('$folder/.git/config');
+    if (!await config.exists() ||
+        (await config.readAsString()).contains('hooksPath = /dev/null')) {
+      return;
+    }
+    await _out(folder, ['config', 'core.hooksPath', '/dev/null']);
   }
 
   /// Whether [folder], a working tree, holds its head's files alone but for what

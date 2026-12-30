@@ -224,6 +224,7 @@ Future<PullOnGitHub> pullOnGitHub(
       base: base,
       baseRef: onto?.branch ?? 'main',
       cloneUrl: bare,
+      association: 'MEMBER',
     ),
     'commits': shas.length - held,
     'changed_files': 1,

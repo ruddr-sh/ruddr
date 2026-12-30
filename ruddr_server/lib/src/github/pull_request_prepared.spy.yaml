@@ -1,0 +1,17 @@
+### A pull request from somebody you don't work with that you pressed Prepare
+### on (S961; SPEC §6; github.md, *Whose code your PC prepares*): its code is
+### prepared by itself from then on, its later commits too, whichever reviews
+### of it there are. Kept by the PR alone, as its reviews' code is one folder.
+class: PullRequestPrepared
+serverOnly: true
+table: pull_request_prepared
+fields:
+  ### Its repository on GitHub, as `owner/name`, in lower case.
+  repository: String
+  number: int
+  ### When you pressed it.
+  preparedAt: DateTime
+indexes:
+  pull_request_prepared_number_idx:
+    fields: repository, number
+    unique: true
