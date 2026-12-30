@@ -117,6 +117,7 @@ final class WifiListener {
       port: port,
       endpoints: _Gated(api),
       isPaired: isPaired,
+      secure: (context: secure, at: at, over: bounds.over),
     );
     server.messageCentral = api.messageCentral;
     // One message to it holds so much, whoever sends it (S962).
@@ -127,9 +128,8 @@ final class WifiListener {
     compressAnswers(server);
     // And a picture goes up as its own bytes (S795).
     RawBodies.leave(server, PictureBytesEndpoint.path);
-    final started = await onLoopbackOnly(
-      () => server.start(authenticationHandler: api.authenticationHandler),
-      secure: (context: secure, at: at, over: bounds.over),
+    final started = await server.start(
+      authenticationHandler: api.authenticationHandler,
     );
     if (!started) {
       throw SocketException(
@@ -198,10 +198,11 @@ final class WifiListener {
       : null;
 
   /// Stops it, its streams closed.
-  Future<void> close() => _serial.run(() async {
+  Future<void> close() => _closing ??= _serial.run(() async {
     _closed = true;
     await _server.shutdown();
   });
+  Future<void>? _closing;
 }
 
 /// The listener's server, over the API's: its endpoints behind the gate, and
@@ -212,6 +213,7 @@ final class _WifiServer extends OwnServer {
     required super.port,
     required super.endpoints,
     required super.isPaired,
+    required super.secure,
   }) : super(name: 'Wi-Fi', pinned: true);
 }
 

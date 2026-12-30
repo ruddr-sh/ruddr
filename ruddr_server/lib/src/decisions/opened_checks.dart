@@ -260,7 +260,10 @@ final class _OpenedChecks {
         null => null,
       };
     } on Object catch (error) {
-      _decisions._log('review $pageId: check $id\'s log not read: $error');
+      _decisions._log.couldNot(
+        'read check $id\'s log, of review $pageId',
+        error,
+      );
       return null;
     }
   }
@@ -283,7 +286,7 @@ final class _OpenedChecks {
       });
       _askBase(pageId, id);
     } on Object catch (error) {
-      _decisions._log('review $pageId: check $id not read now: $error');
+      _decisions._log.couldNot('read check $id of review $pageId now', error);
     }
   }
 

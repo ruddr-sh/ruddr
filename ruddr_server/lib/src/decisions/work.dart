@@ -127,8 +127,9 @@ final class _WorkRows {
           _readings[projectId] = _loaded(projectId)
               .then((_) => _readAll(projectId))
               .catchError((Object error) {
-                _decisions._log(
-                  'could not read project $projectId\'s work: $error',
+                _decisions._log.couldNot(
+                  'read project $projectId\'s work',
+                  error,
                 );
               });
         }
@@ -207,7 +208,7 @@ final class _WorkRows {
       }
       unawaited(
         _turned(projectId, chat).catchError((Object error) {
-          _decisions._log('could not read chat ${chat.id}\'s work: $error');
+          _decisions._log.couldNot('read chat ${chat.id}\'s work', error);
         }),
       );
     });
@@ -365,7 +366,7 @@ final class _WorkRows {
       unawaited(
         _readOne(projectId, key)
             .catchError((Object error) {
-              _decisions._log('could not read the work of $key: $error');
+              _decisions._log.couldNot('read the work of $key', error);
             })
             .whenComplete(() {
               reads.running.remove(lane);

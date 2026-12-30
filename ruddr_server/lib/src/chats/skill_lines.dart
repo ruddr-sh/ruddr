@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../agents/taught_skills.dart';
+import '../reads_aside.dart' show CouldNot;
 import '../transcripts/launch_reads.dart' show SkillsHeld;
 
 /// A running Claude told that a skill of Ruddr's changed since it loaded it
@@ -135,7 +136,7 @@ final class SkillLines implements ChangedSkills {
     try {
       return await read(chatId);
     } on Object catch (error) {
-      _log('chat $chatId\'s skills weren\'t read: $error');
+      _log.couldNot('read chat $chatId\'s skills', error);
       return null;
     }
   }

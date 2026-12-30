@@ -4,6 +4,7 @@ import 'dart:io';
 import '../agents/agent_programs.dart';
 import '../file_watch.dart';
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show CouldNot;
 import '../said_duration.dart';
 import '../serial.dart';
 import '../tells_in_order.dart';
@@ -224,7 +225,7 @@ final class HistoryExpiry {
       try {
         at = await of(chatId);
       } on Object catch (error) {
-        _log('could not tell when chat $chatId\'s history expires: $error');
+        _log.couldNot('tell when chat $chatId\'s history expires', error);
         continue;
       }
       if (_superseded) return;

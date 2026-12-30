@@ -4,6 +4,7 @@ import '../agents/agent_machine.dart' as m;
 import '../agents/agent_moves.dart' show AgentMovedEvent;
 import '../agents/agent_service.dart';
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show CouldNot;
 import 'compactions.dart';
 import 'skill_lines.dart';
 
@@ -232,7 +233,7 @@ final class Relaunches {
         await skills?.look(chatId);
       }
     } on Object catch (error) {
-      _logLine('could not look at what chat $chatId owes: $error');
+      _logLine.couldNot('look at what chat $chatId owes', error);
     } finally {
       _looking.remove(chatId);
       if (_again.remove(chatId)) unawaited(_consider(chatId));

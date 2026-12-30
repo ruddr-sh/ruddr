@@ -2883,7 +2883,7 @@ final class TranscriptService {
       kept.refilled(above: _heldOf(above), view: view);
       tell();
     } on Object catch (error) {
-      _log('could not fill chat $chatId\'s turn again: $error');
+      _log.couldNot('fill chat $chatId\'s turn again', error);
     } finally {
       kept.refilling = false;
       read.end();
@@ -3135,7 +3135,7 @@ final class TranscriptService {
         _keepNewest(chatId, kept);
         return true;
       } on Object catch (error) {
-        _log('could not keep chat $chatId\'s newest page: $error');
+        _log.couldNot('keep chat $chatId\'s newest page', error);
         return false;
       } finally {
         build.end();
@@ -3260,7 +3260,7 @@ final class TranscriptService {
       }
       return true;
     } on Object catch (error) {
-      _log('could not keep chat $chatId\'s turn whole: $error');
+      _log.couldNot('keep chat $chatId\'s turn whole', error);
       // Read again as it's asked, as one never kept.
       if (identical(_keptPages[chatId], kept)) _letGoNewest(chatId);
       return false;
@@ -3767,7 +3767,7 @@ final class TranscriptService {
         try {
           await _recut(chatId, old);
         } on Object catch (error) {
-          _log('could not cut chat $chatId\'s map anew: $error');
+          _log.couldNot('cut chat $chatId\'s map anew', error);
         }
         _recuts.remove(chatId);
       }
@@ -6172,7 +6172,7 @@ final class TranscriptService {
       await _railOf(chatId);
       if (_keeps(chatId)) await _turn(chatId);
     } on Object catch (error) {
-      _log('could not read chat $chatId\'s turn as it opened: $error');
+      _log.couldNot('read chat $chatId\'s turn as it opened', error);
     }
   }
 

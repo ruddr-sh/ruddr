@@ -4,7 +4,7 @@ import 'dart:io';
 import 'dart:math';
 
 import '../generated/protocol.dart';
-import '../reads_aside.dart' show LoopTurns, ReadsOver, readOnLoop;
+import '../reads_aside.dart' show CouldNot, LoopTurns, ReadsOver, readOnLoop;
 import '../server_clock.dart';
 import 'adapter.dart';
 import 'answered.dart';
@@ -1137,7 +1137,7 @@ final class ChatTail {
       try {
         if (await ledgerOf?.call(path) case final ledger?) _ledger = ledger;
       } on Object catch (error) {
-        _log('could not read the commands left running in $path: $error');
+        _log.couldNot('read the commands left running in $path', error);
       }
       if (_closed || _isOver) return;
       if (start > 0) {

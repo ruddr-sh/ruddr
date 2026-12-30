@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../reads_aside.dart' show CouldNot;
 import '../serial.dart';
 import 'file_tail.dart';
 import 'launch_reads.dart';
@@ -248,7 +249,7 @@ final class SubagentRuns {
       try {
         record = await records.of(node.run);
       } on Object catch (error) {
-        _log('could not look for a subagent\'s own record: $error');
+        _log.couldNot('look for a subagent\'s own record', error);
       }
       if (_closed || node.ended) return;
       if (record != null || looked.elapsed >= looksFor) break;
@@ -292,7 +293,7 @@ final class SubagentRuns {
     try {
       left = await reader.left();
     } on Object catch (error) {
-      _log('could not read a subagent\'s transcript: $error');
+      _log.couldNot('read a subagent\'s transcript', error);
       return;
     }
     if (_closed || node.ended) return;

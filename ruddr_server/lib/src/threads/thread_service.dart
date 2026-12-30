@@ -15,7 +15,7 @@ import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
 import '../numbered_rows.dart';
 import '../one_line.dart';
-import '../reads_aside.dart' show ReadAside, ReadsOver;
+import '../reads_aside.dart' show CouldNot, ReadAside, ReadsOver;
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
@@ -1466,7 +1466,7 @@ final class ThreadService implements ThreadIndex {
           try {
             while (!await _settled(run)) {}
           } on Object catch (error) {
-            _log('could not keep a thread: $error');
+            _log.couldNot('keep a thread', error);
           }
         }
       }),
@@ -1893,7 +1893,7 @@ final class ThreadService implements ThreadIndex {
           try {
             await _onLine(threadId);
           } on Object catch (error) {
-            _log('could not keep a thread: $error');
+            _log.couldNot('keep a thread', error);
           }
         }
       }),

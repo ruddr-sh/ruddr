@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
-import '../reads_aside.dart' show ReadsOver;
+import '../reads_aside.dart' show CouldNot, ReadsOver;
 import '../refusals.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
@@ -163,7 +163,7 @@ final class QueuePulls {
         // Before it's answered, it's the asker's to be told.
         onError: (Object error) {
           if (!back.isCompleted) return back.completeError(error);
-          log?.call('what chat $chatId had queued wasn\'t put back: $error');
+          log?.couldNot('put back what chat $chatId had queued', error);
         },
       ),
     );

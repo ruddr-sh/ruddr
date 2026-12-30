@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'dart:io' show stderr;
 import 'dart:typed_data';
 
 import 'package:serverpod/serverpod.dart';
 
+import 'loopback.dart';
+import 'open_streams.dart';
+import 'reads_aside.dart' show ReadsOver;
 import 'timing/call_timing.dart';
 
 /// One of the servers Ruddr answers on, the API's or the Wi-Fi listener's
@@ -23,6 +27,7 @@ base class OwnServer extends Server {
     this.pinned = false,
     this.isPaired,
     this.drains,
+    this.secure,
   }) : super(
          serverpod: over.serverpod,
          serverId: over.serverId,
@@ -55,6 +60,10 @@ base class OwnServer extends Server {
   /// anybody on your network could fill the server's memory with a few dozen.
   final Future<bool> Function(String token)? isPaired;
 
+  /// Where it listens and with which certificate, as the Wi-Fi listener; none,
+  /// and it's on 127.0.0.1, in plain http.
+  final SecureBind? secure;
+
   /// The most a call carries with no paired app's token, where [isPaired] asks
   /// for one: far more than a claim with a code does.
   static const mostUnpaired = 16 * 1024;
@@ -66,13 +75,35 @@ base class OwnServer extends Server {
   @override
   Database createDatabase(Session session) => over.createDatabase(session);
 
+  /// The streams open to it since it started, which a stop ends.
+  var _streams = OpenStreams();
+
+  /// Starts it on 127.0.0.1, or where [secure] says, in https.
+  @override
+  Future<bool> start({
+    required AuthenticationHandler authenticationHandler,
+  }) => onLoopbackOnly(
+    () => super.start(authenticationHandler: authenticationHandler),
+    secure: secure,
+    // Serverpod may stop it for a while, and start it again.
+    over: (_streams = OpenStreams()).keep,
+  );
+
+  /// How long a stop waits for the devices with a stream open here to answer its
+  /// goodbye (S968): one there does at once.
+  static const goodbyesWithin = Duration(seconds: 1);
+
   /// Serverpod wraps all it routes in what's used first, its own headers and
   /// its answer to an `OPTIONS` before ours ([addMiddleware]), so the door is
-  /// used before them.
+  /// used before them. What's used after them is inside its report of what a
+  /// call throws.
   @override
   void injectIn(RelicRouter router) {
-    router.use('/', _door);
+    router
+      ..use('/', _door)
+      ..use('/', _streamsKept);
     super.injectIn(router);
+    router.use('/', _cutRead);
   }
 
   /// How long a stop waits for the calls and the streams under way, and for what
@@ -83,26 +114,54 @@ base class OwnServer extends Server {
   /// then has the rest of the server end. One may wait for minutes, as an
   /// agent's compact, a fetch or a long read of a transcript does, so it's let
   /// go of after [callsEndWithin], and its caller asks again.
+  ///
+  /// It says goodbye on every open stream at once, and waits for each device to
+  /// answer. One that lost its network, or sleeps, answers none: they have
+  /// [goodbyesWithin] in all, and then the streams left are ended (S968). Relic,
+  /// under Serverpod, has a limit to set, `grace`, but Serverpod gives it none,
+  /// it would end the calls under way too, and dart:io would still hold a silent
+  /// stream for its 5 s.
   @override
-  Future<void> shutdown() =>
-      Future.wait<void>([
-        super.shutdown(),
-        ?drains?.call(),
-      ]).timeout(
-        callsEndWithin,
-        onTimeout: () {
-          final calls = [...CallTiming.underWay]..sort();
-          stderr.writeln(
-            'server: its stop waits no longer for ${calls.isEmpty ? 'a stream, or a write' : calls.join(', ')}',
-          );
-          return const [];
-        },
-      );
+  Future<void> shutdown() {
+    final streams = _streams;
+    final goodbyes = Timer(goodbyesWithin, streams.end);
+    return Future.wait<void>([
+      super.shutdown().whenComplete(goodbyes.cancel),
+      ?drains?.call(),
+    ]).timeout(
+      callsEndWithin,
+      onTimeout: () {
+        final calls = [...CallTiming.underWay]..sort();
+        stderr.writeln(
+          'server: its stop waits no longer for ${calls.isEmpty ? 'a stream, or a write' : calls.join(', ')}',
+        );
+        return const [];
+      },
+    );
+  }
 
   /// Why it refused, each once, as its log says it: enough to see that it
   /// was one of ours, and never a page's to fill.
   final _said = <String>{};
   static const _saidAtMost = 50;
+
+  /// Has each stream's connection known as its own ([OpenStreams.opens]).
+  Handler _streamsKept(Handler next) => (request) {
+    Result kept(Result result) =>
+        result is WebSocketUpgrade ? _streams.opens(request, result) : result;
+    final answer = next(request);
+    return answer is Future<Result> ? answer.then(kept) : kept(answer);
+  };
+
+  /// Answers a call whose read the server's stop cut as Serverpod answers any
+  /// error, but for its log ([endWithReads]; S968).
+  Handler _cutRead(Handler next) => (request) async {
+    try {
+      return await next(request);
+    } on ReadsOver {
+      return Response.internalServerError();
+    }
+  };
 
   Handler _door(Handler next) => (request) {
     final why = refusalAtDoor(request, anyName: pinned);

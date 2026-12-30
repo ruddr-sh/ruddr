@@ -5962,7 +5962,7 @@ final class ReviewService {
               );
         if (moved) _moved(pageId);
       }).catchError((Object error) {
-        _decisions._log('could not look at review $pageId\'s folders: $error');
+        _decisions._log.couldNot('look at review $pageId\'s folders', error);
       }),
     );
   }

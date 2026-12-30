@@ -102,7 +102,7 @@ import 'topic_rows.dart';
 import '../keyed_reads.dart';
 import '../numbered_rows.dart';
 import '../one_line.dart';
-import '../reads_aside.dart' show LoopTurns, ReadsOver;
+import '../reads_aside.dart' show CouldNot, LoopTurns, ReadsOver;
 import '../refusals.dart';
 import '../serial.dart';
 import '../shell_word.dart';
