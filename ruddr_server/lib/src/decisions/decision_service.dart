@@ -64,6 +64,7 @@ import '../reviews/review_tokens.dart';
 import '../reviews/test_outline.dart';
 import '../languages/language_servers.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../tells_in_order.dart';
 import '../units/review_worktrees.dart';
 import '../units/team_settings.dart' show LandGenerator;
@@ -181,7 +182,7 @@ final class DecisionService {
        pullEvery = pullEvery ?? const Duration(minutes: 1),
        _files = files ?? filesBound(),
        _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {}),
        _starts = starts ?? Starts.here;
 
@@ -381,7 +382,7 @@ final class DecisionService {
   final DateTime Function() _now;
 
   /// What makes the timers of what waits for a time of day, as Code's Work
-  /// waits for your day to turn (S374): a real timer, unless a test holds
+  /// waits for your day to turn (S374): [serverTimer]'s, unless a test holds
   /// them.
   final Timer Function(Duration after, void Function() callback) _timer;
   final void Function(String message) _log;

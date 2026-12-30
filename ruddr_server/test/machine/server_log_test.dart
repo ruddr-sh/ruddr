@@ -5,6 +5,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:ruddr_server/src/machine/server_log.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/fake_clock.dart';
+
 /// The server's own log on macOS (S277; platform.md, What every machine
 /// needs: "a log file where there's no journal"): launchd writes the
 /// server's output and errors to it, and the server rolls it at 20 MB, at
@@ -122,6 +124,45 @@ void main() {
           ],
         );
       });
+    },
+  );
+
+  group(
+    'Given a log on Linux of 20 MB since 23:30, the server started at 23:00,',
+    () {
+      late SleepingClock clock;
+      late String path;
+      late List<String> reopened;
+
+      setUp(() async {
+        path = '${await _scratch()}/server.log';
+        File(path).writeAsStringSync('started\n');
+        clock = SleepingClock.linux(DateTime(2026, 11, 30, 23))..isTheServers();
+        reopened = [];
+        final log = ServerLog(
+          path,
+          now: clock.now,
+          reopen: (at) {
+            reopened.add(at);
+            return true;
+          },
+        )..start();
+        addTearDown(log.close);
+        await clock.runsFor(const Duration(minutes: 30));
+        File(path).writeAsBytesSync(Uint8List(20 * 1024 * 1024));
+      });
+
+      test(
+        'when the computer sleeps from 23:40 to 08:02, and runs a minute, '
+        'then it rolled once, as the day turned asleep (S866).',
+        () async {
+          await clock.runsFor(const Duration(minutes: 10));
+          await clock.sleepsFor(const Duration(hours: 8, minutes: 22));
+          await clock.runsFor(const Duration(minutes: 1));
+
+          expect(reopened, [path]);
+        },
+      );
     },
   );
 

@@ -10,6 +10,7 @@ import '../kept_then_told.dart';
 import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../whole_file.dart';
 import 'browser_asks.dart';
 
@@ -121,7 +122,7 @@ final class CloudAccount {
     void Function(String message)? log,
   }) : _random = random ?? Random.secure(),
        _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   /// Ruddr's cloud's client, at the address ThisMachine.cloud names.

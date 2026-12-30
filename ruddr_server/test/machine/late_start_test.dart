@@ -349,6 +349,18 @@ void main() {
       );
 
       test(
+        'when it starts, and what goes by the restart is done, '
+        'then it still tells that the machine booted at 08:59 (S866).',
+        () async {
+          final start = startNow();
+          await start.begin();
+          await start.restartOver();
+
+          expect(start.bootedAt, DateTime.utc(2026, 12, 2, 8, 59));
+        },
+      );
+
+      test(
         'when it starts, leaves with its app before what goes by the restart is done, and starts again, '
         'then the second tells of no restart.',
         () async {

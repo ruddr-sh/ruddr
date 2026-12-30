@@ -1,4 +1,5 @@
 import '../generated/protocol.dart' show ToolKind;
+import 'named_command.dart';
 
 /// hc's reason for a terminal its own stop ended, as by `hc server stop`
 /// (S772).
@@ -43,29 +44,32 @@ const pausedWords = 'you were paused';
 /// [words] ([restartWords]), a pause in its own ([pausedWords]; S699), or
 /// with none that it ended; its [turn] and the [commands] it had left running past it, by
 /// their names, the first three and how many more; and what that asks of
-/// it. A command nothing names is empty. Its [crons], which its resume
+/// it: before it runs one again, to look at what that one had done, as one
+/// that had pushed or paid already would do it twice (S866). A command
+/// nothing names is empty. Its [crons], which its resume
 /// brought back on their own (S452's probe), it names so that it sets none
 /// of them again. The wakes it had set it names none of: those are its
 /// loop's at its own pace, which Ruddr sets again itself once it rests
 /// (S532; goals/p1 A, the coordinator's answer 2), and a restart that ended
 /// them alone types no line at all (InterruptionRec.asksNothing):
 ///
-/// - "WSL restarted at 22:17, ending the command you had running, `sleep
-///   300`: run again what was in flight, and go on from there."
+/// - "WSL restarted at 22:17, ending the command you had running, `git
+///   push`: look at what it had done before you run it again, and go on from
+///   there."
 /// - "WSL restarted at 22:17, ending your turn and the 5 commands you had
-///   running, `a`, `b`, `c` and 2 more: run again what was in flight, then
-///   continue where you stopped."
+///   running, `a`, `b`, `c` and 2 more: look at what they had done before you
+///   run any of them again, then continue where you stopped."
 /// - "You were paused at 18:42, ending your turn and the command you had
-///   running, `sleep 600`: run again what was in flight, then continue where
-///   you stopped."
+///   running, `sleep 600`: look at what it had done before you run it again,
+///   then continue where you stopped."
 /// - "Your terminal ended at 01:10 on 23 December, and with it the command
-///   you had running, `sleep 300`: run again what was in flight, and go on
-///   from there."
+///   you had running, `sleep 300`: look at what it had done before you run it
+///   again, and go on from there."
 /// - "You were paused at 18:43, before `git push` was allowed: continue
 ///   where you stopped." ([waited], [waitedWords]'s; S744)
 /// - "You were paused at 18:43, ending the command you had running, `sleep
-///   300`, before `git push` was allowed: run again what was in flight, then
-///   continue where you stopped."
+///   300`, before `git push` was allowed: look at what that command had done
+///   before you run it again, then continue where you stopped."
 /// - "WSL restarted at 22:17. Your cron jobs came back with your session."
 String restartLine({
   required String? words,
@@ -82,11 +86,17 @@ String restartLine({
     if (turn && waited == null) 'your turn',
     if (commands.isNotEmpty) commandsWords(commands),
   ].join(' and ');
-  final asks = switch ((commands.isNotEmpty, turn)) {
-    (true, true) =>
-      'run again what was in flight, then continue where you stopped',
-    (true, false) => 'run again what was in flight, and go on from there',
-    (false, _) => 'continue where you stopped',
+  // One allowed or not beside it is a command too: "it" would be either.
+  final looks = switch (commands.length) {
+    0 => null,
+    1 when waited == null => 'look at what it had done before you run it again',
+    1 => 'look at what that command had done before you run it again',
+    _ => 'look at what they had done before you run any of them again',
+  };
+  final asks = switch ((looks, turn)) {
+    (final looks?, true) => '$looks, then continue where you stopped',
+    (final looks?, false) => '$looks, and go on from there',
+    (null, _) => 'continue where you stopped',
   };
   final before = waited == null ? '' : ', before $waited was allowed';
   final line = switch ((words, ended)) {
@@ -191,12 +201,13 @@ String _countOf(List<String> commands, String running) => commands.length == 1
     ? 'the command $running'
     : 'the ${commands.length} commands $running';
 
-/// [commands] by their names, the first three and how many more: "`a`",
-/// "`a` and `b`", "`a`, `b`, `c` and 2 more"; null where nothing names one.
+/// [commands] by their names ([namedCommand]), the first three and how many
+/// more: "`a`", "`a` and `b`", "`a`, `b`, `c` and 2 more"; null where nothing
+/// names one.
 String? _namesOf(List<String> commands) {
   final names = [
     for (final it in commands)
-      if (it.isNotEmpty) '`$it`',
+      if (it.isNotEmpty) '`${namedCommand(it)}`',
   ].take(3).toList();
   final more = commands.length - names.length;
   if (names.isEmpty) return null;

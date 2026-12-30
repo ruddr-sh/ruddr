@@ -7,6 +7,7 @@ import '../decisions/owed_lines.dart';
 import '../generated/protocol.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
 import 'tries.dart' show Tries;
@@ -46,7 +47,7 @@ final class Wakes implements UnreadReviews {
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   final WithSession withSession;
@@ -60,7 +61,7 @@ final class Wakes implements UnreadReviews {
 
   final DateTime Function() _now;
 
-  /// Makes the timer of the asks for a time: [Timer.new]'s unless given.
+  /// Makes the timer of the asks for a time: [serverTimer]'s unless given.
   final Timer Function(Duration duration, void Function() callback) _timer;
   final void Function(String message) _log;
 
@@ -886,6 +887,15 @@ final class Wakes implements UnreadReviews {
     });
   }
 
+  /// What [ask]'s line says at [now], once its time came: "it's 11:00"; one
+  /// that comes past [saysDuePast], as the computer slept over it or the server was
+  /// stopped, when it was due too: "it was due at 00:25, it's 08:02 now".
+  static String _cameAt(WakeAsk ask, DateTime now) =>
+      now.difference(ask.wakesAt!) > saysDuePast
+      ? 'it was due at ${timeNamed(ask.wakesAt!, now)}, '
+            'it\'s ${timeNamed(now, now)} now'
+      : 'it\'s ${ask.target}';
+
   /// Fires the asks for a time whose time came, in one transaction. Called
   /// under the units' lock.
   Future<void> _fireTimes() async {
@@ -900,7 +910,7 @@ final class Wakes implements UnreadReviews {
     final woken = [
       for (final ask in due)
         ask.copyWith(
-          line: 'wake ${_codeOf(ask)} · it\'s ${ask.target}',
+          line: 'wake ${_codeOf(ask)} · ${_cameAt(ask, now)}',
           firedAt: at,
         ),
     ];

@@ -104,7 +104,8 @@ final class SignInWorld {
   /// [paths] finds it, its own login read as [ownIn] and [ownFails] say,
   /// once [ownAfter] is done when given, those not read in read again
   /// [outEvery] after, its browser the hooks' `sign-in-page.sh`, and on a
-  /// Mac when [onMac] says.
+  /// Mac when [onMac] says; how long one waits goes by [now], the wall's
+  /// clock unless given.
   Future<void> serverStarts(
     Subscriptions subscriptions, {
     required String? readsAs,
@@ -117,6 +118,7 @@ final class SignInWorld {
     Future<void>? ownAfter,
     Duration outEvery = const Duration(seconds: 15),
     bool onMac = false,
+    DateTime Function()? now,
   }) async {
     this.subscriptions = subscriptions;
     signIns = SignIns(
@@ -150,6 +152,7 @@ final class SignInWorld {
       outEvery: outEvery,
       signingEvery: const Duration(milliseconds: 20),
       screenEvery: const Duration(milliseconds: 10),
+      now: now,
     );
     addTearDown(signIns.close);
     await signIns.sweep();

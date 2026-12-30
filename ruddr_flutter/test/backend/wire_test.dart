@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/interrupted.dart' show nextTryWords;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fixtures.dart';
@@ -546,6 +547,29 @@ void main() {
       expect(
         (chat.state, chat.stop),
         (AgentState.stopped, AgentStop.interrupted),
+      );
+    },
+  );
+
+  test(
+    "Given a row whose agent's lost connection was given up 14 hours after it stopped, its server's computer asleep for 8 of them, "
+    'when the app maps it, '
+    'then its chat says it had no success in 6 hours (S866).',
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.connection,
+            since: DateTime(2026, 11, 5, 23, 50),
+            asleepMs: const Duration(hours: 8).inMilliseconds,
+            waitsForYouSince: DateTime(2026, 11, 6, 13, 50),
+          ),
+        ),
+      );
+
+      expect(
+        nextTryWords(chat.interruption!, DateTime(2026, 11, 6, 14)),
+        'no success in 6 hours',
       );
     },
   );

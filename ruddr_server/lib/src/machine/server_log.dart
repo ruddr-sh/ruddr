@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import '../server_clock.dart';
+import '../sleeps.dart';
 import 'libc.dart';
 
 /// The server's own log, where there's no journal to keep its output
@@ -107,7 +108,7 @@ final class ServerLog {
   void _next() {
     final now = _now();
     final turn = DateTime(now.year, now.month, now.day + 1);
-    _timer = Timer(turn.difference(now), () {
+    _timer = serverTimer(turn.difference(now), () {
       roll();
       _next();
     });

@@ -7,6 +7,7 @@ import '../agents/compaction_log.dart';
 import '../generated/protocol.dart';
 import '../refusals.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../transcripts/transcript_service.dart';
 import 'chat_list.dart';
 
@@ -345,7 +346,7 @@ final class Compactor {
       timed?.timer.cancel();
       // An overdue one, as after a restart, fires at once.
       _timers[chatId] = (
-        timer: Timer(from.add(idleAfter).difference(_now()), () {
+        timer: serverTimer(from.add(idleAfter).difference(_now()), () {
           _timers.remove(chatId);
           // Its stretch had its turn first: the row's change arms nothing.
           _idle(chatId, from);

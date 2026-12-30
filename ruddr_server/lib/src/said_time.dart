@@ -1,3 +1,7 @@
+/// How late what's due at a time may come before its line says when it was
+/// due: a routine's run, an agent's wake, a night's (S866).
+const saysDuePast = Duration(minutes: 5);
+
 /// [when], in [now]'s zone, as a line for an agent names it: `11:00` on
 /// [now]'s day, else `2026-12-02 11:00`.
 String timeNamed(DateTime when, DateTime now) {

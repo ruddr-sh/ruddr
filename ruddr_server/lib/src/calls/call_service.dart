@@ -756,6 +756,7 @@ final class CallService {
     if (row.interruption case Interruption(
       :final cause,
       :final since,
+      :final asleepMs,
       :final model,
       waitsForYouSince: final until?,
     )) {
@@ -771,7 +772,8 @@ final class CallService {
         },
         agent: programOf(row.agentKind)?.name ?? row.agentKind.name,
         model: model,
-        since: since,
+        // The time the computer slept isn't time it was tried (S866).
+        since: since?.add(Duration(milliseconds: asleepMs ?? 0)),
         until: until,
       );
     }

@@ -1,4 +1,5 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/grok/grok_stops.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
 import 'package:test/test.dart';
 
@@ -207,6 +208,73 @@ void main() {
             );
           },
         );
+      },
+    );
+
+    group(
+      'Given a Grok agent at work as its computer fell asleep,',
+      () {
+        late ResumeWorld world;
+        late _Agent agent;
+
+        setUpAll(() async {
+          (world, agent) = await grokNow('grok-slept');
+          await world.status(agent.agentId, 'working');
+        });
+
+        // What follows the title is made up: no probe met these words.
+        test(
+          'when hc says error, in Grok\'s words "Connection stalled: Nothing came for a while.", '
+          'then its turn stops on a lost connection, its next try a minute after hc\'s error (S866).',
+          () async {
+            await world.status(
+              agent.agentId,
+              'error',
+              msg: 'Connection stalled: Nothing came for a while.',
+            );
+            await until(
+              () => world.interruptionOf(agent.chatId) != null,
+              what: 'its interruption',
+            );
+
+            expect(
+              (
+                world.interruptionOf(agent.chatId)?.cause,
+                world.interruptionOf(agent.chatId)?.nextTryAt,
+              ),
+              (
+                InterruptionCause.connection,
+                errorAtOf(world, agent.chatId)?.add(const Duration(minutes: 1)),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      'Given Grok\'s words "No response from the model: Send your message again.", '
+      'when Ruddr reads why its turn stopped, '
+      'then it\'s a lost connection (S866).',
+      () {
+        final cause = grokCauseOf(
+          'No response from the model: Send your message again.',
+        );
+
+        expect(cause, InterruptionCause.connection);
+      },
+    );
+
+    test(
+      'Given Grok\'s words "Request timed out: Send your message again.", '
+      'when Ruddr reads why its turn stopped, '
+      'then it\'s a lost connection (S866).',
+      () {
+        final cause = grokCauseOf(
+          'Request timed out: Send your message again.',
+        );
+
+        expect(cause, InterruptionCause.connection);
       },
     );
 

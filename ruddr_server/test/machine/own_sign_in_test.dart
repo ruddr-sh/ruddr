@@ -405,6 +405,42 @@ void main() {
     );
 
     group(
+      'Given the server\'s sign-ins on hc, on a Mac, with Codex\'s own sign-in waiting since 23:58,',
+      () {
+        late SignInWorld world;
+        late DateTime now;
+
+        setUp(() async {
+          now = DateTime.utc(2026, 11, 20, 23, 58);
+          world = await SignInWorld.make();
+          await world.serverStarts(
+            await keptSubscriptions(builder, logins: world.folders),
+            readsAs: null,
+            here: {AgentKind.codex},
+            onMac: true,
+            now: () => now,
+          );
+          await world.signIns.readOwn();
+          await world.signIns.signInOwn(AgentKind.codex);
+        });
+
+        test(
+          'when the computer wakes at 08:02 from a sleep that took its fifteen minutes, '
+          'then no sign-in waits any more (S866).',
+          () async {
+            now = DateTime.utc(2026, 11, 21, 8, 2);
+            await until(
+              () => world.signIns.signingIn != AgentKind.codex,
+              what: 'its sign-in over',
+            );
+
+            expect(world.signIns.signingIn, isNull);
+          },
+        );
+      },
+    );
+
+    group(
       'Given the server\'s sign-ins on hc, with Grok here, its own login reading out, and its login showing its menu with Sign in with Grok Build picked,',
       () {
         late SignInWorld world;

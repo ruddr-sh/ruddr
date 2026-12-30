@@ -8,6 +8,7 @@ import '../chats/chat_place.dart';
 import '../generated/protocol.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../sleeps.dart';
 import '../team/team_service.dart';
 import 'rule_table.dart';
 
@@ -53,7 +54,7 @@ final class RuleRows {
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   final WithSession withSession;

@@ -84,8 +84,8 @@ void main() {
 
   const pushEnded =
       'You were paused at 18:43, ending your turn and the command you had '
-      'running, `git push`: run again what was in flight, then continue '
-      'where you stopped.';
+      'running, `git push`: look at what it had done before you run it again, '
+      'then continue where you stopped.';
 
   withServerpod(
     'A pause of an agent that waits on you',
@@ -213,9 +213,10 @@ void main() {
               final told = await resumedAll(agent);
 
               expect(told, [
-                'You were paused at 18:43, ending your turn and the command '
-                    'you had running, `git push`: run again what was in '
-                    'flight, then continue where you stopped.',
+                'You were paused at 18:43, ending your turn and the '
+                    'command you had running, `git push`: look at what it had '
+                    'done before you run it again, then continue where you '
+                    'stopped.',
               ]);
             },
           );
@@ -357,9 +358,9 @@ void main() {
 
               expect(told, [
                 'You were paused at 18:43, ending the command you had '
-                    'running, `sleep 600`, before `git push` was allowed: run '
-                    'again what was in flight, then continue where you '
-                    'stopped.',
+                    'running, `sleep 600`, before `git push` was allowed: '
+                    'look at what that command had done before you run it '
+                    'again, then continue where you stopped.',
               ]);
             },
           );
@@ -377,9 +378,10 @@ void main() {
               final told = await resumedAll(agent);
 
               expect(told, [
-                'You were paused at 18:43, ending your turn and the command '
-                    'you had running, `sleep 600`: run again what was in '
-                    'flight, then continue where you stopped.',
+                'You were paused at 18:43, ending your turn and the '
+                    'command you had running, `sleep 600`: look at what it '
+                    'had done before you run it again, then continue where '
+                    'you stopped.',
               ]);
             },
           );
@@ -710,9 +712,10 @@ void main() {
               final told = await resumedAll(agent);
 
               expect(told, [
-                'You were paused at 18:43, ending your turn and the command '
-                    'you had running, `sleep 600`: run again what was in '
-                    'flight, then continue where you stopped.',
+                'You were paused at 18:43, ending your turn and the '
+                    'command you had running, `sleep 600`: look at what it '
+                    'had done before you run it again, then continue where '
+                    'you stopped.',
               ]);
             },
           );

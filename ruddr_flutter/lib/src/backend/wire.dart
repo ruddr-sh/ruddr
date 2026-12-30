@@ -369,7 +369,11 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
     switch (interruption) {
       final interruption? => Interruption(
         cause: interruptionCauseOf(interruption.cause),
-        since: interruption.since,
+        // The time its server's computer slept isn't time it was tried
+        // (S866).
+        since: interruption.since?.add(
+          Duration(milliseconds: interruption.asleepMs ?? 0),
+        ),
         attempt: interruption.attempt ?? 0,
         nextTryAt: interruption.nextTryAt,
         resetsAt: interruption.resetsAt,

@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/nightly.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/fake_clock.dart';
 import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../projects/support/folders.dart';
@@ -119,6 +120,60 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      group(
+        'Given a team on Linux whose project app lands on main, its nightly at 02:00 passing every file, at 01:30 on the 15th,',
+        () {
+          late SleepingClock clock;
+          late _Team team;
+
+          setUpAll(() async {
+            clock = SleepingClock.linux(DateTime(2026, 12, 15, 1, 30))
+              ..isTheServers();
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests: 'pass test/a_test.dart; pass test/b_test.dart',
+              rerun: 'exit 1',
+              at: clock.now(),
+              sleeping: clock,
+            );
+          });
+
+          group(
+            'when the computer sleeps from 01:40 on the 15th to 08:02, and runs a minute,',
+            () {
+              late List<String> nights;
+              late List<String> wake;
+
+              setUpAll(() async {
+                await clock.runsFor(const Duration(minutes: 10));
+                await clock.sleepsFor(const Duration(hours: 6, minutes: 22));
+                await clock.runsFor(const Duration(minutes: 1));
+                wake = await team.nightlyWake();
+                nights = [
+                  for (final night in await team.world.nightsOf('app'))
+                    night.night,
+                ];
+              });
+
+              test('then the 15th\'s night runs, once (S866).', () {
+                expect(nights, ['2026-12-15']);
+              });
+
+              test(
+                'then its line says it was due at 02:00 and run at 08:03 (S866).',
+                () {
+                  expect(
+                    wake.first,
+                    endsWith(' · due at 02:00, run at 08:03'),
+                  );
+                },
+              );
+            },
+          );
         },
       );
 
@@ -1105,6 +1160,7 @@ Future<_Team> _teamOf(
   String? after,
   bool guarded = false,
   String folder = '',
+  SleepingClock? sleeping,
 }) async {
   final scripts = await scratchFolder('nightly-scripts');
   File('$scripts/tests.sh').writeAsStringSync('$_pass\n$tests');
@@ -1132,8 +1188,8 @@ projects:
       tests: 'bash $scripts/tests.sh'
       rerun: 'bash $scripts/rerun.sh "\$@"'${guarded ? '\n      guard: sh $scripts/guard.sh' : ''}
 ''',
-    now: () => clock.now,
-    timers: timers,
+    now: sleeping?.now ?? () => clock.now,
+    timers: sleeping == null ? timers : null,
     nightly: true,
   );
   final coordinator = await world.coordinator(folder: folder);

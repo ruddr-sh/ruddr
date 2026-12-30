@@ -485,9 +485,9 @@ void main() {
         'Given a Claude chat at 160,000 tokens whose `sleep 600` Pause all\'s minute stopped at 18:43, compacting since,',
         () {
           const stoppedAt1845 =
-              'You were paused at 18:45, ending your turn and the command '
-              'you had running, `sleep 600`: run again what was in flight, '
-              'then continue where you stopped.';
+              'You were paused at 18:45, ending your turn and the command you '
+              'had running, `sleep 600`: look at what it had done before you '
+              'run it again, then continue where you stopped.';
           final backAt = DateTime.utc(2026, 12, 24, 19);
           late PulledAgent agent;
 

@@ -85,7 +85,8 @@ final class ResumeWorld {
   /// picks go into its agents as the server types them (Picks), each
   /// taken within it (S506). With [threads], its chats' threads run as
   /// `run` wires them (S94), their lines in its chats' pages. Its pauses
-  /// read the machine's restart from [restart] when given (S700), and are
+  /// read the machine's restart from [restart] when given (S700), and its
+  /// resume when it booted (S866); its pauses are
   /// made with [pausesAtOnce] before hc first answers, as `run` makes them:
   /// a pause a server left under way asks its agent's step then (S768). What
   /// went into an agent with hc's answer lost is looked for [settleAfter]
@@ -183,6 +184,12 @@ final class ResumeWorld {
           rooms: rooms,
           questionWithin: questionWithin,
           screenEvery: const Duration(milliseconds: 50),
+          // The computer's own sleeps, where its clock has some (S866).
+          sleeps: switch (clock) {
+            SleepingClock(:final sleeps) => sleeps,
+            _ => null,
+          },
+          restart: restart,
           now: clock.now,
           timer: clock.timer,
           log: logLines.add,

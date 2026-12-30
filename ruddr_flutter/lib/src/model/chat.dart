@@ -608,7 +608,8 @@ class Interruption {
 
   final InterruptionCause cause;
 
-  /// When the first end of this run of them was read.
+  /// When the first end of this run of them was read, later by as long as the
+  /// server's computer slept since: how long Ruddr tried counts from it.
   final DateTime? since;
 
   /// How many resumes Ruddr typed in since [since]: 0 before the first.

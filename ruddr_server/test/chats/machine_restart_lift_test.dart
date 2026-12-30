@@ -1032,9 +1032,10 @@ void main() {
                 'then the one still at its step comes back, told what the restart ended: its turn, and the command that hadn\'t reported back.',
                 () {
                   expect(told, [
-                    'hc restarted at 18:42, ending your turn and the command '
-                        'you had running, `dart run bin/serve.dart`: run again '
-                        'what was in flight, then continue where you stopped.',
+                    'hc restarted at 18:42, ending your turn and the '
+                        'command you had running, `dart run bin/serve.dart`: '
+                        'look at what it had done before you run it again, '
+                        'then continue where you stopped.',
                   ]);
                 },
               );
@@ -1086,9 +1087,10 @@ void main() {
               final told = await pc.toldBack(atWork, count: 1, runs: 3);
 
               expect(told, [
-                'hc restarted at 18:43, ending your turn and the command you '
-                    'had running, `dart run bin/serve.dart`: run again what '
-                    'was in flight, then continue where you stopped.',
+                'hc restarted at 18:43, ending your turn and the command '
+                    'you had running, `dart run bin/serve.dart`: look at what '
+                    'it had done before you run it again, then continue where '
+                    'you stopped.',
               ]);
             },
           );

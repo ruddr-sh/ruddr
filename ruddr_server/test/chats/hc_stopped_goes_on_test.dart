@@ -303,7 +303,7 @@ void main() {
           ];
 
           expect(told, [
-            'hc was stopped at 12:28, ending the command you had running, `sleep 30`: run again what was in flight, and go on from there.',
+            'hc was stopped at 12:28, ending the command you had running, `sleep 30`: look at what it had done before you run it again, and go on from there.',
           ]);
         },
       );

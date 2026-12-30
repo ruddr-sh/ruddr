@@ -8,8 +8,10 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
+import '../said_time.dart';
 import '../server_clock.dart';
 import '../shell_word.dart';
+import '../sleeps.dart';
 import 'dart_reads.dart';
 import 'land_steps.dart';
 import 'landing.dart';
@@ -67,7 +69,7 @@ final class Nightlies {
     Timer Function(Duration duration, void Function() callback)? timer,
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
-       _timer = timer ?? Timer.new,
+       _timer = timer ?? serverTimer,
        _log = log ?? ((_) {});
 
   final WithSession withSession;
@@ -397,30 +399,31 @@ final class Nightlies {
     required String? line,
   }) async {
     final ended = run.copyWith(endedAt: _now().toUtc(), clean: clean);
+    final words = line == null ? null : _withDue(run, line);
     final project = await withSession(
       (session) => Project.db.findFirstRow(
         session,
         where: (t) => t.name.equals(run.project),
       ),
     );
-    final coordinators = project == null || line == null
+    final coordinators = project == null || words == null
         ? const <int>[]
         : units.coordinatorsLandingOn(
             project.id!,
             run.project,
             folder: project.folder,
           );
-    if (line == null || coordinators.isEmpty) {
+    if (words == null || coordinators.isEmpty) {
       await withSession((session) => NightlyRun.db.updateRow(session, ended));
       _log(
-        line == null
+        words == null
             ? 'the nightly of ${run.project} didn\'t run again, for the '
                   'reason said · its log ${run.worktree}.log'
-            : '$line\n(no coordinator lands on ${run.project}\'s branch)',
+            : '$words\n(no coordinator lands on ${run.project}\'s branch)',
       );
     } else {
       for (final (index, chatId) in coordinators.indexed) {
-        await units.wakeWith(chatId, line, (session, transaction) async {
+        await units.wakeWith(chatId, words, (session, transaction) async {
           if (index == 0) {
             await NightlyRun.db.updateRow(
               session,
@@ -437,6 +440,30 @@ final class Nightlies {
       (name) =>
           name == tree || (name.startsWith('$tree.') && name != '$tree.log'),
     );
+  }
+
+  /// [line], [run]'s, saying when it was due where it began past
+  /// [saysDuePast], as the computer slept over its time, or the server was
+  /// stopped (S866): on its first line, the others after it.
+  String _withDue(NightlyRun run, String line) {
+    final nightly = units.settings.current.projects[run.project]?.nightly;
+    final night = DateTime.tryParse(run.night);
+    if (nightly == null || night == null) return line;
+    final due = DateTime(
+      night.year,
+      night.month,
+      night.day,
+      nightly.hour,
+      nightly.minute,
+    );
+    final began = run.startedAt.toLocal();
+    if (began.difference(due) <= saysDuePast) return line;
+    final [first, ...others] = line.split('\n');
+    return [
+      '$first · due at ${timeNamed(due, began)}, '
+          'run at ${timeNamed(began, began)}',
+      ...others,
+    ].join('\n');
   }
 
   /// The nights of [run]'s project that ended before it, the newest first.

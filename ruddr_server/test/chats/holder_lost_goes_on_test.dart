@@ -142,9 +142,9 @@ void main() {
                 'then Ruddr tells it hc\'s holder stopped at 14:35, ending the command it had running, by its name (S683).',
                 () {
                   expect(told, [
-                    "hc's holder stopped at 14:35, ending the command you had "
-                        'running, `sleep 30`: run again what was in flight, '
-                        'and go on from there.',
+                    "hc's holder stopped at 14:35, ending the command you "
+                        "had running, `sleep 30`: look at what it had done "
+                        "before you run it again, and go on from there.",
                   ]);
                 },
               );

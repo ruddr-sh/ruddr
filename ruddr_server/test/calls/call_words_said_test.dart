@@ -172,6 +172,40 @@ void main() {
       );
 
       test(
+        'when Ruddr gives up on a lost connection of its after 14 hours, the computer asleep for 8 of them, '
+        'then its push says "Lost connection for 6 hours" (S866).',
+        () async {
+          final now = DateTime.now().toUtc();
+          await world.chats.agents.turnFailed(
+            agent.chatId,
+            Interruption(
+              cause: InterruptionCause.connection,
+              since: now.subtract(const Duration(hours: 14)),
+              asleepMs: const Duration(hours: 8).inMilliseconds,
+              lastAt: now,
+              attempt: 9,
+              waitsForYouSince: now,
+            ),
+          );
+          await until(
+            () =>
+                world.chats.list
+                    .rowOf(agent.chatId)
+                    ?.interruption
+                    ?.waitsForYouSince !=
+                null,
+            what: 'its row waiting for you',
+          );
+          await world.made();
+
+          expect(
+            world.pushedWords.single?.title,
+            'Lost connection for 6 hours',
+          );
+        },
+      );
+
+      test(
         'when Ruddr gives up on a lost connection of its after 6 hours, '
         'then its push says "Lost connection for 6 hours".',
         () async {

@@ -298,9 +298,9 @@ void main() {
               );
 
               expect(world.typedInto(back.id).map(resumeLineIn), [
-                'Your terminal ended at 14:31, and with it the command you '
-                    'had running, `npm run dev`: run again what was in '
-                    'flight, and go on from there.',
+                'Your terminal ended at 14:31, and with it the command '
+                    'you had running, `npm run dev`: look at what it had done '
+                    'before you run it again, and go on from there.',
               ]);
             },
           );

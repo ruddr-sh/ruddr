@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/fake_clock.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/work_events.dart';
@@ -267,10 +268,57 @@ void main() {
       },
     );
 
+    /// A team on [now]'s clock, its timers [timers]'s, or the server's own
+    /// where none is given, whose project app lands on the branch "stop", with
+    /// S1, "Write a", landed there and the project's work followed (mechanics
+    /// only).
+    Future<({Teammate coordinator, List<WorkEvent> events})> landedS1({
+      required DateTime Function() now,
+      required HeldTimers? timers,
+    }) async {
+      final world = await UnitWorld.start(
+        sessionBuilder,
+        team: quietTeam,
+        now: now,
+        timers: timers,
+      );
+      final coordinator = await world.coordinator();
+      final implementer = await world.member(
+        coordinator,
+        'implementer',
+        name: 'server-implementer',
+      );
+      final reviewer = await world.member(
+        coordinator,
+        'reviewer',
+        name: 'server-reviewer',
+      );
+      final repository = world.repositoryOf(coordinator);
+      await world.git(repository, ['checkout', '-q', '-b', 'stop']);
+      await File(
+        world.teamYaml,
+      ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
+      await world.passedWith(
+        coordinator,
+        implementer,
+        reviewer,
+        'S1',
+        await world.patchWriting(coordinator, {'a.txt': 'a\n'}),
+        title: 'Write a',
+      );
+      await world.units.land(coordinator.token, [
+        'S1',
+      ], message: 'feat: Write a');
+      await world.units.lands;
+      return (
+        coordinator: coordinator,
+        events: await workOf(world, coordinator),
+      );
+    }
+
     group(
-      'Given a team on its clock at 23:30 on December 7, its timers held, whose project app lands on the branch "stop", its coordinator\'s folder on stop, S1, "Write a", built by server-implementer, writing a.txt, landed then, its project\'s work followed,',
+      'Given a team on its clock at 23:30 on December 7, its timers held, whose project app lands on the branch "stop", with S1, "Write a", landed there then, its project\'s work followed,',
       () {
-        late UnitWorld world;
         late Teammate coordinator;
         late HeldTimers timers;
         late List<WorkEvent> events;
@@ -278,41 +326,10 @@ void main() {
 
         setUpAll(() async {
           timers = HeldTimers();
-          world = await UnitWorld.start(
-            sessionBuilder,
-            team: quietTeam,
+          (:coordinator, :events) = await landedS1(
             now: () => clock,
             timers: timers,
           );
-          coordinator = await world.coordinator();
-          final implementer = await world.member(
-            coordinator,
-            'implementer',
-            name: 'server-implementer',
-          );
-          final reviewer = await world.member(
-            coordinator,
-            'reviewer',
-            name: 'server-reviewer',
-          );
-          final repository = world.repositoryOf(coordinator);
-          await world.git(repository, ['checkout', '-q', '-b', 'stop']);
-          await File(
-            world.teamYaml,
-          ).writeAsString('$quietTeam\nprojects:\n  app:\n    branch: stop\n');
-          await world.passedWith(
-            coordinator,
-            implementer,
-            reviewer,
-            'S1',
-            await world.patchWriting(coordinator, {'a.txt': 'a\n'}),
-            title: 'Write a',
-          );
-          await world.units.land(coordinator.token, [
-            'S1',
-          ], message: 'feat: Write a');
-          await world.units.lands;
-          events = await workOf(world, coordinator);
         });
 
         group(
@@ -333,6 +350,40 @@ void main() {
                 expect(countsTold(events, coordinator), [(0, 1), (0, 0)]);
               },
             );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a team on Linux at 23:30 on December 7, whose project app lands on the branch "stop", with S1, "Write a", landed there then, its project\'s work followed,',
+      () {
+        late SleepingClock clock;
+        late Teammate coordinator;
+        late List<WorkEvent> events;
+
+        setUp(() async {
+          clock = SleepingClock.linux(DateTime(2026, 12, 7, 23, 30))
+            ..isTheServers();
+          (:coordinator, :events) = await landedS1(
+            now: clock.now,
+            timers: null,
+          );
+        });
+
+        test(
+          'when the computer sleeps from 23:40 to 08:02, and runs a minute, '
+          'then its team\'s row, first counting S1 landed today, is told again counting none landed today (S866).',
+          () async {
+            await clock.runsFor(const Duration(minutes: 10));
+            await clock.sleepsFor(const Duration(hours: 8, minutes: 22));
+            await clock.runsFor(const Duration(minutes: 1));
+            await until(
+              () => countsNow(events, coordinator) == (0, 0),
+              what: 'the team\'s row counting no unit landed today',
+            );
+
+            expect(countsTold(events, coordinator), [(0, 1), (0, 0)]);
           },
         );
       },
