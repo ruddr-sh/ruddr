@@ -5,15 +5,22 @@ import 'package:test/test.dart';
 
 import '../calls/support/call_world.dart';
 import '../chats/support/compaction_world.dart'
-    show claudeEnqueue, claudePrompt;
+    show
+        claudeBackgroundCall,
+        claudeEnqueue,
+        claudePrompt,
+        claudeTaskNotice,
+        claudeTaskStarted;
 import '../chats/support/fake_clock.dart';
 import '../chats/support/resume_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import '../units/support/land_gates.dart';
 import '../units/support/land_pool.dart';
 import '../units/support/unit_world.dart';
+import 'support/awake_world.dart';
 
 /// What each chat's agent holds the computer awake by (S892; machine.md, *Awake
 /// while your agents work*), as the server's own services know it: each kind
@@ -355,6 +362,104 @@ void main() {
               );
 
               expect([before.works, before.waits], [false, null]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator that left "dart test" running, and asks you Allow? for git push,',
+        () {
+          late CallWorld world;
+          late Teammate coordinator;
+          late String transcript;
+          late AwakeReads reads;
+
+          /// The computer as it's kept awake [hours] after the coordinator
+          /// asked, for what the server reads of it now: whether it's held, and
+          /// for how many agents at work and waiting for you.
+          ({bool held, int working, int waiting}) heldAt(int hours) {
+            final facts = reads.facts()[coordinator.chatId]!;
+            final computer = AwakeWorld(facts.waits!)
+              ..says(
+                coordinator.chatId,
+                works: facts.works,
+                waits: facts.waits,
+                resumes: facts.resumes,
+              )
+              ..passes(Duration(hours: hours));
+            return (
+              held: computer.holds,
+              working: computer.awakeNow.working,
+              waiting: computer.awakeNow.waiting,
+            );
+          }
+
+          Set<String> running() => world.chats.agents
+              .recordOf(coordinator.chatId)!
+              .liveTerminal!
+              .tasks;
+
+          setUp(() async {
+            world = await CallWorld.start(
+              sessionBuilder,
+              roles: await teamRoles(),
+            );
+            coordinator = await coordinatorIn(world.chats);
+            final at = DateTime.now().toUtc();
+            await world.beginTurnOf(
+              coordinator.agent,
+              claudePrompt('see', 'See to the release', at),
+              at: at,
+            );
+            transcript = (await world.transcriptOf(coordinator.agent)).path;
+            await appendLines(transcript, [
+              claudeBackgroundCall('tests', 'dart test', at),
+              claudeTaskStarted('tests', at),
+            ]);
+            await until(() => running().isNotEmpty, what: 'the command read');
+            await world.ask(coordinator.agent, 'git push origin main');
+            reads = AwakeReads(
+              agents: world.chats.agents,
+              list: world.chats.list,
+              decisions: world.decisions.decisions,
+              landsFor: () => const {},
+              wakeAt: (_) => null,
+              loopAt: (_) => null,
+            );
+            addTearDown(reads.close);
+          });
+
+          test(
+            'when you answer neither within 11 hours nor within 13, '
+            'then the computer is held all along, for one agent at work.',
+            () {
+              const held = (held: true, working: 1, waiting: 0);
+
+              expect([heldAt(11), heldAt(13)], [held, held]);
+            },
+          );
+
+          test(
+            'when that command ends, and you answer neither within 11 hours nor within 13, '
+            'then the computer is held at 11 hours, for one agent that waits for you, and not at 13.',
+            () async {
+              await appendLines(transcript, [
+                claudeTaskNotice(
+                  'tests',
+                  'Tests passed',
+                  DateTime.now().toUtc(),
+                ),
+              ]);
+              await until(() => running().isEmpty, what: 'its end read');
+
+              expect(
+                [heldAt(11), heldAt(13)],
+                [
+                  (held: true, working: 0, waiting: 1),
+                  (held: false, working: 0, waiting: 0),
+                ],
+              );
             },
           );
         },
