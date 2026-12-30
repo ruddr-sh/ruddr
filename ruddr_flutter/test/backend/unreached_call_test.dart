@@ -1,6 +1,7 @@
 @Tags(['server'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,42 @@ void main() {
 
     expect(isUnreached(error!), isTrue);
   });
+
+  test(
+    'Given a server that takes Pause all and never answers it, '
+    'when the time a call gets, 200 ms here, is over, '
+    "then what it fails with says how long it waited, and that the PC wasn't heard.",
+    () async {
+      final never = Completer<Object?>();
+      addTearDown(never.complete);
+      final server = await fakeRuddr(
+        0,
+        calls: {'/agents/pauseAll': (_) => never.future},
+      );
+      final api = ClientApi.at(
+        Uri.parse('http://127.0.0.1:${server.port}/'),
+        answersWithin: const Duration(milliseconds: 200),
+      );
+      addTearDown(api.close);
+
+      Object? error;
+      try {
+        await ServerBackend(api).pauseAll();
+      } on Object catch (caught) {
+        error = caught;
+      }
+
+      expect(
+        error,
+        isA<TimeoutException>().having(
+          (late) => late.duration,
+          'waited',
+          const Duration(milliseconds: 200),
+        ),
+      );
+      expect(isUnreached(error!), isTrue);
+    },
+  );
 
   test("Given the server's refusal of a pause, "
       'when it is asked what it says of the connection, '

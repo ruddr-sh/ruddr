@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/machine.dart' show Machine;
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/needs_you.dart';
@@ -27,7 +28,9 @@ import '../support/pause_all.dart';
 import '../support/pause_all_fixtures.dart';
 import '../support/phone.dart';
 import '../support/semantics.dart';
+import '../support/standing_sheets.dart' show toastWords;
 import '../support/system.dart';
+import '../support/unreached_head.dart' show serverGoes;
 import '../support/buttons.dart';
 
 // Pause all and Resume all, in the app (A86; shell.md, *A handbrake, not a
@@ -46,7 +49,9 @@ class RefusingPauseAll extends FakeBackend {
   @override
   Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
     pauseAlls.add(now);
-    throw const Refused('nothing paused: answer it first · chat 31 is blocked');
+    throw const PauseBlocked(
+      'nothing paused: answer it first · chat 31 is blocked',
+    );
   }
 }
 
@@ -657,6 +662,35 @@ void main() {
 
       expect(backend.resumeAlls, 1);
     });
+
+    testWidgets(
+      'when Pause all is held, the PC goes out of reach and Cancel is clicked, '
+      "then the sheet stays, its toast saying that the PC can't be reached, and nothing is asked (A570).",
+      (tester) async {
+        final backend = await showOnDesktop(tester, PauseAllPage.running);
+        backend.machine = const Machine(vm: 'WSL');
+        await pullHold(tester, holdButton('Pause all'));
+        await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+        await tester.tap(
+          find.descendant(of: pausingSheet, matching: find.text('Cancel')),
+        );
+        await opens(tester);
+
+        expect(
+          {
+            'sheets': pausingSheet.evaluate().length,
+            'says': toastWords(tester),
+            'asked': backend.resumeAlls,
+          },
+          {
+            'sheets': 1,
+            'says': ["This PC can't be reached"],
+            'asked': 0,
+          },
+        );
+      },
+    );
 
     testWidgets('when Pause all is held and Cancel clicked, '
         'then no agent is held by Pause all or paused any more.', (

@@ -19,7 +19,6 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/popover.dart';
-import '../widgets/reported.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'box_first.dart';
@@ -34,6 +33,7 @@ import 'page_acts.dart' show postingDrafts;
 import 'page_pane.dart' show ToSendRest;
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
+import 'pc_press.dart';
 import 'review_state.dart';
 import 'review_steps.dart' show reviewEarlyProvider;
 import 'time.dart' show clockProvider;
@@ -185,7 +185,8 @@ class _PostAsks extends InheritedWidget {
 /// Reopen, on a closed review (S334; review/p7 A: "Reopen brings its code
 /// back, read live"): it opens the review again, its coming back in its
 /// thread, as its agent's `ruddr review open` does, its code read again; as
-/// [wide] as its place at a phone's list's foot. Faded while it goes.
+/// [wide] as its place at a phone's list's foot. Faded while it goes; one that
+/// doesn't go says why in the toast ([PcPress]).
 class ReopenReviewButton extends HookConsumerWidget {
   const ReopenReviewButton({super.key, required this.page, this.wide = false});
 
@@ -205,13 +206,14 @@ class ReopenReviewButton extends HookConsumerWidget {
           ? null
           : () async {
               going.value = true;
-              try {
-                await ref.read(backendProvider).reopenReview(page);
-              } on Object catch (error, stack) {
-                reportError(error, stack, 'while reopening a review');
-              } finally {
-                if (context.mounted) going.value = false;
-              }
+              await ref
+                  .read(pcPressProvider)
+                  .goes(
+                    (backend) => backend.reopenReview(page),
+                    'while reopening a review',
+                    of: label,
+                  );
+              if (context.mounted) going.value = false;
             },
     );
   }

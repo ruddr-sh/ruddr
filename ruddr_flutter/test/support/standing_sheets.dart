@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
+import 'package:ruddr_flutter/src/widgets/toast.dart' show ToastFrame;
 
 import 'app.dart' show drawingClock;
 import 'chat_menu.dart' show inMenuToast, menuToast;
@@ -44,6 +45,10 @@ List<String> toastWords(WidgetTester tester) => [
       if (text.text.toPlainText() case final words when words.isNotEmpty) words,
 ];
 
-/// Whether the toast that shows is what a tap on it reaches, with no sheet
-/// over it.
-bool toastInFront() => menuToast.hitTestable().evaluate().isNotEmpty;
+/// Whether the toast that shows is what a tap in its middle reaches, with no
+/// sheet over it: its frame, as its words can end before its middle.
+bool toastInFront() => find
+    .ancestor(of: menuToast, matching: find.byType(ToastFrame))
+    .hitTestable()
+    .evaluate()
+    .isNotEmpty;

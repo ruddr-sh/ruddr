@@ -241,7 +241,6 @@ class PauseSteps extends HookConsumerWidget {
     final resumes = said.resumesAfterRestart;
     final press = ref.watch(pcPressProvider);
     void resume() {
-      if (!press.reaches()) return;
       unawaited(
         ref.read(pauseAllAsksProvider.notifier).resumeAll([
           for (final chat in all.held) chat.id,

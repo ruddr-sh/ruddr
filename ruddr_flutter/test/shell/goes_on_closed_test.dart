@@ -21,6 +21,9 @@ import '../support/motion.dart';
 import '../support/pause_all_fixtures.dart';
 import '../support/pause_steps.dart';
 import '../support/pause_steps_fixtures.dart';
+import '../support/refused_presses.dart' show diskFull;
+import '../support/standing_sheets.dart' show toastWords;
+import '../support/unreached_head.dart' show serverGoes;
 
 // Ruddr with its window closed (platform.md, *With its window closed*; A546):
 // ✕ leaves it by the clock, where it goes on calling you, once this device has
@@ -302,6 +305,68 @@ void main() {
     expect(backend.resumeAlls, 1);
     expect(frame.closed.value, isTrue);
   });
+
+  testWidgets(
+    'Given every agent paused and Ruddr closed by the clock, on a PC whose full disk has its server refuse Resume all, '
+    'when you pick Resume all, '
+    "then its window opens, its toast saying the PC's disk is full under Resume all.",
+    (tester) async {
+      final frame = ClosingFrame();
+      final icon = FakeClockIcon();
+      final backend = await closedOn(
+        tester,
+        PauseStepsPage.paused,
+        frame: frame,
+        icon: icon,
+      );
+      backend.pressRefusal = diskFull;
+
+      icon.pick(ClockPick.pause);
+      await settle(tester);
+
+      expect(tester.takeException(), diskFull);
+      expect(
+        {'closed': frame.closed.value, 'says': toastWords(tester)},
+        {
+          'closed': false,
+          'says': ['Resume all', "Your PC's disk is full."],
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given every agent paused and Ruddr closed by the clock, the PC out of reach, '
+    'when you pick Resume all, '
+    "then its window opens, its toast saying This PC can't be reached, and nothing is asked.",
+    (tester) async {
+      final frame = ClosingFrame();
+      final icon = FakeClockIcon();
+      final backend = await closedOn(
+        tester,
+        PauseStepsPage.paused,
+        frame: frame,
+        icon: icon,
+      );
+      await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+      icon.pick(ClockPick.pause);
+      await settle(tester);
+
+      expect(
+        {
+          'closed': frame.closed.value,
+          'says': toastWords(tester),
+          'asked': backend.resumeAlls,
+        },
+        {
+          'closed': false,
+          'says': ["This PC can't be reached"],
+          'asked': 0,
+        },
+      );
+    },
+  );
 
   testWidgets('Given a device where no server of Ruddr has answered yet, '
       'when you press ✕, '

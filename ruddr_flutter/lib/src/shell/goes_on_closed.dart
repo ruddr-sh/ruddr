@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart' show actsProvider;
 import '../backend/backend.dart';
+import '../model/chat.dart' show ChatId;
 import '../widgets/held_here.dart';
 import 'changes_state.dart';
 import 'clock_icon.dart';
@@ -237,11 +238,7 @@ class _Closed {
       case ClockPick.pause:
         final all = _ref.read(pauseAllProvider);
         if (all.step == PauseAllStep.paused) {
-          unawaited(
-            _ref.read(pauseAllAsksProvider.notifier).resumeAll([
-              for (final chat in all.held) chat.id,
-            ]),
-          );
+          unawaited(_resume([for (final chat in all.held) chat.id]));
           return;
         }
         // Pause all is hard to pull by accident (shell.md, *A handbrake, not a
@@ -249,6 +246,16 @@ class _Closed {
         unawaited(_frame.bringForward());
         _ref.read(pauseAllShownProvider.notifier).show();
     }
+  }
+
+  /// Resume all, of the chats [held]: its window stays closed, unless it
+  /// didn't go, which the window's toast says, so it opens for you to read it
+  /// (A685).
+  Future<void> _resume(List<ChatId> held) async {
+    final taken = await _ref
+        .read(pauseAllAsksProvider.notifier)
+        .resumeAll(held);
+    if (!taken && !_gone && _frame.closed.value) await _frame.bringForward();
   }
 
   void _renewLater() {
