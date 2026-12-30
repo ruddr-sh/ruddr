@@ -1,3 +1,4 @@
+import 'package:ruddr_server/src/agents/agent_rows.dart';
 import 'package:ruddr_server/src/agents/agent_service.dart' show GoesBack;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
@@ -108,6 +109,25 @@ void main() {
         await world.status(agent.id, 'working');
         await writesTurn(world, agent, words);
         await world.status(agent.id, 'idle');
+      }
+
+      /// Has [agent] take [words] at once, and holds the server's write of its
+      /// record that says so, once it's on disk (mechanics only).
+      Future<void> takesUnkept(
+        PauseWorld world,
+        AgentView agent,
+        String words,
+      ) async {
+        writes.holdAnswer(
+          (answer) =>
+              answer is Chat &&
+              (AgentRows.storedOf(
+                    answer,
+                  )?.asks.any((ask) => ask.takenAt != null) ??
+                  false),
+        );
+        await writesTurn(world, agent, words);
+        await untilDone(writes.held, 'its line written in its record');
       }
 
       /// Has [agent] work and rest five seconds on, as hc tells it, none of
@@ -401,6 +421,75 @@ void main() {
         );
 
         test(
+          'when you send it "Merge it.", which fails as hc types it and can\'t tell of it, the server looks for it, and Claude\'s line of it comes as the server writes it down to go in again, '
+          'then it went in once (S1002).',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            final failed = await sendsYours(
+              world,
+              agent,
+              sendId: 's1002-again-${agent.chatId}',
+            );
+            writes.holdAnswer((answer) => answer is HeldMessage);
+            await looks(later: look.delay);
+            await untilDone(writes.held, 'your message written down');
+            await writesTurn(world, agent, 'Merge it.');
+            await world.agents.until(
+              agent.chatId,
+              (record) => record.asks.any((ask) => ask.takenAt != null),
+              timeout: hangAfter,
+            );
+            writes.release();
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(
+              [failed, ...typed],
+              [AgentErrorKind.unavailable, 'Merge it.'],
+            );
+          },
+        );
+
+        test(
+          'when you send it "Merge it.", which fails as hc types it and can\'t tell of it, the server looks for it, and Claude, at work by then, queues it as the server writes it down to go in again, '
+          'then it went in once (S1002).',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            final failed = await sendsYours(
+              world,
+              agent,
+              sendId: 's1002-queued-${agent.chatId}',
+            );
+            writes.holdAnswer((answer) => answer is HeldMessage);
+            await looks(later: look.delay);
+            await untilDone(writes.held, 'your message written down');
+            await world.status(agent.id, 'working');
+            await appendLines(transcriptOf(world, agent), [
+              claudeEnqueue('Merge it.', DateTime.now().toUtc()),
+            ]);
+            await until(
+              () => world.agents
+                  .recordOf(agent.chatId)!
+                  .liveAsks
+                  .any((ask) => ask.waiting),
+              what: 'your message read in Claude\'s queue',
+            );
+            writes.release();
+            await untilHeld(builder, agent.chatId, []);
+            await takes(world, agent, 'Merge it.');
+            await world.agents.until(
+              agent.chatId,
+              (record) => record.asks.any((ask) => ask.takenAt != null),
+              timeout: hangAfter,
+            );
+
+            expect(
+              [failed, ...typed],
+              [AgentErrorKind.unavailable, 'Merge it.'],
+            );
+          },
+        );
+
+        test(
           'when a note of the server\'s, "Keep the plan.", goes to it, which hc types and can\'t tell of, '
           'then the chat shows none of it.',
           () async {
@@ -418,6 +507,24 @@ void main() {
             nextUnsure(world.core, typing, does: true);
             await look.run(() => world.agents.typeFor(agent.chatId, note));
             await takes(world, agent, note);
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(typed, [note]);
+          },
+        );
+
+        test(
+          'when a note of the server\'s, "Keep the plan.", goes to it, which hc types and can\'t tell of, Claude having answered it before hc says so, the server still writing that down, '
+          'then it went in once (S1002).',
+          () async {
+            nextUnsure(
+              world.core,
+              typing,
+              does: true,
+              once: () => takesUnkept(world, agent, note),
+            );
+            await look.run(() => world.agents.typeFor(agent.chatId, note));
+            writes.release();
             await untilHeld(builder, agent.chatId, []);
 
             expect(typed, [note]);
@@ -625,6 +732,28 @@ void main() {
               ]),
             );
             await takes(world, agent, 'Also the tests.');
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(typed, ['Also the tests.']);
+          },
+        );
+
+        test(
+          'when "Also the tests.", pulled back from its queue, is typed back into it, which hc types and can\'t tell of, Claude having taken it before hc says so, the server still writing that down, '
+          'then it went back once (S1002).',
+          () async {
+            nextUnsure(
+              world.core,
+              typing,
+              does: true,
+              once: () => takesUnkept(world, agent, 'Also the tests.'),
+            );
+            await look.run(
+              () => world.agents.typeBack(agent.chatId, agent.id, [
+                GoesBack('Also the tests.'),
+              ]),
+            );
+            writes.release();
             await untilHeld(builder, agent.chatId, []);
 
             expect(typed, ['Also the tests.']);
