@@ -13,7 +13,7 @@ import '../model/named_file.dart' show FileIn;
 import '../model/project.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart'
-    show CodePart, CodeSymbol, CodeTokens, FilesCodeRead;
+    show CodePart, CodeSide, CodeSymbol, CodeTokens, FilesCodeRead;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart' show YourImage;
 import 'chat_draws.dart' show drawnOf;
@@ -21,6 +21,7 @@ import 'code_left.dart';
 import 'find_field.dart';
 import 'kept_boxes.dart';
 import 'phone_line.dart' show PhoneLineOf;
+import 'review_code.dart' show CodeLines;
 import 'send_to.dart';
 import 'sent_once.dart' show goingProvider, sendOnce;
 
@@ -182,7 +183,7 @@ final startFilesPlacesProvider = Provider<FilesHanded>(
 /// as its page, with no line, how far down its page you were, [y]. [opens]
 /// is how many times a file had been opened there ([filesOpensProvider]):
 /// one opened since stands at its own start, or its own line.
-class FilesSpot {
+class FilesSpot implements CodeSpot {
   const FilesSpot({
     required this.path,
     required this.opens,
@@ -198,6 +199,25 @@ class FilesSpot {
   final int? line;
   final String? hash;
   final List<String>? text;
+
+  @override
+  CodeLines? get reads => switch (line) {
+    final line? => (file: path, first: line, last: line, side: CodeSide.head),
+    null => null,
+  };
+  @override
+  double get down => y;
+
+  /// It in another Files, where a file had been opened [opens] times as it
+  /// took it ([FilesPlaces.take]).
+  FilesSpot openedAt(int opens) => FilesSpot(
+    path: path,
+    opens: opens,
+    y: y,
+    line: line,
+    hash: hash,
+    text: text,
+  );
 
   /// It as the window hands it to its next, its file named beside it and its
   /// text left out: no commit holds the text a file read then, so that the
@@ -251,16 +271,15 @@ final filesLeftProvider = Provider.family<FilesLeft, FilesOf>((ref, files) {
 class FilesLeft extends CodeLeft<FilesSpot> {
   FilesLeft([super.spot]);
 
-  /// Where you left the file at [path], a file having been opened there
-  /// [opens] times; none for another, or once one was opened since.
-  FilesSpot? at(String path, int opens) => _of(spot, path, opens);
-
-  /// Where the file at [path], if one is open, stands [now], for the next
-  /// window to open to, as [at] has it.
-  FilesSpot? handedAt(String? path, int opens) => _of(now, path, opens);
-
-  static FilesSpot? _of(FilesSpot? spot, String? path, int opens) =>
-      spot != null && spot.path == path && spot.opens == opens ? spot : null;
+  /// Where the file at [path], if one is open, stands [now], or else where
+  /// you left it, a file having been opened there [opens] times; none for
+  /// another, or once one was opened since. The next window opens to it, and
+  /// so does another view of the file, as the phone's as the window narrows,
+  /// whichever of the two is told first.
+  FilesSpot? at(String? path, int opens) => switch (now) {
+    final spot? when spot.path == path && spot.opens == opens => spot,
+    _ => null,
+  };
 }
 
 /// Moves a Files ([FilesOf]).
@@ -437,9 +456,11 @@ class FilesPlaces extends Notifier<FilesPlace> {
   /// unless [place] picked one: its file, its folders, its line and its
   /// card focused, as Expand gives a chat's Code door's Files the window in
   /// the project's Code (A156), read once the worktrees are.
-  void take(FilesPlace place, {required ChatId worksIn}) {
-    // Not where a file of its own was left: it goes to [place]'s line.
-    ref.read(filesLeftProvider(files)).spot = null;
+  void take(FilesPlace place, {required ChatId worksIn, FilesSpot? left}) {
+    // Never where a file of its own was left.
+    ref.read(filesLeftProvider(files)).spot = left?.openedAt(
+      ref.read(filesOpensProvider(files)),
+    );
     state = FilesPlace(
       worktree: place.worktree,
       worksIn: worksIn,

@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 
 import '../support/app.dart';
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
@@ -470,6 +471,39 @@ void main() {
           findsOneWidget,
         );
       });
+    },
+  );
+
+  testWidgets(
+    'Given the review docked beside Design pages, opened on its first file, picker.dart, none picked, '
+    "when Ruddr is closed, an agent's third commit takes picker.dart out of the review, and Ruddr is started again, "
+    'then it opens on its first file now, picker_test.dart, its code drawn (A636).',
+    (tester) async {
+      final kept = FakeHandedView();
+      await startRuddr(tester, ReviewPage.backend(), kept: kept);
+      await showChat(tester, ReviewPage.chat.id);
+      await openReviewDocked(tester);
+      final before = pathBarIn(tester).join('/');
+
+      await closeRuddr(tester);
+      await startRuddr(
+        tester,
+        ReviewPage.backend(
+          review: ReviewPage.atThird(files: [ReviewPage.reviewOf().files.last]),
+        ),
+        kept: kept,
+      );
+
+      expect(
+        (
+          before: before,
+          now: pathBarIn(tester).join('/'),
+          code: codeShown(
+            tester,
+          ).where((row) => row.contains('void main() {')).length,
+        ),
+        (before: ReviewPage.picker, now: ReviewPage.pickerTest, code: 1),
+      );
     },
   );
 

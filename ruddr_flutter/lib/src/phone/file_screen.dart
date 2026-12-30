@@ -14,8 +14,10 @@ import '../widgets/fold.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
+import '../shell/code_left.dart';
 import '../shell/code_path.dart' show FileMark;
 import '../shell/code_wrap.dart';
+import '../shell/decisions_state.dart' show PageSpot;
 import '../shell/file_held.dart';
 import '../shell/file_stands.dart';
 import '../shell/file_threads.dart';
@@ -113,11 +115,20 @@ class FilesFileScreen extends HookConsumerWidget {
       worktree == null || path == null ? null : fileNoteDraft(worktree, path),
       () => writing.value ??= fileNoteBegun(ref, worktree!, path!),
     );
-    // The go to a line it went for last.
-    final wentFor = useRef(place.goes - 1);
+    // Where you left the file (A641), as it shows: the desktop's of it too,
+    // as its window narrows to the phone's frame.
+    final left = ref.read(filesLeftProvider(files));
+    final opens = ref.watch(filesOpensProvider(files));
+    final cameTo = useMemoized(() => left.at(path, opens));
+    // The go to a line it went for last, none where it comes back.
+    final wentFor = useRef(cameTo == null ? place.goes - 1 : place.goes);
+    // Until it shows another file: one it shows again is opened anew.
+    final cameBack = useRef(cameTo);
+    if (path != cameBack.value?.path) cameBack.value = null;
     // The Markdown file it shows the lines of, once Files went to a line of
-    // it, as a found line does; any other reads drawn.
-    final inLines = useRef<String?>(null);
+    // it, as a found line does, or where you left it in them; any other
+    // reads drawn.
+    final inLines = useRef(cameTo?.line == null ? null : path);
     // How many times a card was picked in the sheet's list: each takes a
     // drawn page to its block, as a thread's go does (A340).
     final picks = useState(0);
@@ -159,21 +170,54 @@ class FilesFileScreen extends HookConsumerWidget {
     ]);
     // The line you read keeps its place as another text of the file comes,
     // as the desktop's does (A575).
-    final stands = useMemoized(() => FileStands(layout, scroll), [layout]);
-    final laid = useRef<({String? path, List<String>? lines})>((
-      path: null,
-      lines: null,
-    ));
-    if (!identical(layout.settled, rows)) {
-      final was = laid.value;
-      laid.value = (path: path, lines: read?.lines);
-      final stood = path != null && was.path == path
-          ? stands.textComes(path, under: layout.metrics.top)
-          : null;
+    final laid = useRef<({String path, int opens, FilesFile? file})?>(null);
+    // The page of a Markdown file that reads drawn, while it does.
+    final asDrawn = useRef<FilesPage?>(null);
+    final stands = useMemoized(
+      () => FileStands<FilesSpot>(
+        layout,
+        scroll,
+        left: left,
+        kept: () => switch (laid.value) {
+          final laid? => switch (left.at(laid.path, laid.opens)) {
+            final spot? when spot.line != null => spot,
+            _ => null,
+          },
+          null => null,
+        },
+        spotAt: (read) => switch (laid.value) {
+          final laid? => FilesSpot(
+            path: laid.path,
+            opens: laid.opens,
+            line: read.line.first,
+            y: read.at,
+            hash: laid.file?.hash,
+            text: laid.file?.lines,
+          ),
+          null => null,
+        },
+        now: (spot) => fileSpotNow(spot, laid.value?.file),
+        under: () => layout.metrics.top,
+        drawn: () => switch ((laid.value, asDrawn.value)) {
+          (final laid?, final page?) => (
+            spot: page.life.shown == null
+                ? null
+                : FilesSpot(path: laid.path, opens: laid.opens, y: page.life.y),
+          ),
+          _ => null,
+        },
+      ),
+      [layout],
+    );
+    useEffect(() => stands.dispose, [stands]);
+    final was = laid.value;
+    final same = was != null && was.path == path;
+    final anew = !identical(layout.settled, rows);
+    if (anew) same ? stands.textComes() : stands.letGo();
+    laid.value = path == null ? null : (path: path, opens: opens, file: read);
+    if (anew) {
       layout.lay(rows);
-      if (stood case (:final line, :final at)) {
-        stands.stand(line, at: at, from: was.lines, to: read?.lines);
-      }
+      if (same) stands.stands();
     }
     // A long file's text stands before its colours: those in view are read
     // once it's drawn, and as it scrolls, as the desktop's are (A134).
@@ -403,71 +447,87 @@ class FilesFileScreen extends HookConsumerWidget {
                               ),
                             )
                           : null,
-                      builder: (_) => drawn
-                          ? LayoutBuilder(
-                              builder: (context, room) => _FileAsPage(
-                                key: ValueKey(path),
+                      builder: (_) => CodeStands(
+                        key: ValueKey(path),
+                        onComes: stands.comes,
+                        onLeaves: stands.leaves,
+                        child: drawn
+                            ? LayoutBuilder(
+                                builder: (context, room) => _FileAsPage(
+                                  key: ValueKey(path),
+                                  at: (
+                                    project: project,
+                                    worktree: worktree.path,
+                                    path: path,
+                                  ),
+                                  shown: shown,
+                                  left: cameBack.value,
+                                  onPage: (page, {required shows}) {
+                                    if (shows) {
+                                      asDrawn.value = page;
+                                    } else if (asDrawn.value == page) {
+                                      asDrawn.value = null;
+                                    }
+                                  },
+                                  onNote: startNote,
+                                  goes: (place.goes, picks.value),
+                                  focusing: place.focused != null,
+                                  lines: switch (focused?.lines) {
+                                    final lines? => (
+                                      first: lines.first,
+                                      last: lines.last,
+                                    ),
+                                    null => null,
+                                  },
+                                  ringed:
+                                      lines == null && focused?.were == null,
+                                  under: sheet == null
+                                      ? 0
+                                      : sheetShareIn(context, room.maxHeight),
+                                ),
+                              )
+                            : FileHeld(
                                 at: (
                                   project: project,
                                   worktree: worktree.path,
                                   path: path,
                                 ),
-                                shown: shown,
-                                onNote: startNote,
-                                goes: (place.goes, picks.value),
-                                focusing: place.focused != null,
-                                lines: switch (focused?.lines) {
-                                  final lines? => (
-                                    first: lines.first,
-                                    last: lines.last,
-                                  ),
-                                  null => null,
-                                },
-                                ringed: lines == null && focused?.were == null,
-                                under: sheet == null
-                                    ? 0
-                                    : sheetShareIn(context, room.maxHeight),
+                                child: ReviewPhoneCode(
+                                  layout: layout,
+                                  // The code's own ground, as Files' on the
+                                  // desktop (review-r6/p1 A).
+                                  ground: palette.codeInks.ground,
+                                  wraps: ref.watch(codeWrapsProvider),
+                                  across: across,
+                                  scroll: scroll,
+                                  language: language,
+                                  marked: const {},
+                                  notes: [
+                                    for (final (:thread, :lines, :were)
+                                        in notes)
+                                      if (were == null)
+                                        (
+                                          note: '${thread.id.value}',
+                                          lines: lines,
+                                        ),
+                                  ],
+                                  taken: lines,
+                                  cursor: cursor,
+                                  sheetTop: sheetTop,
+                                  replyOn:
+                                      listOpen.value && focused?.were == null
+                                      ? focused?.lines
+                                      : null,
+                                  onMark: (_, _) {},
+                                  onNote: startNote,
+                                  onThread: (note) {
+                                    listOpen.value = true;
+                                    places.focus(ChatThreadId(int.parse(note)));
+                                  },
+                                  onOpen: (_) {},
+                                ),
                               ),
-                            )
-                          : FileHeld(
-                              at: (
-                                project: project,
-                                worktree: worktree.path,
-                                path: path,
-                              ),
-                              child: ReviewPhoneCode(
-                                layout: layout,
-                                // The code's own ground, as Files' on the
-                                // desktop (review-r6/p1 A).
-                                ground: palette.codeInks.ground,
-                                wraps: ref.watch(codeWrapsProvider),
-                                across: across,
-                                scroll: scroll,
-                                language: language,
-                                marked: const {},
-                                notes: [
-                                  for (final (:thread, :lines, :were) in notes)
-                                    if (were == null)
-                                      (
-                                        note: '${thread.id.value}',
-                                        lines: lines,
-                                      ),
-                                ],
-                                taken: lines,
-                                cursor: cursor,
-                                sheetTop: sheetTop,
-                                replyOn: listOpen.value && focused?.were == null
-                                    ? focused?.lines
-                                    : null,
-                                onMark: (_, _) {},
-                                onNote: startNote,
-                                onThread: (note) {
-                                  listOpen.value = true;
-                                  places.focus(ChatThreadId(int.parse(note)));
-                                },
-                                onOpen: (_) {},
-                              ),
-                            ),
+                      ),
                     ),
                     Positioned.fill(
                       child: PageSheet(
@@ -509,6 +569,8 @@ class _FileAsPage extends HookConsumerWidget {
     super.key,
     required this.at,
     required this.shown,
+    required this.left,
+    required this.onPage,
     required this.onNote,
     required this.goes,
     required this.focusing,
@@ -521,6 +583,13 @@ class _FileAsPage extends HookConsumerWidget {
 
   /// The file as Files read it last; null while it reads it.
   final FilesShown? shown;
+
+  /// Where you left the file, if you did (A641).
+  final FilesSpot? left;
+
+  /// Told the page as it's taken, and as it goes, once the next one's is
+  /// where one drawn page gives way to another.
+  final void Function(FilesPage page, {required bool shows}) onPage;
 
   /// What a long press on a block notes: its lines [of] the file as the page
   /// shows it, as a Ctrl-click on the desktop's notes them (A301; A302's
@@ -550,11 +619,24 @@ class _FileAsPage extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pages = ref.watch(filesPagesProvider);
-    final page = useMemoized(() => pages.take(at), [pages, at]);
+    final page = useMemoized(() {
+      final page = pages.take(at);
+      // As far down as it was, unless its view was kept, which stands there.
+      if (left case FilesSpot(
+        :final path,
+        line: null,
+        :final y,
+      ) when path == at.path && page.life.shown == null) {
+        page.life.handOver(PageSpot(y: y));
+      }
+      return page;
+    }, [pages, at]);
     useEffect(() {
+      onPage(page, shows: true);
       // A text that moved as its page drew it is Files' to read again.
       page.onMoved = () => ref.invalidate(filesShownProvider(at));
       return () {
+        onPage(page, shows: false);
         page.onMoved = null;
         pages.release(page);
       };
@@ -607,7 +689,7 @@ class _FileAsPage extends HookConsumerWidget {
     // middle of the room the sheet leaves above it while it stands, as a
     // phone's page goes to a note's place (A340), once laid out and its
     // threads read; a card focused with no go, as a note sent, stays put.
-    final wentFor = useRef<(int, int)?>(null);
+    final wentFor = useRef(left?.path == at.path ? goes : null);
     useEffect(() {
       final lines = this.lines;
       if (goes == wentFor.value || (focusing && lines == null)) return null;

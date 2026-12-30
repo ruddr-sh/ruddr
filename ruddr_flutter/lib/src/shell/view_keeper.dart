@@ -104,7 +104,7 @@ List<String> viewArgs(
   // Where the file open in [files] stands, as its view tells it now.
   FilesSpot? standsIn(FilesOf files) => !stands
       ? null
-      : read(filesLeftProvider(files)).handedAt(
+      : read(filesLeftProvider(files)).at(
           read(filesPlaceProvider(files)).file,
           read(filesOpensProvider(files)),
         );

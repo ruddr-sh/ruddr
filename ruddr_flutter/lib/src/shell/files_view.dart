@@ -109,7 +109,6 @@ import 'kept_boxes.dart';
 import 'rail_state.dart';
 import 'read_selection.dart';
 import 'review_code.dart';
-import 'review_left.dart' show codeLineRead;
 import 'review_state.dart' show linesMoved;
 import 'time.dart' show clockProvider;
 import 'side_panel.dart' show PanelWidths, sideWidthsProvider;
@@ -1498,8 +1497,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     // it stood (L630).
     final was = _readFor?.file.hash;
     if (was != null && read != null && read.file.hash != was && _inCode) {
-      final stood = _stands.textComes(widget.path, under: _under);
-      if (stood != null) _back ??= _spotAt(stood);
+      _stands.textComes();
     }
     if (!identical(read, _readFor) || _laidFor == null) {
       final text = read?.file.text;
@@ -1533,7 +1531,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     } else {
       _layout.lay(settled);
     }
-    if (_scroll.hasClients) _standBack();
+    if (_scroll.hasClients) _stands.stands();
   }
 
   /// The go to a line it went for last.
@@ -1544,13 +1542,21 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   late final FilesLeft _left = ref.read(filesLeftProvider(widget.files));
   late int _opens = ref.read(filesOpensProvider(widget.files));
 
-  /// Where its code stands again as you come back to it, until it's on
-  /// screen.
-  FilesSpot? _back;
-
-  /// How its code stands as another text of the file comes, and at a line a
-  /// go takes it to, as the phone's does.
-  late final _stands = FileStands(_layout, _scroll);
+  /// Keeps where the file stands, in its code or as its page, as the phone's
+  /// and a review's do.
+  late final _stands = FileStands<FilesSpot>(
+    _layout,
+    _scroll,
+    left: _left,
+    kept: () => switch (_left.at(widget.path, _opens)) {
+      final spot? when spot.line != null => spot,
+      _ => null,
+    },
+    spotAt: _spotAt,
+    now: (spot) => fileSpotNow(spot, _readFor?.file),
+    under: () => _under,
+    drawn: _drawnHere,
+  );
 
   /// Says that the code moved, for the window to keep where it stands.
   late final CodeMoves _moves = ref.read(codeMovesProvider);
@@ -1561,7 +1567,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   void _comeBack(FilesPlace place) {
     final spot = _left.at(widget.path, _opens);
     if (spot == null) return;
-    if (spot.line != null) _back = spot;
     _wentFor = place.goes;
     final page = _page;
     if (page == null) return;
@@ -1574,48 +1579,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     }
   }
 
-  /// Stands the code as it comes on screen where you left it, the line you
-  /// read as far down the view as it stood, wherever an edit since moved it,
-  /// from the first frame it's laid out in.
-  void _standBack() {
-    final spot = _back;
-    final number = spot?.line;
-    if (spot == null || number == null) return;
-    _back = null;
-    final file = _readFor?.file;
-    final line = (
-      file: widget.path,
-      first: number,
-      last: number,
-      side: CodeSide.head,
-    );
-    _stands.stand(
-      line,
-      at: spot.y,
-      from: spot.text,
-      to: file?.hash == spot.hash ? null : file?.lines,
-    );
-  }
-
-  /// Where the file stands now, in its code or as its page; none before it
-  /// stands where you left it, or shows.
-  FilesSpot? _spotHere() {
+  /// Where the file stands as its page, once it shows; null in its code.
+  ({FilesSpot? spot})? _drawnHere() {
     final page = _page;
-    if (page != null && !_inCode) {
-      return page.life.shown == null
+    if (page == null || _inCode) return null;
+    return (
+      spot: page.life.shown == null
           ? null
-          : FilesSpot(path: widget.path, opens: _opens, y: page.life.y);
-    }
-    if (_back != null || _readFor == null || !_scroll.hasClients) return null;
-    final position = _scroll.position;
-    if (!position.hasPixels || !position.hasViewportDimension) return null;
-    final read = codeLineRead(
-      _layout,
-      position.pixels,
-      tall: position.viewportDimension,
-      under: _under,
+          : FilesSpot(path: widget.path, opens: _opens, y: page.life.y),
     );
-    return read == null ? null : _spotAt(read);
   }
 
   /// What covers the code's top, its first line in view under it.
@@ -1631,22 +1603,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     hash: _readFor?.file.hash,
     text: _readFor?.file.lines,
   );
-
-  @override
-  void deactivate() {
-    // Where it stands as it goes, its view still laid out, is where you left
-    // it.
-    _left
-      ..spot = _spotHere() ?? _left.spot
-      ..forget(_spotHere);
-    super.deactivate();
-  }
-
-  @override
-  void activate() {
-    super.activate();
-    _left.tell(_spotHere);
-  }
 
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
 
@@ -1696,7 +1652,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ..addListener(_moves.moved);
     _layout.addListener(_moves.moved);
     _pageScroll.addListener(_moves.moved);
-    _left.tell(_spotHere);
     // This one opened again; another's opening is that one's.
     ref.listenManual(filesOpensProvider(widget.files), (_, opens) {
       final open = ref.read(filesPlaceProvider(widget.files)).file;
@@ -2174,6 +2129,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   @override
   void dispose() {
+    _stands.dispose();
     if (_page case final page?) {
       HardwareKeyboard.instance.removeHandler(_key);
       unawaited(_heard?.cancel());
@@ -3010,14 +2966,15 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           ),
         ),
       );
-      final stands = CodeStands(
-        onComes: _standBack,
-        child: FileHeld(at: _at, child: code),
+      final held = FileHeld(at: _at, child: code);
+      inner = CodeStands(
+        onComes: _stands.comes,
+        onLeaves: _stands.leaves,
+        child: switch (_page) {
+          final page? => _asPage(page, held, name),
+          null => held,
+        },
       );
-      inner = switch (_page) {
-        final page? => _asPage(page, stands, name),
-        null => stands,
-      };
     }
     final body = WaitsFor(
       placed: true,

@@ -2704,6 +2704,17 @@ final class CodeRowOf extends CodeRowKey {
   int get hashCode => id.hashCode;
 }
 
+/// The row a go takes the code to, [now]: another one once another text of
+/// its file comes meanwhile ([FileStands.go]).
+final class CodeRowGoing extends CodeRowKey {
+  const CodeRowGoing(this.now);
+
+  final CodeRowKey Function() now;
+
+  @override
+  int? indexIn(CodeLayout layout) => now().indexIn(layout);
+}
+
 /// The first row of change [change] of the file at [path], as Space,
 /// next and previous, and the change picker go to it: one of its lines,
 /// its reviewed row ([CodeReviewed]) or its lines folding away

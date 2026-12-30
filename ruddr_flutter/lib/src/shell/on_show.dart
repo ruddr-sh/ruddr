@@ -45,7 +45,7 @@ class OnShow extends StatefulWidget {
   /// Whether what stands over [context] is on show now, for what reads it
   /// as it acts, as a key or a callback does: [context] builds nothing as
   /// it turns.
-  static bool now(BuildContext context) => _shownOf(context).value;
+  static bool now(BuildContext context) => shownIn(context).value;
 
   /// Whether what stands over [context] is seen: on show, with you in
   /// front. [context] builds again as that turns.
@@ -66,8 +66,9 @@ class OnShow extends StatefulWidget {
       context.getInheritedWidgetOfExactType<_OnShowScope>();
 
   /// Whether what stands over [context] is on show, as it turns, which
-  /// [context] doesn't build again for.
-  static ValueListenable<bool> _shownOf(BuildContext context) =>
+  /// [context] doesn't build again for: a pane hears it to build only for
+  /// what it missed meanwhile, in the frame it comes back in.
+  static ValueListenable<bool> shownIn(BuildContext context) =>
       _scopeOf(context)?.shown ?? _always;
 
   /// Whether what stands over [context] is seen, as it turns, with a frame

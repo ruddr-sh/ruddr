@@ -2,6 +2,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'on_show.dart';
+import 'review_code.dart' show CodeLines;
+
+/// A place in a file's code: the line it [reads], by its number in the text it
+/// was read in, and how far [down] the view it stood. None for a file left as
+/// its page.
+abstract interface class CodeSpot {
+  CodeLines? get reads;
+  double get down;
+}
 
 /// Where you left a file's code, [spot], as the view that showed it told it
 /// as it went, or as the window that handed it over had it (shell.md,
@@ -65,14 +74,9 @@ class CodeStands extends StatefulWidget {
 }
 
 class _CodeStandsState extends State<CodeStands> {
-  /// Whether it's on screen, as it last said.
-  var _here = true;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.onComes();
-  }
+  /// Whether it's on screen, as it last said: one made out of sight, as in
+  /// a chat kept warm, hasn't come yet.
+  var _here = false;
 
   @override
   void didChangeDependencies() {
@@ -87,6 +91,13 @@ class _CodeStandsState extends State<CodeStands> {
   void deactivate() {
     if (_here) widget.onLeaves?.call();
     super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    // Moved in one piece, as a chat's panel its preview opened.
+    if (_here) widget.onComes();
   }
 
   @override
