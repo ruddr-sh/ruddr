@@ -302,7 +302,7 @@ void main() {
   );
 
   testWidgets(
-    "Given your note of forty lines on mooring 60, and two replies of its agent's in more than the code's view holds, neither read, the first folded under 1 more, "
+    "Given your note of forty lines on mooring 60, and two replies of its agent's in more than the code's view holds, neither read, "
     'when its row in Threads is clicked, '
     "then the first reply's first line stands in sight under the card's head, your note's last over it.",
     (tester) async {

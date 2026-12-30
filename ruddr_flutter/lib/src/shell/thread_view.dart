@@ -3560,6 +3560,20 @@ class ThreadNote extends ConsumerWidget {
   final List<Widget>? over;
   final Widget? box;
 
+  /// Its words, as its Copy copies them; and what a line that stands for it
+  /// says, its pictures' for one of pictures alone ([lineWordsOf]).
+  String get words =>
+      [for (final block in bubble.blocks) _textOf(block)].join('\n\n');
+  String get lineWords => switch (bubble.blocks) {
+    [final YourMessage yours] => yours.lineText,
+    _ => words,
+  };
+
+  /// Whether it carries pictures, which stand under its words.
+  bool get pictured => bubble.blocks.any(
+    (block) => block is YourMessage && MessageImages.any(block),
+  );
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // With its words in their box, or none under its line, there's nothing
@@ -3568,7 +3582,7 @@ class ThreadNote extends ConsumerWidget {
       return _view(ref);
     }
     return MessageFrame(
-      text: [for (final block in bubble.blocks) _textOf(block)].join('\n\n'),
+      text: words,
       // Yours has no bubble for a tap's mark to ring but its words' box, a
       // box in the page.
       ring: bubble.yours ? BorderRadius.circular(Radii.card) : null,

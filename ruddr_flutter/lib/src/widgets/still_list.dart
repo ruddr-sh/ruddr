@@ -72,7 +72,10 @@ class StillList extends StatefulWidget {
   ///   in sight, or the first whose head is, or the one that fills the view,
   ///   until you scroll again;
   /// - none at the scroll's top with neither, where what opens shows, and
-  ///   none at its foot, which it follows ([atFoot]).
+  ///   none at its foot, which it follows ([atFoot]);
+  /// - before them all, the one you open or fold something in by a press of
+  ///   yours, while that moves ([StillOpens]): a foot is followed for what
+  ///   comes, never for what you open (A722).
   ///
   /// Where too little is left under it to stand there, the list keeps the
   /// room under its last until you scroll back. Where nothing of it is left
@@ -281,6 +284,13 @@ typedef StillStood = ({Object id, double top, double foot, bool leaves});
 /// or a row of a list that does ([StillRow]).
 mixin StillBlocks on RenderBox {
   final _items = <_RenderStillItem>{};
+
+  /// The block you open or fold something in, while that moves
+  /// ([StillOpens]).
+  _RenderStillItem? _opened;
+
+  /// That block, by its id; null while you open and fold nothing.
+  Object? get opened => _opened?.id;
 
   /// The room over what it holds.
   double get _roomOver => 0;
@@ -747,12 +757,18 @@ class _RenderStillList extends RenderProxyBox with StillBlocks {
       final WheelGlidePosition position => position.headsToFoot,
       _ => false,
     };
-    final written = heads || _items.contains(_heading)
+    // What you open stays where you pressed it, at its foot too, before the
+    // field you write in.
+    final opened = _opened?.laid == null ? null : _opened;
+    if (opened != null) _reading.keeps(opened);
+    final written = opened != null || heads || _items.contains(_heading)
         ? null
         : _written(pixels);
-    var stays = heads || (atFoot && scrolls && written == null)
-        ? null
-        : written?.block ?? _staysRead(pixels);
+    var stays =
+        opened ??
+        (heads || (atFoot && scrolls && written == null)
+            ? null
+            : written?.block ?? _staysRead(pixels));
     double? stands() => switch ((written, stays)) {
       (final written?, _) => _downTo(written.field),
       (_, final stays?) => _placeOf(stays)?.top,
@@ -794,9 +810,10 @@ class _RenderStillList extends RenderProxyBox with StillBlocks {
         // While its view holds it whole, what the pointer rests on stays as
         // its thread grows under it.
         final follows =
-            scrolls ||
-            _list.thread == null ||
-            (stays == null && _threadGrew(thread));
+            opened == null &&
+            (scrolls ||
+                _list.thread == null ||
+                (stays == null && _threadGrew(thread)));
         position.keepsRead(by: moved, atFoot: atFoot && follows && !overMore);
       } else if (moved != 0) {
         position.correctBy(moved);
@@ -975,6 +992,87 @@ class StillItem extends SingleChildRenderObjectWidget {
         ..leaves = leaves;
 }
 
+/// What a press of yours opens or folds in a block you read ([StillItem]), as
+/// a thread's earlier message its line: from the press until it has moved, over
+/// [moves], that block stays where it stands, and its scroll follows no foot
+/// for it, neither a thread's own nor the code's (threads.md, *A long thread,
+/// at a glance*; A722).
+///
+/// It's told by [opens], at the press; what the press opens moves from the
+/// frame that builds it, as this does.
+class StillOpens extends StatefulWidget {
+  const StillOpens({super.key, required this.moves, required this.child});
+
+  /// How long what a press opens takes to move.
+  final Duration moves;
+  final Widget child;
+
+  /// Tells the block [context] stands in that a press opens or folds
+  /// something in it now.
+  static void opens(BuildContext context) =>
+      context.findAncestorStateOfType<_StillOpensState>()?._opens();
+
+  @override
+  State<StillOpens> createState() => _StillOpensState();
+}
+
+class _StillOpensState extends State<StillOpens>
+    with SingleTickerProviderStateMixin {
+  /// What moves with what a press opened; null until one did.
+  AnimationController? _moving;
+  _RenderStillItem? _item;
+
+  /// Whether a press opened something since this was last built.
+  var _pressed = false;
+
+  void _opens() {
+    for (
+      RenderObject? at = context.findRenderObject();
+      at != null && at is! StillBlocks;
+      at = at.parent
+    ) {
+      if (at is! _RenderStillItem || at._holder == null) continue;
+      at._holder!._opened = _item = at;
+      setState(() => _pressed = true);
+      return;
+    }
+  }
+
+  static void _rests(_RenderStillItem? item) {
+    if (item?._holder case final holder? when holder._opened == item) {
+      holder._opened = null;
+    }
+  }
+
+  AnimationController _moves() =>
+      AnimationController(vsync: this)..addStatusListener((status) {
+        if (!status.isCompleted) return;
+        // Once the frame it came to rest in is laid out.
+        final item = _item;
+        _item = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _rests(item));
+      });
+
+  @override
+  void dispose() {
+    // What a press opened may leave before it has moved.
+    _rests(_item);
+    _moving?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_pressed) {
+      _pressed = false;
+      final moving = _moving ??= _moves();
+      moving.duration = widget.moves;
+      unawaited(moving.forward(from: 0));
+    }
+    return widget.child;
+  }
+}
+
 class _RenderStillItem extends RenderProxyBox {
   _RenderStillItem(this.id);
 
@@ -1023,6 +1121,7 @@ class _RenderStillItem extends RenderProxyBox {
   @override
   void detach() {
     _holder?._items.remove(this);
+    if (_holder?._opened == this) _holder?._opened = null;
     _holder = null;
     _within?._holds--;
     _within = null;

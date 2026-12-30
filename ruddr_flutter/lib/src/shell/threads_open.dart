@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueGetter, immutable;
+import 'package:flutter/foundation.dart'
+    show ValueGetter, ValueListenable, immutable;
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -47,8 +48,10 @@ class ThreadsOpen extends Notifier<Map<Object, OpenThread>> {
 }
 
 /// Says that the view which calls it draws the thread named [name], whole and
-/// in sight, whether or not you're in front; null while it draws none. Its
-/// newest words are [drawn], or still to come to it, and [holds] says whether
+/// in sight, whether or not you're in front; null while it draws none, and none
+/// while what it stands in isn't [shown], as its panel goes ([OnShow.shownIn]):
+/// it hears that turn, and its view builds nothing for it (A280). Its newest
+/// words are [drawn], or still to come to it, and [holds] says whether
 /// they are its newest still, asked as a call comes, before the view builds for
 /// what came with it. It says so as it comes, as that turns and as it goes, and
 /// from the moment it's gone it holds none, whatever asks before it's said.
@@ -57,6 +60,7 @@ void useOpenThread(
   String? name, {
   required bool drawn,
   required ValueGetter<bool> holds,
+  ValueListenable<bool>? shown,
 }) {
   final context = useContext();
   final view = useMemoized(Object.new);
@@ -71,9 +75,15 @@ void useOpenThread(
             drawn: drawn,
             holds: () => context.mounted && latest.value(),
           );
-    scheduleMicrotask(() => open._shows(view, thread));
-    return null;
-  }, [open, name, drawn]);
+    void says() {
+      final now = shown?.value ?? true ? thread : null;
+      scheduleMicrotask(() => open._shows(view, now));
+    }
+
+    says();
+    shown?.addListener(says);
+    return () => shown?.removeListener(says);
+  }, [open, name, drawn, shown]);
   useEffect(
     () =>
         () => scheduleMicrotask(() => open._shows(view, null)),

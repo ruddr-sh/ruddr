@@ -42,8 +42,7 @@ import 'review_outdated_test.dart' show showThreads;
 
 // A PR's threads on GitHub inline among the review's own (A197; review.md,
 // *A GitHub thread*): GitHub on each one's head and on its comments,
-// standing open under its lines until resolved, its N more opening it
-// whole (review-threads/p1 A); Ask about it quotes a comment
+// standing open under its lines until resolved (review-threads/p1 A); Ask about it quotes a comment
 // into its box, Draft comment asks the agent for your reply, which stands
 // in the thread until Post review, and Resolve resolves it here alone; an
 // outdated one piles at its file's foot.

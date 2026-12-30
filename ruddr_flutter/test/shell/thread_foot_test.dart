@@ -27,7 +27,8 @@ import 'page_pane_test.dart' show sendNote;
 // or docked, and a decision's thread in the side panel, docked or expanded.
 
 /// Your talk with n4's agent after your note, longer than n4's card holds:
-/// its replies and what you wrote back, from 14:14 on.
+/// its reply, your one question, all it answered to that, which stands whole
+/// (thread-lines/p1 A), and your last words, from 14:14 on.
 final n4Talk = [
   for (final (index, words) in const [
     'It could, on its line: who opened it, and when, as the chat names its '
@@ -38,31 +39,33 @@ final n4Talk = [
     'When it opened. The last change shows on the version line under it, '
         'so the card keeps one time of its own and the thread tells the '
         'rest, version by version, each with its own time.',
-    'And when two agents opened the same page in turn, one after the other, '
-        'on the same topic?',
+    'Two agents can open the same page in turn, one after the other, on the '
+        'same topic, and it holds for them too.',
     'The first to open it stays on the card; the second shows in the '
         'thread, where its version line names it, as a member of the team '
         'that drew the next version.',
-    'Then the card holds one line for that, under the title, and no more?',
+    'So the card holds one line for that, under the title, and no more.',
     'One line under the title, cut at its end when the margin is narrow, '
         'its whole words in the tip as you hover it, as the chat list cuts a '
         "chat's name.",
-    'Good. Keep the tip short too, and say the agent first.',
+    'The tip stays short too, and says the agent first.',
     'The agent first, then when it opened, then the version it is at, all '
         'on one line, which the tip shows whole.',
-    'What happens to the line once the page is archived with its chat?',
+    'The line outlives the page, once that is archived with its chat.',
     'It stays as it was, faded with the card, so that an old page still '
         'tells who drew it when you come back to it from the history.',
-    'And on the phone, where the sheet has no margin for a line like that?',
+    'The phone has it too, where the sheet has no margin for such a line.',
     'On the phone the sheet names the agent over the thread, under the '
         'grab, in the same words, and the tip becomes a long press.',
-    'A long press already notes the page there. Would they clash?',
-    'They would on the page, not in the sheet: the long press notes only '
+    'A long press already notes the page there, and the two never clash.',
+    'They would on the page, never in the sheet: the long press notes only '
         "on the page's own surface, and the sheet's line is outside it.",
     'Fine. Draw both and I will pick.',
   ].indexed)
     PageEntry(
-      kind: index.isEven ? PageEntryKind.reply : PageEntryKind.write,
+      kind: index == 1 || index == 15
+          ? PageEntryKind.write
+          : PageEntryKind.reply,
       at: DateTime(2026, 11, 6, 14, 14 + index),
       id: 'n${5 + index}',
       note: 'n4',

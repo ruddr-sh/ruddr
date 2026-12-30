@@ -33,8 +33,13 @@ class MessageFrame extends StatefulWidget {
     this.actions = const [],
     this.copyGround,
     bool? copyAfter,
+    this.copies = true,
     required this.child,
   }) : copyAfter = copyAfter ?? ring == null;
+
+  /// Whether its Copy and its other actions show with it, as none do while
+  /// its message stands as a line (A722).
+  final bool copies;
 
   /// What its Copy stands on where it floats over the message's words, as
   /// over the end of your first line in a thread's card; none in the chat,
@@ -153,7 +158,8 @@ class MessageFrameState extends State<MessageFrame>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final copying = _keyed || (phone ? _marked : _over || _overCopy);
+    final copying =
+        widget.copies && (_keyed || (phone ? _marked : _over || _overCopy));
     final yours = widget.ring != null;
     final after = widget.copyAfter;
     return _Scope(
@@ -176,53 +182,56 @@ class MessageFrameState extends State<MessageFrame>
               ),
             ),
             widget.child,
-            Positioned(
-              left: 0,
-              top: 0,
-              // In the frame, which the thread cuts as it cuts the message,
-              // and where its buttons show their tips (A112).
-              child: _Beside(
-                anchor: time,
-                anchorAt: after ? Alignment.centerRight : Alignment.centerLeft,
-                childAt: after ? Alignment.centerLeft : Alignment.centerRight,
-                offset: Offset(after ? _apart : -_apart, 0),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: phone ? 6 : 2,
-                  children: [
-                    for (final action in widget.actions)
-                      CopyButton.action(
-                        glyph: action.glyph,
-                        label: action.label,
-                        onPressed: action.onPressed,
+            if (widget.copies)
+              Positioned(
+                left: 0,
+                top: 0,
+                // In the frame, which the thread cuts as it cuts the message,
+                // and where its buttons show their tips (A112).
+                child: _Beside(
+                  anchor: time,
+                  anchorAt: after
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  childAt: after ? Alignment.centerLeft : Alignment.centerRight,
+                  offset: Offset(after ? _apart : -_apart, 0),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: phone ? 6 : 2,
+                    children: [
+                      for (final action in widget.actions)
+                        CopyButton.action(
+                          glyph: action.glyph,
+                          label: action.label,
+                          onPressed: action.onPressed,
+                          shown: copying,
+                          chip: phone,
+                          group: this,
+                          onHover: (over) => setState(() => _overCopy = over),
+                        ),
+                      CopyButton(
+                        text: widget.text,
+                        label: 'Copy',
                         shown: copying,
                         chip: phone,
                         group: this,
+                        ground: widget.copyGround,
                         onHover: (over) => setState(() => _overCopy = over),
                       ),
-                    CopyButton(
-                      text: widget.text,
-                      label: 'Copy',
-                      shown: copying,
-                      chip: phone,
-                      group: this,
-                      ground: widget.copyGround,
-                      onHover: (over) => setState(() => _overCopy = over),
-                    ),
-                    if (widget.onReply case final reply?)
-                      CopyButton.action(
-                        glyph: Glyphs.thread,
-                        label: 'Reply in thread',
-                        onPressed: reply,
-                        shown: copying,
-                        chip: phone,
-                        group: this,
-                        onHover: (over) => setState(() => _overCopy = over),
-                      ),
-                  ],
+                      if (widget.onReply case final reply?)
+                        CopyButton.action(
+                          glyph: Glyphs.thread,
+                          label: 'Reply in thread',
+                          onPressed: reply,
+                          shown: copying,
+                          chip: phone,
+                          group: this,
+                          onHover: (over) => setState(() => _overCopy = over),
+                        ),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -267,7 +276,9 @@ class FramedMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final frame = MessageFrame.of(context);
     if (frame == null) return child;
-    final phone = FormFactor.of(context) == FormFactor.phone;
+    // A message that stands as a line has nothing a tap shows.
+    final phone =
+        FormFactor.of(context) == FormFactor.phone && frame.widget.copies;
     // The finger's tap and the screen reader's do the same.
     void taps() {
       ThreadKeyboard.tappedWords(context);

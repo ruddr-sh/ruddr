@@ -20,6 +20,7 @@ import '../support/motion.dart' show midMotion, motionLimit, settle;
 import '../support/pages.dart' show goThrough, letPageSettle;
 import '../support/system.dart' show setReducedMotion;
 import '../support/thread_fixtures.dart';
+import '../support/thread_lines.dart' show standsIn;
 import '../support/threads.dart';
 import 'live_line_test.dart' show chatsWith;
 import 'one_card_test.dart' show latestDotShown, latestIn;
@@ -375,27 +376,38 @@ void main() {
         },
       );
 
-      testWidgets(
-        "when the thread's card shows, folded, "
-        'then it reads its first message, 3 more, its latest reply, then the line, top to bottom.',
-        (tester) async {
-          await startThreaded(tester, backend);
+      testWidgets("when the thread's card shows, "
+          'then it reads its first message, the next two as a line each, your last question and its answer, then the line, top to bottom (A722).', (
+        tester,
+      ) async {
+        await startThreaded(tester, backend);
 
-          await goThrough(tester, PanelKind.threads);
+        await goThrough(tester, PanelKind.threads);
 
-          final card = cardOf(Threaded.context);
-          final tops = [
-            for (final part in [
-              find.text(Threaded.askContext.text, findRichText: true),
-              find.text('3 more'),
-              find.textContaining('212k', findRichText: true),
-              find.byType(LiveLine),
-            ])
-              tester.getTopLeft(find.descendant(of: card, matching: part)).dy,
-          ];
-          expect(tops, orderedEquals([...tops]..sort()));
-        },
-      );
+        final card = cardOf(Threaded.context);
+        final answer = find.descendant(
+          of: card,
+          matching: find.textContaining('212k', findRichText: true),
+        );
+        final line = find.descendant(of: card, matching: find.byType(LiveLine));
+        expect(
+          (
+            reads: standsIn(tester, card).join('\n'),
+            lineUnder:
+                tester.getTopLeft(line).dy > tester.getTopLeft(answer).dy,
+          ),
+          (
+            reads: [
+              'Before L67, can the composer show the context when a model sets no window?',
+              'line Does the tip still say how full it is?',
+              "line No: without a window there's nothing to be full of. The tip says the count, and that Claude's settings set no window for this model.",
+              'Good. And the phone?',
+              'The same: 212k beside Send, and its sheet says it.',
+            ].join('\n'),
+            lineUnder: true,
+          ),
+        );
+      });
 
       testWidgets("when the thread's card shows, "
           "then the chat's line reads Working… and the turn's 6 s.", (

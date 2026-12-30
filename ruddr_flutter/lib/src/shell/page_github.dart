@@ -338,23 +338,20 @@ class GitHubThreadFold extends ConsumerWidget {
 /// ([OnShow]), once each you haven't read has shown in it
 /// ([NoteCard.readsWhenSeen]).
 /// Not resolved, it stands open (review-threads/p1 A), as your note's does
-/// ([NoteCard]): its lines as they were, its first comment, then its
-/// newest reply and what came after it, those between folded under N more,
-/// whose click is [onMore], and its box. [focused] while you're in it, a click on it,
-/// [onOpen], putting you in it; [raised] as it stands, its shadow risen
-/// ([MarginThreadCard]).
+/// ([NoteCard]): its lines as they were, its comments and what was said here,
+/// each earlier one a line ([ThreadCardBody]), and its box. [focused] while
+/// you're in it, a click on it, [onOpen], putting you in it; [raised] as it
+/// stands, its shadow risen ([MarginThreadCard]).
 class GitHubThreadCard extends HookConsumerWidget {
   const GitHubThreadCard({
     super.key,
     required this.page,
     required this.thread,
-    this.look = ThreadCardLook.whole,
     this.focused = true,
     this.raised = false,
     this.boxed = true,
     this.onOpen,
     this.onHead,
-    this.onMore,
   });
 
   final PageId page;
@@ -365,14 +362,10 @@ class GitHubThreadCard extends HookConsumerWidget {
   /// shows, as a note's are there.
   final bool boxed;
 
-  /// Open or whole.
-  final ThreadCardLook look;
-
   final bool focused;
   final bool raised;
   final VoidCallback? onOpen;
   final VoidCallback? onHead;
-  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -386,8 +379,7 @@ class GitHubThreadCard extends HookConsumerWidget {
       note,
       into: threadBoxOf(page, thread),
     );
-    final whole = look != ThreadCardLook.open;
-    final (drawn: comments, :posted) = _gitHubsOf(ref, page, thread);
+    final comments = _gitHubsOf(ref, page, thread);
     final (:seen, :onSeen) = _useSeen();
     final unread = _useReplies(
       ref,
@@ -406,7 +398,7 @@ class GitHubThreadCard extends HookConsumerWidget {
         label: gitHubThreadLabelOf(thread),
         // In GitHub's blue, as a comment's lines are (review-r6/p3 A).
         edge: Palette.of(context).github,
-        look: look,
+        look: ThreadCardLook.whole,
         focused: focused,
         raised: raised,
         boxed: boxed,
@@ -426,21 +418,23 @@ class GitHubThreadCard extends HookConsumerWidget {
             box: editing ?? threadBoxOf(page, thread),
           ),
           onHead: onHead,
-          whole: whole,
-          onMore: onMore,
-          // Open, it stands under a review's lines alone (review-threads/p1 A).
-          openRoom: 1,
+          thread: ('github', page, thread.github!.id),
+          inIt: focused,
           news: note == null ? const {} : _newsIn(note, draft: draft),
           before: [?quote],
           entries: [
             ...comments,
             if (draft case final draft?)
-              _SeenIn(
-                key: const ValueKey('draft'),
-                reply: draft.id,
-                unread: unread,
-                onSeen: onSeen,
-                child: PendingReply(page: page, note: note!, draft: draft),
+              CardEntry(
+                _SeenIn(
+                  key: const ValueKey('draft'),
+                  reply: draft.id,
+                  unread: unread,
+                  onSeen: onSeen,
+                  child: PendingReply(page: page, note: note!, draft: draft),
+                ),
+                // It stands in sight under GitHub's comments.
+                stands: true,
               ),
             ..._hereOnlyOf(
               context,
@@ -451,15 +445,6 @@ class GitHubThreadCard extends HookConsumerWidget {
               onSeen: onSeen,
             ),
           ],
-          // Its newest reply: its agent's here, else GitHub's last comment,
-          // your reply in your review standing after it.
-          newest: switch (note == null ? null : _newestReplyIn(note)) {
-            final here? => comments.length + (draft == null ? 0 : 1) + here,
-            null => comments.length - 1,
-          },
-          // Your reply in your review stays in sight under GitHub's comments,
-          // and as the comment it is once posted, where it stood.
-          stays: {?posted, if (draft != null) comments.length},
           // A comment of yours that came from here is no news as GitHub's.
           calls: {
             for (final comment in thread.github!.comments)
@@ -742,16 +727,12 @@ Widget _postedOf(
 /// comments ([_gitHubCommentsOf]), and each of yours that Post review sent
 /// there which GitHub's part of the review doesn't hold ([PostedComment];
 /// A724), one deleted there where it stood, and one on its way or not read
-/// yet last, as GitHub will have it. With where the last of yours that went
-/// from here stands among them; null for none.
-({List<Widget> drawn, int? posted}) _gitHubsOf(
-  WidgetRef ref,
-  PageId page,
-  ReviewThread thread,
-) {
+/// yet last, as GitHub will have it. The last of yours that went from here
+/// stands in sight, where its draft did.
+List<CardEntry> _gitHubsOf(WidgetRef ref, PageId page, ReviewThread thread) {
   final note = thread.note;
   final comments = thread.github!.comments;
-  final widgets = _gitHubCommentsOf(ref, page, thread);
+  final onGitHub = _gitHubCommentsOf(ref, page, thread);
   final posts = _postsIn(note);
   final held = {for (final comment in comments) comment.id};
   final apart = [
@@ -759,13 +740,15 @@ Widget _postedOf(
       if (entry.kind == PageEntryKind.posted && !held.contains(entry.github))
         entry,
   ];
-  Widget drawnOf(PageEntry entry) =>
-      _postedOf(page, note!, entry, box: threadBoxOf(page, thread));
-  final drawn = <Widget>[];
+  CardEntry drawnOf(PageEntry entry) => CardEntry(
+    _postedOf(page, note!, entry, box: threadBoxOf(page, thread)),
+    asks: true,
+  );
+  final drawn = <CardEntry>[];
   int? posted;
-  void add(Widget widget, {required bool yours}) {
+  void add(CardEntry entry, {required bool yours}) {
     if (yours) posted = drawn.length;
-    drawn.add(widget);
+    drawn.add(entry);
   }
 
   final gone = [
@@ -776,7 +759,7 @@ Widget _postedOf(
     while (gone.isNotEmpty && gone.first.at.isBefore(comment.at)) {
       add(drawnOf(gone.removeAt(0)), yours: true);
     }
-    add(widgets[at], yours: posts.containsKey(comment.id));
+    add(onGitHub[at], yours: posts.containsKey(comment.id));
   }
   for (final entry in gone) {
     add(drawnOf(entry), yours: true);
@@ -784,7 +767,8 @@ Widget _postedOf(
   for (final entry in apart) {
     if (entry.goneAt == null) add(drawnOf(entry), yours: true);
   }
-  return (drawn: drawn, posted: posted);
+  if (posted case final at?) drawn[at] = drawn[at].inSight();
+  return drawn;
 }
 
 /// [thread]'s comments on GitHub, oldest first, each as an agent's words
@@ -793,7 +777,7 @@ Widget _postedOf(
 /// rested on, Ask about it, which quotes it into the card's box, and Copy
 /// (review.md, *A GitHub thread*). One that Post review sent from here goes
 /// by its draft, as it did before GitHub's came ([_postedKeyOf]).
-List<Widget> _gitHubCommentsOf(
+List<CardEntry> _gitHubCommentsOf(
   WidgetRef ref,
   PageId page,
   ReviewThread thread,
@@ -812,14 +796,24 @@ List<Widget> _gitHubCommentsOf(
   );
   final boxes = ref.read(threadBoxesProvider.notifier);
   final box = threadBoxOf(page, thread);
+  CardEntry entry(int id, ThreadNote note, {required bool yours}) => CardEntry(
+    KeyedSubtree(
+      key: switch (posts[id]?.sent) {
+        final sent? => _postedKeyOf(sent),
+        null => ValueKey(('github', id)),
+      },
+      child: note,
+    ),
+    note: note,
+    // Yours there asks too, and anyone's after it answers.
+    asks: yours,
+  );
   return [
     for (final comment in github.comments)
-      KeyedSubtree(
-        key: switch (posts[comment.id]?.sent) {
-          final sent? => _postedKeyOf(sent),
-          null => ValueKey(('github', comment.id)),
-        },
-        child: ThreadNote(
+      entry(
+        comment.id,
+        yours: of?.isYou(comment.who) ?? false,
+        ThreadNote(
           chat: chat,
           bubble: Bubble([
             AgentMessage(
@@ -859,7 +853,7 @@ const _entriesGap = 8.0;
 /// headed by what says it's here only; each you haven't read tells
 /// [onSeen] once it shows. Before your note in it begins, your first words
 /// there while they're on their way (A338).
-List<Widget> _hereOnlyOf(
+List<CardEntry> _hereOnlyOf(
   BuildContext context,
   WidgetRef ref,
   PageId page,
@@ -895,23 +889,13 @@ List<Widget> _hereOnlyOf(
       child: _HereOnlyLine(page: page),
     ),
   );
-  // What says it's here only heads the first, one message with it, so
-  // that N more counts messages alone (review-threads/p1 A).
+  // What says it's here only heads the first that shows, one with it, so
+  // that a row counts messages alone (review-threads/p1 A).
   return [
-    for (final (at, entry) in entries.indexed)
-      KeyedSubtree(
-        key: entry.key,
-        child: at > 0
-            ? _HereOnly(child: entry)
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: _entriesGap,
-                children: [
-                  saysHereOnly,
-                  _HereOnly(child: entry),
-                ],
-              ),
+    for (final entry in entries)
+      entry.standing(
+        around: (drawn) => _HereOnly(child: drawn),
+        over: saysHereOnly,
       ),
   ];
 }

@@ -999,9 +999,8 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 /// *Threads inline*; A151), in the room the code gives it, a click on its
 /// head folding it, [onHead], never one inside it, where its box and its
 /// bubbles take their own. There, every thread not resolved stands open
-/// (review-threads/p1 A), as a chat's thread that waits on you does: your
-/// note, the replies between folded under N more, whose click is
-/// [onMore], the newest and its box; N more opens it whole.
+/// (review-threads/p1 A), as a chat's thread that waits on you does, each
+/// earlier message a line ([ThreadCardBody]).
 class NoteCard extends HookConsumerWidget {
   const NoteCard({
     super.key,
@@ -1013,7 +1012,6 @@ class NoteCard extends HookConsumerWidget {
     required this.onShowVersion,
     this.onFold,
     this.onHead,
-    this.onMore,
     this.raised = false,
     this.answers = true,
     this.readsWhenSeen = false,
@@ -1028,18 +1026,14 @@ class NoteCard extends HookConsumerWidget {
   /// itself ([SheetThread]).
   final bool boxed;
 
-  /// Folded to its line, open, its entries between its first and its last
-  /// folded under N more, or whole.
+  /// Folded to its line, or whole.
   final ThreadCardLook look;
 
   /// Whether it reads its replies only once each you haven't read has
   /// shown in it, as a review's card does (review-threads/p1 A): never one
-  /// folded under N more, below what its own scroll shows, or past the
-  /// code's view, so that each keeps its dot until you've seen it there.
+  /// below what its own scroll shows, or past the code's view, so that each
+  /// keeps its dot until you've seen it there.
   final bool readsWhenSeen;
-
-  /// What a click on N more does, open.
-  final VoidCallback? onMore;
 
   /// Whether its thread shows its field, whole.
   final bool answers;
@@ -1065,14 +1059,13 @@ class NoteCard extends HookConsumerWidget {
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
     final row = ref.watch(agentPageProvider(page));
-    final whole = look == ThreadCardLook.whole;
-    final open = look == ThreadCardLook.open;
+    final whole = look != ThreadCardLook.line;
     final (:seen, :onSeen) = _useSeen();
     final unread = _useReplies(
       ref,
       page,
       note,
-      shows: whole || open,
+      shows: whole,
       seesAll: !readsWhenSeen || note.unreadReplies.every(seen.contains),
     );
     // The margin's one card, a chat's thread's too (threads.md, *One core*;
@@ -1109,9 +1102,8 @@ class NoteCard extends HookConsumerWidget {
           note: note,
           unread: unread,
           answers: answers,
-          whole: whole,
+          inIt: focused,
           onHead: onHead,
-          onMore: onMore,
           onSeen: readsWhenSeen ? onSeen : null,
           onShowVersion: onShowVersion,
           padding: boxed
@@ -1141,8 +1133,7 @@ class _NoteBody extends HookConsumerWidget {
     required this.onHead,
     required this.onShowVersion,
     required this.padding,
-    this.whole = true,
-    this.onMore,
+    required this.inIt,
     this.onSeen,
   });
 
@@ -1154,12 +1145,8 @@ class _NoteBody extends HookConsumerWidget {
   final VoidCallback onShowVersion;
   final EdgeInsets padding;
 
-  /// Whether it shows every entry, or, open, its first, then its newest
-  /// reply and what came after it, those between folded under N more,
-  /// whose click is [onMore], its lines as they were and its draft for
-  /// GitHub above them.
-  final bool whole;
-  final VoidCallback? onMore;
+  /// Whether you're in it.
+  final bool inIt;
 
   /// Told each reply you haven't read that shows in it ([_usePageEntries]).
   final ValueChanged<String>? onSeen;
@@ -1226,13 +1213,10 @@ class _NoteBody extends HookConsumerWidget {
           ),
       ],
       entries: entries,
-      newest: _newestReplyIn(note),
+      thread: noteThread(page, note.id),
+      inIt: inIt,
       calls: _callsIn(note),
       sends: sendsFrom(ref, noteBoxOf(page, note)),
-      whole: whole,
-      onMore: onMore,
-      // Open, it stands under a review's lines alone (review-threads/p1 A).
-      openRoom: 1,
       news: _newsIn(note, draft: draft),
       box: answers && !note.finding && editing != null
           ? const _BoxAway()
@@ -1259,24 +1243,6 @@ Set<Key> _newsIn(PageNote note, {required PageEntry? draft}) {
       if (unread.contains(entry.id)) _entryKeyOf(entry),
     if (draft != null && unread.contains(draft.id)) const ValueKey('draft'),
   };
-}
-
-/// Whether [thread]'s card, open under a review's lines, folds a reply you
-/// haven't read under N more, which the code goes to with it whole (A708): one
-/// before its newest ([_newestReplyIn]), but for a note's first entry, which
-/// always shows.
-bool foldsNewsIn(ReviewThread thread) {
-  final note = thread.note;
-  if (note == null) return false;
-  final unread = note.unreadReplies;
-  final drawn = [
-    for (final entry in note.thread)
-      if (_drawnIn(entry)) entry,
-  ];
-  return drawn
-      .take(_newestReplyIn(note) ?? 0)
-      .skip(thread.github != null ? 0 : 1)
-      .any((entry) => unread.contains(entry.id));
 }
 
 /// Whether [page] is a review that closed (S291; review/p7 A): its drafts
@@ -1569,26 +1535,6 @@ bool _drawnIn(PageEntry entry) => switch (entry.kind) {
   _ => true,
 };
 
-/// Where [note]'s newest reply stands among its thread's entries
-/// ([_usePageEntries]): the latest its agent or its reviewer said in it,
-/// a reply, its own note or a finding; null for none. A card standing
-/// open shows it and what came after it, as your words since or that you
-/// asked for a draft, under N more (review-threads/p1 A).
-int? _newestReplyIn(PageNote note) {
-  final at = [
-    for (final entry in note.thread)
-      if (_drawnIn(entry)) entry,
-  ].lastIndexWhere(_saidToYou);
-  return at < 0 ? null : at;
-}
-
-/// Whether [entry] is words said to you in a thread: its agent's reply or
-/// own note (S333), or a reviewer's finding (S131).
-bool _saidToYou(PageEntry entry) =>
-    entry.kind == PageEntryKind.reply ||
-    entry.kind == PageEntryKind.agentNote ||
-    entry.kind == PageEntryKind.finding;
-
 /// A note's thread's entries, [note]'s on [page], each by its own key, so
 /// that a write deleted leaves alone: your note and what you wrote since,
 /// each dimmed while it waits for Send notes, saying so, with Delete
@@ -1608,7 +1554,7 @@ bool _saidToYou(PageEntry entry) =>
 /// GitHub, [drafts], each of its agent's replies has Make it the draft
 /// beside its Copy. Each [unread] names tells [onSeen] once it shows
 /// ([_SeenIn]).
-List<Widget> _usePageEntries(
+List<CardEntry> _usePageEntries(
   BuildContext context,
   WidgetRef ref,
   PageId page,
@@ -1866,23 +1812,41 @@ List<Widget> _usePageEntries(
     chat: chat,
     now: now,
   );
-  if (onSeen == null) return [...shown, ...yours];
-  final replies = [
+  final drawn = [
     for (final entry in entries)
-      if (_drawnIn(entry)) entry.id,
+      if (_drawnIn(entry)) entry,
   ];
   return [
     for (final (at, each) in shown.indexed)
-      _SeenIn(
-        key: each.key,
-        reply: replies[at],
-        unread: unread,
-        onSeen: onSeen,
-        child: each,
+      CardEntry(
+        onSeen == null
+            ? each
+            : _SeenIn(
+                key: each.key,
+                reply: drawn[at].id,
+                unread: unread,
+                onSeen: onSeen,
+                child: each,
+              ),
+        note: _messageIn(each.child),
+        // New to you, or waiting for its agent, it never stands as a line.
+        stands: unread.contains(drawn[at].id) || _waitsIn(each.child),
       ),
     ...yours,
   ];
 }
+
+/// The message [drawn] draws in a thread, while it waits to go too; null for
+/// what draws none.
+ThreadNote? _messageIn(Widget drawn) => switch (drawn) {
+  final ThreadNote note => note,
+  WaitingToSend(:final child) => _messageIn(child),
+  _ => null,
+};
+
+/// Whether [drawn] waits for Send notes, or for its agent.
+bool _waitsIn(Widget drawn) =>
+    drawn is WaitingToSend && (drawn.waits || drawn.queued != null);
 
 /// The key a thread's card draws [entry] by: your words' by the id they
 /// were sent with (S491), the one they were drawn by on their way, so that
@@ -1919,7 +1883,7 @@ AgentDescriptor _agentOf(WidgetRef ref, ChatId? chat) => ref.watch(
 /// ([ThreadNote]), on its way, dimmed as the chat draws one, with the
 /// images it carries and no line under it, under the key that entry is
 /// drawn by ([_entryKeyOf]), which takes its place there.
-List<Widget> _goingIn(
+List<CardEntry> _goingIn(
   WidgetRef ref,
   Object box,
   List<PageEntry> entries, {
@@ -1934,26 +1898,32 @@ List<Widget> _goingIn(
   return [
     for (final going in goingFrom(ref, box))
       if (!taken.contains(going.sendId))
-        KeyedSubtree(
-          key: ValueKey(('sent', going.sendId)),
-          child: WaitingToSend(
-            waits: false,
-            child: ThreadNote(
-              chat: chat,
-              bubble: Bubble([
-                going.message(
-                  posts
-                      ? WordsForGitHub.drawn(context, ref, going.words) ?? ''
-                      : writtenFor(going.words, going.chips, agent),
-                ),
-              ]),
-              face: chat,
-              now: now,
-            ),
+        _goingAs(
+          going.sendId,
+          ThreadNote(
+            chat: chat,
+            bubble: Bubble([
+              going.message(
+                posts
+                    ? WordsForGitHub.drawn(context, ref, going.words) ?? ''
+                    : writtenFor(going.words, going.chips, agent),
+              ),
+            ]),
+            face: chat,
+            now: now,
           ),
         ),
   ];
 }
+
+CardEntry _goingAs(String sendId, ThreadNote note) => CardEntry(
+  KeyedSubtree(
+    key: ValueKey(('sent', sendId)),
+    child: WaitingToSend(waits: false, child: note),
+  ),
+  note: note,
+  stands: true,
+);
 
 /// [child], an entry of a thread's card, telling [onSeen] it showed while
 /// it is [reply], one of [unread], the replies you haven't read: once at
@@ -2215,7 +2185,7 @@ class NewNoteCard extends StatelessWidget {
                       const [],
                       chat: chat,
                       now: ref.watch(clockProvider).now(),
-                    ).lastOrNull,
+                    ).lastOrNull?.child,
                     null => null,
                   };
                   if (going != null) {

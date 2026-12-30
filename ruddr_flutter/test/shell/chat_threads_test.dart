@@ -24,6 +24,7 @@ import '../support/pages.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
 import '../support/thread_fixtures.dart';
+import '../support/thread_lines.dart' show standsIn;
 import '../support/threads.dart';
 import 'reopen_view_test.dart' show clickReopen;
 
@@ -387,40 +388,22 @@ void main() {
 
     testWidgets(
       'when its Threads is clicked, '
-      "then A context with no window's card shows its first and last messages, 3 more between.",
+      "then A context with no window's card shows where it started, your last question and its answer, and a line for each message between (thread-lines/p1 A).",
       (tester) async {
         await startThreaded(tester, backend);
 
         await goThrough(tester, PanelKind.threads);
         await settle(tester);
 
-        final card = cardOf(Threaded.context);
-        expect(
-          (
-            first: find
-                .descendant(
-                  of: card,
-                  matching: find.text(
-                    Threaded.askContext.text,
-                    findRichText: true,
-                  ),
-                )
-                .evaluate()
-                .length,
-            more: find
-                .descendant(of: card, matching: find.text('3 more'))
-                .evaluate()
-                .length,
-            last: find
-                .descendant(
-                  of: card,
-                  matching: find.textContaining('212k', findRichText: true),
-                )
-                .evaluate()
-                .length,
-          ),
-          (first: 1, more: 1, last: 1),
-        );
+        expect(standsIn(tester, cardOf(Threaded.context)), [
+          Threaded.askContext.text,
+          'line Does the tip still say how full it is?',
+          "line No: without a window there's nothing to be full of. The tip "
+              "says the count, and that Claude's settings set no window for "
+              'this model.',
+          'Good. And the phone?',
+          'The same: 212k beside Send, and its sheet says it.',
+        ]);
       },
     );
 

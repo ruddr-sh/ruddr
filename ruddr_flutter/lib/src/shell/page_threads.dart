@@ -760,9 +760,8 @@ Set<String> _useReplies(
   final id = note?.id;
   useOpenThread(
     ref,
-    id != null && shows && OnShow.of(useContext())
-        ? pageNoteNamed(page.value, id)
-        : null,
+    id != null && shows ? pageNoteNamed(page.value, id) : null,
+    shown: OnShow.shownIn(useContext()),
     drawn: seesAll,
     holds: () => true,
   );
