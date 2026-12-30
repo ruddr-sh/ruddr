@@ -376,11 +376,15 @@ final class PageQuestionShows extends PageShows {
 /// identity, so that an answer lands only for the opening that is still
 /// its panel's ([SidePanels._reviews]).
 final class ReviewAsked {
-  ReviewAsked(this.chat);
+  ReviewAsked(this.chat, {this.pull});
 
   /// The chat whose review it is; none for a PR's, which a row opens with
   /// no chat (S567).
   final ChatId? chat;
+
+  /// The PR's number, whose row opened it ([CodeHeld.pull]); none for a
+  /// chat's.
+  final int? pull;
 }
 
 /// What a copy given nothing in a field's place keeps as it was.
@@ -401,6 +405,7 @@ class CodeHeld {
     this.of,
     this.shows = CodeShows.work,
     this.review,
+    this.pull,
     this.reviewShows = const PageList(),
     this.reviewGoes = 0,
     this.reviewThreads = false,
@@ -424,10 +429,22 @@ class CodeHeld {
   final ChatId? from;
   final CodeShows shows;
   final PageId? review;
+
+  /// The number of the PR [review] is of, as the row of its project's lists
+  /// that opened it named it; null for a review opened anywhere else.
+  final int? pull;
   final PageShows reviewShows;
   final int reviewGoes;
   final bool reviewThreads;
   final ReviewAsked? reviewing;
+
+  /// The PR whose review stands in the panel, or is on its way there, whose
+  /// row its list marks (A659); none under a file a name opened.
+  int? get pullShown => named.isNotEmpty
+      ? null
+      : reviewing != null
+      ? reviewing!.pull
+      : pull;
 
   /// Whether it holds something: a chat's code, a review, one on its way, or
   /// a file a name opened.
@@ -445,6 +462,7 @@ class CodeHeld {
     of: of,
     shows: shows ?? this.shows,
     review: review,
+    pull: pull,
     reviewShows: reviewShows ?? this.reviewShows,
     reviewGoes: reviewGoes,
     reviewThreads: reviewThreads ?? this.reviewThreads,
@@ -456,17 +474,20 @@ class CodeHeld {
   );
 
   /// It holding [review], what [shows] names beside it, the review on its
-  /// way it held gone; still given the window a chat's door gave it, while
-  /// it's the one it was.
-  CodeHeld _reviewing(PageId review, {required PageShows shows}) => CodeHeld(
-    of: of,
-    shows: this.shows,
-    review: review,
-    reviewShows: shows,
-    reviewGoes: reviewGoes + 1,
-    reviewThreads: shows is! PageList,
-    from: review == this.review ? from : null,
-  );
+  /// way it held gone; still given the window a chat's door gave it, and of
+  /// the PR it was, while it's the one it was. [ofPull] is the PR's number
+  /// whose row opened it.
+  CodeHeld _reviewing(PageId review, {required PageShows shows, int? ofPull}) =>
+      CodeHeld(
+        of: of,
+        shows: this.shows,
+        review: review,
+        pull: ofPull ?? (review == this.review ? pull : null),
+        reviewShows: shows,
+        reviewGoes: reviewGoes + 1,
+        reviewThreads: shows is! PageList,
+        from: review == this.review ? from : null,
+      );
 
   /// It holding [of]'s code, its work or its files, in place of the review
   /// and the files names opened it held.
@@ -494,6 +515,7 @@ class CodeHeld {
       other.of == of &&
       other.shows == shows &&
       other.review == review &&
+      other.pull == pull &&
       other.from == from &&
       listEquals(other.named, named) &&
       other.reviewShows == reviewShows &&
@@ -506,6 +528,7 @@ class CodeHeld {
     of,
     shows,
     review,
+    pull,
     reviewShows,
     reviewGoes,
     reviewThreads,
@@ -819,6 +842,10 @@ class SidePanel {
   /// terminals or routines, or its Find.
   bool get open => held.isNotEmpty;
 
+  /// The PR whose review it shows, or is reading, by its number
+  /// ([CodeHeld.pullShown]; A659); null for anything else.
+  int? get pullShown => shows == PanelKind.code ? code.pullShown : null;
+
   /// The kind that shows: Find while it holds it; else the one gone to,
   /// while it has something, else another that has: Pages, Decisions,
   /// Threads, Code, Terminals, then Routines.
@@ -1083,9 +1110,10 @@ class SidePanel {
 ChatId? sitesChatOf(SidePanel panel, Object? owner, {ChatId? pageChat}) =>
     panel.webFrom ?? (owner is ChatId ? owner : pageChat);
 
-/// Whether a review in [owner]'s panel stands where a lane was, a PR's row's
-/// in its project's PRs or an issue's badge's in its Issues: it never docks
-/// beside it, but goes back to it at once (github-prs/p3 A, A400).
+/// Whether a review in [owner]'s panel was opened from a lane, a PR's row's
+/// in its project's PRs or an issue's badge's in its Issues. It opens beside
+/// it (A659); given the window, its ‹ goes back to the lane at once, as you
+/// left it, and Collapse docks it beside it again.
 bool _inLane(Object? owner) => switch (owner) {
   (_, ProjectPage.pullRequests || ProjectPage.issues) => true,
   _ => false,
@@ -2565,12 +2593,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// A156): its agent's face where it will stand, given the window when
   /// [expand] as it will open, over what Code held ([CodeHeld.reviewing]). It
   /// goes back to where it was opened [from], as the review will ([openPage]).
+  /// [pull] is the number of the PR whose row asks, none for a chat's.
   /// Gives back the opening's read, keyed by the panel it was asked in, which a
   /// new one supersedes and closing ends: only the latest of a panel's lands
   /// ([reviewLands]).
   KeyedRead<Object?> reviewOnItsWay(
     ChatId? chat, {
     bool expand = false,
+    int? pull,
     Place? from,
   }) {
     ref.opening(() {
@@ -2578,7 +2608,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       _panel = state._showing(
         kind: PanelKind.code,
         expanded: expand || state.expanded,
-        code: state.code._with(reviewing: ReviewAsked(chat)),
+        code: state.code._with(reviewing: ReviewAsked(chat, pull: pull)),
       );
     });
     return ref
@@ -2609,7 +2639,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     }
     final landed = switch (page) {
       final page? => shown._showing(
-        code: shown.code._reviewing(page, shows: const PageList()),
+        code: shown.code._reviewing(
+          page,
+          shows: const PageList(),
+          ofPull: shown.code.reviewing?.pull,
+        ),
       ),
       null => shown._showing(code: shown.code._with(reviewing: null)),
     };
@@ -2671,8 +2705,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   }
 
   /// What a ‹, and Escape once no step is left inside what the panel shows,
-  /// does: [go], [collapseOr] the panel first; but a review that stands
-  /// where a lane was goes at once, never docked beside it (github-prs/p3 A).
+  /// does: [go], [collapseOr] the panel first; but a review opened from a
+  /// lane goes back to it at once, given the window too (github.md, *Pull
+  /// requests, Collaborators*).
   void _out(VoidCallback go) =>
       state.shows == PanelKind.code &&
           state.namedShown == null &&

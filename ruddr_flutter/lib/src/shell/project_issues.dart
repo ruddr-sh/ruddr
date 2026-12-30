@@ -248,7 +248,7 @@ class IssuesFinding extends Notifier<String> {
 /// Find, in a project's Issues view's head (github.md, *Find narrows the
 /// tab as you type*): it narrows the tab shown; Escape or × clears it. A
 /// [FindField] this narrow draws no count of what it found. Where the head
-/// can't hold it at its width, as beside a review that takes the window, and
+/// can't hold it at its width, as with a review beside the list, and
 /// while Unposted, a fourth tab, takes its room ([asGlass]; design page 122;
 /// A398), it rests as its glass. A click on that opens the field in its
 /// place, with the keys in it, as Ctrl+F does, the rest of the head giving

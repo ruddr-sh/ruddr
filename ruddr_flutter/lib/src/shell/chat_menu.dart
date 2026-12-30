@@ -758,7 +758,8 @@ class ChatActions {
   /// wide as it is then, on [unit]'s row when given, at what waits on you
   /// while [waiting] (A230), at [commit] in History when given (L364); it
   /// goes back to where it was opened [from], what the panel stands over for
-  /// null. One the server refuses says why in the menu's toast. Once its panel
+  /// null, a PR's row naming its number, [pull]. One the server refuses says
+  /// why in the menu's toast. Once its panel
   /// closed, or a page, a web page or another review took its place, or a Back
   /// left it, its answer, a refusal too, lands nowhere.
   void _reviewIn(
@@ -767,6 +768,7 @@ class ChatActions {
     String? unit,
     bool waiting = false,
     String? commit,
+    int? pull,
     required Future<PageId> Function(Backend backend) open,
     required String doing,
     String? refused,
@@ -775,7 +777,7 @@ class ChatActions {
     final toast = _ref.read(menuToastProvider.notifier);
     final asked = _ref
         .read(sidePanelProvider.notifier)
-        .reviewOnItsWay(chat, expand: expand, from: from);
+        .reviewOnItsWay(chat, expand: expand, pull: pull, from: from);
     bool lands({PageId? page}) =>
         _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
     _ask(chat, (backend) async {
@@ -840,29 +842,44 @@ class ChatActions {
   );
 
   /// A PR's row in its project's PRs (github-prs/p3 A; S567): opens its
-  /// review given the window where the lane was, in the PRs view's own
-  /// panel, whose ‹ comes back to the lane as you left it, or to the issue
-  /// it was opened [from]: the one project [project] has of PR [number], as
-  /// it stands, or one no chat holds, yours alone, which starts nothing.
-  /// One the server refuses says why in the menu's toast.
-  void reviewPull(ProjectId project, int number, {Place? from}) => _reviewIn(
-    null,
-    from: from,
-    expand: true,
-    open: (backend) async => (await backend.openPull(project, number)).id,
-    doing: "while opening a PR's review",
-    refused: 'No review of #$number',
-  );
+  /// review beside the lane, as a page opens beside Pages' list (the owner,
+  /// 2026-12-28; A659), in the PRs view's own panel, whose ‹ comes back to
+  /// the lane as you left it, or to the issue it was opened [from]: the one
+  /// project [project] has of PR [number], as it stands, or one no chat
+  /// holds, yours alone, which starts nothing. One the server refuses says
+  /// why in the menu's toast. One that stands there, or is on its way, stays
+  /// as it is, as a page does as its row is clicked again.
+  void reviewPull(ProjectId project, int number, {Place? from}) {
+    if (_pullStands(number)) return;
+    _reviewIn(
+      null,
+      from: from,
+      expand: false,
+      pull: number,
+      open: (backend) async => (await backend.openPull(project, number)).id,
+      doing: "while opening a PR's review",
+      refused: 'No review of #$number',
+    );
+  }
 
-  /// A row of what you haven't posted on a pull request (A398): opens
+  /// Whether the review of PR [number] of the project whose lists show stands
+  /// in the panel beside them, or is on its way there.
+  bool _pullStands(int number) =>
+      _ref.read(sidePanelProvider).pullShown == number;
+
+  /// A row of what you haven't posted on pull request [number] (A398): opens
   /// [page], the review that holds it, as [reviewPull] opens one, one
   /// closed with its pull request too, which stays closed.
-  void reviewPage(PageId page) => _reviewIn(
-    null,
-    expand: true,
-    open: (_) async => page,
-    doing: "while opening a review that isn't posted",
-  );
+  void reviewPage(PageId page, int number) {
+    if (_pullStands(number)) return;
+    _reviewIn(
+      null,
+      expand: false,
+      pull: number,
+      open: (_) async => page,
+      doing: "while opening a review that isn't posted",
+    );
+  }
 
   /// Writes coordinator [chat]'s team as team template [name] in [place];
   /// Roles and teams, while it shows, lists it once it's written, and New

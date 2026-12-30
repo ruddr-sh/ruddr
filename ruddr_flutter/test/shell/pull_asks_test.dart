@@ -27,7 +27,8 @@ import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/pull_reviews.dart' show conversation, inConversation;
-import '../support/reviews.dart' show codeLine, inReviewList;
+import '../support/reviews.dart' show codeLine, inReviewList, showReviewList;
+import '../support/threads.dart' show iconNamed;
 import 'review_beside_test.dart' show testLine, testRow;
 
 // A PR's row opens its review, yours alone until Ask an agent gives it to
@@ -117,7 +118,7 @@ void main() {
 
     testWidgets(
       "when PR #5602's row is clicked, "
-      'then its review stands where the lane was, no chat holding it (github-prs/p3 A).',
+      'then its review stands beside the lane, no chat holding it (github-prs/p3 A; A659).',
       (tester) async {
         await startOnHarbor(tester, backend);
 
@@ -126,6 +127,7 @@ void main() {
         expect(
           {
             'review': pullReview.evaluate().length,
+            'lane': prsLane.hitTestable().evaluate().length,
             'opened': backend.pullsOpened,
             'chat': backend.agentPages
                 .firstWhere((page) => page.id == HarborAsk.page)
@@ -133,6 +135,7 @@ void main() {
           },
           {
             'review': 1,
+            'lane': 1,
             'opened': [(_harbor, 5602)],
             'chat': null,
           },
@@ -166,6 +169,7 @@ void main() {
       (tester) async {
         await startOnHarbor(tester, backend);
         await openPullFromRow(tester, 5602);
+        await showReviewList(tester);
         await tester.tap(testRow);
         await settle(tester);
         await tester.tap(findTip('Back to PRs'));
@@ -184,12 +188,14 @@ void main() {
     );
 
     testWidgets(
-      "when PR #5602's row is clicked, "
+      "when PR #5602's row is clicked, and its review given the window, "
       "then the window's head names harbor's PRs where a chat's name stands once an agent holds it (github-prs/p3 A).",
       (tester) async {
         await startOnHarbor(tester, backend);
 
         await openPullFromRow(tester, 5602);
+        await tester.tap(iconNamed('Expand'));
+        await settle(tester);
 
         expect(find.text('harbor · PRs'), findsOneWidget);
       },
@@ -760,8 +766,8 @@ void main() {
 
   testWidgets(
     "Given harbor's PRs, PR #5602's review held by Docs pass, your note on its lines waiting to go, on the desktop, "
-    "when PR #5602's row is clicked, "
-    'then its review opens with Send notes in its head, no Ask an agent (A392).',
+    "when PR #5602's row is clicked, and its review given the window, "
+    'then Send notes stands in its head, no Ask an agent (A392).',
     (tester) async {
       final backend = HarborAsk.backend(
         thread: [HarborAsk.note],
@@ -770,6 +776,8 @@ void main() {
       await startOnHarbor(tester, backend);
 
       await openPullFromRow(tester, 5602);
+      await tester.tap(iconNamed('Expand'));
+      await settle(tester);
 
       expect(
         (
@@ -778,10 +786,7 @@ void main() {
               .descendant(of: pullReview, matching: find.text('Send notes'))
               .evaluate()
               .length,
-          ask: find
-              .descendant(of: pullReview, matching: find.text('Ask an agent'))
-              .evaluate()
-              .length,
+          ask: askInHead.evaluate().length,
         ),
         (review: 1, send: 1, ask: 0),
       );
@@ -853,6 +858,7 @@ void main() {
           await startOnHarbor(tester, backend);
 
           await openPullFromRow(tester, 5602);
+          await showReviewList(tester);
           await tester.tap(inReviewList(find.text('picker.dart')));
           await settle(tester);
 
@@ -866,6 +872,7 @@ void main() {
         (tester) async {
           await startOnHarbor(tester, backend);
           await openPullFromRow(tester, 5602);
+          await showReviewList(tester);
           await tester.tap(inReviewList(find.text('picker.dart')));
           await settle(tester);
 
@@ -1003,7 +1010,7 @@ void main() {
       );
 
       testWidgets(
-        "when Ask an agent in PR #5602's review's head is clicked, Docs pass is clicked, the server tells it given and then answers, "
+        "when PR #5602's review is given the window, Ask an agent in its head is clicked, Docs pass is clicked, the server tells it given and then answers, "
         'then the toast reads Sent to Docs pass, with Undo, as the head gave way to Send notes (A392).',
         (tester) async {
           final answers = Completer<void>();
@@ -1011,13 +1018,12 @@ void main() {
             ..givenAnswerAfter = answers.future;
           await startOnHarbor(tester, backend);
           await openPullFromRow(tester, 5602);
+          await tester.tap(iconNamed('Expand'));
+          await settle(tester);
           await askFromReview(tester);
 
           await clickInSheet(tester, 'Docs pass');
-          final headAsks = find
-              .descendant(of: pullReview, matching: find.text('Ask an agent'))
-              .evaluate()
-              .length;
+          final headAsks = askInHead.evaluate().length;
           answers.complete();
           await settle(tester);
 

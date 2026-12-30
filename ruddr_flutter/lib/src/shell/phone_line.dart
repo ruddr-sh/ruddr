@@ -715,6 +715,10 @@ extension PanelHereOf on WidgetRef {
         null => watch(sidePanelProvider.select(select)),
       };
 
+  /// The PR whose review the side panel this stands in shows, or is reading,
+  /// for its row in the list beside it to be marked (A659).
+  int? pullBeside() => panelHere((panel) => panel.pullShown);
+
   /// What the side panel this stands in belongs to ([panelOwnerProvider]),
   /// as [panelHere] reads it.
   Object? ownerHere() => switch (PanelHere._of(context)) {

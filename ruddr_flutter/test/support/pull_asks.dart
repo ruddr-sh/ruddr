@@ -9,9 +9,13 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/ask_agent.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/folding_row.dart' show FoldingRow;
+import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
 import 'fixtures.dart';
+import 'keys.dart' show findTip;
 import 'motion.dart';
 import 'pull_requests.dart';
 import 'pull_review_fixtures.dart';
@@ -115,11 +119,11 @@ abstract final class HarborAsk {
   );
 }
 
-/// The review that stands where the lane was.
+/// The review that stands beside the lane.
 Finder get pullReview => find.byType(ReviewPane);
 
 /// Clicks PR [number]'s row, on its author's face, as an issue's badge on
-/// it is its own click, and lets its review open where the lane was.
+/// it is its own click, and lets its review open beside the lane.
 Future<void> openPullFromRow(WidgetTester tester, int number) async {
   await tester.tap(faceIn(prRow(number)));
   await settle(tester);
@@ -186,11 +190,39 @@ Future<void> askFromRow(WidgetTester tester, int number) async {
   await settle(tester);
 }
 
-/// Clicks Ask an agent in the review's head, letting its sheet open.
+/// The review's own tools: in its head on the desktop, at its foot on the
+/// phone.
+Finder get _reviewTools => find.descendant(
+  of: pullReview,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is FoldingRow || widget is PhoneReviewFoot,
+  ),
+);
+
+/// Ask an agent among the review's own tools: by its words, or by its icon's
+/// tip where the panel is too narrow for them, as beside the lane.
+Finder get askInHead => find.descendant(
+  of: _reviewTools,
+  matching: find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      Text(data: 'Ask an agent') || Tip(tip: 'Ask an agent') => true,
+      _ => false,
+    },
+  ),
+);
+
+/// Clicks Ask an agent in the review's head, or its item in ⋯ where the head
+/// has no room for its icon, letting its sheet open.
 Future<void> askFromReview(WidgetTester tester) async {
-  await tester.tap(
-    find.descendant(of: pullReview, matching: find.text('Ask an agent')),
-  );
+  if (askInHead.evaluate().isEmpty) {
+    await tester.tap(
+      find.descendant(of: _reviewTools, matching: findTip('More')),
+    );
+    await settle(tester);
+    await tester.tap(find.text('Ask an agent'));
+  } else {
+    await tester.tap(askInHead.first);
+  }
   await settle(tester);
 }
 

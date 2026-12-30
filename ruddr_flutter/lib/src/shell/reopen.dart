@@ -507,6 +507,8 @@ List<String> _panelArgs(
     if (panel.code.from case final chat?) flag('code-from', chat.value),
     if (panel.code.review case final review?) ...[
       flag('review', review.value),
+      // The PR whose row it opened from, which its list marks (A659).
+      if (panel.code.pull case final pull?) flag('review-pull', pull),
       ...switch (panel.code.reviewShows) {
         PageNoteShows(:final note) => [flag('review-note', note)],
         _ => const <String>[],
@@ -975,6 +977,7 @@ SidePanel? _panelOf(
       of: codeOf == null ? null : ChatId(codeOf),
       shows: named.containsKey('code-files') ? CodeShows.files : CodeShows.work,
       review: review == null ? null : PageId(review),
+      pull: review == null ? null : number('review-pull'),
       reviewShows: review != null && reviewNote != null && reviewNote.isNotEmpty
           ? PageNoteShows(reviewNote)
           : const PageList(),

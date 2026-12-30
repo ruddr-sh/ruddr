@@ -388,6 +388,7 @@ class ListRowGround extends StatelessWidget {
     required this.onTap,
     this.onHover,
     this.ground,
+    this.selected,
     this.minHeight = 0,
     required this.child,
   });
@@ -396,6 +397,10 @@ class ListRowGround extends StatelessWidget {
   final VoidCallback onTap;
   final ValueChanged<bool>? onHover;
   final Color? ground;
+
+  /// Whether what it opens shows beside its list, whose ground it keeps then,
+  /// as a decision's row does; null in a list that opens nothing there.
+  final bool? selected;
 
   /// How tall it is at the least.
   final double minHeight;
@@ -413,6 +418,8 @@ class ListRowGround extends StatelessWidget {
       says: ControlSays.words,
       words: ControlWords.join,
       opaque: true,
+      on: selected ?? false,
+      selected: selected,
       builder: (context, look, row) => Container(
         constraints: BoxConstraints(minHeight: minHeight),
         alignment: minHeight > 0 ? Alignment.centerLeft : null,
@@ -420,7 +427,7 @@ class ListRowGround extends StatelessWidget {
         decoration: ControlDecoration(
           color:
               ground ??
-              palette.hover.withValues(alpha: palette.hover.a * look.hover),
+              palette.hover.withValues(alpha: palette.hover.a * look.lit),
         ),
         child: row,
       ),

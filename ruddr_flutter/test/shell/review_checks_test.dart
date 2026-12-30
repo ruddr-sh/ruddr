@@ -551,6 +551,7 @@ void main() {
     Future<void> open(WidgetTester tester) async {
       await startOnHarbor(tester, backend, at: pagesTime);
       await openPullFromRow(tester, 5602);
+      await showReviewList(tester);
       await openChecks(tester);
     }
 
@@ -772,6 +773,7 @@ void main() {
       );
       await startOnHarbor(tester, backend, at: pagesTime);
       await openPullFromRow(tester, 5602);
+      await showReviewList(tester);
       await openChecks(tester);
       await askFromCheck(tester, PullChecks.failedName);
 

@@ -1375,14 +1375,22 @@ void main() {
     "Given harbor's open issues, Community open, #5983 closed by PR #5602,",
     () {
       testWidgets("when #5602's badge in #5983's row is clicked, "
-          "then PR #5602's review stands where the list was.", (tester) async {
+          "then PR #5602's review stands beside the list (A659).", (
+        tester,
+      ) async {
         await startOnIssues(tester, HarborIssues.backend());
         await showIssueTab(tester, IssueTab.community);
 
         await tester.tap(inIssueRow(5983, find.text('#5602')));
         await settle(tester);
 
-        expect(pullReview, findsOneWidget);
+        expect(
+          (
+            review: pullReview.evaluate().length,
+            row: issueRow(5983).hitTestable().evaluate().length,
+          ),
+          (review: 1, row: 1),
+        );
       });
 
       testWidgets(
@@ -1454,7 +1462,9 @@ void main() {
       );
 
       testWidgets("when #5983's row is clicked, and Closed by #5602 in it, "
-          "then PR #5602's review stands in its place (A473).", (tester) async {
+          "then PR #5602's review stands beside the issue (A473; A659).", (
+        tester,
+      ) async {
         await startOnIssues(tester, backend);
         await showIssueTab(tester, IssueTab.community);
         await tester.tap(issueRow(5983));

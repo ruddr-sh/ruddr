@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/project_work.dart'
     show CodeShows, codeShowsProvider;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/trail.dart' show PlaceKind;
+import 'package:ruddr_flutter/src/shell/window_keys.dart' show boxHasCursor;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -39,6 +40,24 @@ Future<List<String>> escapeToTheEnd(WidgetTester tester) async {
     if (now == shown.last) return shown;
     shown.add(now);
   }
+}
+
+/// Presses Escape [times]: what the desktop shows before the first, and after
+/// each, as [escapeToTheEnd] has it, and whether you're [typing] in a box
+/// then, which Escape leaves before it goes anywhere.
+Future<List<({String shows, bool typing})>> escapes(
+  WidgetTester tester,
+  int times,
+) async {
+  ({String shows, bool typing}) now() =>
+      (shows: desktopShows(tester), typing: boxHasCursor());
+  final shown = [now()];
+  for (var press = 1; press <= times; press++) {
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await letPageSettle(tester);
+    shown.add(now());
+  }
+  return shown;
 }
 
 /// Presses Android's Back until Home shows: what the phone's screen shows
