@@ -267,6 +267,32 @@ final class GrokMirror implements TranscriptMirror {
     return line;
   }
 
+  /// By its `usage.json`, which it writes a turn's end in as it ends, before it
+  /// rests; none before a `notice`, its own message.
+  @override
+  DateTime? endBefore(
+    String message,
+    Map<String, String> files, {
+    required List<DateTime> sent,
+  }) {
+    if (sent.isEmpty) return null;
+    final before = switch (_json(message)) {
+      {'type': 'userText'} => sentAt(message),
+      _ => null,
+    };
+    if (before == null) return null;
+    DateTime? newest;
+    for (final (:ended, model: _, calls: _, input: _) in _usageOf(
+      files['usage.json'],
+    )) {
+      // Its messages are dated by the millisecond.
+      final by = ended.millisecondsSinceEpoch <= before.millisecondsSinceEpoch;
+      if (!by || sent.any(ended.isBefore)) continue;
+      if (newest == null || ended.isAfter(newest)) newest = ended;
+    }
+    return newest;
+  }
+
   /// Its reader's `runsOn` line's model and context: the model its turns
   /// take, as its store's `agentHost:turnModel` names it, and the value of its
   /// `context` setting there (S348).

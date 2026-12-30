@@ -160,8 +160,11 @@ final class GrokReader {
   /// subscription to its [GrokFollow.lines] is cancelled, which ends the
   /// reader by its pid ([endProcess]), once it started when it was still
   /// starting; with those of [restLines], the server's own file of them,
-  /// each where its time falls among the store's (`grok/reader.mjs`). The
-  /// reader ends with this process too, the server, which it follows for.
+  /// each where its time falls among the store's (`grok/reader.mjs`). It reads
+  /// the store whole once, then on from the last turn it read, however long the
+  /// session (S880): again whole only when the turns before changed, as by a
+  /// compaction or a rewind. The reader ends with this process too, the
+  /// server, which it follows for.
   ///
   /// While Cursor's SDK isn't here, it waits for it (S575), however long
   /// that takes, and what was asked meanwhile with it: its lines' errors
