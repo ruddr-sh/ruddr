@@ -15,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/in_column.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/state_fade.dart';
 import '../widgets/turning.dart';
@@ -148,7 +149,8 @@ class ReviewChecksView extends HookWidget {
 
   final Review review;
 
-  /// How wide its rows stand at the most (design page 98's `.cks`).
+  /// How wide its rows stand at the most on the desktop (design page 98's
+  /// `.cks`).
   static const _width = 744.0;
 
   @override
@@ -179,13 +181,19 @@ class ReviewChecksView extends HookWidget {
       );
     }
 
-    Widget part(Key key, Widget child) => Align(
+    // The phone's as wide as its screen, or a tablet's column in its middle
+    // (A655, L724).
+    Widget part(Key key, Widget child) => KeyedSubtree(
       key: key,
-      alignment: AlignmentDirectional.topStart,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _width),
-        child: child,
-      ),
+      child: phone
+          ? InColumn(child: child)
+          : Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _width),
+                child: child,
+              ),
+            ),
     );
     List<Widget> lines(ReviewChecksState state, List<ReviewChecksRow> rows) => [
       for (final (at, row) in rows.indexed)

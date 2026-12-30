@@ -16,6 +16,7 @@ import '../phone/app_bar.dart' show ScreenHeadRule;
 import '../phone/phone_page.dart' show PhoneRoute;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
@@ -25,6 +26,7 @@ import '../widgets/fold.dart';
 import '../widgets/giving_head.dart';
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/glyph.dart';
+import '../widgets/in_column.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
 import '../widgets/reported.dart';
 import '../widgets/whole_pixels.dart' show PixelBorder;
@@ -466,7 +468,11 @@ class IssueView extends HookConsumerWidget {
                       now: now,
                       rows: rows,
                       under: under,
-                      width: phone ? null : IssueThreads.column,
+                      // On the phone, as wide as its screen, or a tablet's
+                      // column in its middle (A655, L724).
+                      width: phone
+                          ? Sizes.of(context).threadColumn
+                          : IssueThreads.column,
                       padding: phone
                           ? const EdgeInsets.fromLTRB(
                               phoneSide,
@@ -519,21 +525,25 @@ class IssueView extends HookConsumerWidget {
                 ),
           ),
           takesAll: sheetTakesAll,
-          // Not drawn while you edit your reply where it stands (L727).
+          // Not drawn while you edit your reply where it stands (L727). The
+          // phone's is in line with the talk over it, on a tablet too.
           foot: editing
               ? const SizedBox(height: 12)
               : phone
-              ? IssueFoot(
-                  project: project.id,
-                  number: number,
-                  issue: issue,
-                  page: page,
-                  asksWho: asksWho.value,
-                  first: first.value,
-                  onAsked: () => first.value = null,
-                  onFirstNote: firstNote,
-                  onNoted: (note) => showThreads(PageNoteShows(note)),
-                  onChat: ref.read(openChatIdProvider.notifier).open,
+              ? InColumn(
+                  around: IssueFoot.side,
+                  child: IssueFoot(
+                    project: project.id,
+                    number: number,
+                    issue: issue,
+                    page: page,
+                    asksWho: asksWho.value,
+                    first: first.value,
+                    onAsked: () => first.value = null,
+                    onFirstNote: firstNote,
+                    onNoted: (note) => showThreads(PageNoteShows(note)),
+                    onChat: ref.read(openChatIdProvider.notifier).open,
+                  ),
                 )
               : IssueBox(
                   project: project.id,

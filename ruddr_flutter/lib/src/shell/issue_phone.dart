@@ -142,7 +142,8 @@ class IssueFoot extends HookConsumerWidget {
   /// around them.
   static const _height = 42.0;
   static const _gap = 8.0;
-  static const _room = EdgeInsets.fromLTRB(12, 8, 12, 12);
+  static const side = 12.0;
+  static const _room = EdgeInsets.fromLTRB(side, 8, side, 12);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

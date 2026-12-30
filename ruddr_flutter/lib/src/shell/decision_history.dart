@@ -4,10 +4,12 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/decision.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glide_column.dart';
+import '../widgets/in_column.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -105,6 +107,20 @@ class DecisionHistory extends HookConsumerWidget {
     }
     final find = ref.watch(historyFindProvider(id));
     final sides = expanded ? 28.0 : 16.0;
+    final said = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        if (bar) HistoryFind(id: id),
+        DecisionQuestion(view.question),
+        GlideColumn(
+          children: [
+            for (final line in lines)
+              if (_shows(line, find)) line.draw(now),
+          ],
+        ),
+      ],
+    );
     return WaitsFor(
       wait: null,
       builder: (_) => ColoredBox(
@@ -122,28 +138,19 @@ class DecisionHistory extends HookConsumerWidget {
               child: GlideScrollView(
                 scrollbar: true,
                 padding: EdgeInsets.fromLTRB(sides, 14, sides, 18),
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: expanded ? widest : double.infinity,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
-                      children: [
-                        if (bar) HistoryFind(id: id),
-                        DecisionQuestion(view.question),
-                        GlideColumn(
-                          children: [
-                            for (final line in lines)
-                              if (_shows(line, find)) line.draw(now),
-                          ],
+                // The phone's as wide as its screen, or a tablet's column in
+                // its middle, as its decision is (A655, L724).
+                child: FormFactor.of(context) == FormFactor.phone
+                    ? InColumn(child: said)
+                    : Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: expanded ? widest : double.infinity,
+                          ),
+                          child: said,
                         ),
-                      ],
-                    ),
-                  ),
-                ),
+                      ),
               ),
             ),
           ],

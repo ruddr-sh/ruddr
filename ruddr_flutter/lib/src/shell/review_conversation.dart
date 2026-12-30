@@ -23,6 +23,7 @@ import '../widgets/github_face.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/in_column.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
@@ -61,7 +62,8 @@ import 'time.dart';
 // Your review waits at its foot, its summary drafted by the coordinator,
 // until Post review"), in the code's place, as round 4's `.cnv` draws it.
 
-/// How wide Conversation's items stand at the most (round 4's `.cnv-b`).
+/// How wide Conversation's items stand at the most on the desktop (round 4's
+/// `.cnv-b`).
 const conversationWidth = 760.0;
 
 /// The room round the box you write in there as it's kept in sight.
@@ -225,16 +227,20 @@ class ReviewConversation extends HookConsumerWidget {
       if (context.mounted) ringed.value = id;
     }
 
-    // Each part at most as wide as round 4's `.cnv-b`, at its start.
+    // Each part at most as wide as round 4's `.cnv-b`, at its start; the
+    // phone's as wide as its screen, or a tablet's column in its middle, as a
+    // chat's messages are (A655, L724).
     Widget part(Key key, Widget child) => KeyedSubtree(
       key: key,
-      child: Align(
-        alignment: AlignmentDirectional.topStart,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: conversationWidth),
-          child: child,
-        ),
-      ),
+      child: phone
+          ? InColumn(child: child)
+          : Align(
+              alignment: AlignmentDirectional.topStart,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: conversationWidth),
+                child: child,
+              ),
+            ),
     );
     // What it reads fades in as it comes, whole, under what stands over it.
     final long = Motion.of(context).long;

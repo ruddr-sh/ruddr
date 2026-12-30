@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
 import '../shell/copy_test.dart' show answerOpens;
+import '../support/across.dart';
 import '../support/app.dart';
 import '../support/chat_menu.dart' show archivedBar;
 import '../support/decision_fixtures.dart' show DecisionsPage;
@@ -38,23 +39,6 @@ import 'tablet_test.dart' show startOnTablet, tablet;
 // wider than a chat's thread, and a sheet in the middle too; a phone turned
 // sideways keeps its whole width, as its height is what it's short of (A655;
 // shell.md, *Sideways, a phone keeps the phone's frame*).
-
-/// How [finder] stands across the screen: in its middle, with room on both
-/// sides, from side to side, with the same narrow margin at each, or aside.
-String _across(WidgetTester tester, Finder finder) {
-  final screen = tester.view.physicalSize.width / tester.view.devicePixelRatio;
-  final at = tester.getRect(finder);
-  final (left, right) = (at.left, screen - at.right);
-  if ((left - right).abs() > 2) return 'aside';
-  return left > screen / 10 ? 'in the middle' : 'from side to side';
-}
-
-/// Whether [one] and [other] start and end at the same places across the
-/// screen, to the pixel they're drawn on.
-bool _inLine(WidgetTester tester, Finder one, Finder other) {
-  final (a, b) = (tester.getRect(one), tester.getRect(other));
-  return (a.left - b.left).abs() <= 1 && (a.right - b.right).abs() <= 1;
-}
 
 /// Whether [one] starts no later than [other] across the screen, and ends no
 /// sooner.
@@ -86,8 +70,8 @@ void main() {
 
     expect(
       (
-        answer: _across(tester, messageOf(answerOpens)),
-        inLine: _inLine(tester, messageOf(answerOpens), _box),
+        answer: acrossOf(tester, messageOf(answerOpens)),
+        inLine: inLine(tester, messageOf(answerOpens), _box),
       ),
       (answer: 'in the middle', inLine: true),
     );
@@ -105,7 +89,7 @@ void main() {
 
       expect(
         (
-          answer: _across(tester, messageOf(answerOpens)),
+          answer: acrossOf(tester, messageOf(answerOpens)),
           box: _spans(tester, _box, messageOf(answerOpens)),
         ),
         (answer: 'from side to side', box: true),
@@ -151,8 +135,8 @@ void main() {
 
     expect(
       (
-        card: _across(tester, cardOf(Threaded.context)),
-        box: _across(tester, newThreadBox),
+        card: acrossOf(tester, cardOf(Threaded.context)),
+        box: acrossOf(tester, newThreadBox),
       ),
       (card: 'in the middle', box: 'in the middle'),
     );
@@ -179,7 +163,7 @@ void main() {
       final asks = tester.getRect(find.text(DecisionsPage.p8Question));
       expect(
         (
-          box: _across(tester, box),
+          box: acrossOf(tester, box),
           asks: (asks.left - tester.getRect(box).left).abs() <= 1,
         ),
         (box: 'in the middle', asks: true),
@@ -199,8 +183,8 @@ void main() {
 
       expect(
         (
-          card: _across(tester, find.byType(NewChatCard)),
-          inLine: _inLine(tester, find.byType(NewChatCard), _box),
+          card: acrossOf(tester, find.byType(NewChatCard)),
+          inLine: inLine(tester, find.byType(NewChatCard), _box),
         ),
         (card: 'in the middle', inLine: true),
       );
@@ -232,7 +216,7 @@ void main() {
       final (at, first) = (tester.getRect(pair), tester.getRect(fields.first));
       expect(
         (
-          pair: _across(tester, pair),
+          pair: acrossOf(tester, pair),
           fields: at.left <= first.left && first.right <= at.right,
         ),
         (pair: 'in the middle', fields: true),
@@ -248,7 +232,7 @@ void main() {
     await tester.longPress(chatRowOf('Search'));
     await settle(tester);
 
-    expect(_across(tester, find.byType(MenuPanel)), 'in the middle');
+    expect(acrossOf(tester, find.byType(MenuPanel)), 'in the middle');
   });
 
   testWidgets('Given Home on a tablet, '
@@ -278,7 +262,7 @@ void main() {
     await tester.longPress(chatRowOf('Search'));
     await settle(tester);
 
-    expect(_across(tester, find.byType(MenuPanel)), 'from side to side');
+    expect(acrossOf(tester, find.byType(MenuPanel)), 'from side to side');
   });
 
   testWidgets(
@@ -298,7 +282,7 @@ void main() {
       await openThreads(tester);
 
       expect(
-        (sheet: _across(tester, theSheet), page: _across(tester, thePage)),
+        (sheet: acrossOf(tester, theSheet), page: acrossOf(tester, thePage)),
         (sheet: 'in the middle', page: 'from side to side'),
       );
     },
