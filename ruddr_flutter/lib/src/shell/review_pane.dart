@@ -206,8 +206,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Its code's scroll, whose view stops below a file whose lines are on
   /// their way while they wrap, and keeps what it shows as they come
   /// ([CodeScrollController]).
-  ScrollController _scrollOf(CodeLayout layout) =>
-      CodeScrollController(layout)..addListener(_moves.moved);
+  ScrollController _scrollOf(CodeLayout layout) => CodeScrollController(layout)
+    ..addListener(_moves.moved)
+    ..addListener(_colourInView);
 
   /// The files' whole texts at their ends, which their brackets and their kept
   /// scopes read.
@@ -234,6 +235,27 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             textOf: (side) => review.linesAt(file, side),
             failed: (side) => review.textFailed(file, side),
           );
+  }
+
+  /// The files in view take their colours before those you passed on the way
+  /// to them, the one under the bar first ([ChangesGrammar.next]; A732): as
+  /// the code scrolls and as it's laid out.
+  void _colourInView() {
+    if (!mounted || !_scroll.hasClients || !OnShow.now(context)) return;
+    final position = _scroll.position;
+    if (!position.hasPixels || !position.hasViewportDimension) return;
+    final first = _layout.rowInView(
+      _layout.metrics.top + cursor.keptOver,
+      position.pixels,
+    );
+    final last = _layout.rowInView(position.viewportDimension, position.pixels);
+    if (first == null || last == null) return;
+    final files = <ReviewFile>[];
+    for (var at = first; at <= last; at++) {
+      final file = _layout.rows[at].file;
+      if (!identical(file, files.lastOrNull)) files.add(file);
+    }
+    ref.read(changesGrammarProvider).next(files);
   }
 
   /// Says that the code moved, for the window to keep where it stands
@@ -5184,6 +5206,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _layOut(sections, shows, marksIn, peek, review, _sameIn(review));
     _laid = (review: review, shows: shows, goes: place.goes);
     _stands.stands();
+    // Once the rows laid out stand in the view.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _colourInView());
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
     // To the change left [by] after the one in front of you, or before it,
