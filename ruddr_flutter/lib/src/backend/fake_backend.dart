@@ -40,6 +40,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
+import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
 import 'package:ruddr_client/message_words.dart'
     show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
@@ -285,7 +286,7 @@ class FakeBackend implements Backend {
          for (final MapEntry(:key, :value) in notes.entries) key: [...value],
        },
        _clock = clock ?? const Clock(),
-       reach = Reach(clock: clock);
+       _reachClock = clock;
 
   /// A copy of what was set, as the server sends a list of its own each time:
   /// the caller's list can change later without changing this one.
@@ -354,7 +355,12 @@ class FakeBackend implements Backend {
         typed: typed,
       );
     }
-    if (boxDrafts.setsWait.isNotEmpty) await boxDrafts.setsWait.removeAt(0);
+    if (boxDrafts.setsWait.isNotEmpty) {
+      final hangs = boxDrafts.setsWait.removeAt(0);
+      return connections.apart(
+        () => hangs.then((_) => boxDrafts.set(place, draft, typed: typed)),
+      );
+    }
     return boxDrafts.set(place, draft, typed: typed);
   }
 
@@ -9010,7 +9016,8 @@ class FakeBackend implements Backend {
         return Future.error(StateError('The connection is gone.'));
       }
       if (sendsWait.isNotEmpty) {
-        return sendsWait.removeAt(0).then((_) => _once(sendId, take));
+        final hangs = sendsWait.removeAt(0);
+        return connections.apart(() => hangs.then((_) => _once(sendId, take)));
       }
       if (_sentOnce[sendId] case final taking?) {
         return _heldBack(taking.then((made) => made as T));
@@ -9037,7 +9044,9 @@ class FakeBackend implements Backend {
   Future<T> _heldBack<T>(Future<T> answer) {
     if (answersHeld.isEmpty) return answer;
     final held = answersHeld.removeAt(0);
-    return answer.then((made) => held.then((_) => made));
+    return connections.apart(
+      () => answer.then((made) => held.then((_) => made)),
+    );
   }
 
   /// Takes the entry [made] makes as the server does, once [notedAfter]
@@ -14264,13 +14273,17 @@ class FakeBackend implements Backend {
 
   /// What the next reads of the plan wait for before they reach the server,
   /// one each in order, as over a connection that hangs, and are lost with, as
-  /// one fails; none once spent.
+  /// one fails; none once spent. One that still hangs ends as the app's own
+  /// calls do ([connections]).
   final planReadsWait = <Future<void>>[];
 
   @override
   Future<void> readPlan() async {
     accountCalls.add('readPlan');
-    if (planReadsWait.isNotEmpty) await planReadsWait.removeAt(0);
+    if (planReadsWait.isNotEmpty) {
+      final hangs = planReadsWait.removeAt(0);
+      await connections.apart(() => hangs);
+    }
     if ((_account, heldAtCloud) case (final SignedIn signedIn, final held?)) {
       account = SignedIn(
         id: signedIn.id,
@@ -14422,7 +14435,17 @@ class FakeBackend implements Backend {
   /// The server's reach, by the test's clock when it gave one, else by
   /// the zone's, as the window's own tells time.
   @override
-  final Reach reach;
+  late final Reach reach = Reach(
+    clock: _reachClock,
+    leaves: connections.leaves,
+    returns: connections.endsLeft,
+  );
+  final Clock? _reachClock;
+
+  /// The connections its calls go on, as the app's own calls do (A638): one that
+  /// hangs there goes by [CallConnections.apart], and so ends as the server is
+  /// heard again after a gap, though what it hangs in may still let it land.
+  final connections = CallConnections();
 
   /// How many times the window asked the streams to open again at once
   /// while the server was lost ([Reach.tryNow]).

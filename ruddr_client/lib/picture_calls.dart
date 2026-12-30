@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'call_connections.dart' show CallCut, JudgesItself;
 import 'pictures.dart';
 import 'ruddr_client.dart';
 import 'server_lacks.dart';
@@ -47,7 +48,10 @@ typedef PictureRead = ({Uint8List bytes, ({int width, int height})? whole});
 final class PictureCalls {
   /// Calls the server of [client], asked at each call, as the way to it may
   /// change. A call goes on for as long as its bytes move, however slowly,
-  /// and one where none did for [silence] ends as one the connection cut.
+  /// and one where none did for [silence] ends as one the connection cut. On
+  /// the app's own connections (A638), one on its way up whose connection may be
+  /// gone, the server heard again on another, ends sooner, where none of it
+  /// gets there any more ([_Quiet.doubts]).
   PictureCalls(
     this.client, {
     http.Client Function() connect = http.Client.new,
@@ -229,6 +233,7 @@ final class PictureCalls {
       silent.complete,
       there: there,
       from: from,
+      whole: from + (body?.length ?? 0),
       onMoved: onSent,
     );
     final request = _Request(
@@ -242,13 +247,14 @@ final class PictureCalls {
         quiet.heard();
         onSent?.call(from + sent);
       },
+      doubted: quiet.doubts,
     );
     final http.StreamedResponse answer;
     try {
       if (token != null) request.headers['authorization'] = token;
       answer = await _http.send(request);
     } on Exception catch (error) {
-      throw _cut(error);
+      throw quiet.gone ? const CallCut() : _cut(error);
     } finally {
       quiet.end();
     }
@@ -273,7 +279,9 @@ final class PictureCalls {
 
   /// [error], what a connection's end threw, as Serverpod's calls throw it.
   static Exception _cut(Object error) =>
-      ServerpodClientNetworkException('$error');
+      error is ServerpodClientNetworkException
+      ? error
+      : ServerpodClientNetworkException('$error');
 
   /// The server's refusal of [call], as Serverpod's own calls throw it: its
   /// exception in [data], else by [status]; [ServerLacks] from one without it.
@@ -294,14 +302,18 @@ final class PictureCalls {
 }
 
 /// A call that carries [body], if any, a part at a time as the connection
-/// takes it, telling [onSent] how much went.
-final class _Request extends http.BaseRequest with http.Abortable {
+/// takes it, telling [onSent] how much went. It's [doubted] where it may find
+/// out by itself whether its connection is gone.
+final class _Request extends http.BaseRequest
+    with http.Abortable
+    implements JudgesItself {
   _Request(
     super.method,
     super.url, {
     required this.body,
     required this.abortTrigger,
     required this.onSent,
+    required this.doubted,
   }) {
     contentLength = body?.length ?? 0;
     if (body != null) headers['content-type'] = 'application/octet-stream';
@@ -309,6 +321,10 @@ final class _Request extends http.BaseRequest with http.Abortable {
 
   final Uint8List? body;
   final void Function(int sent) onSent;
+  final bool Function() doubted;
+
+  @override
+  bool judges() => doubted();
 
   @override
   final Future<void> abortTrigger;
@@ -344,8 +360,10 @@ final class _Quiet {
     this._tell, {
     Future<int> Function()? there,
     int from = 0,
+    int whole = 0,
     void Function(int there)? onMoved,
   }) : _askThere = there,
+       _whole = whole,
        _there = from,
        _onMoved = onMoved {
     heard();
@@ -356,7 +374,8 @@ final class _Quiet {
   final Future<int> Function()? _askThere;
   final void Function(int there)? _onMoved;
 
-  /// How much was there as it was last asked.
+  /// How much there is of it; and how much was there as it was last asked.
+  final int _whole;
   int _there;
   Timer? _timer;
   Timer? _asks;
@@ -370,6 +389,56 @@ final class _Quiet {
     });
     if (_askThere case final there?) {
       _asks = Timer.periodic(_after ~/ 4, (_) => _ask(there));
+    }
+  }
+
+  /// Whether it's finding out if its connection is gone, and whether it is.
+  var _doubts = false;
+  var gone = false;
+
+  /// Its connection may be gone, the server heard again on another: whether it
+  /// finds that out, as one on its way up does ([_doubt]).
+  bool doubts() {
+    final there = _askThere;
+    if (there == null || _timer == null) return false;
+    if (!_doubts) unawaited(_doubt(there));
+    return true;
+  }
+
+  /// What the connection took says nothing of whether it's gone, as a gone one
+  /// takes a while more. What's there does, as the server is asked on another:
+  /// it goes on where there's more of it than as it was first told, and ends
+  /// where there's none a fifth of its while later, long enough for what a slow
+  /// line loses to go twice. One that's all there waits for its answer alone,
+  /// which one more ask is long enough for. An ask that's slow itself says
+  /// nothing either, as behind the picture on that same slow line.
+  Future<void> _doubt(Future<int> Function() there) async {
+    _doubts = true;
+    final within = _after ~/ 5;
+    int? first;
+    final since = Stopwatch();
+    while (_timer != null) {
+      try {
+        final now = await there();
+        if (_timer == null) return;
+        if (first == null) {
+          first = now;
+          since.start();
+        } else if (now > first) {
+          _there = now;
+          _onMoved?.call(now);
+          heard();
+          _doubts = false;
+          return;
+        } else if (now >= _whole || since.elapsed >= within) {
+          gone = true;
+          end();
+          return _tell();
+        }
+      } on Exception {
+        // No answer is no sign of life, nor of its end.
+      }
+      await Future<void>.delayed(within ~/ 8);
     }
   }
 

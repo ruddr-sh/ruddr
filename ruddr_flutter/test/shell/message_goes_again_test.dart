@@ -344,7 +344,7 @@ void main() {
   testWidgets(
     'Given Search open at rest, and "B it is." sent from its composer, its call hanging as the connection goes, '
     'when the server is back, '
-    'then Search has it once, under the id it first went with, though the call still hangs (A568).',
+    'then Search has it once, under the id it first went with, though its first call never got there (A568).',
     (tester) async {
       final backend = _atRest()..holdsNext = Completer<void>();
       await _open(tester, backend, sends: SendsOnDevice());
@@ -364,7 +364,7 @@ void main() {
   testWidgets(
     'Given "First." sent in Search, its call hanging as the connection went and came back, '
     'when "Second." is typed, kept as its draft, and sent, '
-    'then Search has them both, in that order, though the call still hangs (A568).',
+    'then Search has them both, in that order, though the first call of the first never got there (A568).',
     (tester) async {
       final backend = _atRest()..holdsNext = Completer<void>();
       await _open(tester, backend, sends: SendsOnDevice());

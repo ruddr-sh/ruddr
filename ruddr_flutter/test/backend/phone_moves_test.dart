@@ -33,9 +33,9 @@ void main() {
     "Given a phone on mobile data that keeps Studio-PC, its Wi-Fi's way in at 127.0.0.2 and its tailnet's at 127.0.0.1, neither answering, and watches its machine through Anywhere,",
     () {
       late StandingPhone phone;
-      late Completer<void> sent;
-      late Completer<void> answersSend;
-      late int sends;
+      late Completer<void> posted;
+      late Completer<void> answersPost;
+      late int posts;
       late List<String> order;
       late Completer<void> anywhereEnds;
 
@@ -48,19 +48,19 @@ void main() {
             said.add("Anywhere's connection ends");
             if (!ends.isCompleted) ends.complete();
           });
-        sent = Completer();
-        answersSend = Completer();
-        sends = 0;
+        posted = Completer();
+        answersPost = Completer();
+        posts = 0;
         final behind = (await fakeRuddr(
           0,
           build: 'anywhere',
           secure: testPcSecurity(),
           ended: ended,
           calls: {
-            '/agents/sendToChat': (_) async {
-              sends++;
-              sent.complete();
-              await answersSend.future.timeout(const Duration(seconds: 20));
+            '/issues/post': (_) async {
+              posts++;
+              posted.complete();
+              await answersPost.future.timeout(const Duration(seconds: 20));
               return true;
             },
           },
@@ -422,14 +422,14 @@ void main() {
       );
 
       group(
-        'when it joins its Wi-Fi, where the PC answers, as a message of yours is on its way, and the PC then takes it,',
+        'when it joins its Wi-Fi, where the PC answers, as a reply of yours for GitHub is on its way, and the PC then posts it,',
         () {
-          late bool took;
+          late bool answered;
           late String next;
 
           setUp(() async {
-            final sending = phone.sends();
-            await sent.future.timeout(const Duration(seconds: 20));
+            final posting = phone.posts();
+            await posted.future.timeout(const Duration(seconds: 20));
             await fakeRuddr(
               port,
               build: 'wifi',
@@ -439,12 +439,12 @@ void main() {
             await phone.networkChanges();
             await phone.untilHeard(2);
             next = await phone.answeredBy();
-            answersSend.complete();
-            took = await sending;
+            answersPost.complete();
+            answered = await posting;
           });
 
-          test('then the message went, once.', () {
-            expect((took, sends), (true, 1));
+          test('then the reply was answered, having gone once.', () {
+            expect((answered, posts), (true, 1));
           });
 
           test("then the calls after it go to the Wi-Fi's.", () {

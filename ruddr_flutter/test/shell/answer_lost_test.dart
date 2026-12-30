@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/call_connections.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
@@ -324,14 +325,16 @@ void main() {
     },
   );
 
-  group('Given a send whose call hangs in a connection the app then hears is gone,', () {
+  group('Given a send on its way in a connection the app then hears is gone,', () {
     late Reach reach;
+    late CallConnections connections;
     final stream = Object();
     late List<Completer<String>> calls;
     late List<String> sentUnder;
 
     setUp(() {
-      reach = Reach();
+      connections = CallConnections();
+      reach = Reach(leaves: connections.leaves, returns: connections.endsLeft);
       calls = [];
       sentUnder = [];
     });
@@ -343,7 +346,9 @@ void main() {
     Future<String> sendInto({required bool takesOnce}) {
       final made = sendUnderId(reach, (sendId) {
         sentUnder.add(sendId);
-        return (calls..add(Completer<String>())).last.future;
+        final call = Completer<String>();
+        calls.add(call);
+        return connections.apart(() => call.future);
       }, again: () => takesOnce);
       reach.waits(
         stream,
@@ -356,7 +361,7 @@ void main() {
 
     test(
       'when the server, which takes its id once, is reached again and answers what goes then, '
-      'then it went twice, under the same id, and answers what the server made, the first call still hanging (A568).',
+      'then it went twice, under the same id, and answers what the server made (A568).',
       () async {
         final made = sendInto(takesOnce: true);
 
@@ -366,65 +371,15 @@ void main() {
         final answer = await made;
 
         expect(
-          (
-            sent: sentUnder.length,
-            ids: sentUnder.toSet().length,
-            answer: answer,
-            firstEnded: calls.first.isCompleted,
-          ),
-          (sent: 2, ids: 1, answer: 'n5', firstEnded: false),
+          (sent: sentUnder.length, ids: sentUnder.toSet().length, made: answer),
+          (sent: 2, ids: 1, made: 'n5'),
         );
       },
     );
 
     test(
-      'when the server, which takes its id once, is reached again and the hanging call is lost, '
-      'then it goes no third time while the second is on its way.',
-      () async {
-        unawaited(sendInto(takesOnce: true));
-
-        reach.answered(stream);
-        await pumpEventQueue();
-        calls.first.completeError(TimeoutException('lost'));
-        await pumpEventQueue();
-
-        expect(sentUnder, hasLength(2));
-      },
-    );
-
-    test(
-      'when the server, which takes its id once, is reached again and the hanging call answers first, '
-      'then it answers what that one made.',
-      () async {
-        final made = sendInto(takesOnce: true);
-
-        reach.answered(stream);
-        await pumpEventQueue();
-        calls.first.complete('n5');
-
-        expect(await made, 'n5');
-      },
-    );
-
-    test(
-      'when the server, which takes its id once, is reached again, refuses the hanging call, and then takes the second, '
-      'then it answers what the second made.',
-      () async {
-        final made = sendInto(takesOnce: true);
-
-        reach.answered(stream);
-        await pumpEventQueue();
-        calls.first.completeError(const Refused('the chat is busy'));
-        await pumpEventQueue();
-        calls.last.complete('n5');
-
-        expect(await made, 'n5');
-      },
-    );
-
-    test(
-      'when the server, which takes its id once, is reached again and refuses the second, '
-      "then the server's refusal comes, the first call still hanging.",
+      'when the server, which takes its id once, is reached again and refuses what goes then, '
+      "then the server's refusal comes.",
       () async {
         final made = sendInto(takesOnce: true);
         final refused = made.then<Object?>(
@@ -441,13 +396,20 @@ void main() {
     );
 
     test('when the server, not known to take its id once, is reached again, '
-        'then it goes no second time beside the first.', () async {
-      sendInto(takesOnce: false).ignore();
+        'then it goes no second time, its answer lost.', () async {
+      final made = sendInto(takesOnce: false);
+      final lost = made.then<Object?>(
+        (_) => null,
+        onError: (Object error) => error,
+      );
 
       reach.answered(stream);
-      await pumpEventQueue();
+      final error = await lost;
 
-      expect(sentUnder, hasLength(1));
+      expect(
+        (sent: sentUnder.length, lost: error is CallCut),
+        (sent: 1, lost: true),
+      );
     });
   });
 

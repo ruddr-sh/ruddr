@@ -230,7 +230,12 @@ final class ServerBackend implements Backend {
 
   /// The reach of [api]'s server, as its streams will tell it.
   static Reach reachOf(ServerApi api) {
-    final reach = Reach(asks: api.answers, cuts: api.cutStreams);
+    final reach = Reach(
+      asks: api.answers,
+      cuts: api.cutStreams,
+      leaves: api.leaveConnections,
+      returns: api.endCallsLeft,
+    );
     api.opening.addListener(reach.opens);
     return reach;
   }

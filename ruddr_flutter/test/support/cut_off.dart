@@ -116,8 +116,10 @@ class CutOff extends FakeBackend {
 
   Future<T> _reach<T>(Future<T> Function() write) async {
     if (_gone) throw StateError('The connection is gone.');
-    if (holdsBoxes case final held?) await held.future;
-    return write();
+    return connections.apart(() async {
+      if (holdsBoxes case final held?) await held.future;
+      return write();
+    });
   }
 
   Future<ChatDraft> _writeDraft(Future<ChatDraft> Function() write) => _reach(
@@ -188,9 +190,12 @@ class CutOff extends FakeBackend {
     ),
   );
 
+  /// As the app's own calls say it while the server can't be reached, for the
+  /// app to ask again once it is.
   @override
-  Future<AgentPage> openIssue(ProjectId project, int number) =>
-      _reach(() => super.openIssue(project, number));
+  Future<AgentPage> openIssue(ProjectId project, int number) => _gone
+      ? Future.error(const OutOfReach())
+      : _reach(() => super.openIssue(project, number));
 
   @override
   Future<String?> putUpImage(YourImage image) =>
@@ -209,6 +214,10 @@ class CutOff extends FakeBackend {
     }
     reached.add(words);
     if (answers case final answer?) throw answer;
+    return connections.apart(() => _taken(take));
+  }
+
+  Future<T> _taken<T>(Future<T> Function() take) async {
     final hold = holdsNext;
     holdsNext = null;
     if (hold != null) await hold.future;

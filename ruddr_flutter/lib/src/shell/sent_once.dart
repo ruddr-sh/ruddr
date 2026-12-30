@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/call_connections.dart'
+    show CallConnections, CallCut;
 import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/acts.dart' show Acts;
@@ -126,16 +128,15 @@ Duration _pauseAfter(int pauses) => switch (pauses) {
 /// what it made: then it stops at once, a call still on its way included,
 /// whose answer no one waits for, and answers nothing. With [again], an
 /// answer lost goes again only while it says so, and else throws what lost
-/// it; and a call still on its way as a gap in reaching the server ends
-/// ([Reach.gaps]), which went before that, holds it no more: it goes again
-/// beside it, as a call into a dropped connection can hang for Serverpod's
-/// 20 s (A568), and the first answer counts, but for a refusal while one that
-/// went after it is on its way. A server's [Unconfirmed] goes again at once
-/// while [again] says so, as its answer says whether anything went; one
-/// again, or one that can't go again, is the refusal it carries. With a
-/// [turn], it goes each time only once those before it that wait have gone;
-/// and [waits] is told each time it begins to wait, for them or for the
-/// server, and as the server is lost while its answer is still to come.
+/// it. A call that a dropped connection took with it ends as the gap does, and
+/// one on its way as the server is found nearer ends then ([CallCut]; A568,
+/// A638): either goes again at once. A server's
+/// [Unconfirmed] goes again at once while [again] says so, as its answer says
+/// whether anything went; one again, or one that can't go again, is the
+/// refusal it carries. With a [turn], it goes each time only once those before
+/// it that wait have gone; and [waits] is told each time it begins to wait,
+/// for them or for the server, and as the server is lost while its answer is
+/// still to come.
 Future<({T made})?> _sendOnce<T>(
   Reach reach,
   Future<T> Function() call,
@@ -149,8 +150,6 @@ Future<({T made})?> _sendOnce<T>(
   // Each time the server is back, counted, and what the next one completes.
   var timesBack = 0;
   var next = Completer<void>();
-  // Goes again beside the call on its way; null with none on its way.
-  void Function()? beside;
   void back() {
     timesBack++;
     final was = next;
@@ -160,11 +159,6 @@ Future<({T made})?> _sendOnce<T>(
 
   void heard() {
     if (reach.value.lost) waits?.call();
-  }
-
-  void gapEnded() {
-    back();
-    if (again?.call() ?? false) beside?.call();
   }
 
   // Once those before it that wait have gone: whether it still goes.
@@ -177,48 +171,8 @@ Future<({T made})?> _sendOnce<T>(
     return true;
   }
 
-  late T answer;
-  // What lost its answer, the last of what went of it; null once one
-  // answered.
-  Future<({Object error, StackTrace stack})?> goes() {
-    final heard = Completer<({Object error, StackTrace stack})?>();
-    var times = 0;
-    final onTheirWay = <int>{};
-    void go() {
-      final time = ++times;
-      onTheirWay.add(time);
-      _lostIn(() async => answer = await call()).then(
-        (lost) {
-          onTheirWay.remove(time);
-          if (heard.isCompleted || (lost != null && onTheirWay.isNotEmpty)) {
-            return;
-          }
-          beside = null;
-          heard.complete(lost);
-        },
-        onError: (Object refused, StackTrace stack) {
-          onTheirWay.remove(time);
-          // The server lets an id it refused go as a first, so one that went
-          // after this one is what it says of it.
-          if (heard.isCompleted || onTheirWay.any((each) => each > time)) {
-            return;
-          }
-          beside = null;
-          heard.completeError(refused, stack);
-        },
-      );
-    }
-
-    beside = () async {
-      if (turn?.ahead != null && !await inTurn()) return;
-      if (!ends && !heard.isCompleted) go();
-    };
-    go();
-    return heard.future;
-  }
-
   reach.addListener(heard);
-  reach.gaps.addListener(gapEnded);
+  reach.gaps.addListener(back);
   reach.heardAgain.addListener(back);
   try {
     var wentAgain = false;
@@ -228,8 +182,14 @@ Future<({T made})?> _sendOnce<T>(
     while (!ends) {
       if (turn?.ahead != null && !await inTurn()) return null;
       final from = timesBack;
+      late final T answer;
+      final goesAgain = again == null || again();
       final heard = await Future.any<Object?>([
-        goes(),
+        _lostIn(
+          () async => answer = await (goesAgain
+              ? CallConnections.goesAgain(call)
+              : call()),
+        ),
         ended.then((_) => #ended),
       ]);
       var atOnce = false;
@@ -245,6 +205,7 @@ Future<({T made})?> _sendOnce<T>(
           if (again != null && !again()) {
             Error.throwWithStackTrace(error, stack);
           }
+          atOnce = error is CallCut && error.cause == null;
         default:
           return (made: answer);
       }
@@ -264,18 +225,16 @@ Future<({T made})?> _sendOnce<T>(
     }
     return null;
   } finally {
-    beside = null;
     reach.removeListener(heard);
-    reach.gaps.removeListener(gapEnded);
+    reach.gaps.removeListener(back);
     reach.heardAgain.removeListener(back);
   }
 }
 
 /// Gives [ask], which the server may be asked twice, to it until it answers
 /// ([_sendOnce]), or until [ended] comes: one the connection lost goes again
-/// once the server is back, while [again] says so, and so does one that still
-/// hangs in the connection from before. Any other failure is its answer, as
-/// asking again would bring it again.
+/// once the server is back, while [again] says so. Any other failure is its
+/// answer, as asking again would bring it again.
 Future<void> askUntilAnswered(
   Reach reach,
   Future<void> Function() ask, {

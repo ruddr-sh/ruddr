@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/call_connections.dart' show CallCut;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/box_draft.dart';
@@ -13,6 +14,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/sent_once.dart' show sendsAgainProvider;
 import 'package:ruddr_flutter/src/widgets/jump_button.dart';
 import 'package:ruddr_flutter/src/shell/staged_tab.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -245,6 +247,17 @@ Future<void> pressCtrlS(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// The connection goes, and is back, which ends each call still on it (A638):
+/// what the app reported of it.
+Future<Object?> dropConnection(WidgetTester tester, FakeBackend backend) async {
+  backend
+    ..loseServer(after: const Duration(seconds: 4))
+    ..reachServer();
+  await backend.dropModels();
+  await deliver(tester);
+  return tester.takeException();
+}
+
 /// The id the server gave Search's staged message [words].
 int stagedId(FakeBackend backend, String words) => backend
     .draftOf(ChatState.search.id)!
@@ -304,12 +317,12 @@ class HoldsChanges extends FakeBackend {
   /// Lets every change held go, and those after it.
   void letGo() => _held.complete();
 
-  Future<ChatDraft> _hold(Future<ChatDraft> Function() change) async {
-    if (!answersLater) await _held.future;
-    final stored = await change();
-    if (answersLater) await _held.future;
-    return stored;
-  }
+  Future<ChatDraft> _hold(Future<ChatDraft> Function() change) =>
+      connections.apart(
+        () => answersLater
+            ? change().then((stored) => _held.future.then((_) => stored))
+            : _held.future.then((_) => change()),
+      );
 
   @override
   Future<ChatDraft> stage(
@@ -1526,25 +1539,50 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given Stage this staged in Search with Ctrl+S, on its way to a server that may take one send twice, '
+    'when the connection goes and comes back, '
+    'then Stage this is back in the box, and its call, cut, is reported (A638).',
+    (tester) async {
+      final backend = HoldsChanges();
+      await openSearch(
+        tester,
+        backend,
+        words: 'Stage this',
+        overrides: [sendsAgainProvider.overrideWithValue(false)],
+      );
+      await pressCtrlS(tester);
+
+      final reported = await dropConnection(tester, backend);
+      await settle(tester);
+
+      expect(
+        (box: written(tester), cut: reported is CallCut),
+        (box: 'Stage this', cut: true),
+      );
+    },
+  );
+
   group(
-    'Given a message staged in Search, its call hanging as the connection went and came back, and "Next." written in the box since and kept,',
+    'Given a message staged in Search, to a server that may take one send twice, its call cut as the connection went and came back, and "Next." written in the box in its place and kept,',
     () {
       Future<HoldsChanges> stageThenWrite(WidgetTester tester) async {
         final backend = HoldsChanges();
-        await openSearch(tester, backend, words: 'Stage this');
+        await openSearch(
+          tester,
+          backend,
+          words: 'Stage this',
+          overrides: [sendsAgainProvider.overrideWithValue(false)],
+        );
         await pressCtrlS(tester);
-        backend
-          ..loseServer(after: const Duration(seconds: 4))
-          ..reachServer();
-        await backend.dropModels();
-        await deliver(tester);
+        await dropConnection(tester, backend);
         await writeInComposer(tester, 'Next.');
         await tester.pump(draftPause);
         await deliver(tester);
         return backend;
       }
 
-      testWidgets('when the call still hangs, '
+      testWidgets('when the call never gets there, '
           'then the server keeps Next. as its draft (A568).', (tester) async {
         final backend = await stageThenWrite(tester);
 

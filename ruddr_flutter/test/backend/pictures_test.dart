@@ -175,7 +175,7 @@ void main() {
 
     test(
       'when the server is lost and back with it still on its way, and you send it, '
-      'then its message goes without the one that hangs.',
+      'then its message goes, without the one the connection took.',
       () async {
         phone.reach
           ..waits(#rows, after: Duration.zero, gone: true, now: () {})
@@ -190,18 +190,17 @@ void main() {
     );
 
     test('when the server is lost and back with it still on its way, '
-        'and its connection ends, '
-        'then it does not go on by itself.', () async {
+        'then it goes on by itself, its bytes crossing once.', () async {
       phone.reach
         ..waits(#rows, after: Duration.zero, gone: true, now: () {})
         ..answered(#rows);
-      there.completeError(
-        const wire.ServerpodClientNetworkException('It was cut'),
+
+      await up;
+
+      expect(
+        (begun: server.begun, up: server.up),
+        (begun: 2, up: belt.bytes.length),
       );
-
-      await expectLater(up, throwsA(isA<Exception>()));
-
-      expect(server.begun, 1);
     });
   });
 
@@ -220,6 +219,31 @@ void main() {
           belt.bytes.length,
           [belt.bytes],
         ],
+      );
+    },
+  );
+
+  test(
+    "Given a connection that is cut once 1,000 bytes of the belt's photo got there, the server out of reach since, "
+    'when the server is heard again, '
+    'then the photo goes on by itself, each of its bytes crossing once.',
+    () async {
+      final server = PictureServer()
+        ..cutsAfter.add(1000)
+        ..goesWithNextCut = true;
+      final phone = ServerBackend(server);
+      final up = phone.putUpImage(belt);
+      await pumpEventQueue();
+      phone.reach.waits(#rows, after: Duration.zero, gone: true, now: () {});
+      final before = server.up;
+
+      server.away = false;
+      phone.reach.answered(#rows);
+      await up;
+
+      expect(
+        (before: before, up: server.up, begun: server.begun),
+        (before: 1000, up: belt.bytes.length, begun: 2),
       );
     },
   );

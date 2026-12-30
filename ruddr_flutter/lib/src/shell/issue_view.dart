@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
+import '../backend/server_api.dart' show isUnreached;
 import '../model/chat.dart' show ChatId;
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
@@ -42,6 +43,7 @@ import 'pages_state.dart' show agentPageProvider, openedIssuePagesProvider;
 import 'phone_line.dart';
 import 'project_prs.dart' show pullClosingProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
+import 'sent_once.dart' show askUntilAnswered;
 import 'time.dart';
 import 'trail.dart';
 import 'window_bar.dart';
@@ -214,44 +216,39 @@ class IssueView extends HookConsumerWidget {
     useEffect(() {
       final backend = ref.read(backendProvider);
       final reach = backend.reach;
-      var answered = false;
-      void opens() => unawaited(
-        backend
-            .openIssue(project.id, number)
-            .then((page) {
-              if (answered) return;
-              answered = true;
-              pageOpened.value = page;
-            })
-            .catchError((Object error, StackTrace stack) {
-              // One the server refuses has no threads, the issue read as
-              // it is: a project with no repository, an issue its copy
-              // doesn't hold (S591).
-              if (error is Refused) {
-                answered = true;
-                return;
+      final closed = Completer<void>();
+      unawaited(
+        askUntilAnswered(
+          reach,
+          () async {
+            final AgentPage page;
+            try {
+              page = await backend.openIssue(project.id, number);
+            } on Refused {
+              // One the server refuses has no threads, the issue read as it is:
+              // a project with no repository, an issue its copy doesn't hold
+              // (S591).
+              return;
+            } catch (error, stack) {
+              if (!isUnreached(error)) {
+                FlutterError.reportError(
+                  FlutterErrorDetails(
+                    exception: error,
+                    stack: stack,
+                    library: 'ruddr',
+                    context: ErrorDescription("while opening an issue's page"),
+                  ),
+                );
               }
-              if (reach.value.lost) return;
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription("while opening an issue's page"),
-                ),
-              );
-            }),
+              rethrow;
+            }
+            if (!closed.isCompleted) pageOpened.value = page;
+          },
+          ended: closed.future,
+          again: () => true,
+        ),
       );
-      void isBack() {
-        if (!answered) opens();
-      }
-
-      reach.gaps.addListener(isBack);
-      opens();
-      return () {
-        answered = true;
-        reach.gaps.removeListener(isBack);
-      };
+      return closed.complete;
     }, [project.id, number]);
     final opening = switch ((pageOpened.value, issue)) {
       (final page?, final issue?) => page.heldBy(issue.chat),

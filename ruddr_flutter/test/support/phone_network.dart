@@ -52,9 +52,22 @@ final class PhoneNetwork {
     _signal = null;
   }
 
+  /// Nothing comes to the phone for [time], while what it sends still goes: done
+  /// once all that waited comes.
+  Future<void> bringsNothing(Duration time) async {
+    final nothing = _nothingDown = Completer();
+    await Future<void>.delayed(time);
+    _nothingDown = null;
+    nothing.complete();
+  }
+
+  Completer<void>? _nothingDown;
+
   /// It's slow from now on, as far from a mast, which holds all that comes
   /// each way in one line: it takes [bytesPerSecond] of it in all, whatever
-  /// connection they're of, in the order they came, and brings each [later].
+  /// connection they're of, in the order they came, and brings each [later]. It
+  /// takes no more of a connection than it carries in [_holds], as TCP has the
+  /// one that sends wait.
   void goesSlow({required int bytesPerSecond, required Duration later}) =>
       _slow = (bytesPerSecond: bytesPerSecond, later: later);
 
@@ -77,6 +90,9 @@ final class PhoneNetwork {
           final packet = bytes.sublist(at, min(at + size, bytes.length));
           line.add(_carried(way, packet.length).then((_) => packet));
         }
+        if (_waitsFor(way) case final wait? when wait > _holds) {
+          coming.pause(Future<void>.delayed(wait - _holds));
+        }
       },
       onError: line.addError,
       onDone: line.close,
@@ -84,8 +100,17 @@ final class PhoneNetwork {
     return line.stream.asyncMap((packet) => packet);
   }
 
-  /// How many bytes a packet carries on a slow network.
+  /// How many bytes a packet carries on a slow network, and how long the line it
+  /// holds takes to carry.
   static const _packet = 1400;
+  static const _holds = Duration(seconds: 1);
+
+  /// How long what came [way] last still takes on a slow network; null on one
+  /// that isn't.
+  Duration? _waitsFor(_Way way) => switch (_through[way]) {
+    final through? when _slow != null => through - _time.elapsed,
+    _ => null,
+  };
 
   /// Until [bytes] that come [way] now are there.
   Future<void> _carried(_Way way, int bytes) async {
@@ -110,9 +135,12 @@ final class PhoneNetwork {
     }
   }
 
-  /// Until what's sent now on a connection opened over network [which]
+  /// Until what's sent now [way] on a connection opened over network [which]
   /// passes: never, once the phone is on another.
-  Future<void> _passes(int which) async {
+  Future<void> _passes(int which, _Way way) async {
+    if (_nothingDown case final nothing? when way == _Way.down) {
+      await nothing.future;
+    }
     if (_signal case final signal?) {
       final waited = Stopwatch()..start();
       await signal.future;
@@ -130,7 +158,7 @@ final class PhoneNetwork {
       final which = _which;
       _open.add(phones);
       try {
-        await _passes(which);
+        await _passes(which, _Way.up);
         final there = await Socket.connect(InternetAddress.loopbackIPv4, port);
         await passBetween(
           _over(phones, which, _Way.up),
@@ -152,7 +180,7 @@ final class PhoneNetwork {
     final side = socketSide(socket);
     return (
       sends: _inLine(side.sends, way).asyncMap((bytes) async {
-        await _passes(which);
+        await _passes(which, way);
         return bytes;
       }),
       take: side.take,

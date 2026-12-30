@@ -9,8 +9,6 @@ import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
-import 'package:ruddr_flutter/src/backend/token_keep.dart';
-import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 
 import '../support/iroh.dart' show until;
 import '../support/local_servers.dart';
@@ -21,17 +19,6 @@ import '../support/phone_network.dart';
 // A phone at home whose network takes all and answers nothing, or is slow
 // (A597; loading.md, *Out of reach*), through the app's own clients, its
 // https and its reach, in an isolate of its own, to a server on the loopback.
-
-/// The phone's pairing with Studio-PC, on its Wi-Fi at [port] here.
-MemoryTokens _paired(int port) => MemoryTokens(
-  'phone-token',
-  PairedPc(
-    addresses: const ['127.0.0.1'],
-    port: port,
-    key: testPcKey,
-    name: 'Studio-PC',
-  ),
-);
 
 /// How long the phone may take to say that its PC is out of reach, a loaded
 /// machine's delays included: well short of the 40 s Serverpod's own streams
@@ -53,7 +40,7 @@ void main() {
       );
 
       final took = await withPhoneWays(
-        _paired(pc.port),
+        pairedOnWiFi(pc.port),
         _opensAgain(every: const Duration(seconds: 2)),
       );
 
@@ -84,7 +71,7 @@ void main() {
 
       final opening = Stopwatch()..start();
       final phone = await StandingPhone.start(
-        _paired(await network.to(pc.port)),
+        pairedOnWiFi(await network.to(pc.port)),
       );
       final took = opening.elapsed;
       final stands = await phone.stands();
@@ -92,6 +79,50 @@ void main() {
       expect(
         (longer: took > Reach.lostAfter, openings: stands.openings),
         (longer: true, openings: 1),
+      );
+    },
+  );
+
+  test(
+    'Given a phone in front on its Wi-Fi, and a picture of 10 MB going up at 256 KB a second, '
+    'when nothing of its PC comes to the phone for 30 s, '
+    'then its PC was out of reach, and the picture is there whole, having gone once.',
+    () async {
+      final network = PhoneNetwork()
+        ..goesSlow(
+          bytesPerSecond: 256 * 1024,
+          later: const Duration(milliseconds: 100),
+        );
+      final pictures = PicturesUp();
+      final pc = await fakeRuddr(
+        0,
+        secure: testPcSecurity(),
+        readsEvery: const Duration(seconds: 5),
+        pictures: pictures,
+      );
+      final phone = await StandingPhone.start(
+        pairedOnWiFi(await network.to(pc.port)),
+      );
+      const whole = 10 * 1024 * 1024;
+      final goesUp = phone.putsUp(bytes: whole);
+      await until(
+        () => pictures.got.isNotEmpty,
+        what: 'the picture to be on its way',
+      );
+
+      await network.bringsNothing(const Duration(seconds: 30));
+      final before = pictures.got.length;
+      await goesUp;
+      final stands = await phone.stands();
+
+      expect(
+        (
+          onItsWay: before < whole,
+          everLost: stands.everLost,
+          there: pictures.got.length,
+          froms: '${pictures.froms}',
+        ),
+        (onItsWay: true, everLost: true, there: whole, froms: '[0]'),
       );
     },
   );
@@ -126,7 +157,9 @@ void main() {
             ),
           },
         );
-        phone = await StandingPhone.start(_paired(await network.to(pc.port)));
+        phone = await StandingPhone.start(
+          pairedOnWiFi(await network.to(pc.port)),
+        );
       });
 
       test('when its network answers nothing any more, '

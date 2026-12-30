@@ -66,8 +66,9 @@ class HeldDrafts extends FakeBackend {
 }
 
 /// A backend the next draft write to which hangs, as one that went into a
-/// connection that then drops can, until the test lets it land or loses it;
-/// those after it go through.
+/// connection that then drops can, until the test lets it land or loses it,
+/// though the app hears no more of it once the server is back; those after it go
+/// through.
 class HangingDraft extends FakeBackend {
   HangingDraft({super.chats, super.drafts});
 
@@ -87,12 +88,7 @@ class HangingDraft extends FakeBackend {
     String? extra,
     DraftTyped? typed,
   }) async {
-    if (!_hung) {
-      _hung = true;
-      if (!await _hangs.future) throw TimeoutException('no answer in 20 s');
-      landed = true;
-    }
-    return super.setDraft(
+    Future<ChatDraft> lands() => super.setDraft(
       chat,
       text,
       images: images,
@@ -100,6 +96,13 @@ class HangingDraft extends FakeBackend {
       extra: extra,
       typed: typed,
     );
+    if (_hung) return lands();
+    _hung = true;
+    return connections.apart(() async {
+      if (!await _hangs.future) throw TimeoutException('no answer in 20 s');
+      landed = true;
+      return lands();
+    });
   }
 
   /// The connection goes, and is back: the app hears the server, then its

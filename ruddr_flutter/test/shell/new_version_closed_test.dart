@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatDraft;
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
@@ -339,8 +340,8 @@ void main() {
     );
 
     testWidgets(
-      'when it is closed with "Both widths, please." in Search, an older write of its box still hanging from before the connection was back, '
-      'then b2 waits until that write ends, the server left with "Both widths, please.".',
+      'when it is closed with "Both widths, please." in Search, an older write of its box lost as the connection went and came back, which can still get there, '
+      'then b2 waits until it no longer can, the server left with "Both widths, please.".',
       (tester) async {
         final backend = HangingDraft(
           chats: ChatState.atRest,
@@ -349,13 +350,21 @@ void main() {
         await startB1(tester, install: install, frame: frame, backend: backend);
         await writeInComposer(tester, 'Both widths');
         await tester.pump(draftPause);
-        await backend.dropAndComeBack();
-        await deliver(tester);
         await writeInComposer(tester, 'Both widths, please.');
         await tester.pump(draftPause);
         await deliver(tester);
 
-        await closeAsB2Comes(tester);
+        frame.close();
+        await settle(tester);
+        install.install('b2');
+        await deliver(tester);
+        // Lost so late that it can still get there as b2's minute is over.
+        const canLand = CallConnections.callWithin;
+        await tester.pump(renewsAfter - canLand ~/ 2);
+        await backend.dropAndComeBack();
+        await deliver(tester);
+        await tester.pump(canLand ~/ 2);
+        await settle(tester);
         final before = install.starts.length;
         backend.lands();
         await deliver(tester);

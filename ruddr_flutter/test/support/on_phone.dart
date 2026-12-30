@@ -4,15 +4,23 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart' show addTearDown;
+import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
+import 'package:ruddr_flutter/src/backend/device_pictures.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
+import 'package:ruddr_flutter/src/backend/picture_ways.dart';
+import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
+import 'package:ruddr_flutter/src/shell/sent_once.dart' show sendUnderId;
+
+import 'pc_tls.dart' show testPcKey;
 
 // The phone's side of a test of its ways in, mechanics only: in an isolate
 // of its own, as the phone's main isolate and its push handler's are.
@@ -21,6 +29,16 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 // isolate opened one first, the test runner's own. What runs there is
 // sent there: a test gives it what an isolate can take, as a function of
 // its file's top level, and nothing that holds a socket or iroh's endpoint.
+
+/// The phone's pairing with Studio-PC, on its Wi-Fi at [port] here, or at each
+/// of [addresses], the nearest first.
+MemoryTokens pairedOnWiFi(
+  int port, {
+  List<String> addresses = const ['127.0.0.1'],
+}) => MemoryTokens(
+  'phone-token',
+  PairedPc(addresses: addresses, port: port, key: testPcKey, name: 'Studio-PC'),
+);
 
 /// What [act] does with the ways in of a phone that keeps [keep], started
 /// as the app starts them ([PhoneWays.start]), with [built] its address
@@ -133,6 +151,9 @@ final class StandingPhone {
   /// The build of the server that answers its next call.
   Future<String> answeredBy() => _ask(_answeredBy);
 
+  /// Whether the server posted a reply on issue 7 that it sends now.
+  Future<bool> posts() => _ask(_posts);
+
   /// Whether the server took a message it sends chat 1 now.
   Future<bool> sends() => _ask(_sends);
 
@@ -140,6 +161,15 @@ final class StandingPhone {
   /// chat 1 now, and how long that took.
   Future<({bool taken, Duration took})> sendsPicture({required int bytes}) =>
       _ask(_sendsPicture(bytes));
+
+  /// Puts a picture of [bytes] up, as a box's goes ahead of its message: how
+  /// long that took.
+  Future<Duration> putsUp({required int bytes}) => _ask(_putsUp(bytes));
+
+  /// Makes a call of each kind at once (A638), its picture of [bytes]: how each
+  /// ended, once they all did.
+  Future<CallsEnded> makesOfEachKind({required int bytes}) =>
+      _ask(_makesOfEachKind(bytes));
 
   /// Until its watch heard its [count]th opening.
   Future<void> untilHeard(int count) => _ask(_untilHeard(count));
@@ -169,12 +199,30 @@ typedef PhoneStands = ({
   int leftAnywhere,
 });
 
+/// How a call of a [StandingPhone]'s ended: whether it was answered, or left
+/// with no answer, and how long it took.
+typedef CallEnded = ({bool answered, bool noAnswer, Duration took});
+
+/// How each of a [StandingPhone]'s calls ended ([StandingPhone.makesOfEachKind]):
+/// the [send] of a message and the [picture] a box puts up go as the app has them
+/// go, until they're there; the [draft]'s write, the [read] and the [post] to GitHub are
+/// one call each.
+typedef CallsEnded = ({
+  CallEnded send,
+  CallEnded draft,
+  CallEnded picture,
+  CallEnded read,
+  CallEnded post,
+});
+
 /// The phone in its isolate.
 final class _Standing {
-  _Standing(this.ways, this.api, this.moves);
+  _Standing(this.ways, this.api, this.reach, this.moves);
 
   final PhoneWays ways;
   final ClientApi api;
+  final Reach reach;
+  late final pictures = PictureWays(api, reach, DevicePictures());
   final StreamController<PhoneMove> moves;
   final heard = StreamController<int>.broadcast();
   final view = StreamController<wire.TerminalView>();
@@ -204,6 +252,9 @@ Future<int> _dialsOfAnywhere(_Standing phone) async => _Left.dials;
 Future<String> _answeredBy(_Standing phone) async =>
     (await phone.api.changes()).build;
 
+Future<bool> _posts(_Standing phone) =>
+    phone.api.postIssueReply(1, 7, 'Mended.').then((_) => true);
+
 Future<bool> _sends(_Standing phone) => phone.api.sendToChat(1, 'On my way.');
 
 Future<({bool taken, Duration took})> Function(_Standing phone) _sendsPicture(
@@ -217,6 +268,55 @@ Future<({bool taken, Duration took})> Function(_Standing phone) _sendsPicture(
   );
   return (taken: taken, took: sending.elapsed);
 };
+
+/// A picture of [bytes], as a box holds it.
+YourImage _quay(int bytes) =>
+    YourImage(name: 'quay.jpg', bytes: Uint8List(bytes));
+
+Future<Duration> Function(_Standing phone) _putsUp(int bytes) => (phone) async {
+  final going = Stopwatch()..start();
+  await phone.pictures.putUp(_quay(bytes));
+  return going.elapsed;
+};
+
+Future<CallsEnded> Function(_Standing phone) _makesOfEachKind(int bytes) =>
+    (phone) async {
+      final _Standing(:api, :reach, :pictures) = phone;
+      final quay = _quay(bytes);
+      final (send, draft, picture, read, post) = await (
+        _ends(
+          () => sendUnderId(
+            reach,
+            (id) => api.sendToChat(1, 'On my way.', sendId: id),
+            again: () => true,
+          ),
+        ),
+        _ends(() => CallConnections.goesAgain(() => api.setDraft(1, 'On my'))),
+        _ends(() => pictures.putUp(quay)),
+        _ends(api.changes),
+        _ends(() => api.postIssueReply(1, 7, 'Mended.')),
+      ).wait;
+      return (
+        send: send,
+        draft: draft,
+        picture: picture,
+        read: read,
+        post: post,
+      );
+    };
+
+Future<CallEnded> _ends(Future<Object?> Function() call) async {
+  final going = Stopwatch()..start();
+  var answered = false;
+  var noAnswer = false;
+  try {
+    await call();
+    answered = true;
+  } on Object catch (error) {
+    noAnswer = isUnreached(error);
+  }
+  return (answered: answered, noAnswer: noAnswer, took: going.elapsed);
+}
 
 Future<void> Function(_Standing phone) _untilHeard(int count) => (phone) async {
   if (phone.hears >= count) return;
@@ -278,7 +378,7 @@ Future<void> _standing(_Stand stand) async {
   // As the backend's, with Ruddr in front.
   final reach = ServerBackend.reachOf(api)..inFront = true;
   ways.hear(moves.stream, reach);
-  final phone = _Standing(ways, api, moves);
+  final phone = _Standing(ways, api, reach, moves);
   reach.addListener(() => phone.everLost |= reach.value.lost);
   ways.server.finds.addListener(
     () => phone.everLost |= !ways.server.finds.value,

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/call_connections.dart'
+    show CallConnections, CallCut;
 import 'package:ruddr_client/pictures.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
@@ -16,20 +18,16 @@ import 'server_api.dart';
 /// whichever box, message or note asks for it, and comes down only where
 /// this [device] doesn't have it.
 ///
-/// It hears [reach] before any send that waits on it does, as it's made with
-/// it: what a send asks for again once the server is back goes anew
-/// ([_heard]).
+/// One whose connection is cut goes on from what's there by itself ([_whole]).
 class PictureWays {
-  PictureWays(this._api, this._reach, this.device) : _lost = _reach.value.lost {
-    _reach.addListener(_heard);
+  PictureWays(this._api, this._reach, this.device) {
+    // The server may be a newer one by now, which takes pictures ahead.
+    _reach.heardAgain.addListener(() => _onlyWithin = false);
   }
 
   final ServerApi _api;
   final Reach _reach;
   final DevicePictures device;
-
-  /// Whether the server was lost as it was last heard.
-  bool _lost;
 
   /// Those on their way up, by what they hold, each with the id it gets:
   /// null from a server that takes them only in what they go with.
@@ -53,9 +51,6 @@ class PictureWays {
 
   /// How many pairings ended: what one brings back late isn't kept.
   var _forgotten = 0;
-
-  /// How many times what was on its way was let go of: none of it goes on.
-  var _begun = 0;
 
   /// What each picture put up holds ([pictureKey]), read once.
   final _keys = Expando<Future<String>>();
@@ -91,12 +86,11 @@ class PictureWays {
 
   Future<String?> _up(YourImage image, String key) async {
     final pairing = _forgotten;
-    final begun = _begun;
     final String id;
     try {
       id = await _whole(image, key);
     } on ServerLacks {
-      if (begun == _begun) _onlyWithin = true;
+      if (pairing == _forgotten) _onlyWithin = true;
       return null;
     } on wire.AgentException catch (error) {
       if (error.kind == wire.AgentErrorKind.invalid) _never[key] = error;
@@ -110,57 +104,90 @@ class PictureWays {
 
   /// Puts [image] up whole, whose connection may be cut on its way, as on a
   /// slow line or from one network to the next: it goes on from what's there,
-  /// but for a server that isn't reached, one that has no more of it than as
-  /// the try before began, or one let go of since ([_heard]).
+  /// once the server is reached again where it isn't by then ([_untilBack]).
+  /// But for a server that wasn't reached at all, one that has no more of it
+  /// than as the try before began, or a pairing that ended since. One whose
+  /// connection was left, the server heard on another, goes on there at once.
   Future<String> _whole(YourImage image, String key) async {
-    final begun = _begun;
+    final pairing = _forgotten;
     int? before;
+    // Whether the last try didn't reach the server, which it then waited for.
+    var waited = false;
     while (true) {
       // How far it was as this try began, by the first it's told.
       int? there;
       try {
-        return await _api.putUpPicture(
-          image.name,
-          image.bytes,
-          key: key,
-          onSent: (now) => there ??= now,
+        return await CallConnections.goesAgain(
+          () => _api.putUpPicture(
+            image.name,
+            image.bytes,
+            key: key,
+            onSent: (now) => there ??= now,
+          ),
         );
-      } on wire.ServerpodClientNetworkException {
-        if (there == null || there == before || begun != _begun) rethrow;
+      } on wire.ServerpodClientNetworkException catch (error) {
+        if (pairing != _forgotten) rethrow;
+        if (error is CallCut && error.cause == null) {
+          before = there ?? before;
+          continue;
+        }
+        if (there == null) {
+          if (before == null || waited && !_reach.value.lost) rethrow;
+          waited = true;
+          await _untilBack();
+          if (pairing != _forgotten) rethrow;
+          continue;
+        }
+        waited = false;
+        if (there == before) rethrow;
         before = there;
       }
     }
   }
 
-  void _keep(int pairing, String id, Picture picture, {PictureRoom? room}) {
-    if (pairing == _forgotten) device.keep(id, picture, room: room);
+  /// Until the server is heard again, or, while it isn't lost, a while passed;
+  /// or until this device's pairing ends.
+  Future<void> _untilBack() async {
+    final back = Completer<void>();
+    void done() {
+      if (!back.isCompleted) back.complete();
+    }
+
+    final pause = _reach.value.lost
+        ? null
+        : Timer(const Duration(seconds: 4), done);
+    final hears = [_reach.gaps, _reach.heardAgain];
+    for (final each in hears) {
+      each.addListener(done);
+    }
+    _waiting.add(done);
+    await back.future;
+    pause?.cancel();
+    _waiting.remove(done);
+    for (final each in hears) {
+      each.removeListener(done);
+    }
   }
 
-  /// The server is back after it was lost: what was on its way went into the
-  /// dropped connection, and can hang there until its silence is told
-  /// (A568), so the next to ask for it goes beside it. It may be a newer one,
-  /// which takes pictures ahead.
-  void _heard() {
-    final lost = _reach.value.lost;
-    if (_lost && !lost) {
-      _begun++;
-      _onlyWithin = false;
-      _goingUp.clear();
-      _coming.clear();
-    }
-    _lost = lost;
+  /// What ends each wait of [_untilBack].
+  final _waiting = <void Function()>{};
+
+  void _keep(int pairing, String id, Picture picture, {PictureRoom? room}) {
+    if (pairing == _forgotten) device.keep(id, picture, room: room);
   }
 
   /// This device's pairing ended: its pictures go with it, and none on its
   /// way is kept.
   void forget() {
     _forgotten++;
-    _begun++;
     _onlyWithin = false;
     _goingUp.clear();
     _coming.clear();
     _there.clear();
     _never.clear();
+    for (final done in [..._waiting]) {
+      done();
+    }
     device.forget();
   }
 

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
@@ -212,6 +213,44 @@ void main() {
           final changes = await api.changes();
 
           expect(changes.build, 'the second');
+        },
+      );
+
+      test(
+        "when a call that changes nothing is on its way, the first goes away, something that says nothing takes its port, and Ruddr's server is found on the second, "
+        'then the call is asked there, sooner than one waits for its answer.',
+        () async {
+          final asked = Completer<void>();
+          await stopFirst();
+          final first = await fakeRuddr(
+            ports[0],
+            calls: {
+              '/changes/list': (_) {
+                asked.complete();
+                return Completer<Object?>().future;
+              },
+            },
+          );
+          final going = Stopwatch()..start();
+          final changes = api.changes();
+          await asked.future.timeout(const Duration(seconds: 20));
+
+          await first.stop();
+          final silent = await ServerSocket.bind(
+            InternetAddress.loopbackIPv4,
+            ports[0],
+          );
+          addTearDown(silent.close);
+          silent.listen((_) {});
+          await fakeRuddr(ports[1], build: 'the second');
+          final watch = api.watchMachine().listen((_) {}, onError: (_) {});
+          addTearDown(watch.cancel);
+          final build = (await changes).build;
+
+          expect(
+            (build: build, soon: going.elapsed < CallConnections.callWithin),
+            (build: 'the second', soon: true),
+          );
         },
       );
     },
