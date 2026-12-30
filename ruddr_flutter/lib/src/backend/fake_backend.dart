@@ -1314,6 +1314,7 @@ class FakeBackend implements Backend {
       map: chatMaps[chat],
       state: _states[chat],
       threads: threadsOf(chat),
+      live: _queuedInThreads(chat),
       answered: answeredIn(chat),
       expiry: _expiries.containsKey(chat)
           ? HistoryExpiry(_expiries[chat])
@@ -1322,6 +1323,18 @@ class FakeBackend implements Backend {
       loop: _goals[chat]?.loop,
     );
   }
+
+  /// What you queued in each of [chat]'s threads and its agent hasn't taken, as
+  /// the server's turn holds it.
+  Map<ChatThreadId, List<ThreadItem>> _queuedInThreads(ChatId chat) => {
+    for (final thread in _chatThreads[chat] ?? const <ChatThread>[])
+      if ([
+            for (final item in _threadItems[thread.id] ?? const <ThreadItem>[])
+              if (isQueued(item)) item,
+          ]
+          case final queued when queued.isNotEmpty)
+        thread.id: queued,
+  };
 
   /// The parts of each chat's model that come after it on the models'
   /// streams (S511; [ChatModel.follows]), held back from it, as the
@@ -1346,6 +1359,7 @@ class FakeBackend implements Backend {
           ? const StateView()
           : model.state,
       threads: follows.contains(ModelPart.threads) ? const [] : model.threads,
+      live: model.live,
       answered: model.answered,
       expiry: follows.contains(ModelPart.historyExpiry) ? null : model.expiry,
       fillKey: model.fillKey,
@@ -1555,6 +1569,10 @@ class FakeBackend implements Backend {
   /// server's mark says of the three together.
   static bool _sameTurn(ChatModel was, ChatModel now) =>
       listEquals(was.turn.items, now.turn.items) &&
+      setEquals({...was.live.keys}, {...now.live.keys}) &&
+      now.live.entries.every(
+        (held) => listEquals(was.live[held.key], held.value),
+      ) &&
       was.turn.before == now.turn.before &&
       was.fillKey == now.fillKey &&
       setEquals({...was.decisions.keys}, {...now.decisions.keys}) &&
@@ -1688,6 +1706,11 @@ class FakeBackend implements Backend {
             asHeld: same,
           ),
         );
+        // What its turn holds of its threads, for those open, as the app's own
+        // backend tells it after the model.
+        if (model.live.isNotEmpty) {
+          tell(ChatThreadChanged(chat, ThreadChange(threaded: model.live)));
+        }
       }
       if (holds == null || model.follows.isNotEmpty) return;
       final mark = marks[chat] = 'mark ${++_marksGiven}';
