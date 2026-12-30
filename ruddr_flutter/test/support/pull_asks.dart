@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/ask_agent.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart';
 
 import 'fixtures.dart';
 import 'motion.dart';
@@ -160,6 +161,19 @@ double laneScrolled(WidgetTester tester) => tester
     .position
     .pixels;
 
+/// Ask an agent in PR [number]'s hover: its words, or its icon alone where
+/// the title needs their room (L712).
+Finder askOnRow(int number) => find.descendant(
+  of: prRow(number),
+  matching: find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      Button(:final label) ||
+      IconButtonGhost(:final label) => label == 'Ask an agent',
+      _ => false,
+    },
+  ),
+);
+
 /// Rests a mouse on PR [number]'s row, clicks Ask an agent in its hover,
 /// and takes the mouse away, letting its sheet open.
 Future<void> askFromRow(WidgetTester tester, int number) async {
@@ -167,9 +181,7 @@ Future<void> askFromRow(WidgetTester tester, int number) async {
   await mouse.addPointer(location: Offset.zero);
   await mouse.moveTo(tester.getCenter(prRow(number)));
   await settle(tester);
-  await tester.tap(
-    find.descendant(of: prRow(number), matching: find.text('Ask an agent')),
-  );
+  await tester.tap(askOnRow(number));
   await mouse.removePointer();
   await settle(tester);
 }

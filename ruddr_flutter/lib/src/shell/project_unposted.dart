@@ -12,11 +12,11 @@ import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../widgets/buttons.dart';
+import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu;
@@ -314,10 +314,6 @@ class UnpostedTile extends HookConsumerWidget {
     UnpostedKind.reply => 'Issue #${row.number}, ${row.titleLabel}',
   };
 
-  /// How far its hover's actions stand from its end, and the room their
-  /// ground keeps before them (page 122's `.npa`).
-  static const _actionsRoom = 12.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -419,81 +415,51 @@ class UnpostedTile extends HookConsumerWidget {
           minHeight: UnpostedColumns.height,
           onHover: (over) => hovered.value = over,
           onTap: opened,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              UnpostedColumns.row(
-                face: Center(
-                  child: GitHubFace(
-                    login: row.author,
-                    url: row.avatarUrl,
-                    size: UnpostedColumns.face,
-                  ),
-                ),
-                on: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3.5,
-                  children: [title, byline],
-                ),
-                waits: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3.5,
-                  children: [
-                    _Waits(row: row),
-                    ?_Under.of(row),
-                  ],
-                ),
-                written: time,
+          child: UnpostedColumns.row(
+            face: Center(
+              child: GitHubFace(
+                login: row.author,
+                url: row.avatarUrl,
+                size: UnpostedColumns.face,
               ),
-              // Over its end, on its hover's ground, so that what it covers
-              // doesn't show through.
-              Positioned(
-                top: 0,
-                bottom: 0,
-                right: 0,
-                child: ShownFade(
-                  shown: hovered.value,
-                  rest: const SizedBox.shrink(),
-                  child: Container(
-                    // Over the whole of its time, whatever it holds.
-                    constraints: const BoxConstraints(
-                      minWidth: UnpostedColumns.written + UnpostedColumns.gap,
-                    ),
-                    padding: const EdgeInsets.only(left: _actionsRoom),
-                    alignment: Alignment.centerRight,
-                    color: Color.alphaBlend(palette.hover, palette.page),
-                    // Cut at the row's start while the list narrows under a
-                    // review taking the window, never pressed.
-                    child: UnconstrainedBox(
-                      alignment: Alignment.centerRight,
-                      constrainedAxis: Axis.vertical,
-                      clipBehavior: Clip.hardEdge,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        spacing: 6,
-                        children: [
-                          if (onPost case final onPost?)
-                            Button(
-                              label: row.kind.postLabel,
-                              small: true,
-                              onPressed: () => onPost(ref),
-                            ),
-                          if (onDelete case final onDelete?)
-                            IconButtonGhost(
-                              glyph: Glyphs.trash,
-                              label: deleteLabel,
-                              firstClickOnly: true,
-                              onPressed: () => onDelete(ref),
-                            ),
-                        ],
-                      ),
-                    ),
+            ),
+            // Its actions over its title's end, clear of what waits and of
+            // when it was written.
+            on: EndActions(
+              shown: hovered.value,
+              spacing: 6,
+              actions: [
+                if (onPost case final onPost?)
+                  Button(
+                    label: row.kind.postLabel,
+                    small: true,
+                    onPressed: () => onPost(ref),
                   ),
-                ),
+                if (onDelete case final onDelete?)
+                  IconButtonGhost(
+                    glyph: Glyphs.trash,
+                    label: deleteLabel,
+                    firstClickOnly: true,
+                    onPressed: () => onDelete(ref),
+                  ),
+              ],
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 3.5,
+                children: [title, byline],
               ),
-            ],
+            ),
+            waits: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 3.5,
+              children: [
+                _Waits(row: row),
+                ?_Under.of(row),
+              ],
+            ),
+            written: time,
           ),
         ),
       ),

@@ -19,13 +19,13 @@ import '../theme/tokens.dart';
 import '../widgets/chips.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart' show Control;
+import '../widgets/end_actions.dart';
 import '../widgets/facts_flow.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/popover.dart';
-import '../widgets/shown_fade.dart';
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
@@ -39,7 +39,7 @@ import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
-import 'ask_agent.dart' show AskAgentButton, AskRowMenu;
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'project_unposted.dart';
@@ -683,13 +683,13 @@ class _Lane extends HookConsumerWidget {
       // (github-prs/p3 A).
       onOpen: () =>
           ref.read(chatActionsProvider).reviewPull(project.id, row.number),
-      ask: ({onOpen, openOn}) => AskAgentButton(
+      ask: ({onOpen, openOn, button}) => AskAgentButton(
         project: project.id,
         number: row.number,
         onOpen: onOpen,
         openOn: openOn,
         // Its sheet alone, asked for by the row's menu on the phone.
-        button: openOn == null ? null : (_) => const SizedBox.shrink(),
+        button: openOn == null ? button : (_) => const SizedBox.shrink(),
       ),
     );
     Widget fold(
@@ -837,9 +837,9 @@ class ColumnName extends StatelessWidget {
 /// lines apart; its CI, Passed with its checks, the first that failed with
 /// how many of how many, or No checks; and how many days it's been open,
 /// in its lane's [columns]. Its hover shows Ask an agent, [ask], then Pin,
-/// or Unpin once pinned, then GitHub's door, [onGitHub], over its end (p1
-/// A; github.md, *The row's hover holds Ask an agent*), standing while Ask
-/// an agent's sheet is open. A
+/// or Unpin once pinned, then GitHub's door, [onGitHub], over its title's end
+/// ([EndActions]; p1 A; github.md, *The row's hover holds Ask an agent*;
+/// L712), standing while Ask an agent's sheet is open. A
 /// click on it opens its review, [onOpen] (github-prs/p3 A).
 ///
 /// On the phone, with no [columns], it says the same in three lines (design
@@ -872,9 +872,15 @@ class PullRequestTile extends HookConsumerWidget {
   /// Opens it on GitHub; null where its project names no repository.
   final void Function(WidgetRef ref)? onGitHub;
 
-  /// Its Ask an agent, given what to tell as its sheet opens and closes;
-  /// or, given what it opens on, its sheet alone, for the phone's menu.
-  final Widget Function({ValueChanged<bool>? onOpen, Object? openOn})? ask;
+  /// Its Ask an agent, given what to tell as its sheet opens and closes, and
+  /// what opens it in its words' place, null for the words; or, given what
+  /// it opens on, its sheet alone, for the phone's menu.
+  final Widget Function({
+    ValueChanged<bool>? onOpen,
+    Object? openOn,
+    Widget Function(VoidCallback toggle)? button,
+  })?
+  ask;
 
   /// How big its author's face is on the phone (page 116's `.ppr .gav`).
   static const phoneFace = 28.0;
@@ -1036,10 +1042,20 @@ class PullRequestTile extends HookConsumerWidget {
       '${_linesOf(row)} ${row.lines == 1 ? 'line' : 'lines'}, '
       '${loadFilesLabel(row)}';
 
-  /// How far its hover's actions stand from its end, and the room their
-  /// ground keeps before them (the GitHub page's `.acts`).
-  static const _actionsEnd = 6.0;
-  static const _actionsRoom = 12.0;
+  /// The room between two of its hover's actions.
+  static const _actionsGap = 4.0;
+
+  /// How wide its hover's actions stand under [context], Ask an agent in its
+  /// words, with GitHub's door as [door] says.
+  static double _actionsWidth(BuildContext context, {required bool door}) =>
+      EndActions.room +
+      Button.widthOf(
+        context,
+        AskAgentSheet.title,
+        small: true,
+        glyph: Glyphs.agent,
+      ) +
+      (door ? 2 : 1) * (_actionsGap + IconButtonGhost.sideOf(small: false));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1057,93 +1073,69 @@ class PullRequestTile extends HookConsumerWidget {
       minHeight: 48,
       onHover: (over) => hovered.value = over,
       onTap: onOpen ?? () {},
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          columns.row(
-            face: Center(
-              child: GitHubFace(
-                login: row.author,
-                url: row.avatarUrl,
-                size: LaneColumns.faceWidth,
-              ),
-            ),
-            pullRequest: _TitleLines(row: row, now: now),
-            move: Align(
-              alignment: Alignment.centerLeft,
-              child: MoveTag(words: row.move, yours: row.yourMove),
-            ),
-            load: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 2,
-              children: [
-                Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
-                Text(
-                  loadFilesLabel(row),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: _filesStyle(palette),
-                ),
-              ],
-            ),
-            ci: _Checks(row: row),
-            age: _Age(row: row, now: now),
+      child: columns.row(
+        face: Center(
+          child: GitHubFace(
+            login: row.author,
+            url: row.avatarUrl,
+            size: LaneColumns.faceWidth,
           ),
-          // Over its end, on its hover's ground, so that what it covers
-          // doesn't show through.
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: _actionsEnd - LaneColumns.side,
-            child: ShownFade(
-              shown: hovered.value || asking.value,
-              // Hidden, built as nothing: the lane narrows to nothing as a
-              // review takes the window (github-prs/p3 A).
-              rest: const SizedBox.shrink(),
-              child: Container(
-                // Over the whole of its age and the room before it, so
-                // that none of its figures shows from under it.
-                constraints: const BoxConstraints(
-                  minWidth:
-                      LaneColumns.ageWidth +
-                      LaneColumns.gap +
-                      LaneColumns.side -
-                      _actionsEnd,
-                ),
-                padding: const EdgeInsets.only(left: _actionsRoom),
-                alignment: Alignment.centerRight,
-                color: Color.alphaBlend(palette.hover, palette.page),
-                // Cut at the row's start while the lane narrows under a
-                // review taking the window, as they fade, never pressed
-                // into less room than they take.
-                child: UnconstrainedBox(
-                  alignment: Alignment.centerRight,
-                  constrainedAxis: Axis.vertical,
-                  clipBehavior: Clip.hardEdge,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 4,
-                    children: [
-                      ?ask?.call(onOpen: (open) => asking.value = open),
-                      IconButtonGhost(
-                        glyph: Glyphs.pin,
-                        label: pinned ? 'Unpin' : 'Pin',
-                        onPressed: () => onPin(ref),
+        ),
+        // Its actions over its title's end, clear of every column with a
+        // name, and of the line under it, whose badges take the pointer
+        // (github-prs/p2 B). Where the title would keep less than half its
+        // column beside them, Ask an agent is its icon.
+        pullRequest: WidthBuilder(
+          builder: (context, width) => _TitleLines(
+            row: row,
+            now: now,
+            shown: hovered.value || asking.value,
+            actions: [
+              ?ask?.call(
+                onOpen: (open) => asking.value = open,
+                button:
+                    width >= 2 * _actionsWidth(context, door: onGitHub != null)
+                    ? null
+                    : (toggle) => IconButtonGhost(
+                        glyph: Glyphs.agent,
+                        label: AskAgentSheet.title,
+                        onPressed: toggle,
                       ),
-                      if (onGitHub case final open?)
-                        IconButtonGhost(
-                          glyph: Glyphs.external,
-                          label: 'Open on GitHub',
-                          onPressed: () => open(ref),
-                        ),
-                    ],
-                  ),
-                ),
               ),
-            ),
+              IconButtonGhost(
+                glyph: Glyphs.pin,
+                label: pinned ? 'Unpin' : 'Pin',
+                onPressed: () => onPin(ref),
+              ),
+              if (onGitHub case final open?)
+                IconButtonGhost(
+                  glyph: Glyphs.external,
+                  label: 'Open on GitHub',
+                  onPressed: () => open(ref),
+                ),
+            ],
           ),
-        ],
+        ),
+        move: Align(
+          alignment: Alignment.centerLeft,
+          child: MoveTag(words: row.move, yours: row.yourMove),
+        ),
+        load: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
+            Text(
+              loadFilesLabel(row),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: _filesStyle(palette),
+            ),
+          ],
+        ),
+        ci: _Checks(row: row),
+        age: _Age(row: row, now: now),
       ),
     );
   }
@@ -1196,19 +1188,40 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// A row's title over its byline ([PullRequestByline]).
+/// A row's title over its byline ([PullRequestByline]), its hover's [actions]
+/// over the title's end while [shown] says so.
 class _TitleLines extends StatelessWidget {
-  const _TitleLines({required this.row, required this.now});
+  const _TitleLines({
+    required this.row,
+    required this.now,
+    required this.shown,
+    required this.actions,
+  });
 
   final PullRequest row;
   final DateTime now;
+  final bool shown;
+  final List<Widget> actions;
+
+  /// How far the actions stand past the title's line, each way, so that they
+  /// have their whole height ([Button.smallHeight]).
+  static const _past = 2.5;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: 2,
     children: [
-      _Title(row),
+      SizedBox(
+        width: double.infinity,
+        child: EndActions(
+          shown: shown,
+          spacing: PullRequestTile._actionsGap,
+          past: _past,
+          actions: actions,
+          child: _Title(row),
+        ),
+      ),
       PullRequestByline(row: row, now: now),
     ],
   );
