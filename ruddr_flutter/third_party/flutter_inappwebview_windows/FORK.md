@@ -5,9 +5,9 @@ LICENSE (Apache 2.0), pinned in the app with `dependency_overrides`. Every
 change is marked `Ruddr (L45)`, `Ruddr (L65)`, `Ruddr (L74)`, `Ruddr (L76)`,
 `Ruddr (L177)`, `Ruddr (L246)`, `Ruddr (L352)`, `Ruddr (L355)`,
 `Ruddr (L371)`, `Ruddr (L384)`, `Ruddr (A209)`, `Ruddr (S444)`,
-`Ruddr (A422)`, `Ruddr (A448)`, `Ruddr (A562)` or `Ruddr (A727)` where it is.
-The example, the Dart tests, the README and the changelog are left out, and
-line endings are LF.
+`Ruddr (A422)`, `Ruddr (A448)`, `Ruddr (A562)`, `Ruddr (A727)` or
+`Ruddr (A736)` where it is. The example, the Dart tests, the README and the
+changelog are left out, and line endings are LF.
 Everything else is 0.6.0's, with the notices of the code it carries from
 others added where 0.6.0 left them out (S444):
 
@@ -269,3 +269,16 @@ is asked of each of its moves (`shouldOverrideUrlLoading`).
 19. **A move says whether a press of yours began it.** WebView2 names it as the
     move starts (`IsUserInitiated`), which 0.6.0 left out of what it asks the
     app: `hasGesture`, as Android's says.
+
+Then a probe's app ended by itself as a page closed (A736). Its dump had
+Flutter's drawing thread at the lock of a view just freed.
+
+20. **A page that closes never takes the app down.** 0.6.0 frees a view's
+    capture and texture as it asks Flutter to let the texture go
+    (`UnregisterTexture`), which Flutter only posts to its drawing thread. A
+    frame drawn meanwhile read them once freed, and the app ended. The capture
+    now ends on the thread it began on (`TextureBridge::Close`), and what the
+    drawing thread reads is freed by Flutter's own word that it's done, the
+    callback 0.6.0 left out. The capture's frame pool, which 0.6.0 let go of
+    without closing it, closes there too: each page ever opened left a thread
+    of Windows' and some 10 MB of the card's memory behind.
