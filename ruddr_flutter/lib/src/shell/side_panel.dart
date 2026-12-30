@@ -1635,7 +1635,7 @@ class _Covered extends StatelessWidget {
         child: IgnorePointer(
           ignoring: covered,
           // Nor is a chat's thread under it seen (round 2, rlist 4 and 5).
-          child: ThreadCover(covered: covered, child: child),
+          child: ThreadCover(covered: covered, inTurn: true, child: child),
         ),
       ),
     ),

@@ -8,15 +8,17 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/pc_presence.dart';
+import 'package:ruddr_flutter/src/shell/roles_view.dart' show rolesViewProvider;
 import 'package:ruddr_flutter/src/shell/system_notifications.dart';
 
 import '../phone/push_in_front_test.dart' show toasts;
-import '../support/app.dart' show FakeFrame, deliver, showChat;
+import '../support/app.dart' show FakeFrame, deliver, railBringIn, showChat;
 import '../support/calls.dart';
 import '../support/fixtures.dart' show ChatState;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/thread_fixtures.dart';
 
 // What you read is a thread, never a chat (A674): a call is seen where its
@@ -155,6 +157,74 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    "Given Design pages' Threads beside it, A context with no window's card open, left for Search, "
+    'when that thread is answered, '
+    'then its toast shows over Search (A741).',
+    (tester) async {
+      await start(tester, front: true);
+      panel(tester).openThread(PagesPage.chat.id, Threaded.context.id);
+      await letPageSettle(tester);
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+
+      await deliverCall(tester, backend, answered);
+
+      expect(toasts(), 1);
+    },
+  );
+
+  testWidgets(
+    'Given Bring in in the place of Design pages, which had the window, '
+    "when Design pages' turn finishes, "
+    'then its toast shows over Bring in (A741).',
+    (tester) async {
+      await start(tester, front: true);
+      await tester.tap(railBringIn);
+      await waitOutMotion(tester);
+
+      await deliverCall(tester, backend, finished);
+
+      expect(toasts(), 1);
+    },
+  );
+
+  testWidgets(
+    'Given Roles and teams in the place of Design pages, which had the window, '
+    "when Design pages' turn finishes, "
+    'then its toast shows over Roles and teams (A741).',
+    (tester) async {
+      await start(tester, front: true);
+      containerOf(tester).read(rolesViewProvider.notifier).openAt(null);
+      await waitOutMotion(tester);
+
+      await deliverCall(tester, backend, finished);
+
+      expect(toasts(), 1);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' conversation in the window, folded away, "
+    'when its turn finishes, '
+    "then its notification shows, and the server doesn't hear that you have it (A741).",
+    (tester) async {
+      await start(tester, front: true);
+      frame.focused.value = false;
+      await settle(tester);
+
+      await callBehind(tester, finished);
+
+      expect(
+        (
+          notifications: notifications.shown.map((call) => call.id).join(', '),
+          shown: backend.places.last.shown.join(', '),
+        ),
+        (notifications: '${finished.id}', shown: ''),
+      );
+    },
+  );
 
   group("Given Design pages' Pages given the whole window,", () {
     testWidgets('when its turn finishes, '

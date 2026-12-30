@@ -15,8 +15,9 @@ import 'package:ruddr_flutter/src/shell/system_notifications.dart'
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show AvatarMark;
 
+import '../phone/push_in_front_test.dart' show toasts;
 import '../support/app.dart';
-import '../support/calls.dart' show FakeNotifications, deliverCall;
+import '../support/calls.dart' show FakeNotifications, deliverCall, shownAs;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
 import '../support/keys_place.dart' show typeWord;
@@ -40,18 +41,30 @@ import 'warm_chat_test.dart' show fieldOf, rowOf, threadInSight;
 String reply(int n) =>
     'Reply $n: the rail and the review, mostly, and a line more.';
 
+/// Search's turn, which finished in its conversation.
+final searchFinished = Call(
+  id: 62,
+  item: CallItem(CallType.finished, ChatState.search.id),
+  at: ChatState.drawnAt,
+  showAs: CallShow.toast,
+  chatName: ChatState.search.name,
+  avatarSeed: 'search',
+  title: 'The filters are in.',
+);
+
 /// Starts the window on Search, a chat opening a part a frame, with Windows'
-/// [notifications] when given.
+/// [notifications] when given: in [frame], or in front.
 Future<void> startInTurn(
   WidgetTester tester,
   FakeBackend backend, {
+  FakeFrame? frame,
   FakeNotifications? notifications,
 }) async {
   setDesktopDrawingSize(tester);
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(),
+    frame: frame ?? FakeFrame(),
     inTurn: true,
     overrides: [
       if (notifications != null)
@@ -596,6 +609,126 @@ void main() {
 
       expect(backend.seenChats, isNot(contains(releaseNotes.id)));
       expect(avatarOf(tester, 'Release notes · ruddr').mark, AvatarMark.need);
+    },
+  );
+
+  group(
+    'Given Release notes, thirty replies long, and the window in front on Search,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [...ChatState.chats, releaseNotes],
+          projects: Projects.all,
+          threads: {
+            ChatState.search.id: ChatState.searchThread,
+            releaseNotes.id: repliesOf(30),
+          },
+        ),
+      );
+
+      testWidgets(
+        "when Release notes' row is clicked, and Search's turn finishes before all of it is there, "
+        'then no toast shows, and the server hears that you read Search still, and have it (A741).',
+        (tester) async {
+          await startInTurn(tester, backend);
+          await settle(tester);
+
+          await tester.tap(rowOf(releaseNotes.id));
+          await tester.pump();
+          await deliverCall(tester, backend, searchFinished);
+
+          final place = backend.places.last;
+          expect(
+            (
+              releaseNotes: seenOf(tester, releaseNotes.id),
+              toasts: toasts(),
+              reads: place.reads.join(', '),
+              shown: place.shown.join(', '),
+            ),
+            (
+              releaseNotes: 0.0,
+              toasts: 0,
+              reads: conversationNamed(ChatState.search.id.value),
+              shown: '${searchFinished.id}',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Release notes' row is clicked, and Search's turn finishes once it shows, "
+        "then Search's toast shows (A741).",
+        (tester) async {
+          await startInTurn(tester, backend);
+          await settle(tester);
+
+          await tester.tap(rowOf(releaseNotes.id));
+          await settle(tester);
+          await deliverCall(tester, backend, searchFinished);
+
+          expect(toasts(), 1);
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Search's finished turn and Release notes' in Windows' notifications, the window behind another app on Search, "
+    "when you open Release notes', and the window comes forward before all of it is there, "
+    "then Search's stays, as you came for the other (A741).",
+    (tester) async {
+      final finished = Call(
+        id: 61,
+        item: CallItem(CallType.finished, releaseNotes.id),
+        at: ChatState.drawnAt,
+        showAs: CallShow.notification,
+        chatName: releaseNotes.name,
+        avatarSeed: 'release',
+        title: 'The notes are up.',
+      );
+      final backend = FakeBackend(
+        chats: [...ChatState.chats, releaseNotes],
+        projects: Projects.all,
+        threads: {
+          ChatState.search.id: ChatState.searchThread,
+          releaseNotes.id: repliesOf(30),
+        },
+      );
+      final frame = FakeFrame(focused: false);
+      final notifications = FakeNotifications();
+      await startInTurn(
+        tester,
+        backend,
+        frame: frame,
+        notifications: notifications,
+      );
+      await deliverCall(
+        tester,
+        backend,
+        shownAs(searchFinished, CallShow.notification),
+      );
+      await deliverCall(tester, backend, finished);
+
+      notifications.open(finished);
+      await tester.pump();
+      final asItComes = seenOf(tester, releaseNotes.id);
+      frame.focused.value = true;
+      await settle(tester);
+
+      expect(
+        (
+          shown: notifications.shown.map((call) => call.id).join(', '),
+          asItComes: asItComes,
+          removed: notifications.removed.map((call) => call.id).join(', '),
+        ),
+        (
+          shown: '${searchFinished.id}, ${finished.id}',
+          asItComes: 0.0,
+          removed: '',
+        ),
+      );
     },
   );
 

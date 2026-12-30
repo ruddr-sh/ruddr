@@ -12,7 +12,7 @@ import '../model/decision.dart';
 import '../widgets/avatar.dart' show AvatarMark;
 import 'calls.dart' show appInSightProvider;
 import 'chat_models.dart' show chatCurrentProvider;
-import 'in_turn.dart' show Opens;
+import 'in_turn.dart' show Opens, turnsProvider;
 import 'new_chat.dart';
 import 'open_chat.dart';
 import 'rail_state.dart';
@@ -61,56 +61,126 @@ class ChatsOnScreen extends Notifier<List<ChatId>> {
 /// review): the chat area's, only while its thread is on screen, with you
 /// in front ([appInSightProvider]: a window that has the focus, with you at
 /// the PC, or a phone in front), and neither covered, as by a decision or a
-/// page over it, nor under another screen.
+/// page over it, nor under another screen. As you open another, it's still the
+/// one you saw, until that one takes its place on the screen (A687; A741).
 final shownChatProvider = Provider<ChatId?>(
-  (ref) => _shownOf(
-    ref.watch(selectedChatProvider),
-    inSight: ref.watch(appInSightProvider),
-    onScreen: ref.watch(chatsOnScreenProvider),
-  ),
+  (ref) => ref
+      .watch(_sightProvider)
+      .sees(
+        ref.watch(selectedChatProvider),
+        inSight: ref.watch(appInSightProvider),
+        onScreen: ref.watch(chatsOnScreenProvider),
+      ),
 );
 
-/// [selected], while the app is [inSight] and its thread [onScreen].
-ChatId? _shownOf(
-  ChatId? selected, {
-  required bool inSight,
-  required List<ChatId> onScreen,
-}) => selected != null && inSight && onScreen.contains(selected)
-    ? selected
-    : null;
+final _sightProvider = Provider((ref) => _Sight());
 
-/// Whether what stands over a chat's thread covers it, as the views that
-/// can say: the window's body, while a decision or a page has the whole
-/// window or the chat's place, and the phone's stack, while a screen of its
-/// own stands over the chat, as its agent's, a page, its pages or a
-/// decision (A67b's review: named, not read from a route's opacity).
-class ThreadCover extends InheritedWidget {
-  const ThreadCover({super.key, required this.covered, required super.child});
+/// Which chat you see, by the one you saw till now.
+class _Sight {
+  ChatId? _saw;
+
+  /// The chat you see with [selected] open and the threads of [onScreen] on
+  /// screen: none unless the app is [inSight], nor as a window comes forward on
+  /// one chat while another opens, as by that one's notification, since you
+  /// came for the other.
+  ChatId? sees(
+    ChatId? selected, {
+    required bool inSight,
+    required List<ChatId> onScreen,
+  }) => _saw = switch ((selected, _saw)) {
+    _ when !inSight => null,
+    (final open?, _) when onScreen.contains(open) => open,
+    (_, final saw?) when onScreen.contains(saw) => saw,
+    _ => null,
+  };
+}
+
+/// Whether a chat's thread is [covered], as each view that stands over it or
+/// takes its place says: the window's body, while a decision or a page has the
+/// whole window or the chat's place; the chat area, once another view took its
+/// place, though it stays built out of sight (A131); and the phone's stack,
+/// while a screen of its own stands over the chat, as its agent's, a page, its
+/// pages or a decision, or once Back left it (A67b's review: named, not read
+/// from a route's opacity). It's covered while any of them says so.
+class ThreadCover extends ConsumerStatefulWidget {
+  const ThreadCover({
+    super.key,
+    required this.covered,
+    this.inTurn = false,
+    required this.child,
+  });
 
   final bool covered;
 
+  /// Whether it turns with what a press opens, once all of that is there
+  /// ([Turns]; A687): until then what stands on the screen stands as it stood,
+  /// this thread with it.
+  final bool inTurn;
+
+  final Widget child;
+
   /// Whether [context]'s thread is covered.
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ThreadCover>()?.covered ??
-      false;
+      context.dependOnInheritedWidgetOfExactType<_Cover>()?.covered ?? false;
 
   @override
-  bool updateShouldNotify(ThreadCover oldWidget) =>
-      covered != oldWidget.covered;
+  ConsumerState<ThreadCover> createState() => _ThreadCoverState();
 }
 
-/// Tells [chatsOnScreenProvider] that [chat]'s thread, [child], is on screen
-/// while it is: while nothing covers it ([ThreadCover]), and once all of it
-/// is there as it opens ([Opens]), never in one you left before. Whether the
-/// app is in sight at all is [appInSightProvider]'s. Its calls go by the same
-/// ([useOpenThread]; A674), and from the moment you leave it by none: one you
-/// left stays built, out of sight (A131, A181), nothing over it to say so but
-/// that the chat area holds another ([selectedChatProvider]).
+class _ThreadCoverState extends ConsumerState<ThreadCover> {
+  late var _covers = widget.covered;
+
+  @override
+  void didUpdateWidget(ThreadCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.covered == oldWidget.covered) return;
+    final coming = widget.inTurn ? ref.read(turnsProvider)?.coming : null;
+    if (coming == null) {
+      _covers = widget.covered;
+    } else {
+      coming.onceWhole(() {
+        if (mounted) setState(() => _covers = widget.covered);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _Cover(covered: _covers || ThreadCover.of(context), child: widget.child);
+}
+
+/// Whether anything covers the thread under it ([ThreadCover]).
+class _Cover extends InheritedWidget {
+  const _Cover({required this.covered, required super.child});
+
+  final bool covered;
+
+  @override
+  bool updateShouldNotify(_Cover oldWidget) => covered != oldWidget.covered;
+}
+
+/// Says that you read [chat]'s conversation, [child], while it's the one that
+/// shows, and in no other case (A741): on the screen, nothing covering it nor
+/// in its place ([ThreadCover]), all of it there as it opens ([Opens]), and the
+/// one you opened, or the one you still see while that comes
+/// ([shownChatProvider]). A picture you opened from it is its own, so it's read
+/// behind that still. Whether you're in front is [appInSightProvider]'s.
+/// Everything that asks goes by it: the chat you see and its news, by
+/// [chatsOnScreenProvider], and its calls, by [useOpenThread] (A674).
 class SeesChat extends HookConsumerWidget {
-  const SeesChat({super.key, required this.chat, required this.child});
+  const SeesChat({
+    super.key,
+    required this.chat,
+    this.covered = false,
+    required this.child,
+  });
 
   /// The chat, or null for a new chat whose agent hasn't started.
   final ChatId? chat;
+
+  /// Whether what [child] draws over the conversation covers it, as the chat's
+  /// state does full screen (L148).
+  final bool covered;
 
   final Widget child;
 
@@ -118,7 +188,8 @@ class SeesChat extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chat = this.chat;
     final shows = useValueListenable(Opens.showsOf(context));
-    final onScreen = chat != null && shows && !ThreadCover.of(context);
+    final onScreen =
+        chat != null && shows && !covered && !ThreadCover.of(context);
     final screen = ref.read(chatsOnScreenProvider.notifier);
     useEffect(() {
       if (!onScreen) return null;
@@ -126,15 +197,17 @@ class SeesChat extends HookConsumerWidget {
       scheduleMicrotask(() => screen.show(chat));
       return () => scheduleMicrotask(() => screen.hide(chat));
     }, [onScreen, chat]);
-    final open =
+    final reads =
         onScreen &&
-        ref.watch(selectedChatProvider.select((selected) => selected == chat));
+        (ref.watch(selectedChatProvider.select((open) => open == chat)) ||
+            ref.watch(shownChatProvider.select((seen) => seen == chat)));
     useOpenThread(
       ref,
-      open ? conversationNamed(chat.value) : null,
-      drawn: open && ref.watch(chatCurrentProvider(chat)),
+      reads ? conversationNamed(chat.value) : null,
+      drawn: reads && ref.watch(chatCurrentProvider(chat)),
       holds: () =>
-          ref.read(selectedChatProvider) == chat &&
+          (ref.read(selectedChatProvider) == chat ||
+              ref.read(shownChatProvider) == chat) &&
           ref.read(chatCurrentProvider(chat!)),
     );
     return child;
@@ -182,11 +255,13 @@ final chatSeenProvider = Provider<void>((ref) {
   ChatId? told;
   DateTime? toldNews;
   void tell({bool? inSight}) {
-    final showing = _shownOf(
-      ref.read(selectedChatProvider),
-      inSight: inSight ?? ref.read(appInSightProvider),
-      onScreen: ref.read(chatsOnScreenProvider),
-    );
+    final showing = ref
+        .read(_sightProvider)
+        .sees(
+          ref.read(selectedChatProvider),
+          inSight: inSight ?? ref.read(appInSightProvider),
+          onScreen: ref.read(chatsOnScreenProvider),
+        );
     if (told case final shown? when shown != showing) {
       told = null;
       unawaited(see(shown, shows: false));

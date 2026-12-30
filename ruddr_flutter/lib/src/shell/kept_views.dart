@@ -7,6 +7,7 @@ import '../widgets/glide_size.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/view_swap.dart';
 import 'in_turn.dart';
+import 'news.dart' show ThreadCover;
 
 /// How many chats' views stay built out of sight once you leave them
 /// (A131): the chats you left last, each of which comes back as it stood,
@@ -344,6 +345,7 @@ class _KeptSwitcherState extends State<KeptSwitcher>
             stands: !(_opening?.whole ?? true),
             opening: entry.opening,
             kept: entry != _current && entry.going.isDismissed,
+            shows: entry.going.isForwardOrCompleted,
             shown: entry.shown,
             rise: entry.rise,
             visit: entry.visits,
@@ -393,6 +395,7 @@ class _EntryView extends StatelessWidget {
     required this.stands,
     required this.opening,
     required this.kept,
+    required this.shows,
     required this.shown,
     required this.rise,
     required this.visit,
@@ -406,6 +409,10 @@ class _EntryView extends StatelessWidget {
   final bool stands;
   final Opening? opening;
   final bool kept;
+
+  /// Whether it's the view that shows: from when it comes until what takes its
+  /// place does. A chat's thread is read in no other ([ThreadCover]).
+  final bool shows;
   final Animation<double> shown;
   final double rise;
 
@@ -427,7 +434,10 @@ class _EntryView extends StatelessWidget {
             begin: Offset(0, rise),
             end: Offset.zero,
           ).animate(shown),
-          child: Opens(opening: opening, child: child),
+          child: ThreadCover(
+            covered: !shows,
+            child: Opens(opening: opening, child: child),
+          ),
         ),
       ),
     ),

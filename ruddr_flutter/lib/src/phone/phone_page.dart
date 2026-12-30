@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../shell/in_turn.dart';
+import '../shell/news.dart' show ThreadCover;
 import '../theme/motion.dart';
 import '../theme/tokens.dart' show Radii;
 import '../widgets/ios_back_edge.dart';
@@ -513,7 +514,11 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
       cover: _cover,
       child: OnTop(
         child: RowMenus(
-          child: Opens(opening: _opening, child: _page.child),
+          // A chat Back left stays built (A131), and is read no more.
+          child: ThreadCover(
+            covered: _page.hidden,
+            child: Opens(opening: _opening, child: _page.child),
+          ),
         ),
       ),
     ),

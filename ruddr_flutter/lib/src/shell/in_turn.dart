@@ -77,6 +77,10 @@ class Turns {
     return opening;
   }
 
+  /// What opens now and isn't whole yet, the one opened last; null for none.
+  Opening? get coming =>
+      _openings.where((opening) => !opening.whole).firstOrNull;
+
   /// Tells [then] once what opens in this frame shows, or after the frame
   /// where nothing does: until then, what stood before it stands.
   void onceShown(VoidCallback then) =>
