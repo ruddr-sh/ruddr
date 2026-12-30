@@ -25,7 +25,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
-import '../support/app.dart' show deliver;
+import '../support/app.dart' show deliver, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/drafts_in_place.dart';
@@ -33,6 +33,7 @@ import '../support/fixtures.dart';
 import '../support/images.dart' show GivenImages, searchScreen;
 import '../support/issue_threads.dart';
 import '../support/issues.dart';
+import '../support/keys.dart' show pressKey;
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
@@ -741,6 +742,50 @@ void main() {
           (up: false, screen: 'IssueScreen'),
         );
       });
+
+      testWidgets(
+        'when Release notes opens over it and you press Escape, '
+        'then the issue shows again, its thread still up in its sheet (A660).',
+        (tester) async {
+          await openThread(tester);
+          await showChat(tester, HarborAsk.releaseNotes.id);
+          final over = phoneStack(tester).last;
+
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              over: over,
+              screen: phoneStack(tester).last,
+              thread: find.byType(SheetThread).evaluate().length,
+            ),
+            (over: 'ChatScreen', screen: 'IssueScreen', thread: 1),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Release notes opens over it and you press Alt+←, '
+        'then the issue shows again, its thread still up in its sheet (A660).',
+        (tester) async {
+          await openThread(tester);
+          await showChat(tester, HarborAsk.releaseNotes.id);
+          final over = phoneStack(tester).last;
+
+          await pressKey(tester, LogicalKeyboardKey.arrowLeft, alt: true);
+          await waitOutMotion(tester);
+
+          expect(
+            (
+              over: over,
+              screen: phoneStack(tester).last,
+              thread: find.byType(SheetThread).evaluate().length,
+            ),
+            (over: 'ChatScreen', screen: 'IssueScreen', thread: 1),
+          );
+        },
+      );
 
       testWidgets('when you go back three times, '
           'then the list of issues stands again.', (tester) async {

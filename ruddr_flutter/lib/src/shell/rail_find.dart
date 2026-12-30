@@ -20,12 +20,14 @@ import 'chat_find_view.dart' show openFoundIn;
 import 'chat_list.dart';
 import 'chat_menu.dart' show ArchivedChats;
 import 'decisions_state.dart' show sidePanelProvider;
+import 'find_field.dart' show FindKeys;
 import 'found_words.dart' show FoundWords;
 import 'keys_place.dart' show keysPlaceProvider;
 import 'messages_find_state.dart' show messagesWaitOf;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
 import 'on_its_way.dart' show WaitsFor;
 import 'open_chat.dart';
+import 'open_item.dart' show openHome;
 import 'phone_line.dart' show phoneFrameProvider;
 import 'projects_rail.dart' show projectsFound;
 import 'rail.dart' show LensTabs;
@@ -172,10 +174,13 @@ class RailFindNotifier extends Notifier<RailFind?> {
   /// A row under Messages opened its chat, the one open already too.
   void openedMessage() => _opened(true);
 
-  /// Opens [project] in Projects, as a click on its row does.
+  /// Opens [project] in Projects, as a click on its row does: in the phone's
+  /// frame, its views on Home, no Overview over them.
   void openProject(ProjectId project) {
     if (ref.read(openProjectProvider)?.id != project) {
-      ref.read(railProvider.notifier).pickProject(project);
+      ref
+          .read(railProvider.notifier)
+          .pickProject(project, overview: !ref.read(phoneFrameProvider).stands);
     }
     _close();
   }
@@ -207,11 +212,19 @@ class RailFindNotifier extends Notifier<RailFind?> {
 }
 
 /// Does what Ctrl+K does in the window ([Keys.findChat]): opens the rail's
-/// Find over your chats, from Projects too. Nothing in a window narrowed to
-/// the phone's frame, which has no rail.
+/// Find over your chats, from Projects too. In the phone's frame, which has no
+/// rail, Home's, in Chats, from any screen (A660), the cursor in it once Home
+/// shows.
 void findChatHere(WidgetRef ref) {
-  if (ref.read(phoneFrameProvider).stands) return;
-  ref.read(railFindProvider.notifier).open(RailView.chats);
+  if (!ref.read(phoneFrameProvider).stands) {
+    ref.read(railFindProvider.notifier).open(RailView.chats);
+    return;
+  }
+  openHome(ref);
+  ref.read(railProvider.notifier).showChats();
+  WidgetsBinding.instance
+    ..addPostFrameCallback((_) => FindKeys.find())
+    ..scheduleFrame();
 }
 
 /// Opens the rail's Find in the view it shows, by Ctrl+F once a click in the
@@ -354,7 +367,7 @@ class RailFindHead extends HookConsumerWidget {
 }
 
 /// The field in the head's place, whose Enter opens the one that's ready,
-/// and whose ↑ and ↓ go to the one before and after.
+/// and whose ↑ and ↓ go to the one before and after ([FoundKeys]).
 class _RailFindField extends HookConsumerWidget {
   const _RailFindField({required this.find, required this.open});
 
@@ -367,6 +380,71 @@ class _RailFindField extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final finds = ref.read(railFindProvider.notifier);
     final projects = find.view == RailView.projects;
+    // The cursor is in it as it shows, once what covered the rail has gone,
+    // as a panel that had the whole window.
+    final uncovered = TickerMode.valuesOf(context).enabled;
+    useEffect(() {
+      if (open && uncovered) finds.keys.requestFocus();
+      return null;
+    }, [open, uncovered]);
+    return FoundKeys(
+      projects: projects,
+      open: open,
+      row: find.row,
+      project: find.project,
+      onPick: finds.pick,
+      child: ListFind(
+        projects: projects,
+        focusNode: finds.keys,
+        onClose: finds.leave,
+        // The first one found is ready again for the words you type.
+        onLook: finds.pick,
+      ),
+    );
+  }
+}
+
+/// ↑, ↓ and Enter in [child], the Find over your chats or your [projects],
+/// the rail's or Home's (A660): the arrows go to the one found before and
+/// after the one that's ready, the picked [row] or [project] while it's found,
+/// else the first ([readyIn]), and Enter opens it, as a click on it does.
+class FoundKeys extends ConsumerWidget {
+  const FoundKeys({
+    super.key,
+    required this.projects,
+    this.open = true,
+    required this.row,
+    required this.project,
+    this.firstReady = true,
+    required this.onPick,
+    this.onOpens,
+    required this.child,
+  });
+
+  final bool projects;
+
+  /// Whether it's open, or on its way out, when it finds nothing.
+  final bool open;
+
+  /// The one the arrows went to; null for none yet.
+  final FoundRow? row;
+  final ProjectId? project;
+
+  /// Whether the first one found shows as ready before any arrow, as in the
+  /// rail. Where it doesn't, an arrow goes to it first.
+  final bool firstReady;
+
+  /// Told as an arrow goes to one.
+  final void Function({FoundRow? row, ProjectId? project}) onPick;
+
+  /// Told as Enter opens one, before it does.
+  final VoidCallback? onOpens;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final finds = ref.read(railFindProvider.notifier);
     final words = ref.watch(
       projects ? projectsFindProvider : chatsFindProvider,
     );
@@ -382,63 +460,72 @@ class _RailFindField extends HookConsumerWidget {
             words,
           )
         : const <Project>[];
-    // The cursor is in it as it shows, once what covered the rail has gone,
-    // as a panel that had the whole window.
-    final uncovered = TickerMode.valuesOf(context).enabled;
-    useEffect(() {
-      if (open && uncovered) finds.keys.requestFocus();
-      return null;
-    }, [open, uncovered]);
+    final ids = [for (final project in named) project.id];
+
+    /// The one [by] after the one that's ready in [found], or the first.
+    T next<T>(List<T> found, T? picked, int by) =>
+        !firstReady && (picked == null || !found.contains(picked))
+        ? found.first
+        : found[(found.indexOf(readyIn(found, picked) as T) + by).clamp(
+            0,
+            found.length - 1,
+          )];
 
     void step(int by) {
-      int next(int at, int of) => (at + by).clamp(0, of - 1);
       if (chats.isNotEmpty) {
-        final at = chats.indexOf(readyIn(chats, find.row)!);
-        finds.pick(row: chats[next(at, chats.length)]);
-      } else if (named.isNotEmpty) {
-        final ready = readyIn([
-          for (final project in named) project.id,
-        ], find.project);
-        final at = named.indexWhere((project) => project.id == ready);
-        finds.pick(project: named[next(at, named.length)].id);
+        onPick(row: next(chats, row, by));
+      } else if (ids.isNotEmpty) {
+        onPick(project: next(ids, project, by));
       }
     }
 
-    finds.keys.onKeyEvent = (_, event) {
-      if (event is KeyUpEvent) return KeyEventResult.ignored;
-      switch (event.logicalKey) {
-        case LogicalKeyboardKey.arrowDown:
-          step(1);
-        case LogicalKeyboardKey.arrowUp:
-          step(-1);
-        case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-          if (event is! KeyDownEvent) break;
-          if (chats.isNotEmpty) {
-            final at = chats.indexOf(readyIn(chats, find.row)!);
-            if (at < rows.length) {
-              finds.openChat(rows[at]);
-            } else {
-              final found = said[at - rows.length];
-              openFoundIn(context, ref, found.said, found.words);
-            }
-          } else if (named.isNotEmpty) {
-            finds.openProject(
-              readyIn([for (final project in named) project.id], find.project)!,
-            );
-          }
-        default:
-          return KeyEventResult.ignored;
-      }
-      return KeyEventResult.handled;
-    };
-    return ListFind(
-      projects: projects,
-      focusNode: finds.keys,
-      onClose: finds.leave,
-      // The first one found is ready again for the words you type.
-      onLook: finds.pick,
+    void opens() {
+      if (chats.isEmpty && ids.isEmpty) return;
+      onOpens?.call();
+      if (chats.isEmpty) return finds.openProject(readyIn(ids, project)!);
+      final at = chats.indexOf(readyIn(chats, row)!);
+      if (at < rows.length) return finds.openChat(rows[at]);
+      final found = said[at - rows.length];
+      openFoundIn(context, ref, found.said, found.words);
+    }
+
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      includeSemantics: false,
+      onKeyEvent: (_, event) {
+        if (event is KeyUpEvent) return KeyEventResult.ignored;
+        switch (event.logicalKey) {
+          case LogicalKeyboardKey.arrowDown:
+            step(1);
+          case LogicalKeyboardKey.arrowUp:
+            step(-1);
+          case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
+            if (event is KeyDownEvent) opens();
+          default:
+            return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: child,
     );
   }
+}
+
+/// Where ↑ and ↓ went in Home's Find on the phone ([FoundKeys]; A660): none
+/// until one is pressed, and again as you type other words.
+final homeFoundProvider = NotifierProvider.autoDispose<HomeFound, HomePick>(
+  HomeFound.new,
+);
+
+typedef HomePick = ({FoundRow? row, ProjectId? project});
+
+class HomeFound extends Notifier<HomePick> {
+  @override
+  HomePick build() => (row: null, project: null);
+
+  void pick({FoundRow? row, ProjectId? project}) =>
+      state = (row: row, project: project);
 }
 
 /// The one of [found] that's ready: the one ↑ and ↓ went to, [picked], while

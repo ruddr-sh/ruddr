@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
+import 'package:ruddr_flutter/src/phone/phone_page.dart' show PhonePage;
 import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhonePlaceKey;
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
@@ -40,7 +41,9 @@ const phoneSideways = Size(915, 412);
 
 /// The screens the phone's stack holds, Home first, each by its kind:
 /// `Home`, `ChatScreen`, `PagesScreen`, `PageScreen`, `ProjectScreen`,
-/// `DecisionScreen` and the rest, as Back would take them off one by one.
+/// `DecisionScreen` and the rest, as Back would take them off one by one: not
+/// the chats you left, which stay built where they stood, hidden
+/// ([PhonePage.hidden]).
 List<String> phoneStack(WidgetTester tester) => [
   for (final page
       in tester
@@ -50,35 +53,36 @@ List<String> phoneStack(WidgetTester tester) => [
                 navigator.pages.any((page) => page.key == const ValueKey(Home)),
           )
           .pages)
-    switch (page.key) {
-      ValueKey<Type>(:final value) => '$value',
-      PhonePlaceKey(:final kind) => switch (kind) {
-        PlaceKind.agentScreen => 'EmergencyScreen',
-        PlaceKind.view => 'ProjectScreen',
-        PlaceKind.issue => 'IssueScreen',
-        PlaceKind.file => 'FilesFileScreen',
-        PlaceKind.pages => 'PagesScreen',
-        PlaceKind.decisions => 'DecisionsScreen',
-        PlaceKind.threads => 'ThreadsScreen',
-        PlaceKind.find => 'FindScreen',
-        PlaceKind.code => 'ChatCodeScreen',
-        PlaceKind.page => 'PageScreen',
-        PlaceKind.site => 'LivePageScreen',
-        PlaceKind.newPage => 'NewPageAsked',
-        PlaceKind.decision => 'DecisionScreen',
-        PlaceKind.history => 'DecisionHistoryScreen',
-        PlaceKind.version => 'DecisionVersionScreen',
-        PlaceKind.review || PlaceKind.reviewAsked => 'ReviewScreen',
-        // None of these is a screen with such a key.
-        PlaceKind.home ||
-        PlaceKind.chat ||
-        PlaceKind.newChat ||
-        PlaceKind.terminals ||
-        PlaceKind.routines ||
-        PlaceKind.routine => '$kind',
+    if (page is! PhonePage || !page.hidden)
+      switch (page.key) {
+        ValueKey<Type>(:final value) => '$value',
+        PhonePlaceKey(:final kind) => switch (kind) {
+          PlaceKind.agentScreen => 'EmergencyScreen',
+          PlaceKind.view => 'ProjectScreen',
+          PlaceKind.issue => 'IssueScreen',
+          PlaceKind.file => 'FilesFileScreen',
+          PlaceKind.pages => 'PagesScreen',
+          PlaceKind.decisions => 'DecisionsScreen',
+          PlaceKind.threads => 'ThreadsScreen',
+          PlaceKind.find => 'FindScreen',
+          PlaceKind.code => 'ChatCodeScreen',
+          PlaceKind.page => 'PageScreen',
+          PlaceKind.site => 'LivePageScreen',
+          PlaceKind.newPage => 'NewPageAsked',
+          PlaceKind.decision => 'DecisionScreen',
+          PlaceKind.history => 'DecisionHistoryScreen',
+          PlaceKind.version => 'DecisionVersionScreen',
+          PlaceKind.review || PlaceKind.reviewAsked => 'ReviewScreen',
+          // None of these is a screen with such a key.
+          PlaceKind.home ||
+          PlaceKind.chat ||
+          PlaceKind.newChat ||
+          PlaceKind.terminals ||
+          PlaceKind.routines ||
+          PlaceKind.routine => '$kind',
+        },
+        _ => 'ChatScreen',
       },
-      _ => 'ChatScreen',
-    },
 ];
 
 /// Sizes the test's window as the phone's drawing, at one pixel per point,

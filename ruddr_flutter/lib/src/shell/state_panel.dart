@@ -180,7 +180,13 @@ class StateOverThread extends HookConsumerWidget {
     useEffect(() {
       if (!under) return null;
       return EscapeOrder.join(() {
-        if (covered.value || !(route?.isCurrent ?? true)) return false;
+        // On the phone it's the Back of its chat's screen's, which closes it,
+        // full screen first back under the app bar (A660).
+        if (covered.value ||
+            !(route?.isCurrent ?? true) ||
+            ref.read(onPhoneProvider)) {
+          return false;
+        }
         close();
         return true;
       });

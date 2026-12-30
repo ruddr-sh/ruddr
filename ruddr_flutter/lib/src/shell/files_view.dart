@@ -99,7 +99,7 @@ import 'page_web.dart'
         PageNoteClick,
         PagePlaces,
         PageSaveKey;
-import 'window_keys.dart' show boxHasCursor, windowKey, windowKeysWork;
+import 'window_keys.dart' show boxHasCursor, windowKey;
 import 'pages_elsewhere.dart';
 import 'path_tree.dart';
 import 'project_work.dart';
@@ -1709,7 +1709,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           PageSaveKey():
         editHeard(event);
       case PageKey(:final key):
-        if (windowKeysWork(ref)) windowKey(ref, key);
+        windowKey(ref, key);
       // A Ctrl+click on a block, or the Note chip on words, notes the lines
       // of the blocks it's on, its card opening level with them (A301).
       // Its lines are those of the text the page shows, your changes waiting

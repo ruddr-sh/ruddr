@@ -1546,18 +1546,21 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
 
   /// The view's keys: j and k go to the test left after the one in front
   /// of you and the one before, as the pill's › and ‹ do, and Space marks
-  /// it and goes to the next. Whether [event] was theirs.
+  /// it and goes to the next; none on the phone (A660). Whether [event] was
+  /// theirs.
   bool _keyed(KeyEvent event, List<_CallRow> left, HardwareKeyboard keyboard) {
     if (event is! KeyDownEvent) return false;
-    if (Keys.markAndGo.accepts(event, keyboard)) {
+    bool pressed(SingleActivator key) =>
+        key.accepts(event, keyboard) && keyWorks(ref, key);
+    if (pressed(Keys.markAndGo)) {
       _markAndGo(left);
       return true;
     }
-    if (Keys.nextChange.accepts(event, keyboard)) {
+    if (pressed(Keys.nextChange)) {
       _stepBy(1, left);
       return true;
     }
-    if (Keys.previousChange.accepts(event, keyboard)) {
+    if (pressed(Keys.previousChange)) {
       _stepBy(-1, left);
       return true;
     }

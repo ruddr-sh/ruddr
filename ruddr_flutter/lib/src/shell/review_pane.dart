@@ -2954,16 +2954,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// number of your note in it ([ThreadsPlaced.named]).
   ReviewThread? _threadNamed(String? key) => _threadsPlaced.named(key);
 
-  /// Escape, a level of the review's own (A79): a lens on the bar, Since
-  /// your review or Landed since main, back to what it lensed over, then,
-  /// beside a chat, the list shown in the code's place folded back into its
-  /// button, and on the phone the list back to the code it stands over, and
-  /// the code back to the list, then a team's
-  /// narrowed to a unit back whole (A297); a thread open inline folds back
-  /// first, as the panel's levels and the page's are the panel's. The
-  /// sheet's threads stand on the phone alone.
+  /// Escape, a level of the review's own (A79): a lens on the bar, Since your
+  /// review or Landed since main, back to what it lensed over, then, beside a
+  /// chat, the list shown in the code's place folded back into its button, and
+  /// on the phone the list back to the code it stands over, and the code back
+  /// to the list, then a team's narrowed to a unit back whole (A297); a thread
+  /// open inline folds back first, as the panel's levels and the page's are the
+  /// panel's. The sheet's threads stand on the phone alone, where Escape is
+  /// Back, which steps by [_phoneBack] (A660).
   bool _escape() {
     if (!mounted || !OnShow.now(context) || _composing) return false;
+    if (ref.read(onPhoneProvider)) return false;
     // A peek the code draws, not one over what it no longer shows.
     if (peekCloses(_rows)) {
       closePeek();

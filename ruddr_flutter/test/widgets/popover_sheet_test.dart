@@ -303,6 +303,32 @@ void main() {
       expect(menu, findsNothing);
     });
 
+    testWidgets(
+      'when you open its project menu, a screen opens over it and goes, Escape pressed while it stands there, '
+      'then the menu stands as it did (A660).',
+      (tester) async {
+        setPhoneDrawingSize(tester);
+        await pumpNewChat(tester);
+        await openMenu(tester, 'Larch');
+        final navigator = Navigator.of(tester.element(item('kestrel')));
+        unawaited(
+          navigator.push(
+            PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => const SizedBox.expand(),
+            ),
+          ),
+        );
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+        navigator.pop();
+        await settle(tester);
+
+        expect(item('kestrel'), findsOneWidget);
+      },
+    );
+
     testWidgets('when you open its project menu and choose kestrel, '
         'then the chat moves to kestrel and the menu goes back down.', (
       tester,

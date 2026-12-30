@@ -138,13 +138,17 @@ class GlideList extends StatefulWidget {
 
 /// Where a [GlideList]'s rows stand, as it last laid them out, and a way to
 /// any of them, for what stands over the list as they scroll under it
-/// ([KeptHeads]). One list has it at a time.
+/// ([KeptHeads]). One list has it at a time: of two that stand at once, as one
+/// view of the same rows comes over another, the one that came last, and the
+/// other again as that goes.
 ///
 /// It keeps how tall each row stood whole, so that a list built again with
 /// it takes the rows it hasn't laid out yet to be as tall as they were, and
 /// stands where its scroll was left ([ScrollSpot]).
 class GlideRows {
-  _GlideListState? _list;
+  /// Those that have it, the last to come last.
+  final _lists = <_GlideListState>[];
+  _GlideListState? get _list => _lists.lastOrNull;
 
   final _wholes = <Key, double>{};
 
@@ -209,7 +213,21 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
           widget.children.length,
       'Each child of a GlideList needs a key of its own.',
     );
-    widget.rows?._list = this;
+    _come(widget.rows);
+  }
+
+  /// It goes, for good or to come back elsewhere in the same frame, which lays
+  /// out what stands without it.
+  @override
+  void deactivate() {
+    _leave(widget.rows);
+    super.deactivate();
+  }
+
+  @override
+  void activate() {
+    super.activate();
+    _come(widget.rows);
   }
 
   @override
@@ -223,7 +241,7 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
     if (widget.rows != oldWidget.rows) {
       _leave(oldWidget.rows);
-      widget.rows?._list = this;
+      _come(widget.rows);
     }
     _motion.retime(Motion.of(context).medium);
     final list = context.findRenderObject() as _RenderGlideList?;
@@ -242,7 +260,6 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _leave(widget.rows);
     _controller.dispose();
     _motion.dispose();
     super.dispose();
@@ -257,9 +274,8 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
   final _slots = Expando<({Object from, Widget row})>();
   final _wrapped = Expando<Widget>();
 
-  void _leave(GlideRows? rows) {
-    if (rows?._list == this) rows!._list = null;
-  }
+  void _come(GlideRows? rows) => rows?._lists.add(this);
+  void _leave(GlideRows? rows) => rows?._lists.remove(this);
 
   /// [GlideRows.goTo].
   Future<void> _goTo(Key key, double under) async {

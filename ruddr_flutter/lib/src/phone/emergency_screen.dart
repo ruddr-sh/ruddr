@@ -9,7 +9,6 @@ import 'package:xterm2/xterm.dart' as xterm;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart' show AgentTerminal, TerminalOf;
-import '../theme/form_factor.dart' show onPhoneProvider;
 import '../shell/chat_composer.dart';
 import '../shell/composer.dart';
 import '../shell/live_terminal.dart';
@@ -335,7 +334,6 @@ class PhoneTerminal extends HookConsumerWidget {
       liveTerminalProvider(terminal).select((screen) => screen.takesKeys),
     );
     final keyboard = TerminalKeyboard(
-      onPhone: ref.watch(onPhoneProvider),
       takes: () => screen().takesKeys,
       copy: () => copyTerminalSelection(screen().terminal, selection),
       giveBack: typing.unfocus,

@@ -473,7 +473,8 @@ void askNewPageHere(WidgetRef ref) {
 void liveKey(WidgetRef ref, LivePage page, SiteKey key) => switch (key) {
   SiteKey.address => ref.read(liveAddressProvider.notifier).edit(page.id),
   SiteKey.close => ref.read(livePagesProvider.notifier).close(page.id),
-  SiteKey.newPage => ref.read(liveNewPageProvider.notifier).open(page.chat),
+  SiteKey.newPage when keyWorks(ref, Keys.newPage) =>
+    ref.read(liveNewPageProvider.notifier).open(page.chat),
   _ => windowKey(ref, key),
 };
 
@@ -491,7 +492,9 @@ void glanceKey(WidgetRef ref, SiteKey key) => switch (key) {
 /// window while it shows in the panel ([WindowKeys]; navigation.md, *Doors,
 /// menus and keys*, rule 5), and in its pane on the phone
 /// ([LiveShortcuts]). In the page's own view, WebView2 takes the first
-/// three, and the page hands the app the others ([handedKeys]).
+/// three, and the page hands the app the others ([handedKeys]). In the
+/// phone's frame, Alt+← goes back from the page once it's at its first, as
+/// the phone's Back does there ([backHere]; A660).
 Map<ShortcutActivator, VoidCallback> liveBindings(
   WidgetRef ref,
   LivePage page,
@@ -499,13 +502,16 @@ Map<ShortcutActivator, VoidCallback> liveBindings(
   SiteSurface? surface() =>
       ref.read(livePagesProvider.notifier).surfaceOf(page.id);
   return {
-    Keys.back: () => quietly(surface()?.back(), 'while going back'),
+    Keys.back: () => !page.canBack && ref.read(phoneFrameProvider).stands
+        ? backHere(ref)
+        : quietly(surface()?.back(), 'while going back'),
     Keys.forward: () => quietly(surface()?.forward(), 'while going forward'),
     Keys.reload: () =>
         quietly(surface()?.reload(), 'while loading a web page again'),
     Keys.address: () => liveKey(ref, page, SiteKey.address),
     Keys.close: () => liveKey(ref, page, SiteKey.close),
-    Keys.newPage: () => liveKey(ref, page, SiteKey.newPage),
+    if (keyWorks(ref, Keys.newPage))
+      Keys.newPage: () => liveKey(ref, page, SiteKey.newPage),
   };
 }
 

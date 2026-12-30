@@ -12,6 +12,7 @@ import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../phone/app_bar.dart' show ScreenHeadRule;
+import '../phone/phone_page.dart' show PhoneRoute;
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -302,6 +303,7 @@ class IssueView extends HookConsumerWidget {
 
     useEffect(
       () => EscapeOrder.join(() {
+        if (!PhoneRoute.showsIn(context)) return false;
         back();
         return true;
       }),

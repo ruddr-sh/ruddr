@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/emergency_screen.dart';
+import 'package:ruddr_flutter/src/shell/keys_sheet.dart' show KeysSheet;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
 
 import '../shell/live_terminal_test.dart' show letItDraw;
@@ -11,6 +12,7 @@ import '../support/app.dart';
 import '../support/chat_terminals.dart';
 import '../support/fixtures.dart';
 import '../support/images.dart' show fakeClipboard, setClipboardText;
+import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/terminal.dart';
@@ -185,6 +187,20 @@ void main() {
 
         expect(typedIn(backend), keyBytes.esc);
         expect(emergency, findsOneWidget);
+      });
+
+      testWidgets('when you press Ctrl+/, '
+          "then Ruddr's Keys opens, and the agent gets nothing (A660).", (
+        tester,
+      ) async {
+        await pushRetryFixScreen(tester, backend);
+        await tapTerminal(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.slash, ctrl: true);
+        await pumpThrough(tester);
+
+        expect(find.byType(KeysSheet), findsOneWidget);
+        expect(typedIn(backend), isEmpty);
       });
 
       testWidgets(

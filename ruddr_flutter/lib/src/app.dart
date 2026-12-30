@@ -78,9 +78,10 @@ class RuddrApp extends ConsumerWidget {
 /// height; and the desktop's in one from both, with the calls over either,
 /// but in a root whose readers of its backend don't run
 /// ([rootReadsProvider]), as an unpaired phone's. The window's keys work
-/// wherever the focus is in either frame on the desktop, its status bar's
-/// and a window narrowed to the phone's included ([WindowKeys];
-/// navigation.md, *Doors, menus and keys*, rule 5).
+/// wherever the focus is in either frame, the desktop's status bar's and a
+/// window narrowed to the phone's included ([WindowKeys]; navigation.md,
+/// *Doors, menus and keys*, rule 5), and on a paired phone or tablet, those
+/// that have a meaning there (A660).
 class _Frame extends HookConsumerWidget {
   const _Frame();
 
@@ -109,7 +110,9 @@ class _Frame extends HookConsumerWidget {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),
     };
-    final keyed = windowKeysWork(ref) ? WindowKeys(child: frame) : frame;
+    final keyed = reads || !ref.watch(onPhoneProvider)
+        ? WindowKeys(child: frame)
+        : frame;
     // Closed, a desktop's Ruddr goes on calling you (A546).
     return reads ? Calls(child: GoesOnClosed(child: keyed)) : keyed;
   }

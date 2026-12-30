@@ -9,7 +9,6 @@ import 'package:xterm2/xterm.dart' as xterm;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/live_terminal.dart';
-import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
@@ -777,7 +776,6 @@ final _standsFor = {
 /// while the terminal takes no keys, [takes].
 final class TerminalKeyboard {
   const TerminalKeyboard({
-    required this.onPhone,
     required this.takes,
     required this.copy,
     required this.giveBack,
@@ -787,9 +785,6 @@ final class TerminalKeyboard {
     this.answer,
     this.typesInField = false,
   });
-
-  /// Whether the app stands on a phone, which has no Ctrl+/ of its own.
-  final bool onPhone;
 
   /// Whether what you press reaches the program now
   /// ([LiveScreen.takesKeys]).
@@ -832,10 +827,8 @@ final class TerminalKeyboard {
     // Ctrl+Shift+Tab is, by the rule for Ctrl and Shift below.
     if (Keys.olderChat.accepts(event, keyboard)) return KeyEventResult.ignored;
     // Ctrl+/ is the window's too, Keys (A394), where a program would read it
-    // as Ctrl+_: on a desktop alone, as the window binds it.
-    if (!onPhone && Keys.showKeys.accepts(event, keyboard)) {
-      return KeyEventResult.ignored;
-    }
+    // as Ctrl+_.
+    if (Keys.showKeys.accepts(event, keyboard)) return KeyEventResult.ignored;
     // A paste goes as the terminal pastes, bracketed once the program asks
     // for it, before what you type after it.
     if (!asking && _pastes(event, keyboard)) {
@@ -945,7 +938,6 @@ class KeyedTerminal extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keys = useListenable(focus).hasFocus;
-    final onPhone = ref.watch(onPhoneProvider);
     useValueListenable(KeyLayout.now);
     final selection = useTerminalController();
     // What you select with the keys not yours takes the focus of its own,
@@ -966,7 +958,6 @@ class KeyedTerminal extends HookConsumerWidget {
     }, [selection, focus]);
     LiveScreen screen() => ref.read(liveTerminalProvider(terminal));
     final keyboard = TerminalKeyboard(
-      onPhone: onPhone,
       takes: () => screen().takesKeys,
       copy: () => copyTerminalSelection(screen().terminal, selection),
       giveBack: onGiveBack,

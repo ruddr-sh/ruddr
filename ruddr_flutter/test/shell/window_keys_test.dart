@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/home.dart' show Home;
 import 'package:ruddr_flutter/src/phone/page_screen.dart' show DecisionsScreen;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show NewChatProjectChip;
 import 'package:ruddr_flutter/src/shell/chat_name.dart';
@@ -20,7 +21,7 @@ import '../support/keys.dart';
 import '../support/list_find.dart' as list_find show findHasKeys;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import '../support/phone.dart' show setWindowSize;
+import '../support/phone.dart' show phoneStack, setWindowSize;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_page_test.dart' show drift, livePagesOf, testing;
@@ -452,6 +453,36 @@ void main() {
         await letPageSettle(tester);
 
         expect(find.byType(DecisionsScreen), findsOneWidget);
+      });
+
+      testWidgets('when Ctrl+K is pressed in its composer, '
+          'then Home shows, the cursor in its Find (A660).', (tester) async {
+        await openDesignPages(tester, withAllDoors());
+        await narrowTo500(tester);
+        await clickComposer(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.keyK, ctrl: true);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            screens: phoneStack(tester).join(', '),
+            keys: list_find.findHasKeys(tester, find.byType(Home)),
+          ),
+          (screens: 'Home', keys: true),
+        );
+      });
+
+      testWidgets('when Alt+← is pressed in its composer, '
+          'then Home shows (A660).', (tester) async {
+        await openDesignPages(tester, withAllDoors());
+        await narrowTo500(tester);
+        await clickComposer(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.arrowLeft, alt: true);
+        await letPageSettle(tester);
+
+        expect(phoneStack(tester), ['Home']);
       });
     },
   );

@@ -865,6 +865,27 @@ void main() {
     });
 
     testWidgets(
+      "when Tests and the reworded test's row are tapped, then Space, J and K are pressed on a keyboard attached to it, "
+      'then no test is marked, and the one tapped stays selected (A660).',
+      (tester) async {
+        await openTestsOnPhone(tester, backend);
+        await tester.tap(testRow(TestsPage.pickedAgain));
+        await letPageSettle(tester);
+        final selected = testsSelected(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+        await letPageSettle(tester);
+        final afterJ = testsSelected(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await letPageSettle(tester);
+
+        expect(backend.reviewTestMarks, isEmpty);
+        expect([afterJ, testsSelected(tester)], [selected, selected]);
+      },
+    );
+
+    testWidgets(
       'when Tests is tapped, '
       "then its view stands on the code's ground, as the review's code and Files' do (page 94's .tv; review.md, *One ground for the code*; A365).",
       (tester) async {

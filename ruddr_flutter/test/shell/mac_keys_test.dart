@@ -7,11 +7,19 @@ import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart';
 import '../support/pages.dart';
+import '../support/phone.dart' show phoneStack;
 import '../support/threads.dart' show restOn;
+import 'new_page_test.dart' show drift, livePagesOf, testing;
 import 'quick_note_test.dart' show noteDialog;
 import 'staged_test.dart' show efforts, openSearch, searchStaging, serverStages;
 import 'window_keys_test.dart'
-    show clickComposer, openDesignPages, panelShows, withAllDoors;
+    show
+        clickComposer,
+        narrowTo500,
+        openDesignPages,
+        openDrift,
+        panelShows,
+        withAllDoors;
 
 // The app's keys on a Mac (A123): each that takes Ctrl on Windows takes ⌘,
 // in the window, the composer and the note dialog alike, and its tips name
@@ -19,6 +27,17 @@ import 'window_keys_test.dart'
 
 /// A Mac, where ⌘ is the primary key.
 final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+/// Presses [key] with Alt held, waits out what it moves, and says whether
+/// Ruddr took it: a key it leaves goes on to the system, which moves a box's
+/// cursor by it.
+Future<bool> pressWithAlt(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+  final taken = await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+  await letPageSettle(tester);
+  return taken;
+}
 
 void main() {
   group(
@@ -81,6 +100,78 @@ void main() {
 
         expect(tipSays(plusButton, 'New chat', keys: '⌘N'), findsOneWidget);
       }, variant: mac);
+    },
+  );
+
+  testWidgets(
+    "Given Design pages open in a Mac's window narrowed to 500 points, its composer with the cursor, "
+    'when ⌥← is pressed, '
+    'then the key is left to the box, for the system to go back a word, and Design pages stays (A660).',
+    (tester) async {
+      await openDesignPages(tester, withAllDoors());
+      await narrowTo500(tester);
+      await clickComposer(tester);
+
+      final taken = await pressWithAlt(tester, LogicalKeyboardKey.arrowLeft);
+
+      expect(taken, isFalse);
+      expect(phoneStack(tester), ['Home', 'ChatScreen']);
+    },
+    variant: mac,
+  );
+
+  group(
+    "Given drift's page live beside Design pages on a Mac's desktop, gone on to Flutter's testing docs,",
+    () {
+      Future<void> openTesting(WidgetTester tester) async {
+        final web = await openDrift(tester);
+        web.shownSite.go(testing);
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        'when ⌥← is pressed in the composer, '
+        'then the key is left to the box, for the system to go back a word, and the page stays (A660).',
+        (tester) async {
+          await openTesting(tester);
+          await clickComposer(tester);
+
+          final taken = await pressWithAlt(
+            tester,
+            LogicalKeyboardKey.arrowLeft,
+          );
+
+          expect(taken, isFalse);
+          expect(livePagesOf(tester), [testing]);
+        },
+        variant: mac,
+      );
+
+      testWidgets(
+        'when ⌥← is pressed, no box with the cursor, and then ⌥→ in the composer, '
+        "then the page went back to drift's, and the second key is left to the box, for the system to go on a word (A660).",
+        (tester) async {
+          await openTesting(tester);
+
+          await pressWithAlt(tester, LogicalKeyboardKey.arrowLeft);
+          final back = [...livePagesOf(tester)];
+          await clickComposer(tester);
+          final taken = await pressWithAlt(
+            tester,
+            LogicalKeyboardKey.arrowRight,
+          );
+
+          expect(taken, isFalse);
+          expect(
+            [back, livePagesOf(tester)],
+            [
+              [drift],
+              [drift],
+            ],
+          );
+        },
+        variant: mac,
+      );
     },
   );
 
