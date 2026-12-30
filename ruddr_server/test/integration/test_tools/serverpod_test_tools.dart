@@ -162,8 +162,6 @@ import 'package:ruddr_server/src/generated/pages/page_view_event.dart'
 import 'package:ruddr_server/src/generated/pages/pages_style.dart' as _izv4c110;
 import 'package:ruddr_server/src/generated/pairing/paired_phones_event.dart'
     as _imxpmupt;
-import 'package:ruddr_server/src/generated/pairing/pairing_qr.dart'
-    as _i0kf3oat;
 import 'package:ruddr_server/src/generated/pairing/pairing_state.dart'
     as _ispte4hx;
 import 'package:ruddr_server/src/generated/pairing/pairing_token.dart'
@@ -1335,41 +1333,6 @@ class _AgentsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
-  }
-
-  _ida.Future<void> keys(
-    _ist.TestSessionBuilder sessionBuilder,
-    String agentId,
-    String key,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'keys',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'keys',
-          parameters: _ist.testObjectToJson({
-            'agentId': agentId,
-            'key': key,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<void>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
   }
 
   _ida.Future<void> stop(
@@ -7354,46 +7317,6 @@ class _MachineEndpoint {
     return _localTestStreamManager.outputStreamController.stream;
   }
 
-  _ida.Stream<_i2j4fsz9.TerminalEvent> signIn(
-    _ist.TestSessionBuilder sessionBuilder,
-    _iz9qp2ye.AgentKind agent,
-    String name,
-    _ida.Stream<_ibwqvhse.TerminalView> view,
-  ) {
-    var _localTestStreamManager =
-        _ist.TestStreamManager<_i2j4fsz9.TerminalEvent>();
-    _ist.callStreamFunctionAndHandleExceptions(
-      () async {
-        var _localUniqueSession =
-            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-              endpoint: 'machine',
-              method: 'signIn',
-            );
-        var _localCallContext = await _endpointDispatch
-            .getMethodStreamCallContext(
-              createSessionCallback: (_) => _localUniqueSession,
-              endpointPath: 'machine',
-              methodName: 'signIn',
-              arguments: {
-                'agent': _idc.jsonDecode(
-                  _is.SerializationManager.encode(agent),
-                ),
-                'name': name,
-              },
-              requestedInputStreams: ['view'],
-              serializationManager: _serializationManager,
-            );
-        await _localTestStreamManager.callStreamMethod(
-          _localCallContext,
-          _localUniqueSession,
-          {'view': view},
-        );
-      },
-      _localTestStreamManager.outputStreamController,
-    );
-    return _localTestStreamManager.outputStreamController.stream;
-  }
-
   _ida.Future<void> setSubscriptionPlan(
     _ist.TestSessionBuilder sessionBuilder,
     int id,
@@ -7476,34 +7399,6 @@ class _MachineEndpoint {
           endpointPath: 'machine',
           methodName: 'resetUsage',
           parameters: _ist.testObjectToJson({'agent': agent}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<void>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<void> resetCodex(_ist.TestSessionBuilder sessionBuilder) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'machine',
-            method: 'resetCodex',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'machine',
-          methodName: 'resetCodex',
-          parameters: _ist.testObjectToJson({}),
           serializationManager: _serializationManager,
         );
         var _localReturnValue =
@@ -8789,41 +8684,6 @@ class _PairingEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Future<String> claim(
-    _ist.TestSessionBuilder sessionBuilder,
-    _i1330vsi.DevicePlatform platform,
-    String? code,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'pairing',
-            method: 'claim',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'pairing',
-          methodName: 'claim',
-          parameters: _ist.testObjectToJson({
-            'platform': platform,
-            'code': code,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<String>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
   _ida.Future<_i4e4o6kx.PairingToken> claimWithKeys(
     _ist.TestSessionBuilder sessionBuilder,
     _i1330vsi.DevicePlatform platform,
@@ -8893,36 +8753,6 @@ class _PairingEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_i4e4o6kx.PairingToken>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<_i0kf3oat.PairingQr> code(
-    _ist.TestSessionBuilder sessionBuilder,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'pairing',
-            method: 'code',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'pairing',
-          methodName: 'code',
-          parameters: _ist.testObjectToJson({}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<_i0kf3oat.PairingQr>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -9428,37 +9258,6 @@ class _NotesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_i0g739lz.NoteView>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<void> openFlags(
-    _ist.TestSessionBuilder sessionBuilder,
-    int projectId,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'notes',
-            method: 'openFlags',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'notes',
-          methodName: 'openFlags',
-          parameters: _ist.testObjectToJson({'projectId': projectId}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

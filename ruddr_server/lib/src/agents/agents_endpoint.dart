@@ -157,9 +157,8 @@ class AgentsEndpoint extends Endpoint {
   /// before S228, which tells no size (S142; shell.md, The agent's live
   /// terminal): its size, then its output from hc's history and the screen
   /// now on, raw, for a terminal emulator, a new size before the output
-  /// drawn at it, and its end when its program ends. It only watches: what
-  /// you type goes by [keys] and [send], and this watch never resizes the
-  /// agent's terminal. [sizedTerminal] is the app's since.
+  /// drawn at it, and its end when its program ends. It only watches, and
+  /// never resizes the agent's terminal. [sizedTerminal] is the app's since.
   ///
   /// The app sends in [drawn] how many bytes of output it has drawn, in
   /// all, as it draws them: past a mebibyte sent and not drawn, the server
@@ -193,8 +192,8 @@ class AgentsEndpoint extends Endpoint {
   /// (`input`), as a terminal sends a key press or a paste in the program's
   /// modes (terminal/p2 A; terminal.md, *Your keys reach the program as
   /// bytes*). The server types them in order through the terminal's one
-  /// sizer, never [keys], so the narrowest view keeps the size. Refused,
-  /// and only the app watches and types, as [terminal].
+  /// sizer, so the narrowest view keeps the size. Refused, and only the app
+  /// watches and types, as [terminal].
   Stream<TerminalEvent> sizedTerminal(
     Session session,
     int chatId,
@@ -203,14 +202,6 @@ class AgentsEndpoint extends Endpoint {
     await RuddrServices.ownerVoice.check(session);
     yield* RuddrServices.agents.sizedTerminal(chatId, view);
   }
-
-  /// Presses one key in the agent's terminal: a character, or `enter`,
-  /// `esc`, `tab`, `shift+tab`, `backspace`, `up`, `down`, `left`, `right` or
-  /// `ctrl+c`. As you: an agent's process is refused.
-  Future<void> keys(Session session, String agentId, String key) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        return RuddrServices.agents.keys(agentId, key);
-      });
 
   /// Ends the agent's program and removes its terminal.
   Future<void> stop(Session session, String agentId) =>

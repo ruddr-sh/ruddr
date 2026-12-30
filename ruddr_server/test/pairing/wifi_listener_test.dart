@@ -21,7 +21,7 @@ void main() {
       setUpAll(() async {
         server = await startWithWifi();
         token = await server.appToken;
-        qr = await onApi(server, token, (client) => client.pairing.code());
+        qr = await shownQr(server, token);
       });
 
       test(
@@ -101,14 +101,14 @@ void main() {
       );
 
       test(
-        'when a client with no token calls pairing.code on the listener, then it is refused as unauthenticated.',
+        'when a client with no token opens pairing.pairPhone on the listener, then it is refused as unauthenticated.',
         () async {
           final failure = await failureOf(
             () => onWifi(
               server,
               qr.key!,
               null,
-              (client) => client.pairing.code(),
+              (client) => client.pairing.pairPhone().first,
             ),
           );
 
@@ -154,7 +154,8 @@ void main() {
               server,
               qr.key!,
               null,
-              (client) => client.pairing.claim(DevicePlatform.android, null),
+              (client) =>
+                  client.pairing.claimWithKeys(DevicePlatform.android, null),
             ),
           );
 
@@ -215,12 +216,15 @@ void main() {
               server,
               qr.key!,
               null,
-              (client) => client.pairing.claim(DevicePlatform.android, qr.code),
+              (client) => client.pairing.claimWithKeys(
+                DevicePlatform.android,
+                qr.code,
+              ),
             );
             first = await onWifi(
               server,
               qr.key!,
-              phone,
+              phone.token,
               (client) => client.machine.watch().first,
             );
           });
@@ -249,7 +253,7 @@ void main() {
                   server,
                   qr.key!,
                   null,
-                  (client) => client.pairing.claim(
+                  (client) => client.pairing.claimWithKeys(
                     DevicePlatform.android,
                     offered.code!.code,
                   ),
@@ -296,11 +300,7 @@ void main() {
       setUpAll(() async {
         server = await startWithWifi();
         token = await server.appToken;
-        before = (await onApi(
-          server,
-          token,
-          (client) => client.pairing.code(),
-        )).key!;
+        before = (await qrSeen(server, token)).key!;
       });
 
       group(
@@ -313,11 +313,7 @@ void main() {
             final restarted = await server.restarted();
             addTearDown(restarted.stop);
             await restarted.untilSaid(wifiListens);
-            after = (await onApi(
-              restarted,
-              token,
-              (client) => client.pairing.code(),
-            )).key;
+            after = (await qrSeen(restarted, token)).key;
             served = await keyServedOn(restarted.wifiPort!);
           });
 
@@ -341,11 +337,7 @@ void main() {
 
       setUpAll(() async {
         server = await startWithWifi();
-        qr = await onApi(
-          server,
-          await server.appToken,
-          (client) => client.pairing.code(),
-        );
+        qr = await shownQr(server, await server.appToken);
       });
 
       group(
@@ -366,8 +358,10 @@ void main() {
                   server,
                   qr.key!,
                   null,
-                  (client) =>
-                      client.pairing.claim(DevicePlatform.android, wrong),
+                  (client) => client.pairing.claimWithKeys(
+                    DevicePlatform.android,
+                    wrong,
+                  ),
                 ),
               );
             }
@@ -376,8 +370,10 @@ void main() {
                 server,
                 qr.key!,
                 null,
-                (client) =>
-                    client.pairing.claim(DevicePlatform.android, qr.code),
+                (client) => client.pairing.claimWithKeys(
+                  DevicePlatform.android,
+                  qr.code,
+                ),
               ),
             );
           });
@@ -463,11 +459,12 @@ void main() {
               token,
               (client) => client.pairing.reset(),
             );
-            claimed = await onApi(
+            claimed = (await onApi(
               server,
               null,
-              (client) => client.pairing.claim(DevicePlatform.windows, null),
-            );
+              (client) =>
+                  client.pairing.claimWithKeys(DevicePlatform.windows, null),
+            )).token;
           });
 
           test('then the reset unpairs your app.', () {

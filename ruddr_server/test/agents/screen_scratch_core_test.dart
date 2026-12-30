@@ -74,34 +74,6 @@ void main() {
               expect(view.text, allOf(contains(question), contains(yes)));
             },
           );
-
-          test(
-            'when you press Y, a space, Esc, Enter, Up and Ctrl+C, '
-            'then the agent read those bytes in order.',
-            () async {
-              // As Claude's terminal asks keys of hc (the kitty keyboard
-              // protocol's, disambiguated): Y with its shift, a space, Esc,
-              // Enter, Up, then Ctrl+C.
-              const read =
-                  '1b5b3132313a38393b3275'
-                  '20'
-                  '1b5b323775'
-                  '0d'
-                  '1b5b41'
-                  '1b5b39393b3575';
-              final from = Player.readsIn(core.home);
-              for (final key in ['Y', ' ', 'esc', 'enter', 'up', 'ctrl+c']) {
-                await agents.keys(agent.id, key);
-              }
-              await until(
-                () =>
-                    _hex(Player.typedIn(core.home, from: from)).length >=
-                    read.length,
-              );
-
-              expect(_hex(Player.typedIn(core.home, from: from)), read);
-            },
-          );
         },
       );
     },
@@ -123,8 +95,3 @@ Future<void> _screenShows(
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 }
-
-/// [bytes], as text a byte a character, in hex.
-String _hex(String bytes) => [
-  for (final byte in bytes.codeUnits) byte.toRadixString(16).padLeft(2, '0'),
-].join();

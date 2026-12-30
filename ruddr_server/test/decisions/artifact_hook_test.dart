@@ -71,8 +71,8 @@ void main() {
       ];
 
       expect(routed, [
-        [r'"${RUDDR_HOOKS:-$COMMAND_HOOKS}"/on-artifact.sh'],
-        [r'"${RUDDR_HOOKS:-$COMMAND_HOOKS}"/on-artifact.sh'],
+        [r'"${RUDDR_HOOKS}"/on-artifact.sh'],
+        [r'"${RUDDR_HOOKS}"/on-artifact.sh'],
       ]);
     },
   );

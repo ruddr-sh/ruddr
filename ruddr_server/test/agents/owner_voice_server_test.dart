@@ -14,12 +14,12 @@ import '../support/kernel_programs.dart';
 /// ruddr_client against the server given first, with ids no chat or
 /// decision has, carrying the token `APP_TOKEN` names, if any (S269), as an
 /// agent's own script would on the app's client, or the app itself: a
-/// message, keys, a launch's first task, an Allow, a decision's note and
+/// message, a launch's first task, an Allow, a decision's note and
 /// answer, a page's note and write, how and when a page's notes go and a
 /// waiting one's delete (S81) and edit (S136), a question on the state, a new project and
 /// a project's colour (S106), a watch of a chat's live terminal, which
 /// shows whatever its agent saw (S142), and a note posted as an issue
-/// (S150), a phone's push target and a code that pairs another device
+/// (S150), a phone's push target and Pair a phone's panel
 /// (S269), a restart from the Mac app's build (S309), this machine's
 /// account's watch, sign-in, its cancel and sign-out (S418), its plan's
 /// read and a link to the site (S419), an agent's answer you report to
@@ -55,7 +55,6 @@ Future<void> main(List<String> args) async {
       'agents.sendToChat',
       () => client.agents.sendToChat(999999, 'Hi'),
     );
-    await call('agents.keys', () => client.agents.keys('t-s71', 'enter'));
     await call('agents.interrupt', () => client.agents.interrupt('t-s71'));
     await call(
       'agents.launch with a task',
@@ -109,8 +108,6 @@ Future<void> main(List<String> args) async {
     );
     await call('chats.seen', () => client.chats.seen(999999));
     // Reset now spends one of Codex's account's resets (S145).
-    await call('machine.resetCodex', () => client.machine.resetCodex());
-    // And by the agent's kind (S180).
     await call(
       'machine.resetUsage',
       () => client.machine.resetUsage(AgentKind.codex),
@@ -153,7 +150,7 @@ Future<void> main(List<String> args) async {
       'devices.register',
       () => client.devices.register(DevicePlatform.android, 'phone-s269'),
     );
-    await call('pairing.code', () => client.pairing.code());
+    await call('pairing.pairPhone', () => client.pairing.pairPhone().first);
     await call('machine.restart', () => client.machine.restart());
     await call('machine.add', () => client.machine.add('s71-none'));
     await call(
@@ -199,7 +196,6 @@ Future<void> main(List<String> args) async {
 const spoken = [
   'agents.send',
   'agents.sendToChat',
-  'agents.keys',
   'agents.interrupt',
   'agents.launch with a task',
   'approvals.answer',
@@ -217,7 +213,6 @@ const spoken = [
   'decisions.delete',
   'decisions.edit',
   'chats.seen',
-  'machine.resetCodex',
   'machine.resetUsage',
   'state.ask',
   'projects.make',
@@ -229,7 +224,7 @@ const spoken = [
   'agents.updateAll',
   'notes.postIssue',
   'devices.register',
-  'pairing.code',
+  'pairing.pairPhone',
   'machine.restart',
   'machine.add',
   'machine.signInAgent',
@@ -254,7 +249,6 @@ const spoken = [
 const gated = {
   'agents.send',
   'agents.sendToChat',
-  'agents.keys',
   'agents.interrupt',
   'agents.launch with a task',
   'decisions.note',
@@ -271,7 +265,6 @@ const gated = {
   'decisions.delete',
   'decisions.edit',
   'chats.seen',
-  'machine.resetCodex',
   'machine.resetUsage',
   'state.ask',
   'projects.make',
@@ -508,16 +501,6 @@ void main() {
           expect(
             answers['agents.launch with a task'],
             'invalid: no folder at /s71-none',
-          );
-        },
-      );
-
-      test(
-        'then its Reset now goes on, refused only as Codex\'s account holds no reset.',
-        () {
-          expect(
-            answers['machine.resetCodex'],
-            'invalid: Codex\'s account has no resets left',
           );
         },
       );

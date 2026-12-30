@@ -76,7 +76,7 @@ void main() {
       );
 
       group(
-        'when Codex runs it in an agent the service launched before the rename, whose COMMAND_HOOKS names the service\'s hooks,',
+        'when Codex runs it where COMMAND_HOOKS alone names the service\'s hooks, as its words from the rename still take it (S898),',
         () {
           late _Run run;
 
@@ -85,7 +85,6 @@ void main() {
             run = await _runHook(command, {
               'HOME': home.path,
               'PATH': '/usr/bin:/bin',
-              'COMMAND_AGENT': '1',
               'COMMAND_HOOKS': serviceHooks,
             });
           });

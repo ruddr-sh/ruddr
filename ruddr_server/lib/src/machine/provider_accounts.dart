@@ -630,14 +630,6 @@ final class ProviderAccounts implements AccountReads {
     return _talk(command, name, (talk) => resets(talk, _now, _log));
   }
 
-  /// Claude's and Codex's reads, its check and Codex's reset, by name, as
-  /// before S180.
-  Future<UsageReading?> readClaude() => read(AgentKind.claude);
-  Future<UsageReading?> readCodex() => read(AgentKind.codex);
-  Future<TokenCheck> checkClaudeToken(String token) =>
-      checkToken(AgentKind.claude, token);
-  Future<(UsageReset, UsageReading?)> resetCodex() => reset(AgentKind.codex);
-
   /// Fails every read still under way and waits for its program to end,
   /// then removes the folder they ran in. A read asked for after it fails
   /// at once; one that began before it never starts its program.

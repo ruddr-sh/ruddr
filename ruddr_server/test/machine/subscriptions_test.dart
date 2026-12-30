@@ -239,7 +239,7 @@ void main() {
           final accounts = checkRefusing(401, log: log);
           subscriptions = await keptSubscriptions(
             builder,
-            check: accounts.checkClaudeToken,
+            check: (token) => accounts.checkToken(AgentKind.claude, token),
             log: log,
           );
         });

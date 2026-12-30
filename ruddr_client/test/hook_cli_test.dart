@@ -69,13 +69,13 @@ void main() {
   });
 
   /// What an agent's environment gives the CLI in [root]'s home, in hc
-  /// terminal t7: [agent], its mark, `RUDDR_AGENT` unless given.
-  Map<String, String> agentIn(String root, {String agent = 'RUDDR_AGENT'}) => {
+  /// terminal t7.
+  Map<String, String> agentIn(String root) => {
     'HOME': '$root/home',
     'PATH': '/usr/bin:/bin',
     'PROBE_ROOT': root,
     'HC_TERMINAL_ID': 't7',
-    agent: '1',
+    'RUDDR_AGENT': '1',
   };
 
   const yours = r'cat > "$PROBE_ROOT/yours"; echo your line';
@@ -188,30 +188,6 @@ void main() {
       );
 
       expect([ran['requests'], ran['out']], [<Object?>[], 'your line\n']);
-    },
-  );
-
-  test(
-    'Given an agent the server launched before the rename, as COMMAND_AGENT marks it, in hc terminal t7, with your status line, '
-    'when Claude runs its status line, '
-    'then it sends the server the line.',
-    () async {
-      final root = await homeWith(yours: yours);
-
-      final ran = await cli.run(
-        ['hook', 'statusline'],
-        replies: [null],
-        input: lineIn(root),
-        environment: agentIn(root, agent: 'COMMAND_AGENT'),
-      );
-
-      expect(
-        [
-          for (final request in ran['requests']! as List)
-            (request as Map)['path'],
-        ],
-        ['/hooks/statusLine'],
-      );
     },
   );
 

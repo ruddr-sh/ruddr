@@ -285,92 +285,47 @@ void main() {
         });
 
         group(
-          'when you open its flags at 09:00, and then the adoption is kept,',
+          'when you give it #336699, and then the adoption is kept,',
           () {
             late ProjectView view;
             late Project kept;
 
             setUpAll(() async {
-              final opening = projects.openFlags(projectId);
+              final coloring = projects.setColor(projectId, '#336699');
               await until(() async {
                 final row = await Project.db.findById(
                   builder.build(),
                   projectId,
                 );
-                return row!.flagsSeenAt != null;
-              }, what: 'its flags kept as seen');
+                return row!.color == '#336699';
+              }, what: 'its colour kept');
               release.complete();
-              await opening;
+              await coloring;
               await reading;
               view = await projects.view(projectId);
               kept = (await Project.db.findById(builder.build(), projectId))!;
             });
 
             test(
-              'then its view names its repository and its flags seen at 09:00.',
+              'then its view names its repository and its colour.',
               () {
                 expect(
-                  (view.gitHub, view.flagsSeenAt),
-                  ('acme/rocket-sled', DateTime.utc(2026, 11, 20, 9)),
+                  (view.gitHub, view.color),
+                  ('acme/rocket-sled', '#336699'),
                 );
               },
             );
 
             test('then the project kept on disk has both.', () {
               expect(
-                (kept.gitDir != null, kept.flagsSeenAt),
-                (true, DateTime.utc(2026, 11, 20, 9)),
+                (kept.gitDir != null, kept.color),
+                (true, '#336699'),
               );
             });
           },
         );
       },
     );
-
-    group('Given a project whose flags\' fold was never opened, watched,', () {
-      late ProjectService projects;
-      late int projectId;
-      late List<ProjectEvent> events;
-      late DateTime clock;
-
-      setUpAll(() async {
-        clock = DateTime.utc(2026, 11, 20, 8);
-        projects = await projectsOn(builder, now: () => clock);
-        projectId = (await projects.projectFor(await scratchFolder('folded')))!;
-        events = <ProjectEvent>[];
-        final watching = projects.watch().listen(events.add);
-        addTearDown(watching.cancel);
-        await until(() => events.isNotEmpty);
-      });
-
-      group('when you open it at 09:00,', () {
-        late ProjectView view;
-
-        setUpAll(() async {
-          clock = DateTime.utc(2026, 11, 20, 9);
-          await projects.openFlags(projectId);
-          await until(
-            () => events.any((event) => event.project?.id == projectId),
-          );
-          view = await projects.view(projectId);
-        });
-
-        test('then its view counts its flags seen at 09:00.', () {
-          expect(view.flagsSeenAt, DateTime.utc(2026, 11, 20, 9));
-        });
-
-        test('then the projects\' stream tells it with that time.', () {
-          expect(
-            [
-              for (final event in events)
-                if (event.project?.id == projectId)
-                  (event.kind, event.project!.flagsSeenAt),
-            ],
-            [(ProjectEventKind.changed, DateTime.utc(2026, 11, 20, 9))],
-          );
-        });
-      });
-    });
 
     group(
       'Given a note "Flaky CI" in a project on acme/rocket-sled, and GitHub as your gh login,',

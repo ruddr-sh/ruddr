@@ -21,7 +21,6 @@ agents:
   - screen:
   - terminal:
   - sizedTerminal:
-  - keys:
   - stop:
   - pause:
   - resume:
@@ -199,11 +198,9 @@ machine:
   - keepSubscription:
   - addSubscription:
   - signInSubscription:
-  - signIn:
   - setSubscriptionPlan:
   - removeSubscription:
   - resetUsage:
-  - resetCodex:
 ruddr:
   - identify:
   - savings:
@@ -240,10 +237,8 @@ pages:
   - seen:
   - read:
 pairing:
-  - claim:
   - claimWithKeys:
   - claimInstead:
-  - code:
   - pairPhone:
   - reset:
   - phones:
@@ -259,7 +254,6 @@ notes:
   - takePicture:
   - delete:
   - move:
-  - openFlags:
   - postIssue:
   - image:
 projects:

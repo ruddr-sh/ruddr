@@ -147,12 +147,6 @@ class NotesEndpoint extends Endpoint {
   Future<NoteView> move(Session session, String id, int projectId) =>
       RuddrServices.projects.move(id, projectId);
 
-  /// Opens project [projectId]'s flags' fold (S150; flags.md): the flags
-  /// filed until now count as seen, on every device, and `projects.watch`
-  /// tells the project with its `flagsSeenAt`. Never moved back.
-  Future<void> openFlags(Session session, int projectId) =>
-      RuddrServices.projects.openFlags(projectId);
-
   /// Post as an issue (S150; github.md, What Post sends): posts [title] and
   /// [body] as a new issue of note [noteId]'s project's repository on
   /// GitHub, as your gh login, then deletes the note, a flag's out of its

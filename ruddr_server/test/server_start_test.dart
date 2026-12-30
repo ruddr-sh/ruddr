@@ -564,7 +564,10 @@ class StartedServer {
   Future<String> get appToken => _appToken ??= () async {
     final client = Client('http://127.0.0.1:$port/');
     try {
-      return await client.pairing.claim(DevicePlatform.windows, null);
+      return (await client.pairing.claimWithKeys(
+        DevicePlatform.windows,
+        null,
+      )).token;
     } finally {
       client.close();
     }

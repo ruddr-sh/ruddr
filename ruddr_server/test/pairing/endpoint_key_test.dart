@@ -12,7 +12,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:test/test.dart';
 
 import '../server_start_test.dart' show StartedServer;
-import 'support/wifi_clients.dart' show wifiClient;
+import 'support/wifi_clients.dart' show qrSeen, shownQr, wifiClient;
 
 /// Anywhere's two keys in a pairing (S477; anywhere.md, How the two meet;
 /// anywhere/p1 A), against the compiled server: its endpoint's Ed25519 key,
@@ -94,8 +94,7 @@ void main() {
           secret = await key.readAsBytes();
           mode = (await key.stat()).mode & 0x1ff;
           keyId = await endpointIdOf(secret);
-          final app = clientOf(server, await server.appToken);
-          qrId = (await app.pairing.code()).endpointId;
+          qrId = (await qrSeen(server, await server.appToken)).endpointId;
         });
 
         test(
@@ -125,8 +124,7 @@ void main() {
       setUp(() async {
         server = await started();
         secret = await keyOf(server).readAsBytes();
-        final app = clientOf(server, await server.appToken);
-        before = (await app.pairing.code()).endpointId;
+        before = (await qrSeen(server, await server.appToken)).endpointId;
       });
 
       group('when it restarts, and your app makes a code again,', () {
@@ -137,8 +135,7 @@ void main() {
           final restarted = await server.restarted();
           addTearDown(restarted.stop);
           after = await keyOf(restarted).readAsBytes();
-          final app = clientOf(restarted, await server.appToken);
-          again = (await app.pairing.code()).endpointId;
+          again = (await qrSeen(restarted, await server.appToken)).endpointId;
         });
 
         test('then its key reads the same.', () {
@@ -160,12 +157,9 @@ void main() {
             await clientOf(server, await server.appToken).pairing.reset();
             final paired = await clientOf(
               server,
-            ).pairing.claim(DevicePlatform.windows, null);
+            ).pairing.claimWithKeys(DevicePlatform.windows, null);
             after = await keyOf(server).readAsBytes();
-            again = (await clientOf(
-              server,
-              paired,
-            ).pairing.code()).endpointId;
+            again = (await qrSeen(server, paired.token)).endpointId;
           });
 
           test('then its key reads the same.', () {
@@ -226,8 +220,7 @@ void main() {
       setUpAll(() async {
         server = await started();
         serverId = await endpointIdOf(await keyOf(server).readAsBytes());
-        final app = clientOf(server, await server.appToken);
-        code = (await app.pairing.code()).code;
+        code = (await shownQr(server, await server.appToken)).code;
       });
 
       group(
@@ -332,50 +325,6 @@ void main() {
               .then<Object?>((_) => null, onError: (Object error) => error);
 
           expect(failure, isA<ServerpodClientForbidden>());
-        },
-      );
-    },
-  );
-
-  group(
-    'Given the compiled server, started in a fresh data folder, and a code your desktop app made for a phone whose app is from before S477,',
-    () {
-      late StartedServer server;
-      late String code;
-
-      setUpAll(() async {
-        server = await started();
-        final app = clientOf(server, await server.appToken);
-        code = (await app.pairing.code()).code;
-      });
-
-      group(
-        'when that phone claims with it through pairing.claim, as its app\'s client calls it, reading the answer as a string,',
-        () {
-          late String answer;
-          late PairingQr made;
-          late Map<String, String?> kept;
-
-          setUpAll(() async {
-            answer = await clientOf(server).callServerEndpoint<String>(
-              'pairing',
-              'claim',
-              {'platform': DevicePlatform.android, 'code': code},
-            );
-            made = await clientOf(server, answer).pairing.code();
-            kept = endpointIdsKept(server);
-          });
-
-          test(
-            'then the answer is its token, which a call in your voice takes.',
-            () {
-              expect(made.code, isNotEmpty);
-            },
-          );
-
-          test('then its pairing keeps no EndpointId.', () {
-            expect(kept, containsPair('android', null));
-          });
         },
       );
     },

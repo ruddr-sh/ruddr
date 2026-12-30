@@ -7,9 +7,8 @@
 # date is on every machine), the CLI found as cli.sh finds it. A chat
 # without a token, or a server that refuses, lets Claude's own dialog
 # through: the hook prints no decision, and the CLI's words go to stderr.
-# An agent started before the rename to Ruddr carries COMMAND_AGENT instead.
 # Claude's alone, which names no RUDDR_AGENT_KIND (S187).
-[ "${RUDDR_AGENT:-${COMMAND_AGENT:-}}" = 1 ] && [ -n "${RUDDR_TOKEN:-}" ] || { cat >/dev/null; exit 0; }
+[ "${RUDDR_AGENT:-}" = 1 ] && [ -n "${RUDDR_TOKEN:-}" ] || { cat >/dev/null; exit 0; }
 [ "${RUDDR_AGENT_KIND:-claude}" = claude ] || { cat >/dev/null; exit 0; }
 . "${0%/*}/cli.sh"
 if said=$("$(ruddr_cli)" hook ask 2>&1); then

@@ -77,13 +77,8 @@ Future<String> pairAway(
   String? endpointId,
   String at = '127.0.0.1',
 }) async {
-  final qr = await onApi(
-    server,
-    await server.appToken,
-    (client) => client.pairing.code(),
-  );
-  // At 127.0.0.1, as through Anywhere: with no phone paired and no panel
-  // open, your network isn't let in yet (S573).
+  final panel = PairPanel.open(server, await server.appToken);
+  final qr = await panel.nextCode();
   final claimed = await onWifi(
     server,
     key,
@@ -95,6 +90,7 @@ Future<String> pairAway(
       model: model,
     ),
   );
+  await panel.close();
   if (at != '127.0.0.1') {
     await server.untilSaid('wifi: your network reaches this server on port');
   }

@@ -1241,10 +1241,6 @@ $out.Flush()
     }
   }
 
-  /// Codex's Reset now, by name, as the wire's `machine.resetCodex` from
-  /// before S180 asks it ([resetUsage]).
-  Future<void> resetCodex() => resetUsage(AgentKind.codex);
-
   /// Whether one of the app's chats' agents of [vendor] runs.
   bool _runs(AgentKind vendor) => gateway.terminals.values.any(
     (terminal) => _chatRuns(terminal, vendor),

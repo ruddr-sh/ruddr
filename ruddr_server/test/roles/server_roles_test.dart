@@ -163,7 +163,10 @@ final class _Server {
   Future<String> get appToken => _appToken ??= () async {
     final client = Client(address);
     try {
-      return await client.pairing.claim(DevicePlatform.windows, null);
+      return (await client.pairing.claimWithKeys(
+        DevicePlatform.windows,
+        null,
+      )).token;
     } finally {
       client.close();
     }

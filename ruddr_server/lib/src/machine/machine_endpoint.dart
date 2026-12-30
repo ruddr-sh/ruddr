@@ -255,19 +255,6 @@ class MachineEndpoint extends Endpoint {
     yield* RuddrServices.signIns.signIn(agent, view);
   }
 
-  /// S351's sign-in, which took the subscription's [name]: kept as the
-  /// last release's server has it, as the wire only grows (startup.md). A
-  /// subscription is named by its account now (grok-subs/p2 A), so [name]
-  /// goes unread, and it signs in as [signInSubscription] does.
-  Stream<TerminalEvent> signIn(
-    Session session,
-    AgentKind agent,
-    String name,
-    Stream<TerminalView> view,
-  ) async* {
-    yield* signInSubscription(session, agent, view);
-  }
-
   /// Sets Claude's subscription [id]'s plan to [plan] (S222), as its row
   /// changes it, for the owner alone: the server's question of its plan,
   /// if one is open, is withdrawn. Main's plan is its login's, and no row
@@ -310,14 +297,5 @@ class MachineEndpoint extends Endpoint {
   Future<void> resetUsage(Session session, AgentKind agent) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.machine.resetUsage(agent);
-      });
-
-  /// Codex's Reset now, as the wire asked it before S180: [resetUsage] of
-  /// Codex, which the app calls until A147 reads the descriptors.
-  ///
-  /// Throws as [resetUsage] does.
-  Future<void> resetCodex(Session session) =>
-      RuddrServices.ownerVoice.speak(session, () async {
-        await RuddrServices.machine.resetCodex();
       });
 }

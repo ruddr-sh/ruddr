@@ -52,7 +52,7 @@ void main() {
         final reads = ProviderAccounts(
           claude: claude.program('usage/logged_in.jsonl', notes: ran),
         );
-        await reads.readClaude();
+        await reads.read(AgentKind.claude);
         await reads.close();
         folder = await ranIn(ran);
       });
@@ -154,7 +154,10 @@ void main() {
               claude: claude.program('usage/logged_in.jsonl', notes: claudeRan),
               codex: codex.program('usage/logged_in.jsonl', notes: codexRan),
             );
-            await Future.wait([reads.readClaude(), reads.readCodex()]);
+            await Future.wait([
+              reads.read(AgentKind.claude),
+              reads.read(AgentKind.codex),
+            ]);
             await reads.close();
             claudeRanIn = (await ranIn(claudeRan)).path;
             codexRanIn = (await ranIn(codexRan)).path;
@@ -192,7 +195,7 @@ void main() {
             claude: claude.program('usage/logged_in.jsonl'),
             under: under,
           );
-          final reading = reads.readClaude();
+          final reading = reads.read(AgentKind.claude);
           await reads.close();
           try {
             await reading;
@@ -229,7 +232,7 @@ void main() {
       );
       addTearDown(reads.close);
 
-      expect(await reads.readClaude(), isNull);
+      expect(await reads.read(AgentKind.claude), isNull);
     },
   );
 
@@ -244,7 +247,7 @@ void main() {
       addTearDown(reads.close);
 
       await expectLater(
-        reads.readCodex(),
+        reads.read(AgentKind.codex),
         throwsA(
           isA<AccountException>().having(
             (error) => error.message,
@@ -339,7 +342,7 @@ void main() {
           addTearDown(reads.close);
 
           await expectLater(
-            reads.readCodex(),
+            reads.read(AgentKind.codex),
             throwsA(
               isA<AccountException>().having(
                 (error) => error.message,
@@ -376,7 +379,7 @@ void main() {
           addTearDown(reads.close);
           final read = minute.run(() async {
             try {
-              await reads.readCodex();
+              await reads.read(AgentKind.codex);
             } on AccountException catch (error) {
               failure = error;
             }

@@ -62,7 +62,7 @@ final class Subscriptions {
 
   /// Checks a token as it's added, and one kept unconfirmed again: whether
   /// Claude's login took it, the status it refused it with, or that it
-  /// didn't tell ([ProviderAccounts.checkClaudeToken]); none takes every
+  /// didn't tell ([ProviderAccounts.checkToken]); none takes every
   /// token.
   final Future<TokenCheck> Function(String token)? check;
 

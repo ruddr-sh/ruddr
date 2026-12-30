@@ -319,7 +319,7 @@ void main() {
             },
             resetsLeft: 2,
           );
-          await world.machine.resetCodex();
+          await world.machine.resetUsage(AgentKind.codex);
 
           expect(
             [

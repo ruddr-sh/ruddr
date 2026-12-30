@@ -111,7 +111,7 @@ const refusedToken = 'sk-ant-oat01-ruddr-live-run-refused-token';
 
 /// Records [agent]'s check of [refusedToken] into [out], as the server
 /// checks a subscription's token as it's added
-/// ([ProviderAccounts.checkClaudeToken]), run by [cli]: one turn of its
+/// ([ProviderAccounts.checkToken]), run by [cli]: one turn of its
 /// cheapest model, which its login refuses. The token, none's, goes
 /// through the clean environment ([clean]), which would drop the check's
 /// own, and never into the conversation recorded.
@@ -150,7 +150,7 @@ Future<void> recordTokenTaken(
 
 /// Records [agent]'s check of a token into [out]'s [name], run by [cli]
 /// through [through], as the server checks a subscription's token as it's
-/// added ([ProviderAccounts.checkClaudeToken]): one turn of its cheapest
+/// added ([ProviderAccounts.checkToken]): one turn of its cheapest
 /// model.
 Future<void> _recordCheck(
   LiveAgent agent,

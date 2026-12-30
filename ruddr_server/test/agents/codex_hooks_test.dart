@@ -6,6 +6,24 @@ import 'package:test/test.dart';
 
 const command = '/srv/ruddr/hooks/on-session-start.sh';
 
+/// The hook as an entry of its own.
+const CodexHookEntry entry = (
+  event: 'SessionStart',
+  command: command,
+  matcher: null,
+  timeout: null,
+  replaces: [],
+);
+
+/// The hook in the place of the one that runs `former start`.
+const CodexHookEntry inPlaceOfFormer = (
+  event: 'SessionStart',
+  command: command,
+  matcher: null,
+  timeout: null,
+  replaces: ['former start'],
+);
+
 /// Another tool's entry, as herdr's or Orca's would be.
 const otherTools = '''
 {
@@ -34,10 +52,10 @@ void main() {
       late Object? installed;
 
       setUpAll(() async {
-        result = await installCodexSessionStartHook(
+        result = (await installCodexHooks(
           codexHome: codexHome.path,
-          command: command,
-        );
+          entries: const [entry],
+        )).single;
         installed = jsonDecode(
           await File('${codexHome.path}/hooks.json').readAsString(),
         );
@@ -78,11 +96,11 @@ void main() {
       late String backup;
 
       setUpAll(() async {
-        result = await installCodexSessionStartHook(
+        result = (await installCodexHooks(
           codexHome: codexHome.path,
-          command: command,
+          entries: const [entry],
           now: () => DateTime.fromMillisecondsSinceEpoch(1794031257032),
-        );
+        )).single;
         installedHooks =
             jsonDecode(
                   await File('${codexHome.path}/hooks.json').readAsString(),
@@ -135,9 +153,9 @@ void main() {
       codexHome = await Directory.systemTemp.createTemp('codex.');
       addTearDown(() => codexHome.delete(recursive: true));
       await File('${codexHome.path}/hooks.json').writeAsString(otherTools);
-      await installCodexSessionStartHook(
+      await installCodexHooks(
         codexHome: codexHome.path,
-        command: command,
+        entries: const [entry],
       );
       before = await File('${codexHome.path}/hooks.json').readAsString();
     });
@@ -146,10 +164,10 @@ void main() {
       'when the hook is installed again, '
       'then it reports already installed and changes nothing.',
       () async {
-        final again = await installCodexSessionStartHook(
+        final again = (await installCodexHooks(
           codexHome: codexHome.path,
-          command: command,
-        );
+          entries: const [entry],
+        )).single;
         final after = await File('${codexHome.path}/hooks.json').readAsString();
 
         expect(again, CodexHookInstall.alreadyInstalled);
@@ -188,11 +206,10 @@ void main() {
         late Object? installed;
 
         setUpAll(() async {
-          result = await installCodexSessionStartHook(
+          result = (await installCodexHooks(
             codexHome: codexHome.path,
-            command: command,
-            replaces: const ['former start'],
-          );
+            entries: const [inPlaceOfFormer],
+          )).single;
           installed = jsonDecode(
             await File('${codexHome.path}/hooks.json').readAsString(),
           );
@@ -254,11 +271,10 @@ void main() {
 
       test('when the hook is installed in its place, '
           'then only the new one stays.', () async {
-        final result = await installCodexSessionStartHook(
+        final result = (await installCodexHooks(
           codexHome: codexHome.path,
-          command: command,
-          replaces: const ['former start'],
-        );
+          entries: const [inPlaceOfFormer],
+        )).single;
         final installed = jsonDecode(
           await File('${codexHome.path}/hooks.json').readAsString(),
         );
@@ -390,9 +406,9 @@ void main() {
       () async {
         Object? failure;
         try {
-          await installCodexSessionStartHook(
+          await installCodexHooks(
             codexHome: codexHome.path,
-            command: command,
+            entries: const [entry],
           );
         } on FormatException catch (error) {
           failure = error;

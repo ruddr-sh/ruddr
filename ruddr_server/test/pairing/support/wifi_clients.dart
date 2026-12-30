@@ -133,6 +133,21 @@ final class PairPanel {
   }
 }
 
+/// The QR of the code your desktop app, with [token], shows on [server], its
+/// panel held open until the test ends, or its phone paired: the code pairs
+/// until then.
+Future<PairingQr> shownQr(StartedServer server, String token) =>
+    PairPanel.open(server, token).nextCode();
+
+/// What the QR your desktop app, with [token], shows on [server] carries, its
+/// panel closed again: its code pairs nothing.
+Future<PairingQr> qrSeen(StartedServer server, String token) async {
+  final panel = PairPanel.open(server, token);
+  final qr = await panel.nextCode();
+  await panel.close();
+  return qr;
+}
+
 /// The failure of [call], or null when it went through.
 Future<Object?> failureOf(Future<Object?> Function() call) =>
     call().then<Object?>((_) => null, onError: (Object error) => error);

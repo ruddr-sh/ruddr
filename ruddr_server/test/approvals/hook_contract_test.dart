@@ -286,48 +286,6 @@ void main() {
   );
 
   group(
-    'Given the real permission hook and hc replying on its second poll, in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS,',
-    () {
-      late HookHarness harness;
-
-      setUpAll(() async {
-        harness = await HookHarness.create('reply');
-      });
-
-      group('when its settings entry runs it,', () {
-        late HookResult result;
-
-        setUpAll(() async {
-          result = await harness.run(
-            'ls -la',
-            agent: 'COMMAND_AGENT',
-            hooks: 'COMMAND_HOOKS',
-          );
-        });
-
-        test('then it asks under ruddr.ask.', () {
-          final asked = result.calls.firstWhere(
-            (call) => call.first == 'label',
-          )[2];
-          expect(asked, matches(RegExp(r'^ruddr\.ask\.a1000p\d+=')));
-        });
-
-        test(
-          'then it takes the reply under ruddr.reply and returns Allow.',
-          () {
-            expect(jsonDecode(result.output), {
-              'hookSpecificOutput': {
-                'hookEventName': 'PermissionRequest',
-                'decision': {'behavior': 'allow'},
-              },
-            });
-          },
-        );
-      });
-    },
-  );
-
-  group(
     'Given the real permission hook run by Codex\'s PermissionRequest entry, as the installer writes it, '
     'and Codex\'s transcript, whose newest turn context names you as its reviewer, after one naming auto-review, '
     'and hc replying allow on its second poll,',
@@ -485,26 +443,6 @@ void main() {
           expect((result.calls.length, result.output), (0, ''));
         },
       );
-    },
-  );
-
-  test(
-    'Given the real SessionStart hook in an agent started before the rename, with only COMMAND_AGENT and COMMAND_HOOKS, '
-    'when its settings entry runs it, '
-    'then it labels the session\'s own label under ruddr.*, its input as it came, and names the session started last.',
-    () async {
-      final harness = await HookHarness.create('reply');
-
-      final labels = await harness.startSession(
-        agent: 'COMMAND_AGENT',
-        hooks: 'COMMAND_HOOKS',
-      );
-
-      expect(labels, {
-        'ruddr.s.s-1':
-            '{"session_id":"s-1","transcript_path":"/work/s-1.jsonl","source":"startup"}',
-        'ruddr.started': 's-1',
-      });
     },
   );
 }
@@ -668,13 +606,10 @@ else:
   }
 
   /// Runs the permission hook on a request for Bash on [command], in an
-  /// agent whose environment marks it with [agent]=1 and names the hooks'
-  /// folder in [hooks]; with [input], the agent's own request, as Codex's;
-  /// with [text], the request as given, byte for byte.
+  /// agent the server launched; with [input], the agent's own request, as
+  /// Codex's; with [text], the request as given, byte for byte.
   Future<HookResult> run(
     String command, {
-    String agent = 'RUDDR_AGENT',
-    String hooks = 'RUDDR_HOOKS',
     Map<String, Object?>? input,
     String? text,
   }) async {
@@ -682,7 +617,7 @@ else:
       '/bin/sh',
       ['-c', settingsEntry['command'] as String],
       includeParentEnvironment: false,
-      environment: _environment(agent: agent, hooks: hooks),
+      environment: _environment,
     );
     var ended = false;
     addTearDown(() {
@@ -703,8 +638,8 @@ else:
     await process.stdin.close();
     final code = await process.exitCode.timeout(hangAfter);
     ended = true;
-    final output = await stdout;
-    final errors = await stderr;
+    final output = await untilDone(stdout, 'the hook\'s output');
+    final errors = await untilDone(stderr, 'the hook\'s errors');
     if (errors.isNotEmpty) throw StateError(errors);
     // A hook that asked nothing called nothing: none of its files.
     List<String> lines(String name) {
@@ -738,17 +673,14 @@ else:
     return file.path;
   }
 
-  /// Runs the SessionStart hook on a session's start, in an agent marked
-  /// as [run]'s is, and returns the labels it left in hc.
-  Future<Map<String, String>> startSession({
-    String agent = 'RUDDR_AGENT',
-    String hooks = 'RUDDR_HOOKS',
-  }) async {
+  /// Runs the SessionStart hook on a session's start, in an agent the
+  /// server launched, and returns the labels it left in hc.
+  Future<Map<String, String>> startSession() async {
     final process = await Process.start(
       '/bin/sh',
       ['-c', sessionEntry['command'] as String],
       includeParentEnvironment: false,
-      environment: _environment(agent: agent, hooks: hooks),
+      environment: _environment,
     );
     final stderr = process.stderr.transform(utf8.decoder).join();
     process.stdin.write(
@@ -760,20 +692,17 @@ else:
     );
     await process.stdin.close();
     await process.exitCode.timeout(hangAfter);
-    final errors = await stderr;
+    final errors = await untilDone(stderr, 'the hook\'s errors');
     if (errors.isNotEmpty) throw StateError(errors);
     return (jsonDecode(await File('${root.path}/labels').readAsString()) as Map)
         .cast<String, String>();
   }
 
-  Map<String, String> _environment({
-    required String agent,
-    required String hooks,
-  }) => {
+  Map<String, String> get _environment => {
     'HOME': root.path,
     'PATH': '${root.path}/bin:${root.path}/system',
-    agent: '1',
-    hooks: this.hooks.path,
+    'RUDDR_AGENT': '1',
+    'RUDDR_HOOKS': hooks.path,
     'HC_TERMINAL_ID': 't7',
     'PROBE_ROOT': root.path,
     'PROBE_MODE': mode,

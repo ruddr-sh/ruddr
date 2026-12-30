@@ -39,14 +39,17 @@ void main() {
       ], server.wifiPort!)).isNotEmpty;
 
   /// A phone's token, claimed at [address] with [qr]'s code.
-  Future<String> claimAt(StartedServer server, String address, PairingQr qr) =>
-      onWifi(
-        server,
-        qr.key!,
-        null,
-        (client) => client.pairing.claim(DevicePlatform.android, qr.code),
-        at: address,
-      );
+  Future<String> claimAt(
+    StartedServer server,
+    String address,
+    PairingQr qr,
+  ) async => (await onWifi(
+    server,
+    qr.key!,
+    null,
+    (client) => client.pairing.claimWithKeys(DevicePlatform.android, qr.code),
+    at: address,
+  )).token;
 
   /// The addresses [server]'s Wi-Fi port listens on now.
   Future<List<String>> wifiAddresses(StartedServer server) async => [
@@ -82,7 +85,7 @@ void main() {
       server,
       key,
       null,
-      (client) => client.pairing.claim(DevicePlatform.android, code),
+      (client) => client.pairing.claimWithKeys(DevicePlatform.android, code),
       at: address,
       from: from,
     ),
@@ -113,7 +116,7 @@ void main() {
     return qr;
   }
 
-  /// A phone paired with [server] by its app's code alone, no panel open,
+  /// A phone paired with [server] by its app's code, its panel closed since,
   /// its pairing.watch and its machine.watch open at the machine's [address]:
   /// how it stands, as it hears it, and the end of its machine.watch.
   Future<({List<PairingStand> stands, Future<void> ended})> watchingPhone(
@@ -121,9 +124,10 @@ void main() {
     String address,
   ) async {
     final token = await server.appToken;
-    final qr = await onApi(server, token, (client) => client.pairing.code());
-    // At 127.0.0.1, as through Anywhere: your network isn't let in yet.
+    final panel = PairPanel.open(server, token);
+    final qr = await panel.nextCode();
     final phone = await claimAt(server, '127.0.0.1', qr);
+    await panel.close();
     await server.untilSaid(opened);
     final client = await wifiClient(
       server.wifiPort!,
@@ -500,7 +504,8 @@ void main() {
         'then both are refused as never taken there.',
         () async {
           final failed = await failures(
-            (client) => client.pairing.claim(DevicePlatform.macOS, null),
+            (client) =>
+                client.pairing.claimWithKeys(DevicePlatform.macOS, null),
           );
 
           expect(failed, [
@@ -789,7 +794,8 @@ void main() {
                 (client) => client.machine.watch().first,
               ),
               'the open claim': await failure(
-                (client) => client.pairing.claim(DevicePlatform.linux, null),
+                (client) =>
+                    client.pairing.claimWithKeys(DevicePlatform.linux, null),
               ),
               'a reset': await failure(
                 (client) => client.pairing.reset(),

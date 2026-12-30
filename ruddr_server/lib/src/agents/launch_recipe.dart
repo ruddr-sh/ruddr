@@ -377,8 +377,11 @@ final class LaunchRecipe {
   /// which changes neither kind's latest, as 40's; 51 the skills' words as
   /// the calls do now, each rule once (L702), which changes neither kind's
   /// latest, as 40's; 52 a project archived, reopened and deleted, in the
-  /// CLI's skill (S837), which changes neither kind's latest, as 40's.
-  static const version = 52;
+  /// CLI's skill (S837), which changes neither kind's latest, as 40's; 53
+  /// Claude's settings naming its hooks' folder by `RUDDR_HOOKS` alone,
+  /// without its name from before the rename (S898), which changes neither
+  /// kind's latest: every launch since the rename gives it.
+  static const version = 53;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

@@ -434,13 +434,6 @@ final _paste = RegExp(
   r'(?:\n+(?=<pasted_content id="\1">\n)|\n\n|\n?$)',
 );
 
-/// What [text] holds inside Claude's paste marks, when the whole message is
-/// one paste; else null.
-String? pastedContentOf(String text) => switch (_paste.matchAsPrefix(text)) {
-  final match? when match.end == text.length => match[2],
-  _ => null,
-};
-
 /// A Claude message's text as it was sent: [text] with each paste's text in
 /// place of Claude's marks around it. Codex records what was sent as it was
 /// (SPEC §9.5).

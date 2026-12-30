@@ -77,14 +77,15 @@ void main() {
             ].join('\n'),
           ),
         );
-        final qr = await onApi(server, app, (client) => client.pairing.code());
+        final qr = await shownQr(server, app);
         key = qr.key!;
-        phone = await onWifi(
+        phone = (await onWifi(
           server,
           key,
           null,
-          (client) => client.pairing.claim(DevicePlatform.android, qr.code),
-        );
+          (client) =>
+              client.pairing.claimWithKeys(DevicePlatform.android, qr.code),
+        )).token;
         tailnet = await ProxyStandIn.tailscaleServe(server.port);
         addTearDown(tailnet.close);
         final image = File('${server.images}/7/$imageId');
