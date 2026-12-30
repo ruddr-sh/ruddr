@@ -5,7 +5,9 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import '../process_end.dart' show endProcessWithin;
+import '../process_tree.dart';
 import 'frames.dart';
+import 'limits.dart';
 import 'spawner.dart' show startsArgument;
 
 /// How the server starts what it reads (S546, S825; L407 §5,
@@ -109,8 +111,12 @@ final class Starts {
   /// [input], that's written to its stdin first; and [began] is given it as it
   /// starts, as to what ends it before its own end (S895).
   ///
+  /// It has [within] for it (S902; [endedWithin]), which one that takes longer
+  /// says, with why (limits.dart), or null for what may take as long as it
+  /// does. One that [startsNothing] is ended alone.
+  ///
   /// Throws ProcessException when it couldn't start, or its spawner ended
-  /// before it did.
+  /// before it did; [TookTooLong] when it had its time.
   Future<ProcessResult> run(
     String executable,
     List<String> arguments, {
@@ -121,6 +127,8 @@ final class Starts {
     Encoding? stderrEncoding = systemEncoding,
     Stream<List<int>>? input,
     void Function(Process process)? began,
+    Duration? within = answersWithin,
+    bool startsNothing = false,
   }) async {
     final process = await _start(
       executable,
@@ -134,17 +142,27 @@ final class Starts {
       if (input != null) await process.stdin.addStream(input);
       await process.stdin.close();
     }());
-    final [out, err, code] = await Future.wait<Object>([
-      _bytesOf(process.stdout),
-      _bytesOf(process.stderr),
-      process.exitCode,
-    ]);
-    if (process.lost case final lost?) throw lost;
-    return ProcessResult(
-      process.pid,
-      code as int,
-      _decoded(out as Uint8List, stdoutEncoding),
-      _decoded(err as Uint8List, stderrEncoding),
+    return endedWithin(
+      process,
+      within,
+      () async {
+        final [out, err, code] = await Future.wait<Object>([
+          _bytesOf(process.stdout),
+          _bytesOf(process.stderr),
+          process.exitCode,
+        ]);
+        if (process.lost case final lost?) throw lost;
+        return ProcessResult(
+          process.pid,
+          code as int,
+          _decoded(out as Uint8List, stdoutEncoding),
+          _decoded(err as Uint8List, stderrEncoding),
+        );
+      },
+      executable: executable,
+      arguments: arguments,
+      starts: this,
+      startsNothing: startsNothing,
     );
   }
 
@@ -198,6 +216,10 @@ final class Starts {
       },
     });
   }
+
+  /// Logs [message], of what it started: one that had its time
+  /// ([endedWithin]).
+  void say(String message) => _log(message);
 
   /// Keeps the spawner from now on, with nothing to run too, as the server
   /// does, whose starts then never fork it: this process no longer ends by

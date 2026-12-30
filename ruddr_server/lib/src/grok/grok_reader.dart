@@ -5,6 +5,8 @@ import 'dart:isolate';
 
 import '../machine/programs.dart';
 import '../process_end.dart';
+import '../process_tree.dart';
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 import 'grok_sdk.dart';
 
@@ -26,6 +28,7 @@ final class GrokReader {
     String? script,
     this.sessions,
     GrokSdk? sdk,
+    this.within = readsWholeWithin,
     Future<Process> Function(String executable, List<String> arguments)? start,
   }) : script = script ?? scriptHere(),
        _sdk = sdk ?? GrokSdk.here,
@@ -36,6 +39,9 @@ final class GrokReader {
 
   /// The reader, `grok/reader.mjs`.
   final String script;
+
+  /// How long a read of a whole store may take ([read]).
+  final Duration within;
 
   /// Cursor's SDK, this process's ([GrokSdk.here]) unless given; null where
   /// it's none's to fetch, as in a test that reads nothing.
@@ -113,7 +119,8 @@ final class GrokReader {
   /// among the store's, as [follow] gives them.
   ///
   /// Throws [GrokReaderException] for no such conversation, or one it
-  /// couldn't read, with what the reader said; and at once while Cursor's
+  /// couldn't read, with what the reader said, or that it took more than
+  /// [within]; and at once while Cursor's
   /// SDK isn't here, which it asks for, so a later read finds it.
   Future<List<Map<String, Object?>>> read(
     String id, {
@@ -131,7 +138,10 @@ final class GrokReader {
       ran = await Starts.here.run(
         node,
         _arguments(id, sdk: at, restLines: restLines),
+        within: within,
       );
+    } on TookTooLong catch (error) {
+      throw GrokReaderException(error.message);
     } finally {
       ended();
     }

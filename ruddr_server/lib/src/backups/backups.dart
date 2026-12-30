@@ -7,9 +7,11 @@ import 'package:sqlite3/sqlite3.dart' show OpenMode, sqlite3;
 
 import '../disk_turns.dart';
 import '../machine/libc.dart';
+import '../process_tree.dart';
 import '../reads_aside.dart';
 import '../server_clock.dart';
 import '../sleeps.dart';
+import '../starts/limits.dart';
 import 'backup_stage.dart';
 import 'kept_once.dart';
 
@@ -76,12 +78,16 @@ final class Backups {
     DateTime Function()? now,
     void Function(String message)? log,
     this.link = hardLink,
+    this.within = hourlyWithin,
     DiskTurns? turns,
   }) : dataFolder = Directory(dataFolder).absolute.path,
        database = File(database).absolute.path,
        turns = turns ?? DiskTurns(),
        _now = now ?? serverNow,
        _log = log ?? ((_) {});
+
+  /// How long each program of a backup may take.
+  final Duration within;
 
   /// The server's data folder.
   final String dataFolder;
@@ -536,7 +542,8 @@ final class Backups {
   /// Runs [program], tar or dd, with [arguments], for [doing], and gives
   /// what it printed: at the lowest CPU priority, as the disk's walks run
   /// (Du), so a backup gives way to everything else, and stopped as the
-  /// backups stop ([close]). Any exit but 0 fails it: GNU tar's 1, a file
+  /// backups stop ([close]), or once it took [within]. Any exit but 0 fails
+  /// it: GNU tar's 1, a file
   /// that changed or shrank as it was read, means an archive with a file
   /// that isn't whole.
   Future<String> _run(
@@ -562,12 +569,21 @@ final class Backups {
     // The stop came as it started.
     if (_closed) process.kill(ProcessSignal.sigkill);
     try {
-      final out = process.stdout.transform(systemEncoding.decoder).join();
-      final err = process.stderr.transform(systemEncoding.decoder).join();
-      final code = await process.exitCode;
+      final ProcessResult ran;
+      try {
+        ran = await ranWithin(
+          process,
+          within,
+          executable: program,
+          arguments: arguments,
+        );
+      } on TookTooLong catch (error) {
+        throw BackupFailure('$doing failed: $program: ${error.message}');
+      }
+      final code = ran.exitCode;
       _goesOn();
-      final said = (await err).trim().split('\n');
-      if (code == 0) return await out;
+      final said = '${ran.stderr}'.trim().split('\n');
+      if (code == 0) return '${ran.stdout}';
       throw BackupFailure(
         '$doing failed: $program ended with $code',
         // Its own last line: dd counts what it copied after it.

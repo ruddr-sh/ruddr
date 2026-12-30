@@ -6,9 +6,11 @@ import 'dart:math';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../git_folder.dart';
+import '../process_tree.dart';
 import '../projects/agent_keeps.dart';
 import '../reviews/review_git.dart';
 import '../server_clock.dart';
+import '../starts/limits.dart';
 import '../starts/starts.dart';
 import 'ecosystems.dart';
 import 'folder_paths.dart';
@@ -791,6 +793,7 @@ final class Du {
     this.unit = 1024,
     this.block = 512,
     this.environment,
+    this.within = hourlyWithin,
     bool? onMac,
   }) : _fixed = command,
        _onMac = onMac ?? Platform.isMacOS;
@@ -807,6 +810,10 @@ final class Du {
   /// What its programs' environment adds to the server's, such as a test's
   /// PATH.
   final Map<String, String>? environment;
+
+  /// How long each of its programs may take: until the next walk, unless
+  /// told.
+  final Duration within;
 
   final bool _onMac;
 
@@ -930,6 +937,7 @@ final class Du {
         command.sublist(1),
         environment: environment,
         stdoutEncoding: const Utf8Codec(allowMalformed: true),
+        within: within,
       );
     } on ProcessException catch (error) {
       if (untold(error)) rethrow;
@@ -1038,14 +1046,16 @@ final class Du {
     // Each entry as `du` ends it: NUL with `-0`, else a line.
     final end = _timed ? '\x00' : '\n';
     var rest = '';
-    await for (final chunk in process.stdout.transform(
-      const Utf8Decoder(allowMalformed: true),
-    )) {
-      final entries = '$rest$chunk'.split(end);
-      rest = entries.removeLast();
-      entries.forEach(entry);
-    }
-    final code = await process.exitCode;
+    final code = await endedWithin(process, within, () async {
+      await for (final chunk in process.stdout.transform(
+        const Utf8Decoder(allowMalformed: true),
+      )) {
+        final entries = '$rest$chunk'.split(end);
+        rest = entries.removeLast();
+        entries.forEach(entry);
+      }
+      return process.exitCode;
+    }, executable: 'du');
     // Under 0, it was killed: what it told may be cut short, and the walk
     // fails rather than count it as all there is.
     if (code < 0) {
@@ -1066,11 +1076,16 @@ final class Du {
     final command = _command;
     final ProcessResult result;
     try {
-      result = await Starts.here.run(command.first, [
-        ...command.skip(1),
-        '--',
-        folder,
-      ], environment: environment);
+      result = await Starts.here.run(
+        command.first,
+        [
+          ...command.skip(1),
+          '--',
+          folder,
+        ],
+        environment: environment,
+        within: within,
+      );
     } on ProcessException catch (error) {
       if (untold(error)) rethrow;
       return null;

@@ -6,9 +6,11 @@ import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import '../generated/protocol.dart' show ReviewLineKind;
+import '../process_tree.dart';
 import '../projects/ruddr_folder.dart';
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../serial.dart';
+import '../starts/limits.dart';
 import 'packed_patches.dart';
 import 'team_settings.dart' show LandGenerator;
 
@@ -256,11 +258,19 @@ Future<String?> addedBy(String patch, String path) async {
 /// PATH finds it. One make runs at a time in each folder, and the two
 /// share their verdicts.
 final class MigrationRemakes {
-  MigrationRemakes({this.dart = 'dart', this.environment, this.root});
+  MigrationRemakes({
+    this.dart = 'dart',
+    this.environment,
+    this.root,
+    this.within = makesWithin,
+  });
 
   final String dart;
   final Map<String, String>? environment;
   final String? root;
+
+  /// How long each of those tools may take.
+  final Duration within;
 
   /// The `definition.json` of migration `version` under the registry
   /// `registry`, from the top, for one no tree holds any more: as the patch
@@ -644,7 +654,8 @@ final class MigrationRemakeFolder {
       _ran(_remakes.dart, args, cwd: cwd, as: 'dart ${args.join(' ')}');
 
   /// What [program] [args] ended with in [cwd], kept as [said], named [as],
-  /// when it failed.
+  /// when it failed, as one that took more than [MigrationRemakes.within]
+  /// did, by these words.
   ///
   /// Throws [RemakeStopped] for one told to end, as the server's stop tells
   /// it, itself or what a shell ran, whose exit is then 128 and the signal.
@@ -654,12 +665,23 @@ final class MigrationRemakeFolder {
     required String cwd,
     required String as,
   }) async {
-    final ran = await Process.run(
+    final process = await Process.start(
       program,
       args,
       workingDirectory: cwd,
       environment: _remakes.environment,
     );
+    ProcessResult ran;
+    try {
+      ran = await ranWithin(
+        process,
+        _remakes.within,
+        executable: program,
+        arguments: args,
+      );
+    } on TookTooLong catch (error) {
+      ran = ProcessResult(process.pid, _tookTooLong, '', error.message);
+    }
     final told = ProcessSignal.sigterm.signalNumber;
     if (ran.exitCode == -told || ran.exitCode == 128 + told) {
       throw const RemakeStopped();
@@ -674,6 +696,10 @@ final class MigrationRemakeFolder {
     }
     return ran;
   }
+
+  /// The exit of one that took too long, as `timeout`'s: none of the
+  /// comparison's own.
+  static const _tookTooLong = 124;
 
   /// Why [result]'s tool failed, in its own words: the last line of its
   /// errors, and of its output only where it wrote no errors (L540), as

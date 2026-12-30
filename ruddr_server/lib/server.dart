@@ -332,7 +332,7 @@ Future<Serverpod> _start(
   // loop finds WSL's disk image by it, Files and the reviews name it for
   // Open in VS Code (S184), Machine names it for the Windows app's Start the
   // WSL (S250), and a restart's pause line names WSL (S233).
-  final wslDistro = WslDistro.find(environment);
+  final wslDistro = await WslDistro.here(environment);
   // And held up for as long as the server runs (S644), before anything
   // that takes time: WSL stops it 15 s after the last `wsl.exe` that runs
   // something in it, as the app's Start the WSL, whatever runs inside.

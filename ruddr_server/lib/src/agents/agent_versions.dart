@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
+import '../process_tree.dart';
 import '../server_clock.dart';
 import '../sleeps.dart';
 import '../starts/starts.dart';
@@ -316,6 +317,7 @@ final class AgentVersions {
     // An update writes, in its own group: it's no run to lose with a spawner.
     final start = ownGroup ? Process.start : Starts.here.start;
     final process = await start(command.first, command.sublist(1));
+    final itself = processNow(process.pid);
     // Its group's id is its own pid, as [group] started it.
     void stop() => ownGroup
         ? Process.killPid(-process.pid, ProcessSignal.sigkill)
@@ -340,8 +342,19 @@ final class AgentVersions {
             process.stderr.transform(decoder).join(),
           ).wait.timeout(
             limit,
-            onTimeout: () {
-              stop();
+            onTimeout: () async {
+              if (ownGroup) {
+                stop();
+              } else {
+                await endWhole(
+                  [
+                    ?itself,
+                    ...await startedBy(process.pid, starts: Starts.here),
+                  ],
+                  starts: Starts.here,
+                  outright: true,
+                );
+              }
               throw TimeoutException('$program ran over its time', limit);
             },
           );

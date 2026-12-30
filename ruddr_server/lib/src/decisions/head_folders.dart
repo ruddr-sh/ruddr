@@ -481,18 +481,20 @@ final class _HeadFolders {
       _reviews._folderMoved(folder.path);
       final said = run.stderr.transform(systemEncoding.decoder).join();
       unawaited(run.stdout.drain<void>());
-      final code = await run.exitCode.timeout(
+      final code = await endedWithin(
+        run,
         ReviewService.configureWithin,
-        onTimeout: () {
-          run.kill();
-          return -1;
-        },
+        () => run.exitCode,
+        executable: language.command.first,
+        arguments: configuring.arguments,
       );
       if (code == 0 || folder.stopped) return;
       package.failed = true;
-      _decisions._log(
-        '$root: `$words` ${code == -1 ? 'took too long' : 'failed: ${(await said).trim()}'}',
-      );
+      _decisions._log('$root: `$words` failed: ${(await said).trim()}');
+    } on TookTooLong catch (error) {
+      if (folder.stopped) return;
+      package.failed = true;
+      _decisions._log('$root: `$words`: ${error.message}');
     } on ProcessException catch (error) {
       package.failed = true;
       _decisions._log('$root: `$words` didn\'t run: ${error.message}');

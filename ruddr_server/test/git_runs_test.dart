@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/git_runs.dart';
@@ -9,8 +8,9 @@ import 'package:test/test.dart';
 
 import 'chats/support/chat_world.dart' show scratchGit;
 import 'reviews/support/review_repos.dart' show commitChanges, gitIn;
-import 'support/executables.dart';
+import 'support/executables.dart' show writeExecutable;
 import 'support/lost_spawner.dart' show isThere;
+import 'support/noted_program.dart';
 import 'support/password_remote.dart';
 import 'support/scratch_files.dart' show newScratch;
 import 'team/support/team_support.dart' show gitRepository;
@@ -101,14 +101,14 @@ void main() {
     () {
       late String app;
       late PasswordRemote remote;
-      late _Program window;
+      late NotedProgram window;
       late GitRuns git;
 
       setUp(() async {
         app = await gitRepository(name: 'app');
         remote = await PasswordRemote.start();
         await gitIn(app, ['remote', 'add', 'origin', remote.url]);
-        window = await _Program.make('window', 'exec sleep 600');
+        window = await NotedProgram.make('window', 'exec sleep 600');
         git = GitRuns(
           environment: {...scratchGit, 'GIT_ASKPASS': window.path},
           unanswered: UnansweredRemotes(),
@@ -198,7 +198,7 @@ void main() {
       final app = await gitRepository(name: 'app');
       final remote = await PasswordRemote.start();
       await gitIn(app, ['remote', 'add', 'origin', remote.url]);
-      final window = await _Program.make(
+      final window = await NotedProgram.make(
         'window',
         "trap '' TERM\nexec sleep 600",
       );
@@ -226,7 +226,7 @@ void main() {
       final app = await gitRepository(name: 'app');
       final remote = await PasswordRemote.start();
       await gitIn(app, ['remote', 'add', 'origin', remote.url]);
-      final wallet = await _Program.make(
+      final wallet = await NotedProgram.make(
         'wallet',
         r'case "$1" in Username*) echo mia ;; *) echo sled ;; esac',
       );
@@ -269,7 +269,7 @@ void main() {
     'then it ends by itself, its progress none of its words.',
     () async {
       final app = await gitRepository(name: 'app');
-      final slow = await _Program.make('git', r'''
+      final slow = await NotedProgram.make('git', r'''
 for at in 1 2 3 4 5 6 7 8 9 10; do
   printf 'Receiving objects:  %s0%% (%s/10)\r' "$at" "$at" >&2
   sleep 0.5
@@ -294,7 +294,7 @@ echo 'From the attic' >&2
     'then it\'s ended, saying that it took more.',
     () async {
       final app = await gitRepository(name: 'app');
-      final endless = await _Program.make('git', r'''
+      final endless = await NotedProgram.make('git', r'''
 while :; do
   printf 'Writing objects:  50%% (1/2)\r' >&2
   sleep 0.2
@@ -322,7 +322,7 @@ done
     'then it ends by itself.',
     () async {
       final app = await gitRepository(name: 'app');
-      final checking = await _Program.make(
+      final checking = await NotedProgram.make(
         'git',
         'bash -c \'exec -a "git rev-list" sleep 3\'',
       );
@@ -418,11 +418,11 @@ echo "${GIT_CONFIG_COUNT-yours} ${GIT_OPTIONAL_LOCKS-yours}" > '''
 
   group('Given a git that never ends, on a disk that never answers,', () {
     late String app;
-    late _Program stuck;
+    late NotedProgram stuck;
 
     setUp(() async {
       app = await gitRepository(name: 'app');
-      stuck = await _Program.make('git', 'exec sleep 600');
+      stuck = await NotedProgram.make('git', 'exec sleep 600');
     });
 
     group('when a read of app takes more than the server gives it,', () {
@@ -531,33 +531,3 @@ Future<ProcessResult> _push(GitRuns git, String app, {required String to}) =>
 /// Throws an [E] that says [words].
 Matcher _failsWith<E extends Object>(String words) =>
     throwsA(isA<E>().having((error) => '$error', 'what it says', words));
-
-/// A program of a test's own, [path], that notes the pid of each of its runs
-/// (mechanics only).
-final class _Program {
-  _Program._(this.path, this._runs);
-
-  /// Makes one named [name] that does what [script], a shell's, says.
-  static Future<_Program> make(String name, String script) async {
-    final folder = await newScratch('program');
-    final runs = File('$folder/runs');
-    final program = writeExecutable(
-      '$folder/$name',
-      '#!/bin/sh\necho \$\$ >> ${runs.path}\n$script\n',
-    );
-    return _Program._(program.path, runs);
-  }
-
-  final String path;
-
-  final File _runs;
-
-  /// Its runs so far, each its pid.
-  List<int> get runs => [
-    if (_runs.existsSync())
-      for (final line in const LineSplitter().convert(
-        _runs.readAsStringSync(),
-      ))
-        int.parse(line),
-  ];
-}

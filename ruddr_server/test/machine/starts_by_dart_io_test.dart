@@ -16,17 +16,17 @@ const _byDartIo = {
   'lib/src/machine/machine_adds.dart: start': [
     'an installer, in a group of its own',
   ],
-  'lib/src/pairing/wifi_certificate.dart: run': [
+  'lib/src/pairing/wifi_certificate.dart: start': [
     'openssl, which writes the certificate',
   ],
-  'lib/src/projects/agent_keeps.dart: run': ['a chmod of a file it writes'],
-  'lib/src/projects/folder_moves.dart: run': ['a chmod of a file it writes'],
+  'lib/src/projects/agent_keeps.dart: start': ['a chmod of a file it writes'],
+  'lib/src/projects/folder_moves.dart: start': ['a chmod of a file it writes'],
   'lib/src/reviews/review_git.dart: start': [
     'tar, fed a whole tree: the spawner holds no writer back',
   ],
 
   // It outlives the server, or ends it.
-  'lib/src/machine/app_gone.dart: run': [
+  'lib/src/machine/app_gone.dart: start': [
     'launchctl ends the server',
     'systemd-run ends the server',
   ],
@@ -46,7 +46,7 @@ const _byDartIo = {
     'the detached land runner outlives the server',
     'checker ssh must report its exit while a child holds its output',
   ],
-  'lib/src/units/migration_remake.dart: run': [
+  'lib/src/units/migration_remake.dart: start': [
     'the generator, whose exit tells the server\'s stop',
   ],
 
@@ -63,7 +63,6 @@ const _byDartIo = {
     'lsof lists the processes with files open in a folder',
   ],
   'lib/src/machine/system_reader.dart: runSync': ['getconf, once'],
-  'lib/src/machine/wsl_distro.dart: runSync': ['wslpath, once'],
 
   // The spawner itself.
   'lib/src/starts/spawner.dart: start': ['what the server asked it for'],

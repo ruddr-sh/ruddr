@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_server/src/backups/backups.dart';
@@ -291,6 +292,47 @@ void main() {
   );
 
   group(
+    'Given the backup of 10:00 in the backups folder, and a tar that never makes the archive of that of 11:00,',
+    () {
+      late String data;
+      late String folder;
+
+      setUpAll(() async {
+        data = await scratchFolder('data');
+        folder = await scratchFolder('backups');
+        makeDatabase('$data/ruddr.db', const ['a note']);
+        await backUpAt(data, folder, DateTime.utc(2026, 11, 23, 10));
+      });
+
+      group('when the server has given it a second,', () {
+        late List<String> said;
+
+        setUpAll(() async {
+          final taking = await _Taking.start(
+            data,
+            folder,
+            at: '2026-11-23T11:00:00Z',
+            holds: 'tar -czf',
+            givesSeconds: 1,
+          );
+          said = await untilDone(taking.said, 'the backup to fail');
+        });
+
+        test('then the backup failed, saying why.', () {
+          expect(
+            said,
+            contains(contains('tar: it took more than 1 s, and was ended')),
+          );
+        });
+
+        test('then the backup of 10:00 stands, with no half of another.', () {
+          expect(namesIn(folder), ['ruddr-2026-11-23T100000Z.tar.gz']);
+        });
+      });
+    },
+  );
+
+  group(
     'Given the backup of 10:00 in the backups folder, and the server reading back the archive of that of 11:00, its tar held,',
     () {
       late String data;
@@ -483,18 +525,23 @@ void _checkAtOnce(String path) {
 /// are stand-ins that note each run, then run the machine's own, but for the
 /// one it's told to hold: that one waits for good, a dd once it copied half.
 final class _Taking {
-  _Taking._(this._process, this._scripts);
+  _Taking._(this._process, this._scripts, this.said);
 
   final Process _process;
   final String _scripts;
 
+  /// What it logged, a line each, once it ended.
+  final Future<List<String>> said;
+
   /// Starts it on [data], into [folder], as the backup of [at], holding what
-  /// runs as [holds], `tar -czf` or `dd`.
+  /// runs as [holds], `tar -czf` or `dd`, with [givesSeconds] for each tar and
+  /// dd, or a backup's own time for null.
   static Future<_Taking> start(
     String data,
     String folder, {
     required String at,
     String? holds,
+    int? givesSeconds,
   }) async {
     final program = await compiledServer(
       target: 'test/backups/support/take_backup.dart',
@@ -520,16 +567,25 @@ final class _Taking {
     }
     final process = await Process.start(
       program,
-      [data, '$data/ruddr.db', folder, at],
+      [
+        data,
+        '$data/ruddr.db',
+        folder,
+        at,
+        if (givesSeconds != null) '$givesSeconds',
+      ],
       environment: {'PATH': '$scripts:$path'},
     );
     unawaited(process.stdout.drain<void>());
-    unawaited(process.stderr.drain<void>());
+    final said = process.stderr
+        .transform(const SystemEncoding().decoder)
+        .transform(const LineSplitter())
+        .toList();
     addTearDown(() async {
       process.kill(ProcessSignal.sigkill);
       await untilDone(process.exitCode, 'the process to end');
     });
-    return _Taking._(process, scripts);
+    return _Taking._(process, scripts, said);
   }
 
   /// Whether the run it holds waits.

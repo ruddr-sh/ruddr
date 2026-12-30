@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import '../generated/protocol.dart';
+import '../process_tree.dart';
 import '../refusals.dart';
+import '../starts/limits.dart';
 
 /// The steps a project's rename has taken so far (S129; agents.md,
 /// Rename), each with how it's taken back: a step that fails takes back
@@ -125,10 +127,13 @@ Future<void> replaceFile(File file, String text) async {
   final mode = (await target.stat()).mode & 0x1ff;
   final beside = File('${target.path}.ruddr-$pid-${_replaced++}');
   await beside.writeAsString('');
-  final chmod = await Process.run('chmod', [
-    mode.toRadixString(8),
-    beside.path,
-  ]);
+  final its = [mode.toRadixString(8), beside.path];
+  final chmod = await ranWithin(
+    await Process.start('chmod', its),
+    answersWithin,
+    executable: 'chmod',
+    arguments: its,
+  );
   if (chmod.exitCode != 0) {
     await beside.delete();
     throw refusal(

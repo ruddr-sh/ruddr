@@ -10,6 +10,7 @@ import '../process_end.dart';
 import '../shell_word.dart';
 import '../git_folder.dart';
 import '../git_runs.dart';
+import '../process_tree.dart';
 import '../starts/starts.dart';
 import '../units/migration_remake.dart';
 import '../units/patch_apply.dart';
@@ -237,8 +238,12 @@ typedef ListedWorktree = ({
 /// [ReviewGitStopped] at once, and git is ended by its pid as the server
 /// ends what it started ([endProcess]).
 final class ReviewGit {
-  ReviewGit({this.git = 'git', this.environment, Starts? starts})
-    : _starts = starts ?? Starts.here;
+  ReviewGit({
+    this.git = 'git',
+    this.environment,
+    this.staysWithin = GitRuns.staysHere,
+    Starts? starts,
+  }) : _starts = starts ?? Starts.here;
 
   /// The git to run.
   final String git;
@@ -251,6 +256,10 @@ final class ReviewGit {
   /// configuration.
   final Map<String, String>? environment;
 
+  /// How long what git does on this computer may take ([GitRuns.staysWithin]),
+  /// and a commit's files on their way to a folder ([exportTo]).
+  final Duration staysWithin;
+
   /// The verdicts on patches' migrations a round's patch is sorted by
   /// (S496): read alone, as the generator never runs here.
   late final _remakes = MigrationRemakes(environment: environment);
@@ -260,6 +269,7 @@ final class ReviewGit {
     git: git,
     environment: environment,
     starts: _starts,
+    staysWithin: staysWithin,
   );
 
   /// Has each remote whose password nobody gave asked for it once more, as you
@@ -2370,7 +2380,8 @@ final class ReviewGit {
   /// [into], made for them (S116): nothing is written in [folder]'s
   /// repository.
   ///
-  /// Throws [ReviewGitException] with what git or tar said.
+  /// Throws [ReviewGitException] with what git or tar said, or that the two
+  /// took more than [staysWithin].
   Future<void> exportTo(String folder, String commit, String into) async {
     await Directory(into).create(recursive: true);
     final archive = await _runs.start(folder, [
@@ -2384,13 +2395,27 @@ final class ReviewGit {
       tar.stderr.transform(_text.decoder).join(),
     ];
     unawaited(tar.stdout.drain<void>());
+    final int archived;
+    final int extracted;
     try {
-      await archive.stdout.pipe(tar.stdin);
-    } on Object {
-      // tar ended before the archive did: its exit says why.
-      archive.kill();
+      (archived, extracted) = await endedWithin(
+        tar,
+        staysWithin,
+        () async {
+          try {
+            await archive.stdout.pipe(tar.stdin);
+          } on Object {
+            // tar ended before the archive did: its exit says why.
+            archive.kill();
+          }
+          return (archive.exitCode, tar.exitCode).wait;
+        },
+        executable: 'tar',
+      );
+    } on TookTooLong catch (error) {
+      await endProcess(archive);
+      throw ReviewGitException('git archive: ${error.message}');
     }
-    final (archived, extracted) = await (archive.exitCode, tar.exitCode).wait;
     if (archived != 0 || extracted != 0) {
       final words = (await Future.wait(said)).join(' ').trim();
       throw ReviewGitException(

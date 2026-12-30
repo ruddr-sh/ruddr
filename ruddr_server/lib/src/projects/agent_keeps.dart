@@ -3,8 +3,10 @@ import 'dart:io';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
+import '../process_tree.dart';
 import '../refusals.dart';
 import '../serial.dart';
+import '../starts/limits.dart';
 import 'folder_moves.dart';
 import 'repositories.dart';
 
@@ -204,7 +206,13 @@ abstract base class FolderKeeps {
   static Future<void> make(File file, String text) async {
     await file.parent.create(recursive: true);
     await file.writeAsString(text, flush: true);
-    final chmod = await Process.run('chmod', ['600', file.path]);
+    final own = ['600', file.path];
+    final chmod = await ranWithin(
+      await Process.start('chmod', own),
+      answersWithin,
+      executable: 'chmod',
+      arguments: own,
+    );
     if (chmod.exitCode != 0) {
       throw refusal(
         AgentErrorKind.failed,
