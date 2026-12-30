@@ -15,6 +15,20 @@ import '../support/scratch_files.dart' show newScratch;
 /// they held just before the run's latest pick of them (S402), whatever
 /// ends the run (S710).
 void main() {
+  /// The run of one pick as a program ([_run]).
+  late String program;
+
+  setUpAll(() async {
+    final folder = await newScratch('keeps');
+    final script = File('$folder/run.dart');
+    await script.writeAsString(_run);
+    program = await kernelProgram(
+      script.path,
+      packages: '.dart_tool/package_config.json',
+      folder: folder,
+    );
+  });
+
   /// A scratch home, gone after the test, whose Claude settings are
   /// [settings].
   File settingsIn(Map<String, Object?> settings) {
@@ -29,6 +43,31 @@ void main() {
       (jsonDecode(file.readAsStringSync()) as Map).cast();
 
   String homeOf(File settings) => settings.parent.parent.path;
+
+  /// The run started on [file]'s home, once its pick has written [written]
+  /// there; [ending] is what its agents do as it ends them.
+  Future<Process> picked(
+    File file, {
+    required Map<String, Object?> written,
+    required String ending,
+  }) async {
+    final run = await Process.start(Platform.resolvedExecutable, [
+      program,
+      homeOf(file),
+      jsonEncode(written),
+      ending,
+    ]);
+    addTearDown(() => run.kill(ProcessSignal.sigkill));
+    final said = run.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .asBroadcastStream();
+    await untilDone(
+      said.firstWhere((line) => line == 'picked'),
+      'the run\'s pick to be written',
+    );
+    return run;
+  }
 
   test(
     'Given the owner\'s Claude settings on haiku, and a run\'s "/model gpt-6-luna --reasoning=medium" that wrote nothing in them, as Codex\'s, '
@@ -579,36 +618,15 @@ void main() {
   group(
     'Given the owner\'s Claude settings on opus, and a run going on whose "/model claude-sonnet-5-5" wrote claude-sonnet-5-5 in them, which its Claude writes again as it is ended,',
     () {
-      late String program;
       late File file;
       late Process run;
 
-      setUpAll(() async {
-        final folder = await newScratch('keeps');
-        final script = File('$folder/run.dart');
-        await script.writeAsString(_run);
-        program = await kernelProgram(
-          script.path,
-          packages: '.dart_tool/package_config.json',
-          folder: folder,
-        );
-      });
-
       setUp(() async {
         file = settingsIn({'model': 'opus', 'theme': 'dark'});
-        run = await Process.start(Platform.resolvedExecutable, [
-          program,
-          homeOf(file),
-          jsonEncode({'model': 'claude-sonnet-5-5', 'theme': 'dark'}),
-        ]);
-        addTearDown(() => run.kill(ProcessSignal.sigkill));
-        final said = run.stdout
-            .transform(utf8.decoder)
-            .transform(const LineSplitter())
-            .asBroadcastStream();
-        await untilDone(
-          said.firstWhere((line) => line == 'picked'),
-          'the run\'s pick to be written',
+        run = await picked(
+          file,
+          written: {'model': 'claude-sonnet-5-5', 'theme': 'dark'},
+          ending: 'write',
         );
       });
 
@@ -647,12 +665,36 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given the owner\'s Claude settings on opus, and a run going on whose "/model claude-sonnet-5-5" wrote claude-sonnet-5-5 in them, whose agents never end, '
+    'when a stop ends it, '
+    'then they are on opus again before it ended (S850).',
+    () async {
+      final file = settingsIn({'model': 'opus', 'theme': 'dark'});
+      final run = await picked(
+        file,
+        written: {'model': 'claude-sonnet-5-5', 'theme': 'dark'},
+        ending: 'hang',
+      );
+
+      run.kill(ProcessSignal.sigterm);
+      await untilDone(
+        run.stderr
+            .transform(utf8.decoder)
+            .firstWhere((said) => said.contains('put back model')),
+        'the run to put them back',
+      );
+
+      expect(read(file), {'model': 'opus', 'theme': 'dark'});
+    },
+  );
 }
 
 /// A run of one pick, "/model claude-sonnet-5-5", as a program: in the
 /// home its first argument names, whose settings its Claude writes as its
-/// second does, once it picks, and once more as it is ended (mechanics
-/// only).
+/// second does, once it picks, and once more as it is ended, or, its third
+/// `hang`, never ends (mechanics only).
 final _run =
     '''
 import 'dart:async';
@@ -661,7 +703,7 @@ import 'dart:io';
 import '${Directory.current.path}/tool/live/owner_settings.dart';
 
 Future<void> main(List<String> args) async {
-  final [home, written] = args;
+  final [home, written, ending] = args;
   Future<void> writes() =>
       File('\$home/.claude/settings.json').writeAsString('\$written\\n');
   final settings = OwnerSettings.keep(home);
@@ -672,7 +714,7 @@ Future<void> main(List<String> args) async {
       stdout.writeln('picked');
       await Completer<void>().future;
     },
-    stop: writes,
+    stop: ending == 'hang' ? () => Completer<void>().future : writes,
     note: stderr.writeln,
   );
 }

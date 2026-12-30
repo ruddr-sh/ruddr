@@ -23,6 +23,15 @@ typedef TranscriptHolds = ({
 Iterable<String> whileGoalStands(Iterable<String> lines) =>
     lines.takeWhile((line) => !_met.hasMatch(line));
 
+/// [lines], a session that left a command running, up to the line that says it
+/// ended (S850): it runs still at their end.
+Iterable<String> whileItRuns(Iterable<String> lines) =>
+    lines.takeWhile((line) => !_ended.hasMatch(line));
+
+/// How Claude's notice of a task and Codex's record of a command each say it
+/// ended.
+final _ended = RegExp('<task-notification>|"type":"CommandExecution"');
+
 /// How Claude's `goal_status`, Codex's goal and Grok's call each say a goal is
 /// met.
 final _met = RegExp(r'"met":true|"status":"(?:complete|GOAL_STATUS_COMPLETE)"');

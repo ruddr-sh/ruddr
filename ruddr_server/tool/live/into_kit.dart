@@ -206,6 +206,23 @@ Future<List<String>> intoKit(
     }
   }
 
+  // Its work session (tool/live/work.dart), its transcript cut where each step
+  // ended, and where its goal stood then.
+  final work = '$raw/work';
+  if (File('$work/marks.json').existsSync()) {
+    final all = await File('$work/transcript.jsonl').readAsLines();
+    final marks = jsonDecode(await File('$work/marks.json').readAsString());
+    for (final mark in (marks as List).cast<Map<String, Object?>>()) {
+      final step = mark['step']! as String;
+      final (from, to) = (mark['from']! as int, mark['to']! as int);
+      await write('work/$step.jsonl', lines(all.sublist(from, to)));
+      final goal = File('$work/$step.goal.json');
+      if (goal.existsSync()) {
+        await write('work/$step.goal.json', json(goal.readAsStringSync()));
+      }
+    }
+  }
+
   // The terminals, byte for byte, with where each hook ran.
   final terminals = Directory('$raw/terminal');
   if (terminals.existsSync()) {

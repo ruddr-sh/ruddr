@@ -160,6 +160,36 @@ void main(List<String> args) => File(
       );
 
       test(
+        "when a stop cuts its run short, its raw recordings there still, "
+        'then the night keeps what it had sanitized alone.',
+        () async {
+          final live = File('${kits.parent.path}/live.dart');
+          await live.writeAsString('''
+import 'dart:io';
+
+void main(List<String> args) {
+  final run = '\${args[args.indexOf('--scratch') + 1]}/ruddr-live.1/claude';
+  for (final path in ['raw/usage.jsonl', 'run/usage/logged_in.jsonl']) {
+    File('\$run/\$path').createSync(recursive: true);
+  }
+  exit(143);
+}
+''');
+
+          await nights(runner: [live.path]).meet('claude');
+
+          final left = Directory('${kept.path}/claude');
+          expect(
+            [
+              for (final entry in left.listSync(recursive: true))
+                if (entry is File) entry.path.substring(left.path.length + 1),
+            ],
+            ['ruddr-live.1/claude/run/usage/logged_in.jsonl'],
+          );
+        },
+      );
+
+      test(
         'when the night met 2.1.999 the night before, '
         'then nothing runs, as it is no newer.',
         () async {

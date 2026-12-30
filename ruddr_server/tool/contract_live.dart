@@ -16,7 +16,9 @@
 //    the kit by, and nothing looks it up again;
 // 2. records what the suite's checks read (tool/live/): a session, its
 //    terminals, its account and models, a refused login and a lost
-//    connection, each where its kit supports the check, on the agent's
+//    connection, each where its kit supports the check, and its work session,
+//    what Claude and Codex write as they work beside a plain turn (S850;
+//    tool/live/work.dart), on the agent's
 //    cheapest model and neutral prompts, in scratch folders, each on a
 //    scratch hc core of its own, never the owner's; what each of the run's
 //    picks wrote into `~/.claude/settings.json` is put back once its
@@ -49,8 +51,8 @@
 // read reads in its home (S318), `shortcuts`, the agent's lists' talk
 // (S230), `trust`, its own trust dialog's screen and keys (S226, S246),
 // `usage`, its account's usage read, logged in and out (L317), with its
-// login's own read where its program has one (S318), and
-// `login`, its refused login (S318).
+// login's own read where its program has one (S318),
+// `login`, its refused login (S318), and `work`, its work session (S850).
 //
 // With `--recorded <folder>`, or `--recorded <agent>=<folder>` for each of
 // several, the run takes the recordings in <folder>, sanitized at their
@@ -80,6 +82,7 @@ import 'live/shortcuts.dart';
 import 'live/stops.dart';
 import 'live/terminal.dart';
 import 'live/trust.dart';
+import 'live/work.dart';
 
 export 'live/shape.dart' show groupOf;
 
@@ -89,7 +92,7 @@ export 'live/shape.dart' show groupOf;
 /// dialogs' screens of S430 and S499, and its notices' stores of S429.
 final liveRecording = RegExp(
   r'^(launch|resume|pick)\.json$|^(models|shortcuts|rests)\.jsonl$'
-  r'|^(events|hooks|keys|usage|login|terminal|models)/'
+  r'|^(events|hooks|keys|usage|login|terminal|models|work)/'
   r'|^screens/(permission|deny|question|switch_model|trust)\.json$'
   r'|^history/(turn|image|permission)/'
   r'|^transcripts/(launch|role|turn|image|pick-\d+|resume|login|connection'
@@ -127,6 +130,7 @@ final onlySteps = {
   'trust': RegExp(r'^(screens/trust|keys/trust_(allow|deny))\.json$'),
   'usage': RegExp(r'^(usage|login)/logged_(in|out)\.jsonl$'),
   'login': RegExp(r'^transcripts/login\.jsonl$'),
+  'work': RegExp('^work/'),
 };
 
 typedef Options = ({
@@ -288,8 +292,9 @@ Future<int> liveRun(List<String> agents, Options options) async {
       final folder = '${options.kits}/$agent';
       final (:kit, :cli, :installed) = clis[agent]!;
       final run = options.recorded[agent] ?? '${scratch.path}/$agent/run';
+      var unmade = const <String>[];
       if (!options.recorded.containsKey(agent)) {
-        final ok = await _record(
+        final failed = await _record(
           agent,
           kit,
           cli,
@@ -297,10 +302,11 @@ Future<int> liveRun(List<String> agents, Options options) async {
           run,
           options,
         );
-        if (!ok) {
+        if (failed == null) {
           keep = options.keepRaw;
           return 1;
         }
+        unmade = failed;
       }
       final recorded = {
         for (final file in Directory(run).listSync(recursive: true))
@@ -356,7 +362,10 @@ Future<int> liveRun(List<String> agents, Options options) async {
         stdout.writeln('$agent: $noted: noted, as what the model said');
       }
       final differs = [
-        for (final path in lost) '$path: the run recorded none of it',
+        ...unmade,
+        for (final path in lost)
+          if (!unmade.any((each) => each.startsWith('$path: ')))
+            '$path: the run recorded none of it',
         for (final one in compared) ...one.differs,
       ];
       for (final path in recorded.toList()..sort()) {
@@ -453,10 +462,11 @@ Future<int> liveRun(List<String> agents, Options options) async {
 }
 
 /// Records [agent]'s live run, of [cli], into [run], its raw recordings
-/// in [scratch]'s `raw`; whether it went through. [cli] is the copy of an
+/// in [scratch]'s `raw`: the steps of its work session that failed, each by
+/// its recording and why; null when the run did. [cli] is the copy of an
 /// agent whose launches may replace the CLI they run from
 /// (LiveAgent.ownCli), made before its version was read.
-Future<bool> _record(
+Future<List<String>?> _record(
   String agent,
   Kit kit,
   String cli,
@@ -480,6 +490,18 @@ Future<bool> _record(
     stderr.writeln('$agent: the live run failed: $error\n$stack');
   }
 
+  var unmade = const <String>[];
+  Future<void> work(Map<String, String> exports) async {
+    unmade = await recordWork(
+      live,
+      '$raw/work',
+      hooks,
+      cli: cli,
+      exports: exports,
+      note: note,
+    );
+  }
+
   // The folders of the cores its trust dialog ran on, hidden as the run's.
   final trustCores = <String>[];
   final ended = Completer<void>();
@@ -488,8 +510,7 @@ Future<bool> _record(
       if (options.only.isNotEmpty) {
         // Its home of the run's own, made once for the steps that read
         // its account (LiveAgent.ownHome).
-        final exports =
-            options.only.contains('models') || options.only.contains('usage')
+        final exports = options.only.any({'models', 'usage', 'work'}.contains)
             ? await live.ownHome?.call(raw, home, cli) ?? const {}
             : const <String, String>{};
         if (options.only.contains('models')) {
@@ -521,6 +542,7 @@ Future<bool> _record(
             await recordTrust(live, '$raw/trust', cli: cli, note: note),
           );
         }
+        if (options.only.contains('work')) await work(exports);
         return;
       }
       // Its home of the run's own, where it has one: in its raw
@@ -578,6 +600,7 @@ Future<bool> _record(
           note: note,
         );
       }
+      await work(exports);
     } on Object catch (error, stack) {
       failure(error, stack);
     } finally {
@@ -593,7 +616,7 @@ Future<bool> _record(
     stop: ProbeCore.stopAll,
     note: note,
   );
-  if (failed) return false;
+  if (failed) return null;
   final written = await intoKit(
     live.kind,
     raw,
@@ -612,7 +635,7 @@ Future<bool> _record(
     ),
   );
   note('$agent: ${written.length} recordings sanitized');
-  return true;
+  return unmade;
 }
 
 /// The home folder a recording names in place of who ran it.
