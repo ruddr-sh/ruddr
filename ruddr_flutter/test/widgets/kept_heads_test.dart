@@ -5,13 +5,16 @@ import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import 'package:ruddr_flutter/src/widgets/kept_heads.dart';
 
+import '../support/captures.dart' show paintWindow;
 import '../support/motion.dart';
 
 // A list's pinned head and its kept heads never hide the row the keyboard
-// goes to (L520; review.md, *The list's head stays too*).
+// goes to, and nothing of a row shows over them (L520; review.md, *The list's
+// head stays too*).
 
-/// A list of 60 rows, each 40 tall and taking the keyboard, under a pinned
-/// head 60 tall, in the part Rows, whose heading, 30 tall, the list keeps.
+/// A list of 60 black rows, each 40 tall and taking the keyboard, under a
+/// pinned head 60 tall, in the part Rows, whose heading, 30 tall, the list
+/// keeps, both on white.
 class _Rows extends StatefulWidget {
   const _Rows(this.nodes, this.controller);
 
@@ -58,7 +61,14 @@ class _RowsState extends State<_Rows> {
               Focus(
                 key: ValueKey(row),
                 focusNode: node,
-                child: SizedBox(height: 40, child: Text('Row $row')),
+                child: ColoredBox(
+                  color: const Color(0xFF000000),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 40,
+                    child: Text('Row $row'),
+                  ),
+                ),
               ),
           ],
         ),
@@ -67,33 +77,55 @@ class _RowsState extends State<_Rows> {
   );
 }
 
+/// The list of [nodes]' rows on [controller], 400 tall, its top [top] down
+/// the window.
+Future<void> _showRows(
+  WidgetTester tester,
+  List<FocusNode> nodes,
+  ScrollController controller, {
+  required double top,
+}) => tester.pumpWidget(
+  MaterialApp(
+    theme: AppTheme.light,
+    home: Align(
+      alignment: Alignment.topLeft,
+      child: Padding(
+        padding: EdgeInsets.only(top: top),
+        // Its words within their rows, at the window's left.
+        child: DefaultTextStyle(
+          style: const TextStyle(fontSize: 12, color: Color(0xFF808080)),
+          child: SizedBox(
+            width: 300,
+            height: 400,
+            child: _Rows(nodes, controller),
+          ),
+        ),
+      ),
+    ),
+  ),
+);
+
+/// Nodes for 60 rows, and a controller of their list, gone after the test.
+(List<FocusNode>, ScrollController) _sixtyRows() {
+  final nodes = [for (var row = 0; row < 60; row++) FocusNode()];
+  final controller = ScrollController();
+  addTearDown(() {
+    controller.dispose();
+    for (final node in nodes) {
+      node.dispose();
+    }
+  });
+  return (nodes, controller);
+}
+
 void main() {
   testWidgets(
     'Given a list under its head, scrolled so that row 20 stands just under its kept heading, with the keyboard on it, '
     'when Shift+Tab goes up a row, '
     'then row 19 has the keyboard, whole in sight under the heading.',
     (tester) async {
-      final nodes = [for (var row = 0; row < 60; row++) FocusNode()];
-      final controller = ScrollController();
-      addTearDown(() {
-        controller.dispose();
-        for (final node in nodes) {
-          node.dispose();
-        }
-      });
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Align(
-            alignment: Alignment.topLeft,
-            child: SizedBox(
-              width: 300,
-              height: 400,
-              child: _Rows(nodes, controller),
-            ),
-          ),
-        ),
-      );
+      final (nodes, controller) = _sixtyRows();
+      await _showRows(tester, nodes, controller, top: 0);
       controller.jumpTo(750);
       await settle(tester);
       double foot() =>
@@ -118,6 +150,25 @@ void main() {
         ),
         (keyboard: true, inSight: true),
       );
+    },
+  );
+
+  testWidgets(
+    'Given a list of black rows under its white head, its top 0.4 of a screen pixel into a row of pixels, '
+    'when it scrolls to its middle, '
+    'then that row of pixels is white, nothing of a list row showing over the head.',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final (nodes, controller) = _sixtyRows();
+      await _showRows(tester, nodes, controller, top: 20.4);
+
+      controller.jumpTo(controller.position.maxScrollExtent / 2);
+      await settle(tester);
+      final painted = await paintWindow(tester);
+
+      // Past the head's own words.
+      expect(painted.at(const Offset(290, 20)), const Color(0xFFFFFFFF));
     },
   );
 }

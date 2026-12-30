@@ -170,7 +170,7 @@ void main() {
     (tester) async {
       final backend = ReviewPage.backend();
       await openReviewOnPhone(tester, backend);
-      await tapInList(tester, 'Commits');
+      await pressReviewKey(tester, 'Commits');
       await reviewCommitOf(tester, 'Pick a model by its name');
 
       await pressHeadMark(tester);
@@ -270,7 +270,7 @@ void main() {
         'then the server marks the commit whole.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
-          await tapInList(tester, 'Commits');
+          await pressReviewKey(tester, 'Commits');
           await holdRow(tester, 'Pick a model by its name');
 
           await pickInRowMenu(tester, 'Mark commit reviewed');
@@ -329,7 +329,7 @@ void main() {
         "then the server takes the commit's marks back.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
-          await tapInList(tester, 'Commits');
+          await pressReviewKey(tester, 'Commits');
           await holdRow(tester, 'Pick a model by its name');
 
           await pickInRowMenu(tester, 'Mark commit not reviewed');

@@ -329,7 +329,7 @@ void main() {
       await dragMouse(tester, listLineOf(tester), -300);
 
       expect(
-        tester.getRect(inReviewList(find.text('Commits'))).right,
+        tester.getRect(reviewKey('Commits')).right,
         lessThanOrEqualTo(tester.getRect(listColumn).right),
       );
     },
@@ -349,7 +349,7 @@ void main() {
       );
 
       expect(
-        tester.getRect(inReviewList(find.text('Commits'))).right,
+        tester.getRect(reviewKey('Commits')).right,
         lessThanOrEqualTo(tester.getRect(listColumn).right),
       );
     },

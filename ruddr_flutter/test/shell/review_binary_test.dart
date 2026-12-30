@@ -138,8 +138,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
@@ -165,8 +164,7 @@ void main() {
           await showDesignPagesOnPhone(tester, backend);
           await tester.tap(inWorkLine(find.text('Its work')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
@@ -243,8 +241,7 @@ void main() {
           await showDesignPagesOnPhone(tester, backend);
           await tester.tap(inWorkLine(find.text('Its work')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 

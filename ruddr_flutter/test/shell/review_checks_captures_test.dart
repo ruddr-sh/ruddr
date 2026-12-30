@@ -8,7 +8,7 @@ import '../support/system.dart';
 import '../support/threads.dart' show restOn;
 
 // Captures of a PR's checks in its review (A488), for the coordinator to hold
-// to design page 98's `#pr-checks`: PR #212 given the window, one of its
+// to design page 155's `#list-checks`: PR #212 given the window, one of its
 // checks failed and rested on, one running; and one of them cancelled beside
 // one that failed (S897). The phone's are in
 // test/phone/review_checks_captures_test.dart.

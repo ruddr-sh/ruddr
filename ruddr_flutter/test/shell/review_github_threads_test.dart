@@ -1077,10 +1077,7 @@ void main() {
 
           await openReviewExpanded(tester);
 
-          expect(
-            tester.widget<Text>(threadsKey).textSpan!.toPlainText(),
-            'Threads 1',
-          );
+          expect(reviewKeysRead(tester), contains('Threads 1'));
         },
       );
     },
@@ -1422,17 +1419,20 @@ void main() {
 
       await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 
+      // tvaldez's own thread stands on those lines too.
+      final card = find.ancestor(
+        of: inPending(
+          gitHubCard,
+          find.textContaining('drafted by Design pages · '),
+        ),
+        matching: find.byType(GitHubThreadCard),
+      );
       expect(
         (
-          draft: inPending(
-            gitHubCard,
-            find.textContaining('drafted by Design pages · '),
-          ).evaluate().length,
-          over:
-              tester.getBottomLeft(gitHubCard).dy <=
-              tester.getTopLeft(talkCard).dy,
+          cards: card.evaluate().length,
+          over: tester.getBottomLeft(card).dy <= tester.getTopLeft(talkCard).dy,
         ),
-        (draft: 1, over: true),
+        (cards: 1, over: true),
       );
     },
   );

@@ -149,8 +149,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           final (:built, :nearScreen) = builtNear(
             tester,
@@ -171,8 +170,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 

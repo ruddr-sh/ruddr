@@ -276,11 +276,12 @@ void main() {
             await openTeamReview(tester, backend);
 
             expect(reviewListed(tester), [
-              '6 changes to review',
-              'Units',
-              'Files',
+              '6 of 7 changes to review',
+              '+8 −0',
+              'Units 5',
+              'Files 7',
               'Threads',
-              'Commits',
+              'Commits 6',
               'WAITING ON YOU',
               '1',
               'A110 A card opens around your pointer',
@@ -307,7 +308,7 @@ void main() {
 
             final keys = [
               for (final key in ['Units', 'Files', 'Threads', 'Commits'])
-                tabRectOf(tester, inReviewList(find.text(key))),
+                tabRectOf(tester, reviewKey(key)),
             ];
             final list = tester.getRect(reviewList);
             expect(
@@ -411,18 +412,16 @@ void main() {
           (tester) async {
             await openTeamReview(tester, backend);
 
-            await tester.tap(inReviewList(find.text('Files')));
-            await letPageSettle(tester);
+            await pressReviewKey(tester, 'Files');
 
-            expect(reviewListed(tester).skip(5).take(28), [
+            expect(listedUnder(tester, 'WAITING ON YOU').take(27), [
               'WAITING ON YOU',
               '1',
               'A110',
               '· A card opens around your pointer',
               'card.dart',
               '1',
-              'In the review',
-              '7 files · +8 −0',
+              'IN THE REVIEW',
               'pebble_sync · sync-v2',
               '1 commit · landed since main',
               'lib/sync',

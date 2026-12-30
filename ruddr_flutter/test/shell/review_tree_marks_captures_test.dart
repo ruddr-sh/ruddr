@@ -24,8 +24,7 @@ Future<void> showTree(WidgetTester tester, Set<String> marked) async {
   );
   await startWithReview(tester, backend);
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Files')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Files');
   await tester.tap(inReviewList(find.text('picker.dart')));
   await letPageSettle(tester);
 }

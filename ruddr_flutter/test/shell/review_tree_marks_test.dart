@@ -115,7 +115,7 @@ void main() {
       await tester.tap(folderCheckOf('lib/src/shell'));
       await letPageSettle(tester);
 
-      expect(progressShown(tester).words, '1 change to review');
+      expect(progressShown(tester).words, '1 of 3 changes to review');
     });
 
     testWidgets(
@@ -249,7 +249,7 @@ void main() {
 
       expect(
         [markShown(tester, 'picker_test.dart'), progressShown(tester).words],
-        ['green check', '2 changes to review'],
+        ['green check', '2 of 3 changes to review'],
       );
     });
 
@@ -496,8 +496,7 @@ void main() {
       );
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Files')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Files');
       await tester.tap(
         inReviewList(find.bySemanticsLabel(RegExp(r'^Generated, \d+$'))),
       );

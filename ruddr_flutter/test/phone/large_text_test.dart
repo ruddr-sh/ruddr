@@ -477,8 +477,7 @@ Future<void> showReviewTests(WidgetTester tester) =>
 /// Opens a review's History, its newest commit open in it.
 Future<void> showHistory(WidgetTester tester) async {
   await openReviewOnPhone(tester, ReviewPage.backend(review: withFiveFiles()));
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('History')));
   await letPageSettle(tester);
 }
@@ -2077,8 +2076,7 @@ void main() {
           ],
         ),
       );
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await tester.tap(inReviewList(find.text('History')));
       await letPageSettle(tester);
       // Tall enough for the five files under the commit's words.

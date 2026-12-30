@@ -109,8 +109,7 @@ void main() {
           await openReviewDocked(tester);
           await showReviewList(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
 

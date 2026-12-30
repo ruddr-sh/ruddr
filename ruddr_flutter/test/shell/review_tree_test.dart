@@ -67,31 +67,24 @@ void main() {
 
     testWidgets(
       'when it opens, '
-      'then In the review reads its 2 files and the 7 lines they add and the 1 they remove, over its tree.',
+      'then its tree stands first under its keys, with no heading over it (review-list/p1 A).',
       (tester) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
-        expect(
-          reviewListed(
-            tester,
-          ).sublist(reviewListed(tester).indexOf('In the review')),
-          [
-            'In the review',
-            '2 files · +7 −1',
-            'ruddr_flutter',
-            '3',
-            'lib/src/shell',
-            '2',
-            'picker.dart',
-            '2',
-            'test/shell',
-            '1',
-            'picker_test.dart',
-            '1',
-          ],
-        );
+        expect(reviewListed(tester).skip(5), [
+          'ruddr_flutter',
+          '3',
+          'lib/src/shell',
+          '2',
+          'picker.dart',
+          '2',
+          'test/shell',
+          '1',
+          'picker_test.dart',
+          '1',
+        ]);
       },
     );
 

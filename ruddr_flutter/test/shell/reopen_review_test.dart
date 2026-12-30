@@ -79,8 +79,7 @@ void main() {
         'then History stands open on its first commit (A251).',
         (tester) async {
           await openIt(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('Pick a model by its name')));
           await letPageSettle(tester);
 

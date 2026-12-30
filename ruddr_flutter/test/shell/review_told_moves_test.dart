@@ -102,7 +102,9 @@ Future<void> _tells(
   final stream = api.reviewStreams[ReviewPage.id.value]!.last
     ..add(ToldReview.snapshot(stateOf(seenHead: first)));
   await letPageSettle(tester);
-  await tester.tap(inReviewList(find.textContaining(RegExp('^$open'))).first);
+  await tester.tap(
+    open == 'Tests' ? inReviewList(find.text(open)) : reviewKey(open),
+  );
   await letPageSettle(tester);
   for (final event in events) {
     stream.add(event);
@@ -189,7 +191,7 @@ void main() {
           expect(asMoved, asWhole);
           expect(
             asMoved,
-            containsAll(['3 changes to review', '$menu reviewed']),
+            containsAll(['3 of 4 changes to review', '$menu reviewed']),
           );
         },
       );

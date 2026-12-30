@@ -25,10 +25,11 @@ import 'decision_history_test.dart' show historyScreen;
 import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 import 'tablet_test.dart' show startOnTablet, tablet;
 
-// A PR's Conversation and its Checks, an issue and a decision's history stand
-// across the phone's frame as a chat's messages do: from side to side on a
-// phone, upright or turned, and in one column in the middle of a tablet
-// (A655's rule; L724).
+// A PR's Conversation, an issue and a decision's history stand across the
+// phone's frame as a chat's messages do: from side to side on a phone, upright
+// or turned, and in one column in the middle of a tablet (A655's rule; L724).
+// A PR's checks are rows of its review's list, which goes from side to side on
+// each, as every list does (A655's rule; review-list/p1 A).
 
 /// PR #212, its summary drafted, which waits at its Conversation's foot.
 FakeBackend _drafted() => PullReview.backend(
@@ -137,7 +138,9 @@ void main() {
     setUp(() => backend = PullChecks.backend(PullChecks.drawn));
 
     testWidgets('when its Checks open on a phone turned sideways, '
-        'then their lines go from side to side (L724).', (tester) async {
+        'then their lines go from side to side (review-list/p1 A).', (
+      tester,
+    ) async {
       await openReviewOnPhone(tester, backend, size: phoneSideways);
 
       await openChecks(tester);
@@ -149,12 +152,17 @@ void main() {
     });
 
     testWidgets('when its Checks open on a tablet, '
-        'then their lines stand in the middle (L724).', (tester) async {
+        'then their lines go from side to side (review-list/p1 A).', (
+      tester,
+    ) async {
       await openReviewOnPhone(tester, backend, size: tablet);
 
       await openChecks(tester);
 
-      expect(acrossOf(tester, find.byType(CheckLine).first), 'in the middle');
+      expect(
+        acrossOf(tester, find.byType(CheckLine).first),
+        'from side to side',
+      );
     });
   });
 

@@ -393,11 +393,10 @@ void main() {
 
           expect(reviewListed(tester), [
             '3 changes to review',
-            'Files',
+            '+7 −1',
+            'Files 2',
             'Threads',
-            'Commits',
-            'In the review',
-            '2 files · +7 −1',
+            'Commits 2',
             'ruddr_flutter',
             '3',
             'lib/src/shell',

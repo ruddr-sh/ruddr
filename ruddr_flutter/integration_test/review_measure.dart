@@ -26,7 +26,13 @@ import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
 import 'package:ruddr_flutter/src/shell/review_state.dart'
-    show ReviewAllShows, reviewPlaceProvider, reviewScopedProvider, shownOf;
+    show
+        ReviewAllShows,
+        ReviewKey,
+        reviewPlaceProvider,
+        reviewScopedProvider,
+        shownOf;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced;
 
 import '../test/support/fixtures.dart' show Projects;
 import '../test/support/review_fixtures.dart';
@@ -261,9 +267,32 @@ Future<bool> tapInList(
     return listed;
   }
 
-  final found = allLaidOut(
-    (widget) => widget is RichText && widget.text.toPlainText() == text,
-  ).where((element) => !inList || listed(element));
+  return _tapFirst(
+    allLaidOut(
+      (widget) => widget is RichText && widget.text.toPlainText() == text,
+    ).where((element) => !inList || listed(element)),
+    frame,
+    send,
+  );
+}
+
+/// Clicks [key] over the review's list, an icon by its name (design page 155);
+/// false when it has none.
+Future<bool> tapKey(
+  ReviewKey key,
+  Future<void> Function() frame, {
+  required SendPointer send,
+}) => _tapFirst(
+  allLaidOut((widget) => widget is TabFaced && widget.name == key.label),
+  frame,
+  send,
+);
+
+Future<bool> _tapFirst(
+  Iterable<Element> found,
+  Future<void> Function() frame,
+  SendPointer send,
+) async {
   if (found.isEmpty) return false;
   await tapAt(rectOf(found.first).center, frame, send);
   return true;
@@ -291,12 +320,12 @@ Future<List<String>> openMeasuredReview(
   await frames(90);
   final notes = <String>[];
   if (pick) {
-    notes.add('units: ${await tapInList('Units', frame, send: send)}');
+    notes.add('units: ${await tapKey(ReviewKey.units, frame, send: send)}');
     await frames(60);
     notes.add('picked: ${await tapInList(measuredRow, frame, send: send)}');
     await frames(90);
   }
-  notes.add('commits: ${await tapInList('Commits', frame, send: send)}');
+  notes.add('commits: ${await tapKey(ReviewKey.commits, frame, send: send)}');
   await frames(60);
   notes.add(
     'all changes: ${await tapInList('All changes', frame, send: send, inList: false)}',

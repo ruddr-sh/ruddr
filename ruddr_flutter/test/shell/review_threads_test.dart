@@ -2,7 +2,6 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -688,7 +687,7 @@ void main() {
         await tester.tap(threadsKey);
         await letPageSettle(tester);
 
-        expect(reviewListed(tester).skip(4), [
+        expect(listedUnder(tester, 'WAITING ON YOU'), [
           'WAITING ON YOU',
           '1',
           'Lines 42–43  picker.dart',
@@ -712,10 +711,7 @@ void main() {
 
         await openReviewExpanded(tester);
 
-        expect(
-          tester.widget<Text>(threadsKey).textSpan!.toPlainText(),
-          'Threads 1',
-        );
+        expect(reviewKeysRead(tester), ['Files 2', 'Threads 1', 'Commits 2']);
       });
 
       testWidgets(

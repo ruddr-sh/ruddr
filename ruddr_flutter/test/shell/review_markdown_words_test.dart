@@ -487,8 +487,7 @@ void main() {
           await startWithReview(tester, backend, size: wideWindow);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Threads')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Threads');
 
           expect(
             inReviewList(

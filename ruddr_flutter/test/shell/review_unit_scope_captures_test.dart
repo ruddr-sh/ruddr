@@ -24,8 +24,7 @@ Future<void> showScoped(WidgetTester tester) async {
     inReviewList(find.text("S128 The server's timing tests hold")),
   );
   await letPageSettle(tester);
-  await tester.tap(inReviewList(find.text('Threads')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Threads');
 }
 
 void main() {

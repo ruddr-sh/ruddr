@@ -4,10 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_checks.dart' show CheckLine;
-import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../support/descendant.dart';
 import '../support/fixtures.dart' show MadeUp;
 import '../support/links.dart';
 import '../support/motion.dart' show midMotion, settle;
@@ -16,7 +16,6 @@ import '../support/pull_asks.dart';
 import '../support/pull_checks.dart';
 import '../support/pull_requests.dart' show startOnHarbor;
 import '../support/pull_review_fixtures.dart';
-import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/threads.dart' show restOn;
@@ -39,34 +38,35 @@ void main() {
 
     setUp(() => backend = PullChecks.backend(PullChecks.drawn));
 
+    testWidgets(
+      'when it opens given the window, '
+      'then its last key is Checks, a mark that turns with the 1 that failed so far (review-list/p1 A).',
+      (tester) async {
+        await startWithReview(tester, backend);
+
+        await openReviewExpanded(tester);
+
+        expect(reviewKeysRead(tester), [
+          'Files 2',
+          'Threads 1',
+          'Commits 2',
+          'Checks ◌ 1',
+        ]);
+      },
+    );
+
     testWidgets('when it opens given the window, '
-        'then Checks stands under Conversation, reading 1 of 14 failed.', (
+        "then how many failed is in the negative's ink on its key.", (
       tester,
     ) async {
       await startWithReview(tester, backend);
+
       await openReviewExpanded(tester);
 
+      final count = descendant(of: checksKey, matching: find.text('1'));
       expect(
-        (
-          under:
-              tester.getTopLeft(checksRow).dy >=
-              tester.getBottomLeft(conversationRow).dy,
-          read: checksRowRead(tester).join(' | '),
-        ),
-        (under: true, read: '✕ | Checks | 1 of 14 failed'),
-      );
-    });
-
-    testWidgets('when it opens given the window, '
-        "then how many failed is in the negative's ink.", (tester) async {
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
-
-      final words = find.text('1 of 14 failed');
-
-      expect(
-        tester.widget<Text>(words).style?.color,
-        Palette.of(tester.element(words)).negative,
+        tester.widget<Text>(count).style?.color,
+        Palette.of(tester.element(count)).negative,
       );
     });
 
@@ -77,31 +77,13 @@ void main() {
         await _openOnChecks(tester, backend);
 
         expect(checksRead(tester), [
-          'Failed',
+          'Failed | 1',
           '✕ | App tests · 3 of 4  failed at Run the tests | 6 min 12 s',
-          'Running',
+          'Running | 1',
           '◌ | Server tests · 2 of 2 | 4 min so far',
           '11 passed',
           '1 skipped',
         ]);
-      },
-    );
-
-    testWidgets(
-      'when Checks is clicked, '
-      "then the head says the commit they're of, and how many failed and run.",
-      (tester) async {
-        await _openOnChecks(tester, backend);
-
-        expect(
-          inReview(
-            find.text(
-              'Checks  on c2c2c2c, its last commit · 1 failed, 1 running',
-              findRichText: true,
-            ),
-          ),
-          findsOneWidget,
-        );
       },
     );
 
@@ -180,7 +162,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(checksRead(tester), [
-        'Failed',
+        'Failed | 1',
         '✕ | App tests · 3 of 4  failed at Run the tests | 6 min 12 s',
         '12 passed',
         '1 skipped',
@@ -247,7 +229,7 @@ void main() {
         await letPageSettle(tester);
 
         expect(checksRead(tester).sublist(2, 4), [
-          'Running',
+          'Running | 1',
           '◌ | Server tests · 2 of 2 | 1 min so far',
         ]);
       },
@@ -255,7 +237,7 @@ void main() {
 
     testWidgets(
       'when Checks is clicked and a new commit comes with none of its checks yet, '
-      'then No checks yet stands in their place, and the list has no row of them.',
+      'then its key goes, and the list goes to Threads (review-list/p1 A).',
       (tester) async {
         await _openOnChecks(tester, backend);
 
@@ -268,33 +250,32 @@ void main() {
 
         expect(
           (
-            none: inChecks(find.text('No checks yet')).evaluate().length,
+            keys: checksKey.evaluate().length,
             lines: find.byType(CheckLine).evaluate().length,
-            row: checksRow.evaluate().length,
+            chosen: reviewKeyChosen(tester),
           ),
-          (none: 1, lines: 0, row: 0),
+          (keys: 0, lines: 0, chosen: 'Threads'),
         );
       },
     );
 
     testWidgets(
       'when Checks is clicked and a new commit comes before its checks are read, '
-      "then the ones on show stay, said to be of c2c2c2c, no more its last commit's.",
+      'then the ones on show stay until they are.',
       (tester) async {
         await _openOnChecks(tester, backend);
 
         backend.tellReview(PullReview.atThird().withChecks(PullChecks.drawn));
         await letPageSettle(tester);
 
-        expect(
-          inReview(
-            find.text(
-              'Checks  on c2c2c2c · 1 failed, 1 running',
-              findRichText: true,
-            ),
-          ),
-          findsOneWidget,
-        );
+        expect(checksRead(tester), [
+          'Failed | 1',
+          '✕ | App tests · 3 of 4  failed at Run the tests | 6 min 12 s',
+          'Running | 1',
+          '◌ | Server tests · 2 of 2 | 4 min so far',
+          '11 passed',
+          '1 skipped',
+        ]);
       },
     );
 
@@ -361,27 +342,12 @@ void main() {
       );
 
       testWidgets('when it opens given the window, '
-          'then Checks reads 12 of 13 done, beside a ring that turns.', (
-        tester,
-      ) async {
+          'then its key is a mark that turns, with no count.', (tester) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
-        expect(checksRowRead(tester), ['◌', 'Checks', '12 of 13 done']);
-      });
-
-      testWidgets('when it opens given the window, '
-          "then how many are done is in the list's quiet ink.", (tester) async {
-        await startWithReview(tester, backend);
-
-        await openReviewExpanded(tester);
-
-        final words = find.text('12 of 13 done');
-        expect(
-          tester.widget<Text>(words).style?.color,
-          Palette.of(tester.element(words)).ink3,
-        );
+        expect(checksKeyRead(tester), '◌');
       });
     },
   );
@@ -396,26 +362,11 @@ void main() {
     );
 
     testWidgets('when it opens given the window, '
-        'then Checks reads Passed.', (tester) async {
+        'then its key is a ✓, with no count.', (tester) async {
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
 
-      expect(checksRowRead(tester), ['✓', 'Checks', 'Passed']);
-    });
-
-    testWidgets('when Checks is clicked, '
-        'then the head says how they ended.', (tester) async {
-      await _openOnChecks(tester, backend);
-
-      expect(
-        inReview(
-          find.text(
-            'Checks  on c2c2c2c, its last commit · 11 passed, 1 skipped',
-            findRichText: true,
-          ),
-        ),
-        findsOneWidget,
-      );
+      expect(checksKeyRead(tester), '✓');
     });
   });
 
@@ -449,16 +400,12 @@ void main() {
       setUp(() => backend = PullChecks.backend(PullChecks.withCancelled));
 
       testWidgets('when it opens given the window, '
-          'then Checks reads 1 of 3 failed, 1 cancelled.', (tester) async {
+          'then its key is a ✕ with the 1 that failed.', (tester) async {
         await startWithReview(tester, backend);
 
         await openReviewExpanded(tester);
 
-        expect(checksRowRead(tester), [
-          '✕',
-          'Checks',
-          '1 of 3 failed, 1 cancelled',
-        ]);
+        expect(checksKeyRead(tester), '✕ 1');
       });
 
       testWidgets(
@@ -468,9 +415,9 @@ void main() {
           await _openOnChecks(tester, backend);
 
           expect(checksRead(tester), [
-            'Failed',
+            'Failed | 1',
             '✕ | App tests · 3 of 4  failed at Run the tests | 6 min 12 s',
-            'Cancelled',
+            'Cancelled | 1',
             '✕ | Linux build | 2 min 5 s',
             '1 passed',
           ]);
@@ -490,36 +437,34 @@ void main() {
         ),
       );
 
-      testWidgets('when it opens given the window, '
-          "then Checks reads 1 of 2 cancelled, in the negative's ink.", (
-        tester,
-      ) async {
-        await startWithReview(tester, backend);
+      testWidgets(
+        'when it opens given the window, '
+        "then its key is a ✕ with the 1 that was cancelled, in the negative's ink.",
+        (tester) async {
+          await startWithReview(tester, backend);
 
-        await openReviewExpanded(tester);
+          await openReviewExpanded(tester);
 
-        final words = find.text('1 of 2 cancelled');
-        expect(checksRowRead(tester), ['✕', 'Checks', '1 of 2 cancelled']);
-        expect(
-          tester.widget<Text>(words).style?.color,
-          Palette.of(tester.element(words)).negative,
-        );
-      });
+          final count = descendant(of: checksKey, matching: find.text('1'));
+          expect(checksKeyRead(tester), '✕ 1');
+          expect(
+            tester.widget<Text>(count).style?.color,
+            Palette.of(tester.element(count)).negative,
+          );
+        },
+      );
     },
   );
 
   testWidgets("Given PR #212's review, its last commit with no checks, "
       'when it opens given the window, '
-      'then its list has no Checks.', (tester) async {
+      'then its list has no Checks key.', (tester) async {
     final backend = PullChecks.backend(PullChecks.of(const []));
     await startWithReview(tester, backend);
 
     await openReviewExpanded(tester);
 
-    expect(
-      [conversationRow.evaluate().length, checksRow.evaluate().length],
-      [1, 0],
-    );
+    expect(reviewKeysRead(tester), ['Files 2', 'Threads 1', 'Commits 2']);
   });
 
   testWidgets(
@@ -567,40 +512,36 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, its checks not read yet, "
-    'when they come, '
-    'then its progress is on its way down as Checks comes over it, and ends under it.',
+    "Given PR #212's review given the window, its last commit with no checks yet, "
+    'when the first of them come, '
+    'then the keys beside Checks are on their way to the room it leaves them as it comes, and end there.',
     (tester) async {
-      final backend = PullChecks.backend(null);
+      final backend = PullChecks.backend(PullChecks.of(const []));
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      double progress() =>
-          tester.getTopLeft(inReviewList(find.byType(ReviewProgress))).dy;
-      final from = progress();
+      double beside() => tester.getCenter(reviewKey('Commits')).dx;
+      final from = beside();
 
       backend.tellReview(PullChecks.reviewOf(PullChecks.drawn));
       await tester.pump();
       await tester.pump();
       await tester.pump(midMotion);
-      final midway = progress();
+      final midway = beside();
       await letPageSettle(tester);
 
-      expect([from, midway, progress()], _rises);
+      expect([beside(), midway, from], _rises);
     },
   );
 
   testWidgets("Given PR #212's review from a server that reads no checks, "
       'when it opens given the window, '
-      'then its list has no Checks.', (tester) async {
+      'then its list has no Checks key.', (tester) async {
     final backend = PullChecks.backend(null);
     await startWithReview(tester, backend);
 
     await openReviewExpanded(tester);
 
-    expect(
-      [conversationRow.evaluate().length, checksRow.evaluate().length],
-      [1, 0],
-    );
+    expect(reviewKeysRead(tester), ['Files 2', 'Threads 1', 'Commits 2']);
   });
 
   group("Given harbor's PR #5602, a check of it failed, its review no chat's,", () {
@@ -780,7 +721,10 @@ void main() {
             at: tester.getTopLeft(checkLine(PullChecks.runningName)),
             read: checksRead(tester).skip(2).take(2).join(', '),
           ),
-          (at: before, read: 'Running, ✓ | Server tests · 2 of 2 | 4 min 20 s'),
+          (
+            at: before,
+            read: 'Running | 1, ✓ | Server tests · 2 of 2 | 4 min 20 s',
+          ),
         );
       },
     );
@@ -827,6 +771,27 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'when Ask an agent on the check that failed is clicked, a new commit comes with no checks yet and Escape is pressed, '
+      'then the sheet closes, and the list goes to Threads (review-list/p1 A).',
+      (tester) async {
+        await open(tester);
+        await askFromCheck(tester, PullChecks.failedName);
+        backend.tellReview(
+          HarborAsk.review.withChecks(PullChecks.of(const [])),
+        );
+        await settle(tester);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await letPageSettle(tester);
+
+        expect(
+          (sheets: askSheet.evaluate().length, key: reviewKeyChosen(tester)),
+          (sheets: 0, key: 'Threads'),
+        );
+      },
+    );
   });
 
   testWidgets(
@@ -858,9 +823,8 @@ void main() {
   );
 }
 
-/// Three places of what glides down: where it stood, on its way, and where it
-/// rests, each lower than the one before.
+/// Three places of what glides, each further on than the one before.
 final _rises = predicate<List<double>>(
   (at) => at[0] < at[1] && at[1] < at[2],
-  'moves down from the first, through the second, to the third',
+  'moves from the first, through the second, to the third',
 );

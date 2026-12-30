@@ -104,8 +104,7 @@ Future<void> showList(WidgetTester tester, String key) async {
     ),
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text(key)));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, key);
 }
 
 /// The review given the window, its list on Files, the picker's first
@@ -139,8 +138,7 @@ Future<void> showFront(WidgetTester tester) async {
     ),
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Files')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Files');
   await clickWord(tester, reviewCode, '    state = model;', 'state');
   await letPageSettle(tester);
 }
@@ -157,8 +155,7 @@ Future<void> showFolds(WidgetTester tester) async {
     )..sendsTexts = true,
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Files')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Files');
 }
 
 /// The review given the window, its list on Files, the picker's first
@@ -186,8 +183,7 @@ Future<void> showScopes(WidgetTester tester) async {
     )..sendsTexts = true,
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Files')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Files');
 }
 
 /// The same, the pointer on the fold between the picker's changes, its
@@ -245,8 +241,7 @@ Future<void> showComing(WidgetTester tester) async {
   backend.reviewChangesWait.addAll([held.future, held.future]);
   await startWithReview(tester, backend);
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('All changes')));
   await letPageSettle(tester);
   await tester.pump(onItsWayAfter);
@@ -277,8 +272,7 @@ Future<void> showHistoryFile(WidgetTester tester) async {
     ),
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('History')));
   await letPageSettle(tester);
   await tester.tap(historyFileRow(ReviewPage.picker));
@@ -309,8 +303,7 @@ Future<void> showHistoryScrolled(WidgetTester tester) async {
     ),
   );
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('History')));
   await letPageSettle(tester);
   await tester.tap(historyFileRow(ReviewPage.helpersFile.path));

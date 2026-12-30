@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -18,20 +17,16 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/found_words.dart';
-import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
-import '../widgets/in_column.dart';
+import '../widgets/kept_heads.dart' show RowHeads;
 import '../widgets/none_found.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/rested_row.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/turning.dart';
-import '../widgets/wheel_glide.dart';
-import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart';
-import 'check_log_state.dart' show checkLogProvider, checkLogsLackProvider;
+import 'check_log_state.dart' show checkLogsLackProvider;
 import 'check_log_view.dart';
-import 'find_field.dart' show FindField;
 import 'list_groups.dart' show FoldChevron, ListButton;
 import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
@@ -39,10 +34,11 @@ import 'pages_state.dart' show agentPageProvider;
 import 'review_state.dart' show pullNumberOf;
 import 'time.dart';
 
-// A PR's checks in its review (A488; github-prs/p5 A; design page 98's
-// `#pr-checks` and page 116's `#ph-checks`): what failed first, each with the
-// step it failed at, then what was cancelled (S897), then what runs, then what
-// ended well or was left out, each kind on a line that opens.
+// A PR's checks in its review (A488, A750; github-prs/p5 A; review-list/p1 A;
+// design pages 98, 149 and 155), under their own key in its list: what failed
+// first, then what was cancelled (S897), then what runs, then what ended well or
+// was left out, each kind on a line that opens; and the log of the one you pick, in
+// the code's place.
 
 /// What Ask an agent's box starts from on [check], of PR [number]: why it
 /// failed or was cancelled, how it ends while it runs, else what its log says.
@@ -54,40 +50,6 @@ String checkAskOf(ReviewChecksRow check, int? number) => switch (check.state) {
   ReviewChecksState.skipped ||
   ReviewChecksState.neutral => asks.endedCheckAsk(check.name, number),
 };
-
-/// How many of [checks] failed, were cancelled and run, as the lane counts
-/// them, `3 failed, 2 cancelled, 1 running`; once each ended and none did
-/// either, how they ended, `14 passed, 1 skipped`. Empty for none.
-String checksCountsOf(ReviewChecks checks) {
-  String line(List<(int, String)> counts) => [
-    for (final (count, words) in counts)
-      if (count > 0) '$count $words',
-  ].join(', ');
-  final open = line([
-    (checks.failedChecks, 'failed'),
-    (checks.cancelledChecks, 'cancelled'),
-    (checks.runningChecks, 'running'),
-  ]);
-  if (open.isNotEmpty) return open;
-  return line([
-    for (final state in _folded) (checks.standing(state).length, state.name),
-  ]);
-}
-
-/// What the head says of [checks] after its name: the commit they're of, its
-/// last unless [head], the review's, has moved past them, and their counts
-/// ([checksCountsOf]).
-String checksHeadOf(ReviewChecks checks, {required String head}) => [
-  'on ${shortSha(checks.head)}${checks.head == head ? ', its last commit' : ''}',
-  if (checksCountsOf(checks) case final counts when counts.isNotEmpty) counts,
-].join(' · ');
-
-/// The same on the phone, under its screen's name (design page 116): `1
-/// failed, 1 running · c2c2c2c`.
-String checksUnderOf(ReviewChecks checks) => [
-  if (checksCountsOf(checks) case final counts when counts.isNotEmpty) counts,
-  shortSha(checks.head),
-].join(' · ');
 
 /// What stands on a line that opens, in their order.
 const _folded = [
@@ -149,15 +111,20 @@ class CheckMark extends StatelessWidget {
   }
 }
 
-/// What you left of a review's checks as the code took their place, for them to
-/// stand so again (A750): what you opened and folded of their list, what its Find
-/// looks for, how far down it stood, and what you left of each log.
-class ChecksLeft {
+/// What you left of a review's checks, for them to stand so again (A750): what you
+/// opened and folded of their list, what its Find looks for, and what you left of
+/// each log. Their list hears it ([checkRowsOf]).
+class ChecksLeft extends ChangeNotifier {
   final _open = <Object, bool>{};
   final _whole = <Object>{};
   var _typed = '';
-  final _spot = ScrollSpot();
   final _logs = <String, CheckLogLeft>{};
+
+  /// The check whose sheet is open, and the place it stands at until it closes.
+  ({ReviewChecksRow row, ReviewChecksState under, int at})? _asked;
+
+  /// The check whose log is open, and how it stood, as the list last had it.
+  (String?, ReviewChecksState?) _shown = (null, null);
 
   CheckLogLeft logOf(String check) => _logs[check] ??= CheckLogLeft();
 
@@ -166,667 +133,405 @@ class ChecksLeft {
   ReviewChecksRow? rowOf(String? check, ReviewChecks? checks) =>
       checks?.rows.where((row) => row.id == check).firstOrNull ??
       _logs[check]?.row;
+
+  /// What the list's Find looks for.
+  String get typed => _typed;
+  void look(String words) {
+    if (words == _typed) return;
+    _typed = words;
+    notifyListeners();
+  }
+
+  bool _opens(Object key) => _open[key] ?? false;
+
+  /// Opens what [key] names of the list, or folds it.
+  void _turn(Object key) {
+    _open[key] = !_opens(key);
+    notifyListeners();
+  }
+
+  /// Shows the rest of what [key] names of it.
+  void _shows(Object key) {
+    _whole.add(key);
+    notifyListeners();
+  }
+
+  /// Whether the sheet that asks about one of them is open, hung from its row in
+  /// the list.
+  bool get asking => _asked != null;
+
+  void _asks(({ReviewChecksRow row, ReviewChecksState under, int at})? of) {
+    _asked = of;
+    notifyListeners();
+  }
+
+  /// Opens what holds the check of [checks] whose log is open, [shown], as
+  /// another's opens: its kind, and how many ended as it did; and its kind alone
+  /// as it comes to stand another way.
+  void _holds(String? shown, ReviewChecks checks) {
+    final row = checks.rows.where((row) => row.id == shown).firstOrNull;
+    final (was, stood) = _shown;
+    _shown = (shown, row?.state);
+    if (row == null || (was == shown && stood == row.state)) return;
+    final state = row.state;
+    final kinds = checkKindsOf(checks, state);
+    final at = kinds.indexWhere(
+      (kind) => kind.rows.any((each) => each.id == row.id),
+    );
+    if (at < 0) return;
+    if (_folded.contains(state)) {
+      if (was == shown) return;
+      _open[state] = true;
+      if (at >= _kindsShown) _whole.add(state);
+    }
+    final kind = kinds[at];
+    if (kind.alone) return;
+    _open[(state, kind.name)] = true;
+    if (kind.rows.indexWhere((each) => each.id == row.id) >= _checksShown) {
+      _whole.add((state, kind.name));
+    }
+  }
 }
 
-/// [review]'s checks, a PR's, in the code's place, and on the phone on a
-/// screen of their own: each that failed, each that was cancelled, each that
-/// runs, then how many passed, were skipped or say nothing, each a line that opens on its own
-/// downward (motion.md, *Lists*); and the log of the [check] you pick, which is
-/// read here (A750; design page 149). With room for both, the log stands beside
-/// the list, over the pane's whole height, and what failed first opens by itself
-/// as the checks do; with less, and on the phone, it opens over the list, which
-/// stays as you left it. A server that reads no logs has the list alone, each
-/// check with GitHub's door.
+/// How many of a kind's checks show as it opens, and how many kinds of those
+/// that passed, were skipped or say nothing.
+const _checksShown = 5;
+const _kindsShown = 10;
+
+/// The first of what failed of [checks], as their list has it.
+String? firstFailedOf(ReviewChecks checks) =>
+    checkKindsOf(checks, ReviewChecksState.failed).firstOrNull?.rows.first.id;
+
+/// The log of a pull request's [check] in the code's place, and on the phone on a
+/// screen of its own (A750; design pages 149 and 155), one fading in over the
+/// last as you pick another in the list's Checks.
 ///
-/// A log you read stays as a new commit's checks take the place of the ones it
-/// is of, until you pick another. As the first of a commit's checks fails with
-/// none open, its log opens by itself too, once you've done asking of another.
+/// With none to show, as a door that leads to them opens, or one that's gone
+/// since, it tells [onCheck] the first that failed once they're read, for its log
+/// to open, or null where none did, or where the server reads no logs.
+///
+/// A log you read stays as a new commit's checks take the place of the ones it is
+/// of, until you pick another.
 class ReviewChecksView extends ConsumerStatefulWidget {
   const ReviewChecksView({
     super.key,
     required this.review,
     required this.check,
     required this.onCheck,
-    required this.onBack,
+    this.onBack,
     required this.files,
     required this.left,
   });
 
   final Review review;
 
-  /// The check whose log is open, by its row's id; null for none.
+  /// The check whose log is open, by its row's id; null for the first that
+  /// failed.
   final String? check;
-  final ValueChanged<String> onCheck;
+  final ValueChanged<String?> onCheck;
 
-  /// Goes back from a log that covers the list.
-  final VoidCallback onBack;
+  /// Goes back to the list it covers; null where that stands beside it, and on
+  /// the phone, whose bar has its own.
+  final VoidCallback? onBack;
   final CheckLogFiles files;
-
-  /// What you left of them, kept as their place is.
   final ChecksLeft left;
-
-  /// How wide the list stands beside a log, and how wide its place is at the
-  /// least for the two (check-logs/p1 A).
-  static const listWidth = 288.0;
-  static const bothFrom = 760.0;
 
   @override
   ConsumerState<ReviewChecksView> createState() => _ReviewChecksViewState();
 }
 
-class _ReviewChecksViewState extends ConsumerState<ReviewChecksView>
-    with SingleTickerProviderStateMixin {
-  /// How far the log has come beside the list, or over it.
-  late final _comes = AnimationController(vsync: this)
-    ..addStatusListener(_rests);
-  late final _came = Motion.curved(_comes);
-
-  /// The check whose log shows, or goes, as it last stood.
-  ReviewChecksRow? _row;
-
-  /// The commit of whose checks one had failed, to open by itself, and the one it
-  /// opened.
-  String? _looked;
-  String? _opened;
-
-  /// Whether a log is open as last built; null before the first.
-  bool? _open;
-
-  /// Whether an ask about one of the list's checks is open, whose row its sheet
-  /// hangs from.
-  var _asks = false;
-
-  @override
-  void dispose() {
-    _came.dispose();
-    _comes.dispose();
-    super.dispose();
-  }
-
-  void _rests(AnimationStatus status) {
-    // The log has gone.
-    if (status == AnimationStatus.dismissed && mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _open == false && _comes.isDismissed) {
-          setState(() => _row = null);
-        }
-      });
-    }
-  }
-
-  /// Opens the first of what failed, as the list has it, once for a commit's
-  /// checks, as they come or as it fails, where there's room for its log beside
-  /// the list and none is open.
-  void _opensFirst(ReviewChecks checks, {required bool both}) {
-    if (_looked == checks.head) return;
-    final first = _firstFailed(checks);
-    if (first == null || _asks) return;
-    _looked = checks.head;
-    _opened = null;
-    if (!both || widget.check != null && _row != null) return;
-    _opened = first;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _opened == first) widget.onCheck(first);
-    });
-  }
-
-  /// The first of what failed, as the list has it.
-  static String? _firstFailed(ReviewChecks checks) =>
-      checkKindsOf(checks, ReviewChecksState.failed).firstOrNull?.rows.first.id;
-
-  /// Moves the log in or out, once this frame is drawn; at once as it opens.
-  void _turn({required bool open}) {
-    if (open == _open) return;
-    final first = _open == null;
-    _open = open;
-    if (first) {
-      _comes.value = open ? 1 : 0;
-      return;
-    }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _comes.duration = Motion.of(context).medium;
-      _open! ? _comes.forward() : _comes.reverse();
-    });
-  }
-
+class _ReviewChecksViewState extends ConsumerState<ReviewChecksView> {
   @override
   Widget build(BuildContext context) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final checks = widget.review.checks;
     final lacks = ref.watch(checkLogsLackProvider);
-    if (lacks && widget.check != null) {
+    final row = lacks ? null : widget.left.rowOf(widget.check, checks);
+    if (row == null && (checks != null || lacks)) {
+      final first = lacks ? null : firstFailedOf(checks!);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onBack();
+        if (mounted) widget.onCheck(first);
       });
-    }
-    // The phone reads what failed first ahead, as you go to it next.
-    final next = phone && !lacks && checks != null
-        ? _firstFailed(checks)
-        : null;
-    if (next != null) {
-      ref.watch(checkLogProvider((page: widget.review.page, check: next)));
     }
     return Semantics(
       container: true,
-      label: 'Checks',
+      label: "The check's log",
       child: ColoredBox(
         color: Palette.of(context).page,
-        child: LayoutBuilder(
-          builder: (context, room) {
-            final both = !phone && room.maxWidth >= ReviewChecksView.bothFrom;
-            ReviewChecksRow? rowOf(String? id) => widget.left.rowOf(id, checks);
-            if (!lacks) _row = rowOf(widget.check) ?? _row;
-            if (checks != null && !lacks) _opensFirst(checks, both: both);
-            // Your pick, or what opened by itself until its place has it.
-            if (widget.check != null && widget.check == _opened) _opened = null;
-            final shown = lacks ? null : rowOf(widget.check) ?? rowOf(_opened);
-            _turn(open: shown != null);
-            _row = shown ?? _row;
-            return _framed(
-              context,
-              shown: shown,
-              both: both,
-              room: room.maxWidth,
-              list: _ChecksList(
-                review: widget.review,
-                flat: lacks,
-                beside: both && shown != null,
-                shown: shown?.id,
-                onCheck: lacks ? null : widget.onCheck,
-                left: widget.left,
-                onAsking: (asks) => setState(() => _asks = asks),
-              ),
-            );
-          },
+        child: AnimatedSwitcher(
+          duration: Motion.of(context).short,
+          switchInCurve: Motion.curve,
+          switchOutCurve: Motion.reverseCurve,
+          layoutBuilder: (current, previous) =>
+              Stack(fit: StackFit.expand, children: [...previous, ?current]),
+          child: row == null
+              ? WaitsFor(
+                  key: const ValueKey(#none),
+                  wait: checks == null && !lacks
+                      ? const ViewReading('Reading its checks')
+                      : null,
+                  builder: (_) => const SizedBox.shrink(),
+                )
+              : CheckLogView(
+                  review: widget.review,
+                  row: row,
+                  files: widget.files,
+                  left: widget.left.logOf(row.id),
+                  shows: () => mounted && widget.check == row.id,
+                  onBack: widget.onBack,
+                ),
         ),
       ),
     );
   }
-
-  Widget _framed(
-    BuildContext context, {
-    required ReviewChecksRow? shown,
-    required bool both,
-    required double room,
-    required Widget list,
-  }) {
-    final palette = Palette.of(context);
-    final row = _row;
-    final log = row == null
-        ? null
-        : AnimatedSwitcher(
-            duration: Motion.of(context).short,
-            switchInCurve: Motion.curve,
-            switchOutCurve: Motion.reverseCurve,
-            layoutBuilder: (current, previous) =>
-                Stack(fit: StackFit.expand, children: [...previous, ?current]),
-            child: CheckLogView(
-              review: widget.review,
-              row: row,
-              files: widget.files,
-              left: widget.left.logOf(row.id),
-              shows: () => mounted && _open == true && _row?.id == row.id,
-              onBack: both || FormFactor.of(context) == FormFactor.phone
-                  ? null
-                  : widget.onBack,
-            ),
-          );
-    final covered = shown != null && !both;
-    return AnimatedBuilder(
-      animation: _came,
-      builder: (context, _) {
-        final come = _came.value;
-        final over = log == null
-            ? null
-            : Positioned(
-                key: const ValueKey(#log),
-                left: both ? ReviewChecksView.listWidth : 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  ignoring: shown == null,
-                  child: FadeTransition(
-                    // Beside the list, its edge uncovers it.
-                    opacity: both ? kAlwaysCompleteAnimation : _came,
-                    child: log,
-                  ),
-                ),
-              );
-        final under = Positioned(
-          key: const ValueKey(#list),
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: both
-              ? lerpDouble(room, ReviewChecksView.listWidth, come)
-              : room,
-          child: Offstage(
-            offstage: covered && come == 1,
-            child: TickerMode(
-              enabled: !covered || come < 1,
-              child: ExcludeFocus(
-                excluding: covered,
-                child: ExcludeSemantics(
-                  excluding: covered,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: palette.page),
-                    position: DecorationPosition.background,
-                    child: DecoratedBox(
-                      position: DecorationPosition.foreground,
-                      decoration: BoxDecoration(
-                        border: both && come > 0
-                            ? PixelBorder.of(
-                                context,
-                                right: BorderSide(color: palette.line),
-                              )
-                            : null,
-                      ),
-                      child: list,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-        return Stack(
-          fit: StackFit.expand,
-          clipBehavior: Clip.hardEdge,
-          children: both ? [?over, under] : [under, ?over],
-        );
-      },
-    );
-  }
 }
 
-/// The list of [review]'s checks (design page 98's `.cks`; page 149's `.ckl`
-/// [beside] a log): those of one kind that stand one way on one line, with how
-/// many of them there are, which opens on them ([checkKindsOf]); and over more
-/// than [_findOver], Find a check. One that ends while you look goes to where it
-/// stands now, but for the one you ask about: it stays where it is, its sheet
-/// over it, until that closes. A new commit's take the place of the one before
-/// it, and one with none yet says so under the still face, until the first
-/// comes. [flat], each check has a row, as a server that reads no logs has it.
-class _ChecksList extends StatefulWidget {
-  const _ChecksList({
-    required this.review,
-    required this.flat,
-    required this.beside,
-    required this.shown,
-    required this.onCheck,
-    required this.left,
-    required this.onAsking,
-  });
+/// Over how many of [checks] their list has a Find of its own; the phone's one
+/// Find finds them whatever their number.
+bool checksFound(CheckCounts? checks) => (checks?.checks ?? 0) > 20;
 
-  final Review review;
-  final bool flat;
-  final bool beside;
+/// What the Find in a review's checks says while it's empty.
+const findACheck = 'Find a check';
 
-  /// The check whose log is open, by its row's id.
-  final String? shown;
+/// The rows of a review's checks in its list, each with its key, and what each
+/// stands under, by its key ([RowHeads]).
+typedef CheckRows = ({List<Widget> rows, Map<Key, RowHeads> heads});
 
-  /// Opens a check's log; none where there's none to read.
-  final ValueChanged<String>? onCheck;
-  final ChecksLeft left;
+/// What names a check's row in the list, by its row's id.
+Key checkKeyOf(String check) => ValueKey(('check', check));
 
-  /// Told as an ask about one of them opens and closes.
-  final ValueChanged<bool> onAsking;
-
-  /// How wide its rows stand at the most on the desktop (design page 98's
-  /// `.cks`).
-  static const _width = 744.0;
-
-  /// Over how many checks it has a Find.
-  static const _findOver = 20;
-
-  /// How many of a kind's checks show as it opens, and how many kinds of those
-  /// that passed, were skipped or say nothing.
-  static const _checksShown = 5;
-  static const _kindsShown = 10;
-
-  @override
-  State<_ChecksList> createState() => _ChecksListState();
-}
-
-class _ChecksListState extends State<_ChecksList> {
-  /// What you opened or folded: how many ended one way, by how; and a kind that
-  /// stands one way, by both.
-  Map<Object, bool> get _open => widget.left._open;
-
-  /// Those whose rest you asked for.
-  Set<Object> get _whole => widget.left._whole;
-
-  /// What Find a check looks for.
-  String get _typed => widget.left._typed;
-
-  /// The one whose sheet is open, and the place it stands at until it closes.
-  ({ReviewChecksRow row, ReviewChecksState under, int at})? _asked;
-
-  @override
-  void initState() {
-    super.initState();
-    _showsOpen(folds: true);
+/// The list of [review]'s checks, a pull request's, under its key (A488, A750;
+/// design pages 149 and 155): each that failed, each that was cancelled, each that
+/// runs, then how many passed, were skipped or say nothing, each a line that opens
+/// on its own downward (motion.md, *Lists*). Those of one kind that stand one way
+/// are on one line, with how many of them there are, which opens on them
+/// ([checkKindsOf]). A click on one opens its log, [onCheck]; [shown] is the one
+/// open, whose kind stands open as it opens.
+///
+/// One that ends while you look goes to where it stands now, but for the one you
+/// ask about: it stays where it is, its sheet over it, until that closes. A new
+/// commit's take the place of the one before it, and with none [checks] yet they're
+/// said to be read. [flat], each check has a row, as a server that reads no logs
+/// has it, with no [onCheck].
+CheckRows checkRowsOf(
+  Review review, {
+  required ReviewChecks? checks,
+  required ChecksLeft left,
+  required bool flat,
+  required bool phone,
+  required String? shown,
+  required ValueChanged<String>? onCheck,
+}) {
+  final all = <Widget>[];
+  final heads = <Key, RowHeads>{};
+  void add(Widget row, {Key? part, Key? kind}) {
+    all.add(row);
+    heads[row.key!] = [part, kind, null];
   }
 
-  @override
-  void didUpdateWidget(_ChecksList oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.shown != widget.shown) return _showsOpen(folds: true);
-    if (_shownIn(oldWidget)?.state != _shownIn(widget)?.state) {
-      _showsOpen(folds: false);
-    }
+  if (checks == null) {
+    add(const _ChecksComing(key: ValueKey(#coming)));
+    return (rows: all, heads: heads);
   }
-
-  /// What names a check's row in the list.
-  static Key _keyOf(String check) => ValueKey(('check', check));
-
-  static ReviewChecksRow? _shownIn(_ChecksList list) =>
-      list.review.checks?.rows.where((row) => row.id == list.shown).firstOrNull;
-
-  /// Opens what holds the check whose log is open: its kind, and with [folds]
-  /// how many ended as it did.
-  void _showsOpen({required bool folds}) {
-    final row = _shownIn(widget);
-    if (row == null || widget.flat) return;
-    final state = row.state;
-    final kinds = checkKindsOf(widget.review.checks!, state);
-    final at = kinds.indexWhere(
-      (kind) => kind.rows.any((each) => each.id == row.id),
-    );
-    if (at < 0) return;
-    if (_folded.contains(state)) {
-      if (!folds) return;
-      _open[state] = true;
-      if (at >= _ChecksList._kindsShown) _whole.add(state);
-    }
-    final kind = kinds[at];
-    if (kind.alone) return;
-    _open[(state, kind.name)] = true;
-    if (kind.rows.indexWhere((each) => each.id == row.id) >=
-        _ChecksList._checksShown) {
-      _whole.add((state, kind.name));
-    }
-  }
-
-  /// What stands under [state], the one you ask about where it stood.
-  List<ReviewChecksRow> _under(ReviewChecksState state) {
-    final checks = widget.review.checks;
-    final rows = checks?.standing(state) ?? const [];
-    final held = _asked;
-    if (held == null) return rows;
-    final now = checks?.rows.where((row) => row.id == held.row.id);
+  if (!flat) left._holds(shown, checks);
+  final asked = left._asked;
+  // What stands under a state, the one you ask about where it stood.
+  List<ReviewChecksRow> under(ReviewChecksState state) {
+    final rows = checks.standing(state);
+    if (asked == null) return rows;
+    final now = checks.rows.where((row) => row.id == asked.row.id);
     final others = [
       for (final row in rows)
-        if (row.id != held.row.id) row,
+        if (row.id != asked.row.id) row,
     ];
-    if (held.under != state) return others;
+    if (asked.under != state) return others;
     return others
-      ..insert(math.min(held.at, others.length), now?.firstOrNull ?? held.row);
+      ..insert(math.min(asked.at, others.length), now.firstOrNull ?? asked.row);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final checks = widget.review.checks;
-    final beside = widget.beside;
-    // Beside a log as wide as its place; the phone's as wide as its screen, or a
-    // tablet's column in its middle (A655, L724).
-    Widget part(Key key, Widget child) => KeyedSubtree(
-      key: key,
-      child: phone
-          ? InColumn(child: child)
-          : Align(
-              alignment: AlignmentDirectional.topStart,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: beside ? double.infinity : _ChecksList._width,
-                ),
-                child: child,
-              ),
-            ),
-    );
-    final words = FindWords.of(_typed);
-    final finds = !words.isEmpty;
-    List<ReviewChecksRow> found(ReviewChecksState state) => [
-      for (final row in _under(state))
-        if (!finds || words.heldBy(row.name)) row,
-    ];
+  final words = FindWords.of(left._typed);
+  final finds = !words.isEmpty;
+  List<ReviewChecksRow> found(ReviewChecksState state) => [
+    for (final row in under(state))
+      if (!finds || words.heldBy(row.name)) row,
+  ];
 
-    List<Widget> kindsOf(ReviewChecksState state, List<ReviewChecksRow> rows) {
-      Widget rowOf(ReviewChecksRow row, {String? sub}) => part(
-        _keyOf(row.id),
-        sub != null || beside
-            ? _CheckRow(
-                row: row,
-                sub: sub,
-                selected: row.id == widget.shown,
-                onTap: () => widget.onCheck?.call(row.id),
-              )
-            : CheckLine(
-                review: widget.review,
-                row: row,
-                byKind: !widget.flat,
-                onTap: switch (widget.onCheck) {
-                  final opens? => () => opens(row.id),
-                  null => null,
-                },
-                onAsking: (asking) {
-                  setState(
-                    () => _asked = asking
-                        ? (row: row, under: state, at: rows.indexOf(row))
-                        : null,
-                  );
-                  widget.onAsking(asking);
-                },
-              ),
-      );
-      if (widget.flat) return [for (final row in rows) rowOf(row)];
-      final folded = _folded.contains(state);
-      final kinds = checkKindsOf(widget.review.checks!, state, rows: rows);
-      final whole =
-          finds ||
-          !folded ||
-          _whole.contains(state) ||
-          kinds.length <= _ChecksList._kindsShown + 1;
-      final shown = whole ? kinds : kinds.sublist(0, _ChecksList._kindsShown);
-      final rest = kinds.sublist(shown.length);
-      return [
-        for (final kind in shown)
-          if (kind.alone)
-            rowOf(
-              kind.rows.first,
-              sub: folded && beside ? kind.rows.first.name : null,
-            )
-          else ...[
-            part(
-              ValueKey(('kind', state, kind.name)),
-              _KindLine(
-                kind: kind,
-                state: state,
-                counts: !finds,
-                open: finds || (_open[(state, kind.name)] ?? false),
-                onTap: () => setState(() {
-                  final key = (state, kind.name);
-                  _open[key] = !(_open[key] ?? false);
-                }),
-              ),
+  void addKinds(
+    ReviewChecksState state,
+    List<ReviewChecksRow> rows, {
+    required Key part,
+  }) {
+    Widget rowOf(ReviewChecksRow row, {String? sub}) =>
+        flat || phone && sub == null
+        ? CheckLine(
+            key: checkKeyOf(row.id),
+            review: review,
+            row: row,
+            byKind: !flat,
+            onTap: onCheck == null ? null : () => onCheck(row.id),
+            onAsking: (asking) => left._asks(
+              asking ? (row: row, under: state, at: rows.indexOf(row)) : null,
             ),
-            if (finds || (_open[(state, kind.name)] ?? false))
-              ..._checksOf(state, kind, finds: finds, part: part, rowOf: rowOf),
-          ],
-        if (rest.isNotEmpty)
-          part(
-            ValueKey(('more', state)),
-            _SubLine(
-              words: '${rest.length} more kinds',
-              count: '${rest.fold(0, (all, kind) => all + kind.count)}',
-              onTap: () => setState(() => _whole.add(state)),
-            ),
-          ),
-      ];
+          )
+        : _CheckRow(
+            key: checkKeyOf(row.id),
+            row: row,
+            sub: sub,
+            selected: row.id == shown,
+            onTap: () => onCheck?.call(row.id),
+          );
+    if (flat) {
+      for (final row in rows) {
+        add(rowOf(row), part: part);
+      }
+      return;
     }
-
-    final many = !widget.flat && (checks?.checks ?? 0) > _ChecksList._findOver;
-    final list = WaitsFor(
-      wait: switch (checks) {
-        null => const ViewReading('Reading its checks'),
-        ReviewChecks(checks: 0) when _asked == null => const ViewNone(
-          'No checks yet',
+    final folded = _folded.contains(state);
+    final kinds = checkKindsOf(checks, state, rows: rows);
+    final whole =
+        finds ||
+        !folded ||
+        left._whole.contains(state) ||
+        kinds.length <= _kindsShown + 1;
+    final shownKinds = whole ? kinds : kinds.sublist(0, _kindsShown);
+    final rest = kinds.sublist(shownKinds.length);
+    for (final kind in shownKinds) {
+      if (kind.alone) {
+        final row = kind.rows.first;
+        add(rowOf(row, sub: folded && !phone ? row.name : null), part: part);
+        continue;
+      }
+      final of = (state, kind.name);
+      final open = finds || left._opens(of);
+      final key = ValueKey(('kind', state, kind.name));
+      add(
+        _KindLine(
+          key: key,
+          kind: kind,
+          state: state,
+          counts: !finds,
+          open: open,
+          onTap: () => left._turn(of),
         ),
-        _ => null,
-      },
-      builder: (context) {
-        if (checks == null) return const SizedBox.shrink();
-        final folds = [
-          for (final state in _folded)
-            if (found(state) case final rows when rows.isNotEmpty)
-              (state, rows),
-        ];
-        final open = [
-          for (final (state, name) in const [
-            (ReviewChecksState.failed, 'Failed'),
-            (ReviewChecksState.cancelled, 'Cancelled'),
-            (ReviewChecksState.running, 'Running'),
-          ])
-            if (found(state) case final rows when rows.isNotEmpty)
-              (state, name, rows),
-        ];
-        if (finds && open.isEmpty && folds.isEmpty) {
-          return const NoneFound('No results');
-        }
-        return GlideScrollView.slivers(
-          scrollbar: true,
-          spot: widget.left._spot,
-          padding: phone
-              ? const EdgeInsets.fromLTRB(16, 4, 16, 24)
-              : beside
-              ? const EdgeInsets.fromLTRB(8, 0, 8, 28)
-              : const EdgeInsets.fromLTRB(16, 6, 16, 28),
-          slivers: [
-            GlideList(
-              selected: switch (widget.shown) {
-                final shown? when beside => _keyOf(shown),
-                _ => null,
-              },
-              selection: ControlDecoration(
-                color: Palette.of(context).hoverRaised,
-              ),
-              children: [
-                for (final (state, name, rows) in open) ...[
-                  part(
-                    ValueKey(state),
-                    _Heading(name, count: beside ? rows.length : null),
-                  ),
-                  ...kindsOf(state, rows),
-                ],
-                if (folds.isNotEmpty)
-                  SizedBox(key: const ValueKey(#rest), height: phone ? 8 : 12),
-                for (final (state, rows) in folds) ...[
-                  part(
-                    ValueKey(state),
-                    _FoldedChecks(
-                      words: '${rows.length} ${state.name}',
-                      open: finds || (_open[state] ?? false),
-                      beside: beside,
-                      onTap: () => setState(
-                        () => _open[state] = !(_open[state] ?? false),
-                      ),
-                    ),
-                  ),
-                  if (finds || (_open[state] ?? false)) ...kindsOf(state, rows),
-                ],
-              ],
-            ),
-          ],
+        part: part,
+        kind: open ? key : null,
+      );
+      if (!open) continue;
+      // The first few of them until you ask for the rest.
+      final every =
+          finds || left._whole.contains(of) || kind.count <= _checksShown + 1;
+      for (final row in every ? kind.rows : kind.rows.take(_checksShown)) {
+        add(
+          rowOf(row, sub: checkNameOf(row.name).which ?? row.name),
+          part: part,
+          kind: key,
         );
-      },
-    );
-    return FoundScope(
-      words: finds ? words : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (many)
-            Padding(
-              padding: phone
-                  ? const EdgeInsets.fromLTRB(16, 10, 16, 2)
-                  : beside
-                  ? const EdgeInsets.fromLTRB(8, 8, 8, 2)
-                  : const EdgeInsets.fromLTRB(26, 10, 16, 0),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: FindField(
-                  hint: findLabel,
-                  text: _typed,
-                  maxWidth: phone || beside ? double.infinity : FindField.width,
-                  onChanged: (typed) =>
-                      setState(() => widget.left._typed = typed),
-                ),
-              ),
-            ),
-          Expanded(child: list),
-        ],
+      }
+      if (!every) {
+        add(
+          _SubLine(
+            key: ValueKey(('more', of)),
+            words: '${kind.count - _checksShown} more',
+            onTap: () => left._shows(of),
+          ),
+          part: part,
+          kind: key,
+        );
+      }
+    }
+    if (rest.isNotEmpty) {
+      add(
+        _SubLine(
+          key: ValueKey(('more', state)),
+          words: '${rest.length} more kinds',
+          count: '${rest.fold(0, (all, kind) => all + kind.count)}',
+          onTap: () => left._shows(state),
+        ),
+        part: part,
+      );
+    }
+  }
+
+  for (final (state, name) in const [
+    (ReviewChecksState.failed, 'Failed'),
+    (ReviewChecksState.cancelled, 'Cancelled'),
+    (ReviewChecksState.running, 'Running'),
+  ]) {
+    if (found(state) case final rows when rows.isNotEmpty) {
+      final part = ValueKey(state);
+      add(
+        _Heading(name, count: rows.length, key: part),
+        part: part,
+      );
+      addKinds(state, rows, part: part);
+    }
+  }
+  final folds = [
+    for (final state in _folded)
+      if (found(state) case final rows when rows.isNotEmpty) (state, rows),
+  ];
+  if (finds && all.isEmpty && folds.isEmpty) {
+    add(
+      const NoneFound(
+        'No results',
+        key: ValueKey(#none),
+        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       ),
     );
   }
-
-  /// What Find in the list says while it's empty.
-  static const findLabel = 'Find a check';
-
-  /// The checks of a [kind] that's open, the first few of them until you ask for
-  /// the rest.
-  List<Widget> _checksOf(
-    ReviewChecksState state,
-    CheckKind kind, {
-    required bool finds,
-    required Widget Function(Key key, Widget child) part,
-    required Widget Function(ReviewChecksRow row, {String? sub}) rowOf,
-  }) {
-    const few = _ChecksList._checksShown;
-    final key = (state, kind.name);
-    final whole = finds || _whole.contains(key) || kind.count <= few + 1;
-    return [
-      for (final row in whole ? kind.rows : kind.rows.take(few))
-        rowOf(row, sub: checkNameOf(row.name).which ?? row.name),
-      if (!whole)
-        part(
-          ValueKey(('more', key)),
-          _SubLine(
-            words: '${kind.count - few} more',
-            onTap: () => setState(() => _whole.add(key)),
-          ),
-        ),
-    ];
+  if (folds.isNotEmpty) {
+    add(SizedBox(key: const ValueKey(#rest), height: phone ? 8 : 12));
   }
+  for (final (state, rows) in folds) {
+    final open = finds || left._opens(state);
+    final part = ValueKey(state);
+    add(
+      _FoldedChecks(
+        key: part,
+        words: '${rows.length} ${state.name}',
+        open: open,
+        onTap: () => left._turn(state),
+      ),
+      part: open ? part : null,
+    );
+    if (open) addKinds(state, rows, part: part);
+  }
+  return (rows: all, heads: heads);
+}
+
+/// What stands in a review's checks' place until they're read, once that has
+/// taken a while (loading.md).
+class _ChecksComing extends HookWidget {
+  const _ChecksComing({super.key});
+
+  @override
+  Widget build(BuildContext context) => useOnItsWay(true) == null
+      ? const SizedBox(width: double.infinity)
+      : const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          child: OnItsWayLine(what: 'Reading its checks'),
+        );
 }
 
 /// The name over what failed, what was cancelled, and what runs (design page 98's
-/// `.ck-g`), and beside a log how many there are, at its end (page 149's `.kh`).
+/// `.ck-g`), with how many there are at its end (page 149's `.kh`).
 class _Heading extends StatelessWidget {
-  const _Heading(this.name, {this.count});
+  const _Heading(this.name, {super.key, required this.count});
 
   final String name;
-  final int? count;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    final phone = FormFactor.of(context) == FormFactor.phone;
     final style = TextStyle(
-      fontSize: phone ? 13 : 12,
+      fontSize: FormFactor.of(context) == FormFactor.phone ? 13 : 12,
       color: Palette.of(context).ink3,
     );
     return Padding(
-      padding: phone
-          ? const EdgeInsets.fromLTRB(0, 14, 0, 2)
-          : count == null
-          ? const EdgeInsets.fromLTRB(10, 14, 10, 4)
-          : const EdgeInsets.fromLTRB(8, 12, 8, 4),
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
       child: Row(
         children: [
           Expanded(child: Text(name, style: style)),
-          if (count case final count?) Text('$count', style: style),
+          Text('$count', style: style),
         ],
       ),
     );
@@ -834,14 +539,13 @@ class _Heading extends StatelessWidget {
 }
 
 /// A line of the list that opens on what's under it, or folds it: its chevron,
-/// then [name], and its [count] at its end. Under a hairline on the phone.
+/// then [name], and its [count] at its end.
 class _OpensLine extends HookWidget {
   const _OpensLine({
     required this.label,
     required this.name,
     this.count,
     required this.open,
-    required this.beside,
     required this.onTap,
   });
 
@@ -849,9 +553,6 @@ class _OpensLine extends HookWidget {
   final Widget name;
   final Widget? count;
   final bool open;
-
-  /// Whether it stands beside a log.
-  final bool beside;
   final VoidCallback onTap;
 
   @override
@@ -859,48 +560,30 @@ class _OpensLine extends HookWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
-    final line = Row(
-      spacing: phone
-          ? 12
-          : beside
-          ? 8
-          : 10,
-      children: [
-        FoldChevron(open: open, size: phone ? 14 : 13, color: palette.ink3),
-        Expanded(child: name),
-        ?count,
-      ],
-    );
     return ListButton(
       hovered: hovered,
       label: label,
       expanded: open,
       onTap: onTap,
-      child: phone
-          ? Container(
-              height: 50,
-              decoration: BoxDecoration(
-                border: PixelBorder.of(
-                  context,
-                  top: BorderSide(color: palette.line),
-                ),
-              ),
-              child: line,
-            )
-          : StateFade(
-              on: hovered.value,
-              builder: (context, t, child) => Container(
-                height: CheckLine.height,
-                padding: beside
-                    ? const EdgeInsets.symmetric(horizontal: 8)
-                    : CheckLine.padding,
-                decoration: ControlDecoration(
-                  color: palette.hover.withValues(alpha: palette.hover.a * t),
-                ),
-                child: child,
-              ),
-              child: line,
-            ),
+      child: StateFade(
+        on: hovered.value,
+        builder: (context, t, child) => Container(
+          height: phone ? 50 : CheckLine.height,
+          padding: CheckLine.padding,
+          decoration: ControlDecoration(
+            color: palette.hover.withValues(alpha: palette.hover.a * t),
+          ),
+          child: child,
+        ),
+        child: Row(
+          spacing: phone ? 12 : 8,
+          children: [
+            FoldChevron(open: open, size: phone ? 14 : 13, color: palette.ink3),
+            Expanded(child: name),
+            ?count,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -909,22 +592,20 @@ class _OpensLine extends HookWidget {
 /// which a click opens on them (design page 98's `.ck-d`).
 class _FoldedChecks extends StatelessWidget {
   const _FoldedChecks({
+    super.key,
     required this.words,
     required this.open,
-    required this.beside,
     required this.onTap,
   });
 
   final String words;
   final bool open;
-  final bool beside;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => _OpensLine(
     label: words,
     open: open,
-    beside: beside,
     onTap: onTap,
     name: Text(
       words,
@@ -946,6 +627,7 @@ class _FoldedChecks extends StatelessWidget {
 /// there are of what ended well, whose lines stand under how many did.
 class _KindLine extends StatelessWidget {
   const _KindLine({
+    super.key,
     required this.kind,
     required this.state,
     required this.counts,
@@ -978,7 +660,6 @@ class _KindLine extends StatelessWidget {
     return _OpensLine(
       label: [kind.name, if (counts) '$words ${state.name}'].join(', '),
       open: open,
-      beside: true,
       onTap: onTap,
       name: FoundWords(
         item: kind.name,
@@ -1027,6 +708,7 @@ class _KindLine extends StatelessWidget {
 /// more there is; with its [count] at its end.
 class _SubLine extends HookWidget {
   const _SubLine({
+    super.key,
     required this.words,
     this.count,
     this.open,
@@ -1076,9 +758,7 @@ class _SubLine extends HookWidget {
         on: hovered.value && !chosen,
         builder: (context, t, child) => Container(
           height: phone ? 44 : 28,
-          padding: phone
-              ? const EdgeInsets.only(left: 26)
-              : const EdgeInsets.only(left: 29, right: 8),
+          padding: EdgeInsets.only(left: phone ? 34 : 29, right: 8),
           decoration: ControlDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
           ),
@@ -1112,6 +792,7 @@ class _SubLine extends HookWidget {
 /// is; or [sub], what tells it from the others of an open kind.
 class _CheckRow extends HookConsumerWidget {
   const _CheckRow({
+    super.key,
     required this.row,
     required this.sub,
     required this.selected,
@@ -1162,7 +843,7 @@ class _CheckRow extends HookConsumerWidget {
         on: hovered.value && !selected,
         builder: (context, t, child) => Container(
           height: which == null ? CheckLine.height : 47,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: CheckLine.padding,
           decoration: ControlDecoration(
             color: palette.hover.withValues(alpha: palette.hover.a * t),
           ),
@@ -1245,7 +926,7 @@ class CheckLine extends HookConsumerWidget {
 
   /// How tall it stands on the desktop, and the room at its sides.
   static const height = 34.0;
-  static const padding = EdgeInsets.symmetric(horizontal: 10);
+  static const padding = EdgeInsets.symmetric(horizontal: 8);
 
   /// How long it took, or has run at [now]; null for one that was skipped,
   /// waits its turn, or whose start GitHub doesn't keep.
@@ -1357,6 +1038,7 @@ class CheckLine extends HookConsumerWidget {
               ? 58
               : 62,
         ),
+        padding: padding,
         // Taken anywhere on its row.
         color: palette.page,
         child: Row(

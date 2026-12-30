@@ -164,8 +164,7 @@ void main() {
       Future<void> standOnLine12(WidgetTester tester) async {
         await startWithReview(tester, backend, size: short);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
         await clickRowInThreads(tester, 'Line 41  picker.dart');
@@ -234,8 +233,7 @@ void main() {
           await openReviewExpanded(tester);
           await openItsThread(tester);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('picker_test.dart')));
           await letPageSettle(tester);
 

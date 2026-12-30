@@ -74,7 +74,7 @@ List<Rect> testsLines(WidgetTester tester) {
 double testsCodeWidth(WidgetTester tester) =>
     tester.renderObject<RenderBox>(testsCode).size.width;
 
-/// The Tests row of the review's list, above its keys.
+/// The Tests row of the review's list, first in its Files (review-list/p1 A).
 Finder get testsListRow => inReviewList(find.text('Tests'));
 
 /// Whether the list's Tests row stands selected.

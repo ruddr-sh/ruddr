@@ -13,9 +13,11 @@ import 'find_field.dart' show FindField, FindText;
 import 'on_its_way.dart'
     show OnItsWayLine, ViewFailed, ViewReading, WaitsFor, useOnItsWay;
 import 'project_work.dart' show codeColumnSide;
+import 'review_checks.dart' show ChecksLeft, findACheck;
 import 'review_code.dart' show CodePeekLines, CodePeekRead, ReviewSheetPeek;
 import 'review_go_to.dart';
-import 'review_state.dart' show reviewListPlacesProvider;
+import 'review_state.dart'
+    show ReviewKey, reviewListPlacesProvider, reviewPlaceProvider;
 
 // Find in a review on the phone (A658; review.md, *On the phone: the next
 // change, Copy and Find*; design page 134): first on its list, as Files' is,
@@ -90,18 +92,24 @@ class _Finds extends InheritedWidget {
 
 /// Find over [list], the review's list on the phone (design page 134's
 /// `.ff`), and, while it holds words, what they find in the list's place,
-/// each row opening what it found by [onPick]. [footRoom] is what stands over
-/// the list's foot, as Post review.
-class ReviewListFind extends ConsumerWidget {
+/// each row opening what it found by [onPick]. While the list is on [review]'s
+/// checks it finds one of them there instead, its words those of what you left of
+/// them, [checks] (design page 155, *On the phone*). [footRoom] is what stands
+/// over the list's foot, as Post review.
+class ReviewListFind extends HookConsumerWidget {
   const ReviewListFind({
     super.key,
     required this.page,
+    required this.review,
+    required this.checks,
     required this.list,
     required this.onPick,
     this.footRoom = 0,
   });
 
   final PageId page;
+  final Review review;
+  final ChecksLeft checks;
   final Widget list;
   final ValueChanged<GoToPick> onPick;
   final double footRoom;
@@ -109,20 +117,34 @@ class ReviewListFind extends ConsumerWidget {
   static const hint = 'Find in this review';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      ReviewFindBox(
-        words: ref.watch(reviewFindProvider(page)),
-        onChanged: ref.read(reviewFindProvider(page).notifier).look,
+  Widget build(BuildContext context, WidgetRef ref) {
+    useListenable(checks);
+    final inChecks = ref.watch(
+      reviewPlaceProvider(page).select(
+        (place) =>
+            place.keyedIn(review, ask: checks.asking) == ReviewKey.checks,
       ),
-      Expanded(
-        child: _Finds.of(context).words.isEmpty
-            ? list
-            : _Found(page: page, onPick: onPick, footRoom: footRoom),
-      ),
-    ],
-  );
+    );
+    final words = ref.watch(reviewFindProvider(page));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ReviewFindBox(
+          key: ValueKey(inChecks),
+          hint: inChecks ? findACheck : hint,
+          words: inChecks ? checks.typed : words,
+          onChanged: inChecks
+              ? checks.look
+              : ref.read(reviewFindProvider(page).notifier).look,
+        ),
+        Expanded(
+          child: inChecks || _Finds.of(context).words.isEmpty
+              ? list
+              : _Found(page: page, onPick: onPick, footRoom: footRoom),
+        ),
+      ],
+    );
+  }
 }
 
 /// What Find found, from the review's names to its lines, scrolled where you
@@ -242,14 +264,16 @@ class ReviewFoundPeek extends HookConsumerWidget {
 }
 
 /// The box of the phone's Find over a review's list (design page 134's
-/// `.ff`), holding [words].
+/// `.ff`), holding [words], and saying [hint] while it holds none.
 class ReviewFindBox extends StatelessWidget {
   const ReviewFindBox({
     super.key,
+    this.hint = ReviewListFind.hint,
     required this.words,
     required this.onChanged,
   });
 
+  final String hint;
   final String words;
   final ValueChanged<String> onChanged;
 
@@ -258,7 +282,7 @@ class ReviewFindBox extends StatelessWidget {
     // As Files' stands over its tree.
     padding: const EdgeInsets.fromLTRB(codeColumnSide, 10, codeColumnSide, 6),
     child: FindField(
-      hint: ReviewListFind.hint,
+      hint: hint,
       text: words,
       maxWidth: double.infinity,
       onChanged: onChanged,

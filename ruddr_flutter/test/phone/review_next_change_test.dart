@@ -588,7 +588,7 @@ void main() {
     'then it stands on the last, 3 of 3, All changes still open.',
     (tester) async {
       await openReviewOnPhone(tester, ReviewPage.backend());
-      await tester.tap(inReviewList(find.text('Commits')));
+      await tester.tap(reviewKey('Commits'));
       await settle(tester);
       await tapThrough(tester, inReviewList(find.text('All changes')));
 

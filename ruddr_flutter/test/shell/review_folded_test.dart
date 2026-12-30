@@ -287,8 +287,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await reviewCommitOf(tester, 'Keep the benchmark');
 
           final boxes = inReviewCode(find.bySemanticsLabel('Mark reviewed'));
@@ -390,8 +389,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await reviewCommitOf(tester, 'Keep the benchmark');
           await tester.tap(inReviewCode(find.text('final first = 1;')));
           await tester.pump();
@@ -426,8 +424,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await reviewCommitOf(tester, 'Keep the benchmark');
           await tester.tap(inReviewCode(find.text('final first = 1;')));
           await tester.pump();

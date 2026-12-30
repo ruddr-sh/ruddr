@@ -406,7 +406,6 @@ void main() {
           await tester.tap(threadsKey);
           await letPageSettle(tester);
 
-          final key = tester.widget<Text>(threadsKey);
           expect(
             (
               rows: inReviewList(
@@ -414,7 +413,7 @@ void main() {
               ).evaluate().length,
               waiting: reviewListed(tester).contains('WAITING ON YOU'),
               answered: reviewListed(tester).contains('ANSWERED'),
-              key: key.data ?? key.textSpan!.toPlainText(),
+              key: reviewKeysRead(tester)[1],
             ),
             (rows: 1, waiting: true, answered: false, key: 'Threads 1'),
           );

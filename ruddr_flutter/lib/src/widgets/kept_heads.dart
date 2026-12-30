@@ -178,9 +178,16 @@ class _RenderPinnedHead extends RenderSliver
   @override
   void paint(PaintingContext context, Offset offset) {
     if (!geometry!.visible) return;
-    // One ground for both, with no seam a row beneath shows through.
+    // One ground for both, with no seam a row beneath shows through, from a point
+    // over its top, where the list's own edge cuts it: between two of the
+    // screen's pixels, it would fill the one it starts in in part alone.
     context.canvas.drawRect(
-      offset & Size(constraints.crossAxisExtent, geometry!.paintExtent),
+      Rect.fromLTRB(
+        offset.dx,
+        offset.dy - 1,
+        offset.dx + constraints.crossAxisExtent,
+        offset.dy + geometry!.paintExtent,
+      ),
       Paint()..color = _ground,
     );
     for (final child in children) {

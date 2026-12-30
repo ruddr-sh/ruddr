@@ -6,8 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/model/review_arrival.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard, PageBar;
-import 'package:ruddr_flutter/src/shell/review_checks.dart'
-    show ReviewChecksView;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart' show PullOpening;
@@ -20,15 +18,18 @@ import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart';
 
 import '../support/app.dart' show FakeFrame, closeSidePanel, deliver, mouseIn;
-import '../support/motion.dart' show midMotion, motionLimit, moving;
+import '../support/check_logs.dart' show CheckLogs, checkLog;
+import '../support/motion.dart' show midMotion, motionLimit, moving, opacityOf;
 import '../support/pages.dart' show openPageIn;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_asks.dart';
+import '../support/pull_checks.dart' show PullChecks, checkLine;
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/review_steps.dart';
-import '../support/reviews.dart' show openWhole, reviewCode, startWithReview;
+import '../support/reviews.dart'
+    show openWhole, reviewCode, reviewList, startWithReview;
 import '../support/sent_notes.dart' show restOn;
 import '../support/system.dart' show setReducedMotion;
 
@@ -111,9 +112,9 @@ void main() {
               title: inOpened(
                 find.text(HarborAsk.pull.title),
               ).evaluate().length,
-              checks: inOpened(find.text('Passed')).evaluate().length,
+              keys: openedKeys(tester).join(' / '),
             ),
-            (title: 1, checks: 1),
+            (title: 1, keys: 'Files / Threads / Commits / Checks ✓'),
           );
           expect(stepsSay(tester), [
             'Conversation and checks, going',
@@ -121,6 +122,134 @@ void main() {
             'Files, to come',
             'Packages, to come',
           ]);
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Files before its server says which page it's on, "
+        'then its list goes to Files, its steps alone in it (review-list/p1 A).',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          await pressOpenedKey(tester, 'Files');
+
+          expect(openedList(tester), (
+            key: 'Files',
+            conversation: false,
+            steps: true,
+            find: false,
+          ));
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Commits before its server says which page it's on, "
+        'then its list goes to Commits, its steps alone in it (review-list/p1 A).',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          await pressOpenedKey(tester, 'Commits');
+
+          expect(openedList(tester), (
+            key: 'Commits',
+            conversation: false,
+            steps: true,
+            find: false,
+          ));
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Checks before its server says which page it's on, "
+        'then its list goes to its 480 checks, Find a check over them (review-list/p1 A).',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          await pressOpenedKey(tester, 'Checks');
+
+          expect(openedList(tester), (
+            key: 'Checks',
+            conversation: false,
+            steps: false,
+            find: true,
+          ));
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Files before its server says which page it's on, which it then does, "
+        'then its list is on Files still, its steps where they stood (review-list/p1 A).',
+        (tester) async {
+          final review = ComingReview();
+          final page = Completer<void>();
+          review.backend.pullOpensAfter = page.future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
+          final stood = tester.getTopLeft(reviewSteps);
+
+          page.complete();
+          await letCome(tester);
+
+          expect(find.byType(PullOpening), findsNothing);
+          expect(openedList(tester), (
+            key: 'Files',
+            conversation: false,
+            steps: true,
+            find: false,
+          ));
+          expect(tester.getTopLeft(reviewSteps), stood);
+        },
+      );
+
+      testWidgets(
+        "when PR #5602's row is clicked, and Files before its server says which page it's on, "
+        'then midway its steps are fading in under it.',
+        (tester) async {
+          final review = ComingReview();
+          review.backend.pullOpensAfter = Completer<void>().future;
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+
+          await tester.tap(openedKey('Files'));
+          await tester.pump();
+          await tester.pump(midMotion);
+
+          expect(opacityOf(tester, reviewSteps), inExclusiveRange(0, 1));
         },
       );
 
@@ -592,6 +721,7 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
           review
             ..comes()
             ..tells(coming: packagesFailed(_ropeMissing));
@@ -772,6 +902,7 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
           review
             ..comes()
             ..tells(
@@ -1104,6 +1235,7 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
           review
             ..tells(coming: const ReviewComing(ReviewComingStep.ready))
             ..comes();
@@ -1208,6 +1340,7 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
           review
             ..tells(coming: fetched(1240))
             ..talks();
@@ -1266,11 +1399,19 @@ void main() {
       );
 
       testWidgets(
-        'when your note on it is opened in its conversation while its code comes, Checks is clicked, and its files come, '
-        'then its checks stay on show (A662).',
+        'when your note on it is opened in its conversation while its code comes, a check of its is clicked, and its files come, '
+        "then the check's log stays on show (A662).",
         (tester) async {
+          final checks = PullChecks.of([CheckLogs.failed]);
           final review = ComingReview(
-            backend: HarborAsk.backend(thread: [ReviewPage.itselfNote]),
+            backend:
+                HarborAsk.backend(
+                  thread: [ReviewPage.itselfNote],
+                  review: HarborAsk.review.withChecks(checks),
+                )..setCheck(
+                  CheckLogs.readOf(CheckLogs.failed),
+                  lines: CheckLogs.lines,
+                ),
           );
           await startOnHarbor(
             tester,
@@ -1279,9 +1420,11 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
-          review
-            ..tells(coming: fetched(1240))
-            ..talks();
+          review.tells(
+            coming: fetched(1240),
+            github: HarborAsk.review.github,
+            checks: checks,
+          );
           await waitOutMotion(tester);
 
           await openWhole(
@@ -1291,17 +1434,18 @@ void main() {
               matching: find.byType(NoteCard),
             ),
           );
-          await tester.tap(find.byType(ReviewChecksLine));
+          await pressOpenedKey(tester, 'Checks');
+          await tester.tap(checkLine(CheckLogs.failed.name));
           await waitOutMotion(tester);
           review.comes();
           await letCome(tester);
 
           expect(
             (
-              checks: find.byType(ReviewChecksView).evaluate().length,
+              log: checkLog.evaluate().length,
               conversation: find.byType(ReviewConversation).evaluate().length,
             ),
-            (checks: 1, conversation: 0),
+            (log: 1, conversation: 0),
           );
         },
       );
@@ -1391,6 +1535,7 @@ void main() {
             frame: _beside(),
           );
           await openComing(tester);
+          await pressOpenedKey(tester, 'Files');
           review
             ..tells(coming: fetched(1240))
             ..talks();
@@ -1744,6 +1889,7 @@ void main() {
         await letCome(tester);
         await tester.tap(find.byType(ReviewListDoor));
         await waitOutMotion(tester);
+        await pressOpenedKey(tester, 'Files');
         await tester.tap(find.byType(ReviewFileRow).first);
         await waitOutMotion(tester);
         await closeSidePanel(tester);
@@ -1813,7 +1959,7 @@ void main() {
         await tester.tap(find.byType(ReviewListDoor));
         await waitOutMotion(tester);
 
-        expect(find.byType(ReviewFileRow).hitTestable().evaluate(), isNotEmpty);
+        expect(reviewList.hitTestable(), findsOneWidget);
       },
     );
   });

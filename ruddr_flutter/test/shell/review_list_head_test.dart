@@ -12,7 +12,6 @@ import 'package:ruddr_flutter/src/widgets/wheel_glide.dart' show BarLine;
 import '../support/big_review.dart';
 import '../support/long_lists.dart';
 import '../support/motion.dart';
-import '../support/pages.dart' show letPageSettle;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -20,9 +19,10 @@ import 'team_review_test.dart' show openTeamReview;
 
 // A review's list keeps its head in sight, and says which folder you're in,
 // however far you scroll (L520; review.md, *The list's head stays too*; the
-// owner, 2026-12-22, on a review of 4,495 files): what's left, Tests and the
-// keys stay over it on every key, then the heading of the part you're in,
-// and in Files the folder that holds the first row in sight, by its path.
+// owner, 2026-12-22, on a review of 4,495 files): what's left and the keys stay
+// over it on every key, then the heading of the part you're in, and in Files the
+// folder that holds the first row in sight, by its path; each key's page, Tests,
+// Conversation or History, scrolls with its rows (review-list/p1 A).
 
 /// Desk 25's folders, and the desk itself.
 final desk25 = BigReview.deskOf(25);
@@ -30,8 +30,7 @@ final answers25 = '$desk25/answers';
 final calls25 = '$desk25/calls';
 final views25 = '$desk25/views';
 
-/// Its part's heading, and its folder's head in it.
-Finder get inTheReview => inReviewList(find.text('In the review'));
+/// Its folder's head.
 Finder get branchHead => inReviewList(find.text('kestrel · first-look'));
 
 /// Opens the big review given the window, [tall] as the window is.
@@ -42,14 +41,6 @@ Future<void> openBig(
 }) async {
   await startWithReview(tester, backend, size: Size(1280, tall));
   await openReviewExpanded(tester);
-}
-
-/// Clicks the list's key reading [name], and waits out what that moves.
-Future<void> clickKey(WidgetTester tester, String name) async {
-  await tester.tap(
-    find.descendant(of: listKeys, matching: find.textContaining(name)),
-  );
-  await letPageSettle(tester);
 }
 
 /// Where the first of what [finder] finds in sight stands down the window.
@@ -75,21 +66,20 @@ void main() {
 
       testWidgets(
         'when it scrolls to its middle, '
-        'then what is left, Tests, the keys, In the review and its branch stand where they stood.',
+        'then what is left and the keys stand where they stood, its branch right under them.',
         (tester) async {
           await openBig(tester, backend);
-          final heads = [
-            inReviewList(find.byType(ReviewProgress)),
-            inReviewList(find.text('Tests')),
-            listKeys,
-            inTheReview,
-            branchHead,
-          ];
+          final heads = [inReviewList(find.byType(ReviewProgress)), listKeys];
           final stood = [for (final head in heads) topOf(tester, head)];
+          final branch = topOf(tester, branchHead);
 
           await scrollToMiddle(tester);
 
           expect([for (final head in heads) topOf(tester, head)], stood);
+          expect(
+            topOf(tester, branchHead),
+            inExclusiveRange(tester.getBottomLeft(listKeys).dy, branch),
+          );
         },
       );
 
@@ -253,7 +243,7 @@ void main() {
           await openBig(tester, backend);
           await scrollToMiddle(tester);
 
-          await clickKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
 
           final heading = inReviewList(find.text('WAITING ON YOU'));
           expect(
@@ -276,8 +266,8 @@ void main() {
           final first = firstFileUnder(tester, headFoot(tester));
           final stood = tester.getTopLeft(treeRowAt(first)).dy;
 
-          await clickKey(tester, 'Threads');
-          await clickKey(tester, 'Files');
+          await pressReviewKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Files');
 
           expect(tester.getTopLeft(treeRowAt(first)).dy, stood);
         },
@@ -291,19 +281,19 @@ void main() {
           double at() => positionIn(tester, reviewList).pixels;
           await scrollToMiddle(tester);
           final files = at();
-          await clickKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
           await scrollToMiddle(tester);
           final threads = at();
-          await clickKey(tester, 'Commits');
+          await pressReviewKey(tester, 'Commits');
           await scrollToMiddle(tester);
           final commits = at();
           expect([files, threads, commits], everyElement(greaterThan(100)));
 
-          await clickKey(tester, 'Files');
+          await pressReviewKey(tester, 'Files');
           final filesAgain = at();
-          await clickKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
           final threadsAgain = at();
-          await clickKey(tester, 'Commits');
+          await pressReviewKey(tester, 'Commits');
 
           expect([filesAgain, threadsAgain, at()], [files, threads, commits]);
         },
@@ -312,12 +302,7 @@ void main() {
       testWidgets('when Threads is clicked and its motion is midway, '
           'then its threads are fading in, where they stand.', (tester) async {
         await openBig(tester, backend);
-        await tester.tap(
-          find.descendant(
-            of: listKeys,
-            matching: find.textContaining('Threads'),
-          ),
-        );
+        await tester.tap(threadsKey);
         await tester.pump();
 
         await tester.pump(midMotion);
@@ -394,7 +379,7 @@ void main() {
       ) async {
         await openBig(tester, backend);
         final keys = tester.getTopLeft(listKeys);
-        await clickKey(tester, 'Commits');
+        await pressReviewKey(tester, 'Commits');
 
         await scrollToMiddle(tester);
 
@@ -415,7 +400,7 @@ void main() {
         'then Waiting on you stays over them.',
         (tester) async {
           await openBig(tester, backend);
-          await clickKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
 
           await scrollReviewList(tester, 800);
 
@@ -428,7 +413,7 @@ void main() {
         'then Answered stays over them.',
         (tester) async {
           await openBig(tester, backend);
-          await clickKey(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
 
           await takeListToFoot(tester, reviewList);
 
@@ -504,7 +489,7 @@ void main() {
         "then S128's head stands over it, and its folder's line, lib/sync, under that.",
         (tester) async {
           await openTeamReview(tester, backend);
-          await clickKey(tester, 'Files');
+          await pressReviewKey(tester, 'Files');
 
           await takeListToFoot(tester, reviewList);
 
@@ -522,7 +507,7 @@ void main() {
   );
 
   group(
-    'Given a review of 5,052 files in a window 420 tall, too short for the head of its list,',
+    'Given a review of 5,052 files in a window 320 tall, too short for the head of its list,',
     () {
       late FakeBackend backend;
 
@@ -532,7 +517,7 @@ void main() {
           'then the keys alone stay, at its top, over the rows.', (
         tester,
       ) async {
-        await openBig(tester, backend, tall: 420);
+        await openBig(tester, backend, tall: 320);
         final top = tester.getTopLeft(reviewList).dy;
 
         await scrollToMiddle(tester);
@@ -541,10 +526,9 @@ void main() {
           [
             inReviewList(find.byType(ReviewProgress)),
             inReviewList(find.text('Tests')),
-            inTheReview,
             keptFolder,
           ].map((each) => each.hitTestable().evaluate().length),
-          [0, 0, 0, 0],
+          [0, 0, 0],
         );
         final keys = tester.getRect(listKeys);
         expect(keys.top - top, inInclusiveRange(0, keys.height));

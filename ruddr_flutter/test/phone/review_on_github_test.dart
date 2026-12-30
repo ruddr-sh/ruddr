@@ -119,8 +119,7 @@ void main() {
       ) async {
         await openReviewOnPhone(tester, backend);
 
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         expect(notOnGitHubSaid(tester, reviewList), ['Nov 6 · not on GitHub']);
       });

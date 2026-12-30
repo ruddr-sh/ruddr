@@ -54,7 +54,7 @@ void main() {
 
           expect(reads(tester), (
             'Mark file not reviewed, a green check',
-            '1 change to review',
+            '1 of 3 changes to review',
           ));
         },
       );
@@ -70,7 +70,7 @@ void main() {
 
         expect(reads(tester), (
           'Mark file not reviewed, a green check',
-          '1 change to review',
+          '1 of 3 changes to review',
         ));
       });
 
@@ -129,8 +129,7 @@ void main() {
       holdPageActs(backend);
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await reviewCommitOf(tester, 'Pick a model by its name');
 
       await press(tester, headMark);
@@ -228,7 +227,7 @@ void main() {
           'Mark file not reviewed, a green check',
         ],
       );
-      expect(progressShown(tester).words, '1 change to review');
+      expect(progressShown(tester).words, '1 of 3 changes to review');
     },
   );
 }

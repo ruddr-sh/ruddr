@@ -234,7 +234,7 @@ void main() {
 
           await noteOnTheReview(tester, 'Split it in two?');
 
-          expect(reviewListed(tester).skip(4).take(4), [
+          expect(reviewListed(tester).skip(5).take(4), [
             'ANSWERED',
             '1',
             'The review',
@@ -332,7 +332,7 @@ void main() {
         await tester.tap(threadsKey);
         await letPageSettle(tester);
 
-        expect(reviewListed(tester).skip(4), [
+        expect(reviewListed(tester).skip(5), [
           'WAITING ON YOU',
           '1',
           'The review',

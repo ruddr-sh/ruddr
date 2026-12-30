@@ -48,7 +48,8 @@ Future<void> pressBack(WidgetTester tester) async {
 /// progress, then the keys.
 String listHeadOf(WidgetTester tester) {
   final listed = reviewListed(tester);
-  return listed.take(listed.indexOf('Commits') + 1).join(' / ');
+  final last = listed.indexWhere((each) => each.startsWith('Commits'));
+  return listed.take(last + 1).join(' / ');
 }
 
 void main() {
@@ -74,7 +75,7 @@ void main() {
             listHeadOf(tester),
             "S128 The server's timing tests hold / "
             "implementer · fixing round 1's findings · 2 files / "
-            '2 changes to review / Units / Files / Threads / Commits',
+            '2 changes to review / +2 −0 / Units 2 / Files 2 / Threads / Commits 1',
           );
         },
       );
@@ -96,7 +97,8 @@ void main() {
             ),
             (
               screen: 1,
-              head: '4 changes to review / Units / Files / Threads / Commits',
+              head:
+                  '4 changes to review / +5 −0 / Units 2 / Files 4 / Threads / Commits 3',
             ),
           );
         },
@@ -115,7 +117,7 @@ void main() {
 
           expect(
             listHeadOf(tester),
-            '4 changes to review / Units / Files / Threads / Commits',
+            '4 changes to review / +5 −0 / Units 2 / Files 4 / Threads / Commits 3',
           );
         },
       );
@@ -176,7 +178,7 @@ void main() {
         listHeadOf(tester),
         'A1 Conflict resolution / '
         'implementer · in review, round 3 · 1 file / '
-        '1 change to review / Units / Files / Threads / Commits',
+        '1 change to review / +1 −0 / Units 2 / Files 1 / Threads / Commits',
       );
     },
   );

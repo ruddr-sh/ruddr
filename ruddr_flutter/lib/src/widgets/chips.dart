@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart'
     show listEquals, precisionErrorTolerance;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import 'fold.dart';
 import 'glide_size.dart';
 import 'glyph.dart';
 import 'state_fade.dart';
@@ -394,6 +396,7 @@ class Tabs<T> extends StatelessWidget {
     this.tipOf,
     this.glyphOf,
     this.iconed = false,
+    this.faceOf,
     this.dotOf,
     this.comesOf,
     this.held,
@@ -491,6 +494,11 @@ class Tabs<T> extends StatelessWidget {
   /// its label its tip, as a page's switch does in a narrow panel (A767).
   final bool iconed;
 
+  /// What each shows in its label's place, an icon and how many it holds, its
+  /// label its tip, as a review's keys (design page 155); its label itself when
+  /// null.
+  final TabFace Function(T value)? faceOf;
+
   /// The dot of its kind's colour before each one's label, as a review's
   /// Note and Comment wear theirs (review.md, *Round 6*'s *A note's card*;
   /// page 93's `.dn`, `.dc`); none for null.
@@ -501,7 +509,8 @@ class Tabs<T> extends StatelessWidget {
   /// folds away as it goes, fading, while those beside it glide aside
   /// (motion.md, *The rule*), as Unposted's (github.md, *Drafts has a
   /// list*); every one whole when null. While one of a row that
-  /// [fillsByWords] comes, the others glide from standing each as wide.
+  /// [fillsByWords] comes, the others glide from standing each as wide; one of
+  /// an [even] row takes its share of it as it comes, the others' alike.
   final double Function(T value)? comesOf;
 
   /// How large a label's dot is.
@@ -531,6 +540,33 @@ class Tabs<T> extends StatelessWidget {
 
   /// The room between them, and around them in their well.
   static const _gap = 2.0;
+
+  /// How far a tab of a row stands open ([comesOf]), from 0, not there, to 1,
+  /// whole, as it [stands]: it opens in as it comes and folds away as it goes
+  /// (motion.md, *The rule*), but at once until what says so is [told], and as
+  /// the row turns to another's, [of].
+  static double useComes(
+    BuildContext context, {
+    required bool stands,
+    required bool told,
+    Object? of,
+  }) {
+    final opens = useAnimationController(initialValue: stands ? 1 : 0)
+      ..duration = Motion.of(context).medium;
+    final open = useMemoized(() => Motion.curved(opens), [opens]);
+    useEffect(() => open.dispose, [open]);
+    final wasTold = useRef(told);
+    useEffect(() {
+      if (!wasTold.value) {
+        opens.value = stands ? 1 : 0;
+      } else {
+        stands ? opens.forward() : opens.reverse();
+      }
+      wasTold.value = told;
+      return null;
+    }, [stands, told, of]);
+    return useAnimation(open);
+  }
 
   /// How tall tabs of [height] stand in their well.
   static double inWell(double height) => height + 2 * _gap;
@@ -806,13 +842,33 @@ class Tabs<T> extends StatelessWidget {
   /// before them ([glyphOf]).
   double _wordsWidthOf(BuildContext context, T value) {
     if (iconed) return _icon;
+    final face = faceOf?.call(value);
+    if (face != null) {
+      return (face.glyph == null
+              ? TabFace.markIn(height)
+              : TabFace.glyphIn(height)) +
+          switch (face.count) {
+            final count? =>
+              TabFace._gapIn(height) +
+                  _setOut(
+                    context,
+                    TextSpan(text: count, style: TabFaced.countStyle(height)),
+                  ),
+            null => 0,
+          };
+    }
     final glyph =
         (glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap) +
         (dotOf?.call(value) == null ? 0.0 : _dot + _glyphGap);
+    return glyph + _setOut(context, _wordsOf(context, value));
+  }
+
+  /// How wide [words] stand on one line, in a label's style.
+  double _setOut(BuildContext context, TextSpan words) {
     final painter = TextPainter(
       text: TextSpan(
         style: DefaultTextStyle.of(context).style.merge(_labelStyle()),
-        children: [_wordsOf(context, value)],
+        children: [words],
       ),
       maxLines: 1,
       textDirection: Directionality.of(context),
@@ -820,7 +876,7 @@ class Tabs<T> extends StatelessWidget {
     )..layout();
     final width = painter.width;
     painter.dispose();
-    return glyph + width;
+    return width;
   }
 
   /// [value]'s label, and after it its count in the accent ([countOf])
@@ -896,6 +952,7 @@ class Tabs<T> extends StatelessWidget {
     final takes = this.takes?.call(value) ?? true;
     final glyph = glyphOf?.call(value);
     final dot = dotOf?.call(value);
+    final face = faceOf?.call(value);
     Widget words(Color ink) => Text.rich(
       _wordsOf(context, value),
       maxLines: 1,
@@ -903,7 +960,9 @@ class Tabs<T> extends StatelessWidget {
       overflow: fades ? TextOverflow.fade : TextOverflow.ellipsis,
       style: _labelStyle().copyWith(color: ink),
     );
-    Widget label(Color ink) => iconed
+    Widget label(Color ink) => face != null
+        ? TabFaced(face, name: labelOf(value), height: height, ink: ink)
+        : iconed
         ? Glyph(glyph!, size: _icon, color: ink)
         : glyph == null && dot == null
         ? words(ink)
@@ -926,7 +985,8 @@ class Tabs<T> extends StatelessWidget {
         button: true,
         enabled: takes,
         selected: value == chosen,
-        label: iconed ? labelOf(value) : null,
+        label: iconed || face != null ? labelOf(value) : null,
+        value: face?.says,
         child: MouseRegion(
           cursor: takes ? SystemMouseCursors.click : MouseCursor.defer,
           child: Unselected(
@@ -943,7 +1003,11 @@ class Tabs<T> extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: raised
                       ? BoxDecoration(
-                          color: palette.page.withValues(alpha: t),
+                          color: Color.lerp(
+                            face?.ground ?? palette.page.withValues(alpha: 0),
+                            palette.page,
+                            t,
+                          ),
                           borderRadius: BorderRadius.circular(
                             tabRadius(height),
                           ),
@@ -981,9 +1045,10 @@ class Tabs<T> extends StatelessWidget {
     );
     return switch (tipOf?.call(value)) {
       final tip? => Tip(tip: tip, child: tab),
-      null when iconed => Tip(
+      null when iconed || face != null => Tip(
         tip: labelOf(value),
         excludeFromSemantics: true,
+        onPhone: true,
         child: tab,
       ),
       null => tab,
@@ -1108,7 +1173,7 @@ _Shared _shareRow(
   }
   final room = width - gap * math.max(0, count - 1);
   if (even != null) {
-    final each = room / words.length;
+    final each = room / count;
     final spare = (each - words.reduce(math.max)) / 2;
     if (spare >= even) {
       return (
@@ -1390,6 +1455,103 @@ class _RenderSidesRow extends RenderBox
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
       defaultHitTestChildren(result, position: position);
+}
+
+/// What a tab shows in its label's place, where tabs are told apart by an icon,
+/// as a review's keys (design page 155): its [glyph], or a [mark] in its place,
+/// then how many of something it holds, [count], in an [ink] of its own, dim
+/// without one, over a [ground] of its own while another tab is chosen. Its
+/// label is its tip then, and what a screen reader says of it, with [says]
+/// after it.
+@immutable
+class TabFace {
+  const TabFace({
+    required GlyphData this.glyph,
+    this.count,
+    this.ink,
+    this.says,
+  }) : mark = null,
+       ground = null;
+
+  const TabFace.marked({
+    required Widget this.mark,
+    this.count,
+    this.ink,
+    this.ground,
+    this.says,
+  }) : glyph = null;
+
+  final GlyphData? glyph;
+
+  /// What stands in a glyph's place, [markIn] wide.
+  final Widget? mark;
+  final String? count;
+  final Color? ink;
+  final Color? ground;
+  final String? says;
+
+  /// How large a glyph is in a tab [height] tall, how wide a mark stands in its
+  /// place, and how far its count stands from it.
+  static double glyphIn(double height) => height > 24 ? 17 : 15;
+  static double markIn(double height) => height > 24 ? 14 : 13;
+  static double _gapIn(double height) => height > 24 ? 7 : 6;
+}
+
+/// A tab's [face], in its [ink], on a tab [height] tall whose label is [name]: its
+/// icon, and its count after it, which opens in beside it as it comes and folds
+/// away as it goes.
+class TabFaced extends StatelessWidget {
+  const TabFaced(
+    this.face, {
+    super.key,
+    required this.name,
+    required this.height,
+    required this.ink,
+  });
+
+  final TabFace face;
+  final String name;
+  final double height;
+  final Color ink;
+
+  /// The style of its count, but for its colour, its figures each as wide, so that
+  /// it moves nothing as it counts.
+  static TextStyle countStyle(double height) => TextStyle(
+    fontSize: height > 24 ? FontSizes.m : FontSizes.s,
+    fontWeight: FontWeight.w500,
+    height: 1,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        face.mark ??
+            Glyph(face.glyph!, size: TabFace.glyphIn(height), color: ink),
+        Fold(
+          axis: Axis.horizontal,
+          fades: true,
+          child: switch (face.count) {
+            final count? => Padding(
+              padding: EdgeInsets.only(left: TabFace._gapIn(height)),
+              child: Text(
+                count,
+                maxLines: 1,
+                softWrap: false,
+                style: countStyle(height).copyWith(
+                  color: face.ink ?? Palette.of(context).ink3,
+                  fontWeight: face.ink == null ? FontWeight.w400 : null,
+                ),
+              ),
+            ),
+            null => null,
+          },
+        ),
+      ],
+    ),
+  );
 }
 
 /// The raised ground under a filling row's chosen tab ([Tabs.fill]), which

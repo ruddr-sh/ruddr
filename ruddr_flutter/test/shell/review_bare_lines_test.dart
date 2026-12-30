@@ -289,8 +289,7 @@ void main() {
           await showDesignPagesOnPhone(tester, backend);
           await tester.tap(inWorkLine(find.text('Its work')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('Since your review')));
           await letPageSettle(tester);
@@ -315,8 +314,7 @@ void main() {
           await showDesignPagesOnPhone(tester, backend);
           await tester.tap(inWorkLine(find.text('Its work')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('Since your review')));
           await letPageSettle(tester);
           final stood = [

@@ -85,8 +85,7 @@ void main() {
         await letPageSettle(tester);
         backend.tellReview(pushedTo44());
         await settle(tester);
-        await tester.tap(inReviewList(find.text('Files')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Files');
 
         expect(
           (

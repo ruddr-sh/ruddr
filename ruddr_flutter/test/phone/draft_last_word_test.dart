@@ -40,7 +40,10 @@ void main() {
         await openReviewOnPhone(tester, backend);
         await _showThreads(tester);
 
-        expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+        expect(standsIn(tester), (
+          under: 'WAITING ON YOU',
+          key: '1 waiting on you',
+        ));
       });
 
       testWidgets('when you edit the draft on another device, '
@@ -58,7 +61,7 @@ void main() {
         );
         await letPageSettle(tester);
 
-        expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
+        expect(standsIn(tester), (under: 'ANSWERED', key: '1 open'));
       });
     },
   );

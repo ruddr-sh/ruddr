@@ -8,9 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/check_log.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/check_log_view.dart';
-import 'package:ruddr_flutter/src/shell/review_checks.dart';
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
-
 import '../support/chat_find.dart' show litIn;
 import '../support/check_logs.dart';
 import '../support/code_cursor.dart' show caretIn, dragWords;
@@ -45,13 +43,13 @@ void main() {
     setUp(() => backend = CheckLogs.backend());
 
     testWidgets(
-      'when Checks is clicked, '
-      'then the log of the one that failed stands beside their list, over the same height (check-logs/p1 A).',
+      'when the check that failed is clicked, '
+      'then its log stands in the code\'s place, beside their list, over the same height (check-logs/p1 A).',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         final log = tester.getRect(checkLog);
-        final view = tester.getRect(checksView);
+        final list = tester.getRect(reviewList);
         expect(
           {
             'starts': log.left,
@@ -59,34 +57,32 @@ void main() {
             'height': (log.top, log.bottom),
           },
           {
-            'starts': view.left + ReviewChecksView.listWidth,
-            'ends': view.right,
-            'height': (view.top, view.bottom),
+            'starts': moreOrLessEquals(list.right, epsilon: 1),
+            'ends': tester.getRect(theReview).right,
+            'height': (list.top, list.bottom),
           },
         );
       },
     );
 
-    testWidgets('when Checks is clicked, '
-        "then the check whose log stands is the list's chosen row.", (
-      tester,
-    ) async {
-      await openChecksOn(tester, backend);
+    testWidgets('when the check that failed is clicked, '
+        'then its row is the one lit in the list.', (tester) async {
+      await openLogOn(tester, backend);
 
       expect(
-        rowSelectionOf(tester, within: checksView)?.rect,
+        rowSelectionOf(tester, within: reviewList)?.rect,
         rectMoreOrLessEquals(
-          tester.getRect(inChecks(rowNamed(CheckLogs.which)).first),
+          tester.getRect(checkLine(CheckLogs.failed.name)),
           epsilon: 1,
         ),
       );
     });
 
     testWidgets(
-      'when Checks is clicked, '
+      'when the check that failed is clicked, '
       'then the step it failed at is open at its last line, the steps after it on one line under that.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         expect(
           {'last': logShown(tester).last, 'rows': logRows(tester)},
@@ -103,10 +99,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, '
+      'when the check that failed is clicked, '
       "then its head stands at the log's top, over the lines you read of it.",
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         expect(
           tester.getTopLeft(stepRow(CheckLogs.testStep)).dy,
@@ -116,10 +112,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked and the log is scrolled to its start, '
+      'when the check that failed is clicked and the log is scrolled to its start, '
       'then each step before stands on a line of its own, and the command it ran folds to one.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         await scrollLog(tester, -10000);
 
@@ -143,10 +139,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, the log is scrolled to its start and Set up job is clicked, '
+      'when the check that failed is clicked, the log is scrolled to its start and Set up job is clicked, '
       'then its lines open under it, where it stood.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await scrollLog(tester, -10000);
         final stood = tester.getTopLeft(stepRow('Set up job'));
 
@@ -163,10 +159,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, the head of the step it failed at is clicked and the log is scrolled to its start, '
+      'when the check that failed is clicked, then the head of the step it failed at, and the log is scrolled to its start, '
       'then that step is folded to its line, and the steps before stand as they did.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         await pressOn(tester, stepRow(CheckLogs.testStep));
         await scrollLog(tester, -10000);
@@ -188,10 +184,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, 2 steps after it is clicked and the log is scrolled down by two rows, '
+      'when the check that failed is clicked, then 2 steps after it, and the log is scrolled down by two rows, '
       'then both stand under it by their names.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         await pressOn(tester, stepRow('2 steps after it'));
         await scrollLog(tester, 2 * CheckLogView.step);
@@ -205,10 +201,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, '
+      'when the check that failed is clicked, '
       "then the log's head says how long it took and that it passes on main.",
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         expect(
           inLog(
@@ -223,10 +219,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked and the path of a file of the PR is clicked in the log, '
+      'when the check that failed is clicked and the path of a file of the PR is clicked in the log, '
       'then the code shows that file, the cursor on that line.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         await pressInLine(
           tester,
@@ -245,25 +241,25 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, the log is scrolled up, the code is opened from the list and Checks is clicked again, '
+      'when the check that failed is clicked, the log is scrolled up, the code is opened from the list and that check is clicked again, '
       'then the log stands where you left it.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await scrollLog(tester, -300);
         final stood = logShown(tester);
-        await pressOn(tester, inReviewList(find.text('picker.dart')).first);
+        await openCodeFromList(tester);
 
-        await openChecks(tester);
+        await openLogAgain(tester);
 
         expect(logShown(tester), stood);
       },
     );
 
     testWidgets(
-      'when Checks is clicked, two lines of the log are selected and Ask an agent is clicked, '
+      'when the check that failed is clicked, two lines of the log are selected and Ask an agent is clicked, '
       'then the box holds the ask, the two lines quoted after it.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await dragWords(
           tester,
           logCode,
@@ -292,10 +288,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked and Ctrl+F is pressed, '
+      'when the check that failed is clicked and Ctrl+F is pressed, '
       "then the cursor is in the log's own Find, in its head (check-logs/p1).",
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
         await letPageSettle(tester);
@@ -304,21 +300,24 @@ void main() {
       },
     );
 
-    testWidgets('when Checks is clicked and Find in this log is clicked, '
-        'then the log stays where it stood under it.', (tester) async {
-      await openChecksOn(tester, backend);
-      final stood = (tester.getRect(logCode), logShown(tester).first);
+    testWidgets(
+      'when the check that failed is clicked and Find in this log is clicked, '
+      'then the log stays where it stood under it.',
+      (tester) async {
+        await openLogOn(tester, backend);
+        final stood = (tester.getRect(logCode), logShown(tester).first);
 
-      await pressOn(tester, logButton('Find in this log'));
+        await pressOn(tester, logButton('Find in this log'));
 
-      expect((tester.getRect(logCode), logShown(tester).first), stood);
-    });
+        expect((tester.getRect(logCode), logShown(tester).first), stood);
+      },
+    );
 
     testWidgets(
-      'when Checks is clicked and part 150 is typed in Find in this log, '
+      'when the check that failed is clicked and part 150 is typed in Find in this log, '
       'then it goes to that line, in a step after the one it failed at.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await pressOn(tester, logButton('Find in this log'));
 
         await findInLog(tester, 'part 150');
@@ -334,10 +333,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked and image 5 is typed in Find in this log, '
+      'when the check that failed is clicked and image 5 is typed in Find in this log, '
       'then the step that holds it opens at that line, and it says 1 of 1.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await pressOn(tester, logButton('Find in this log'));
 
         await findInLog(tester, 'image 5');
@@ -353,10 +352,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, image 5 is found in the log and Escape is pressed, '
+      'when the check that failed is clicked, image 5 is found in the log and Escape is pressed, '
       'then the log goes back to where you read, its name back in its head.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         final last = _footOf(tester, CheckLogs.exitWords);
         await pressOn(tester, logButton('Find in this log'));
         await findInLog(tester, 'image 5');
@@ -375,10 +374,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, image 5 is found in the log and Enter is pressed, '
+      'when the check that failed is clicked, image 5 is found in the log and Enter is pressed, '
       'then Find goes, and the log stays at that line.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await pressOn(tester, logButton('Find in this log'));
         await findInLog(tester, 'image 5');
 
@@ -396,10 +395,10 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, env is found in a group of the log, Enter is pressed and the group is clicked, '
+      'when the check that failed is clicked, env is found in a group of the log, Enter is pressed and the group is clicked, '
       'then it folds over the line that was found.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await pressOn(tester, logButton('Find in this log'));
         await findInLog(tester, 'env');
         await pressKey(tester, LogicalKeyboardKey.enter);
@@ -420,18 +419,18 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, env is found in a group of the log, the code is opened from the list and Checks is clicked again, '
+      'when the check that failed is clicked, env is found in a group of the log, the code is opened from the list and that check is clicked again, '
       'then the log stands as you left it, that group open.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         await pressOn(tester, logButton('Find in this log'));
         await findInLog(tester, 'env');
         await pressKey(tester, LogicalKeyboardKey.enter);
         await letPageSettle(tester);
         final stood = logShown(tester);
-        await pressOn(tester, inReviewList(find.text('picker.dart')).first);
+        await openCodeFromList(tester);
 
-        await openChecks(tester);
+        await openLogAgain(tester);
 
         expect(
           {
@@ -444,11 +443,11 @@ void main() {
     );
 
     testWidgets(
-      'when Checks is clicked, the code is opened from the list, a new commit comes with a check that failed and Checks is clicked again, '
+      'when the check that failed is clicked, the code is opened from the list, a new commit comes with a check that failed and that one is clicked, '
       "then the new commit's log opens beside the list.",
       (tester) async {
-        await openChecksOn(tester, backend);
-        await pressOn(tester, inReviewList(find.text('picker.dart')).first);
+        await openLogOn(tester, backend);
+        await openCodeFromList(tester);
         backend
           ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
           ..tellReview(
@@ -457,18 +456,19 @@ void main() {
             ),
           );
         await letPageSettle(tester);
-
         await openChecks(tester);
+
+        await pressOn(tester, checkLine(CheckLogs.ranOut.name));
 
         expect(logShown(tester).last, '30 ${CheckLogs.exitWords}');
       },
     );
 
     testWidgets(
-      'when Checks is clicked and a new commit comes, its checks passing, '
+      'when the check that failed is clicked and a new commit comes, its checks passing, '
       'then the log you read stays, beside a list with nothing failed.',
       (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
         final stood = logShown(tester);
 
         backend.tellReview(
@@ -491,33 +491,8 @@ void main() {
     );
   });
 
-  testWidgets(
-    "Given PR #212's review, one of its checks failed and one running, "
-    'when Checks is clicked, the one that runs is clicked, the code is opened from the list and Checks is clicked again, '
-    'then what it does stands beside the list again.',
-    (tester) async {
-      final backend = CheckLogs.backend(
-        PullChecks.of([
-          CheckLogs.failed,
-          CheckLogs.row(
-            CheckLogs.running.id,
-            'Charts',
-            ReviewChecksState.running,
-          ),
-        ]),
-      )..setCheck(CheckLogs.runs);
-      await openChecksOn(tester, backend);
-      await pressOn(tester, inChecks(rowNamed('Charts')));
-      await pressOn(tester, inReviewList(find.text('picker.dart')).first);
-
-      await openChecks(tester);
-
-      expect(inLog(find.text('Its log comes once it ends.')), findsOneWidget);
-    },
-  );
-
   testWidgets("Given PR #212's failed check, which fails on main too, "
-      'when Checks is clicked, '
+      'when the check that failed is clicked, '
       "then the log's head says that it fails on main too.", (tester) async {
     final backend = CheckLogs.backend()
       ..setCheck(
@@ -525,7 +500,7 @@ void main() {
         lines: CheckLogs.lines,
       );
 
-    await openChecksOn(tester, backend);
+    await openLogOn(tester, backend);
 
     expect(
       inLog(
@@ -539,7 +514,7 @@ void main() {
   });
 
   testWidgets("Given PR #212's failed check, which main doesn't have, "
-      'when Checks is clicked, '
+      'when the check that failed is clicked, '
       "then the log's head says nothing of main.", (tester) async {
     final backend = CheckLogs.backend()
       ..setCheck(
@@ -547,7 +522,7 @@ void main() {
         lines: CheckLogs.lines,
       );
 
-    await openChecksOn(tester, backend);
+    await openLogOn(tester, backend);
 
     expect(
       inLog(find.text('Failed after 10 min 54 s', findRichText: true)),
@@ -570,7 +545,7 @@ void main() {
           heading: null,
           text: [for (var n = 1; n <= 60; n++) 'final tide$n = $n;'].join('\n'),
         );
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
 
       await pressInLine(
         tester,
@@ -614,7 +589,7 @@ void main() {
             for (var n = 1; n <= 30; n++) 'tide$n: dart run $n',
           ].join('\n'),
         );
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
 
       await pressInLine(tester, 'Makefile:12: recipe failed', 'Makefile');
 
@@ -652,7 +627,7 @@ void main() {
         (tester) async {
           final says = Completer<void>();
           backend.checkFilesHeld = says.future;
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await scrollLog(tester, -10000);
 
           says.complete();
@@ -674,7 +649,7 @@ void main() {
         'then the code shows that file, the cursor on that line.',
         (tester) async {
           backend.checkFilesFail = const Refused('No answer', passes: true);
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await scrollLog(tester, -10000);
 
           backend.checkFilesFail = null;
@@ -738,10 +713,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked, '
+        'when the check that failed is clicked, '
         'then those lines stand folded between the two steps, by how many they are.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
 
           expect(logRows(tester), [
             CheckLogs.testStep,
@@ -752,10 +727,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked and core is typed in Find in this log, '
+        'when the check that failed is clicked and core is typed in Find in this log, '
         'then they open at the line that holds it.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, 'core');
@@ -771,10 +746,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked and part 5 is typed in Find in this log, '
+        'when the check that failed is clicked and part 5 is typed in Find in this log, '
         'then the words are lit in the line that holds both, and in no other.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, 'part 5');
@@ -807,9 +782,9 @@ void main() {
           );
       });
 
-      testWidgets('when Checks is clicked, '
+      testWidgets('when the check that failed is clicked, '
           'then each line reads as a terminal would show it.', (tester) async {
-        await openChecksOn(tester, backend);
+        await openLogOn(tester, backend);
 
         expect(logShown(tester), [
           '1 Downloading packages 100%',
@@ -820,10 +795,10 @@ void main() {
       });
 
       testWidgets(
-        'when Checks is clicked and resolving 10% is typed in Find in this log, '
+        'when the check that failed is clicked and resolving 10% is typed in Find in this log, '
         'then none is found, as the line no longer says it.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, 'resolving 10%');
@@ -833,10 +808,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked and downloading 100% is typed in Find in this log, '
+        'when the check that failed is clicked and downloading 100% is typed in Find in this log, '
         'then those words are lit in the one line that says them.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, 'downloading 100%');
@@ -852,10 +827,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked and example is typed in Find in this log, '
+        'when the check that failed is clicked and example is typed in Find in this log, '
         "then none is found, as the link's address isn't shown.",
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, 'example');
@@ -865,10 +840,10 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked and "reading kestrel" is typed in Find in this log, in quotes, '
+        'when the check that failed is clicked and "reading kestrel" is typed in Find in this log, in quotes, '
         'then those words are lit in the one line that says them.',
         (tester) async {
-          await openChecksOn(tester, backend);
+          await openLogOn(tester, backend);
           await pressOn(tester, logButton('Find in this log'));
 
           await findInLog(tester, '"reading kestrel"');
@@ -896,7 +871,7 @@ void main() {
       );
 
       Future<void> scrolled(WidgetTester tester) async {
-        await openChecksOn(tester, CheckLogs.backend()..checkTail = 20);
+        await openLogOn(tester, CheckLogs.backend()..checkTail = 20);
         await scrollLog(tester, -10000);
         await scrollLog(
           tester,
@@ -907,13 +882,13 @@ void main() {
       }
 
       testWidgets(
-        'when the code is opened from the list and Checks is clicked again, '
+        'when the code is opened from the list and the check is clicked again, '
         'then that command stands there again.',
         (tester) async {
           await scrolled(tester);
-          await pressOn(tester, inReviewList(find.text('picker.dart')).first);
+          await openCodeFromList(tester);
 
-          await openChecks(tester);
+          await openLogAgain(tester);
 
           expect(stands(tester).at, moreOrLessEquals(stood.at, epsilon: 1));
           expect(stands(tester).lines, stood.lines);
@@ -944,7 +919,7 @@ void main() {
     'then it says which you are on of the first 10.',
     (tester) async {
       final backend = CheckLogs.backend()..checkFoundMost = 10;
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
       await pressOn(tester, logButton('Find in this log'));
 
       await findInLog(tester, 'table');
@@ -955,13 +930,13 @@ void main() {
 
   testWidgets(
     "Given PR #212's failed check, on a server that gives 20 lines of its log at a time, "
-    'when Checks is clicked and the log is scrolled to its start, '
+    'when the check that failed is clicked and the log is scrolled to its start, '
     'then the lines there are read too.',
     (tester) async {
       final backend = CheckLogs.backend()
         ..checkTail = 20
         ..checkLinesMost = 20;
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
 
       await scrollLog(tester, -10000);
 
@@ -1004,16 +979,6 @@ void main() {
       );
 
       testWidgets(
-        'when Checks is clicked, '
-        'then no log opens, and their list has the whole width (check-logs/p1).',
-        (tester) async {
-          await openChecksOn(tester, backend);
-
-          expect(checkLog, findsNothing);
-        },
-      );
-
-      testWidgets(
         'when Checks is clicked, 1 passed is opened and Analyze is clicked, '
         'then its log stands beside the list, its steps folded.',
         (tester) async {
@@ -1029,8 +994,10 @@ void main() {
               'lines': logShown(tester),
             },
             {
-              'starts':
-                  tester.getRect(checksView).left + ReviewChecksView.listWidth,
+              'starts': moreOrLessEquals(
+                tester.getRect(reviewList).right,
+                epsilon: 1,
+              ),
               'rows': ['Analyze the app'],
               'lines': isEmpty,
             },
@@ -1103,7 +1070,7 @@ void main() {
 
     testWidgets(
       'when Checks is clicked and it fails with no log open, '
-      'then its log opens beside the list, at the end of the step it failed at.',
+      'then it goes to Failed there, and no log opens by itself (review-list/p1 A).',
       (tester) async {
         await openChecksOn(tester, backend);
 
@@ -1118,13 +1085,13 @@ void main() {
 
         expect(
           {
-            'starts': tester.getRect(checkLog).left,
-            'last': logShown(tester).last,
+            'read': checksRead(tester).join(', '),
+            'log': checkLog.evaluate().length,
           },
           {
-            'starts':
-                tester.getRect(checksView).left + ReviewChecksView.listWidth,
-            'last': '30 ${CheckLogs.exitWords}',
+            'read':
+                'Failed | 1, ✕ | ${CheckLogs.kind} | 5 min 20 s, station harbor, ubuntu-latest, 1 passed',
+            'log': 0,
           },
         );
       },
@@ -1162,7 +1129,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's failed check, whose log GitHub no longer has, "
-    'when Checks is clicked, '
+    'when it is clicked, '
     'then its place says so, from when it was and how long the repository keeps them.',
     (tester) async {
       final backend = CheckLogs.backend()
@@ -1173,7 +1140,7 @@ void main() {
           ),
         );
 
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
 
       expect(
         inLog(find.textContaining(', and rocket-sled keeps logs for 90 days.')),
@@ -1184,12 +1151,12 @@ void main() {
 
   testWidgets(
     "Given PR #212's failed check, whose log the server couldn't read, "
-    'when Checks is clicked and Try again is clicked once it can, '
+    'when it is clicked and Try again is clicked once it can, '
     'then its log stands there, open at its end.',
     (tester) async {
       final backend = CheckLogs.backend()
         ..checksFail = const Refused('GitHub gave no answer', passes: true);
-      await openChecksOn(tester, backend);
+      await openLogOn(tester, backend);
 
       backend.checksFail = null;
       await pressOn(tester, inLog(findTip('Try again')));
@@ -1205,15 +1172,29 @@ void main() {
 
       setUp(() => backend = CheckLogs.backend(CheckLogs.many));
 
+      testWidgets('when Checks is clicked, '
+          'then each kind stands on one line, with how many of it failed.', (
+        tester,
+      ) async {
+        await openChecksOn(tester, backend);
+
+        expect(checksRead(tester), [
+          'Failed | 14',
+          'Integration tests | 12 of 15',
+          'Charts | 2 of 2',
+          '16 passed',
+        ]);
+      });
+
       testWidgets(
-        'when Checks is clicked, '
-        'then each kind stands on one line with how many of it failed, the first open on the first few.',
+        'when Checks is clicked and the integration tests are opened, '
+        'then the first few of them stand under them.',
         (tester) async {
           await openChecksOn(tester, backend);
 
-          final read = checksRead(tester);
-          expect(read.skip(read.indexOf('Failed | 14')).take(9), [
-            'Failed | 14',
+          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
+
+          expect(checksRead(tester).sublist(1, 8), [
             'Integration tests | 12 of 15',
             'station 1, ubuntu-latest',
             'station 2, ubuntu-latest',
@@ -1221,22 +1202,25 @@ void main() {
             'station 4, ubuntu-latest',
             'station 5, ubuntu-latest',
             '7 more',
-            'Charts | 2 of 2',
           ]);
         },
       );
 
-      testWidgets('when Checks is clicked and 7 more is clicked, '
-          'then all twelve stand under their kind.', (tester) async {
-        await openChecksOn(tester, backend);
+      testWidgets(
+        'when Checks is clicked, the integration tests are opened and 7 more is clicked, '
+        'then all twelve stand under their kind.',
+        (tester) async {
+          await openChecksOn(tester, backend);
+          await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
 
-        await pressOn(tester, inChecks(find.text('7 more')));
+          await pressOn(tester, inChecks(find.text('7 more')));
 
-        expect(
-          inChecks(find.text('station 12, ubuntu-latest')),
-          findsOneWidget,
-        );
-      });
+          expect(
+            inChecks(find.text('station 12, ubuntu-latest')),
+            findsOneWidget,
+          );
+        },
+      );
 
       testWidgets('when Checks is clicked and 16 passed is opened, '
           'then those that passed stand by kind too, the most first.', (
@@ -1262,13 +1246,12 @@ void main() {
           await openChecksOn(tester, backend);
 
           await tester.enterText(
-            inChecks(find.byType(EditableText)).first,
+            inReviewList(find.byType(EditableText)),
             'windows',
           );
           await letPageSettle(tester);
 
-          final read = checksRead(tester);
-          expect(read.skip(read.indexOf('Failed | 1')).take(3), [
+          expect(checksRead(tester), [
             'Failed | 1',
             'Charts',
             'windows-latest',
@@ -1279,8 +1262,43 @@ void main() {
   );
 
   testWidgets(
+    "Given PR #212's review, one of a kind's two checks failed and the other running, "
+    'when the one that runs is clicked and it fails, '
+    'then its kind stands open under Failed on the two, its own row lit.',
+    (tester) async {
+      final backend = CheckLogs.backend(
+        PullChecks.of([CheckLogs.failed, CheckLogs.running]),
+      )..setCheck(CheckLogs.runs);
+      await openChecksOn(tester, backend);
+      await pressOn(tester, inChecks(find.text(CheckLogs.kind)).last);
+      await pressOn(tester, checkLine(CheckLogs.running.name));
+
+      backend
+        ..setCheck(CheckLogs.ran, lines: CheckLogs.ranLines)
+        ..tellReview(
+          PullChecks.reviewOf(
+            PullChecks.of([CheckLogs.failed, CheckLogs.ranOut]),
+          ),
+        );
+      await letPageSettle(tester);
+
+      expect(
+        {
+          'read': checksRead(tester).join(', '),
+          'lit': reviewRowsLit(tester).join(' / '),
+        },
+        {
+          'read':
+              'Failed | 2, ${CheckLogs.kind} | 2 of 2, station harbor, ubuntu-latest, ${CheckLogs.which}',
+          'lit': '${CheckLogs.running.name}, failed, 5 min 20 s',
+        },
+      );
+    },
+  );
+
+  testWidgets(
     "Given PR #212's review, one of a kind's three checks failed and two passed, "
-    'when Checks is clicked, '
+    'when the one that failed is clicked under its kind, '
     'then that kind stands with how many of it failed, open on that one.',
     (tester) async {
       final backend = CheckLogs.backend(
@@ -1296,9 +1314,11 @@ void main() {
       );
 
       await openChecksOn(tester, backend);
+      await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
 
-      final read = checksRead(tester);
-      expect(read.skip(read.indexOf('Failed | 1')).take(3), [
+      await pressOn(tester, checkLine(CheckLogs.failed.name));
+
+      expect(checksRead(tester).take(3), [
         'Failed | 1',
         '${CheckLogs.kind} | 1 of 3',
         CheckLogs.which,
@@ -1307,28 +1327,56 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review docked beside its chat, with no room for a log beside its checks, "
-    'when Checks is clicked and the one that failed is clicked, '
-    'then its log covers their list, and All checks goes back to it (check-logs/p1).',
+    "Given PR #212's review docked beside its chat, with no room for a log beside its checks, the log of the one that failed open over them, "
+    'when All checks is clicked, '
+    'then their list stands there again (check-logs/p1).',
     (tester) async {
       await startWithReview(tester, CheckLogs.backend());
       await openReviewDocked(tester);
       await showReviewList(tester);
       await openChecks(tester);
-      final alone = checkLog.evaluate().length;
-      await pressOn(tester, checkLine(CheckLogs.failed.name));
-      final covers = tester.getRect(checkLog) == tester.getRect(checksView);
+      final row = checkLine(CheckLogs.failed.name);
+      await pressOn(tester, row);
+      final under = row.hitTestable().evaluate().length;
 
       await pressOn(tester, logButton('All checks'));
 
       expect(
         {
-          'alone': alone,
-          'covers': covers,
-          'log': checkLog.evaluate().length,
-          'row': checkLine(CheckLogs.failed.name).evaluate().length,
+          'under': under,
+          'row': row.hitTestable().evaluate().length,
+          'key': reviewKeyChosen(tester),
         },
-        {'alone': 0, 'covers': true, 'log': 0, 'row': 1},
+        {'under': 0, 'row': 1, 'key': 'Checks'},
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review docked beside its chat, with no room for a log beside its list, the log of the check that failed open over the list, which was turned to Files since, "
+    'when All checks is clicked, '
+    'then the list stands there on Checks, that check lit, as its log is open still (check-logs/p1).',
+    (tester) async {
+      await startWithReview(tester, CheckLogs.backend());
+      await openReviewDocked(tester);
+      await showReviewList(tester);
+      await openChecks(tester);
+      await pressOn(tester, checkLine(CheckLogs.failed.name));
+      await showReviewList(tester);
+      await pressReviewKey(tester, 'Files');
+      await showReviewList(tester);
+
+      await pressOn(tester, logButton('All checks'));
+
+      expect(
+        {
+          'key': reviewKeyChosen(tester),
+          'lit': reviewRowsLit(tester).join(', '),
+        },
+        {
+          'key': 'Checks',
+          'lit': '${CheckLogs.failed.name}, failed, 10 min 54 s',
+        },
       );
     },
   );
@@ -1349,7 +1397,7 @@ void main() {
         {
           'log': 0,
           'read': [
-            'Failed',
+            'Failed | 14',
             '✕ | Charts (ubuntu-latest)  failed at Run the integration tests | 2 min',
             '✕ | Charts (windows-latest)  failed at Run the integration tests | 2 min',
           ],

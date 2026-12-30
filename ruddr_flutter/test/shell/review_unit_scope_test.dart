@@ -71,7 +71,8 @@ List<(String, bool)> unitRowsOf(WidgetTester tester) => [
 /// progress, then the keys.
 List<String> listHeadOf(WidgetTester tester) {
   final listed = reviewListed(tester);
-  return listed.take(listed.indexOf('Commits') + 1).toList();
+  final last = listed.indexWhere((each) => each.startsWith('Commits'));
+  return listed.take(last + 1).toList();
 }
 
 /// Your note on A110's card.dart line 1, at 17:20.
@@ -155,7 +156,7 @@ Future<void> boxWhileCommitWaits(
   required String next,
 }) async {
   await openTeamReview(tester, backend);
-  await clickInList(tester, 'Commits');
+  await pressReviewKey(tester, 'Commits');
   await clickInList(tester, 'All changes');
   await clickWord(tester, reviewCode, cursorOn.$1, cursorOn.$2);
   await dragGutter(tester, gutter.$1, gutter.$2);
@@ -221,10 +222,11 @@ void main() {
             "S128 The server's timing tests hold",
             "implementer · fixing round 1's findings · 2 files",
             '2 changes to review',
-            'Units',
-            'Files',
-            'Threads',
-            'Commits',
+            '+2 −0',
+            'Units 2',
+            'Files 2',
+            'Threads 1',
+            'Commits 1',
           ]);
         },
       );
@@ -256,11 +258,9 @@ void main() {
         await openTeamReview(tester, backend);
         await clickInList(tester, "S128 The server's timing tests hold");
 
-        await clickInList(tester, 'Files');
+        await pressReviewKey(tester, 'Files');
 
-        expect(reviewListed(tester).skip(7), [
-          'In the review',
-          '2 files · +2 −0',
+        expect(reviewListed(tester).skip(8), [
           'S128',
           "· The server's timing tests hold",
           'test',
@@ -280,7 +280,7 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await clickInList(tester, 'Files');
+          await pressReviewKey(tester, 'Files');
           await backend.markReviewFile(
             TeamReview.id,
             'S128/test/timing_test.dart',
@@ -299,7 +299,7 @@ void main() {
           await openTeamReview(tester, backend);
           await clickInList(tester, "S128 The server's timing tests hold");
 
-          await clickInList(tester, 'Threads');
+          await pressReviewKey(tester, 'Threads');
 
           expect(
             reviewListed(tester).skip(7).join(' / '),
@@ -318,7 +318,7 @@ void main() {
         await openTeamReview(tester, backend);
         await clickInList(tester, "S128 The server's timing tests hold");
 
-        await clickInList(tester, 'Commits');
+        await pressReviewKey(tester, 'Commits');
 
         expect(
           reviewListed(tester).skip(7).join(' / '),
@@ -336,7 +336,7 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
           await clickInList(tester, "S128 The server's timing tests hold");
-          await clickInList(tester, 'Commits');
+          await pressReviewKey(tester, 'Commits');
 
           await clickInList(tester, 'All changes');
 
@@ -386,7 +386,7 @@ void main() {
         "then the review is narrowed to A110, its chip over the keys, card.dart still in the code (A297's answer).",
         (tester) async {
           await openTeamReview(tester, backend);
-          await clickInList(tester, 'Files');
+          await pressReviewKey(tester, 'Files');
           await clickInList(tester, 'card.dart');
 
           await clickInPath(tester, 'A110');
@@ -442,10 +442,11 @@ void main() {
 
           expect(listHeadOf(tester), [
             '4 changes to review',
-            'Units',
-            'Files',
-            'Threads',
-            'Commits',
+            '+5 −0',
+            'Units 2',
+            'Files 4',
+            'Threads 2',
+            'Commits 3',
           ]);
         },
       );
@@ -462,10 +463,11 @@ void main() {
 
           expect(listHeadOf(tester), [
             '4 changes to review',
-            'Units',
-            'Files',
-            'Threads',
-            'Commits',
+            '+5 −0',
+            'Units 2',
+            'Files 4',
+            'Threads 2',
+            'Commits 3',
           ]);
         },
       );
@@ -627,10 +629,11 @@ void main() {
 
           expect(listHeadOf(tester), [
             '4 changes to review',
-            'Units',
-            'Files',
-            'Threads',
-            'Commits',
+            '+5 −0',
+            'Units 2',
+            'Files 4',
+            'Threads 1',
+            'Commits 3',
           ]);
         },
       );

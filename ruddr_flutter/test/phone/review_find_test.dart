@@ -446,8 +446,7 @@ void main() {
         await openOnPhone(tester, 'picker.dart');
         await tester.tap(phoneThreads);
         await letPageSettle(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('Since your review')));
         await letPageSettle(tester);
         await tester.tap(phoneThreads);

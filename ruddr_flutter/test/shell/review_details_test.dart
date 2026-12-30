@@ -938,8 +938,7 @@ void main() {
     (tester) async {
       await startWithReview(tester, detailsBackend());
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await reviewCommitOf(tester, 'Pick a model by its name');
       await ctrlClickWord(tester, listedLine, 'ModelList');
       await clickPeekWord(tester, 6, 'Model');

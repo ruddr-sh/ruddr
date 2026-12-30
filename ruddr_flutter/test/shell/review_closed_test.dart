@@ -8,7 +8,6 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, PageBar, PagePhoneBar, SheetThread;
 import 'package:ruddr_flutter/src/shell/review_post.dart'
     show ReopenReviewButton;
-import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewKey;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
@@ -33,14 +32,9 @@ import 'review_waiting_file_test.dart' show replyOf, viewWith;
 // in Post review's place, which reads its code again (S334); a PR's
 // Conversation a link to the PR on GitHub; and nothing reads its code.
 
-/// The keys the review's list has, by their words, of every key a list
-/// can have: Units, Files, Threads and Commits.
+/// The keys the review's list has, by their names.
 List<String> keysIn(WidgetTester tester) => [
-  for (final ReviewKey(:label) in ReviewKey.values)
-    if (inReviewList(
-      find.textContaining(RegExp('^$label')),
-    ).evaluate().isNotEmpty)
-      label,
+  for (final key in reviewKeysRead(tester)) key.split(' ').first,
 ];
 
 /// Each note's card in the review.
@@ -168,7 +162,7 @@ void main() {
       );
 
       testWidgets(
-        'when it opens given the window, Reopen is clicked on its head, and the server reads its code again, '
+        'when it opens given the window, Reopen is clicked on its head, the server reads its code again and Files is clicked, '
         'then its list holds Files, Threads and Commits again, the picker among its files.',
         (tester) async {
           backend.reopensAs[ReviewPage.id] = PullReview.reviewOf();
@@ -177,6 +171,7 @@ void main() {
 
           await tester.tap(reopenOnHead);
           await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
 
           expect(
             (
@@ -226,7 +221,7 @@ void main() {
 
   testWidgets(
     "Given the review of PR #212, closed as the PR merged, keeping your note on the picker's lines 42 to 43, then your note on the review itself, and none of its code, while its branch took a third commit, "
-    'when it opens given the window, your note on the review itself is clicked in Threads, Reopen is clicked on its head, and the server reads its code again at the third commit, '
+    'when it opens given the window, your note on the review itself is clicked in Threads, Reopen is clicked on its head, the server reads its code again at the third commit and Files is clicked, '
     'then its list holds Files, Threads and Commits again, the picker among its files, no commit waiting.',
     (tester) async {
       final backend = ReviewPage.backend(
@@ -244,6 +239,7 @@ void main() {
       await letPageSettle(tester);
       await tester.tap(reopenOnHead);
       await letPageSettle(tester);
+      await pressReviewKey(tester, 'Files');
 
       expect(
         (

@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
+import '../support/pull_reviews.dart' show conversationRow;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/review_steps.dart';
 import '../support/reviews.dart' show openReviewOnPhone;
@@ -43,9 +44,9 @@ void main() {
                 .hitTestable()
                 .evaluate()
                 .length,
-            checks: inOpened(find.text('Passed')).evaluate().length,
+            keys: openedKeys(tester).join(' / '),
           ),
-          (title: 1, checks: 1),
+          (title: 1, keys: 'Files / Threads / Commits / Checks ✓'),
         );
         expect(stepsSay(tester), [
           'Conversation and checks, going',
@@ -53,6 +54,52 @@ void main() {
           'Files, to come',
           'Packages, to come',
         ]);
+      },
+    );
+
+    testWidgets(
+      "when PR #5602's row is tapped, and Commits before its server says which page it's on, "
+      'then its list goes to Commits, its steps alone in it (review-list/p1 A).',
+      (tester) async {
+        final review = ComingReview();
+        review.backend.pullOpensAfter = Completer<void>().future;
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+
+        await pressOpenedKey(tester, 'Commits');
+
+        expect(openedList(tester), (
+          key: 'Commits',
+          conversation: false,
+          steps: true,
+          find: false,
+        ));
+      },
+    );
+
+    testWidgets(
+      "when PR #5602's row is tapped, and Checks before its server says which page it's on, which it then does, "
+      'then its list goes to its checks, its Find finding one of them, and stays there (review-list/p1 A).',
+      (tester) async {
+        final review = ComingReview();
+        final page = Completer<void>();
+        review.backend.pullOpensAfter = page.future;
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+
+        await pressOpenedKey(tester, 'Checks');
+        final before = openedList(tester);
+        page.complete();
+        await letCome(tester);
+
+        const checks = (
+          key: 'Checks',
+          conversation: false,
+          steps: false,
+          find: true,
+        );
+        expect(before, checks);
+        expect(openedList(tester), checks);
       },
     );
 
@@ -84,7 +131,7 @@ void main() {
           ..talks();
         await waitOutMotion(tester);
 
-        await tester.tap(find.byType(ReviewConversationRow));
+        await tester.tap(conversationRow);
         await waitOutMotion(tester);
 
         expect(
@@ -116,17 +163,13 @@ void main() {
             steps: stepsSay(tester).take(2).join(' · '),
             why: find.text("GitHub didn't send its code.").evaluate().length,
             again: find.text('Try again').hitTestable().evaluate().length,
-            checks: find
-                .byType(ReviewChecksLine)
-                .hitTestable()
-                .evaluate()
-                .length,
+            checks: openedKeys(tester).last,
           ),
           (
             steps: 'Conversation and checks, done · Code, failed',
             why: 1,
             again: 1,
-            checks: 1,
+            checks: 'Checks ✓',
           ),
         );
       },
@@ -139,6 +182,7 @@ void main() {
         final review = ComingReview();
         await startOnHarborPhone(tester, review.backend);
         await openComing(tester);
+        await pressOpenedKey(tester, 'Files');
         review
           ..tells(coming: fetched(1240))
           ..talks();
@@ -339,6 +383,7 @@ void main() {
         final review = ComingReview();
         await startOnHarborPhone(tester, review.backend);
         await openComing(tester);
+        await pressOpenedKey(tester, 'Files');
         review.tells(coming: const ReviewComing(ReviewComingStep.files));
         await waitOutMotion(tester);
 

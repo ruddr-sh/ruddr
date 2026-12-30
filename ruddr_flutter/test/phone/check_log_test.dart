@@ -12,6 +12,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/phone_issues.dart' show goBack;
 import '../support/pull_asks.dart' show inAskSheet;
 import '../support/pull_checks.dart';
+import '../support/review_find.dart' show typeInReviewFind, wordsInReviewFind;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 
@@ -60,7 +61,7 @@ void main() {
           {
             'log': 0,
             'read': [
-              'Failed',
+              'Failed | 1',
               CheckLogs.kind,
               '✕ | 10 min 54 s',
               CheckLogs.which,
@@ -128,18 +129,18 @@ void main() {
     );
 
     testWidgets('when the one that failed is tapped and you go back, '
-        'then the list of checks stands again, under Checks.', (tester) async {
+        "then the review's list stands again, on its Checks.", (tester) async {
       await openLogOnPhone(tester, backend);
 
       await goBack(tester);
 
       expect(
         {
-          'bar': _barRead(tester).first,
+          'key': reviewKeyChosen(tester),
           'log': checkLog.evaluate().length,
           'row': checkLine(CheckLogs.failed.name).evaluate().length,
         },
-        {'bar': 'Checks', 'log': 0, 'row': 1},
+        {'key': 'Checks', 'log': 0, 'row': 1},
       );
     });
 
@@ -393,11 +394,7 @@ void main() {
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openChecks(tester);
-          await tester.enterText(
-            inChecks(find.byType(EditableText)),
-            'windows',
-          );
-          await letPageSettle(tester);
+          await typeInReviewFind(tester, 'windows');
           await pressOn(tester, inChecks(rowNamed('windows-latest')));
           await pressInLine(tester, named, CheckLogs.pathStart);
 
@@ -406,10 +403,7 @@ void main() {
 
           expect(
             {
-              'typed': tester
-                  .widget<EditableText>(inChecks(find.byType(EditableText)))
-                  .controller
-                  .text,
+              'typed': wordsInReviewFind(tester),
               'kinds': inChecks(find.text(CheckLogs.kind)).evaluate().length,
               'finds': inChecks(rowNamed('windows-latest')).evaluate().length,
             },
@@ -426,7 +420,7 @@ void main() {
           await openChecks(tester);
           await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
           await pressOn(tester, inChecks(find.text('7 more')));
-          await tester.drag(checksView, const Offset(0, -240));
+          await tester.drag(reviewList, const Offset(0, -240));
           await letPageSettle(tester);
           final last = inChecks(rowNamed('station 12, ubuntu-latest'));
           final stood = tester.getTopLeft(last).dy;
@@ -457,8 +451,11 @@ void main() {
       await pressOn(tester, checkLine(PullChecks.failedName));
 
       expect(
-        {'log': checkLog.evaluate().length, 'bar': _barRead(tester).first},
-        {'log': 0, 'bar': 'Checks'},
+        {
+          'log': checkLog.evaluate().length,
+          'row': checkLine(PullChecks.failedName).evaluate().length,
+        },
+        {'log': 0, 'row': 1},
       );
     },
   );

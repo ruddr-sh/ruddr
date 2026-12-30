@@ -251,8 +251,7 @@ void main() {
           backend.reviewLensesWait.add(held.future);
           await startWithReview(tester, backend, size: desktopDrawing);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           bool shows(int n) => commitRowInView(tester, 'Add f$n');
           final before = [
             for (var n = 1; n <= 40; n++)

@@ -7,13 +7,13 @@ import '../support/pull_checks.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
 
-// Captures of a PR's checks in its review on the phone (A488), for the
-// coordinator to hold to design page 116's `#ph-open` and `#ph-checks`: the
-// row in the review's list, and the checks on their own screen.
+// Captures of a PR's checks in its review on the phone (A488, A788), for the
+// coordinator to hold to design page 155's `#phone`: the review's list as it
+// opens, on its Threads, and on its Checks.
 
 void main() {
   testWidgets(
-    "Given PR #212's review on the phone, Checks in its list, in the light theme, "
+    "Given PR #212's review on the phone, its list on its Threads, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
@@ -30,7 +30,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review on the phone, Checks in its list, in the dark theme, "
+    "Given PR #212's review on the phone, its list on its Threads, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
@@ -44,7 +44,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's checks on the phone, on their own screen, in the light theme, "
+    "Given PR #212's review on the phone, its list on its Checks, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {
@@ -59,7 +59,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's checks on the phone, on their own screen, in the dark theme, "
+    "Given PR #212's review on the phone, its list on its Checks, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a phone drawing.',
     (tester) async {

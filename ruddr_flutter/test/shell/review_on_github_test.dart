@@ -63,8 +63,7 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         expect(historyListShown(tester), [
           [

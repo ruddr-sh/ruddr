@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/big_review.dart';
 import '../support/captures.dart';
-import '../support/pages.dart' show letPageSettle;
 import '../support/phone.dart' show phoneDrawing;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -29,10 +28,7 @@ Future<void> showBigList(
     await startWithReview(tester, BigReview.backend());
     await openReviewExpanded(tester);
   }
-  await tester.tap(
-    find.descendant(of: listKeys, matching: find.textContaining(key)),
-  );
-  await letPageSettle(tester);
+  await pressReviewKey(tester, key);
 }
 
 /// Scrolls the list until [deep] stands a little under the folder's line,

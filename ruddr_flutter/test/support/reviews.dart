@@ -12,12 +12,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
+import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
 import 'package:ruddr_flutter/src/shell/page_blocks.dart'
     show PageLook, ReviewBlockRow;
 import 'package:ruddr_flutter/src/shell/page_card.dart' show PageCardView;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show CardFoot, CommitWaits, NoteCard, PageBar, ReviewThreadCards;
+import 'package:ruddr_flutter/src/shell/path_tree.dart' show PathTreeRow;
 import 'package:ruddr_flutter/src/shell/margin.dart'
     show CardHead, MarginThreadCard;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
@@ -27,6 +29,7 @@ import 'package:ruddr_flutter/src/shell/review_code.dart';
 import 'package:ruddr_flutter/src/shell/review_history.dart' show ReviewHistory;
 import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewKey;
 import 'package:ruddr_flutter/src/shell/review_tests.dart' show ReviewTestsView;
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart'
@@ -39,9 +42,11 @@ import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 import 'package:ruddr_flutter/src/widgets/fold.dart' show Fold;
 import 'package:ruddr_flutter/src/widgets/buttons.dart'
     show Button, IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced, Tabs;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/middle_cut.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
+import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'app.dart' show showChat;
 import 'captures.dart';
@@ -116,21 +121,35 @@ Future<void> openReviewDocked(WidgetTester tester) =>
 Future<void> openReviewExpanded(WidgetTester tester) =>
     openPageExpanded(tester, id: ReviewPage.id);
 
-/// Opens the review given the window, then the file [name] in its list, as
-/// a PR's opens on its Conversation (github-prs/p3 A), and waits out what
-/// that moves.
+/// Presses the key named [name] over the review's list, and waits out what that
+/// moves.
+Future<void> pressReviewKey(WidgetTester tester, String name) async {
+  // Its tab, whose middle may lie between its icon and its count.
+  await tester.tap(
+    find
+        .ancestor(of: reviewKey(name), matching: find.byType(GestureDetector))
+        .first,
+  );
+  await letPageSettle(tester);
+}
+
+/// Opens the review given the window, then the file [name] in its list's Files, as
+/// a PR's opens on its Conversation, its list on Threads (github-prs/p3 A;
+/// review-list/p1 A), and waits out what that moves.
 Future<void> openReviewOnFile(WidgetTester tester, String name) async {
   await openReviewExpanded(tester);
+  await pressReviewKey(tester, 'Files');
   await tester.tap(inReviewList(find.text(name)).first);
   await letPageSettle(tester);
 }
 
 /// Opens the review in the side panel, docked, then the file [name] in its
-/// list, which its button shows in the code's place, and waits out what
+/// list's Files, which its button shows in the code's place, and waits out what
 /// that moves.
 Future<void> openReviewDockedOnFile(WidgetTester tester, String name) async {
   await openReviewDocked(tester);
   await showReviewList(tester);
+  await pressReviewKey(tester, 'Files');
   await tester.tap(inReviewList(find.text(name)).first);
   await letPageSettle(tester);
 }
@@ -172,6 +191,67 @@ Finder get reviewList => inReview(find.byType(ReviewList));
 Finder inReviewList(Finder finder) =>
     descendant(of: reviewList, matching: finder);
 
+/// The key named [name] over the review's list, an icon whose name is its tip
+/// (design page 155).
+Finder reviewKey(String name) => inReviewList(
+  find.byWidgetPredicate((widget) => widget is TabFaced && widget.name == name),
+);
+
+/// What each key over the review's list reads, from the first: its name, then its
+/// mark, ◌ for one that turns, and how many it holds, as `Checks ✕ 1`.
+List<String> reviewKeysRead(WidgetTester tester) =>
+    keysReadIn(tester, reviewList);
+
+/// What each key in [list], a review's list, reads, as [reviewKeysRead] does.
+List<String> keysReadIn(WidgetTester tester, Finder list) => [
+  for (final element in descendant(
+    of: list,
+    matching: find.byType(TabFaced),
+  ).evaluate())
+    _keyRead(element),
+];
+
+String _keyRead(Element key) => [
+  (key.widget as TabFaced).name,
+  for (final part
+      in find
+          .descendant(
+            of: itself(key),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is Text || widget is TurningRing,
+            ),
+          )
+          .evaluate())
+    switch (part.widget) {
+      Text(:final data?) => data,
+      _ => '◌',
+    },
+].join(' ');
+
+/// The key the review's list is on, by its name.
+String reviewKeyChosen(WidgetTester tester) => tester
+    .widget<Tabs<ReviewKey>>(inReviewList(find.byType(Tabs<ReviewKey>)))
+    .chosen
+    .label;
+
+/// The rows of the review's list that are lit, by what screen readers hear of
+/// each: the one open at the right, alone (review-list/p1 A).
+List<String> reviewRowsLit(WidgetTester tester) => [
+  for (final element in inReviewList(
+    find.byWidgetPredicate(
+      (widget) => switch (widget) {
+        ListButton(:final selected) => selected ?? false,
+        PathTreeRow(:final selected) => selected,
+        _ => false,
+      },
+    ),
+  ).evaluate())
+    switch (element.widget) {
+      ListButton(:final label) => label ?? '',
+      final widget => (widget as PathTreeRow).label,
+    },
+];
+
 /// The text reading [words], as [find.text] finds it, a mark drawn among
 /// them aside: a thread's row's file's mark (A276; review.md, *File
 /// icons*), before its name.
@@ -203,7 +283,7 @@ Finder inThreadAlone(Finder finder) =>
     descendant(of: threadAlone, matching: finder);
 
 /// The Threads key in the review's list, whatever it counts (A151).
-Finder get threadsKey => inReviewList(find.textContaining(RegExp('^Threads')));
+Finder get threadsKey => reviewKey('Threads');
 Finder inReviewCode(Finder finder) =>
     descendant(of: reviewCode, matching: finder);
 
@@ -500,12 +580,17 @@ double codeFootIn(WidgetTester tester, Finder code) {
   return scroll.maxScrollExtent - tester.getSize(room).height;
 }
 
-/// Every text of the review's list, in its order: its keys, then each
-/// group's heading and count, each row's name and count; not a file's
-/// folder, which its width cuts.
+/// Every text of the review's list, in its order: what's left and its lines, its
+/// keys, each as [reviewKeysRead] reads it, then each group's heading and count,
+/// each row's name and count; not a file's folder, which its width cuts.
 List<String> reviewListed(WidgetTester tester) => [
-  for (final element in inReviewList(find.byType(Text)).evaluate())
-    if (!isCutAway(element))
+  for (final element in inReviewList(
+    find.byWidgetPredicate((widget) => widget is Text || widget is TabFaced),
+  ).evaluate())
+    if (element.widget is TabFaced)
+      _keyRead(element)
+    else if (!isCutAway(element) &&
+        element.findAncestorWidgetOfExactType<TabFaced>() == null)
       switch (element.widget as Text) {
         final text =>
           text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
@@ -1279,10 +1364,11 @@ Future<void> openReviewOnPhone(
   await letPageOpen(tester);
 }
 
-/// Taps the review's row reading [name] in its list on the phone, the first
-/// of them, Waiting on you's before its tree's, which opens its code there,
+/// Taps the review's row reading [name] in its list's Files on the phone, the
+/// first of them, Waiting on you's before its tree's, which opens its code there,
 /// and waits out what that moves.
 Future<void> openOnPhone(WidgetTester tester, String name) async {
+  await pressReviewKey(tester, 'Files');
   await tester.tap(inReviewList(find.text(name)).first);
   await letPageSettle(tester);
 }

@@ -111,8 +111,7 @@ void main() {
           holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
@@ -139,8 +138,7 @@ void main() {
           holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('All changes')));
           await tester.pump();
           await tester.pump();
@@ -173,8 +171,7 @@ void main() {
           backend.reviewChangesWait.addAll([Future.value(), held.future]);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
@@ -202,8 +199,7 @@ void main() {
           holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('All changes')));
           await tester.pump();
@@ -228,8 +224,7 @@ void main() {
           await openReviewExpanded(tester);
           await tester.tap(inReview(find.bySemanticsLabel('Wrap long lines')));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
@@ -281,8 +276,7 @@ void main() {
           final held = holdLines(backend);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);

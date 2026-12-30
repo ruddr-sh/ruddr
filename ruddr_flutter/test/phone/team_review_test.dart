@@ -137,7 +137,8 @@ void main() {
             (
               screen: 1,
               listed:
-                  '1 change to review / Units / Files / Threads / Commits / TO REVIEW / 1 / '
+                  '1 change to review / +1 −0 / Units 1 / Files 1 / Threads / Commits 1 / '
+                  'TO REVIEW / 1 / '
                   'A1 Conflict resolution / '
                   'implementer · in review, round 3 · 1 file',
             ),
@@ -156,7 +157,7 @@ void main() {
 
           final keys = [
             for (final key in ['Units', 'Files', 'Threads', 'Commits'])
-              tabRectOf(tester, inReviewList(find.text(key))),
+              tabRectOf(tester, reviewKey(key)),
           ];
           final list = tester.getRect(reviewList);
           expect(
