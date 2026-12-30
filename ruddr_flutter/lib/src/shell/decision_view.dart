@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show precisionErrorTolerance;
+import 'package:flutter/foundation.dart'
+    show listEquals, precisionErrorTolerance;
 import 'package:flutter/material.dart' show Theme, TooltipVisibility;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
@@ -17,6 +18,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/coming_picture.dart';
+import '../widgets/control.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/least_height.dart';
@@ -38,11 +40,13 @@ import 'composer.dart' show BoxPlace, sendsFrom;
 import 'decision_card.dart';
 import 'decision_field.dart';
 import 'decision_text.dart';
+import 'message_images.dart' show WholePicture, openImagesWhole;
 import 'message_text.dart';
 import 'named_files.dart' show SaidIn, saidIn;
 import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
+import 'option_picture.dart';
 import 'side_panel.dart';
 import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
@@ -408,6 +412,19 @@ class _Decision extends HookConsumerWidget {
       none: readOnly,
     );
     final options = view.options;
+    final wells = useRef(<String, GlobalKey>{}).value;
+    // Each capture as it was last read, kept as they're all read again after
+    // a patch: until then each stays in its place, opens as it did, and keeps
+    // the keyboard, and one that comes the same stays as it is.
+    final kept = useMemoized(() => <String, _Kept>{}, [id]);
+    final reading = view.capturesReading;
+    for (final MapEntry(key: name, value: bytes) in read.entries) {
+      final before = kept[name];
+      if (bytes == null || before?.checked == reading) continue;
+      kept[name] = before != null && listEquals(before.bytes, bytes)
+          ? (bytes: before.bytes, reading: before.reading, checked: reading)
+          : (bytes: bytes, reading: reading, checked: reading);
+    }
     final field = ref.read(decisionFieldProvider(id).notifier);
     final (:picked, :repicked) = ref.watch(
       decisionFieldProvider(
@@ -478,8 +495,9 @@ class _Decision extends HookConsumerWidget {
       chat: chat,
       captures: captures,
       shown: shown,
-      read: read,
       shape: shape,
+      kept: kept,
+      wells: wells,
       // On the phone's pages an option is ticked at its own page's foot.
       picked: layout == DecisionLayout.pages ? const [] : yourPicks,
       pageStandsAt: onPage ? pageStandsAt : null,
@@ -733,15 +751,17 @@ class _Decision extends HookConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(
-                                child: GlideScrollView(
-                                  scrollbar: true,
-                                  child: StillList.read(
-                                    yours: yours,
-                                    child: _Sides(
-                                      look: look,
-                                      band: band,
-                                      parts: parts,
-                                      sides: sides,
+                                child: DecisionSight(
+                                  child: GlideScrollView(
+                                    scrollbar: true,
+                                    child: StillList.read(
+                                      yours: yours,
+                                      child: _Sides(
+                                        look: look,
+                                        band: band,
+                                        parts: parts,
+                                        sides: sides,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -788,17 +808,19 @@ class _Decision extends HookConsumerWidget {
             body: grounded(
               // At its foot, its thread's, which stands well clear of its
               // box (L94), it follows what comes in (L69).
-              FollowsFoot(
-                entries: entries,
-                calls: callsIn(view),
-                sends: sends,
-                toFoot: ask.toFoot,
-                onToFoot: ask.onToFoot,
-                thread: threadBlock,
-                yours: yours,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
-                  child: down(),
+              DecisionSight(
+                child: FollowsFoot(
+                  entries: entries,
+                  calls: callsIn(view),
+                  sends: sends,
+                  toFoot: ask.toFoot,
+                  onToFoot: ask.onToFoot,
+                  thread: threadBlock,
+                  yours: yours,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(sides, 14, sides, 26),
+                    child: down(),
+                  ),
                 ),
               ),
               // With no field under it, as an old version, it ends rounded.
@@ -1013,6 +1035,10 @@ bool _settled(Decision decision) =>
     decision.state == DecisionState.settled ||
     decision.state == DecisionState.built;
 
+/// A capture's [bytes], which reading of the captures brought them, and the
+/// last that found them the same, [checked].
+typedef _Kept = ({Uint8List bytes, (int, int) reading, (int, int) checked});
+
 /// What a decision's parts draw from.
 @immutable
 class _Look {
@@ -1023,8 +1049,9 @@ class _Look {
     required this.chat,
     required this.captures,
     required this.shown,
-    required this.read,
     required this.shape,
+    required this.kept,
+    required this.wells,
     this.picked = const [],
     this.pageStandsAt,
     this.onPick,
@@ -1107,11 +1134,64 @@ class _Look {
   /// What the capture bar shows, or null without captures.
   final CaptureShown? shown;
 
-  /// Each capture's bytes, by its name, once read.
-  final Map<String, Uint8List?> read;
-
   /// The shape of a capture not made or not read yet.
   final Size shape;
+
+  /// Each capture, by its name, once read, as last read: the one before
+  /// while it's read again.
+  final Map<String, _Kept> kept;
+
+  /// How large the capture [name] is: as it was read, else as the server
+  /// tells it before its picture comes, so that nothing moves as it does;
+  /// else its well's shape.
+  Size sizeOf(String? name) =>
+      pngSizeOf(kept[name]?.bytes) ?? view.captureSizes[name] ?? shape;
+
+  /// What draws each option's capture, by the option's id.
+  final Map<String, GlobalKey> wells;
+
+  GlobalKey wellOf(DecisionBlock option) =>
+      wells.putIfAbsent(option.id, GlobalKey.new);
+
+  /// [option]'s capture at the bar's choice, once read; null for one its
+  /// agent didn't make, or that the settle deleted.
+  Uint8List? _pictureOf(DecisionBlock option) {
+    final name = shown?.nameOf(option.id);
+    return view.captures.contains(name) ? kept[name]?.bytes : null;
+  }
+
+  /// Opens [option]'s capture over the whole window, from where it stands,
+  /// and from it the other options', in their order, each named by its
+  /// option; on the phone, in a page's sheet, that one alone, as in a chat.
+  /// Null while there's none to open.
+  VoidCallback? opens(BuildContext context, DecisionBlock option) {
+    if (_pictureOf(option) == null) return null;
+    final alone = FormFactor.of(context) == FormFactor.phone;
+    return () {
+      final pictured = [
+        for (final each in alone ? [option] : view.options)
+          if (_pictureOf(each) case final bytes?) (option: each, bytes: bytes),
+      ];
+      final at = pictured.indexWhere((each) => each.option.id == option.id);
+      if (at < 0) return;
+      unawaited(
+        openImagesWhole(context, at: at, [
+          for (final (:option, :bytes) in pictured)
+            WholePicture(
+              picture: (bytes: bytes, whole: null),
+              label: [
+                option.id,
+                if (option.title case final title? when title.isNotEmpty)
+                  messageWordsOf(title, inline: true),
+              ].join(' · '),
+              place: () =>
+                  wellOf(option).currentContext?.findRenderObject()
+                      as RenderBox?,
+            ),
+        ]),
+      );
+    };
+  }
 
   /// How many captures [option] has.
   int capturesOf(DecisionBlock option) => captures
@@ -2889,29 +2969,36 @@ class _OptionState extends State<_Option> {
     // Under its title, in a column across its whole width.
     final indent = EdgeInsets.only(left: column ? 0 : 46);
     final what = says.what();
-    // Its capture folds away in place as the decision settles on another
-    // (motion.md).
+    final capture = says.capture;
     return GlideColumn(
       gap: column ? 8 : 5,
       children: [
         KeyedSubtree(key: const ValueKey('head'), child: head),
-        if (option.text.isNotEmpty)
+        if (option.text.isNotEmpty || capture != null)
           Padding(
             key: const ValueKey('words'),
             padding: indent,
-            child: _OptionWords(says),
-          ),
-        if (says.capture case final capture?)
-          Padding(
-            key: const ValueKey('capture'),
-            padding: indent,
-            child: _capture(
-              look,
-              option,
-              capture,
-              // A picture inside its option's card: the card's corner less
-              // the room around it.
-              radius: Radii.inside(Radii.card, padding.left + indent.left),
+            child: WordsAndPicture(
+              words: option.text.isEmpty ? null : _OptionWords(says),
+              own: look.sizeOf(capture),
+              gap: column ? 8 : 5,
+              // It folds away in place as the decision settles on another
+              // (motion.md).
+              picture: capture == null
+                  ? null
+                  : _capture(
+                      look,
+                      option,
+                      capture,
+                      key: look.wellOf(option),
+                      onOpen: look.opens(context, option),
+                      // A picture inside its option's card: the card's corner
+                      // less the room around it.
+                      radius: Radii.inside(
+                        Radii.card,
+                        padding.left + indent.left,
+                      ),
+                    ),
             ),
           ),
         if (what.isNotEmpty || says.onThePage)
@@ -3001,21 +3088,26 @@ class _OptionWords extends StatelessWidget {
   }
 }
 
-/// [option]'s capture [name], at the bar's choice, its corners [radius].
+/// [option]'s capture [name], at the bar's choice, its corners [radius],
+/// which a click opens whole where it has an [onOpen].
 Widget _capture(
   _Look look,
   DecisionBlock option,
   String name, {
+  Key? key,
   required double radius,
+  VoidCallback? onOpen,
 }) => CaptureWell(
+  key: key,
   name: look.view.captures.contains(name) ? name : null,
   label:
       '${option.id}, ${look.shown!.state}, ${look.shown!.width}, '
       '${look.shown!.theme}',
-  bytes: look.read[name],
-  read: look.view.capturesReading,
-  shape: look.shape,
+  bytes: look.kept[name]?.bytes,
+  read: look.kept[name]?.reading ?? look.view.capturesReading,
+  shape: look.sizeOf(name),
   radius: radius,
+  onOpen: onOpen,
 );
 
 /// An option's page on the phone (the decisions page's phone, Option A and
@@ -3128,7 +3220,7 @@ class _OptionPage extends HookWidget {
         parts: parts,
         drawn:
             listed &&
-            (look.read[name] != null ||
+            (look.kept.containsKey(name) ||
                 (had != null && had.drawn && had.says.capture == name)),
       );
     }
@@ -3664,13 +3756,14 @@ class Recommended extends StatelessWidget {
 }
 
 /// An option's capture at the bar's choice (the decisions page's `.cap`),
-/// as wide as the option's words, in its own shape; one the agent didn't
+/// in its own shape, as large as what holds it has it; one the agent didn't
 /// make, [name] null, is an empty well of its siblings' shape that says so.
-/// Another choice, or the capture read again, cross-fades in, every
-/// option's at once (motion.md, *A decision*). Screen readers find it by
+/// Another choice, or a new one its agent replaced it with, cross-fades in,
+/// every option's at once (motion.md, *A decision*). Screen readers find it by
 /// its option and the bar's choice, [label]. Its corners are [radius]: a
 /// picture's, alone in the page or inside what holds it (look.md,
-/// *Corners*).
+/// *Corners*). A click on it, or Enter with the keyboard on it, does what
+/// [onOpen] says, its ring darker under either.
 class CaptureWell extends StatelessWidget {
   const CaptureWell({
     super.key,
@@ -3680,10 +3773,14 @@ class CaptureWell extends StatelessWidget {
     required this.read,
     required this.shape,
     required this.radius,
+    this.onOpen,
   });
 
   final String? name;
   final String label;
+
+  /// Opens it over the window; null for one that doesn't open.
+  final VoidCallback? onOpen;
   final Uint8List? bytes;
 
   /// The reading of the captures its bytes are of.
@@ -3695,48 +3792,63 @@ class CaptureWell extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final bytes = this.bytes;
-    final size = bytes == null ? shape : pngSizeOf(bytes) ?? shape;
+    final size = pngSizeOf(bytes) ?? shape;
     final ratio = lineRatioOf(context);
+    // On the screen's pixels, and its ring around it a whole pixel of the
+    // screen, as a browser draws the page's `box-shadow: 0 0 0 1px`.
+    Widget ringed(Color ring, Widget? picture) => WholePixelBox(
+      clip: true,
+      decoration: BoxDecoration(
+        color: palette.well,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: ring,
+            spreadRadius: ratio == null ? 1 : lineOnWholePixels(1, ratio),
+          ),
+        ],
+      ),
+      child: picture,
+    );
+    final picture = ExcludeSemantics(
+      child: AspectRatio(
+        aspectRatio: size.width / size.height,
+        child: ComingPicture(
+          of: (name, read),
+          bytes: name == null ? null : bytes,
+          empty: switch (name) {
+            null => Center(
+              key: const ValueKey('missing'),
+              child: Text(
+                'No picture',
+                style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+              ),
+            ),
+            final name => SizedBox.expand(
+              key: ValueKey(('reading', name, read)),
+            ),
+          },
+          fit: BoxFit.fill,
+          label: name,
+        ),
+      ),
+    );
     return Semantics(
       container: true,
       image: true,
       label: name == null ? '$label, no picture' : label,
-      excludeSemantics: true,
-      // On the screen's pixels, and its ring around it a whole pixel of the
-      // screen, as a browser draws the page's `box-shadow: 0 0 0 1px`.
-      child: WholePixelBox(
-        clip: true,
-        decoration: BoxDecoration(
-          color: palette.well,
-          borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            BoxShadow(
-              color: palette.line2,
-              spreadRadius: ratio == null ? 1 : lineOnWholePixels(1, ratio),
-            ),
-          ],
+      // One that doesn't open yet, as before it's read, is the same to it, so
+      // that it fades in as its bytes come.
+      child: Control(
+        onTap: onOpen,
+        says: ControlSays.words,
+        touches: false,
+        byKeyboard: true,
+        builder: (context, look, picture) => ringed(
+          Color.lerp(palette.line2, palette.ink3, look.hover)!,
+          picture,
         ),
-        child: AspectRatio(
-          aspectRatio: size.width / size.height,
-          child: ComingPicture(
-            of: (name, read),
-            bytes: name == null ? null : bytes,
-            empty: switch (name) {
-              null => Center(
-                key: const ValueKey('missing'),
-                child: Text(
-                  'No picture',
-                  style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-                ),
-              ),
-              final name => SizedBox.expand(
-                key: ValueKey(('reading', name, read)),
-              ),
-            },
-            fit: BoxFit.fill,
-            label: name,
-          ),
-        ),
+        child: picture,
       ),
     );
   }
@@ -3871,7 +3983,8 @@ class _CommitRow extends HookConsumerWidget {
 /// one read as the decision opens, and again as the view says they changed,
 /// so that the bar switches them all at once; the bar's parts and what it
 /// shows of them; and the shape of a capture the agent didn't make, or one
-/// not read yet: its siblings' at the bar's choice, or any other's.
+/// whose size isn't known yet: its siblings' at the bar's choice, or any
+/// other's.
 ({
   List<Capture> captures,
   Map<String, Uint8List?> read,
@@ -3902,11 +4015,18 @@ watchCaptures(
       : parts.shownOf(choice, Theme.of(context).brightness);
   final shape =
       [
-        for (final option in view.options)
-          if (shown != null) read[shown.nameOf(option.id)],
-        ...read.values,
-      ].map(pngSizeOf).nonNulls.firstOrNull ??
-      const Size(16, 10);
+            for (final option in view.options)
+              if (shown != null) shown.nameOf(option.id),
+            ...read.keys,
+          ]
+          .map((name) => pngSizeOf(read[name]) ?? view.captureSizes[name])
+          .nonNulls
+          .firstOrNull ??
+      // As wide as its name says it was taken, until one is read.
+      switch (shown) {
+        final shown? => Size(shown.width.toDouble(), shown.width / 1.6),
+        null => const Size(16, 10),
+      };
   return (
     captures: captures,
     read: read,

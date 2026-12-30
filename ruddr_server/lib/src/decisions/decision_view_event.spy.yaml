@@ -13,6 +13,9 @@ fields:
   entry: DecisionEntry?
   ### captures: the decision's captures' names now, in name order.
   captures: List<String>?
+  ### captures: how large each of them is now, as the snapshot's version has
+  ### them.
+  captureSizes: List<CaptureSize>?
   ### commits: the commits linked to the decision now, as the snapshot's
   ### version has them.
   commits: List<DecisionCommit>?

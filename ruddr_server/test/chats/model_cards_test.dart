@@ -8,7 +8,7 @@ import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart'
-    show commitIn, pngNamed, writeIn;
+    show commitIn, pngSized, writeIn;
 import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../state/support/files_read.dart';
@@ -536,7 +536,13 @@ void main() {
             await world.world.decisions.addCaptures(
               scene.chat.token,
               'shell/p1',
-              [await pngNamed('b.desktop.2560.light.png')],
+              [
+                await pngSized(
+                  'b.desktop.2560.light.png',
+                  width: 2560,
+                  height: 1600,
+                ),
+              ],
             );
             await streams.desktop.until(
               (events) => events
@@ -549,10 +555,13 @@ void main() {
               [
                 for (final event in since(streams.desktop, from))
                   if (event.decisionMove?.version case final version?)
-                    version.captures,
+                    [version.captures, version.captureSizes],
               ],
               [
-                ['b.desktop.2560.light.png'],
+                [
+                  ['b.desktop.2560.light.png'],
+                  null,
+                ],
               ],
             );
           },

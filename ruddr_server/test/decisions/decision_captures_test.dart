@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -23,10 +24,20 @@ const closeRuddr =
     '# Close Ruddr on Windows\n'
     'The new build goes in the moment it closes.';
 
+/// How long a decision's stream may take to tell what was written.
+const whileFollowed = Duration(seconds: 30);
+
+/// The width and height [sizes] tell of each capture, by its name.
+Map<String, (int, int)> sizesIn(List<CaptureSize>? sizes) => {
+  for (final CaptureSize(:name, :width, :height) in sizes!)
+    name: (width, height),
+};
+
 /// `ruddr decision capture` (decisions.md, Captures): PNGs copied into the
 /// decision, one per `<option>.<state>.<width>.<theme>.png`, a new one
 /// replacing the old, so every version shows today's; and the app's
-/// `decisions.capture`, their bytes.
+/// `decisions.capture`, their bytes; and how large each one is, told with its
+/// name (A654).
 void main() {
   withServerpod(
     'A decision\'s captures',
@@ -125,6 +136,99 @@ void main() {
 
               test('then the app gets b.phone.412.light.png\'s bytes.', () {
                 expect(bytes, pngBytes('b phone'));
+              });
+            },
+          );
+        },
+      );
+
+      group(
+        'Given shell/p1 "Where does the live app\'s window go?" in the project "app", with a.phone.412.light.png captured, 390 by 988 pixels,',
+        () {
+          late DecisionWorld world;
+          late Teammate coordinator;
+          late int id;
+
+          setUp(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            coordinator = await world.coordinatorOf('app');
+            await openIn(world, coordinator, 'shell', window);
+            await world.decisions.addCaptures(coordinator.token, 'shell/p1', [
+              await pngSized('a.phone.412.light.png', width: 390, height: 988),
+            ]);
+            id = (await world.rowsOf(coordinator)).single.id!;
+          });
+
+          test(
+            'when the app gets shell/p1, '
+            'then its size comes with v1.',
+            () async {
+              final version =
+                  (await world.decisions.get(id).first.timeout(whileFollowed))
+                      .version!;
+
+              expect(sizesIn(version.captureSizes), {
+                'a.phone.412.light.png': (390, 988),
+              });
+            },
+          );
+
+          test(
+            'when the server starts again and the app gets shell/p1, '
+            'then its size comes with v1.',
+            () async {
+              await world.restart();
+              final version =
+                  (await world.decisions.get(id).first.timeout(whileFollowed))
+                      .version!;
+
+              expect(sizesIn(version.captureSizes), {
+                'a.phone.412.light.png': (390, 988),
+              });
+            },
+          );
+
+          test(
+            'when its coordinator captures it again, 1080 by 675 pixels, as the app follows shell/p1, '
+            'then the app is told its new size with its name.',
+            () async {
+              final told = StreamIterator(world.decisions.get(id));
+              addTearDown(told.cancel);
+              await told.moveNext().timeout(whileFollowed);
+
+              await world.decisions.addCaptures(coordinator.token, 'shell/p1', [
+                await pngSized(
+                  'a.phone.412.light.png',
+                  width: 1080,
+                  height: 675,
+                ),
+              ]);
+              await told.moveNext().timeout(whileFollowed);
+
+              expect(told.current.captures, ['a.phone.412.light.png']);
+              expect(sizesIn(told.current.captureSizes), {
+                'a.phone.412.light.png': (1080, 675),
+              });
+            },
+          );
+
+          test(
+            'when its coordinator captures b.phone.412.light.png, cut short in its header, '
+            "then the app gets both names, and a's size alone.",
+            () async {
+              await world.decisions.addCaptures(coordinator.token, 'shell/p1', [
+                await pngNamed('b.phone.412.light.png'),
+              ]);
+              final version =
+                  (await world.decisions.get(id).first.timeout(whileFollowed))
+                      .version!;
+
+              expect(version.captures, [
+                'a.phone.412.light.png',
+                'b.phone.412.light.png',
+              ]);
+              expect(sizesIn(version.captureSizes), {
+                'a.phone.412.light.png': (390, 988),
               });
             },
           );

@@ -1,3 +1,5 @@
+import 'dart:ui' show Size;
+
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/call_words.dart' show DecisionKind;
 import 'package:ruddr_client/standing.dart';
@@ -865,8 +867,8 @@ class DecisionCode {
 }
 
 /// A decision as its panel shows it: a version's blocks and its code
-/// references' lines, the decision's captures' names, its thread and the
-/// commits linked to it, as `decisions.get` gives them.
+/// references' lines, the decision's captures' names and sizes, its thread
+/// and the commits linked to it, as `decisions.get` gives them.
 @immutable
 class DecisionView {
   const DecisionView({
@@ -874,6 +876,7 @@ class DecisionView {
     required this.blocks,
     this.code = const [],
     this.captures = const [],
+    this.captureSizes = const {},
     this.thread = const [],
     this.commits = const [],
     this.capturesRead = 0,
@@ -893,6 +896,11 @@ class DecisionView {
   /// The decision's captures' names, as
   /// `<option>.<state>.<width>.<theme>.png`, in name order.
   final List<String> captures;
+
+  /// How large each capture is, in pixels, by its name, so that it has its
+  /// place before its picture comes; one whose size isn't known isn't among
+  /// them, nor is any from a server before A654.
+  final Map<String, Size> captureSizes;
 
   /// The decision's thread, in order.
   final List<DecisionEntry> thread;
@@ -1019,6 +1027,7 @@ class DecisionView {
 
   DecisionView copyWith({
     List<String>? captures,
+    Map<String, Size>? captureSizes,
     List<DecisionEntry>? thread,
     List<DecisionCommit>? commits,
     int? capturesRead,
@@ -1027,6 +1036,7 @@ class DecisionView {
     blocks: blocks,
     code: code,
     captures: captures ?? this.captures,
+    captureSizes: captureSizes ?? this.captureSizes,
     thread: thread ?? this.thread,
     commits: commits ?? this.commits,
     capturesRead: capturesRead ?? this.capturesRead,
@@ -1039,6 +1049,7 @@ class DecisionView {
       listEquals(other.blocks, blocks) &&
       listEquals(other.code, code) &&
       listEquals(other.captures, captures) &&
+      mapEquals(other.captureSizes, captureSizes) &&
       listEquals(other.thread, thread) &&
       listEquals(other.commits, commits) &&
       other.capturesRead == capturesRead;
@@ -1049,6 +1060,7 @@ class DecisionView {
     Object.hashAll(blocks),
     Object.hashAll(code),
     Object.hashAll(captures),
+    Object.hashAllUnordered(captureSizes.values),
     Object.hashAll(thread),
     Object.hashAll(commits),
     capturesRead,

@@ -1011,13 +1011,34 @@ Future<void> writeIn(String repository, String path, String text) async {
 
 /// Writes a PNG, its signature then [body], at [name] in a scratch folder
 /// of its own, and returns its path.
-Future<String> pngNamed(String name, {String body = 'drawn'}) async {
+Future<String> pngNamed(String name, {String body = 'drawn'}) =>
+    _pngAt(name, utf8.encode(body));
+
+/// Writes a PNG so, whose header says it's [width] by [height] pixels.
+Future<String> pngSized(
+  String name, {
+  required int width,
+  required int height,
+}) {
+  final size = ByteData(8)
+    ..setUint32(0, width)
+    ..setUint32(4, height);
+  return _pngAt(name, [
+    0, 0, 0, 13, //
+    ...ascii.encode('IHDR'),
+    ...size.buffer.asUint8List(),
+  ]);
+}
+
+/// Writes a PNG's signature then [body] at [name], in a scratch folder of its
+/// own, and returns its path.
+Future<String> _pngAt(String name, List<int> body) async {
   final folder = await Directory.systemTemp.createTemp('captures.');
   addTearDown(() => folder.delete(recursive: true));
   final path = '${folder.path}/$name';
   await File(path).writeAsBytes([
     137, 80, 78, 71, 13, 10, 26, 10, //
-    ...utf8.encode(body),
+    ...body,
   ]);
   return path;
 }

@@ -7619,9 +7619,14 @@ class FakeBackend implements Backend {
   /// Each capture read, by its decision and its name, in order.
   final capturesRead = <(DecisionId, String)>[];
 
+  /// What each capture's picture waits for before it comes, as from a PC far
+  /// away; at once unless set.
+  Future<void>? capturesAfter;
+
   @override
   Future<Uint8List> capture(DecisionId id, String name) async {
     capturesRead.add((id, name));
+    await capturesAfter;
     return _captures[(id, name)] ??
         (throw StateError('no capture $name of decision ${id.value}'));
   }

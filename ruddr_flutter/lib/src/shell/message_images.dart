@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -23,6 +22,8 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/coming_picture.dart';
+import '../widgets/control.dart';
+import '../widgets/glyph.dart';
 import '../widgets/ios_back_edge.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/pending_dim.dart';
@@ -349,31 +350,93 @@ Future<void> openImageWhole(
   required String label,
   bool fromBox = false,
 }) {
+  final shot = context.findRenderObject()! as RenderBox;
+  return _openWhole(
+    context,
+    [
+      WholePicture(
+        picture: picture,
+        whole: whole,
+        label: label,
+        place: () => shot,
+      ),
+    ],
+    at: 0,
+    named: false,
+    fromBox: fromBox,
+  );
+}
+
+/// Opens [pictures] whole, as [openImageWhole] does one, the one [at] first:
+/// ← and →, by key and by button, go from one to the next, each in the same
+/// place in the window, so that you see what differs (decisions.md, *You see
+/// an option's picture whole*). Its name stands over it. It folds back into
+/// the place of the one it shows.
+Future<void> openImagesWhole(
+  BuildContext context,
+  List<WholePicture> pictures, {
+  required int at,
+}) => _openWhole(context, pictures, at: at, named: true, fromBox: false);
+
+/// A picture opened whole, one of those it goes between ([openImagesWhole]).
+@immutable
+class WholePicture {
+  const WholePicture({
+    required this.picture,
+    this.whole,
+    required this.label,
+    required this.place,
+  });
+
+  /// It as its place draws it.
+  final Picture picture;
+
+  /// The whole one, where [picture] may be smaller.
+  final PictureOf? whole;
+
+  /// Its name.
+  final String label;
+
+  /// The box that draws it, which it grows from and folds back into; null
+  /// once that has gone.
+  final RenderBox? Function() place;
+
+  /// How large it is whole, in pixels.
+  Size get size => picture.whole ?? _here ?? MessageShot.size;
+
+  Size? get _here => imageSizeOf(picture.bytes);
+
+  /// What fades in over [picture] once it's read: none where it's whole.
+  PictureOf? get comes => _here == size ? null : whole;
+}
+
+Future<void> _openWhole(
+  BuildContext context,
+  List<WholePicture> pictures, {
+  required int at,
+  required bool named,
+  required bool fromBox,
+}) {
   final navigator = Navigator.of(context, rootNavigator: true);
   final overlay = navigator.overlay!.context.findRenderObject()! as RenderBox;
-  final shot = context.findRenderObject()! as RenderBox;
-  Rect? anchor() {
-    if (!overlay.attached || !shot.attached) return null;
+  Rect? rectOf(RenderBox? shot) {
+    if (shot == null || !overlay.attached || !shot.attached) return null;
     return MatrixUtils.transformRect(
       shot.getTransformTo(overlay),
       Offset.zero & shot.size,
     );
   }
 
-  final phone = FormFactor.of(context) == FormFactor.phone;
-  final here = imageSizeOf(picture.bytes);
-  final size = picture.whole ?? here ?? MessageShot.size;
   return navigator.push(
     _WholeImageRoute(
-      bytes: picture.bytes,
-      whole: here == size ? null : whole,
-      label: label,
-      from: anchor()!,
-      anchor: anchor,
-      size: size,
+      pictures: pictures,
+      at: at,
+      named: named,
+      from: rectOf(pictures[at].place())!,
+      rectOf: rectOf,
       scrim: Palette.of(context).scrim,
       motion: Motion.of(context),
-      phone: phone,
+      phone: FormFactor.of(context) == FormFactor.phone,
       fromBox: fromBox,
     ),
   );
@@ -382,17 +445,27 @@ Future<void> openImageWhole(
 /// The room the desktop leaves around an image opened whole.
 const _margin = 24.0;
 
+/// The room at each side of one of several, for the arrow there.
+const _besideArrows = _TurnButton.inset + _TurnButton.size + 12;
+
 /// Where an image of [size], in pixels, stands opened whole in [area]: in
 /// its middle, as large as [area] leaves it with [_margin] around it and
 /// never past its own size at [ratio] pixels a point; on the [phone], as
-/// wide as [area], or as tall when that is less.
+/// wide as [area], or as tall when that is less. One of [several] leaves the
+/// desktop's arrows their room beside it.
 Rect wholeImageRect(
   Rect area,
   Size size, {
   required double ratio,
   required bool phone,
+  bool several = false,
 }) {
-  final room = phone ? area : area.deflate(_margin);
+  final room = phone
+      ? area
+      : EdgeInsets.symmetric(
+          horizontal: several ? _besideArrows : _margin,
+          vertical: _margin,
+        ).deflateRect(area);
   final own = size / ratio;
   final fit = [
     room.width / own.width,
@@ -409,32 +482,31 @@ Rect wholeImageRect(
 /// An image opened whole, over the scrim, which a click anywhere closes.
 class _WholeImageRoute extends PopupRoute<void> {
   _WholeImageRoute({
-    required this.bytes,
-    required this.whole,
-    required this.label,
+    required this.pictures,
+    required this._at,
+    required this.named,
     required this.from,
-    required this.anchor,
-    required this.size,
+    required this.rectOf,
     required this.scrim,
     required this.motion,
     required this.phone,
     this.fromBox = false,
   }) : super(requestFocus: fromBox ? false : null);
 
-  /// It as its place draws it.
-  final Uint8List bytes;
+  /// What it goes between, one alone for a message's.
+  final List<WholePicture> pictures;
 
-  /// The whole one; null where [bytes] are.
-  final PictureOf? whole;
+  /// Which of them it shows.
+  int _at;
+  WholePicture get _shown => pictures[_at];
 
-  final String label;
+  /// Whether the name of the one it shows stands over it.
+  final bool named;
 
-  /// Where it grows from and folds back into: its place in the bubble.
+  /// Where it grows from and folds back into: its place in what draws it.
   Rect from;
-  final Rect? Function() anchor;
-
-  /// Its size, in pixels.
-  final Size size;
+  final Rect? Function(RenderBox? shot) rectOf;
+  Rect? get _place => rectOf(_shown.place());
 
   final Color scrim;
   final Motion motion;
@@ -472,7 +544,7 @@ class _WholeImageRoute extends PopupRoute<void> {
   void _tapped({required bool atFit, required Motion motion}) {
     if (!isCurrent || _singleTap != null) return;
     if (atFit) {
-      from = anchor() ?? from;
+      from = _place ?? from;
       _tapFold
         ..duration = motion.medium
         ..reverse();
@@ -538,7 +610,7 @@ class _WholeImageRoute extends PopupRoute<void> {
   bool didPop(void result) {
     _singleTap?.cancel();
     _singleTap = null;
-    from = anchor() ?? from;
+    from = _place ?? from;
     _letKeysGo();
     _lent.giveBack();
     return super.didPop(result);
@@ -695,6 +767,9 @@ class _WholeImageState extends ConsumerState<WholeImage>
   var _lastScale = 1.0;
   var _edgeDistance = 0.0;
 
+  /// How each you went on from stood as you did, which it fades out at.
+  final _left = <int, _PictureView>{};
+
   _WholeImageRoute get _route => widget._route;
   bool get _ready => _route.isCurrent && _route.animation!.isCompleted;
 
@@ -763,6 +838,22 @@ class _WholeImageState extends ConsumerState<WholeImage>
     }
   }
 
+  /// Goes on to the next, or back [by] one, which fades in at fit where the
+  /// other fades out.
+  void _turn(int by) {
+    final to = _route._at + by;
+    if (to < 0 || to >= _route.pictures.length) return;
+    if (!_route.isCurrent || _route._singleTap != null) return;
+    setState(() {
+      _left[_route._at] = _view;
+      _left.remove(to);
+      _route._at = to;
+      _lastFocal = null;
+      _from = _to = _fitView;
+      _motion.value = 1;
+    });
+  }
+
   void _scaleStart(ScaleStartDetails details) {
     if (!_ready || _route._singleTap != null) return;
     _show(_view);
@@ -812,15 +903,15 @@ class _WholeImageState extends ConsumerState<WholeImage>
 
   @override
   Widget build(BuildContext context) {
-    final came = switch (_route.whole) {
-      final whole? => ref.watch(pictureProvider(whole)).value,
-      null => null,
-    };
+    final _WholeImageRoute(:pictures, _shown: shown, _at: at) = _route;
+    final comes = shown.comes;
+    final came = comes == null ? null : ref.watch(pictureProvider(comes)).value;
     final bars = MediaQuery.viewPaddingOf(context);
     final ratio = MediaQuery.devicePixelRatioOf(context);
+    final several = pictures.length > 1;
     final image = Semantics(
       image: true,
-      label: _route.label,
+      label: shown.label,
       onTap: _route._close,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(MessageShot._radius),
@@ -828,30 +919,54 @@ class _WholeImageState extends ConsumerState<WholeImage>
           fit: StackFit.expand,
           children: [
             Image.memory(
-              _route.bytes,
+              shown.picture.bytes,
               fit: BoxFit.cover,
               gaplessPlayback: true,
             ),
-            if (_route.whole case final whole?)
-              ComingPicture(of: whole, bytes: came?.bytes),
+            if (comes != null) ComingPicture(of: comes, bytes: came?.bytes),
           ],
         ),
       ),
     );
-    return LayoutBuilder(
+    final viewer = LayoutBuilder(
       builder: (context, constraints) {
         final area = bars.deflateRect(Offset.zero & constraints.biggest);
         if (area.isEmpty) return const SizedBox.expand();
         final fit = wholeImageRect(
           area,
-          _route.size,
+          shown.size,
           ratio: ratio,
           phone: _route.phone,
+          several: several,
         );
-        _bounds = _PictureBounds(
+        final bounds = _bounds = _PictureBounds(
           area,
           fit,
-          math.max(4, _route.size.width / (ratio * fit.width)),
+          math.max(4, shown.size.width / (ratio * fit.width)),
+        );
+        final drawn = AnimatedBuilder(
+          animation: Listenable.merge([_route._visible, _motion]),
+          child: image,
+          builder: (context, image) {
+            if (_route._tapFold.isDismissed) return const SizedBox.expand();
+            final visible = _route._visible.value;
+            // One you went on from stands as it stood while it fades out.
+            final left = at != _route._at;
+            final standing = bounds.rectOf(
+              left ? _left[at] ?? _fitView : _view,
+            );
+            final rect = visible == 1 || left
+                ? standing
+                : Rect.lerp(_route.from, standing, visible)!;
+            return Stack(
+              children: [
+                Positioned.fromRect(
+                  rect: rect.shift(-area.topLeft),
+                  child: image!,
+                ),
+              ],
+            );
+          },
         );
         return IosBackEdge(
           canStart: () => _ready && _atFit && _route._singleTap == null,
@@ -908,28 +1023,18 @@ class _WholeImageState extends ConsumerState<WholeImage>
                 padding: bars,
                 // The bars keep the viewer's scrim as the picture moves.
                 child: ClipRect(
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([_route._visible, _motion]),
-                    child: image,
-                    builder: (context, image) {
-                      if (_route._tapFold.isDismissed) {
-                        return const SizedBox.expand();
-                      }
-                      final visible = _route._visible.value;
-                      final standing = _bounds.rectOf(_view);
-                      final rect = visible == 1
-                          ? standing
-                          : Rect.lerp(_route.from, standing, visible)!;
-                      return Stack(
-                        children: [
-                          Positioned.fromRect(
-                            rect: rect.shift(-area.topLeft),
-                            child: image!,
+                  child: several
+                      ? AnimatedSwitcher(
+                          duration: Motion.of(context).medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
                           ),
-                        ],
-                      );
-                    },
-                  ),
+                          child: KeyedSubtree(key: ValueKey(at), child: drawn),
+                        )
+                      : drawn,
                 ),
               ),
             ),
@@ -937,5 +1042,146 @@ class _WholeImageState extends ConsumerState<WholeImage>
         );
       },
     );
+    if (!_route.named) return viewer;
+    // Its name and its arrows come and go with the scrim.
+    Widget over(Widget part) =>
+        FadeTransition(opacity: _route._visible, child: part);
+    const from = _TurnButton.inset;
+    final whole = Stack(
+      fit: StackFit.expand,
+      children: [
+        viewer,
+        Positioned(
+          left: bars.left + from,
+          top: bars.top + from,
+          right: bars.right + from,
+          // Its label says it already.
+          child: IgnorePointer(
+            child: ExcludeSemantics(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: over(_Name(shown.label)),
+              ),
+            ),
+          ),
+        ),
+        if (several) ...[
+          Positioned(
+            left: bars.left + from,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: over(
+                _TurnButton(
+                  glyph: Glyphs.back,
+                  label: 'The option before',
+                  keys: _back,
+                  onPressed: at == 0 ? null : () => _turn(-1),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: bars.right + from,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: over(
+                _TurnButton(
+                  glyph: Glyphs.forward,
+                  label: 'The next option',
+                  keys: _next,
+                  onPressed: at == pictures.length - 1 ? null : () => _turn(1),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    if (!several) return whole;
+    return CallbackShortcuts(
+      bindings: {_back: () => _turn(-1), _next: () => _turn(1)},
+      child: Focus(autofocus: true, child: whole),
+    );
   }
+
+  static const _back = SingleActivator(LogicalKeyboardKey.arrowLeft);
+  static const _next = SingleActivator(LogicalKeyboardKey.arrowRight);
+}
+
+/// The ground of what stands over a picture opened whole, and its ink: the
+/// same in both themes, as the picture under it is.
+final _overGround = Palette.light.ink;
+final _overInk = Palette.dark.ink;
+
+/// The name of the picture opened whole, at the window's top left (design
+/// page 137's `.nm`), cut where the window ends.
+class _Name extends StatelessWidget {
+  const _Name(this.name);
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: ShapeDecoration(
+      color: _overGround.withValues(alpha: .8),
+      shape: const StadiumBorder(),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      child: Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: FontSizes.s, color: _overInk),
+      ),
+    ),
+  );
+}
+
+/// The arrow to the picture before or after the one opened whole (design
+/// page 137's `.ar`), dimmed at the first and the last.
+class _TurnButton extends StatelessWidget {
+  const _TurnButton({
+    required this.glyph,
+    required this.label,
+    required this.keys,
+    required this.onPressed,
+  });
+
+  final GlyphData glyph;
+  final String label;
+  final SingleActivator keys;
+
+  /// Null where there's none that way.
+  final VoidCallback? onPressed;
+
+  static const size = 36.0;
+
+  /// How far in from the window's side it stands.
+  static const inset = 22.0;
+
+  @override
+  Widget build(BuildContext context) => Control(
+    onTap: onPressed,
+    label: label,
+    tip: label,
+    keys: keys,
+    on: onPressed == null,
+    builder: (context, look, glyph) => Opacity(
+      opacity: 1 - .65 * look.on,
+      child: SizedBox.square(
+        dimension: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: _overGround.withValues(alpha: .75 + .2 * look.hover),
+            shape: BoxShape.circle,
+          ),
+          child: Center(child: glyph),
+        ),
+      ),
+    ),
+    child: Glyph(glyph, size: 16, color: _overInk),
+  );
 }
