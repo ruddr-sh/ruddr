@@ -30,22 +30,23 @@ import 'time.dart';
 
 // A PR's checks in its review (A488; github-prs/p5 A; design page 98's
 // `#pr-checks` and page 116's `#ph-checks`): what failed first, each with the
-// step it failed at, then what runs, then what ended well or was left out,
-// each kind on a line that opens.
+// step it failed at, then what was cancelled (S897), then what runs, then what
+// ended well or was left out, each kind on a line that opens.
 
 /// What Ask an agent's box starts from on [check], of PR [number]: why it
-/// failed, how it ends while it runs, else what its log says.
+/// failed or was cancelled, how it ends while it runs, else what its log says.
 String checkAskOf(ReviewChecksRow check, int? number) => switch (check.state) {
   ReviewChecksState.failed => asks.failedCheckAsk(check.name, number),
+  ReviewChecksState.cancelled => asks.cancelledCheckAsk(check.name, number),
   ReviewChecksState.running => asks.runningCheckAsk(check.name, number),
   ReviewChecksState.passed ||
   ReviewChecksState.skipped ||
   ReviewChecksState.neutral => asks.endedCheckAsk(check.name, number),
 };
 
-/// How many of [checks] failed and run, as the lane counts them, `1 failed, 1
-/// running`; once each ended and none failed, how they ended, `14 passed, 1
-/// skipped`. Empty for none.
+/// How many of [checks] failed, were cancelled and run, as the lane counts
+/// them, `3 failed, 2 cancelled, 1 running`; once each ended and none did
+/// either, how they ended, `14 passed, 1 skipped`. Empty for none.
 String checksCountsOf(ReviewChecks checks) {
   String line(List<(int, String)> counts) => [
     for (final (count, words) in counts)
@@ -53,6 +54,7 @@ String checksCountsOf(ReviewChecks checks) {
   ].join(', ');
   final open = line([
     (checks.failedChecks, 'failed'),
+    (checks.cancelledChecks, 'cancelled'),
     (checks.runningChecks, 'running'),
   ]);
   if (open.isNotEmpty) return open;
@@ -84,7 +86,7 @@ const _folded = [
 ];
 
 /// The mark of a check that stands as [state], in the lane's own: ✕ in the
-/// negative's ink, ✓, or – for one that says nothing; and a ring that turns
+/// negative's ink, for one cancelled too, ✓, or – for one that says nothing; and a ring that turns
 /// while GitHub runs it (motion.md, *Nothing else moves*), each in the same
 /// room.
 class CheckMark extends StatelessWidget {
@@ -111,7 +113,7 @@ class CheckMark extends StatelessWidget {
           ),
           _ => Text(
             switch (state) {
-              ReviewChecksState.failed => '✕',
+              ReviewChecksState.failed || ReviewChecksState.cancelled => '✕',
               ReviewChecksState.passed => '✓',
               _ => '–',
             },
@@ -120,9 +122,11 @@ class CheckMark extends StatelessWidget {
               fontSize: room - 1,
               fontWeight: FontWeight.w600,
               height: 1.35,
-              color: state == ReviewChecksState.failed
-                  ? palette.negative
-                  : palette.ink3,
+              color: switch (state) {
+                ReviewChecksState.failed ||
+                ReviewChecksState.cancelled => palette.negative,
+                _ => palette.ink3,
+              },
             ),
           ),
         },
@@ -132,8 +136,8 @@ class CheckMark extends StatelessWidget {
 }
 
 /// [review]'s checks, a PR's, in the code's place, and on the phone on a
-/// screen of their own: each that failed, each that runs, then how many
-/// passed, were skipped or say nothing, each a line that opens on its own
+/// screen of their own: each that failed, each that was cancelled, each that
+/// runs, then how many passed, were skipped or say nothing, each a line that opens on its own
 /// downward (motion.md, *Lists*). One that ends while you look goes to where
 /// it stands now, but for the one you ask about: it stays where it is, its
 /// sheet over it, until that closes. A new commit's take the place of the one
@@ -225,6 +229,7 @@ class ReviewChecksView extends HookWidget {
                   children: [
                     for (final (state, name) in const [
                       (ReviewChecksState.failed, 'Failed'),
+                      (ReviewChecksState.cancelled, 'Cancelled'),
                       (ReviewChecksState.running, 'Running'),
                     ])
                       if (under(state) case final rows
@@ -263,7 +268,7 @@ class ReviewChecksView extends HookWidget {
   }
 }
 
-/// The name over what failed, and over what runs (design page 98's `.ck-g`).
+/// The name over what failed, what was cancelled, and what runs (design page 98's `.ck-g`).
 class _Heading extends StatelessWidget {
   const _Heading(this.name);
 

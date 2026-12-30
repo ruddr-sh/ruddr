@@ -402,4 +402,32 @@ void main() {
       expect(size, desktopDrawing);
     },
   );
+
+  testWidgets(
+    "Given harbor's PRs, two with checks cancelled, and the light theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing (S897).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarbor(tester, HarborPulls.backend(cancelledPulls));
+
+      final size = await captureWindow(tester, 'project-prs-cancelled');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, two with checks cancelled, and the dark theme, "
+    'when its Collaborators shows and the window is captured, '
+    'then the capture is the size of a desktop drawing (S897).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarbor(tester, HarborPulls.backend(cancelledPulls));
+
+      final size = await captureWindow(tester, 'project-prs-cancelled.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
 }

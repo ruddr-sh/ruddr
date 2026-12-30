@@ -41,13 +41,17 @@ fields:
   uncounted: bool
   ### Its CI on its head (`check-runs`, with the older commit statuses):
   ### how many checks ran, none for none, how many of them failed, and the
-  ### first that failed, by its name; null while none did.
+  ### first that failed, else the first cancelled, by its name; null while
+  ### none did.
   checks: int
   ### How many of its checks still run, none once all are done: while
   ### some run and none has failed, its CI reads Running, with how many of
   ### how many are done (S556).
   runningChecks: int
   failedChecks: int
+  ### How many were cancelled (S897); null from a
+  ### server before it, which counts them among those that ended.
+  cancelledChecks: int?
   failingCheck: String?
   ### When it was opened, which its age counts from.
   openedAt: DateTime

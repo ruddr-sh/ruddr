@@ -117,7 +117,7 @@ void main() {
           row = rowsHeld(await harbor.watch())[41]!;
         });
 
-        test('then each has its state, a cancelled one neutral.', () {
+        test('then each has its state, a cancelled one cancelled (S897).', () {
           expect(
             {
               for (final check in checksHeld(events)!.rows)
@@ -127,7 +127,7 @@ void main() {
               'build': ReviewChecksState.passed,
               'App tests': ReviewChecksState.failed,
               'Deploy': ReviewChecksState.skipped,
-              'Old build': ReviewChecksState.neutral,
+              'Old build': ReviewChecksState.cancelled,
               'Lint': ReviewChecksState.running,
               'ci/docs': ReviewChecksState.running,
             },
@@ -179,6 +179,7 @@ void main() {
             :checks,
             :runningChecks,
             :failedChecks,
+            :cancelledChecks,
             :failingCheck,
           ) = checksHeld(
             events,
@@ -186,15 +187,22 @@ void main() {
 
           expect(
             [
-              (checks, runningChecks, failedChecks, failingCheck),
+              (
+                checks,
+                runningChecks,
+                failedChecks,
+                cancelledChecks,
+                failingCheck,
+              ),
               (
                 row.checks,
                 row.runningChecks,
                 row.failedChecks,
+                row.cancelledChecks,
                 row.failingCheck,
               ),
             ],
-            [(6, 2, 1, 'App tests'), (6, 2, 1, 'App tests')],
+            [(6, 2, 1, 1, 'App tests'), (6, 2, 1, 1, 'App tests')],
           );
         });
       },

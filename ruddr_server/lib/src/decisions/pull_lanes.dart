@@ -1150,7 +1150,7 @@ final class _PullLanes {
       await _fetch(github.repository, [...items.values]);
       final failures = await _failuresOf(projectId, project, github, [
         for (final MapEntry(key: number, value: pull) in open.entries)
-          if (countedChecksOf(pull).failed > 0) ?_headOf(items[number]!),
+          if (_namesOne(countedChecksOf(pull))) ?_headOf(items[number]!),
       ]);
       final cards = await _cardsAsked(projectId, project, github, {
         for (final item in items.values)
@@ -1198,7 +1198,8 @@ final class _PullLanes {
     },
   );
 
-  /// The first check that failed of each of [heads], by its commit, a
+  /// The first check that failed, else the first cancelled (S897), of each of
+  /// [heads], by its commit, a
   /// question of them at a time; by REST for one with more suites than a
   /// question reads. None for one GitHub refuses to give now.
   ///
@@ -1327,7 +1328,7 @@ final class _PullLanes {
       take: (some, data) async {
         count = openCountIn(data) ?? count;
         final closed = <int>{};
-        final moved = <PullCopy, ({int checks, int done, int failed})>{};
+        final moved = <PullCopy, CountedChecks>{};
         for (final number in some) {
           project.asked(number);
           final pull = project.pulls[number];
@@ -1341,7 +1342,7 @@ final class _PullLanes {
           } else {
             final counts = countedChecksOf(now);
             if (counts != _countsOf(pull) ||
-                (counts.failed > 0 && pull.failingCheck == null)) {
+                (_namesOne(counts) && pull.failingCheck == null)) {
               moved[pull] = counts;
             }
           }
@@ -1349,21 +1350,20 @@ final class _PullLanes {
         await _close(projectId, project, closed);
         final failures = await _failuresOf(projectId, project, github, [
           for (final MapEntry(key: pull, value: counts) in moved.entries)
-            if (counts.failed > 0) pull.head,
+            if (_namesOne(counts)) pull.head,
         ]);
         await _took(projectId, project, [
           for (final MapEntry(key: pull, value: counts) in moved.entries)
             // Its review may have read it meanwhile, and one whose failure
             // GitHub didn't give stands as it was: its next turn asks it.
             if (!_reviews._checks.looksAtHead(github.repository, pull.head) &&
-                (counts.failed == 0 || failures.containsKey(pull.head)))
+                (!_namesOne(counts) || failures.containsKey(pull.head)))
               pull
                 ..checks = counts.checks
                 ..doneChecks = counts.done
                 ..failedChecks = counts.failed
-                ..failingCheck = counts.failed == 0
-                    ? null
-                    : failures[pull.head],
+                ..cancelledChecks = counts.cancelled
+                ..failingCheck = _namesOne(counts) ? failures[pull.head] : null,
         ]);
         return true;
       },
@@ -1680,7 +1680,7 @@ final class _PullLanes {
         return _checksOf(github, head);
       }
       final counts = countedChecksOf(pull);
-      if (counts.failed > 0 && !failures.containsKey(head)) {
+      if (_namesOne(counts) && !failures.containsKey(head)) {
         throw const GitHubException(
           GitHubFailure.refused,
           'which check failed first wasn\'t given',
@@ -1690,7 +1690,8 @@ final class _PullLanes {
         checks: counts.checks,
         done: counts.done,
         failed: counts.failed,
-        failing: counts.failed == 0 ? null : failures[head],
+        cancelled: counts.cancelled,
+        failing: _namesOne(counts) ? failures[head] : null,
       );
     }, _ciOf);
     final closing = closedBy(item['body'] as String?, repository);
@@ -1728,6 +1729,7 @@ final class _PullLanes {
       checks: ci.checks,
       doneChecks: ci.done,
       failedChecks: ci.failed,
+      cancelledChecks: ci.cancelled,
       failingCheck: ci.failing,
       reviewPending: begun,
       // How many it holds, only its own read tells (S709).
@@ -1753,16 +1755,23 @@ final class _PullLanes {
     uncounted: pull.uncounted,
   );
 
-  static ({int checks, int done, int failed}) _countsOf(PullCopy pull) => (
+  static CountedChecks _countsOf(PullCopy pull) => (
     checks: pull.checks,
     done: pull.doneChecks,
     failed: pull.failedChecks,
+    cancelled: pull.cancelledChecks ?? 0,
   );
+
+  /// Whether a row whose checks count so names one of them: the first that
+  /// failed, else the first cancelled.
+  static bool _namesOne(CountedChecks counts) =>
+      counts.failed > 0 || counts.cancelled > 0;
 
   static PullChecks _ciOf(PullCopy pull) => (
     checks: pull.checks,
     done: pull.doneChecks,
     failed: pull.failedChecks,
+    cancelled: pull.cancelledChecks ?? 0,
     failing: pull.failingCheck,
   );
 
@@ -1771,6 +1780,7 @@ final class _PullLanes {
     ..checks = checks.checks
     ..doneChecks = checks.done
     ..failedChecks = checks.failed
+    ..cancelledChecks = checks.cancelled
     ..failingCheck = checks.failing;
 
   /// The review load of [repository]'s PR [number] at [head]: the files
@@ -1963,6 +1973,7 @@ final class _PullLanes {
     checks: pull.checks,
     runningChecks: pull.checks - pull.doneChecks,
     failedChecks: pull.failedChecks,
+    cancelledChecks: pull.cancelledChecks,
     failingCheck: pull.failingCheck,
     openedAt: pull.openedAt,
     pin: project.pins[pull.number],

@@ -24,6 +24,7 @@ ReviewChecksMove? checksMoveOf(ReviewChecks before, ReviewChecks after) {
     checks: after.checks,
     runningChecks: after.runningChecks,
     failedChecks: after.failedChecks,
+    cancelledChecks: after.cancelledChecks,
     failingCheck: after.failingCheck,
     moved: moved,
     gone: gone,

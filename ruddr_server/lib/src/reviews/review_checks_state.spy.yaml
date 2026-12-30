@@ -6,11 +6,14 @@ values:
   ### It failed, timed out or never started: what a PR's row counts as
   ### failed.
   - failed
+  ### It was cancelled before it ended (S897): counted apart from what
+  ### failed. An app from before it reads one as neutral.
+  - cancelled
   ### It runs, or waits its turn.
   - running
   - passed
   - skipped
-  ### It ended and is none of those: neutral, cancelled, stale, or waiting
+  ### It ended and is none of those: neutral, stale, or waiting
   ### for someone's action.
   - neutral
   - unknown

@@ -24,6 +24,7 @@ abstract class ReviewChecks
     required this.checks,
     required this.runningChecks,
     required this.failedChecks,
+    this.cancelledChecks,
     this.failingCheck,
     required this.rows,
   });
@@ -33,6 +34,7 @@ abstract class ReviewChecks
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required List<_irktpmlt.ReviewChecksRow> rows,
   }) = _ReviewChecksImpl;
@@ -43,6 +45,7 @@ abstract class ReviewChecks
       checks: jsonSerialization['checks'] as int,
       runningChecks: jsonSerialization['runningChecks'] as int,
       failedChecks: jsonSerialization['failedChecks'] as int,
+      cancelledChecks: jsonSerialization['cancelledChecks'] as int?,
       failingCheck: jsonSerialization['failingCheck'] as String?,
       rows: _i9eg9cwp.Protocol().deserialize<List<_irktpmlt.ReviewChecksRow>>(
         jsonSerialization['rows'],
@@ -55,13 +58,16 @@ abstract class ReviewChecks
   String head;
 
   /// As [PullRequestRow] counts them, by the same rule: how many, none for
-  /// none, how many of them still run, how many failed, and the first that
-  /// failed, by its name; null while none did.
+  /// none, how many of them still run, how many failed, how many were
+  /// cancelled (S897), null from a server before it, and the first that
+  /// failed, else the first cancelled, by its name; null while none did.
   int checks;
 
   int runningChecks;
 
   int failedChecks;
+
+  int? cancelledChecks;
 
   String? failingCheck;
 
@@ -76,6 +82,7 @@ abstract class ReviewChecks
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     List<_irktpmlt.ReviewChecksRow>? rows,
   });
@@ -87,6 +94,7 @@ abstract class ReviewChecks
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'rows': rows.toJson(valueToJson: (v) => v.toJson()),
     };
@@ -100,6 +108,7 @@ abstract class ReviewChecks
       'checks': checks,
       'runningChecks': runningChecks,
       'failedChecks': failedChecks,
+      if (cancelledChecks != null) 'cancelledChecks': cancelledChecks,
       if (failingCheck != null) 'failingCheck': failingCheck,
       'rows': rows.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
@@ -119,6 +128,7 @@ class _ReviewChecksImpl extends ReviewChecks {
     required int checks,
     required int runningChecks,
     required int failedChecks,
+    int? cancelledChecks,
     String? failingCheck,
     required List<_irktpmlt.ReviewChecksRow> rows,
   }) : super._(
@@ -126,6 +136,7 @@ class _ReviewChecksImpl extends ReviewChecks {
          checks: checks,
          runningChecks: runningChecks,
          failedChecks: failedChecks,
+         cancelledChecks: cancelledChecks,
          failingCheck: failingCheck,
          rows: rows,
        );
@@ -139,6 +150,7 @@ class _ReviewChecksImpl extends ReviewChecks {
     int? checks,
     int? runningChecks,
     int? failedChecks,
+    Object? cancelledChecks = _Undefined,
     Object? failingCheck = _Undefined,
     List<_irktpmlt.ReviewChecksRow>? rows,
   }) {
@@ -147,6 +159,9 @@ class _ReviewChecksImpl extends ReviewChecks {
       checks: checks ?? this.checks,
       runningChecks: runningChecks ?? this.runningChecks,
       failedChecks: failedChecks ?? this.failedChecks,
+      cancelledChecks: cancelledChecks is int?
+          ? cancelledChecks
+          : this.cancelledChecks,
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       rows: rows ?? this.rows.map((e0) => e0.copyWith()).toList(),
     );

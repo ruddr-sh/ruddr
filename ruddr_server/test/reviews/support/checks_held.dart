@@ -18,6 +18,7 @@ ReviewChecks? checksHeld(Iterable<ReviewEvent> events) {
         checks: move.checks,
         runningChecks: move.runningChecks,
         failedChecks: move.failedChecks,
+        cancelledChecks: move.cancelledChecks,
         failingCheck: move.failingCheck,
         rows: rows.values.toList(),
       );

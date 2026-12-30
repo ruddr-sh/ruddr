@@ -1233,6 +1233,7 @@ ReviewChecks reviewChecksOf(wire.ReviewChecks checks) => ReviewChecks(
   checks: checks.checks,
   runningChecks: checks.runningChecks,
   failedChecks: checks.failedChecks,
+  cancelledChecks: checks.cancelledChecks ?? 0,
   failingCheck: checks.failingCheck,
   rows: List.unmodifiable(checks.rows.map(_reviewChecksRowOf)),
 );
@@ -1244,6 +1245,7 @@ ReviewChecksMove reviewChecksMoveOf(wire.ReviewChecksMove move) =>
       checks: move.checks,
       runningChecks: move.runningChecks,
       failedChecks: move.failedChecks,
+      cancelledChecks: move.cancelledChecks ?? 0,
       failingCheck: move.failingCheck,
       moved: List.unmodifiable(move.moved.map(_reviewChecksRowOf)),
       gone: List.unmodifiable(move.gone),
@@ -1256,6 +1258,7 @@ ReviewChecksRow _reviewChecksRowOf(wire.ReviewChecksRow row) => ReviewChecksRow(
   name: row.name,
   state: switch (row.state) {
     wire.ReviewChecksState.failed => ReviewChecksState.failed,
+    wire.ReviewChecksState.cancelled => ReviewChecksState.cancelled,
     wire.ReviewChecksState.running => ReviewChecksState.running,
     wire.ReviewChecksState.passed => ReviewChecksState.passed,
     wire.ReviewChecksState.skipped => ReviewChecksState.skipped,
@@ -4934,6 +4937,7 @@ PullRequest? pullRequestOf(wire.PullRequestRow row) {
     checks: row.checks,
     runningChecks: row.runningChecks,
     failedChecks: row.failedChecks,
+    cancelledChecks: row.cancelledChecks ?? 0,
     failingCheck: row.failingCheck,
     openedAt: row.openedAt,
     pin: row.pin,

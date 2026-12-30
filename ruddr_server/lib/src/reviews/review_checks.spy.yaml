@@ -7,11 +7,13 @@ fields:
   ### as a new commit's are read.
   head: String
   ### As [PullRequestRow] counts them, by the same rule: how many, none for
-  ### none, how many of them still run, how many failed, and the first that
-  ### failed, by its name; null while none did.
+  ### none, how many of them still run, how many failed, how many were
+  ### cancelled (S897), null from a server before it, and the first that
+  ### failed, else the first cancelled, by its name; null while none did.
   checks: int
   runningChecks: int
   failedChecks: int
+  cancelledChecks: int?
   failingCheck: String?
   ### Each check, in no order the app keeps.
   rows: List<ReviewChecksRow>

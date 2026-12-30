@@ -94,6 +94,7 @@ class PullRequest implements CheckCounts {
     this.checks = 0,
     this.runningChecks = 0,
     this.failedChecks = 0,
+    this.cancelledChecks = 0,
     this.failingCheck,
     required this.openedAt,
     this.pin,
@@ -135,14 +136,16 @@ class PullRequest implements CheckCounts {
   final bool uncounted;
 
   /// How many checks ran or run on its head, none for none, how many of
-  /// them still run, how many failed, and the first that failed, by its
-  /// name.
+  /// them still run, how many failed, how many were cancelled, and the first
+  /// that failed, else the first cancelled, by its name.
   @override
   final int checks;
   @override
   final int runningChecks;
   @override
   final int failedChecks;
+  @override
+  final int cancelledChecks;
   @override
   final String? failingCheck;
 
@@ -207,6 +210,7 @@ class PullRequest implements CheckCounts {
     checks: checks,
     runningChecks: runningChecks,
     failedChecks: failedChecks,
+    cancelledChecks: cancelledChecks,
     failingCheck: failingCheck,
     openedAt: openedAt,
     pin: pin,
@@ -236,6 +240,7 @@ class PullRequest implements CheckCounts {
       other.checks == checks &&
       other.runningChecks == runningChecks &&
       other.failedChecks == failedChecks &&
+      other.cancelledChecks == cancelledChecks &&
       other.failingCheck == failingCheck &&
       other.openedAt == openedAt &&
       other.pin == pin &&
@@ -263,6 +268,7 @@ class PullRequest implements CheckCounts {
     checks,
     runningChecks,
     failedChecks,
+    cancelledChecks,
     failingCheck,
     openedAt,
     pin,

@@ -586,9 +586,9 @@ abstract final class HarborPulls {
 /// A pull request in [lane] opened [days] days before page 98's evening,
 /// numbered [number], by [author], closing [closes], whose tag reads
 /// [move], none of it yours unless said, pinned at [pin] or [ignored] where
-/// said, its [checks] done unless [runningChecks] still run, and
-/// [failedChecks] of them failed, the first [failingCheck], Unit tests unless
-/// named.
+/// said, its [checks] done unless [runningChecks] still run, [failedChecks] of
+/// them failed, the first [failingCheck], Unit tests unless named, and
+/// [cancelledChecks] cancelled.
 PullRequest pr(
   int number, {
   required int days,
@@ -605,6 +605,7 @@ PullRequest pr(
   int checks = 20,
   int runningChecks = 0,
   int failedChecks = 0,
+  int cancelledChecks = 0,
   String? failingCheck,
 }) => PullRequest(
   number: number,
@@ -624,9 +625,18 @@ PullRequest pr(
   checks: checks,
   runningChecks: runningChecks,
   failedChecks: failedChecks,
+  cancelledChecks: cancelledChecks,
   failingCheck: failingCheck ?? (failedChecks > 0 ? 'Unit tests' : null),
   openedAt: HarborPulls.daysAgo(days),
 );
+
+/// PRs whose checks were cancelled (S897): #1's alone, #2's beside three that
+/// failed, and #3's passed.
+final cancelledPulls = [
+  pr(1, days: 2, cancelledChecks: 2, failingCheck: 'Nightly'),
+  pr(2, days: 3, failedChecks: 3, cancelledChecks: 2),
+  pr(3, days: 4),
+];
 
 /// Your reply to #3410 as it waits for Post, by page 98's evening.
 final yourReply = IssueReply(

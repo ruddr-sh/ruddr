@@ -26,6 +26,7 @@ import '../chats/compactions.dart';
 import '../decisions/owed_lines.dart';
 import '../disk_turns.dart';
 import '../generated/protocol.dart';
+import '../github/check_end.dart';
 import '../machine/disk_writes.dart';
 import '../projects/folder_moves.dart' show replaceFile;
 import '../projects/repositories.dart' show Repositories;
@@ -10856,7 +10857,8 @@ final class Units implements OwedLines, TeamUnits {
       if (now != null && !now.ended) return;
       if (now == null
           ? cancelled.length == stopped.length
-          : cancelled.isNotEmpty && now.conclusion == 'cancelled') {
+          : cancelled.isNotEmpty &&
+                CheckEnd.of(now.conclusion) == CheckEnd.cancelled) {
         throw _LandEnds(
           'not landed: GitHub cancelled its CI run '
           '(${wordList([for (final check in cancelled) check.name])})'
@@ -10929,10 +10931,12 @@ final class Units implements OwedLines, TeamUnits {
       for (final check in checks) {
         final run = _runOf(check.link);
         final conclusion = runs[run?.run]?.conclusion;
-        if (conclusion == null || _passedRun.contains(conclusion)) continue;
+        if (conclusion == null) continue;
+        final end = CheckEnd.of(conclusion);
+        if (end?.failsNothing ?? false) continue;
         throw _LandEnds(
           'not landed: '
-          '${conclusion == 'cancelled' ? 'GitHub cancelled its CI run' : 'its CI run ended on GitHub as $conclusion, no job of it failing'}'
+          '${end == CheckEnd.cancelled ? 'GitHub cancelled its CI run' : 'its CI run ended on GitHub as $conclusion, no job of it failing'}'
           ' · its run ${run!.url}',
         );
       }
@@ -11004,9 +11008,6 @@ final class Units implements OwedLines, TeamUnits {
     for (final run in {for (final check in checks) ?_runOf(check.link)?.run})
       run: await landing.runOf(folder, run),
   };
-
-  /// How GitHub ends a run that failed nothing.
-  static const _passedRun = {'success', 'neutral', 'skipped'};
 
   /// [land], by pull request, with how many of GitHub's machines its run
   /// holds or waits for, as its [checks] say (S692; [landJobsOf]): those of

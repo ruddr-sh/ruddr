@@ -2778,7 +2778,8 @@ class ReviewConversationRow extends StatelessWidget {
 }
 
 /// A PR's checks, the row under its Conversation (A488; page 98's `.ckr`), in
-/// its lane's own words ([checksOf]), how many failed in the negative's ink.
+/// its lane's own words ([checksOf]), how many failed or were cancelled in the
+/// negative's ink.
 class ReviewChecksLine extends StatelessWidget {
   const ReviewChecksLine({
     super.key,
@@ -2807,6 +2808,8 @@ class ReviewChecksLine extends StatelessWidget {
           child: CheckMark(
             checks.failedChecks > 0
                 ? ReviewChecksState.failed
+                : checks.cancelledChecks > 0
+                ? ReviewChecksState.cancelled
                 : checks.runningChecks > 0
                 ? ReviewChecksState.running
                 : ReviewChecksState.passed,
@@ -2817,7 +2820,7 @@ class ReviewChecksLine extends StatelessWidget {
         checksOf(checks).line,
         style: TextStyle(
           fontSize: phone ? 13 : FontSizes.xs,
-          color: checks.failedChecks > 0 ? palette.negative : palette.ink3,
+          color: checks.notSuccessful ? palette.negative : palette.ink3,
         ),
       ),
       child: const Text('Checks'),

@@ -563,6 +563,8 @@ void main() {
       'and #32 whose build passed, test failed at 10:05 and lint at 10:02, '
       'and #33 with no checks, '
       'and #34 whose build passed and test still runs, '
+      'and #35 whose build passed, nightly cancelled at 10:04 and deploy at 10:01, '
+      'and #36 whose lint was cancelled at 10:01 and test failed at 10:05, '
       'when the view watches them,',
       () {
         late List<PullRequestEvent> events;
@@ -627,12 +629,51 @@ void main() {
                 checkRunShape('test', status: 'in_progress'),
               ],
             ),
+            HarborPull(
+              35,
+              title: 'Tar the hulls',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+              runs: [
+                checkRunShape('build', conclusion: 'success', completed: done),
+                checkRunShape(
+                  'nightly',
+                  conclusion: 'cancelled',
+                  completed: DateTime.utc(2026, 12, 10, 10, 4),
+                ),
+                checkRunShape(
+                  'deploy',
+                  conclusion: 'cancelled',
+                  completed: DateTime.utc(2026, 12, 10, 10, 1),
+                ),
+              ],
+            ),
+            HarborPull(
+              36,
+              title: 'Splice the ropes',
+              author: 'mira',
+              association: 'MEMBER',
+              at: opened,
+              runs: [
+                checkRunShape(
+                  'lint',
+                  conclusion: 'cancelled',
+                  completed: DateTime.utc(2026, 12, 10, 10, 1),
+                ),
+                checkRunShape(
+                  'test',
+                  conclusion: 'failure',
+                  completed: DateTime.utc(2026, 12, 10, 10, 5),
+                ),
+              ],
+            ),
           ], updated: updated);
           events = await harbor.watch();
         });
 
         /// [row]'s CI: how many checks, how many still run, how many
-        /// failed, and the first that failed.
+        /// failed, and the first that failed, else the first cancelled.
         (int, int, int, String?) ciOf(PullRequestRow row) => (
           row.checks,
           row.runningChecks,
@@ -659,6 +700,27 @@ void main() {
           'then #34 reads 1 of its 2 checks still running, none failed.',
           () {
             expect(ciOf(rowOf(events, 34)), (2, 1, 0, null));
+          },
+        );
+
+        test(
+          'then #35 names deploy, the first cancelled, with none failed and 2 cancelled (S897).',
+          () {
+            final row = rowOf(events, 35);
+
+            expect(
+              (ciOf(row), row.cancelledChecks),
+              ((3, 0, 0, 'deploy'), 2),
+            );
+          },
+        );
+
+        test(
+          'then #36 names test, which failed, over lint, cancelled before it (S897).',
+          () {
+            final row = rowOf(events, 36);
+
+            expect((ciOf(row), row.cancelledChecks), ((2, 0, 1, 'test'), 1));
           },
         );
       },
@@ -924,6 +986,30 @@ void main() {
             expect(
               (row.checks, row.runningChecks, row.failedChecks),
               (1, 0, 0),
+            );
+          },
+        );
+
+        test(
+          'when GitHub cancels that check, '
+          'then its row names it, with none failed and 1 cancelled, as its checks are read again (S897).',
+          () async {
+            harbor.putRuns(51, [
+              checkRunShape(
+                'test',
+                conclusion: 'cancelled',
+                completed: DateTime.utc(2026, 12, 10, 9),
+              ),
+            ], updated: DateTime.utc(2026, 12, 10, 9));
+            await until(
+              () => rowOf(events, 51).runningChecks == 0,
+              what: '#51\'s test done',
+            );
+
+            final row = rowOf(events, 51);
+            expect(
+              (row.failedChecks, row.cancelledChecks, row.failingCheck),
+              (0, 1, 'test'),
             );
           },
         );

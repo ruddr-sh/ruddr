@@ -174,6 +174,7 @@ final class _PullChecks {
       checks: counts.checks,
       runningChecks: counts.checks - counts.done,
       failedChecks: counts.failed,
+      cancelledChecks: counts.cancelled,
       failingCheck: counts.failing,
       rows: rows,
     );

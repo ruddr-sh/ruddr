@@ -10,7 +10,7 @@ import '../backend/acts.dart' show heldWithActs;
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
-import '../model/review.dart' show CheckCounts, linesLabel;
+import '../model/review.dart' show CheckCounts, CheckCountsEnd, linesLabel;
 import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -253,19 +253,25 @@ String loadFilesLabel(PullRequest row) => [
 
 /// What a lane's upgrades fold says after how many it holds, with how many
 /// of them fail CI (github.md, *dependabot's upgrades fold*): "by
-/// dependabot · both failing CI".
+/// dependabot · both failing CI"; and with how many had it cancelled, none of
+/// their checks failing (S897), "1 failing CI, 1 with CI cancelled".
 String upgradesInfo(List<PullRequest> upgrades) {
-  final failing = [
-    for (final row in upgrades)
-      if (row.failedChecks > 0) row,
-  ].length;
+  final failing = upgrades.where((row) => row.failedChecks > 0).length;
+  final cancelled = upgrades
+      .where((row) => row.failedChecks == 0 && row.cancelledChecks > 0)
+      .length;
   final fail = switch (failing) {
     0 => 'none failing CI',
     2 when upgrades.length == 2 => 'both failing CI',
     1 => '1 failing CI',
     _ => '$failing failing CI',
   };
-  return ', by dependabot · $fail';
+  return [
+    ', by dependabot · ',
+    if (failing > 0 || cancelled == 0) fail,
+    if (failing > 0 && cancelled > 0) ', ',
+    if (cancelled > 0) '$cancelled with CI cancelled',
+  ].join();
 }
 
 /// How many days [row] has been open at [now], as its Age says it.
@@ -1759,15 +1765,17 @@ class MoveTag extends StatelessWidget {
 /// What a PR's checks say, on its lane's row and in its review alike, so that
 /// the two never disagree (the GitHub page's `.pr-ci`): ✓ Passed over how
 /// many checks ran, ✕ and the first that failed over how many of how many
-/// failed, even while others still run, Running over how many of how many
+/// failed, or the first cancelled over how many were where none failed (S897),
+/// even while others still run, Running over how many of how many
 /// are done while they run and none has failed (A385), or No checks over
-/// none ran. On one [line], the phone's, it says how many failed, or are
-/// done while they run, else that they passed or that there are none
+/// none ran. On one [line], the phone's, it says how many failed or were
+/// cancelled, or are done while they run, else that they passed or that there are none
 /// (github.md, *Pull requests on the phone*), as its review's list does.
 ({String? mark, String words, String under, String line}) checksOf(
   CheckCounts row,
 ) {
-  final CheckCounts(:checks, :failedChecks, :runningChecks) = row;
+  final CheckCounts(:checks, :failedChecks, :cancelledChecks, :runningChecks) =
+      row;
   if (checks == 0) {
     return (
       mark: null,
@@ -1776,13 +1784,17 @@ class MoveTag extends StatelessWidget {
       line: 'No checks',
     );
   }
-  if (failedChecks > 0) {
-    final failed = '$failedChecks of $checks failed';
+  if (row.notSuccessful) {
+    final counts = switch ((failedChecks, cancelledChecks)) {
+      (0, _) => '$cancelledChecks of $checks cancelled',
+      (_, 0) => '$failedChecks of $checks failed',
+      _ => '$failedChecks of $checks failed, $cancelledChecks cancelled',
+    };
     return (
       mark: '✕',
       words: row.failingCheck ?? '',
-      under: failed,
-      line: failed,
+      under: counts,
+      line: counts,
     );
   }
   if (runningChecks > 0) {
@@ -1820,7 +1832,7 @@ class _ChecksWords extends StatelessWidget {
             TextSpan(
               text: '$mark ',
               style: TextStyle(
-                color: row.failedChecks > 0 ? palette.negative : palette.ink3,
+                color: row.notSuccessful ? palette.negative : palette.ink3,
               ),
             ),
           TextSpan(text: words),

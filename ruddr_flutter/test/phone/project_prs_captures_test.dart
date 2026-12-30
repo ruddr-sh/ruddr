@@ -593,4 +593,40 @@ void main() {
       expect(size, _screen);
     },
   );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, two with checks cancelled, in the light theme, "
+    "when its Collaborators shows and the screen is captured, "
+    "then the capture is the size of the phone's screen (S897).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(
+        tester,
+        HarborPulls.backend(cancelledPulls),
+        size: _screen,
+      );
+
+      final size = await captureWindow(tester, 'phone-prs-cancelled.light');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone, two with checks cancelled, in the dark theme, "
+    "when its Collaborators shows and the screen is captured, "
+    "then the capture is the size of the phone's screen (S897).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(
+        tester,
+        HarborPulls.backend(cancelledPulls),
+        size: _screen,
+      );
+
+      final size = await captureWindow(tester, 'phone-prs-cancelled.dark');
+
+      expect(size, _screen);
+    },
+  );
 }
