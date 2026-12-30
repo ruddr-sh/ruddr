@@ -1037,7 +1037,7 @@ void main() {
 
       testWidgets(
         "when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and ⋯ is clicked again, "
-        "then ⋯ holds 1 change, Show your changes, Discard and Save on the gold first, then Threads, checked as the margin stands, then Read, Edit and Markdown, Edit checked (A301's round 2 answer).",
+        "then ⋯ holds 1 change, Discard and Save on the gold first, then Threads, checked as the margin stands, then Read, Edit and Markdown, Edit checked (A301's round 2 answer).",
         (tester) async {
           await openInDocked(
             tester,
@@ -1060,7 +1060,6 @@ void main() {
             ],
             [
               ('1 change', chosen: false, gold: false),
-              ('Show your changes', chosen: false, gold: false),
               ('Discard', chosen: false, gold: false),
               ('Save', chosen: false, gold: true),
               ('Threads', chosen: true, gold: false),
@@ -1068,6 +1067,35 @@ void main() {
               ('Edit', chosen: true, gold: false),
               ('Markdown', chosen: false, gold: false),
             ],
+          );
+        },
+      );
+
+      testWidgets(
+        'when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and 1 change is clicked in ⋯, '
+        'then the page shows the change, 1 change marked in ⋯ (A767).',
+        (tester) async {
+          await openInDocked(
+            tester,
+            backend,
+            web,
+            window: const Size(1440, 840),
+            panel: SideWidths.panelLeast,
+          );
+          await changeBlockFromMore(tester, paragraph, yourParagraph);
+          await tester.tap(headMore);
+          await letPageSettle(tester);
+
+          await tester.tap(find.widgetWithText(MenuItem, '1 change'));
+          await letPageSettle(tester);
+          await tester.tap(headMore);
+          await letPageSettle(tester);
+
+          expect(
+            tester
+                .widget<MenuItem>(find.widgetWithText(MenuItem, '1 change'))
+                .chosen,
+            isTrue,
           );
         },
       );

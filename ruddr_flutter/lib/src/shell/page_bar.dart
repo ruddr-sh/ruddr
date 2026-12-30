@@ -267,7 +267,8 @@ class PageBar extends StatelessWidget {
 /// is given, the chat that holds it and its file in its tip ([_holderTip]);
 /// then a file of the project's path ([_placeOf]); and the version it
 /// [shown]. Its path gives way first, its folder before its name (L259),
-/// then its title, cut at its end; its version always shows.
+/// each whole (A767), then its title, cut at its end; its version always
+/// shows.
 class _PageNamed extends StatelessWidget {
   const _PageNamed({
     required this.page,
@@ -279,7 +280,12 @@ class _PageNamed extends StatelessWidget {
     required this.expanded,
     required this.shown,
     required this.onTitle,
+    this.placed = true,
   });
+
+  /// Whether its file's path may stand after its title: not while its head
+  /// folds what leaves after it ([PageHeadTitle.placed]).
+  final bool placed;
 
   final AgentPage? page;
   final List<LineRun>? title;
@@ -348,28 +354,31 @@ class _PageNamed extends StatelessWidget {
     if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
       titled = Tip.rich(tip, child: titled);
     }
-    final place = _placeOf(
-      page,
-      detail: detail,
-      expanded: expanded,
-      chatFolder: chatFolder,
-    );
+    final place = placed
+        ? _placeOf(
+            page,
+            detail: detail,
+            expanded: expanded,
+            chatFolder: chatFolder,
+          )
+        : null;
     final waits = this.waits;
     if (place == null && waits == null) return titled;
+    // The room before each goes with it.
+    final before = EdgeInsetsDirectional.only(start: gap);
     return WidthBuilder(
       builder: (context, room) => CutRow(
-        spacing: gap,
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: room),
             child: titled,
           ),
-          if (place != null) Flexible(child: place),
+          if (place != null) Flexible(child: place(before)),
           if (waits != null)
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: room),
-              child: waits,
+              child: Padding(padding: before, child: waits),
             ),
         ],
       ),
@@ -381,23 +390,30 @@ class _PageNamed extends StatelessWidget {
 /// head and commits, given the window; a file of the project's path
 /// ([_projectFileOf]), docked too, an HTML page's as a Markdown page's
 /// (pages.md, *A page's bar names it once*, *A Markdown file is a page*),
-/// as a file's line names it, its name, then its folder; none for a page in
-/// Ruddr's own `.ruddr/pages/`.
-Widget? _placeOf(
+/// as a file's line names it, its name, then its folder, which leaves first,
+/// whole, then the name (A767); none for a page in
+/// Ruddr's own `.ruddr/pages/`. Each stands past the room before it, which
+/// goes with it.
+Widget Function(EdgeInsetsGeometry before)? _placeOf(
   AgentPage page, {
   required String? detail,
   required bool expanded,
   required String? chatFolder,
 }) => switch ((detail, _projectFileOf(page))) {
-  (final detail?, _) => expanded ? _BarCode(detail) : null,
-  (null, final file?) => switch (filePlaceOf(file, chatFolder: chatFolder)) {
-    // Its name keeps its width, as the bar cuts at its end what it has no
-    // room for (A101; L431's round 4).
-    (:final name, :final folder) => FileName(
-      name: name,
-      folder: folder,
-      whole: true,
-    ),
+  (final detail?, _) =>
+    expanded
+        ? (before) => Padding(padding: before, child: _BarCode(detail))
+        : null,
+  (null, final file?) => (before) {
+    final (:name, :folder) = filePlaceOf(file, chatFolder: chatFolder);
+    Widget whole({String? folder}) => Padding(
+      padding: before,
+      child: FileName(name: name, folder: folder, whole: true),
+    );
+    Widget orElse(Widget child, Widget instead) =>
+        WholeOrElse(whole: child, instead: instead, between: false);
+    final named = orElse(whole(), const SizedBox.shrink());
+    return folder == null ? named : orElse(whole(folder: folder), named);
   },
   (null, null) => null,
 };
@@ -470,7 +486,9 @@ String _sinceYouLooked(int count) =>
 /// width needs, in one order: GitHub's door, Note, Send notes, Seen, the
 /// notes' switch, then Threads, which you open most ([FoldingRow]). Each is its item
 /// there by its name, the switch with its check while notes go together,
-/// Threads with its count. ⋯ stands only while it holds one. On a review no
+/// Threads with its count. ⋯ stands only while it holds one. Past them, its
+/// head folds there a Markdown page's Discard, first in it, then its switch,
+/// last ([edits]; A767). On a review no
 /// chat holds, Ask an agent stands in Send notes' place, and folds there
 /// too: its item opens its sheet under ⋯ (S567).
 class _PageButtons extends HookConsumerWidget {
@@ -489,6 +507,7 @@ class _PageButtons extends HookConsumerWidget {
     this.post,
     this.comes = false,
     this.headFolds,
+    this.edits,
     this.folds,
   });
 
@@ -512,6 +531,9 @@ class _PageButtons extends HookConsumerWidget {
 
   /// What its head folded into ⋯ ([PageHeadButtons.headFolds]).
   final List<Widget> Function(VoidCallback close)? headFolds;
+
+  /// What its head folded there of a Markdown page's own; null for none.
+  final _FoldedEdits? edits;
 
   /// What its row folded and how wide it stood, as it last laid out
   /// ([PageHeadButtons.folds]); its own while none is given.
@@ -566,9 +588,10 @@ class _PageButtons extends HookConsumerWidget {
               ),
             ),
           );
+    final edits = this.edits;
     return FoldingRow(
       folds: folds,
-      moreStands: headFolds != null,
+      moreStands: headFolds != null || edits != null,
       children: [
         if (canSee)
           Folds(
@@ -701,69 +724,84 @@ class _PageButtons extends HookConsumerWidget {
                           does();
                         };
                   final folded = folds.folded;
-                  return MenuPanel(
-                    children: [
-                      if (headFolds != null) ...[
-                        ...headFolds(close),
-                        if (folded.isNotEmpty) const MenuDivider(),
+                  List<Widget> tools() => [
+                    if (canSee && folded.contains(_seenFolds))
+                      MenuItem(
+                        glyph: Glyphs.check,
+                        label: 'Seen',
+                        onTap: then(onSeen),
+                      ),
+                    if (page != null && folded.contains(_notesFolds))
+                      MenuItem(
+                        label: 'Notes go together',
+                        chosen: page.notes == PageNotes.together,
+                        onTap: then(
+                          () => ref
+                              .read(pageActionsProvider)
+                              .turnNotes(page.id, turnedNotes(page.notes)),
+                        ),
+                      ),
+                    if (asks && folded.contains(_sendFolds))
+                      MenuItem(
+                        glyph: Glyphs.agent,
+                        label: AskAgentSheet.title,
+                        onTap: then(() => askedFor.value++),
+                      ),
+                    if (sends && folded.contains(_sendFolds))
+                      MenuItem(
+                        glyph: Glyphs.send,
+                        label: sendNotesLabel,
+                        keys: Keys.sendNotes,
+                        gold: true,
+                        onTap: then(
+                          () =>
+                              ref.read(pageActionsProvider).sendNotes(page.id),
+                        ),
+                      ),
+                    if (onList != null && folded.contains(_threadsFolds))
+                      MenuItem(
+                        glyph: Glyphs.thread,
+                        label: 'Threads',
+                        trailing: threads == 0
+                            ? null
+                            : BarCount(threads, you: true, on: false),
+                        onTap: then(onList),
+                      ),
+                    if (onGitHub != null && folded.contains(_gitHubFolds))
+                      MenuItem(
+                        glyph: Glyphs.external,
+                        label: OnGitHubMark.opens,
+                        onTap: then(onGitHub),
+                      ),
+                    if (onNoting != null && folded.contains(_noteFolds))
+                      MenuItem(
+                        glyph: Glyphs.notePlus,
+                        label: 'Note',
+                        chosen: noting,
+                        onTap: then(onNoting),
+                      ),
+                  ];
+                  return ListenableBuilder(
+                    listenable: Listenable.merge([edits?.editing]),
+                    builder: (context, _) => MenuPanel(
+                      children: [
+                        for (final (at, items) in [
+                          if (edits != null && edits.discards)
+                            PageEditsBar.discardRows(
+                              edits.editing,
+                              refusedOf: edits.refusedOf,
+                              close: close,
+                            ),
+                          ?headFolds?.call(close),
+                          tools(),
+                          if (edits != null && edits.modes)
+                            PageModeTabs.rowsOf(edits.editing, close: close),
+                        ].where((items) => items.isNotEmpty).indexed) ...[
+                          if (at > 0) const MenuDivider(),
+                          ...items,
+                        ],
                       ],
-                      if (canSee && folded.contains(_seenFolds))
-                        MenuItem(
-                          glyph: Glyphs.check,
-                          label: 'Seen',
-                          onTap: then(onSeen),
-                        ),
-                      if (page != null && folded.contains(_notesFolds))
-                        MenuItem(
-                          label: 'Notes go together',
-                          chosen: page.notes == PageNotes.together,
-                          onTap: then(
-                            () => ref
-                                .read(pageActionsProvider)
-                                .turnNotes(page.id, turnedNotes(page.notes)),
-                          ),
-                        ),
-                      if (asks && folded.contains(_sendFolds))
-                        MenuItem(
-                          glyph: Glyphs.agent,
-                          label: AskAgentSheet.title,
-                          onTap: then(() => askedFor.value++),
-                        ),
-                      if (sends && folded.contains(_sendFolds))
-                        MenuItem(
-                          glyph: Glyphs.send,
-                          label: sendNotesLabel,
-                          keys: Keys.sendNotes,
-                          gold: true,
-                          onTap: then(
-                            () => ref
-                                .read(pageActionsProvider)
-                                .sendNotes(page.id),
-                          ),
-                        ),
-                      if (onList != null && folded.contains(_threadsFolds))
-                        MenuItem(
-                          glyph: Glyphs.thread,
-                          label: 'Threads',
-                          trailing: threads == 0
-                              ? null
-                              : BarCount(threads, you: true, on: false),
-                          onTap: then(onList),
-                        ),
-                      if (onGitHub != null && folded.contains(_gitHubFolds))
-                        MenuItem(
-                          glyph: Glyphs.external,
-                          label: OnGitHubMark.opens,
-                          onTap: then(onGitHub),
-                        ),
-                      if (onNoting != null && folded.contains(_noteFolds))
-                        MenuItem(
-                          glyph: Glyphs.notePlus,
-                          label: 'Note',
-                          chosen: noting,
-                          onTap: then(onNoting),
-                        ),
-                    ],
+                    ),
                   );
                 },
               ),
@@ -774,6 +812,16 @@ class _PageButtons extends HookConsumerWidget {
     );
   }
 }
+
+/// What a page's head folded into its ⋯ of a Markdown page's own (A767):
+/// whether its Discard, and whether its switch, both of its [editing], and
+/// what it says of what the last save left out.
+typedef _FoldedEdits = ({
+  PageEditing editing,
+  bool discards,
+  bool modes,
+  String Function(MarkdownEdits edits) refusedOf,
+});
 
 /// Builds [builder] with the life of the view a pane shows of [page] in
 /// [owner]'s panel ([PageViews.shownOf]), null until a pane takes one, again
@@ -851,9 +899,15 @@ class PageHeadTitle extends HookConsumerWidget {
     required this.page,
     required this.owner,
     required this.expanded,
+    this.placed = true,
     this.onShow,
     this.onClose,
   });
+
+  /// Whether its file's path may stand after it, in what room its words
+  /// leave: not while its head folds Discard or its switch, which leave after
+  /// it and come back before (A767).
+  final bool placed;
 
   final PageId page;
 
@@ -873,12 +927,15 @@ class PageHeadTitle extends HookConsumerWidget {
   static const _endAfterClose = 4.0;
   static const _closeGap = 7.0;
 
-  /// The least it takes in the panel's head ([LiveHead]): its [title] cut
-  /// to its first letter and its ellipsis, which it never folds past
-  /// (L452), and the version it [shown] whole after it, as a page's bar
-  /// names it (page-bar/p1 A), each as [context]'s type sets it; while it
-  /// [closes], its × whole beside them. With neither, none, so that it
-  /// gives its room to the head's end first.
+  /// How wide its words stand at the least, cut at their end, before what
+  /// stands beside them folds into ⋯ (A767).
+  static const _wordsLeast = 60.0;
+
+  /// The least it takes in the panel's head ([LiveHead]) before the page's
+  /// tools fold into ⋯: its [title] cut to [_wordsLeast], or to its first
+  /// letter and its ellipsis in larger text, whole where it's shorter, and
+  /// what stands [around] it. With neither a version nor its ×, none, so
+  /// that it gives its room to the head's end first.
   static double least(
     BuildContext context, {
     required bool closes,
@@ -887,11 +944,20 @@ class PageHeadTitle extends HookConsumerWidget {
     required String title,
   }) {
     if (!closes && shown == null) return 0;
-    return _around(context, closes: closes, expanded: expanded, shown: shown) +
+    return around(context, closes: closes, expanded: expanded, shown: shown) +
         (title.isEmpty
             ? 0
-            : _widthOf(context, '${title.characters.first}…', _titleType));
+            : math.min(
+                _widthOf(context, title, _titleType),
+                math.max(_wordsLeast, letterOf(context, title)),
+              ));
   }
+
+  /// How wide [title] stands cut to its first letter and its ellipsis, which
+  /// it's never cut past while anything beside it can say less; 0 for none.
+  static double letterOf(BuildContext context, String title) => title.isEmpty
+      ? 0
+      : _widthOf(context, '${title.characters.first}…', _titleType);
 
   /// What it takes in the panel's head with its [title] whole, at its
   /// size, beside what [least] keeps: what the head folds its sites, +,
@@ -904,7 +970,7 @@ class PageHeadTitle extends HookConsumerWidget {
     required int? shown,
     required String title,
   }) =>
-      _around(context, closes: closes, expanded: expanded, shown: shown) +
+      around(context, closes: closes, expanded: expanded, shown: shown) +
       _widthOf(context, title, _titleType);
 
   /// The type its title stands in, over the head's, as its bar's
@@ -915,8 +981,10 @@ class PageHeadTitle extends HookConsumerWidget {
   );
 
   /// What stands around its title: the room before it, the version
-  /// [shown] after it, and its × while it [closes], or the room after it.
-  static double _around(
+  /// [shown] whole after it, which always shows (page-bar/p1 A), and its ×
+  /// while it [closes], or the room after it, each as [context]'s type sets
+  /// it: what its head keeps of it past all it folds.
+  static double around(
     BuildContext context, {
     required bool closes,
     required bool expanded,
@@ -986,6 +1054,7 @@ class PageHeadTitle extends HookConsumerWidget {
           detail: null,
           waits: null,
           expanded: expanded,
+          placed: placed,
           shown: life?.shown,
           // Its title goes back to the message that brought it, its
           // newest card in the chat it belongs to, while it shows
@@ -1056,12 +1125,24 @@ class PageHeadTitle extends HookConsumerWidget {
   }
 }
 
-/// Builds [builder] with the least the page of Ruddr's at the panel's
-/// head's left takes there ([PageHeadTitle.least]), and what it takes with
-/// its title whole ([PageHeadTitle.whole]), for the version and the title
-/// the pane of [page] in [owner]'s panel shows, null until a pane takes
-/// one; again only as those change, as the pane takes another and as the
-/// life moves, not at each of its other moves.
+/// How wide what the page of Ruddr's brings to the panel's head stands, each
+/// as its type sets it, for the head to say what folds before any of it is
+/// cut (L361; A767): its title cut to its first letter and its ellipsis, at its
+/// least and whole, with what stands around it ([PageHeadTitle]), and that
+/// alone; and your changes to it, 0 while none wait ([PageEditsBar.roomOf]).
+typedef PageHeadRoom = ({
+  double titleAround,
+  double titleLetter,
+  double titleLeast,
+  double titleWhole,
+  PageEditsRoom edits,
+});
+
+/// Builds [builder] with what the page of Ruddr's takes in the panel's head
+/// ([PageHeadRoom]), for the version, the title and your changes the pane of
+/// [page] in [owner]'s panel shows, none until a pane takes one; again only
+/// as those change, as the pane takes another and as the life moves, not at
+/// each of its other moves.
 class PageHeadLeast extends HookConsumerWidget {
   const PageHeadLeast({
     super.key,
@@ -1078,8 +1159,7 @@ class PageHeadLeast extends HookConsumerWidget {
   /// Whether the title carries its own × ([PageHeadTitle.onClose]).
   final bool closes;
   final bool expanded;
-  final Widget Function(BuildContext context, double least, double whole)
-  builder;
+  final Widget Function(BuildContext context, PageHeadRoom room) builder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1098,23 +1178,54 @@ class PageHeadLeast extends HookConsumerWidget {
     final title = label == null
         ? ''
         : (read == null || read.isEmpty ? label : read);
-    return builder(
-      context,
-      PageHeadTitle.least(
-        context,
-        closes: closes,
-        expanded: expanded,
-        shown: shown,
-        title: title,
-      ),
-      PageHeadTitle.whole(
-        context,
-        closes: closes,
-        expanded: expanded,
-        shown: shown,
-        title: title,
-      ),
+    final words = _editsWordsOf(ref, page);
+    final editing = life?.editing;
+    final edits = useListenableSelector(
+      editing,
+      () => switch ((editing, editing?.edits)) {
+        (final editing?, final edits?) when edits.count > 0 => (
+          says: PageEditsBar.saysOf(editing, edits, words.refusedOf),
+          count: PageEditsBar.countOf(edits),
+        ),
+        _ => null,
+      },
     );
+    final around = PageHeadTitle.around(
+      context,
+      closes: closes,
+      expanded: expanded,
+      shown: shown,
+    );
+    final least = PageHeadTitle.least(
+      context,
+      closes: closes,
+      expanded: expanded,
+      shown: shown,
+      title: title,
+    );
+    return builder(context, (
+      titleAround: math.min(around, least),
+      titleLetter: math.min(
+        around + PageHeadTitle.letterOf(context, title),
+        least,
+      ),
+      titleLeast: least,
+      titleWhole: PageHeadTitle.whole(
+        context,
+        closes: closes,
+        expanded: expanded,
+        shown: shown,
+        title: title,
+      ),
+      edits: edits == null
+          ? PageEditsBar.noRoom
+          : PageEditsBar.roomOf(
+              context,
+              says: edits.says,
+              count: edits.count,
+              save: words.save,
+            ),
+    ));
   }
 }
 
@@ -1172,13 +1283,21 @@ class PageHeadChanges extends ConsumerWidget {
 
 /// A Markdown page's switch at the panel's head, after its title and its +
 /// (docs.md, *Read, Edit, Markdown*; design page 73's `.pmode`; A268):
-/// [PageModeTabs]. None for an HTML page, a review, one its agent dropped,
-/// or before a pane shows it.
+/// [PageModeTabs], [iconed] in a narrow panel (A767). None for an HTML page,
+/// a review, one its agent dropped, or before a pane shows it.
 class PageHeadMode extends ConsumerWidget {
-  const PageHeadMode({super.key, required this.page, required this.owner});
+  const PageHeadMode({
+    super.key,
+    required this.page,
+    required this.owner,
+    this.iconed = false,
+  });
 
   final PageId page;
   final Object? owner;
+
+  /// Whether its three stand as their icons ([PageModeTabs.iconed]).
+  final bool iconed;
 
   /// The room before it, from the + before it (`.pb .pmode`).
   static const before = 22.0;
@@ -1189,8 +1308,8 @@ class PageHeadMode extends ConsumerWidget {
       page != null && page.markdown && !page.review && !page.dropped;
 
   /// How wide it stands in [context]'s type, the room before it with it.
-  static double widthIn(BuildContext context) =>
-      before + PageModeTabs.widthIn(context);
+  static double widthIn(BuildContext context, {bool iconed = false}) =>
+      before + PageModeTabs.widthIn(context, iconed: iconed);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1203,7 +1322,7 @@ class PageHeadMode extends ConsumerWidget {
       builder: (context, life) => switch (life) {
         final life? => Padding(
           padding: const EdgeInsets.only(left: before),
-          child: PageModeTabs(editing: life.editing),
+          child: PageModeTabs(editing: life.editing, iconed: iconed),
         ),
         null => const SizedBox.shrink(),
       },
@@ -1214,87 +1333,192 @@ class PageHeadMode extends ConsumerWidget {
 /// A Markdown file's switch (docs.md, *Read, Edit, Markdown*, and *A
 /// Markdown file in Files*; design page 73's `.pmode`; A268, A269): Read,
 /// Edit and Markdown, the rail's tabs, the one [editing] reads in raised,
-/// which the pane showing it switches to.
+/// which the pane showing it switches to; [iconed], as their icons, each with
+/// its tip, where a page's head has no room for their words (A767).
 class PageModeTabs extends StatelessWidget {
-  const PageModeTabs({super.key, required this.editing});
+  const PageModeTabs({super.key, required this.editing, this.iconed = false});
 
   final PageEditing editing;
+  final bool iconed;
 
   /// How wide it stands in [context]'s type.
-  static double widthIn(BuildContext context) =>
-      _tabs(PageMode.read, onChosen: (_) {}).wholeWidthIn(context);
+  static double widthIn(BuildContext context, {bool iconed = false}) => _tabs(
+    PageMode.read,
+    iconed: iconed,
+    onChosen: (_) {},
+  ).wholeWidthIn(context);
+
+  /// [mode]'s icon: Markdown's is the one its button has in a review's file
+  /// ([ReviewPageSwitch]).
+  static GlyphData _glyphOf(PageMode mode) => switch (mode) {
+    PageMode.read => Glyphs.eye,
+    PageMode.edit => Glyphs.edit,
+    PageMode.markdown => Glyphs.code,
+  };
+
+  /// The three as the rows of a head's ⋯ that folded them, the one [editing]
+  /// reads in marked, each closing the menu ([close]) as it's picked.
+  static List<Widget> rowsOf(
+    PageEditing editing, {
+    required VoidCallback close,
+  }) => [
+    for (final mode in PageMode.values)
+      MenuItem(
+        label: mode.label,
+        chosen: editing.mode == mode,
+        onTap: () {
+          close();
+          editing.actions?.choose(mode);
+        },
+      ),
+  ];
 
   /// Its tabs, [chosen] raised, a click on one [onChosen].
   static Tabs<PageMode> _tabs(
     PageMode chosen, {
+    required bool iconed,
     required ValueChanged<PageMode> onChosen,
   }) => Tabs<PageMode>(
     values: PageMode.values,
     chosen: chosen,
     labelOf: (mode) => mode.label,
+    glyphOf: iconed ? _glyphOf : null,
+    iconed: iconed,
     onChosen: onChosen,
   );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: editing,
-    builder: (context, _) =>
-        _tabs(editing.mode, onChosen: (mode) => editing.actions?.choose(mode)),
+    builder: (context, _) => _tabs(
+      editing.mode,
+      iconed: iconed,
+      onChosen: (mode) => editing.actions?.choose(mode),
+    ),
+  );
+}
+
+/// What the panel's head says of your changes to [page]: what its Save
+/// button says, *Save as v2* writing the page's next version, and what it
+/// says of those the last save left out, the chat's agent named as having
+/// changed them (docs.md, *Build notes*).
+({String save, String Function(MarkdownEdits edits) refusedOf}) _editsWordsOf(
+  WidgetRef ref,
+  PageId page,
+) {
+  final (:holder, :version) = ref.watch(
+    agentPageProvider(
+      page,
+    ).select((row) => (holder: row?.chat, version: row?.latestVersion ?? 0)),
+  );
+  final chatName = holder == null
+      ? null
+      : ref.watch(
+          chatsProvider.select(
+            (chats) => chats.value
+                ?.where((each) => each.id == holder)
+                .firstOrNull
+                ?.name,
+          ),
+        );
+  return (
+    save: 'Save as v${version + 1}',
+    refusedOf: PageEditsBar.refusedBy(chatName),
   );
 }
 
 /// Your changes to a Markdown page, at the panel's head before its tools
-/// (design page 73's `#doc-b`; A268): [PageEditsBar], *Save as v2* writing
-/// the page's next version, and the chat's agent named as having changed
-/// what the last save left out (docs.md, *Build notes*).
+/// (design page 73's `#doc-b`; A268): [PageEditsBar], as [_editsWordsOf]
+/// says them, its Discard in ⋯ once the head folds it ([discards]; A767).
 class PageHeadEdits extends ConsumerWidget {
-  const PageHeadEdits({super.key, required this.page, required this.owner});
+  const PageHeadEdits({
+    super.key,
+    required this.page,
+    required this.owner,
+    this.discards = true,
+    this.stand = PageEditsStand.whole,
+  });
 
   final PageId page;
   final Object? owner;
 
+  /// Whether Discard stands in it, and how much it says
+  /// ([PageEditsBar.stand]).
+  final bool discards;
+  final PageEditsStand stand;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final row = ref.watch(agentPageProvider(page));
-    final holder = row?.chat;
-    final chatName = holder == null
-        ? null
-        : ref.watch(
-            chatsProvider.select(
-              (chats) => chats.value
-                  ?.where((each) => each.id == holder)
-                  .firstOrNull
-                  ?.name,
-            ),
-          );
+    final known = ref.watch(
+      agentPageProvider(page).select((row) => row != null),
+    );
+    final words = _editsWordsOf(ref, page);
     return _OfShownLife(
       owner: owner,
       page: page,
-      builder: (context, life) => switch ((life, row)) {
-        (final life?, final row?) => PageEditsBar(
-          editing: life.editing,
-          save: 'Save as v${row.latestVersion + 1}',
-          refusedOf: PageEditsBar.refusedBy(chatName),
-        ),
-        _ => const SizedBox.shrink(),
-      },
+      builder: (context, life) => life != null && known
+          ? PageEditsBar(
+              editing: life.editing,
+              save: words.save,
+              refusedOf: words.refusedOf,
+              discards: discards,
+              stand: stand,
+            )
+          : const SizedBox.shrink(),
     );
   }
+}
+
+/// How much your changes say in a page's head as its room goes (A767).
+enum PageEditsStand {
+  /// How many there are, or what became of them, and Save as the next version.
+  whole,
+
+  /// Their dot in place of their words, which its ⋯ says whole.
+  dot,
+
+  /// Their dot, and Save alone.
+  short,
+}
+
+/// How wide your changes stand in a page's head ([PageEditsBar.roomOf]), no
+/// Discard in them: with what they say and Save as the next version [whole];
+/// at the [least] that says how many there are; and with their [dot] alone, and
+/// at their shortest ([PageEditsStand]). And what Discard takes beside them.
+typedef PageEditsRoom = ({
+  double whole,
+  double least,
+  double dot,
+  double short,
+  double discard,
+});
+
+extension PageEditsRoomAs on PageEditsRoom {
+  /// The least they take as they [stand].
+  double leastAs(PageEditsStand stand) => switch (stand) {
+    PageEditsStand.whole => least,
+    PageEditsStand.dot => dot,
+    PageEditsStand.short => short,
+  };
 }
 
 /// Your changes to a Markdown file at its bar (design page 73's `#doc-b`
 /// and `#files-d`; A268, A269): how many wait for Save, *1 change*, or,
 /// once the last save left some out, what [refusedOf] says of them, or
 /// that the last save didn't save them, on which a click shows them in the page
-/// itself, or goes back to typing in it (A758); Discard, which drops them; and
-/// [save], which writes them, *Saving…* while its answer comes. Nothing
-/// while none waits.
+/// itself, or goes back to typing in it (A758); Discard, which drops them,
+/// while it stands there ([discards]); and [save], which writes them,
+/// *Saving…* while its answer comes. Nothing while none waits. Short of room,
+/// its words are cut at their end, its buttons whole; and past that it says
+/// less ([stand]).
 class PageEditsBar extends StatelessWidget {
   const PageEditsBar({
     super.key,
     required this.editing,
     required this.save,
     required this.refusedOf,
+    this.discards = true,
+    this.stand = PageEditsStand.whole,
   });
 
   final PageEditing editing;
@@ -1313,6 +1537,109 @@ class PageEditsBar extends StatelessWidget {
           '${edits.refused == 1 ? 'it' : 'them'} '
           'since v${edits.version}';
 
+  /// Whether Discard stands in it, rather than in its head's ⋯
+  /// ([discardRows]).
+  final bool discards;
+
+  /// How much it says, its words whole in its head's ⋯ ([discardRows]).
+  final PageEditsStand stand;
+
+  static const _discard = 'Discard';
+  static const _save = 'Save';
+  static const _saving = 'Saving…';
+
+  /// The room between its parts, and on each side of its words.
+  static const _gap = 6.0;
+
+  /// What it takes while no change waits: nothing.
+  static const PageEditsRoom noRoom = (
+    whole: 0,
+    least: 0,
+    dot: 0,
+    short: 0,
+    discard: 0,
+  );
+
+  /// How wide it stands in [context]'s type, saying [says], or [count] at the
+  /// least, its Save button [save], or *Saving…* where that's wider, so that
+  /// nothing folds or comes back as you save.
+  static PageEditsRoom roomOf(
+    BuildContext context, {
+    required String says,
+    required String count,
+    required String save,
+  }) {
+    double button(String label) =>
+        Button.widthOf(context, label, small: true).ceilToDouble();
+    double words(String words) => lineWidthOf(
+      context,
+      words,
+      style: const TextStyle(fontSize: FontSizes.s),
+    ).ceilToDouble();
+    double beside(double words, String save) =>
+        _gap +
+        BarNews.dot +
+        words +
+        _gap +
+        _gap +
+        math.max(button(save), button(_saving));
+    return (
+      whole: beside(BarNews._gap + words(says), save),
+      least: beside(BarNews._gap + math.min(words(says), words(count)), save),
+      dot: beside(0, save),
+      short: beside(0, _save),
+      discard: _gap + button(_discard),
+    );
+  }
+
+  /// Your changes as the items of a head's ⋯ that folded Discard: how many,
+  /// or what became of them, whole ([saysRow]), then Discard, each closing the
+  /// menu ([close]); none while none waits.
+  static List<Widget> discardRows(
+    PageEditing editing, {
+    required String Function(MarkdownEdits edits) refusedOf,
+    required VoidCallback close,
+  }) => switch (editing.edits) {
+    final edits? when edits.count > 0 => [
+      saysRow(editing, edits, refusedOf, close: close),
+      discardRow(editing, close: close),
+    ],
+    _ => const [],
+  };
+
+  /// The item of a head's ⋯ that says [edits] whole, their dot before it: a
+  /// click shows them in the page, or goes back to typing in it, as one on
+  /// their count in the bar does, and closes the menu ([close]). It's marked
+  /// while they show.
+  static Widget saysRow(
+    PageEditing editing,
+    MarkdownEdits edits,
+    String Function(MarkdownEdits edits) refusedOf, {
+    required VoidCallback close,
+  }) => MenuItem(
+    label: saysOf(editing, edits, refusedOf),
+    lead: (size) => const Center(child: NewsDot()),
+    chosen: editing.showsChanges.value,
+    onTap: () {
+      close();
+      editing.actions?.showChanges();
+    },
+  );
+
+  /// Discard as a row of a head's ⋯.
+  static Widget discardRow(
+    PageEditing editing, {
+    required VoidCallback close,
+  }) => MenuItem(
+    label: _discard,
+    onTap: editing.saving
+        ? null
+        : () {
+            close();
+            editing.actions?.discard();
+          },
+  );
+
   /// What it says of [edits] waiting in [editing]: how many, or, once the
   /// last save left some out, what [refusedOf] says of them, or that the
   /// last save didn't save them; as a head's ⋯ says it too, holding them.
@@ -1324,8 +1651,12 @@ class PageEditsBar extends StatelessWidget {
     _ when edits.refused > 0 => refusedOf(edits),
     final count when editing.failed =>
       "${countLabel(count, 'change')} didn't save",
-    final count => countLabel(count, 'change'),
+    _ => countOf(edits),
   };
+
+  /// How many [edits] are, as it says them.
+  static String countOf(MarkdownEdits edits) =>
+      countLabel(edits.count, 'change');
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -1336,6 +1667,7 @@ class PageEditsBar extends StatelessWidget {
         return const SizedBox.shrink();
       }
       final palette = Palette.of(context);
+      final says = stand == PageEditsStand.whole;
       return DefaultTextStyle.merge(
         style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
         maxLines: 1,
@@ -1343,46 +1675,59 @@ class PageEditsBar extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          spacing: 6,
+          spacing: _gap,
           children: [
             Flexible(
               child: Padding(
-                padding: const EdgeInsets.only(left: 6, right: 6),
+                padding: const EdgeInsets.symmetric(horizontal: _gap),
                 child: ValueListenableBuilder(
                   valueListenable: editing.showsChanges,
-                  builder: (context, shows, says) => Tip(
+                  builder: (context, shows, words) => Tip(
                     tip: [
                       shows ? 'Go back to typing' : 'Show your changes',
                       if (editing.staysHere)
                         'kept on this device alone, as the file is over 256 KB',
                     ].join(' · '),
-                    child: HeadLink(
-                      label:
-                          'Your changes, ${saysOf(editing, edits, refusedOf)}',
-                      open: shows,
-                      onPressed: () => editing.actions?.showChanges(),
-                      child: says!,
+                    // Its dot alone takes a click as wide around it as the
+                    // head's icon buttons do.
+                    child: TouchTarget(
+                      apart: false,
+                      near: says ? null : BarNews.aroundDot,
+                      child: HeadLink(
+                        label:
+                            'Your changes, ${saysOf(editing, edits, refusedOf)}',
+                        open: shows,
+                        onPressed: () => editing.actions?.showChanges(),
+                        child: words!,
+                      ),
                     ),
                   ),
-                  child: BarNews(saysOf(editing, edits, refusedOf)),
+                  child: says
+                      ? BarNews(saysOf(editing, edits, refusedOf))
+                      : const NewsDot(),
                 ),
               ),
             ),
-            Button(
-              label: 'Discard',
-              look: ButtonLook.ghost,
-              small: true,
-              onPressed: editing.saving
-                  ? null
-                  : () => editing.actions?.discard(),
-            ),
+            if (discards)
+              Button(
+                label: _discard,
+                look: ButtonLook.ghost,
+                small: true,
+                onPressed: editing.saving
+                    ? null
+                    : () => editing.actions?.discard(),
+              ),
             // While its answer comes, the page takes no typing, and the
             // button says why. Its tip names its key (L529).
             Tip(
               tip: 'Save what you wrote',
               keys: Keys.save,
               child: Button(
-                label: editing.saving ? 'Saving…' : save,
+                label: editing.saving
+                    ? _saving
+                    : stand == PageEditsStand.short
+                    ? _save
+                    : save,
                 look: ButtonLook.primary,
                 small: true,
                 onPressed: editing.saving
@@ -1401,7 +1746,7 @@ class PageEditsBar extends StatelessWidget {
 /// (live.md, *Round 2: the head beside the page*; page 50's rule 25), its
 /// bar's tools ([_PageButtons]): Seen, the notes' switch, Send notes while
 /// any wait, Threads and Note; and in its ⋯, what the head folded into it
-/// ([headFolds]).
+/// ([headFolds], [discards], [modes]).
 class PageHeadButtons extends ConsumerWidget {
   const PageHeadButtons({
     super.key,
@@ -1409,8 +1754,15 @@ class PageHeadButtons extends ConsumerWidget {
     required this.owner,
     required this.expanded,
     this.headFolds,
+    this.discards = false,
+    this.modes = false,
     this.folds,
   });
+
+  /// Whether the head folded a Markdown page's Discard into its ⋯, first in
+  /// it, and its switch, last (A767).
+  final bool discards;
+  final bool modes;
 
   final PageId page;
   final Object? owner;
@@ -1437,6 +1789,7 @@ class PageHeadButtons extends ConsumerWidget {
     );
     final toSend = ref.watch(pageNotesToSendProvider(page));
     final panel = ref.read(sidePanelProvider.notifier);
+    final words = _editsWordsOf(ref, page);
     return _OfShownLife(
       owner: owner,
       page: page,
@@ -1471,6 +1824,15 @@ class PageHeadButtons extends ConsumerWidget {
               : () =>
                     quietly(life.setNoting(!life.noting), 'while turning Note'),
           headFolds: headFolds,
+          edits: switch (life?.editing) {
+            final editing? when discards || modes => (
+              editing: editing,
+              discards: discards,
+              modes: modes,
+              refusedOf: words.refusedOf,
+            ),
+            _ => null,
+          },
           folds: folds,
         );
       },
@@ -2412,6 +2774,10 @@ class BarNews extends StatelessWidget {
   static const dot = 7.0;
   static const _gap = 6.0;
 
+  /// How far past its dot a click on the dot alone reaches: as wide as a
+  /// small icon button's.
+  static final aroundDot = (IconButtonGhost.sideOf(small: true) - dot) / 2;
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
@@ -2422,13 +2788,7 @@ class BarNews extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        WholePixelBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: palette.accent,
-          ),
-          child: const SizedBox.square(dimension: dot),
-        ),
+        const NewsDot(),
         Flexible(
           child: switch (onShows) {
             final onShows? => WholeOrNone(onShows: onShows, child: said),
@@ -2438,6 +2798,21 @@ class BarNews extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The accent dot of what came for you or waits ([BarNews]), as a head's ⋯
+/// carries it too, for your changes that wait in it.
+class NewsDot extends StatelessWidget {
+  const NewsDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => WholePixelBox(
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: Palette.of(context).accent,
+    ),
+    child: const SizedBox.square(dimension: BarNews.dot),
+  );
 }
 
 /// A commit waits, held while the review's card open is on screen
@@ -2463,9 +2838,7 @@ class CommitWaits extends HookWidget {
       apart: false,
       // Its dot alone takes a click as wide around it as the bar's icon
       // buttons do.
-      near: said.value
-          ? null
-          : (IconButtonGhost.sideOf(small: true) - least) / 2,
+      near: said.value ? null : BarNews.aroundDot,
       child: HeadLink(
         label: words,
         onPressed: onLetIn,

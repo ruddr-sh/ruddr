@@ -87,6 +87,7 @@ import 'page_pane.dart'
         BarPart,
         MarkdownEditor,
         MarkdownSend,
+        NewsDot,
         PageEditsBar,
         PageModeTabs,
         PageOrMarkdown,
@@ -3263,31 +3264,13 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
                   children: [
                     if (widget.read && folded.contains(_changesFolds))
                       if (edits case final edits? when edits.count > 0) ...[
-                        MenuItem.line(
-                          label: PageEditsBar.saysOf(
-                            editing,
-                            edits,
-                            filesRefused,
-                          ),
-                          lead: (size) => const _ChangesDot(),
+                        PageEditsBar.saysRow(
+                          editing,
+                          edits,
+                          filesRefused,
+                          close: close,
                         ),
-                        MenuItem(
-                          label: 'Show your changes',
-                          chosen: editing.showsChanges.value,
-                          onTap: () {
-                            close();
-                            editing.actions?.showChanges();
-                          },
-                        ),
-                        MenuItem(
-                          label: 'Discard',
-                          onTap: editing.saving
-                              ? null
-                              : () {
-                                  close();
-                                  editing.actions?.discard();
-                                },
-                        ),
+                        PageEditsBar.discardRow(editing, close: close),
                         MenuItem(
                           label: editing.saving ? 'Saving…' : 'Save',
                           gold: true,
@@ -3315,15 +3298,7 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
                       ),
                     if (modesIn) ...[
                       if (threadsIn) const MenuDivider(),
-                      for (final mode in PageMode.values)
-                        MenuItem(
-                          label: mode.label,
-                          chosen: editing.mode == mode,
-                          onTap: () {
-                            close();
-                            editing.actions?.choose(mode);
-                          },
-                        ),
+                      ...PageModeTabs.rowsOf(editing, close: close),
                     ],
                   ],
                 );
@@ -3359,25 +3334,10 @@ class _MoreHolding extends StatelessWidget {
           child: Semantics(
             container: true,
             label: waiting,
-            child: const IgnorePointer(child: _ChangesDot()),
+            child: const IgnorePointer(child: NewsDot()),
           ),
         ),
     ],
-  );
-}
-
-/// The accent dot your changes carry while they wait, as the head's words
-/// for them do ([BarNews]).
-class _ChangesDot extends StatelessWidget {
-  const _ChangesDot();
-
-  @override
-  Widget build(BuildContext context) => WholePixelBox(
-    decoration: BoxDecoration(
-      shape: BoxShape.circle,
-      color: Palette.of(context).accent,
-    ),
-    child: const SizedBox.square(dimension: 7),
   );
 }
 

@@ -393,6 +393,7 @@ class Tabs<T> extends StatelessWidget {
     this.takes,
     this.tipOf,
     this.glyphOf,
+    this.iconed = false,
     this.dotOf,
     this.comesOf,
     this.held,
@@ -486,6 +487,10 @@ class Tabs<T> extends StatelessWidget {
   /// Comment on a GitHub thread's box (page 88's `.gsw`); none for null.
   final GlyphData? Function(T value)? glyphOf;
 
+  /// Whether each shows its glyph alone ([glyphOf], which gives each one's),
+  /// its label its tip, as a page's switch does in a narrow panel (A767).
+  final bool iconed;
+
   /// The dot of its kind's colour before each one's label, as a review's
   /// Note and Comment wear theirs (review.md, *Round 6*'s *A note's card*;
   /// page 93's `.dn`, `.dc`); none for null.
@@ -505,6 +510,11 @@ class Tabs<T> extends StatelessWidget {
   /// How large a label's glyph is, and how far from its words.
   static const _glyph = 12.0;
   static const _glyphGap = 5.0;
+
+  /// How large a glyph that stands alone is ([iconed]), as a small icon
+  /// button's, and the room at its sides.
+  static const _icon = 14.0;
+  static const _iconSides = 7.0;
 
   /// What stands after them in their well, [Tabs.endWidth] wide, as ⋯ after
   /// an agent's card's models (page 28's `.tabs .mo`), while they [fill]
@@ -795,6 +805,7 @@ class Tabs<T> extends StatelessWidget {
   /// How wide [value]'s words are, in its label's style, with its glyph
   /// before them ([glyphOf]).
   double _wordsWidthOf(BuildContext context, T value) {
+    if (iconed) return _icon;
     final glyph =
         (glyphOf?.call(value) == null ? 0.0 : _glyph + _glyphGap) +
         (dotOf?.call(value) == null ? 0.0 : _dot + _glyphGap);
@@ -849,8 +860,13 @@ class Tabs<T> extends StatelessWidget {
     _ => null,
   };
 
-  /// The room at a tab's label's sides: less, tall, in the phone's sheet.
-  double get _sides => height > 24 ? 6 : 10;
+  /// The room at a tab's label's sides: less, tall, in the phone's sheet,
+  /// and around a glyph alone.
+  double get _sides => iconed
+      ? _iconSides
+      : height > 24
+      ? 6
+      : 10;
 
   /// The least room at a tab's label's sides, as far as a row short of
   /// room narrows them ([_SidesRow]; look.md, *Tabs*): a team review's four
@@ -887,7 +903,9 @@ class Tabs<T> extends StatelessWidget {
       overflow: fades ? TextOverflow.fade : TextOverflow.ellipsis,
       style: _labelStyle().copyWith(color: ink),
     );
-    Widget label(Color ink) => glyph == null && dot == null
+    Widget label(Color ink) => iconed
+        ? Glyph(glyph!, size: _icon, color: ink)
+        : glyph == null && dot == null
         ? words(ink)
         : Row(
             mainAxisSize: MainAxisSize.min,
@@ -908,6 +926,7 @@ class Tabs<T> extends StatelessWidget {
         button: true,
         enabled: takes,
         selected: value == chosen,
+        label: iconed ? labelOf(value) : null,
         child: MouseRegion(
           cursor: takes ? SystemMouseCursors.click : MouseCursor.defer,
           child: Unselected(
@@ -962,6 +981,11 @@ class Tabs<T> extends StatelessWidget {
     );
     return switch (tipOf?.call(value)) {
       final tip? => Tip(tip: tip, child: tab),
+      null when iconed => Tip(
+        tip: labelOf(value),
+        excludeFromSemantics: true,
+        child: tab,
+      ),
       null => tab,
     };
   }

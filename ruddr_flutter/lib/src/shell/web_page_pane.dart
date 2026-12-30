@@ -5,6 +5,7 @@ import 'dart:ui' show BoxWidthStyle, lerpDouble;
 import 'package:flutter/foundation.dart'
     show
         TargetPlatform,
+        clampDouble,
         defaultTargetPlatform,
         listEquals,
         precisionErrorTolerance;
@@ -56,12 +57,15 @@ import 'message_text.dart';
 import 'page_life.dart' show PageAway, SiteLife;
 import 'page_pane.dart'
     show
+        PageEditsRoomAs,
+        PageEditsStand,
         PageHeadBack,
         PageHeadButtons,
         PageHeadChanges,
         PageHeadEdits,
         PageHeadLeast,
         PageHeadMode,
+        PageHeadRoom,
         PageHeadTitle;
 import 'page_web.dart';
 import 'pages_elsewhere.dart';
@@ -71,7 +75,7 @@ import 'search_engine.dart';
 import 'side_panel.dart';
 import 'time.dart';
 import 'trail.dart';
-import 'window_bar.dart' show WindowFrameRegion;
+import 'window_bar.dart' show CutRow, WindowFrameRegion;
 import 'window_keys.dart';
 
 /// A chat's live page under the side panel's Pages (decisions.md, *Any page
@@ -688,10 +692,11 @@ class _LineLink extends StatelessWidget {
 /// With no site open, it is the page's bar as it was, ‹ Pages, its title,
 /// then + after it, and no line. In a narrow panel, the sites fold to their
 /// icons first, then + and Reload into ⋯; the page's title keeps its size,
-/// cut only past that, and never past its version and its ×
-/// ([PageHeadTitle.least]). At its least, nothing is drawn cut: + goes
+/// cut only past that ([PageHeadTitle.least]), its version and its × whole.
+/// At its least, nothing is drawn cut: + goes
 /// into the page's ⋯, then the tabs under "N more", then the sites into ⋯
-/// too (L361). A new
+/// too (L361), then a Markdown page's Discard; then its switch stands as its
+/// three icons, and goes there too past those (A767). A new
 /// page asked for alone ([alone]) has its field, with no page or site
 /// under it.
 class LiveHead extends HookConsumerWidget {
@@ -761,38 +766,32 @@ class LiveHead extends HookConsumerWidget {
     final tools = useState<_ToolsWidth?>(null);
     final pageShows = page != null && site == null;
     // A Markdown page's switch after its +, while it shows (A268).
-    final modeWidth =
+    final modes =
         pageShows &&
-            PageHeadMode.takes(
-              page == null ? null : ref.watch(agentPageProvider(page)),
-            )
-        ? PageHeadMode.widthIn(context)
-        : 0.0;
-    Widget head(double titleLeast, double titleWhole) => LiveShortcuts(
+        PageHeadMode.takes(
+          page == null ? null : ref.watch(agentPageProvider(page)),
+        );
+    final modeWidth = modes ? PageHeadMode.widthIn(context) : 0.0;
+    final modeIcons = modes ? PageHeadMode.widthIn(context, iconed: true) : 0.0;
+    Widget head(PageHeadRoom? takes) => LiveShortcuts(
       page: site,
       child: LayoutBuilder(
         builder: (context, box) {
-          // What a narrow head folds of its sites into ⋯, so that none is
-          // drawn cut (L361).
-          final narrow = asking
-              ? (
-                  adds: false,
-                  sites: false,
-                  least: _Sites.fieldLeast + modeWidth,
-                )
-              : _stripFoldsIn(
-                  box.maxWidth,
-                  count: sites.length,
-                  back: pageShows || opened,
-                  titled: page != null,
-                  pageShows: pageShows,
-                  tools: pageShows || site != null,
-                  titleLeast: titleLeast,
-                  titleWhole: titleWhole,
-                  toolsWhole: pageShows ? tools.value?.most : null,
-                  ends: trailing.length,
-                  mode: modeWidth,
-                );
+          // What a narrow head folds into ⋯, so that nothing in it is drawn
+          // cut (L361; A767).
+          final narrow = _headFoldsIn(
+            box.maxWidth,
+            count: sites.length,
+            asking: asking,
+            back: pageShows || opened,
+            page: takes,
+            pageShows: pageShows,
+            tools: pageShows || site != null,
+            toolsWhole: pageShows ? tools.value?.most : null,
+            ends: trailing.length,
+            mode: modeWidth,
+            modeIcons: modeIcons,
+          );
           List<Widget> foldedItems(VoidCallback close) => [
             if (narrow.adds)
               MenuItem(
@@ -822,17 +821,23 @@ class LiveHead extends HookConsumerWidget {
                           'while loading a web page again',
                         ),
                   folded: folded,
-                  after: modeWidth > 0 && page != null
-                      ? PageHeadMode(page: page, owner: owner)
+                  after: narrow.mode > 0 && page != null
+                      ? PageHeadMode(
+                          page: page,
+                          owner: owner,
+                          iconed: narrow.iconed,
+                        )
                       : null,
-                  afterWidth: modeWidth,
+                  afterWidth: narrow.mode,
                 );
           return CustomMultiChildLayout(
             delegate: _HeadLayout(
               gap: _headGap,
               stripLeast: narrow.least,
-              titleLeast: titleLeast,
-              titleWhole: titleWhole,
+              titleLeast: narrow.titleLeast,
+              titleWhole: takes?.titleWhole ?? 0,
+              editsLeast: takes?.edits.leastAs(narrow.edits) ?? 0,
+              toolsFold: narrow.pastTools,
               tools: pageShows ? tools.value : null,
               toolFolds: pageShows ? toolFolds : null,
               onTools: (laid) {
@@ -865,6 +870,7 @@ class LiveHead extends HookConsumerWidget {
                     page: page,
                     owner: owner,
                     expanded: expanded,
+                    placed: !narrow.pastTools,
                     onShow: site == null
                         ? null
                         : () {
@@ -899,7 +905,12 @@ class LiveHead extends HookConsumerWidget {
                 ),
                 LayoutId(
                   id: _HeadPart.edits,
-                  child: PageHeadEdits(page: page, owner: owner),
+                  child: PageHeadEdits(
+                    page: page,
+                    owner: owner,
+                    discards: !narrow.discards,
+                    stand: narrow.edits,
+                  ),
                 ),
                 LayoutId(
                   id: _HeadPart.tools,
@@ -908,6 +919,8 @@ class LiveHead extends HookConsumerWidget {
                     owner: owner,
                     expanded: expanded,
                     headFolds: narrow.adds || narrow.sites ? foldedItems : null,
+                    discards: narrow.discards,
+                    modes: narrow.modes,
                     folds: toolFolds,
                   ),
                 ),
@@ -941,9 +954,9 @@ class LiveHead extends HookConsumerWidget {
         owner: owner,
         closes: opened,
         expanded: expanded,
-        builder: (context, least, whole) => head(least, whole),
+        builder: (context, takes) => head(takes),
       ),
-      null => head(0, 0),
+      null => head(null),
     };
   }
 }
@@ -1001,68 +1014,154 @@ enum _HeadPart { back, title, line, strip, changes, edits, tools, ends }
 /// The room between the parts of the panel's head, and between its ends.
 const _headGap = 4.0;
 
-/// What a panel's head [width] wide folds of its [count] sites into ⋯,
-/// and the least its strip of them then takes, so that nothing in it is
-/// drawn cut (L361). With every other part at its least: its ‹, [back]
-/// (L370), the page's title, [titled], at [titleLeast], the line
-/// between them, the page's changes cut to nothing while it [pageShows],
-/// its [tools] folded to ⋯ alone, and its [ends], each a small icon
-/// button. Its + goes into ⋯ first, while the page is on screen, ⋯ taking
-/// it already beside a site, as soon as the title, at [titleWhole], has no
-/// room for its words whole beside it and the tools whole as they last
-/// stood, [toolsWhole]: the title and the tools' words keep their room
-/// before + stands (page-bar/p1 A; L452). Then the tabs go
-/// under "N more", down to "N more" alone, or one tab's icon while it's
-/// the only site; then the sites into ⋯ too, one row each, and the strip
-/// stands empty.
-({bool adds, bool sites, double least}) _stripFoldsIn(
+/// How a panel's head stands, as [_headFoldsIn] says: whether + ([adds]) and
+/// the [sites] went into ⋯, and past its tools a Markdown page's Discard;
+/// whether its switch stands as its icons ([iconed]) or went there too
+/// ([modes]), and how wide it stands, [mode]; how much your changes say,
+/// [edits]; and the least its strip and its title then take.
+typedef _HeadFolds = ({
+  bool adds,
+  bool sites,
+  bool discards,
+  bool iconed,
+  bool modes,
+  double mode,
+  PageEditsStand edits,
+  double least,
+  double titleLeast,
+});
+
+extension on _HeadFolds {
+  /// Whether something that leaves after the page's tools has, so that they
+  /// all stand in ⋯.
+  bool get pastTools => discards || iconed || modes;
+}
+
+/// What a panel's head [width] wide folds, so that nothing in it is drawn cut
+/// (L361; A767), its strip holding its [count] sites, + and a Markdown page's
+/// switch, [mode] wide, or [modeIcons] as its icons. With every other part at
+/// its least: its ‹, [back] (L370), the title of its [page], the line between
+/// it and the sites, the changes since you looked cut to nothing while it
+/// [pageShows], your own changes with their words and Save, its [tools] folded
+/// to ⋯ alone, and its [ends], each a small icon button.
+///
+/// One order, whatever it's short by, each only once the one before it went:
+/// 1. + goes into ⋯, while the page is on screen, ⋯ taking it already beside a
+///    site, as soon as the title has no room for its words whole beside it and
+///    the tools whole as they last stood, [toolsWhole]: the title and the
+///    tools' words keep their room before + stands (page-bar/p1 A; L452).
+/// 2. The tabs go under "N more", down to "N more" alone, or one tab's icon
+///    while it's the only site; then the sites into ⋯ too, one row each.
+/// 3. A Markdown page's Discard goes into ⋯, while changes of yours wait.
+/// 4. Its switch stands as its icons; then it goes into ⋯, whole.
+///
+/// Past that, what your changes say beyond how many there are is cut
+/// ([_HeadLayout]); then the title gives its words, down to its first letter
+/// and its ellipsis, its version whole; and then your changes say less, their
+/// words first, then Save's ([PageEditsStand]), the room that leaves the
+/// title's.
+///
+/// While a new site is asked for ([asking]), its field takes the strip, the
+/// sites beside it as they fit, and + stands no more.
+_HeadFolds _headFoldsIn(
   double width, {
   required int count,
+  required bool asking,
   required bool back,
-  required bool titled,
+  required PageHeadRoom? page,
   required bool pageShows,
   required bool tools,
-  required double titleLeast,
-  required double titleWhole,
   required double? toolsWhole,
   required int ends,
-  double mode = 0,
+  required double mode,
+  required double modeIcons,
 }) {
   final opened = count > 0;
   final button = IconButtonGhost.sideOf(small: true);
-  var room = width;
+  final titleLeast = page?.titleLeast ?? 0;
+  final edits = pageShows ? page?.edits : null;
+  var room = width + precisionErrorTolerance;
   for (final (stands, least) in [
     (back, PanelBack.side),
-    (titled, titleLeast),
-    (titled && opened, PageSitesLine.width),
-    (pageShows, mode),
+    (page != null, titleLeast),
+    (edits != null && edits.whole > 0, edits?.whole ?? 0),
     (tools, button),
     (true, ends * button + math.max(0, ends - 1) * _headGap),
   ]) {
     if (stands) room -= least + _headGap;
   }
+  final line = page != null && opened ? PageSitesLine.width + _headGap : 0;
+  final discard = edits?.discard ?? 0;
+  // What the sites and + have left with Discard and the switch whole beside
+  // them.
+  final fits = room - line - discard - mode;
   const icon = _Sites.iconWidth + _Sites.tabGap;
   final tabs = !opened ? 0.0 : icon + (count > 1 ? _Sites.moreWidth : 0);
-  final whole = tabs + (pageShows ? _Sites.addWidth : 0);
-  final least = !opened ? 0.0 : (count > 1 ? _Sites.moreWidth : icon);
-  final fits = room + precisionErrorTolerance;
-  // A Markdown page's switch stands whole after them (A268).
-  final after = pageShows ? mode : 0.0;
+  final whole = asking
+      ? _Sites.fieldLeast
+      : tabs + (pageShows ? _Sites.addWidth : 0);
+  final least = asking
+      ? _Sites.fieldLeast
+      : !opened
+      ? 0.0
+      : (count > 1 ? _Sites.moreWidth : icon);
   // What the title's words take whole, beyond its least, and what the tools
   // take whole beyond ⋯ alone, as they last stood.
-  final words = titled ? math.max(0.0, titleWhole - titleLeast) : 0.0;
+  final words = page == null ? 0.0 : page.titleWhole - titleLeast;
   final laid = tools ? math.max(0.0, (toolsWhole ?? button) - button) : 0.0;
-  if (fits - words - laid >= whole) {
-    return (adds: false, sites: false, least: whole + after);
-  }
-  if (fits >= least) {
+  final stands = fits - (asking ? 0 : words + laid) >= whole;
+  if (stands || fits >= least) {
     return (
-      adds: pageShows,
+      adds: !stands && pageShows,
       sites: false,
-      least: (fits >= tabs ? tabs : least) + after,
+      discards: false,
+      iconed: false,
+      modes: false,
+      mode: mode,
+      edits: PageEditsStand.whole,
+      least: (stands ? whole : (fits >= tabs ? tabs : least)) + mode,
+      titleLeast: titleLeast,
     );
   }
-  return (adds: pageShows, sites: opened, least: after);
+  // The sites go into ⋯, their line with them; a new one's field stays.
+  final field = asking ? _Sites.fieldLeast : 0.0;
+  final left = room - (asking ? line : 0) - field;
+  final discards = discard > 0 && left < discard + mode;
+  final iconed = left >= modeIcons && left < mode;
+  final stood = iconed
+      ? modeIcons
+      : left < mode
+      ? 0.0
+      : mode;
+  final strip = field + stood;
+  // What it's short by, to the point: with nothing in the strip, no gap stands
+  // beside it.
+  final past =
+      stood - (left - precisionErrorTolerance) - (strip == 0 ? _headGap : 0);
+  double spared(PageEditsStand stand) =>
+      edits == null ? 0 : edits.whole - edits.leastAs(stand);
+  final letter = titleLeast - (page?.titleLetter ?? 0);
+  final says = PageEditsStand.values.firstWhere(
+    (stand) => past <= spared(stand) + letter + precisionErrorTolerance,
+    orElse: () => PageEditsStand.short,
+  );
+  return (
+    adds: pageShows && !asking,
+    sites: opened && !asking,
+    discards: discards,
+    iconed: iconed,
+    modes: mode > 0 && stood == 0,
+    mode: stood,
+    edits: says,
+    least: strip,
+    titleLeast:
+        titleLeast -
+        clampDouble(
+          past - spared(says),
+          0,
+          titleLeast - (page?.titleAround ?? 0),
+        ),
+  );
 }
 
 /// The rows of [sites] in a menu, "N more" or a ⋯ a narrow head folded
@@ -1086,23 +1185,30 @@ List<Widget> siteRowsOf(
 ];
 
 /// Lays the panel's head out as a row [gap] apart: the ‹, the
-/// page's title and the line at its start, the page's changes, its tools
-/// and the ends at its end, whole; the sites in the room between. The
+/// page's title and the line at its start, the page's changes, your own to
+/// it, its tools and the ends at its end, whole; the sites in the room
+/// between. Your own changes are cut only at their words' end, past what the
+/// title's least, [titleLeast], the sites' and ⋯ leave them, down to
+/// [editsLeast], their buttons whole (A767). The
 /// tools take what the title whole, [titleWhole], and the sites' least,
 /// [stripLeast], leave them, their words folding to their icons; past
 /// that, as their icons, what the title's least leaves them, folding into
 /// ⋯, never past ⋯ alone: in live.md's order, the tools' words give way to
 /// the title's, which give way to the tools as icons (p2 D; L452). They
 /// tell how wide they stand whole and as icons ([onTools]), as their row
-/// last laid them out. The title keeps its size while the sites have their
-/// least: past that the changes are cut, then the title, to its least.
-/// What the sites' least can't hold folds into ⋯ ([_stripFoldsIn]).
+/// last laid them out; ⋯ alone while what leaves after them has gone into it
+/// ([toolsFold]), its room the title's. The title keeps its size while the
+/// sites have their least: past that the changes are cut, then the title, to
+/// its least. What the sites' least can't hold folds into ⋯
+/// ([_headFoldsIn]).
 class _HeadLayout extends MultiChildLayoutDelegate {
   _HeadLayout({
     required this.gap,
     required this.stripLeast,
     required this.titleLeast,
     required this.titleWhole,
+    required this.editsLeast,
+    required this.toolsFold,
     required this.tools,
     required this.toolFolds,
     required this.onTools,
@@ -1111,8 +1217,15 @@ class _HeadLayout extends MultiChildLayoutDelegate {
   final double gap;
   final double stripLeast;
 
-  /// The least the page's title takes ([PageHeadTitle.least]).
+  /// The least the page's title takes ([_headFoldsIn]).
   final double titleLeast;
+
+  /// The least your changes to the page take, their words cut to how many
+  /// there are, or none.
+  final double editsLeast;
+
+  /// Whether the tools stand as ⋯ alone, whatever room there is.
+  final bool toolsFold;
 
   /// What the page's title takes with its words whole
   /// ([PageHeadTitle.whole]).
@@ -1140,15 +1253,14 @@ class _HeadLayout extends MultiChildLayoutDelegate {
 
     Size? whole(_HeadPart part) =>
         hasChild(part) ? layoutChild(part, loose) : null;
-    // What stands whole: the ←, the line, your changes to a Markdown page
-    // (A268) and the ends.
+    // What stands whole: the ←, the line and the ends.
     final back = whole(_HeadPart.back);
     final line = whole(_HeadPart.line);
-    final edits = whole(_HeadPart.edits);
     final ends = whole(_HeadPart.ends);
-    [back, line, edits, ends].forEach(take);
+    [back, line, ends].forEach(take);
     // What the sites' least keeps of the room, with their gap.
     final strip = stripLeast > 0 ? stripLeast + gap : 0.0;
+    final more = IconButtonGhost.sideOf(small: true);
     // The tools take what the title whole, the sites' least and the gaps
     // between leave them: past that, Note's and Seen's words fold to their
     // icons, as Threads stands docked; then they keep their icons' room
@@ -1158,20 +1270,32 @@ class _HeadLayout extends MultiChildLayoutDelegate {
     final titled = hasChild(_HeadPart.title);
     double beside(double title) =>
         room - gap - (titled ? title + gap : 0) - strip;
+    // Your changes to a Markdown page (A268), before ⋯.
+    final edits = hasChild(_HeadPart.edits)
+        ? layoutChild(
+            _HeadPart.edits,
+            loose.copyWith(
+              maxWidth: math.max(editsLeast, beside(titleLeast) - more - gap),
+            ),
+          )
+        : null;
+    take(edits);
     final icons = tools?.least;
     final toolsLaid = hasChild(_HeadPart.tools)
         ? layoutChild(
             _HeadPart.tools,
             loose.copyWith(
-              maxWidth: math.max(
-                IconButtonGhost.sideOf(small: true),
-                icons == null
-                    ? beside(titleLeast)
-                    : math.min(
-                        math.max(icons, beside(titleWhole)),
-                        beside(titleLeast),
-                      ),
-              ),
+              maxWidth: toolsFold
+                  ? more
+                  : math.max(
+                      more,
+                      icons == null
+                          ? beside(titleLeast)
+                          : math.min(
+                              math.max(icons, beside(titleWhole)),
+                              beside(titleLeast),
+                            ),
+                    ),
             ),
           )
         : null;
@@ -1209,20 +1333,35 @@ class _HeadLayout extends MultiChildLayoutDelegate {
       ).copyWith(maxHeight: size.height),
     );
     var x = 0.0;
-    for (final (part, laid) in [
+    void place(List<(_HeadPart, Size?)> parts) {
+      for (final (part, laid) in parts) {
+        if (laid == null) continue;
+        positionChild(part, centred(laid, x));
+        if (laid.width > 0) x += laid.width + gap;
+      }
+    }
+
+    place([
       (_HeadPart.back, back),
       (_HeadPart.title, title),
       (_HeadPart.line, line),
       (_HeadPart.strip, sites),
+    ]);
+    // Its end stands against the head's own: a title cut at its ellipsis is
+    // narrower than its room, and with no sites after it nothing else takes what
+    // it leaves.
+    final end = [
       (_HeadPart.changes, changes),
       (_HeadPart.edits, edits),
       (_HeadPart.tools, toolsLaid),
       (_HeadPart.ends, ends),
-    ]) {
-      if (laid == null) continue;
-      positionChild(part, centred(laid, x));
-      if (laid.width > 0) x += laid.width + gap;
+    ];
+    var from = size.width + gap;
+    for (final (_, laid) in end) {
+      if (laid != null && laid.width > 0) from -= laid.width + gap;
     }
+    x = math.max(x, from);
+    place(end);
   }
 
   @override
@@ -1231,6 +1370,8 @@ class _HeadLayout extends MultiChildLayoutDelegate {
       oldDelegate.stripLeast != stripLeast ||
       oldDelegate.titleLeast != titleLeast ||
       oldDelegate.titleWhole != titleWhole ||
+      oldDelegate.editsLeast != editsLeast ||
+      oldDelegate.toolsFold != toolsFold ||
       oldDelegate.tools != tools;
 }
 
@@ -1952,50 +2093,50 @@ class _SitesState extends ConsumerState<_Sites>
         return Stack(
           children: [
             // What doesn't fit, as a tab opens before another folds away,
-            // is cut at the strip's end.
+            // or as the last one goes into ⋯, is cut at the end of the
+            // sites' own part: what stands after them never is (A767).
             Positioned.fill(
               right: reload != null && reloads ? _Sites.reloadWidth : 0,
-              child: ClipRect(
-                child: OverflowBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  minWidth: 0,
-                  maxWidth: double.infinity,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ...tabs,
-                      if (rest.isNotEmpty)
-                        _MoreTabs(pages: rest, chat: widget.chat),
-                      // The globe + after the last site, whatever their
-                      // count (page 50's `.nadd`), going as a new site's
-                      // field widens.
-                      if (adds > 0)
-                        SizedBox(
-                          width: _Sites.addWidth * adds,
-                          child: ClipRect(
-                            child: OverflowBox(
-                              alignment: AlignmentDirectional.centerStart,
-                              minWidth: 0,
-                              maxWidth: _Sites.addWidth,
-                              child: Opacity(
-                                opacity: adds,
-                                child: _HeadButton(
-                                  Glyphs.webPlus,
-                                  'New page',
-                                  () => ref
-                                      .read(liveNewPageProvider.notifier)
-                                      .open(widget.chat),
-                                  small: true,
-                                  keys: Keys.newPage,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: CutRow(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ...tabs,
+                        if (rest.isNotEmpty)
+                          _MoreTabs(pages: rest, chat: widget.chat),
+                        // The globe + after the last site, whatever their
+                        // count (page 50's `.nadd`), going as a new site's
+                        // field widens.
+                        if (adds > 0)
+                          SizedBox(
+                            width: _Sites.addWidth * adds,
+                            child: ClipRect(
+                              child: OverflowBox(
+                                alignment: AlignmentDirectional.centerStart,
+                                minWidth: 0,
+                                maxWidth: _Sites.addWidth,
+                                child: Opacity(
+                                  opacity: adds,
+                                  child: _HeadButton(
+                                    Glyphs.webPlus,
+                                    'New page',
+                                    () => ref
+                                        .read(liveNewPageProvider.notifier)
+                                        .open(widget.chat),
+                                    small: true,
+                                    keys: Keys.newPage,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ?widget.after,
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                  ?widget.after,
+                ],
               ),
             ),
             if (reload != null && reloads)

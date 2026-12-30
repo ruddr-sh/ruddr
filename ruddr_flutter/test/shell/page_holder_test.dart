@@ -90,19 +90,13 @@ void main() {
 
     testWidgets(
       'when it opens in the side panel, '
-      "then its bar names its title, its file and its version, no chat, and its title's tip names Design pages, then its file.",
+      "then its bar names its title and its version, no chat, its file gone whole for want of room, and its title's tip names Design pages, then its file (A767).",
       (tester) async {
         await startWithPage(tester, backend, web);
 
         await openPageIn(tester);
 
-        expect(barWords(tester), [
-          'Decisions page',
-          'index.html',
-          // Cut where the docked head has no room for it whole.
-          isNot('design/decisions'),
-          'v2',
-        ]);
+        expect(barWords(tester), ['Decisions page', 'v2']);
         expect(
           titleTips('In Design pages · design/decisions/index.html'),
           findsOneWidget,
