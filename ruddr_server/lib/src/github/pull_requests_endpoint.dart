@@ -39,6 +39,23 @@ class PullRequestsEndpoint extends Endpoint {
         );
       });
 
+  /// Ignores project [projectId]'s open PR [number], or with [ignored] false
+  /// brings it back, for every device: its row says so, its pin gone, until
+  /// your review is asked for again on GitHub, of you or of a team you're in.
+  /// An agent's process is refused.
+  Future<void> ignore(
+    Session session,
+    int projectId,
+    int number,
+    bool ignored,
+  ) => RuddrServices.ownerVoice.speak(session, () async {
+    await RuddrServices.reviews.ignorePullRequest(
+      projectId,
+      number,
+      ignored: ignored,
+    );
+  });
+
   /// Project [projectId]'s Collaborators list (A385's sheet): the list
   /// whole, its members from GitHub and those you added, then again as a
   /// login comes, goes or moves.

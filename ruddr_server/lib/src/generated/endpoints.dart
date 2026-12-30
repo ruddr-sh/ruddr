@@ -5144,6 +5144,38 @@ class Endpoints extends _is.EndpointDispatch {
                         params['pinned'],
                       ),
         ),
+        'ignore': _is.MethodConnector(
+          name: 'ignore',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'number': _is.ParameterDescription(
+              name: 'number',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'ignored': _is.ParameterDescription(
+              name: 'ignored',
+              type: _is.getType<bool>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pullRequests'] as _i9r9dxb6.PullRequestsEndpoint)
+                      .ignore(
+                        session,
+                        params['projectId'],
+                        params['number'],
+                        params['ignored'],
+                      ),
+        ),
         'addCollaborator': _is.MethodConnector(
           name: 'addCollaborator',
           params: {

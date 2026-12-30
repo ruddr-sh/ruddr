@@ -14,7 +14,7 @@ import 'package:ruddr_client/page_kit.dart';
 import 'package:ruddr_client/review_notes.dart';
 import 'package:ruddr_client/standing.dart';
 import 'package:ruddr_client/waits_for_post.dart';
-import 'package:serverpod/serverpod.dart' show Column, Session;
+import 'package:serverpod/serverpod.dart' show Column, Session, Transaction;
 import '../agents/agent_machine.dart' show ForYouKind;
 import '../agents/agent_service.dart'
     show AgentService, ChatChange, WithSession;

@@ -54,6 +54,12 @@ fields:
   ### Its place among its project's pinned PRs, the lowest first, a pin
   ### taking the next after the last; null while it's not pinned.
   pin: int?
+  ### Whether you ignored it, and your review wasn't asked for again since, by
+  ### GitHub's time of the request, of you or of a team you're in (S876): it
+  ### waits in its lane's fold, and the lane's count leaves it out. Never of
+  ### one that's pinned. Null from a server before S876, which has no
+  ### `pullRequests.ignore`.
+  ignored: bool?
   ### Whether your review of it is pending, not yet submitted: begun on
   ### GitHub, or held here as a draft waiting for Post in the project's
   ### review of it, whether a chat holds that review or not (S567;

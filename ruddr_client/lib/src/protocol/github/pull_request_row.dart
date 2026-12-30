@@ -44,6 +44,7 @@ abstract class PullRequestRow
     this.failingCheck,
     required this.openedAt,
     this.pin,
+    this.ignored,
     required this.reviewPending,
   });
 
@@ -70,6 +71,7 @@ abstract class PullRequestRow
     String? failingCheck,
     required DateTime openedAt,
     int? pin,
+    bool? ignored,
     required bool reviewPending,
   }) = _PullRequestRowImpl;
 
@@ -110,6 +112,9 @@ abstract class PullRequestRow
         jsonSerialization['openedAt'],
       ),
       pin: jsonSerialization['pin'] as int?,
+      ignored: jsonSerialization['ignored'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['ignored']),
       reviewPending: _isc.BoolJsonExtension.fromJson(
         jsonSerialization['reviewPending'],
       ),
@@ -188,6 +193,13 @@ abstract class PullRequestRow
   /// taking the next after the last; null while it's not pinned.
   int? pin;
 
+  /// Whether you ignored it, and your review wasn't asked for again since, by
+  /// GitHub's time of the request, of you or of a team you're in (S876): it
+  /// waits in its lane's fold, and the lane's count leaves it out. Never of
+  /// one that's pinned. Null from a server before S876, which has no
+  /// `pullRequests.ignore`.
+  bool? ignored;
+
   /// Whether your review of it is pending, not yet submitted: begun on
   /// GitHub, or held here as a draft waiting for Post in the project's
   /// review of it, whether a chat holds that review or not (S567;
@@ -220,6 +232,7 @@ abstract class PullRequestRow
     String? failingCheck,
     DateTime? openedAt,
     int? pin,
+    bool? ignored,
     bool? reviewPending,
   });
   @override
@@ -248,6 +261,7 @@ abstract class PullRequestRow
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
       if (pin != null) 'pin': pin,
+      if (ignored != null) 'ignored': ignored,
       'reviewPending': reviewPending,
     };
   }
@@ -278,6 +292,7 @@ abstract class PullRequestRow
       if (failingCheck != null) 'failingCheck': failingCheck,
       'openedAt': openedAt.toJson(),
       if (pin != null) 'pin': pin,
+      if (ignored != null) 'ignored': ignored,
       'reviewPending': reviewPending,
     };
   }
@@ -314,6 +329,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     String? failingCheck,
     required DateTime openedAt,
     int? pin,
+    bool? ignored,
     required bool reviewPending,
   }) : super._(
          number: number,
@@ -338,6 +354,7 @@ class _PullRequestRowImpl extends PullRequestRow {
          failingCheck: failingCheck,
          openedAt: openedAt,
          pin: pin,
+         ignored: ignored,
          reviewPending: reviewPending,
        );
 
@@ -368,6 +385,7 @@ class _PullRequestRowImpl extends PullRequestRow {
     Object? failingCheck = _Undefined,
     DateTime? openedAt,
     Object? pin = _Undefined,
+    Object? ignored = _Undefined,
     bool? reviewPending,
   }) {
     return PullRequestRow(
@@ -393,6 +411,7 @@ class _PullRequestRowImpl extends PullRequestRow {
       failingCheck: failingCheck is String? ? failingCheck : this.failingCheck,
       openedAt: openedAt ?? this.openedAt,
       pin: pin is int? ? pin : this.pin,
+      ignored: ignored is bool? ? ignored : this.ignored,
       reviewPending: reviewPending ?? this.reviewPending,
     );
   }

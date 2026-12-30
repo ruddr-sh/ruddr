@@ -2,9 +2,9 @@ part of 'decision_service.dart';
 
 /// Forgets what a deleted project kept here (S837; ProjectDeletes): its
 /// decisions, its pages and its reviews, with their threads, marks and
-/// pictures, and what it kept of GitHub's: its PRs' pins, its collaborators,
-/// its issues' links, places and replies. The files its pages were drawn from
-/// stay where they are.
+/// pictures, and what it kept of GitHub's: its PRs' pins and those ignored,
+/// its collaborators, its issues' links, places and replies. The files its
+/// pages were drawn from stay where they are.
 final class _Forgets {
   _Forgets(this._decisions);
 
@@ -161,6 +161,11 @@ final class _Forgets {
         transaction: tx,
       );
       await PullRequestPin.db.deleteWhere(
+        session,
+        where: (t) => t.projectId.equals(projectId),
+        transaction: tx,
+      );
+      await PullRequestIgnore.db.deleteWhere(
         session,
         where: (t) => t.projectId.equals(projectId),
         transaction: tx,
