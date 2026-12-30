@@ -41,6 +41,19 @@ void main() {
       );
 
       testWidgets(
+        "when you type ~/Codes/sketch in New project's Another folder…, "
+        'then sketches alone says Tab, which writes it (L747).',
+        (tester) async {
+          await showAgentsPage(tester, backend);
+          await openNewProject(tester);
+
+          await typePath(tester, '~/Codes/sketch');
+
+          expect(rowsSayingTab(tester), ['~/Codes/sketches']);
+        },
+      );
+
+      testWidgets(
         "when you type ~/Codes/sketch in New project's Another folder… and create the project, "
         'then it offers to make ~/Codes/sketch, and no project is made of sketches.',
         (tester) async {

@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
@@ -367,6 +368,7 @@ class FolderPathField extends HookWidget {
     });
     final focused = useListenableSelector(focus, () => focus.hasFocus);
     final offered = path.offered;
+    final phone = FormFactor.of(context) == FormFactor.phone;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -467,7 +469,8 @@ class FolderPathField extends HookWidget {
                     holder: corner ?? Radii.card,
                     isNew: path.isNew(index),
                     highlighted: index == path.highlighted,
-                    tabbed: index == path.tabbed,
+                    // The phone has no such key: a tap takes the row.
+                    tabbed: !phone && index == path.tabbed,
                     onTap: () => onChosen(index),
                   ),
               ],
@@ -480,8 +483,8 @@ class FolderPathField extends HookWidget {
 
 /// A folder that completes the path (`.fcomp .fo`), in the mono type; the
 /// one highlighted on the raised hover, and kept in sight as ↑ and ↓ move
-/// to it, as @'s list keeps its row; the one Tab writes with Tab at its
-/// end. The one typed, to be made, says it's a new folder.
+/// to it, as @'s list keeps its row; on the desktop, the one Tab writes with
+/// Tab at its end (L747). The one typed, to be made, says it's a new folder.
 class _Completion extends StatelessWidget {
   const _Completion({
     required this.path,
