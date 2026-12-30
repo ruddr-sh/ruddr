@@ -15069,6 +15069,29 @@ abstract final class FakeAgents {
   /// The four agents the server's registry lists, in its order (A401):
   /// Claude, Codex, Antigravity and Grok.
   static const registry = Agents([claude, codex, antigravity, grok]);
+
+  /// [registry]'s four as a PC with [here] alone has them, [signedOut] those
+  /// of them whose login isn't in (A652).
+  static Agents on({
+    required Set<AgentKind> here,
+    Set<AgentKind> signedOut = const {},
+  }) => Agents([
+    for (final agent in registry.all)
+      AgentDescriptor(
+        kind: agent.kind,
+        name: agent.name,
+        program: agent.program,
+        mark: agent.mark,
+        can: agent.can,
+        goalsOn: agent.goalsOn,
+        compactsWhenIdle: agent.compactsWhenIdle,
+        skillMark: agent.skillMark,
+        commandMark: agent.commandMark,
+        fileMark: agent.fileMark,
+        here: here.contains(agent.kind),
+        signedIn: !signedOut.contains(agent.kind),
+      ),
+  ]);
 }
 
 /// Grok's own mark, LobeHub Icons' (MIT, © LobeHub), as the server's

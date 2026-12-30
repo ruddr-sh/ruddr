@@ -94,19 +94,15 @@ Future<ChatWorld> worldWithRole(
 /// One of a team: its agent, its chat and the token it calls with.
 typedef Teammate = ({AgentView agent, int chatId, String token});
 
-/// A coordinator: a Claude chat launched with no role, in the fleet and at
-/// rest, as what's sent to it before its first word waits (S899), and its
-/// token. With [cwd], it runs there.
-Future<Teammate> coordinatorIn(ChatWorld world, {String? cwd}) async {
-  final AgentView agent;
-  if (cwd == null) {
-    agent = await world.launch();
-  } else {
-    agent = await world.agents.launch(
-      LaunchRequest(kind: AgentKind.claude, cwd: cwd),
-    );
-    await until(() => world.agents.agents.containsKey(agent.id));
-  }
+/// A coordinator: a chat on [kind], Claude unless given, launched with no
+/// role, in the fleet and at rest, as what's sent to it before its first
+/// word waits (S899), and its token. With [cwd], it runs there.
+Future<Teammate> coordinatorIn(
+  ChatWorld world, {
+  AgentKind kind = AgentKind.claude,
+  String? cwd,
+}) async {
+  final agent = await world.launch(kind: kind, cwd: cwd);
   await statusShown(world.agents, world.terminals, agent.id, 'idle');
   return (
     agent: agent,

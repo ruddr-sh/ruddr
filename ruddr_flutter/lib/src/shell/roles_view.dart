@@ -1282,8 +1282,8 @@ class RolesView extends Notifier<RolesAndTeams?> {
     final shown = state!;
     final project = shown.project?.id;
     final copied = _draftOf(project, naming.copy);
-    // A new one runs on the registry's default, read once it has come
-    // (A147); a copy on what it copies.
+    // A new one runs on the first agent on the PC, read once the registry has
+    // come (A147, A652); a copy on what it copies.
     Future<AgentKind> first() => launchAgentOf(ref, null);
     final Future<Object> asked;
     if (naming.team) {
@@ -2706,6 +2706,7 @@ class RoleRunsOn extends HookConsumerWidget {
         model: model,
         effort: effort,
         onKind: (kind) => onRunOn(kind: kind),
+        ofFile: true,
         // The effort it shows stays unwritten, unless the model doesn't
         // take it (picker.md, *Effort*).
         onModel: (picked, taken) =>
@@ -3041,6 +3042,7 @@ class TemplateRows extends ConsumerWidget {
       roles: roles,
       colors: AvatarPalettes.of(shown.project?.palette ?? ProjectPalette.teal),
       inside: team.label,
+      ofFile: true,
       onRename: (key, name) {
         final made = memberNameOf(name);
         if (made == null ||
@@ -3064,7 +3066,8 @@ class TemplateRows extends ConsumerWidget {
       ),
       onKind: (key, kind) => change(
         key,
-        (agent) => agentOn(agent.agent, ref.read(agentsProvider).value) == kind
+        (agent) =>
+            (agent.agent ?? ref.read(agentsProvider).value?.first) == kind
             ? agent
             : agent.copyWith(agent: kind, model: null, effort: null),
       ),
@@ -3094,8 +3097,8 @@ class TemplateRows extends ConsumerWidget {
           TeamAgent(
             name: numberedName(role, {for (final row in rows) ?row.agent.name}),
             role: role,
-            // The role's file's, else none: it stands on the registry's
-            // default (A147).
+            // The role's file's, else none: it stands on the first agent on
+            // the PC (A147, A652).
             agent: rolesToTake(
               roles,
             ).where((each) => each.name == role).firstOrNull?.agent,

@@ -39,6 +39,7 @@ import 'chat_menu.dart' show chatActionsProvider;
 import 'machine_state.dart' show machineProvider;
 import 'new_chat.dart';
 import 'new_team.dart' show NewTeamPopover, newTeamProvider;
+import 'pair_phone.dart' show thisPcProvider;
 import 'role_menu.dart';
 import 'roles_view.dart' show rolesViewProvider;
 import 'time.dart' show clockProvider, tryLabel;
@@ -410,7 +411,8 @@ RunsOn? _refusedOn(Chat? row, AgentModels? lists) => switch (row?.interrupted) {
 /// the chat had it before, else what a new chat of it starts on in its
 /// role, each yours to change, and its foot says it takes the chat over
 /// with your next message; its own again puts them back. A role whose
-/// file names another such agent picks that agent with it. On a server
+/// file names another such agent picks that agent with it, and one that
+/// isn't on the PC leaves the chat its own (A652). On a server
 /// that can't move it, its agent stays locked, as before S650.
 class AgentCard extends ConsumerWidget {
   const AgentCard({super.key, required this.chat, required this.close});
@@ -479,7 +481,11 @@ class AgentCard extends ConsumerWidget {
     void pickRole(String? picked) {
       final file = roles?.where((each) => each.name == picked).firstOrNull;
       final to = file?.agent;
-      if (moves && to != null && to != own && takesOver(agents.of(to))) {
+      if (moves &&
+          to != null &&
+          to != own &&
+          agents.of(to).here &&
+          takesOver(agents.of(to))) {
         pickAgent(to, picked);
         return;
       }
@@ -729,12 +735,15 @@ class CardTitle {
 ///   that nothing under it moves as they come. None on a role's file's
 ///   card, which is the role, nor on a member's from New team's row on the
 ///   desktop, where its role is the row's own chip, before Runs on
-///   (agents.md, *Templates*).
+///   (agents.md, *Templates*). Under it, or where it would stand, [notHere]
+///   says that the agent it names isn't on the PC, opening in place.
 /// - **Agent:** [kind], by its mark and its name, with its [version] when
 ///   known; locked while [onKind] is null, as a running chat's on a server
-///   that can't move it; else a dropdown of the agents installed that
+///   that can't move it; else a dropdown of the agents on the PC that
 ///   [offersKind] keeps, and choosing one redraws the rows with its models
-///   and efforts (A458).
+///   and efforts (A458). A file's ([ofFile]) holds every agent, as it can be
+///   meant for another computer, and one that isn't on this PC says so
+///   (A652).
 /// - **Model:** tabs for [lists]' models, [model] marked, among them where
 ///   none is it, and ⋯ for the rest, which turns them into a search
 ///   ([_ModelRow]).
@@ -757,9 +766,11 @@ class RunsOnCard extends ConsumerWidget {
     this.standing = false,
     this.onKind,
     this.offersKind,
+    this.ofFile = false,
     this.version,
     this.title,
     this.role,
+    this.notHere,
     required this.lists,
     required this.model,
     required this.effort,
@@ -782,9 +793,13 @@ class RunsOnCard extends ConsumerWidget {
   /// a running chat keeps its own on a server that can't move it (A458).
   final ValueChanged<AgentKind>? onKind;
 
-  /// Whether its dropdown offers an agent, all those installed for none
+  /// Whether its dropdown offers an agent, all those on the PC for none
   /// ([AgentValue.offers]).
   final bool Function(AgentDescriptor agent)? offersKind;
+
+  /// Whether what it picks is written to a file, a role's or a template's,
+  /// rather than started here ([AgentValue.ofFile]).
+  final bool ofFile;
 
   /// The version its agent runs, as `2.1.330`; none while unknown, and
   /// for one that runs nowhere yet.
@@ -798,6 +813,10 @@ class RunsOnCard extends ConsumerWidget {
   final CardTitle? title;
 
   final RoleChoice? role;
+
+  /// That the agent its role, or its team's template, names isn't on the PC,
+  /// so that it starts on [kind] ([notHereLine]; A652); null while it is.
+  final String? notHere;
 
   /// [kind]'s models and efforts, while the server lists them.
   final AgentModels? lists;
@@ -974,6 +993,25 @@ class RunsOnCard extends ConsumerWidget {
           // (A345), and there from the start, so that nothing under
           // it moves as its roles are read.
           if (role != null) row('Role', RoleValue(role: role), words: true),
+          Fold(
+            child: switch (notHere) {
+              final words? => Padding(
+                padding: EdgeInsets.only(
+                  left: labelWidth + _beside,
+                  bottom: _between,
+                ),
+                child: Text(
+                  words,
+                  style: TextStyle(
+                    fontSize: sheet ? FontSizes.m : FontSizes.xs,
+                    height: 1.4,
+                    color: palette.ink3,
+                  ),
+                ),
+              ),
+              null => null,
+            },
+          ),
           row(
             'Agent',
             AgentValue(
@@ -981,6 +1019,7 @@ class RunsOnCard extends ConsumerWidget {
               version: version,
               onKind: onKind,
               offers: offersKind,
+              ofFile: ofFile,
             ),
             words: true,
           ),
@@ -1573,10 +1612,11 @@ class _CardValueState extends State<_CardValue> {
 /// A card's Agent row (`.val`, page 28's pin 2): [agent] by its mark and
 /// its name, with its [version] where known; locked while [onKind] is null,
 /// as a running chat keeps its own on a server that can't move it (A458);
-/// else a dropdown of the agents installed, those [offers] keeps, each by
-/// its mark, the one chosen checked, a pick of another telling [onKind]
+/// else a dropdown of the agents on the PC (A652), those [offers] keeps, each
+/// by its mark, the one chosen checked, a pick of another telling [onKind]
 /// and closing the dropdown. With one alone to offer, the one it is, there's
-/// nothing to open, and no chevron.
+/// nothing to open, and no chevron. A file's ([ofFile]) offers every agent,
+/// one that isn't on the PC saying so there and in the row.
 class AgentValue extends ConsumerStatefulWidget {
   const AgentValue({
     super.key,
@@ -1584,15 +1624,20 @@ class AgentValue extends ConsumerStatefulWidget {
     required this.version,
     required this.onKind,
     this.offers,
+    this.ofFile = false,
   });
 
   final AgentDescriptor agent;
   final String? version;
   final ValueChanged<AgentKind>? onKind;
 
-  /// Whether its dropdown offers an agent, all those installed for none,
+  /// Whether its dropdown offers an agent, all those on the PC for none,
   /// as a new chat's: a running chat's, those that take a chat over (A458).
   final bool Function(AgentDescriptor agent)? offers;
+
+  /// Whether it's a file's, a role's or a template's, which can be meant for
+  /// another computer: it offers every agent the registry lists.
+  final bool ofFile;
 
   @override
   ConsumerState<AgentValue> createState() => _AgentValueState();
@@ -1616,15 +1661,20 @@ class _AgentValueState extends ConsumerState<AgentValue> {
     }
     final agents = ref.watch(agentsProvider).value ?? Agents.none;
     final offers = widget.offers;
-    final kinds = [
-      for (final kind in agents.kinds)
-        if (offers == null || offers(agents.of(kind))) kind,
+    final offered = [
+      for (final each in widget.ofFile ? agents.all : agents.here)
+        if (offers == null || offers(each)) each,
     ];
-    if (kinds.every((kind) => kind == agent.kind)) {
+    // Only a file's holds one that isn't there.
+    final pc = ref.watch(thisPcProvider);
+    String? away(AgentDescriptor agent) =>
+        widget.ofFile && !agent.here ? 'Not on $pc' : null;
+    final detail = widget.version ?? away(agent);
+    if (offered.every((each) => each.kind == agent.kind)) {
       return _CardValue(
         label: agent.name,
         lead: agentMarkOf(agent),
-        detail: widget.version,
+        detail: detail,
       );
     }
     return Popover(
@@ -1634,25 +1684,26 @@ class _AgentValueState extends ConsumerState<AgentValue> {
       anchor: (context, toggle) => _CardValue(
         label: agent.name,
         lead: agentMarkOf(agent),
-        detail: widget.version,
+        detail: detail,
         trailing: Glyphs.chevronDown,
         open: _open,
         onTap: toggle,
       ),
       panel: (context, close) => MenuPanel(
         children: [
-          for (final kind in kinds)
+          for (final each in offered)
             MenuItem(
-              label: agents.of(kind).name,
+              label: each.name,
+              detail: away(each),
               lead: (size) => Glyph(
-                agentMarkOf(agents.of(kind)),
+                agentMarkOf(each),
                 size: size,
                 color: Palette.of(context).ink2,
               ),
-              chosen: kind == agent.kind,
+              chosen: each.kind == agent.kind,
               onTap: () {
                 close();
-                if (kind != agent.kind) onKind(kind);
+                if (each.kind != agent.kind) onKind(each.kind);
               },
             ),
         ],
@@ -1869,11 +1920,20 @@ class RunsOnFoot extends StatelessWidget {
   }
 }
 
-/// The agent [draft] stands on ([agentOn]): the one chosen, else the
-/// registry's default; while the registry is read, none, which its card
-/// draws as an agent it doesn't describe.
-AgentKind _standsOn(WidgetRef ref, NewChat draft) =>
-    agentOn(draft.kind, ref.watch(agentsProvider).value) ?? AgentKind.unknown;
+/// That [agent], which [whose] names, its role or its team, isn't on the PC
+/// ([RunsOnCard.notHere]; A652): "Codex, which this role names, isn't on this
+/// PC", or on the PC's name, from anywhere else ([thisPcProvider]); null for
+/// none.
+String? notHereLine(
+  WidgetRef ref,
+  AgentDescriptor? agent, {
+  String whose = 'role',
+}) {
+  final pc = ref.watch(thisPcProvider);
+  return agent == null
+      ? null
+      : "${agent.name}, which this $whose names, isn't on $pc";
+}
 
 /// A new chat's card ([RunsOnCard]; picker.md, *A new chat*; design page
 /// 70; A262), standing in its chat area from the start, with no title, as
@@ -1942,11 +2002,14 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final draft = _draft =
-        ref.watch(widget.draftOf ?? newChatProvider) ?? _draft;
-    if (draft == null) return const MenuPanel(width: 298, children: []);
+    final set = _draft = ref.watch(widget.draftOf ?? newChatProvider) ?? _draft;
+    if (set == null) return const MenuPanel(width: 298, children: []);
     final notifier = ref.read(widget.picksOf ?? newChatProvider.notifier);
-    final kind = _standsOn(ref, draft);
+    // On the agent it stands on ([NewChat.on]); while the registry is read,
+    // none, drawn as an agent it doesn't describe.
+    final agents = ref.watch(agentsProvider).value;
+    final draft = set.on(agents);
+    final kind = draft.kind ?? AgentKind.unknown;
     final lists = _listsOf(ref, kind);
     final roles = draft.roles;
     final project = draft.project;
@@ -1963,6 +2026,7 @@ class _NewChatCardState extends ConsumerState<NewChatCard> {
       kind: kind,
       standing: true,
       onKind: notifier.runOn,
+      notHere: notHereLine(ref, draft.roleNotHere(agents ?? Agents.none)),
       role: RoleChoice(
         roles: roles,
         ahead: Role.coordinator,

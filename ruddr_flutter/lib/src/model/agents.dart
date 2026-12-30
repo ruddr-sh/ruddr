@@ -99,6 +99,8 @@ class AgentDescriptor {
     this.skillMark,
     this.commandMark,
     this.fileMark,
+    this.here = true,
+    this.signedIn = true,
   });
 
   /// What the app shows for [kind] when no descriptor describes it (A147):
@@ -113,7 +115,9 @@ class AgentDescriptor {
       compactsWhenIdle = false,
       skillMark = null,
       commandMark = null,
-      fileMark = null;
+      fileMark = null,
+      here = true,
+      signedIn = true;
 
   final AgentKind kind;
 
@@ -162,6 +166,14 @@ class AgentDescriptor {
   final String? commandMark;
   final String? fileMark;
 
+  /// Whether its program is on the PC, so that it can run there (A652); true
+  /// too where the server doesn't say, as one from before A652.
+  final bool here;
+
+  /// Whether its own login is in there, as the server last read it (A652);
+  /// true too while it isn't read.
+  final bool signedIn;
+
   @override
   bool operator ==(Object other) =>
       other is AgentDescriptor &&
@@ -174,7 +186,9 @@ class AgentDescriptor {
       other.compactsWhenIdle == compactsWhenIdle &&
       other.skillMark == skillMark &&
       other.commandMark == commandMark &&
-      other.fileMark == fileMark;
+      other.fileMark == fileMark &&
+      other.here == here &&
+      other.signedIn == signedIn;
 
   @override
   int get hashCode => Object.hash(
@@ -188,6 +202,8 @@ class AgentDescriptor {
     skillMark,
     commandMark,
     fileMark,
+    here,
+    signedIn,
   );
 
   @override
@@ -218,11 +234,33 @@ class Agents {
   /// Each agent's kind, in the registry's order.
   List<AgentKind> get kinds => [for (final agent in all) agent.kind];
 
-  /// The registry's default agent, its first, as the server's own: what a
-  /// new chat, role or team member runs on when you chose none and its
-  /// role's file or its team's template names none ([agentOn]); none while
+  /// Those on the PC, in the registry's order (A652): what each list of
+  /// agents to run on holds.
+  List<AgentDescriptor> get here => [
+    for (final agent in all)
+      if (agent.here) agent,
+  ];
+
+  /// [kind]'s descriptor while it's none of those on the PC; null for one
+  /// that is, and for none.
+  AgentDescriptor? notHere(AgentKind? kind) => switch (kind) {
+    final kind? when !of(kind).here => of(kind),
+    _ => null,
+  };
+
+  /// What a new chat, role or team member runs on where you chose no agent,
+  /// and its role's file or its team's template names none that's on the PC
+  /// ([agentOn]; A652): the first in the registry's order that's there and
+  /// signed in, else the first that's there, as the server says it too
+  /// (AgentsHere.first). With none there, the registry's first; none while
   /// none is described, as before the registry is read.
-  AgentKind? get first => all.isEmpty ? null : all.first.kind;
+  AgentKind? get first {
+    final here = this.here;
+    return (here.where((agent) => agent.signedIn).firstOrNull ??
+            here.firstOrNull ??
+            all.firstOrNull)
+        ?.kind;
+  }
 
   /// Where [kind] stands in the registry's order; one it doesn't list
   /// stands after them all.
@@ -256,11 +294,15 @@ class Agents {
   int get hashCode => Object.hashAll(all);
 }
 
-/// The agent a picker of an agent stands on (A147's ruling): [chosen],
-/// the one you picked, else the one its role's file or its team's template
-/// names; else the registry's default ([Agents.first]) once [agents] is
-/// read; none while it loads, as nothing is chosen until then. New chat,
-/// New team's rows and Roles and teams read it alike, and a launch waits
-/// for it ([launchAgentOf]).
-AgentKind? agentOn(AgentKind? chosen, Agents? agents) =>
-    chosen ?? agents?.first;
+/// The agent what starts runs on (A147's ruling): [chosen], the one you
+/// picked, else the one its role's file or its team's template names, while
+/// it's on the PC; else [Agents.first] once [agents] is read (A652); none
+/// while it loads with none chosen. New chat and New team's rows read it
+/// alike, and a launch waits for it ([launchAgentOf]). With no agent on the
+/// PC, [chosen] stands, and its start says why it can't.
+AgentKind? agentOn(AgentKind? chosen, Agents? agents) => switch (agents) {
+  null => chosen,
+  final agents when chosen == null => agents.first,
+  final agents when agents.of(chosen).here || agents.here.isEmpty => chosen,
+  final agents => agents.first,
+};

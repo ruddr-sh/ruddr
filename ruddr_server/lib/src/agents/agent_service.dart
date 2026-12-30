@@ -91,6 +91,7 @@ import 'settings_file.dart' show AgentSettings, WindowSettings;
 import 'agent_moves.dart';
 import 'agent_rows.dart';
 import 'agent_views.dart';
+import 'agents_here.dart';
 import 'hc_word.dart';
 import 'held_asks.dart';
 import 'chat_rows.dart';
@@ -735,6 +736,11 @@ final class AgentService {
   /// AgentVersions.installed): each launch labels its terminal with it
   /// (LaunchRecipe.cliLabel). None without it.
   String? Function(AgentKind kind)? installedVersion;
+
+  /// Which agents this machine has now, and which are signed in (A652): what a
+  /// role's or a template's agent runs on where it isn't one of them. Without
+  /// it, each is taken to be here.
+  AgentsHere? here;
 
   /// Which of the features a launch turns off each agent's program has
   /// (S631; [_leavingOut]); without it, each launch turns off all of them.

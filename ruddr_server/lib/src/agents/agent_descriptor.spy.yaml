@@ -33,3 +33,12 @@ fields:
   ### whose [can] holds goals as its Main does. Null for any other agent, whose
   ### [can] holds on each, and from a server before S534.
   goalsOn: List<String>?
+  ### Whether its own program is on this machine, as Ruddr would run it
+  ### (A652): every list of agents to run on holds those alone. Null from a
+  ### server before A652, for one that may be.
+  here: bool?
+  ### Whether its own login is in, as last read (S580; Machine.signedOut):
+  ### what nobody chose runs on the first in the registry's order that's here
+  ### and signed in, else the first that's here (A652). Null while it isn't
+  ### read, for one that isn't here, and from a server before A652.
+  signedIn: bool?

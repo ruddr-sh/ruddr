@@ -6,7 +6,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:qr/qr.dart';
 
 import '../backend/backend.dart';
-import '../model/machine.dart' show Machine;
 import '../model/phone_pairing.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -20,9 +19,10 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'account.dart' show accountMenuAsksProvider, accountProvider, offerOf;
 import 'chat_name.dart' show NameField, NameFieldLook, foldedName;
-import 'machine_state.dart' show machineName, machineProvider;
+import 'machine_state.dart' show machineCalledProvider, machineProvider;
 import 'menu_toast.dart';
 import 'on_its_way.dart' show secondsLeft, secondsLeftChange;
+import 'out_of_reach.dart' show serverHereProvider;
 import 'paired_phones.dart';
 import 'pc_network.dart';
 import 'time.dart';
@@ -155,18 +155,16 @@ class PairPhone extends Notifier<PairPhoneShown> {
       );
 }
 
-/// What Pair a phone's words call the machine it pairs a phone with (S573),
-/// and the R's offer too (A438): this Mac, where Machine's head says This
-/// Mac ([machineName]), else this PC.
-final thisPcProvider = Provider<String>(
-  (ref) => ref.watch(
-    machineProvider.select(
-      (machine) => machineName(machine.value ?? const Machine()) == 'This Mac'
-          ? 'this Mac'
-          : 'this PC',
-    ),
-  ),
-);
+/// What a sentence calls the machine your agents run on, wherever one names
+/// it, as Pair a phone's words do (S573), the R's offer (A438) and an agent
+/// that isn't on it (A652): this PC, or this Mac where Machine's head says
+/// This Mac, on that machine itself; elsewhere its name, as Machine's head
+/// there says it ([machineCalledProvider]).
+final thisPcProvider = Provider<String>((ref) {
+  final called = ref.watch(machineCalledProvider);
+  if (!ref.watch(serverHereProvider)) return called;
+  return called == 'This Mac' ? 'this Mac' : 'this PC';
+});
 
 /// What the toast says once a phone on [system] paired (#desk-paired).
 String pairedHead(String? system) => switch (system) {

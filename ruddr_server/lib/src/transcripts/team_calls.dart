@@ -161,8 +161,14 @@ TeamCall _startOf(String role, Map<String, String> flags, String text) => (
 );
 
 /// The one line `ruddr agent start` prints (§20): the member's name, then
-/// its chat, which the start's team line takes ([printedChatOf]).
-String startedLine(String name, int chatId) => 'started $name, chat $chatId';
+/// its chat, which the start's team line takes ([printedChatOf]), and what it
+/// runs on [besides], where its role's agent isn't here (A652): `started
+/// implementer, chat 12 · on Codex: Claude, which its role names, isn't on
+/// this PC`.
+String startedLine(String name, int chatId, {String? besides}) =>
+    'started $name, chat $chatId${_besides(besides)}';
+
+String _besides(String? besides) => besides == null ? '' : ' · $besides';
 
 /// The one line `ruddr agent send` prints: the name sent to, then its chat,
 /// and what the message [waits] for, where nobody reads it yet (S818):
@@ -184,17 +190,22 @@ String freshAtRestLine(String name, int chatId) =>
 /// The line `ruddr agent start` prints for a member that waits, as Pause
 /// all stands (S696; §21), and starts, or comes in with [comesIn], as the
 /// owner pulls Resume all, and `ruddr agent fresh`'s, with [fresh]: no team
-/// line takes it, as nothing started yet.
+/// line takes it, as nothing started yet. What it runs on [besides] is said as
+/// [startedLine] says it.
 String startWaitsLine(
   String name,
   int chatId, {
   bool comesIn = false,
   bool fresh = false,
+  String? besides,
 }) =>
     'all is paused: $name ${comesIn ? 'comes in' : 'starts'}'
-    '${fresh ? ' fresh' : ''} as soon as the owner resumes all, chat $chatId';
+    '${fresh ? ' fresh' : ''} as soon as the owner resumes all, '
+    'chat $chatId${_besides(besides)}';
 
-final _started = RegExp('^started $_name, chat ([1-9][0-9]{0,17})\$');
+final _started = RegExp(
+  '^started $_name, chat ([1-9][0-9]{0,17})(?: · on [^\n]+)?\$',
+);
 final _sent = RegExp(
   '^sent to $_sendTo, chat ([1-9][0-9]{0,17})(?: · waits for its [^\n]+)?\$',
 );

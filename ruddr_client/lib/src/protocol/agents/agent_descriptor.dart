@@ -31,6 +31,8 @@ abstract class AgentDescriptor
     this.commandMark,
     this.fileMark,
     this.goalsOn,
+    this.here,
+    this.signedIn,
   });
 
   factory AgentDescriptor({
@@ -44,6 +46,8 @@ abstract class AgentDescriptor
     String? commandMark,
     String? fileMark,
     List<String>? goalsOn,
+    bool? here,
+    bool? signedIn,
   }) = _AgentDescriptorImpl;
 
   factory AgentDescriptor.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -66,6 +70,12 @@ abstract class AgentDescriptor
           : _iiuo4gst.Protocol().deserialize<List<String>>(
               jsonSerialization['goalsOn'],
             ),
+      here: jsonSerialization['here'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['here']),
+      signedIn: jsonSerialization['signedIn'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['signedIn']),
     );
   }
 
@@ -109,6 +119,17 @@ abstract class AgentDescriptor
   /// [can] holds on each, and from a server before S534.
   List<String>? goalsOn;
 
+  /// Whether its own program is on this machine, as Ruddr would run it
+  /// (A652): every list of agents to run on holds those alone. Null from a
+  /// server before A652, for one that may be.
+  bool? here;
+
+  /// Whether its own login is in, as last read (S580; Machine.signedOut):
+  /// what nobody chose runs on the first in the registry's order that's here
+  /// and signed in, else the first that's here (A652). Null while it isn't
+  /// read, for one that isn't here, and from a server before A652.
+  bool? signedIn;
+
   /// Returns a shallow copy of this [AgentDescriptor]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -123,6 +144,8 @@ abstract class AgentDescriptor
     String? commandMark,
     String? fileMark,
     List<String>? goalsOn = const _isc.$UndefinedList<String>(),
+    bool? here,
+    bool? signedIn,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -138,6 +161,8 @@ abstract class AgentDescriptor
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
       if (goalsOn != null) 'goalsOn': goalsOn?.toJson(),
+      if (here != null) 'here': here,
+      if (signedIn != null) 'signedIn': signedIn,
     };
   }
 
@@ -155,6 +180,8 @@ abstract class AgentDescriptor
       if (commandMark != null) 'commandMark': commandMark,
       if (fileMark != null) 'fileMark': fileMark,
       if (goalsOn != null) 'goalsOn': goalsOn?.toJson(),
+      if (here != null) 'here': here,
+      if (signedIn != null) 'signedIn': signedIn,
     };
   }
 
@@ -178,6 +205,8 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     String? commandMark,
     String? fileMark,
     List<String>? goalsOn,
+    bool? here,
+    bool? signedIn,
   }) : super._(
          kind: kind,
          name: name,
@@ -189,6 +218,8 @@ class _AgentDescriptorImpl extends AgentDescriptor {
          commandMark: commandMark,
          fileMark: fileMark,
          goalsOn: goalsOn,
+         here: here,
+         signedIn: signedIn,
        );
 
   /// Returns a shallow copy of this [AgentDescriptor]
@@ -206,6 +237,8 @@ class _AgentDescriptorImpl extends AgentDescriptor {
     Object? commandMark = _Undefined,
     Object? fileMark = _Undefined,
     List<String>? goalsOn = const _isc.$UndefinedList<String>(),
+    Object? here = _Undefined,
+    Object? signedIn = _Undefined,
   }) {
     return AgentDescriptor(
       kind: kind ?? this.kind,
@@ -220,6 +253,8 @@ class _AgentDescriptorImpl extends AgentDescriptor {
       goalsOn: goalsOn is _isc.UndefinedSentinel
           ? this.goalsOn?.map((e0) => e0).toList()
           : goalsOn,
+      here: here is bool? ? here : this.here,
+      signedIn: signedIn is bool? ? signedIn : this.signedIn,
     );
   }
 }
