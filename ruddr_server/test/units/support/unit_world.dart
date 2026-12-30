@@ -547,6 +547,8 @@ final class UnitWorld {
     addTearDown(tries.close);
     this.units = units;
     this.wakes = wakes;
+    // As `run` wires it: whose a wake's turn is, once the server starts (S966).
+    chats.transcripts.wakesSince = wakes.askedSince;
     this.decisions = decisions;
     this.rows = rows;
     await beforeFollow?.call();

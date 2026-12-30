@@ -373,26 +373,15 @@ final class ClaudeAdapter implements TranscriptAdapter {
   static TranscriptEntry _imaged(TranscriptEntry entry, ImagedLine line) =>
       switch (line.midTurn ? _takenIn(entry) : _sent(entry, line.text)) {
         final ItemEntry entry => entry.holding(line),
-        Skipped(:final typedAt, :final sentAs, :final takenIn) => Skipped(
-          typedAt: typedAt,
-          sentAs: sentAs,
-          takenIn: takenIn,
-          imaged: line,
-        ),
+        Skipped(:final takenIn) => Skipped(takenIn: takenIn, imaged: line),
         final entry => entry,
       };
 
   /// [entry], the line of a message that went in, as its agent's own queue
   /// recorded it, [text] (S220): the line takes that message out of the
   /// queue, by its enqueue's text whole.
-  static TranscriptEntry _sent(TranscriptEntry entry, String text) {
-    final sent = SentAs(text);
-    return switch (entry) {
-      final ItemEntry entry => entry.sent(sent),
-      Skipped(:final typedAt) => Skipped(typedAt: typedAt, sentAs: sent),
-      _ => entry,
-    };
-  }
+  static TranscriptEntry _sent(TranscriptEntry entry, String text) =>
+      entry is ItemEntry ? entry.sent(SentAs(text)) : entry;
 
   /// Your message [id] whose [text] holds [images] image blocks after its
   /// words (S72): each drawn `[image]` until the server finds it, its
@@ -440,7 +429,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         : !imagesAreYours(joined);
     // Its text as its enqueue records it, its placeholders first, proves
     // the turn ask that typed it (S296).
-    if (notesOwn) return Skipped(typedAt: at, sentAs: SentAs(sentText(text)));
+    if (notesOwn) return typedNoteEntry(id: id, at: at, text: sentText(text));
     final words = joined == null ? sent : unmarked(joined.words);
     final your = chatItem(
       id: id,
@@ -633,6 +622,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         artifactVersion: url == null ? null : version,
         ran: claudeCallRun(structured, at),
       ),
+      leaves: wakesSetIn(output),
     );
   }
 
@@ -658,7 +648,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     final type = block['type'];
     return switch (type) {
       'text' => switch (agentWords('${block['text'] ?? ''}')) {
-        null => const Skipped(saysNothing: true),
+        null => ItemEntry(item(ChatItemKind.quietEnd)),
         // Its words in a message its API stopped for a call, a progress
         // note: a line of the run, never its reply, as Codex's commentary
         // (L233; other-agents.md, part 3). Every entry of a message carries
@@ -793,10 +783,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
         context: reading,
         peer: peer,
       ),
-      Skipped(:final saysNothing) => ContextEntry(
-        reading,
-        saysNothing: saysNothing,
-      ),
+      Skipped() => ContextEntry(reading),
       _ => entry,
     };
   }
@@ -1005,14 +992,12 @@ final class ClaudeAdapter implements TranscriptAdapter {
   /// (S211; [turnStartOf]). The server's typed note keeps its text and
   /// time, which prove the turn ask that typed it (S296), and takes
   /// nothing out of the queue, which its `remove` did.
-  static TranscriptEntry _takenIn(TranscriptEntry entry) => switch (entry) {
-    ItemEntry(:final item) => entry.drawing(item, typedIn: false),
-    Skipped(:final typedAt?, :final sentAs?) => Skipped(
-      takenIn: (text: sentAs.text, at: typedAt),
-    ),
-    Skipped() => const Skipped(),
-    _ => entry,
-  };
+  static TranscriptEntry _takenIn(TranscriptEntry entry) =>
+      switch ((entry, noteLineOf(entry))) {
+        (_, final note?) => Skipped(takenIn: note),
+        (final ItemEntry entry, _) => entry.drawing(entry.item, typedIn: false),
+        _ => entry,
+      };
 
   /// An artifact Claude linked to the chat (SPEC §11), as its chip, where
   /// the link went by (S105). Claude writes a frame-link at each publish,

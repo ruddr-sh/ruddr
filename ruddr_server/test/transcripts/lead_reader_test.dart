@@ -95,6 +95,51 @@ void main() {
     },
   );
 
+  test(
+    "Given your message and a call, its turn over with a lone `·`, then a member's mail, and a page beginning with the agent's answer to it, "
+    "when the page's lead is read back from before it, "
+    "then the turn isn't yours and goes on (S966).",
+    () {
+      final items = [
+        _item(ChatItemKind.userText, 'ask', 0),
+        _item(ChatItemKind.toolCall, 'publish', 1),
+        _item(ChatItemKind.quietEnd, 'dot', 2),
+        _item(ChatItemKind.fromAgent, 'mail', 3),
+        _item(ChatItemKind.assistantText, 'answer', 4),
+      ];
+
+      final lead = _leadBefore(items, 4, items.sublist(4), null);
+
+      expect(_named(lead), {
+        'yours': false,
+        'turnEnded': false,
+        'yourCalls': <String>{},
+      });
+    },
+  );
+
+  test(
+    "Given your message and the agent's answer, then a unit's step that Ruddr typed in, and a page beginning with the agent's answer to it, "
+    "when the page's lead is read back from before it, "
+    "then the turn isn't yours and goes on (S966).",
+    () {
+      final items = [
+        _item(ChatItemKind.userText, 'ask', 0),
+        _item(ChatItemKind.assistantText, 'answer', 1),
+        _item(ChatItemKind.quietStart, 'step', 2),
+        _item(ChatItemKind.assistantText, 'word', 3),
+      ];
+
+      final lead = _leadBefore(items, 3, items.sublist(3), null);
+
+      expect(_named(lead), {
+        'yours': false,
+        'turnEnded': false,
+        'yourCalls': <String>{},
+      });
+    },
+  );
+
   group(
     "Given your message and a call its limit cut short, then Ruddr's resume, and a page beginning with the agent's report after it,",
     () {
@@ -186,14 +231,14 @@ final class _Thread {
       case ChatItemKind.userText when !item.queued:
         yours = true;
         turnEnded = false;
-      case ChatItemKind.assistantText:
+      case ChatItemKind.assistantText || ChatItemKind.quietEnd:
         turnEnded = true;
       // Ruddr's resume goes on with the turn it cut short, whoever's it
       // was (team/p29 A).
       case ChatItemKind.notice
           when item.ruddrResume == true && !item.id.startsWith('live:'):
         turnEnded = false;
-      case ChatItemKind.fromAgent:
+      case ChatItemKind.fromAgent || ChatItemKind.quietStart:
       case ChatItemKind.notice when !item.id.startsWith('live:'):
       case ChatItemKind.decisionLine
           when item.decisionId != null &&
@@ -240,8 +285,8 @@ ChatItem _item(ChatItemKind kind, String id, int minute) => ChatItem(
   at: _at(minute),
 );
 
-/// A made-up history of up to 30 items, a minute apart: words, calls,
-/// messages of yours and of other agents, notices of jobs that name earlier
+/// A made-up history of up to 30 items, a minute apart: words, lone `·`s, calls,
+/// messages of yours, of other agents and of Ruddr's own, notices of jobs that name earlier
 /// calls, unknown ones or none, Ruddr's resumes, notes and patches on a
 /// decision, notes on a page, and what changes no turn.
 List<ChatItem> _history(Random random) {
@@ -264,7 +309,7 @@ List<ChatItem> _history(Random random) {
       queued: queued,
       at: at,
     );
-    items.add(switch (random.nextInt(20)) {
+    items.add(switch (random.nextInt(22)) {
       0 || 1 => item(ChatItemKind.userText),
       2 => item(ChatItemKind.userText, queued: true),
       3 || 4 || 5 => item(ChatItemKind.assistantText),
@@ -308,6 +353,8 @@ List<ChatItem> _history(Random random) {
         return item(ChatItemKind.toolCall, toolCallId: 'call-$i');
       }(),
       16 => item(ChatItemKind.startedAgent),
+      20 => item(ChatItemKind.quietEnd),
+      21 => item(ChatItemKind.quietStart),
       17 => item(
         ChatItemKind.stateUpdated,
       ).copyWith(stateBlock: random.nextBool() ? 's24' : null),

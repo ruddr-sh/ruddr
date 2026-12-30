@@ -137,9 +137,11 @@ final class GrokMirror implements TranscriptMirror {
   /// chat stopped before reads its goal and its loop; 5 since it gives the
   /// loops a resume's reminder names killed, marks the await that ends a
   /// loop as its stop, and marks a loop's command's end no firing (S541),
-  /// so a chat stopped before reads its loop gone, stopped, or standing.
+  /// so a chat stopped before reads its loop gone, stopped, or standing; 6
+  /// since a call's line names the wakes its agent asked Ruddr for (S966), so
+  /// one set before tells whose turn its line begins.
   @override
-  int get linesVersion => 5;
+  int get linesVersion => 6;
 
   /// Its goal paused, resumed or met (S531; S530's probe), which Grok
   /// writes no line of: the reader's `goal` line given again, the same

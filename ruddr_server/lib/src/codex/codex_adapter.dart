@@ -405,7 +405,7 @@ final class CodexAdapter implements TranscriptAdapter {
       // a line of the run, never its reply (L220; other-agents.md, part 3).
       // The final answer, and words with no label, are its reply.
       'AgentMessage' => switch (agentWords(_texts(item['content']))) {
-        null => const Skipped(saysNothing: true),
+        null => ItemEntry(drawn(ChatItemKind.quietEnd)),
         final text when item['phase'] == 'commentary' => ItemEntry(
           drawn(ChatItemKind.progressNote, text: text),
         ),
@@ -515,6 +515,7 @@ final class CodexAdapter implements TranscriptAdapter {
     final printed = '${item['aggregated_output'] ?? ''}';
     final output = toolText(printed, limit: toolLimit);
     final script = _command(item['command']);
+    final wakes = wakesSetIn(printed);
     // The session of a command left running, which this record ends.
     final session = switch (item['process_id']) {
       null => null,
@@ -541,6 +542,7 @@ final class CodexAdapter implements TranscriptAdapter {
           wholeLength: output.whole,
         ),
         endsSession: session,
+        leaves: wakes,
       );
     }
     if (stateCallOf(script) case final call?) {
@@ -559,6 +561,7 @@ final class CodexAdapter implements TranscriptAdapter {
           wholeLength: output.whole,
         ),
         endsSession: session,
+        leaves: wakes,
       );
     }
     return ItemEntry(
@@ -577,6 +580,7 @@ final class CodexAdapter implements TranscriptAdapter {
         wholeLength: output.whole,
       ),
       endsSession: session,
+      leaves: wakes,
     );
   }
 

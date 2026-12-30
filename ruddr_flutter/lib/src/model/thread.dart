@@ -1613,6 +1613,22 @@ final class YourAsk extends ThreadItem {
   const YourAsk({required super.id, required super.at});
 }
 
+/// The agent's lone `·`, by which it says that it has nothing for you (S966;
+/// quiet.md, The lone `·`). It draws nothing and never ends a run, but it ends
+/// its turn, as the agent's words do: what comes next may start another.
+final class QuietEnd extends ThreadItem {
+  const QuietEnd({required super.id, required super.at});
+}
+
+/// What went into the agent with no line of its own in the chat (S966; quiet.md,
+/// *Whose turn it is*): what Ruddr typed by itself, as a unit's step, or a note or
+/// an answer of yours that a page or a decision holds; or the end of a job whose
+/// agent draws none. It draws nothing and never ends a run, but it may start a
+/// turn, one you didn't, as a member's mail does.
+final class QuietStart extends ThreadItem {
+  const QuietStart({required super.id, required super.at});
+}
+
 /// What an agent changed on your ask (SPEC §20): the app's own Rename,
 /// Archive and Delete of a chat, and New project, a project's Rename…,
 /// Colour… and a note on it.
@@ -2480,17 +2496,18 @@ List<ThreadEntry> entriesOf(
   final running = _runningAtFoot(working && !underway ? items : const []);
   // Where [lead] holds from: the first item, or past what K2 reads.
   final leadAt = lead == null ? items.length : leadPast(items, untold);
-  // Where the turns stand as the items begin, as their page says, unless
-  // they begin at the chat's start, where no turn came before.
-  final before = fromStart || leadAt > 0 ? null : lead;
+  // Where the turns stand as the items begin, as their page says: the chat's
+  // first page too, which may leave out what came before its first item drawn
+  // (S966).
+  final before = leadAt > 0 ? null : lead;
   // Whether the turn is yours.
   var yours = answersMail || (before?.yours ?? true);
   // The ids of the calls made in turns of yours, whose jobs answer you.
   final yourCalls = <String>{...?lead?.yourCalls};
   // Whether a user line now starts a turn: the agent's latest step is its
-  // words, before the items too as their page says, or nothing came before
-  // it in the chat, or it is the turn's start the thread begins with.
-  var turnEnded = fromStart || (before?.turnEnded ?? false);
+  // words or its lone `·`, before the items too as their page says, or nothing
+  // came before it in the chat, or it is the turn's start the thread begins with.
+  var turnEnded = before?.turnEnded ?? fromStart;
   // How many entries came before the latest ask that draws nothing: what
   // comes right after it is none of the run, or the words, before it.
   int? askedAt;
@@ -2576,6 +2593,8 @@ List<ThreadEntry> entriesOf(
         entries.add(ThreadLinePiece(item));
       case Thinking():
         break;
+      case QuietEnd():
+        turnEnded = true;
       // An ask you sent as its box came opens a turn of yours, as a message
       // of yours does, and draws nothing (S900).
       case YourAsk():
@@ -2615,7 +2634,8 @@ List<ThreadEntry> entriesOf(
       case FromAgent() ||
           Notice(live: false) ||
           DecisionLine(yours: true) ||
-          PageLine(yours: true):
+          PageLine(yours: true) ||
+          QuietStart():
         if (turnEnded) {
           yours =
               answersMail ||
@@ -2623,7 +2643,7 @@ List<ThreadEntry> entriesOf(
               (item is Notice && yourCalls.contains(item.callId));
         }
         turnEnded = false;
-        addLine(item);
+        if (item is! QuietStart) addLine(item);
       // A change the agent made on your ask is a line of its run, from the
       // server's records, which neither starts a turn nor goes on with one.
       case Notice() ||

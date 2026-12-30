@@ -1276,6 +1276,29 @@ void main() {
           );
 
           test(
+            'when the tests end, the server starts again as Claude works on it, and then Claude says "The tests pass.", '
+            'then the turn that ends with those words answers you (S966).',
+            () async {
+              final moves = await chatOf(AgentKind.claude, [
+                ...before,
+                end.first,
+              ]);
+              final tail = (await moves.startedNow().follow(moves.chat.id!))!;
+              addTearDown(tail.close);
+              final ends = <bool>[];
+              tail.events.listen((event) {
+                if (event is TailTurnFinished) ends.add(event.answered);
+              });
+              await tail.ready;
+
+              await moves.writes('s-1', end.skip(1).toList());
+              await tail.caughtUp();
+
+              expect(ends, [true]);
+            },
+          );
+
+          test(
             'when its map is cut there, kept, and read by a server started once the tests ended with "The tests pass.", '
             'then the map counts those words as a message, its first.',
             () async {

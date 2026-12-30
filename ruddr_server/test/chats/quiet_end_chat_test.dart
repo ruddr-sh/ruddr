@@ -8,10 +8,10 @@ import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 
-/// A turn the owner didn't start ends with `·` alone, which Ruddr drops
-/// (quiet.md, The lone `·`; S53): the `·` is no item of the chat, on its
-/// stream, on its pages or in its row, so nothing of the agent's ends the
-/// turn's run of lines. Words beside such a line are the message alone (L751).
+/// A turn the owner didn't start ends with `·` alone, which draws nothing
+/// (quiet.md, The lone `·`; S53): on its stream and its pages the `·` is the
+/// turn's end and no words of the agent's ([ChatItemKind.quietEnd]; S966), and
+/// its row leaves it out. Words beside such a line are the message alone (L751).
 void main() {
   withServerpod('A turn ending with a lone dot', (sessionBuilder, _) {
     group(
@@ -88,17 +88,20 @@ void main() {
             });
 
             test(
-              'then its stream carries the member\'s mail alone, nothing of the agent\'s.',
+              'then its stream carries the member\'s mail and that the turn ended quietly, no words of the agent\'s.',
               () {
                 expect(
                   [for (final item in streamed) (item.kind, item.text)],
-                  [(ChatItemKind.fromAgent, 'Tests pass on main.')],
+                  [
+                    (ChatItemKind.fromAgent, 'Tests pass on main.'),
+                    (ChatItemKind.quietEnd, null),
+                  ],
                 );
               },
             );
 
             test(
-              'then its page ends with the member\'s mail, after the agent\'s "Done.".',
+              'then its page ends with the member\'s mail and the quiet end, after the agent\'s "Done.".',
               () {
                 expect(
                   [for (final item in paged) (item.kind, item.text)],
@@ -106,6 +109,7 @@ void main() {
                     (ChatItemKind.userText, 'Run the tests.'),
                     (ChatItemKind.assistantText, 'Done.'),
                     (ChatItemKind.fromAgent, 'Tests pass on main.'),
+                    (ChatItemKind.quietEnd, null),
                   ],
                 );
               },

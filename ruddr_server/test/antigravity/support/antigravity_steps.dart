@@ -66,12 +66,18 @@ String antigravityCutStep(int index, DateTime at, {required String? words}) =>
     );
 
 /// Step [index]: the result of a command that ran to its end.
-String antigravityResult(int index, DateTime at) => _step(
+String antigravityResult(
+  int index,
+  DateTime at, {
+  String printed = 'tide',
+}) => _step(
   index,
   'MODEL',
   'GENERIC',
   at,
-  also: {'content': 'Command exited with code 0.\n\nCommand output:\ntide'},
+  also: {
+    'content': 'Command exited with code 0.\n\nCommand output:\n$printed',
+  },
 );
 
 /// Step [index]: the result of a command cut short.

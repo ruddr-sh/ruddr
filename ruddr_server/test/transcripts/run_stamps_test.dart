@@ -104,6 +104,34 @@ void main() {
   );
 
   test(
+    'Given a call, a lone `·`, another agent\'s mail, a unit\'s step that Ruddr typed in and a call, '
+    'when they are stamped from the chat\'s start, '
+    'then they are one run\'s places from 0, and neither the `·` nor the step is one of them (S966).',
+    () {
+      final items = [
+        _item(ChatItemKind.toolCall, 'c1', 0),
+        _item(ChatItemKind.quietEnd, 'q1', 1),
+        _item(ChatItemKind.fromAgent, 'm1', 2),
+        _item(ChatItemKind.quietStart, 'w1', 3),
+        _item(ChatItemKind.toolCall, 'c2', 4),
+      ];
+
+      final stamped = RunStamper(noRun).stampAll(items);
+
+      expect(
+        [for (final item in stamped) (item.id, item.runId, item.runAt)],
+        [
+          ('c1', 'c1', 0),
+          ('q1', null, null),
+          ('m1', 'c1', 1),
+          ('w1', null, null),
+          ('c2', 'c1', 2),
+        ],
+      );
+    },
+  );
+
+  test(
     'Given the calls c1 and c2, with Ruddr\'s own lines among them, each as its maker marked it: a decision\'s card, its answer\'s notice, a page\'s move and a thread\'s line, '
     'when they are stamped from the chat\'s start, '
     'then c1 and c2 are c1\'s run at 0 and 1, and Ruddr\'s lines in none.',

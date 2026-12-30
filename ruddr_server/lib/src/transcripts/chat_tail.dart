@@ -510,10 +510,16 @@ final class ChatTail {
   /// reads.
   final Future<CommandLedger?> Function(String path)? ledgerOf;
 
-  /// The jobs its agent left running in turns of yours before a line's start in
-  /// the transcript at a path ([JobsLeft]; S941): what the tail takes as it starts
-  /// there, so that the turn one's end begins answers you. None without it.
-  final Future<JobsLeft> Function(String path, int start)? jobsLeft;
+  /// The jobs its agent left in turns of yours before a line's start in the
+  /// transcript at a path ([JobsLeft]; S941), those running and those whose ends
+  /// began the turn under way there, `ended` (S966): what the tail takes as it
+  /// starts there, so that the turn one's end begins answers you. None without it.
+  final Future<JobsLeft> Function(
+    String path,
+    int start, {
+    required List<String> ended,
+  })?
+  jobsLeft;
 
   /// Since when hc says its agent works, while it does, as its terminal's
   /// word dates it, when no server heard it go to work (chat.md, *Its next
@@ -1141,12 +1147,6 @@ final class ChatTail {
       }
       if (_closed || _isOver) return;
       if (start > 0) {
-        if (await jobsLeft?.call(path, start)
-            case (:final yours, :final noted)?) {
-          _turn.jobs.addAll(yours);
-          _toYou.jobs.addAll(noted);
-        }
-        if (_closed || _isOver) return;
         await _readBack(path, start, workingSince: workingSince?.call());
       } else {
         _told = TurnLines.start;
@@ -1264,7 +1264,7 @@ final class ChatTail {
         if (hinted ||
             _callsIn(entry) ||
             _moves(entry) ||
-            jobEndedIn(entry) != null ||
+            jobsEndedIn(entry).isNotEmpty ||
             jobsIn(entry).isNotEmpty) {
           answers.add((offset: line.offset, entry: entry));
         }
@@ -1290,6 +1290,19 @@ final class ChatTail {
       }
       if (first) break;
     }
+    // Whose the jobs left here are, before the turn an end of theirs began is
+    // taken.
+    final ended = [
+      for (final (offset: _, :entry) in answers)
+        if (turnStartOf(entry) != null) ...jobsEndedIn(entry),
+    ];
+    if (await jobsLeft?.call(path, start, ended: ended)
+        case (:final yours, :final noted, :final marked)?) {
+      _turn.jobs.addAll(yours);
+      _toYou.jobs.addAll(noted);
+      _toYou.marked.addAll(marked);
+    }
+    if (_closed || _isOver) return;
     _told = TurnLines.start.then(told);
     // The turn under way's newest start, when it's open (S211;
     // AgentRecord.atWork, rule 4): its lines read as they came.
@@ -1319,9 +1332,9 @@ final class ChatTail {
         begunByYou = startsYours(entry) || (begun != null && begunByYou);
         begun = (at: at, place: _placeAt(offset));
         _begun.add(offset);
-        final job = jobEndedIn(entry);
-        _turn.begins(offset, job: job);
-        _toYou.begins(offset, job: job);
+        final jobs = jobsEndedIn(entry);
+        _turn.begins(offset, jobs: jobs);
+        _toYou.begins(offset, jobs: jobs);
       } else if (endsTurn(entry)) {
         begun = null;
       }
@@ -1694,9 +1707,9 @@ final class ChatTail {
       if (turnStartOf(entry) case final at?) {
         flush();
         _begun.add(line.offset);
-        final job = jobEndedIn(entry);
-        _turn.begins(line.offset, job: job);
-        _toYou.begins(line.offset, job: job);
+        final jobs = jobsEndedIn(entry);
+        _turn.begins(line.offset, jobs: jobs);
+        _toYou.begins(line.offset, jobs: jobs);
         _tell(TailTurnBegan(at: at, place: place, yours: startsYours(entry)));
       }
       final (items: shown, :again) = _toYou.take(entry, drawn);
@@ -1727,8 +1740,8 @@ final class ChatTail {
               if (_backAs(each) case final out?) removed.add(out.id);
             }
           }
-          drawn.forEach(_turn.take);
-          if (entry.leaves case final job?) _turn.leaves(job);
+          entry.saysNothing ? _turn.saysNothing() : drawn.forEach(_turn.take);
+          _turn.leaves(entry.leaves);
           // Its calls run, and those its results answer stop (S279); the
           // transient one it ends goes (S534).
           if (entry.endsCall case final output?) {
@@ -1764,7 +1777,6 @@ final class ChatTail {
           }
         case ContextEntry(reading: final read):
           reading = (reading: read, place: place);
-          if (entry.saysNothing) _turn.saysNothing();
         case CallEnded(:final callId):
           callGone(callId, stopped, line);
         case final Enqueued enqueued:
@@ -1814,8 +1826,6 @@ final class ChatTail {
         // The server's typed note, which draws nothing, went in or was
         // taken into the turn under way: what proves the turn ask that
         // typed it, after what the lines before it drew (S296).
-        case Skipped(saysNothing: true):
-          _turn.saysNothing();
         case Skipped() when noteLineOf(entry) != null:
           notesIn(noteLinesOf(entry), line);
         // A command of yours its agent ran itself (S740).

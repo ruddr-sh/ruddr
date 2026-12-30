@@ -1,12 +1,15 @@
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show routineNote, typedNote;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show
         claudeBackgroundCall,
+        claudeCommandCall,
+        claudeCommandEnded,
         claudeEnqueue,
         claudePrompt,
         claudeRemove,
@@ -22,7 +25,8 @@ import 'support/call_world.dart';
 /// ends with words, which are a message to you (S941; quiet.md, *Whose turn it
 /// is*), as a turn your message began does; one that ends with `·` alone calls
 /// no one. So does the turn that a job's end begins, where the job was left
-/// running in a turn of yours, by your message or your note.
+/// running in a turn of yours, by your message or your note, and one that a wake
+/// begins which its agent asked for in such a turn (S966).
 void main() {
   withServerpod('Calls for a note of yours', (sessionBuilder, _) {
     group('Given a working chat with its transcript,', () {
@@ -307,6 +311,71 @@ void main() {
         () async {
           await leavesTests('<hc from="t12 builder">done: S1.</hc>');
           await testsEnd(words: 'The tests pass.');
+
+          expect(await callsMade(), isEmpty);
+        },
+      );
+
+      /// Writes the turn that [prompt] begins, 1 s after [at], in which its agent
+      /// asks for the wake w3 and says nothing, then w3's, which ends with [words]
+      /// 9 s after [at] (mechanics only).
+      Future<void> wakesFrom(String prompt, {required String words}) async {
+        final asked = at.add(const Duration(seconds: 4));
+        await world.write(agent, transcript, [
+          claudePrompt('p1', prompt, at.add(const Duration(seconds: 1))),
+          claudeCommandCall(
+            'c1',
+            'ruddr wake at 11:00',
+            at.add(const Duration(seconds: 2)),
+          ),
+          claudeCommandEnded(
+            'c1',
+            'w3 · wakes you at 11:00',
+            at.add(const Duration(seconds: 3)),
+          ),
+          claudeTurnEnd('e1', asked),
+        ], end: asked);
+        final end = at.add(const Duration(seconds: 9));
+        await world.write(agent, transcript, [
+          claudePrompt(
+            'w1',
+            typedNote(['wake w3 · it\'s 11:00']),
+            at.add(const Duration(seconds: 7)),
+          ),
+          claudeReply(
+            'r1',
+            words,
+            at.add(const Duration(seconds: 8)),
+            tokens: 3000,
+          ),
+          claudeTurnEnd('e2', end),
+        ], end: end);
+      }
+
+      test(
+        'when a wake asked for in your message\'s turn comes, and its turn ends with "It landed.", '
+        'then one finished call is made for its chat (S966).',
+        () async {
+          await wakesFrom(
+            'Tell me at 11:00 whether it landed.',
+            words: 'It landed.',
+          );
+
+          expect(await callsMade(), [(CallType.finished, agent.chatId)]);
+        },
+      );
+
+      test(
+        'when a wake asked for on a run of your routine comes, and its turn ends with "A third rose.", '
+        'then no call is made, as a run makes none (S966).',
+        () async {
+          await wakesFrom(
+            routineNote(
+              name: 'The numbers',
+              instructions: 'Read the numbers, then again at 11:00.',
+            ),
+            words: 'A third rose.',
+          );
 
           expect(await callsMade(), isEmpty);
         },

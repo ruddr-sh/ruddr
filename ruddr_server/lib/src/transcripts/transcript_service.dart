@@ -199,6 +199,12 @@ final class TranscriptService {
   void Function(int chatId, AgentKind kind, UnreadIn reader, Object? name)?
   onUnread;
 
+  /// Since when chat `chatId`'s agent waits for a wake it asked Ruddr for
+  /// ([Wakes.askedSince]): a tail that starts reads back to there for whose turn
+  /// it was asked in (S966). None without it, and null for a chat that waits for
+  /// none.
+  DateTime? Function(int chatId)? wakesSince;
+
   /// Which file each session's transcript is in (S778), for a chat whose
   /// terminal is gone, or about to start: a live one's labels name it
   /// (SessionStarts). None takes each where its row names it.
@@ -1544,23 +1550,35 @@ final class TranscriptService {
     }
   }
 
-  /// The jobs that [chat]'s agent left running in turns of yours in its
-  /// transcript at [path], as they stand at [start] there ([jobsLeftAt]; S941):
-  /// none where its background reader says that none runs, and none for a
-  /// transcript that isn't its current one, or can't be read.
-  Future<JobsLeft> _jobsLeft(Chat chat, String path, int start) async {
+  /// The jobs that [chat]'s agent left in turns of yours in its transcript at
+  /// [path], as they stand at [start] there ([jobsLeftAt]; S941): those running, and
+  /// [ended], whose ends began the turn under way there (S966). None where [ended]
+  /// is empty, its background reader says that none runs and it waits for no wake
+  /// ([wakesSince]); and none for a transcript that isn't its current one, or can't
+  /// be read.
+  Future<JobsLeft> _jobsLeft(
+    Chat chat,
+    String path,
+    int start, {
+    required List<String> ended,
+  }) async {
     final reader = _backgroundOf(chat.id!);
     if (reader == null || reader.path != path) return noJobsLeft;
     try {
       final commands = (await reader.left()).commands;
-      if (commands.isEmpty) return noJobsLeft;
+      final since = [
+        for (final command in commands) command.since,
+        ?wakesSince?.call(chat.id!),
+      ];
+      if (since.isEmpty && ended.isEmpty) return noJobsLeft;
       return await jobsLeftAt(
         path,
         start,
         agentAdapter(chat.agentKind),
-        since: commands
-            .map((command) => command.since)
-            .reduce((a, b) => a.isBefore(b) ? a : b),
+        since: since.isEmpty
+            ? null
+            : since.reduce((a, b) => a.isBefore(b) ? a : b),
+        ended: ended,
       );
     } on FileSystemException catch (error) {
       _log('could not read whose the commands left running in $path: $error');
@@ -6067,7 +6085,8 @@ final class TranscriptService {
       path: path,
       log: _log,
       ledgerOf: (path) => _ledgerAt(chat, path),
-      jobsLeft: (path, start) => _jobsLeft(chat, path, start),
+      jobsLeft: (path, start, {required ended}) =>
+          _jobsLeft(chat, path, start, ended: ended),
       // Since when its agent works, as hc's word on its terminal dates it
       // (S336; chat.md, *Its next step*, 4), when no server heard it go to
       // work: this one hears each later move, as back from an Allow? or a

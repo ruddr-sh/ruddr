@@ -754,6 +754,17 @@ final class Wakes implements UnreadReviews {
   /// waits, or fired with its line still owed to it.
   bool waitsFor(int chatId) => _asks.values.any((ask) => ask.chatId == chatId);
 
+  /// When chat [chatId]'s oldest ask was made, of those that wait or whose line is
+  /// still owed to it (S966); null for none.
+  DateTime? askedSince(int chatId) {
+    DateTime? oldest;
+    for (final ask in _asks.values) {
+      if (ask.chatId != chatId) continue;
+      if (oldest == null || ask.at.isBefore(oldest)) oldest = ask.at;
+    }
+    return oldest;
+  }
+
   // The fires.
 
   /// Fires, in [transaction], the asks that wait for a land of the units

@@ -273,6 +273,22 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// issue in issue; with id `issue:<id>`. Its card, as a review's is a
   /// [pageCard]'s. Undo takes it away.
   issueCard,
+
+  /// Its agent's lone `·`, by which it says that it has nothing for you
+  /// (S966; quiet.md, The lone `·`). It draws nothing and never ends a
+  /// run, but it ends its turn, as the agent's words do: what comes next
+  /// may begin another. An app from before it doesn't know it, and draws
+  /// what it drew.
+  quietEnd,
+
+  /// What went into its agent with no line of its own in the chat (S966;
+  /// quiet.md, *Whose turn it is*): what Ruddr typed by itself, as a unit's
+  /// step, or a note or an answer of yours that a page or a decision holds;
+  /// or the end of a job whose agent draws none, as Antigravity's. It draws
+  /// nothing and never ends a run, but it may begin a turn, one you didn't
+  /// start, as a member's mail does. An app from before it doesn't know it,
+  /// and draws what it drew.
+  quietStart,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -379,6 +395,10 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.diskOutage;
       case 'issueCard':
         return ChatItemKind.issueCard;
+      case 'quietEnd':
+        return ChatItemKind.quietEnd;
+      case 'quietStart':
+        return ChatItemKind.quietStart;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

@@ -164,13 +164,12 @@ bool isInterrupt(ChatItem item) =>
 
 /// When [entry]'s line starts its agent's turn, as at work reads it (S211;
 /// AgentRecord.atWork, rule 1): a message that went in, yours, a mail, or
-/// the server's watch line or note ([ItemEntry.typedIn],
-/// [Skipped.typedAt]), or a background job's completion notice
+/// the server's watch line or note, or the end of a job whose agent draws none
+/// ([ItemEntry.typedIn]), or a background job's completion notice
 /// ([ItemEntry.startsTurn]). Null for every other line: Claude's local
 /// commands, a compaction's summary, a message Claude takes into the turn
 /// under way, and what the agent does in it.
 DateTime? turnStartOf(TranscriptEntry entry) => switch (entry) {
-  Skipped(:final typedAt?) => typedAt,
   ItemEntry(:final item, failure: null, :final startsTurn, :final typedIn)
       when (startsTurn || typedIn) && !isInterrupt(item) =>
     item.at,
@@ -782,8 +781,8 @@ String _shownAt(DateTime at, Duration offset) {
 /// quiet skill's mark, a line that holds `·` (U+00B7) alone, first or last in
 /// it, and the empty lines beside that (L751). Null for the mark with no words
 /// beside it, the skill's end of a turn the owner didn't start (quiet.md, The
-/// lone `·`), which is no chat item: it draws no line or bubble and is no
-/// row's latest message.
+/// lone `·`). Its item ([ChatItemKind.quietEnd]) draws no line or bubble and is
+/// no row's latest message, and ends its turn as words do (S966).
 ///
 /// A `•`, a `.`, a `·` in a line of words or indented, as a list's or a
 /// code's is, and one between two paragraphs stay as written.
@@ -807,11 +806,10 @@ String? agentWords(String text) {
 
 const _quietMark = '\u00b7';
 
-/// The entry of a message that went into the agent, [text] as it was sent:
-/// none for the server's typed note, which draws no bubble of yours, since
-/// the decision's lines in the chat stand for it ([isTypedNote]), but its
-/// text, which proves the turn ask that typed it, for every agent (S296;
-/// [Skipped.sentAs]); else its item ([messageItem]).
+/// The entry of a message that went into the agent, [text] as it was sent: the
+/// server's typed note ([isTypedNote]) draws nothing, since the decision's lines in
+/// the chat stand for it, but its text proves the turn ask that typed it, for
+/// every agent (S296; [typedNoteEntry]); any other is its item ([messageItem]).
 ///
 /// With [joins], for Claude, whose box joins what's typed into it while it
 /// holds a message whose Enter it lost or hasn't taken, a message made of
@@ -1014,7 +1012,7 @@ TranscriptEntry joinedEntry({
         ),
       };
   if (yours == null && others.isEmpty) {
-    return Skipped(typedAt: at, sentAs: SentAs(text));
+    return typedNoteEntry(id: id, at: at, text: text);
   }
   final items = [
     ?yours,
@@ -1035,8 +1033,54 @@ TranscriptEntry joinedEntry({
     images: images,
     notes: typed,
     typedIn: true,
+    ends: wakesEndedIn(typed),
   );
 }
+
+/// The entry of the server's typed notes alone that went in as message [id],
+/// [text] as its agent recorded it: its item draws nothing and may begin a turn
+/// that isn't yours ([ChatItemKind.quietStart]; S966), and its line proves the
+/// turn asks that typed them ([noteLinesOf]).
+ItemEntry typedNoteEntry({
+  required String id,
+  required DateTime at,
+  required String text,
+}) {
+  final notes = typedNotesIn(text);
+  return ItemEntry(
+    chatItem(id: id, kind: ChatItemKind.quietStart, at: at),
+    notes: notes,
+    typedIn: true,
+    sentAs: SentAs(text),
+    ends: wakesEndedIn(notes),
+  );
+}
+
+/// The wakes that [printed], what a command of its agent's printed, says it asked
+/// Ruddr for (S966), each by the name its line comes back with ([wakesEndedIn]):
+/// `w5` of `w5 · wakes you at 11:00` (Wakes), and `try 12` of a run of its tests,
+/// which wakes it as one ends, `try 12 · on GitHub · wakes you once it ends`.
+List<String> wakesSetIn(String printed) => [
+  if (printed.contains(' · wakes you '))
+    for (final wake in _wakeSet.allMatches(printed)) wake[1]!,
+];
+
+final _wakeSet = RegExp(
+  r'^(w\d+|try \d+) · (?:.* · )?wakes you ',
+  multiLine: true,
+);
+
+/// The wakes whose lines the server's typed [notes] hold, by the names they were
+/// asked under ([wakesSetIn]): `w5` of `wake w5 · it's 11:00`, and `try 12` of
+/// `wake w6 · try 12 passed`. The focus a compaction was asked with is its agent's
+/// own, whatever it quotes ([compactedFocus]).
+List<String> wakesEndedIn(Iterable<String> notes) => [
+  for (final note in notes)
+    for (final line in note.split('\n').takeWhile((it) => it != compactedFocus))
+      if (_wakeEnded.firstMatch(line) case final wake?) wake[2] ?? wake[1]!,
+];
+
+final _wakeEnded = RegExp(r'^wake (w\d+) · (?:(try \d+) )?');
 
 /// The server's typed notes [entry]'s line holds, which draw nothing
 /// (S296, S697): each as its agent recorded it, and when it went in. One

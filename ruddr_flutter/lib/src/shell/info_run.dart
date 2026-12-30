@@ -1693,8 +1693,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
     RoutineLine() ||
     RoutineRun() ||
     DiskOutage() ||
-    // It draws nothing (S900).
-    YourAsk() => '',
+    // They draw nothing (S900, S966).
+    YourAsk() ||
+    QuietEnd() ||
+    QuietStart() => '',
     // Each draws its own line.
     RunRest() ||
     // Each draws its own line.

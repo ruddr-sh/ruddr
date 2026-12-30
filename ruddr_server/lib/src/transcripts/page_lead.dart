@@ -129,14 +129,14 @@ final class LeadReader {
 /// its first user line), and so does an ask you sent as its box came (S900), or
 /// a run of a routine you asked for (S682; routines.md, *A run*). Ruddr's
 /// resume starts none: it goes on with the turn it cut short, whoever started
-/// it (team/p29 A). Another agent's
-/// mail, a notice of the transcript's, or your note or answer on a decision
-/// or your note or write on a page starts one when the agent's words come
-/// right before it, past what changes nothing: one you didn't start, unless
-/// it came before the chat was made ([createdAt]), which makes it yours, or
-/// it is a finished job's notice whose call, the one that left the job
-/// running, was made in a turn of yours. Before the chat's first turn, the
-/// turn is yours.
+/// it (team/p29 A). Another agent's mail, a notice of the transcript's, what went
+/// in with no line of its own ([ChatItemKind.quietStart]; S966), or your note or
+/// answer on a decision or your note or write on a page starts one when the
+/// agent's words, or its lone `·` (S966), come right before it, past what changes
+/// nothing: one you didn't start, unless it came before the chat was made
+/// ([createdAt]), which makes it yours, or it is a finished job's notice whose
+/// call, the one that left the job running, was made in a turn of yours. Before
+/// the chat's first turn, the turn is yours.
 final class TurnReader {
   TurnReader({this.createdAt});
 
@@ -220,7 +220,8 @@ enum _Step {
   /// the turn going otherwise.
   mayStart,
 
-  /// The agent's words: what comes next may start a turn.
+  /// The agent's words, or its lone `·` (S966): what comes next may start a
+  /// turn.
   words,
 
   /// Keeps the turn going: what comes next starts none.
@@ -239,8 +240,8 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.routineRun => item.routine == null ? _Step.none : _Step.yours,
   // So is what it says to an ask you sent as its box came (S900).
   ChatItemKind.yourAsk => _Step.yours,
-  ChatItemKind.assistantText => _Step.words,
-  ChatItemKind.fromAgent => _Step.mayStart,
+  ChatItemKind.assistantText || ChatItemKind.quietEnd => _Step.words,
+  ChatItemKind.fromAgent || ChatItemKind.quietStart => _Step.mayStart,
   // Only the live tail brings an item whose id starts with `live:`.
   ChatItemKind.notice =>
     item.id.startsWith('live:')
@@ -343,13 +344,16 @@ final class ThreadFold {
   /// 41 GB of them on one PC, and again by the version before where someone goes
   /// back to it. So a change that what was folded before can stand beside keeps
   /// it, as S941's, since which the words that end a turn your note began are a
-  /// bubble: those folded before it stay in their runs (S992).
+  /// bubble: those folded before it stay in their runs (S992). So does S966's,
+  /// since which an agent's lone `·` ends its turn, and what went in with no line
+  /// of its own starts one: what was folded before stands as it was read then.
   static const rules = 2;
 
   /// A fold that begins where [lead] says the turns stand, as entriesOf
-  /// begins a page's items (A170): at the chat's start when [fromStart];
-  /// with no lead, in a turn of yours that goes on, as entriesOf draws
-  /// what no page says. The turn it begins in was started by the item
+  /// begins a page's items (A170), the chat's first page's too, which may
+  /// leave out what came before its first item drawn (S966); with no lead, at
+  /// the chat's start when [fromStart], else in a turn of yours that goes on, as
+  /// entriesOf draws what no page says. The turn it begins in was started by the item
   /// [turnStart] names, when given ([ThreadFold.turnStart]).
   factory ThreadFold.at(
     ChatPageLead? lead, {
@@ -358,7 +362,7 @@ final class ThreadFold {
     String? turnStart,
   }) {
     final fold = ThreadFold(createdAt: createdAt);
-    if (fromStart) return fold;
+    if (lead == null && fromStart) return fold;
     fold
       .._yours = lead?.yours ?? true
       .._turnEnded = lead?.turnEnded ?? false
@@ -486,6 +490,17 @@ final class ThreadFold {
       _turnStart = item.id;
       return FoldStep.none;
     }
+    // Its agent's lone `·` draws nothing, and the run goes on under it, but its
+    // turn is over: what comes next may start another, as what went in with no
+    // line of its own does, which draws nothing either (S966).
+    if (item.kind == ChatItemKind.quietEnd) {
+      _turnEnded = true;
+      return FoldStep.none;
+    }
+    if (item.kind == ChatItemKind.quietStart) {
+      _mayStart(item);
+      return FoldStep.none;
+    }
     final drawn = _drawnOf(item);
     if (drawn == _Drawn.none) return FoldStep.none;
     var step = FoldStep.none;
@@ -530,14 +545,7 @@ final class ThreadFold {
       case _Drawn.line:
         switch (_stepOf(item)) {
           case _Step.mayStart:
-            if (_turnEnded) {
-              _yours =
-                  (createdAt != null && item.at.isBefore(createdAt!)) ||
-                  (item.kind == ChatItemKind.notice &&
-                      _yourCalls.contains(item.toolCallId));
-              _turnStart = item.id;
-            }
-            _turnEnded = false;
+            _mayStart(item);
           case _Step.goesOn:
             _turnEnded = false;
             if (item.kind == ChatItemKind.toolCall && _yours) {
@@ -561,6 +569,18 @@ final class ThreadFold {
       _days.add((day: day, itemId: item.id, at: item.at));
     }
     return step;
+  }
+
+  /// Takes that [item] starts a turn, where the one before is over.
+  void _mayStart(ChatItem item) {
+    if (_turnEnded) {
+      _yours =
+          (createdAt != null && item.at.isBefore(createdAt!)) ||
+          (item.kind == ChatItemKind.notice &&
+              _yourCalls.contains(item.toolCallId));
+      _turnStart = item.id;
+    }
+    _turnEnded = false;
   }
 
   /// What started since the last cut: its bubbles, runs and lines alone,
@@ -620,7 +640,8 @@ enum _Drawn {
   alone,
 
   /// Nothing: a call's result, a thinking, a key you pressed, your queued
-  /// message, an ask you sent as its box came, or what the app doesn't know.
+  /// message, an ask you sent as its box came, the agent's lone `·`, what went in
+  /// with no line of its own, or what the app doesn't know.
   none,
 }
 
@@ -707,6 +728,8 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.diskOutage => item.disk == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.runRest => _Drawn.line,
   ChatItemKind.yourAsk ||
+  ChatItemKind.quietEnd ||
+  ChatItemKind.quietStart ||
   ChatItemKind.thinking ||
   ChatItemKind.toolResult ||
   ChatItemKind.unknown => _Drawn.none,
