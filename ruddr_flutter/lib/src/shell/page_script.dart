@@ -19,11 +19,11 @@ import '../widgets/primary_key.dart';
 ///   primary key, on macOS, as for each Ctrl here), a click pins a
 ///   note: the page never sees it, and the app hears `ruddrNote` with the
 ///   element's id-anchored path, its tag, its text, its rect, the page's
-///   address with its state's name, and the question whose element holds
-///   it, if one does. With either, what's under the pointer takes an
-///   outline once the pointer rests on it, which glides from one element
-///   to the next (A49, A51), what a scroll brings under a still pointer
-///   too. Ctrl with another key is a shortcut: the
+///   address with its state's name, the question whose element holds it, if
+///   one does, and the layer's notes it takes in whole (A704). With either,
+///   what's under the pointer takes an outline once the pointer rests on it,
+///   which glides from one element to the next (A49, A51), what a scroll
+///   brings under a still pointer too. Ctrl with another key is a shortcut: the
 ///   outline goes at once, and clicks are the page's until Ctrl is let go
 ///   (decisions.md, *Ctrl to note*). On the phone, a long press notes what
 ///   it's on, unless the page took its context menu for itself (L56). A web
@@ -69,8 +69,9 @@ import '../widgets/primary_key.dart';
 ///   text first, then its path, telling the app `ruddrFound` when what it
 ///   finds changes, with each question's element's words.
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
-///   address it goes to, with the state's name: the text of the page's tab
-///   for it (`[role=tab]`), as design pages mark them.
+///   address it goes to, or writes itself as its tabs are picked, with the
+///   state's name: the text of the page's tab for it (`[role=tab]`), as
+///   design pages mark them.
 /// - **Its title:** `ruddrTitle` with the document's own title, empty for
 ///   none, once the document's head is in and again as it changes (L286).
 /// - **A box with the cursor** (L355): `ruddrBox`, whether one of the
@@ -387,9 +388,39 @@ const _script = r'''
     return tab.dataset.go || tab.getAttribute('aria-controls') ||
       (tab.getAttribute('href') || '').replace(/^#/, '') || tab.id || '';
   }
+  // A page made from the design kit holds drawings, each a section with its own
+  // tabs, whose picked one is its state, at `#<section>-<state>` (A734); the
+  // kit's first pages named the section by its data-key.
+  const drawings = '.dp-sec[data-states]';
+  const sectionOf = (drawing) => drawing.dataset.key || drawing.id;
+  // Whether the page holds any, looked for again once it changes.
+  let drawn = null;
+  const holdsDrawings = () => (drawn ??= !!document.querySelector(drawings));
+  // The address of the state [el] stands in: its drawing's own, whatever tab
+  // was picked last on the page; none for what's in no drawing of such a page;
+  // on any other, the page's.
+  function stateOf(el) {
+    if (!holdsDrawings()) return location.hash;
+    const drawing = el.closest(drawings);
+    const tab = drawing && drawing.querySelector('[data-go][aria-selected="true"]');
+    return tab ? '#' + sectionOf(drawing) + '-' + tab.dataset.go : '';
+  }
+  function standing(el) {
+    const address = stateOf(el);
+    return { address, name: nameOf(address) || (holdsDrawings() ? null : nearestName(el)) };
+  }
   function nameOf(address) {
     const bare = (address || '').replace(/^#/, '');
     if (!bare) return null;
+    const starts = (drawing) => sectionOf(drawing) && bare.startsWith(sectionOf(drawing) + '-');
+    // The longest, when two sections start alike, as the kit has it.
+    const [drawing] = Array.from(document.querySelectorAll(drawings)).filter(starts)
+      .sort((a, b) => sectionOf(b).length - sectionOf(a).length);
+    if (drawing) {
+      const state = bare.slice(sectionOf(drawing).length + 1);
+      const tab = Array.from(drawing.querySelectorAll('[data-go]')).find((each) => each.dataset.go === state);
+      return tab ? norm(tab.textContent) || null : null;
+    }
     let best = null;
     for (const tab of document.querySelectorAll('[role=tab]')) {
       const key = keyOf(tab);
@@ -578,15 +609,22 @@ const _script = r'''
   // Where each note's and question's element is in the window, a note's
   // words where it is on words, or null while it doesn't show, as the
   // app's cards stand level with them, and how far down the page is, which
-  // the app keeps as it leaves the page.
+  // the app keeps as it leaves the page; and the state each one's element
+  // stands in.
   function tellPlaces() {
     const at = placeOf;
     const places = {
-      notes: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY,
+      notes: {}, states: {}, questions: {}, viewport: [innerWidth, innerHeight], y: scrollY,
       height: document.scrollingElement ? document.scrollingElement.scrollHeight : innerHeight,
     };
-    for (const n of layer.notes) places.notes[n.id] = at(n);
-    for (const m of layer.marks) places.questions[m.id] = at(m);
+    for (const n of layer.notes) {
+      places.notes[n.id] = at(n);
+      if (n.el) places.states[n.id] = stateOf(n.el);
+    }
+    for (const m of layer.marks) {
+      places.questions[m.id] = at(m);
+      if (m.el) places.states[m.id] = stateOf(m.el);
+    }
     const said = JSON.stringify(places);
     if (said === placesSaid) return;
     placesSaid = said;
@@ -657,6 +695,7 @@ const _script = r'''
     tellTitle();
     // An attribute too, as one can hide words or show them.
     pageText = null;
+    drawn = null;
     if (page.some((r) => r.type !== 'attributes' || r.attributeName === 'id')) stale = true;
     soon();
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -850,7 +889,7 @@ const _script = r'''
     send('ruddrNote', {
       path: cssPath(first), tag: first.localName, text: textOf(first),
       rect: rangeRect(range) || rectOf(first),
-      address: location.hash, name: nameOf(location.hash) || nearestName(first),
+      ...standing(first),
       viewport: [innerWidth, innerHeight],
       lines: Math.min(a[0], b[0]) + '-' + Math.max(a[1], b[1]),
     });
@@ -910,6 +949,21 @@ const _script = r'''
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'dblclick', 'auxclick', 'contextmenu']) {
     addEventListener(type, swallow, true);
   }
+  // The layer's notes that a note on [el], or on [range] of its words, takes
+  // in whole, their element inside it or their words, whose begun ones come
+  // along (A704): by where each of them is now.
+  function takenIn(el, range) {
+    fresh();
+    const has = (node, at) => range.isPointInRange(node, at);
+    return layer.notes.filter((n) => {
+      if (!n.el || !el.contains(n.el)) return false;
+      if (!range) return true;
+      const own = n.range;
+      if (own) return has(own.startContainer, own.startOffset) && has(own.endContainer, own.endOffset);
+      const at = textMap(n.el).at;
+      return at.length > 0 && has(...at[0]) && has(at[at.length - 1][0], at[at.length - 1][1] + 1);
+    }).map((n) => n.id);
+  }
   // Tells the app of a note on what [e] is on: the page's, a question's
   // element included (decisions.md, A note on any element starts its own
   // thread).
@@ -919,9 +973,9 @@ const _script = r'''
     if (!(el instanceof Element)) return;
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el), rect: rectOf(el),
-      address: location.hash, name: nameOf(location.hash) || nearestName(el),
+      ...standing(el),
       viewport: [innerWidth, innerHeight],
-      ...(lined.on ? { lines: el.getAttribute('data-lines') } : {}),
+      ...(lined.on ? { lines: el.getAttribute('data-lines') } : { takesIn: takenIn(el, null) }),
     });
   }
   // A click to note inside the words you selected notes them; anywhere
@@ -1019,9 +1073,10 @@ const _script = r'''
     send('ruddrNote', {
       path: cssPath(el), tag: el.localName, text: textOf(el),
       rect: rangeRect(words.range) || rectOf(el),
-      address: location.hash, name: nameOf(location.hash) || nearestName(el),
+      ...standing(el),
       viewport: [innerWidth, innerHeight],
       words: { text: words.text, start: words.start },
+      takesIn: takenIn(el, words.range),
     });
     getSelection().removeAllRanges();
     chipped();
@@ -1310,12 +1365,23 @@ const _script = r'''
   function tellAddress() {
     send('ruddrAddress', { address: location.hash, name: nameOf(location.hash), y: scrollY });
   }
-  addEventListener('hashchange', () => {
+  function moved() {
     // The page's own handler shows the state first, and the layer finds its
     // elements again in it.
     stale = true;
     requestAnimationFrame(() => requestAnimationFrame(() => { tellAddress(); soon(); }));
-  });
+  }
+  addEventListener('hashchange', moved);
+  // An address the page writes itself, as the kit's tabs do, comes with no
+  // hashchange (A704).
+  for (const writes of ['pushState', 'replaceState']) {
+    const own = window.history[writes];
+    window.history[writes] = function (...given) {
+      const was = location.hash;
+      own.apply(this, given);
+      if (location.hash !== was) moved();
+    };
+  }
   addEventListener('flutterInAppWebViewPlatformReady', () => {
     state.ready = true;
     send('ruddrReady', { address: location.hash, name: nameOf(location.hash), path: location.pathname });

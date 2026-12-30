@@ -12,6 +12,7 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
 import '../widgets/fold.dart';
+import '../shell/begun_notes.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
@@ -100,7 +101,7 @@ class FilesFileScreen extends HookConsumerWidget {
     // The lines a new note takes while it's written, and whether the sheet
     // holds the file's threads: from the start with your reply begun in one
     // as the window narrowed (A543).
-    final writing = useState<NoteOn?>(null);
+    final writing = useState<({NoteOn on, KeptBox box})?>(null);
     final listOpen = useState(
       useMemoized(
         () => switch (place.focused) {
@@ -114,8 +115,8 @@ class FilesFileScreen extends HookConsumerWidget {
     // The note you'd begun on it opens again as the file next shows (A533).
     useBegun(
       ref,
-      worktree == null || path == null ? null : fileNoteDraft(worktree, path),
-      () => writing.value ??= fileNoteBegun(ref, worktree!, path!),
+      worktree == null || path == null ? null : NotesOn.file(worktree, path),
+      () => writing.value ??= fileNoteOpen(ref, worktree!, path!),
     );
     // Where you left the file (A641), as it shows: the desktop's of it too,
     // as its window narrows to the phone's frame.
@@ -297,11 +298,18 @@ class FilesFileScreen extends HookConsumerWidget {
     final folder = path.contains('/')
         ? path.substring(0, path.lastIndexOf('/'))
         : null;
+    // What you've begun on it stays on its lines (A704): on them, ringed, and
+    // in the sheet's list.
+    final begun = fileBegunOn(ref, worktree, path, read);
+    void closeNote() {
+      final open = writing.value;
+      if (open == null) return;
+      leaveNote(ref.read, open.box);
+      writing.value = null;
+    }
+
     void closeSheet() {
-      if (writing.value != null) {
-        keepFileNoteOn(ref, worktree, path, null);
-        writing.value = null;
-      }
+      closeNote();
       listOpen.value = false;
       places.focus(null);
     }
@@ -316,29 +324,40 @@ class FilesFileScreen extends HookConsumerWidget {
     // A long press on lines, or on a drawn block, opens a note on them in
     // the sheet (A302's round 1 answer): of the text the code shows, or [of]
     // the one the page does (A617).
-    void startNote(CodeLines lines, {FilesFile? of}) {
-      final on = FileNoteOn.of(lines, of ?? read);
-      keepFileNoteOn(ref, worktree, path, on);
-      places.at(on.standsInFile(read).lines.first);
+    void openNote(({NoteOn on, KeptBox box}) note) {
+      if (writing.value?.box != note.box) closeNote();
+      ref
+          .read(boxBesideProvider.notifier)
+          .noteOpens(note.box, note.on.toKept());
+      places.at(note.on.standsInFile(read).lines.first);
       listOpen.value = false;
-      writing.value = on;
+      writing.value = note;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (noteFocus.context != null) noteFocus.requestFocus();
       });
     }
 
-    void closeNote() {
-      if (writing.value == null) return;
-      keepFileNoteOn(ref, worktree, path, null);
-      writing.value = null;
-    }
+    void startNote(CodeLines lines, {FilesFile? of}) => openNote(
+      fileNoteBox(
+        ref,
+        worktree,
+        path,
+        FileNoteOn.of(lines, of ?? read),
+        lines: lines,
+        begun: begun,
+      ),
+    );
+
+    void openBegun(FileBegun each) =>
+        openNote((on: each.on, box: each.note.box));
 
     final name = path.split('/').last;
-    final on = writing.value;
-    final lines = on?.standsInFile(read).lines;
-    final Widget? sheet = switch ((on, listOpen.value, focused)) {
-      (final on?, _, _) => NewFileNote(
+    final open = writing.value;
+    final lines = open?.on.standsInFile(read).lines;
+    final Widget? sheet = switch ((open, listOpen.value, focused)) {
+      ((:final on, :final box), _, _) => NewFileNote(
         key: const ValueKey('note'),
+        box: box,
         project: project,
         worktree: worktree,
         path: path,
@@ -367,9 +386,11 @@ class FilesFileScreen extends HookConsumerWidget {
         key: const ValueKey('threads'),
         path: path,
         notes: notes,
+        begun: begun,
         wait: notesWait,
         none: noFileThreadsOnPhone(drawn: asPage),
         onPick: show,
+        onBegun: openBegun,
       ),
     };
     return PopScope(
@@ -410,7 +431,7 @@ class FilesFileScreen extends HookConsumerWidget {
                       threads: notes.where((each) => each.thread.open).length,
                       listOpen: listOpen.value,
                       onList: () {
-                        writing.value = null;
+                        closeNote();
                         places.focus(null);
                         listOpen.value = !listOpen.value;
                       },
@@ -532,6 +553,13 @@ class FilesFileScreen extends HookConsumerWidget {
                                           note: '${thread.id.value}',
                                           lines: lines,
                                         ),
+                                    for (final each in begun)
+                                      if (each.note.box != open?.box &&
+                                          !each.outdated)
+                                        (
+                                          note: each.note.key,
+                                          lines: each.lines,
+                                        ),
                                   ],
                                   taken: lines,
                                   cursor: cursor,
@@ -543,6 +571,14 @@ class FilesFileScreen extends HookConsumerWidget {
                                   onMark: (_, _) {},
                                   onNote: startNote,
                                   onThread: (note) {
+                                    if (begun
+                                            .where(
+                                              (each) => each.note.key == note,
+                                            )
+                                            .firstOrNull
+                                        case final each?) {
+                                      return openBegun(each);
+                                    }
                                     listOpen.value = true;
                                     places.focus(ChatThreadId(int.parse(note)));
                                   },

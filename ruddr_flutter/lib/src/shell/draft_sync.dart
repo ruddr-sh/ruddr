@@ -950,6 +950,37 @@ class DraftSync {
     List<KeptPicture>? pictures,
   }) => _take(key, draft, pictures: pictures);
 
+  /// What the box known by [from] holds goes into the one known by [box],
+  /// which holds nothing: its words, its pictures, up already or not, its chips
+  /// and its title, on every device (A704), and the lines its suggestion was put
+  /// in on ([suggestedOn]). What else each keeps beside its words stays its own.
+  void movesInto(Object box, {required Object from}) {
+    final beside = _ref.read(boxBesideProvider.notifier);
+    beside
+      ..put(box, suggestedOn, beside.of(from, suggestedOn))
+      ..put(from, suggestedOn, null);
+    final held = holds(from);
+    final pictures = _formOf(from).images;
+    bringsBack(
+      box,
+      BoxDraft(
+        text: held.text,
+        images: held.images,
+        chips: held.chips,
+        title: held.title,
+        extra: beside.extraOf(box),
+      ),
+      pictures: pictures,
+    );
+    typed(box);
+    // Those not up yet too, which a draft from elsewhere would leave waiting.
+    _ref
+        .read(composerImagesProvider.notifier)
+        .take(from, _ref.read(composerDraftsProvider)[from] ?? '');
+    _take(from, BoxDraft(extra: beside.extraOf(from)));
+    typed(from);
+  }
+
   /// The box known by [key] takes what the last start [left] typed in it that
   /// the server didn't have, to be written as it's next told of.
   void _takeLeft(Object? key, KeptBoxDraft left) {

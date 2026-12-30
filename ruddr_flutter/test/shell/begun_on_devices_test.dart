@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:ruddr_flutter/src/model/shortcuts.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 import 'package:ruddr_flutter/src/shell/composer_images.dart' show ImageChip;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
+import 'package:ruddr_flutter/src/shell/kept_boxes.dart' show noteOn;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 
 import '../support/app.dart';
@@ -31,7 +33,7 @@ import 'begun_with_no_connection_test.dart' show newThreadBoxOfDesign;
 import 'composer_test.dart' show written;
 import 'new_chat_draft_test.dart' show draftLines;
 import 'not_sent_in_every_box_test.dart' show composeOnTheRule, newThreadFields;
-import 'page_pane_test.dart' show pageWords;
+import 'page_pane_test.dart' show pageWords, ruleClicked;
 import 'staged_test.dart' show pressCtrlS, serverStages;
 
 // What you've begun writing on one of your devices, on the other (A533;
@@ -389,7 +391,10 @@ void main() {
       final backend = PagesPage.backend();
       backend.boxDrafts.write(
         DraftPlace.page(PagesPage.id),
-        await beltDraft(backend, extra: '{"on":{"path":"li","text":"Try it"}}'),
+        await beltDraft(
+          backend,
+          extra: jsonEncode({noteOn: ruleClicked().toKept()}),
+        ),
       );
 
       await composeOnTheRule(tester, backend);

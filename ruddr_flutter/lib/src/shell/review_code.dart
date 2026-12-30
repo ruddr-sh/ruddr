@@ -764,8 +764,9 @@ final class CodePeek extends CodeRow {
 /// review*: a thread under its lines opens down from its folded line as the
 /// code below glides down, and folds back up into it). With no [note], the
 /// box of a new note on [lines], opening from nothing under them and
-/// folding back there. How tall it stands open is its card's, as its
-/// pane's layout measures it ([CodeLayout.measured]).
+/// folding back there, or from its row there and back into it, once it holds
+/// words of yours, [kept] (A704). How tall it stands open is its card's, as
+/// its pane's layout measures it ([CodeLayout.measured]).
 final class CodeThread extends CodeRow {
   const CodeThread(
     super.file, {
@@ -773,6 +774,7 @@ final class CodeThread extends CodeRow {
     required this.lines,
     required this.under,
     required this.growth,
+    this.kept = true,
     this.shown = kAlwaysCompleteAnimation,
     this.onPage = false,
   });
@@ -780,8 +782,13 @@ final class CodeThread extends CodeRow {
   /// Whether it stands among a page's blocks, level with their words.
   final bool onPage;
 
-  /// Its note's number on the page, as `n3`; none for a new note's box.
+  /// Its note's number on the page, as `n3`, or what a note you've begun goes
+  /// by; none for a new note's box.
   final String? note;
+
+  /// Whether it stands folded to its line: every thread, and a new note's box
+  /// once it holds words.
+  final bool kept;
   final CodeLines lines;
   final Object under;
   final Animation<double> growth;
@@ -794,7 +801,7 @@ final class CodeThread extends CodeRow {
 
   /// How tall it stands folded: its line with the room around it, or
   /// nothing, a new note's.
-  double get folded => note == null ? 0 : threadFoldHeight;
+  double get folded => kept ? threadFoldHeight : 0;
 
   /// How tall it stands as far as it has grown, [whole] tall open; folded
   /// until its card is measured; as far as it's [shown] of that.
@@ -829,11 +836,13 @@ double threadRoomIn(double tall, CodeMetrics metrics) => math.max(
 );
 
 /// What [withThreads] places: a thread inline at its [lines], by its
-/// [note], or a new note's box, with none, open as far as [growth] goes.
+/// [note], or a new note's box, with none, open as far as [growth] goes, and
+/// folded to its line where it's [kept] ([CodeThread.kept]).
 typedef CodeThreadAt = ({
   String? note,
   CodeLines lines,
   Animation<double> growth,
+  bool kept,
 });
 
 /// Where [thread]'s card starts across the desktop's code: level with the text
@@ -880,6 +889,7 @@ List<CodeRow> withThreads(List<CodeRow> rows, List<CodeThreadAt> threads) {
           under: row.id,
           growth: thread.growth,
           onPage: pages.contains(row.file.path),
+          kept: thread.kept,
         ),
     ],
   ];
@@ -940,6 +950,7 @@ List<CodeRow> withPiles(List<CodeRow> rows, List<CodePileAt> piles) {
               lines: thread.lines,
               under: pileIdOf(pile.file),
               growth: thread.growth,
+              kept: thread.kept,
               shown: pile.shown,
             ),
       ],

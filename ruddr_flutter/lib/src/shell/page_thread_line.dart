@@ -13,8 +13,7 @@ part of 'page_pane.dart';
 /// time, rather than one going as the other comes. [card] is the focused
 /// card's key among [cards], or the sheet's thread's, or null for none;
 /// its element is its note's, as [places] has it, or [element], in the
-/// page's room, for a new note's. The page is laid out [pageWidth] wide,
-/// and the margin starts [marginLeft] in. A new [moment], as a pick takes
+/// page's room, for a new note's. The margin starts [marginLeft] in. A new [moment], as a pick takes
 /// the page to an option's state, brings it in anew, from nothing (asks/p1
 /// n3).
 class PageThreadLine extends StatefulWidget {
@@ -24,7 +23,7 @@ class PageThreadLine extends StatefulWidget {
     required this.cards,
     required this.places,
     required this.element,
-    required this.pageWidth,
+
     required this.marginLeft,
     this.sheet,
     this.sheetFirst = 0,
@@ -37,7 +36,7 @@ class PageThreadLine extends StatefulWidget {
   final ValueListenable<Map<String, Rect>> cards;
   final ValueListenable<PagePlaces?> places;
   final Rect? element;
-  final double pageWidth;
+
   final double marginLeft;
 
   /// On the phone, where the sheet stands now, in the line's room, as [moving]
@@ -163,9 +162,7 @@ class _PageThreadLineState extends State<PageThreadLine>
   /// or, on the phone, stands under the sheet.
   static _Ends? _endsOf(String card, PageThreadLine line) {
     final placed = line.places.value;
-    final scale = placed != null && placed.viewport.width > 0
-        ? line.pageWidth / placed.viewport.width
-        : 1.0;
+    final scale = placed?.scale ?? 1;
     Rect? to;
     if (card == _composerKey) {
       to = line.element;

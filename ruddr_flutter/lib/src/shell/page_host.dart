@@ -83,14 +83,15 @@ final class PageHost {
     if (!here()) return;
     hears(event);
     if (event case PageDepth(:final y)) {
-      final PageScroll(:height, :viewport) = scroll.value;
-      scroll.value = PageScroll(y: y, height: height, viewport: viewport);
+      scroll.value = scroll.value.at(y);
     }
     if (event is! PagePlaces) return;
+    final scale = scaleOf(event.viewport);
     scroll.value = PageScroll(
       y: event.y,
       height: event.height,
       viewport: event.viewport,
+      scale: scale,
     );
     final waited = _waits;
     _waits = false;
@@ -98,20 +99,58 @@ final class PageHost {
     if (!waited &&
         last != null &&
         mapEquals(last.notes, event.notes) &&
+        mapEquals(last.states, event.states) &&
         mapEquals(last.questions, event.questions) &&
-        last.viewport == event.viewport) {
+        last.viewport == event.viewport &&
+        last.scale == scale) {
       return;
     }
-    places.value = event;
+    places.value = event.scaledBy(scale);
     onPlaces?.call(event, waited: waited);
   }
 
-  /// How many of the app's points a pixel of the page takes, the page [width]
-  /// wide in them: it draws at 100%, outside the app's zoom (pages.md, *A page
-  /// at 100%*), as its viewport tells it.
-  double scaleAt(double width) {
-    final viewport = places.value?.viewport.width ?? 0;
-    return viewport > 0 ? width / viewport : 1;
+  /// How many of the app's points a pixel of the page takes at 100%, and how many
+  /// times that as you zoomed it.
+  var _whole = 1.0;
+  var _zoomed = 1.0;
+
+  /// How wide its pane laid the page out, in the app's points, the last at the
+  /// end: from the one it last told its window by, [_widthsMost] at the most.
+  final _widths = <double>[];
+  static const _widthsMost = 64;
+
+  /// Its pane lays the page out [width] wide, at 100% outside the app's zoom
+  /// (pages.md, *A page at 100%*), where a pixel of it takes [whole] points.
+  void laid(double width, {required double whole}) {
+    if (whole != _whole) {
+      _whole = whole;
+      _widths.clear();
+    }
+    if (_widths.lastOrNull == width) return;
+    _widths.add(width);
+    if (_widths.length > _widthsMost) _widths.removeAt(0);
+  }
+
+  /// How many of the app's points a pixel of the page takes, its window
+  /// [viewport] as it tells it. It tells one a while after its pane laid it out
+  /// anew, as beside its threads as they open: a window as wide as the page was
+  /// laid out at since is that one, and its scale stands. Any other is one you
+  /// zoomed.
+  double scaleOf(Size viewport) {
+    final width = viewport.width;
+    final scale = _whole * _zoomed;
+    if (width <= 0 || _widths.isEmpty) return scale;
+    // A page tells its window in whole pixels.
+    final told = _widths.lastIndexWhere(
+      (laid) => (width * scale - laid).abs() < 1.5,
+    );
+    if (told >= 0) {
+      _widths.removeRange(0, told);
+      return scale;
+    }
+    _widths.removeRange(0, _widths.length - 1);
+    _zoomed = _widths.last / (width * _whole);
+    return _whole * _zoomed;
   }
 
   /// Gives its page the app's colours, once they changed.
@@ -176,7 +215,6 @@ class PageBeside extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageMarginScroll(
     scroll: host.scroll,
-    pageWidth: pageWidth,
     atPage: atPage,
     onScrollTo: (y) => quietly(
       host.life.surface.scrollTo(y),

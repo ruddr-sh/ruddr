@@ -282,6 +282,13 @@ Future<Object?> putLayer(ChromiumPage page, Map<String, Object?> spec) =>
   _ => null,
 };
 
+/// The layer's notes that the last note [sent] says it takes in; null for no
+/// note.
+List<String>? takenInBy(List<Object?> sent) => switch (sent.lastOrNull) {
+  final Map<String, dynamic> json => PageNoteClick.fromJson(json).takesIn,
+  _ => null,
+};
+
 /// [rect], each edge to the tenth of a pixel the script tells places in.
 Matcher toTheTenth(Rect rect) => predicate<Rect?>(
   (told) =>

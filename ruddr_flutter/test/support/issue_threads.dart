@@ -56,26 +56,39 @@ FakeBackend backendOn({ChatId? chat}) {
 
 /// [HarborIssues.backend], quayside's comment on #6150 saying [body], and
 /// #6150 worked on by [chat].
-FakeBackend backendSaying(String body, {required ChatId chat}) {
+FakeBackend backendSaying(String body, {required ChatId chat}) =>
+    HarborIssues.backend()
+      ..tellIssue(MadeUp.harbor.id, issueSaying(body, chat: chat));
+
+/// quayside edits their comment on #6150, which says [body] from then on.
+Future<void> editComment(
+  WidgetTester tester,
+  FakeBackend backend,
+  String body,
+) async {
+  backend.tellIssue(MadeUp.harbor.id, issueSaying(body));
+  await settle(tester);
+}
+
+/// #6150, quayside's comment on it saying [body], and worked on by [chat] when
+/// given.
+IssueGlance issueSaying(String body, {ChatId? chat}) {
   final issue = HarborIssues.localDatabaseGlance;
-  return HarborIssues.backend()..tellIssue(
-    MadeUp.harbor.id,
-    IssueGlance(
-      number: issue.number,
-      title: issue.title,
-      url: issue.url,
-      post: issue.post,
-      comments: [
-        IssueComment(
-          id: issue.comments.single.id,
-          login: issue.comments.single.login,
-          at: issue.comments.single.at,
-          body: body,
-        ),
-      ],
-      login: issue.login,
-      chat: chat,
-    ),
+  return IssueGlance(
+    number: issue.number,
+    title: issue.title,
+    url: issue.url,
+    post: issue.post,
+    comments: [
+      IssueComment(
+        id: issue.comments.single.id,
+        login: issue.comments.single.login,
+        at: issue.comments.single.at,
+        body: body,
+      ),
+    ],
+    login: issue.login,
+    chat: chat,
   );
 }
 

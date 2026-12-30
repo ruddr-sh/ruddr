@@ -1533,13 +1533,17 @@ abstract interface class BoxWords {
 
 /// Whether the box known by [draft] holds words or images, as it stands
 /// ([BoxTools.written]).
-bool boxHolds(WidgetRef ref, Object draft) {
-  final words = ref.read(composerDraftsProvider)[draft] ?? '';
+bool boxHolds(WidgetRef ref, Object draft) => holdsWords(ref.read, draft);
+
+/// [boxHolds], as anything that reads a provider asks it, a notifier's [read]
+/// too.
+bool holdsWords(
+  T Function<T>(ProviderListenable<T> provider) read,
+  Object draft,
+) {
+  final words = read(composerDraftsProvider)[draft] ?? '';
   return withoutImageMarks(words).trim().isNotEmpty ||
-      ref
-          .read(composerImagesProvider.notifier)
-          .waiting(draft, words)
-          .isNotEmpty;
+      read(composerImagesProvider.notifier).waiting(draft, words).isNotEmpty;
 }
 
 /// What a box known by [key] holds, among the chats' composers' drafts: what

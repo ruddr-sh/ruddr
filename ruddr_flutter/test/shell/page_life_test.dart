@@ -225,6 +225,24 @@ void main() {
         );
       });
 
+      testWidgets('when v1 is loaded anew at its own start before v2 paints, '
+          "then v2's view takes v1's place at its own start.", (tester) async {
+        await v2WaitsToPaint(tester);
+
+        await v1.load(v1.loads.last.removeFragment());
+        await tester.pump();
+        v2.paint();
+        await letPageSettle(tester);
+
+        expect(
+          (
+            v1: v1.disposed ? 'let go' : 'kept',
+            loads: v2.loads.map((url) => url.fragment).join(', then '),
+          ),
+          (v1: 'let go', loads: 'd-card, then '),
+        );
+      });
+
       testWidgets('when Search opens, '
           "then v1's view and v2's are both suspended.", (tester) async {
         await v2WaitsToPaint(tester);

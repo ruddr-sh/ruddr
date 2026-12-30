@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -846,4 +847,233 @@ void main() {
       expect(dot.dy, inInclusiveRange(reply.top, reply.bottom));
     });
   });
+
+  /// Your note n1 on the page's rule, at [address], none as a version before
+  /// A734 kept for a page's own start.
+  PageEntry n1At(String? address) => PageEntry(
+    kind: PageEntryKind.note,
+    at: PagesPage.note.at,
+    id: 'n1',
+    note: 'n1',
+    words: PagesPage.noteWords,
+    version: 1,
+    path: PagesPage.rulePath,
+    text: PagesPage.ruleText,
+    address: address,
+  );
+
+  /// Shows [web]'s page, made from the kit, given the window, [note] the only
+  /// one on it, its threads beside it.
+  Future<void> showDrawings(
+    WidgetTester tester,
+    FakePageWeb web, {
+    required PageEntry note,
+  }) async {
+    await startWithPage(
+      tester,
+      unreadBackend(thread: [note], unread: const {}),
+      web,
+    );
+    await openPageExpanded(tester);
+    await openThreads(tester);
+  }
+
+  testWidgets(
+    "Given a page made from the kit, its threads beside it, n1 on the rule in its drawing The code at Today, and The code at Reading a change since, then The path at its own Today, "
+    "when n1's card is clicked, "
+    'then The code is at Today again, the page not loaded anew.',
+    (tester) async {
+      final web = webWith()..drawsTwo();
+      await showDrawings(tester, web, note: n1At('#code-a'));
+      web.shown
+        ..picks('#code-b', name: 'Reading a change')
+        ..picks('#path-a', name: 'Today');
+      await letPageSettle(tester);
+
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          state: web.shown.stateOf(PagesPage.rulePath),
+          loads: web.shown.loads.length,
+        ),
+        (state: '#code-a', loads: 1),
+      );
+    },
+  );
+
+  group(
+    'Given a page made from the kit, its threads beside it, n1 on the rule in its drawing The code at Today, and The path at Folded since,',
+    () {
+      late FakePageWeb web;
+
+      setUp(() => web = webWith()..drawsTwo());
+
+      Future<void> show(WidgetTester tester) async {
+        await showDrawings(tester, web, note: n1At('#code-a'));
+        web.shown.picks('#path-b', name: 'Folded');
+        await letPageSettle(tester);
+      }
+
+      testWidgets("when n1's card is clicked, "
+          'then the page rings the rule where it stands, and goes nowhere.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await tester.tap(n1Card);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            rings: web.shown.layers.last.ring?.path,
+            went: web.shown.wentTo.length,
+          ),
+          (rings: PagesPage.rulePath, went: 0),
+        );
+      });
+
+      testWidgets('when n1 is opened from its chat, '
+          'then the page goes to the rule, and to no other state.', (
+        tester,
+      ) async {
+        await show(tester);
+
+        await openPageExpanded(tester, shows: const PageNoteShows('n1'));
+
+        final went = web.shown.wentTo.lastOrNull;
+        expect(
+          (state: went?.address, on: went?.path),
+          (state: null, on: PagesPage.rulePath),
+        );
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a page made from the kit, its threads beside it, n1 on the rule in its drawing The code since before a note kept its state, and no state picked since, '
+    "when n1's card is clicked, "
+    'then the page rings the rule where it stands, and goes nowhere.',
+    (tester) async {
+      final web = webWith()..drawsTwo();
+      await showDrawings(tester, web, note: n1At(null));
+
+      await tester.tap(n1Card);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          rings: web.shown.layers.last.ring?.path,
+          went: web.shown.wentTo.length,
+          loads: web.shown.loads.length,
+        ),
+        (rings: PagesPage.rulePath, went: 0, loads: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a page made from the kit, its threads beside it, P9 on its heading, in neither of its drawings, and The code at Reading a change, '
+    "when P9's card is clicked, "
+    'then The code stays at Reading a change.',
+    (tester) async {
+      final web = webWith()..drawsTwo();
+      await startWithPage(
+        tester,
+        PagesPage.backend(
+          row: PagesPage.page.copyWith(seenVersion: 1),
+          questions: [
+            Decision(
+              id: PagesPage.p9.id,
+              project: PagesPage.p9.project,
+              topic: PagesPage.p9.topic,
+              code: PagesPage.p9.code,
+              chat: PagesPage.p9.chat,
+              state: DecisionState.waiting,
+              kind: PagesPage.p9.kind,
+              latestVersion: 1,
+              openedAt: PagesPage.p9.openedAt,
+              pageOn: 'h1',
+            ),
+          ],
+        ),
+        web,
+      );
+      await openPageExpanded(tester);
+      await openThreads(tester);
+      web.shown.picks('#code-b', name: 'Reading a change');
+      await letPageSettle(tester);
+
+      await tester.tap(p9Card);
+      await letPageSettle(tester);
+
+      expect(web.shown.stateOf(PagesPage.rulePath), '#code-b');
+    },
+  );
+
+  group(
+    'Given a page made from the kit, its threads beside it, n1 on the rule in its drawing The code since before a note kept its state, and The code at Reading a change,',
+    () {
+      late FakePageWeb web;
+
+      setUp(() => web = webWith()..drawsTwo());
+
+      Future<void> show(WidgetTester tester) async {
+        await showDrawings(tester, web, note: n1At(null));
+        web.shown.picks('#code-b', name: 'Reading a change');
+        await letPageSettle(tester);
+      }
+
+      testWidgets(
+        "when n1's card is clicked, "
+        'then the page is loaded anew, The code at Today, and goes to the rule.',
+        (tester) async {
+          await show(tester);
+
+          await tester.tap(n1Card);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              state: web.shown.stateOf(PagesPage.rulePath),
+              on: web.shown.wentTo.lastOrNull?.path,
+            ),
+            (state: '#code-a', on: PagesPage.rulePath),
+          );
+        },
+      );
+
+      testWidgets(
+        "when a new note is begun on another rule there, and n1's card is clicked, "
+        "then the page, loaded anew, still follows the new note's rule.",
+        (tester) async {
+          await show(tester);
+          web.shown.tell(
+            PageNoteClick(
+              path: PagesPage.n4.path!,
+              tag: 'li',
+              text: PagesPage.n4.text!,
+              rect: n4Rule,
+              viewport: web.shown.sizes.last,
+              address: '#code-b',
+              name: 'Reading a change',
+            ),
+          );
+          await letPageSettle(tester);
+
+          await tester.tap(n1Card);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              loads: web.shown.loads.length,
+              follows: web.shown.anchors.lastOrNull,
+            ),
+            (loads: 2, follows: PagesPage.n4.path),
+          );
+        },
+      );
+    },
+  );
 }

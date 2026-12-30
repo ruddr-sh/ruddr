@@ -17,12 +17,13 @@ import '../model/state.dart' show UnitStatus;
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/reported.dart';
 import '../widgets/wheel_glide.dart' show ScrollSpot;
+import 'begun_notes.dart';
 import 'kept_boxes.dart';
 import 'note_on.dart';
-import 'page_pane.dart' show newNoteDraft;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_code.dart' show CodeLines;
 import 'review_steps.dart' show reviewWaitsProvider;
+import 'review_threads.dart' show ReviewThreadPlace;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
 // own*): the review as the server streams it, its changes read by their
@@ -177,26 +178,46 @@ final class ReviewThreadCard extends ReviewCard {
 
 /// The box of a new note while it's written: [on] lines, begun at the head
 /// [NoteOn.at] of their file, or, on none, on the review itself (S206). Each
-/// box is its own, as its Send knows it by, and its note goes on its lines at
-/// that head, wherever a commit since moved them.
+/// is its own, as its Send knows it by, its words in [box], and its note goes
+/// on its lines at that head, wherever a commit since moved them.
 final class ReviewNoteBox extends ReviewCard {
-  ReviewNoteBox({this._on, this.again = false});
+  ReviewNoteBox(
+    this.box, {
+    this._on,
+    this.again = false,
+    this.place = ReviewThreadPlace.lines,
+  });
 
-  /// The box of a note you'd begun, on what it kept beside its words
-  /// ([toKept]); null for none.
-  static ReviewNoteBox? ofKept(Object? kept) => switch (kept) {
-    {'itself': true} => ReviewNoteBox(again: true),
-    _ => switch (NoteOn.ofKept(kept)) {
-      final on? => ReviewNoteBox(on: on, again: true),
+  /// The box of a note you'd begun, on what it keeps beside its words
+  /// ([toKept]); null for what this app can't read.
+  static ReviewNoteBox? ofBegun(
+    BegunNote note, {
+    bool again = false,
+    ReviewThreadPlace place = ReviewThreadPlace.lines,
+  }) => switch (note.on) {
+    {'itself': true} => ReviewNoteBox(note.box, again: again, place: place),
+    final kept => switch (NoteOn.ofKept(kept)) {
+      final on? => ReviewNoteBox(note.box, on: on, again: again, place: place),
       null => null,
     },
   };
 
-  /// What its note is on, for its box to keep.
-  Map<String, Object?> toKept() => _on?.toKept() ?? {'itself': true};
+  /// What a note on the review itself keeps that it's on, and is known by.
+  static const itself = {'itself': true};
 
-  /// Whether it opened again on what you'd begun, taking no keys (A533).
+  /// What its note is on, for its box to keep.
+  Map<String, Object?> toKept() => _on?.toKept() ?? itself;
+
+  /// The box its words are in: its place's own (A704).
+  final KeptBox box;
+
+  /// Whether it opened again by itself on what you'd begun, taking no keys
+  /// (A533).
   final bool again;
+
+  /// Where it stands: under its lines, or where its row was as you opened it,
+  /// in its file's pile or alone (A704).
+  final ReviewThreadPlace place;
 
   /// The lines its note is on, as you read them, and where they stand since
   /// (A639); null on the review itself.
@@ -317,18 +338,17 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
   void open(ReviewCard card) {
     final was = state;
     state = card;
-    // One you'd begun waits while another card opens first, on what it's on.
-    if (was is ReviewNoteBox || card is ReviewNoteBox) _keepsOn();
+    // What you wrote in one stays where it is, on its row (A704).
+    if (was is ReviewNoteBox) leaveNote(ref.read, was.box);
+    if (card is ReviewNoteBox) _keepsOn(card);
   }
 
   /// Opens the note you'd begun again, on what it was on, with none open, as
   /// the review next shows (A533).
   void openBegun() {
-    if (ReviewNoteBox.ofKept(
-          begunOn(ref.read, newNoteDraft(page), taken: state != null),
-        )
-        case final box?) {
-      state = box;
+    if (begunOpen(ref.read, NotesOn.page(page), taken: state != null)
+        case final note?) {
+      state = ReviewNoteBox.ofBegun(note, again: true);
     }
   }
 
@@ -342,26 +362,20 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
       :final words,
     )) {
       box._on = NoteOn.of(lines, at: at, text: text, words: words);
-      if (state == box) _keepsOn();
+      if (state == box) _keepsOn(box);
     }
   }
 
-  /// The new note's box keeps what its note is on while it's open.
-  void _keepsOn() => ref.read(boxBesideProvider.notifier).put(
-    newNoteDraft(page),
-    noteOn,
-    switch (state) {
-      final ReviewNoteBox box => box.toKept(),
-      _ => null,
-    },
-  );
+  /// The new note's box keeps what its note is on, and that it's open.
+  void _keepsOn(ReviewNoteBox card) =>
+      ref.read(boxBesideProvider.notifier).noteOpens(card.box, card.toKept());
 
   /// Closes the card open; with [card], only while it's the one open.
   void close([ReviewCard? card]) {
     if (card != null && state != card) return;
     final was = state;
     state = null;
-    if (was is ReviewNoteBox) _keepsOn();
+    if (was is ReviewNoteBox) leaveNote(ref.read, was.box);
   }
 }
 

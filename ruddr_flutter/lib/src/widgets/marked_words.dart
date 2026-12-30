@@ -235,6 +235,38 @@ class RenderMarkedWords extends RenderProxyBox {
         for (final time in words.timesIn(_drawnIn(root).$1)) time.from,
       ], words.start);
 
+  /// Whether [words], selected in what [root] draws, take in [others] where
+  /// those stand in it now, the [time]th of them, as [wordsIn] finds them;
+  /// never where it holds them no more (A704).
+  static bool takeIn(
+    RenderObject root,
+    QuotedWords words,
+    QuotedWords others, {
+    int? time,
+  }) {
+    final text = _drawnIn(root).$1;
+    return switch ((
+      _foundIn(text, words, null),
+      _foundIn(text, others, time),
+    )) {
+      (final all?, final part?) => all.from <= part.from && all.to >= part.to,
+      _ => false,
+    };
+  }
+
+  /// Where [text] holds [words], the [time]th of them, as [wordsIn] says; null
+  /// where it holds none.
+  static Stretch? _foundIn(String text, QuotedWords words, int? time) {
+    final times = words.timesIn(text);
+    return times.isEmpty
+        ? null
+        : times[time == null
+              ? QuotedWords.nearestOf([
+                  for (final time in times) time.from,
+                ], words.start)!
+              : math.min(time, times.length - 1)];
+  }
+
   /// Where [words] stand in what [root] draws, a box for each line of
   /// them, in [root]'s own place, found as [MarkedWords] finds them: in its
   /// selectable paragraphs' own text, the [time]th of them, the last where
@@ -243,17 +275,8 @@ class RenderMarkedWords extends RenderProxyBox {
   /// margin finds a note's words to stand level with (A429).
   static List<Rect> wordsIn(RenderObject root, QuotedWords words, {int? time}) {
     final (text, at) = _drawnIn(root);
-    final times = words.timesIn(text);
-    if (times.isEmpty) return const [];
-    return _boxesOf(
-      root,
-      at,
-      times[time == null
-          ? QuotedWords.nearestOf([
-              for (final time in times) time.from,
-            ], words.start)!
-          : math.min(time, times.length - 1)],
-    );
+    final found = _foundIn(text, words, time);
+    return found == null ? const [] : _boxesOf(root, at, found);
   }
 
   /// A box for each line of [stretch] of what [root] draws, whose characters

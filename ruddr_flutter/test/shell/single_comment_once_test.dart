@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/machine.dart' show Machine;
+import 'package:ruddr_flutter/src/shell/code_layout.dart' show CodeThreadBox;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show BoxSwitch, CardFoot;
+import 'package:ruddr_flutter/src/shell/review_code.dart' show codeFoot;
 
 import '../support/app.dart' show deliver;
+import '../support/begun_rows.dart' show bringHere, newNotePlace;
 import '../support/cut_off.dart';
 import '../support/motion.dart' show settle;
 import '../support/pull_review_fixtures.dart';
@@ -40,9 +42,6 @@ import 'review_notes_test.dart' show ctrlClick, line42, line44, newNote;
   },
 );
 
-/// The review's box of a new note, among those the server keeps.
-final _box = DraftPlace.page(ReviewPage.id);
-
 /// Shows PR #212's review of [backend] on picker.dart, as this device's
 /// [sends] start it.
 Future<void> openPicker(
@@ -68,6 +67,22 @@ Future<void> writeComment(WidgetTester tester, String words) async {
 /// Presses Add single comment, and waits out what that moves.
 Future<void> addSingle(WidgetTester tester) async {
   await clickInNewNote(tester, 'Add single comment');
+  await settle(tester);
+}
+
+/// How far the new note's box, in its row of the code, reaches past the pill's
+/// room at the view's foot, in whole pixels: none with its foot at that edge.
+int pastTheEdge(WidgetTester tester) {
+  final row = find.ancestor(of: newNote, matching: find.byType(CodeThreadBox));
+  final edge = tester.getRect(reviewCodeView).bottom - codeFoot;
+  return (tester.getRect(row).bottom - edge).round();
+}
+
+/// Scrolls the code until the new note's box has its foot at the edge of the
+/// pill's room.
+Future<void> putFootAtTheEdge(WidgetTester tester) async {
+  final scroll = codeScrollOf(tester);
+  scroll.jumpTo(scroll.pixels + pastTheEdge(tester));
   await settle(tester);
 }
 
@@ -294,6 +309,40 @@ void main() {
   );
 
   testWidgets(
+    'Given "Keep it once." on line 42, refused as a single comment, and "Read it once." written as one on line 44, its box\'s foot at the edge of the pill\'s room, '
+    'when Add single comment is pressed on line 44 and refused for the same reason, '
+    'then its box says why, its foot at that edge still.',
+    (tester) async {
+      final backend = _review()
+        ..pageRefusals[ReviewPage.id] = 'The review takes no comment now';
+      await openPicker(tester, backend, SendsOnDevice());
+      await ctrlClick(tester, line42);
+      await clickInNewNote(tester, BoxSwitch.commentLabel);
+      await writeInNewNote(tester, 'Keep it once.');
+      await addSingle(tester);
+      await writeComment(tester, 'Read it once.');
+      await settle(tester);
+      await putFootAtTheEdge(tester);
+      final before = pastTheEdge(tester);
+
+      await addSingle(tester);
+
+      expect(
+        (
+          why: leftOf(tester, backend).why,
+          before: before,
+          after: pastTheEdge(tester),
+        ),
+        (
+          why: 'Not sent · The review takes no comment now',
+          before: 0,
+          after: 0,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
     'Given "Keep it once." added on line 44 as a single comment, which GitHub took, its answer lost on the way, and Ruddr closed two seconds later, '
     'when Ruddr starts again and Add single comment is pressed, '
     'then GitHub still has the one, and the server holds nothing in its box.',
@@ -302,6 +351,7 @@ void main() {
       final sends = SendsOnDevice();
       await openPicker(tester, backend, sends);
       await writeComment(tester, 'Keep it once.');
+      final box = newNotePlace(tester);
       backend.answersLost.add(Future.value());
       await addSingle(tester);
       await tester.pump(const Duration(seconds: 2));
@@ -316,7 +366,7 @@ void main() {
       expect(
         (
           posted: backend.reviewLineComments.length,
-          held: backend.boxDrafts.heldAt(_box)?.text,
+          held: backend.boxDrafts.heldAt(box)?.text,
         ),
         (posted: 1, held: null),
       );
@@ -334,6 +384,7 @@ void main() {
       backend.singleCommentAnsweredAfter = gitHub.future;
       await openPicker(tester, backend, sends);
       await writeComment(tester, 'Keep it once.');
+      final box = newNotePlace(tester);
       await tester.pump(draftPause);
       await addSingle(tester);
       await tester.pump(const Duration(seconds: 2));
@@ -355,7 +406,7 @@ void main() {
       expect(
         (
           sent: backend.reviewLineComments.length,
-          held: backend.boxDrafts.heldAt(_box)?.text,
+          held: backend.boxDrafts.heldAt(box)?.text,
         ),
         (sent: 1, held: null),
       );
@@ -508,6 +559,7 @@ void main() {
           await settle(tester);
 
           await ctrlClick(tester, line42);
+          await bringHere(tester, newNote);
           await tester.pump(const Duration(seconds: 2));
           gitHub.complete();
           await deliver(tester);

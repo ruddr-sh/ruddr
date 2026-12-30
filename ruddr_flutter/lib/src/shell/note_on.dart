@@ -58,6 +58,12 @@ class NoteOn {
     _ => null,
   };
 
+  /// [ofKept], read once for each a box keeps.
+  static NoteOn? read(Object kept, {String? path}) =>
+      _read[kept] ??= ofKept(kept, path: path);
+
+  static final _read = Expando<NoteOn>();
+
   final CodeLines lines;
   final String? at;
   final FilesNoted? noted;
@@ -124,3 +130,13 @@ class NoteOn {
   /// file reads now, and what a Markdown file's page still shows of it.
   final _stood = Expando<({CodeLines lines, bool outdated})>();
 }
+
+/// Whether these lines, [to], take in the ones a note was begun on, [was],
+/// whose words come along then (A704; page 142's *Lines that take in the ones
+/// you began on*), as Shift and a click widen those of the box open (A358).
+bool linesTakeIn(CodeLines to, CodeLines? was) =>
+    was != null &&
+    was.file == to.file &&
+    was.side == to.side &&
+    was.first >= to.first &&
+    was.last <= to.last;

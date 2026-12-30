@@ -163,6 +163,13 @@ class IssueThreads extends HookConsumerWidget {
     final element = useValueNotifier<Rect?>(null);
     final click = useState<PageNoteClick?>(null);
     final composing = useState(false);
+    // The box the new note is written in, its words' own (A704), and those
+    // you've begun here.
+    final box = useState<KeptBox?>(null);
+    final notesOn = page == null ? null : NotesOn.page(page.id);
+    final begun = notesOn == null
+        ? const <BegunNote>[]
+        : ref.watch(begunNotesProvider(notesOn));
     final focus = useFocusNode(debugLabel: "An issue's new note");
     final scroll = useRef<ScrollPosition?>(null);
     final phone = FormFactor.of(context) == FormFactor.phone;
@@ -207,6 +214,9 @@ class IssueThreads extends HookConsumerWidget {
             note.id: note.first.goneAt != null
                 ? rectOf(note.first.path ?? '', null)
                 : rectOf(note.first.path ?? '', _wordsOfNote(note.first)),
+          for (final note in begun)
+            if (PageNoteClick.ofKept(note.on) case final on?)
+              note.key: rectOf(on.path, on.words),
         },
         viewport: room.size,
       );
@@ -304,25 +314,28 @@ class IssueThreads extends HookConsumerWidget {
       if (context.mounted) relay();
     });
 
-    // What the new note is on stands with its words while its card is open
-    // (A533).
-    void keepOn(PageNoteClick? on) {
-      if (page == null) return;
-      ref
-          .read(boxBesideProvider.notifier)
-          .put(newNoteDraft(page.id), noteOn, on?.toKept());
+    // Opens the new note's card [on] its words, in the box [into], which
+    // keeps what it's on beside what you write (A533). The one you were in
+    // keeps its own on its row.
+    void opens(PageNoteClick on, KeptBox into) {
+      final was = box.value;
+      if (composing.value && was != null && was != into) {
+        leaveNote(ref.read, was);
+      }
+      click.value = on;
+      box.value = into;
+      composing.value = true;
+      ref.read(boxBesideProvider.notifier).noteOpens(into, on.toKept());
     }
 
     void compose(String path, QuotedWords drawn) {
+      if (notesOn == null) return;
       final said = issue?.saidAt(path);
-      final words = _inMarkdownOf(
-        said?.body,
-        drawn,
-        bodies[path]?.currentContext?.findRenderObject(),
-      );
+      final body = bodies[path]?.currentContext?.findRenderObject();
+      final words = _inMarkdownOf(said?.body, drawn, body);
       final at = rectOf(path, words);
       final room = viewport.currentContext?.findRenderObject();
-      click.value = PageNoteClick(
+      final on = PageNoteClick(
         path: path,
         tag: '',
         text: path,
@@ -333,8 +346,28 @@ class IssueThreads extends HookConsumerWidget {
         words: words,
       );
       element.value = at;
-      composing.value = true;
-      keepOn(click.value);
+      opens(
+        on,
+        boxForNote(
+          ref.read,
+          notesOn,
+          id: jsonEncode([path, words.toJson()]),
+          here: (note) => PageNoteClick.ofKept(note.on)?.onSameAs(on) ?? false,
+          // By where they stand in the words as they are now: an edit may
+          // have moved them, or written others there.
+          takesIn: (note) => switch (PageNoteClick.ofKept(note.on)) {
+            PageNoteClick(path: final there, words: final begun?)
+                when there == path && body != null =>
+              RenderMarkedWords.takeIn(
+                body,
+                drawn,
+                begun,
+                time: timeOf(path, begun),
+              ),
+            _ => false,
+          },
+        ),
+      );
       // The phone's sheet comes up on the note itself, its list not under
       // it, as a page's does.
       if (!open && !phone) onShows(const PageList());
@@ -344,7 +377,19 @@ class IssueThreads extends HookConsumerWidget {
     void closeComposer() {
       if (!composing.value) return;
       composing.value = false;
-      keepOn(null);
+      if (box.value case final box?) leaveNote(ref.read, box);
+    }
+
+    // Opens the one you'd begun, [note], as its row's click does, or, [byYou]
+    // not, by itself.
+    void openBegun(BegunNote note, {bool byYou = true}) {
+      final on = PageNoteClick.ofKept(note.on);
+      if (on == null) return;
+      opens(on, note.box);
+      element.value = rectOf(on.path, on.words);
+      relaySoon();
+      if (!open && !phone) onShows(const PageList());
+      if (byYou) focus.requestFocus();
     }
 
     // The note you'd begun opens again on its words, as the issue next opens
@@ -352,21 +397,13 @@ class IssueThreads extends HookConsumerWidget {
     final elsewhere = useRef(false);
     if (shows is! PageList) elsewhere.value = true;
     final listed = shows is PageList && (open || !elsewhere.value);
-    useBegun(
-      ref,
-      page == null || issue == null || !listed ? null : newNoteDraft(page.id),
-      () {
-        if (page == null) return;
-        final on = PageNoteClick.ofKept(
-          begunOn(ref.read, newNoteDraft(page.id), taken: composing.value),
-        );
-        if (on == null) return;
-        click.value = on;
-        composing.value = true;
-        relaySoon();
-        if (!open && !phone) onShows(const PageList());
-      },
-    );
+    useBegun(ref, issue == null || !listed ? null : notesOn, () {
+      if (notesOn == null) return;
+      if (begunOpen(ref.read, notesOn, taken: composing.value)
+          case final note?) {
+        openBegun(note, byYou: false);
+      }
+    });
 
     // Its card goes as another of your devices sends it.
     final sentElsewhere = useRef(closeComposer)..value = closeComposer;
@@ -376,6 +413,7 @@ class IssueThreads extends HookConsumerWidget {
           : hearNewNoteSent(
               ref,
               page.id,
+              box: () => composing.value ? box.value : null,
               on: () => switch (click.value) {
                 final on? when composing.value => (
                   path: on.path,
@@ -394,30 +432,37 @@ class IssueThreads extends HookConsumerWidget {
     // issue by its own ask leaves the note here, still to send. Undone, its
     // words back in its box ([NoteToast.takeIssueBack]), its card opens on
     // them again, the margin with it.
-    final firstNote = useRef<PageNoteClick?>(null);
-    final wentFirst = useRef<PageNoteClick?>(null);
+    final firstNote = useRef<({PageNoteClick on, KeptBox box})?>(null);
+    final wentFirst = useRef<({PageNoteClick on, KeptBox box})?>(null);
     final holder = page?.chat;
-    // After this frame, as this may be its build.
-    void keepsOnSoon(PageNoteClick? on) =>
+    // Its box keeps whether it's open after this frame, as this may be its
+    // build.
+    void soon(VoidCallback keeps) =>
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (context.mounted) keepOn(on);
+          if (context.mounted) keeps();
         });
     void followFirst() {
       if (page == null) return;
-      final holds = boxHolds(ref, newNoteDraft(page.id));
+      final first = firstNote.value ?? wentFirst.value;
+      if (first == null) return;
+      final holds = boxHolds(ref, first.box);
       if (firstNote.value case final asked? when holder != null && !holds) {
         firstNote.value = null;
         wentFirst.value = asked;
-        if (identical(click.value, asked)) {
+        if (identical(click.value, asked.on)) {
           composing.value = false;
-          keepsOnSoon(null);
+          soon(() => leaveNote(ref.read, asked.box));
         }
-      } else if (wentFirst.value case final went?
+      } else if (wentFirst.value case (:final on, box: final went)?
           when holder == null && holds && !composing.value) {
         wentFirst.value = null;
-        click.value = went;
+        click.value = on;
+        box.value = went;
         composing.value = true;
-        keepsOnSoon(went);
+        soon(
+          () =>
+              ref.read(boxBesideProvider.notifier).noteOpens(went, on.toKept()),
+        );
         relaySoon();
         // In a margin put away since too; after this frame, as this may be
         // its build. The phone's sheet comes up on the note itself.
@@ -435,7 +480,9 @@ class IssueThreads extends HookConsumerWidget {
     }, [holder]);
     if (page != null) {
       ref.listen(
-        composerDraftsProvider.select((all) => all[newNoteDraft(page.id)]),
+        composerDraftsProvider.select(
+          (all) => all[(firstNote.value ?? wentFirst.value)?.box],
+        ),
         (_, _) => followFirst(),
       );
     }
@@ -461,11 +508,10 @@ class IssueThreads extends HookConsumerWidget {
 
     // With no chat on the issue, the note in its card asks who answers it.
     void askWho() {
-      final on = click.value;
-      if (!composing.value || on == null || page == null) return;
-      final draft = newNoteDraft(page.id);
+      final on = click.value, draft = box.value;
+      if (!composing.value || on == null || draft == null) return;
       if (!boxHolds(ref, draft)) return;
-      firstNote.value = on;
+      firstNote.value = (on: on, box: draft);
       onFirstNote((
         draft: draft,
         path: on.path,
@@ -479,8 +525,10 @@ class IssueThreads extends HookConsumerWidget {
       List<YourImage> images,
       List<MessageChip> chips,
     ) async {
-      final on = click.value;
-      if (!composing.value || on == null || page == null) return;
+      final on = click.value, from = box.value;
+      if (!composing.value || on == null || page == null || from == null) {
+        return;
+      }
       // It goes as any note now, its card with it.
       firstNote.value = null;
       final kept = trimmedWithChips(words, chips);
@@ -496,7 +544,7 @@ class IssueThreads extends HookConsumerWidget {
               address: '',
               quoted: on.words,
             ),
-            from: newNoteDraft(page.id),
+            from: from,
             landed: (sendId, {made}) =>
                 pageEntrySent(page.id, sendId, made: made),
             words: kept.text,
@@ -570,21 +618,24 @@ class IssueThreads extends HookConsumerWidget {
     };
     // A new note's box on [on], in a card in the margin, or on the phone's
     // sheet itself.
-    Widget newNote(PageNoteClick on, {required bool boxed}) => NewNoteCard(
-      key: boxed ? null : const ValueKey('note'),
-      boxed: boxed,
-      element: noteTitleOf(on.text, on.path, on.words),
-      onWords: on.words != null,
-      name: on.name,
-      page: page!.id,
-      going: newNoteGoing(page.id, on),
-      agent: agent,
-      focus: focus,
-      ready: () => true,
-      onSend: page.chat == null ? null : send,
-      onEnter: askWho,
-      onClose: closeComposer,
-    );
+    Widget newNote(PageNoteClick on, KeptBox box, {required bool boxed}) =>
+        NewNoteCard(
+          key: boxed ? null : const ValueKey('note'),
+          boxed: boxed,
+          draft: box,
+          elsewhere: (notes: notesOn!, whereOf: begunWhereOnPage),
+          element: noteTitleOf(on.text, on.path, on.words),
+          onWords: on.words != null,
+          name: on.name,
+          page: page!.id,
+          going: newNoteGoing(page.id, on),
+          agent: agent,
+          focus: focus,
+          ready: () => true,
+          onSend: page.chat == null ? null : send,
+          onEnter: askWho,
+          onClose: closeComposer,
+        );
     if (phone) {
       return PageShowingScope(
         showing: _IssueShowing(onShows, shows),
@@ -617,10 +668,11 @@ class IssueThreads extends HookConsumerWidget {
           },
           child: switch (shows) {
             _ when page == null => null,
-            _ when composing.value && click.value != null => newNote(
-              click.value!,
-              boxed: false,
-            ),
+            _
+                when composing.value &&
+                    click.value != null &&
+                    box.value != null =>
+              newNote(click.value!, box.value!, boxed: false),
             _ when !open => null,
             PageNoteShows(:final note) => SheetThread(
               key: ValueKey(shows),
@@ -631,6 +683,7 @@ class IssueThreads extends HookConsumerWidget {
             PageList() || PageQuestionShows() => PageThreadList(
               key: const ValueKey(PageList()),
               page: page.id,
+              onBegun: openBegun,
             ),
           },
         ),
@@ -675,7 +728,7 @@ class IssueThreads extends HookConsumerWidget {
           );
           final start = startIn(talkWidth);
           final glides = (startIn(room.maxWidth) - start) * (1 - sliding);
-          final on = click.value;
+          final on = click.value, writing = box.value;
           return PageShowingScope(
             showing: _IssueShowing(onShows, shows),
             child: Stack(
@@ -722,7 +775,10 @@ class IssueThreads extends HookConsumerWidget {
                           page: page.id,
                           shows: shows,
                           places: places,
-                          showingNotes: {for (final note in notes) note.id},
+                          showingNotes: {
+                            for (final note in notes) note.id,
+                            for (final note in begun) note.key,
+                          },
                           showingQuestions: const {},
                           pageWidth: talkWidth,
                           laidWidth: width,
@@ -731,16 +787,33 @@ class IssueThreads extends HookConsumerWidget {
                           onShowVersion: () {},
                           onClose: onClose,
                           onLevel: scrollBy,
-                          composer: on == null || !open
+                          writing: writing,
+                          onBegun: openBegun,
+                          composer: on == null || writing == null || !open
                               ? null
                               : (
                                   top: element.value?.top ?? 0,
-                                  child: Grow(
+                                  child: NewNoteInMargin(
+                                    key: ValueKey(writing),
                                     open: composing.value,
                                     onGone: () {
-                                      if (!composing.value) click.value = null;
+                                      if (composing.value) return;
+                                      click.value = null;
+                                      box.value = null;
                                     },
-                                    child: newNote(on, boxed: true),
+                                    row:
+                                        begun.every(
+                                          (each) => each.box != writing,
+                                        )
+                                        ? null
+                                        : BegunFold(
+                                            box: writing,
+                                            where: begunWhereOnPage(
+                                              on.toKept(),
+                                            ),
+                                            onOpen: () {},
+                                          ),
+                                    card: newNote(on, writing, boxed: true),
                                   ),
                                 ),
                         ),
@@ -765,7 +838,6 @@ class IssueThreads extends HookConsumerWidget {
                           cards: cards,
                           places: places,
                           element: element.value,
-                          pageWidth: talkWidth,
                           marginLeft: marginLeft - glides,
                         ),
                       ),

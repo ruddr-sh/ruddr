@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/page_kit.dart' show kitTemplate;
 import 'package:ruddr_flutter/src/shell.dart';
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
@@ -15,6 +16,29 @@ import '../support/page_words.dart';
 
 /// The words the tests note, in "The card opens the decision".
 const words = "opens from its chat's card";
+
+/// A page made from the kit, of two drawings, each at the first of its two tabs
+/// as it opens: the template's own, #drawing, One and Two, and one like it,
+/// #path, whose tabs are called Now and Later.
+String get twoDrawings {
+  final page = kitTemplate(title: 'Tides', eyebrow: 'Harbor · v1');
+  final drawing = RegExp(
+    '<section class="dp-sec" id="drawing".*?</section>',
+    dotAll: true,
+  ).stringMatch(page)!;
+  final path = drawing
+      .replaceFirst('id="drawing"', 'id="path"')
+      .replaceFirst('>One</button>', '>Now</button>')
+      .replaceFirst('>Two</button>', '>Later</button>');
+  return page.replaceFirst(drawing, '$drawing\n$path');
+}
+
+/// Where each thing the script [sent] says it stands: the address of its state,
+/// and what that's called.
+List<({String? address, String? name})> standingIn(List<Object?> sent) => [
+  for (final each in sent.cast<Map<String, dynamic>>())
+    (address: each['address'] as String?, name: each['name'] as String?),
+];
 
 void main() {
   late Chromium chromium;
@@ -205,6 +229,70 @@ void main() {
           words: null,
           start: null,
         ));
+      });
+    },
+  );
+
+  group(
+    'Given a Markdown page as the server draws it, at the app\'s zoom, note n1 begun on "$words" in its rule "The card opens the decision",',
+    () {
+      late ChromiumPage page;
+
+      setUp(() async {
+        page = await chromium.show(markdownDependsOn, bridged: true);
+        await putLayer(page, {'notes': noteOnWords['notes']});
+        await page.nextFrame();
+      });
+
+      tearDown(() => page.close());
+
+      test(
+        'when that rule and the next are selected and the Note chip clicked, '
+        'then the app hears a note that takes in n1.',
+        () async {
+          final from = await page.rectOfWords(cardRule, 'The card opens');
+          final to = await page.rectOfWords(needsRule, 'ones apart');
+          await page.drag(
+            from.centerLeft + const Offset(1, 0),
+            to.centerRight - const Offset(1, 0),
+          );
+          await page.nextFrame();
+          await page.click((await chipRect(page))!.center);
+          await page.nextFrame();
+
+          expect(takenInBy(await page.sent('ruddrNote')), ['n1']);
+        },
+      );
+
+      test('when that rule is clicked with Ctrl held, '
+          'then the app hears a note that takes in n1.', () async {
+        await page.click((await page.rectOf(cardRule)).center, ctrl: true);
+        await page.nextFrame();
+
+        expect(takenInBy(await page.sent('ruddrNote')), ['n1']);
+      });
+
+      test(
+        'when "its chat" alone, inside its words, is selected and the Note chip clicked, '
+        'then the app hears a note that takes in none.',
+        () async {
+          await selectByDrag(
+            page,
+            await page.rectOfWords(cardRule, 'its chat'),
+          );
+          await page.click((await chipRect(page))!.center);
+          await page.nextFrame();
+
+          expect(takenInBy(await page.sent('ruddrNote')), isEmpty);
+        },
+      );
+
+      test('when the next rule is clicked with Ctrl held, '
+          'then the app hears a note that takes in none.', () async {
+        await page.click((await page.rectOf(needsRule)).center, ctrl: true);
+        await page.nextFrame();
+
+        expect(takenInBy(await page.sent('ruddrNote')), isEmpty);
       });
     },
   );
@@ -748,4 +836,119 @@ void main() {
 
     expect((await selectedText(page), await chipRect(page)), (words, null));
   });
+
+  group(
+    'Given a page made from the kit, of two drawings, #drawing at One and #path at Now as it opens, their states one and two,',
+    () {
+      late ChromiumPage page;
+
+      setUp(
+        () async => page = await chromium.show(
+          twoDrawings,
+          size: const Size(1200, 2400),
+          bridged: true,
+        ),
+      );
+
+      tearDown(() => page.close());
+
+      Future<void> pick(String tab) async {
+        await page.click((await page.rectOf(tab)).center);
+        await page.nextFrame();
+      }
+
+      Future<void> note(String element) async {
+        await page.click((await page.rectOf(element)).center, ctrl: true);
+        await page.nextFrame();
+      }
+
+      test(
+        "when #drawing's tab Two is clicked, "
+        'then the app hears that the page stands at #drawing-two, Two.',
+        () async {
+          await pick('#drawing [data-go=two]');
+
+          expect(standingIn(await page.sent('ruddrAddress')), [
+            (address: '#drawing-two', name: 'Two'),
+          ]);
+        },
+      );
+
+      test('when a rule of #drawing is clicked with Ctrl held, '
+          'then the app hears a note at #drawing-one, One.', () async {
+        await note('#drawing .dp-rules li');
+
+        expect(standingIn(await page.sent('ruddrNote')), [
+          (address: '#drawing-one', name: 'One'),
+        ]);
+      });
+
+      test(
+        "when #drawing's tab Two is clicked, then #path's Later and its Now, and a rule of #drawing with Ctrl held, "
+        'then the app hears a note at #drawing-two, Two.',
+        () async {
+          await pick('#drawing [data-go=two]');
+          await pick('#path [data-go=two]');
+          await pick('#path [data-go=one]');
+
+          await note('#drawing .dp-rules li');
+
+          expect(standingIn(await page.sent('ruddrNote')), [
+            (address: '#drawing-two', name: 'Two'),
+          ]);
+        },
+      );
+
+      test(
+        "when #drawing's tab Two is clicked, and the page's heading, in neither, with Ctrl held, "
+        'then the app hears a note at no address, of no name.',
+        () async {
+          await pick('#drawing [data-go=two]');
+
+          await note('h1');
+
+          expect(standingIn(await page.sent('ruddrNote')), [
+            (address: '', name: null),
+          ]);
+        },
+      );
+
+      test(
+        "when a note's layer is put on a rule of #drawing, #drawing's tab Two is clicked and then #path's Later, "
+        'then the app hears that the note stands at #drawing-two.',
+        () async {
+          await note('#drawing .dp-rules li');
+          final on =
+              (await page.sent('ruddrNote')).last! as Map<String, dynamic>;
+          await putLayer(page, {
+            'notes': [
+              {'id': 'n1', 'path': on['path'], 'text': on['text']},
+            ],
+            'follows': true,
+          });
+
+          await pick('#drawing [data-go=two]');
+          await pick('#path [data-go=two]');
+
+          final places = await page.sent('ruddrPlaces');
+          expect((places.last! as Map<String, dynamic>)['states'], {
+            'n1': '#drawing-two',
+          });
+        },
+      );
+
+      test(
+        "when #drawing's tab Two is clicked, and the names of #drawing-one and #path-one are asked, "
+        'then they are One and Now.',
+        () async {
+          await pick('#drawing [data-go=two]');
+
+          expect(
+            await page.evaluate("__ruddr.names(['#drawing-one', '#path-one'])"),
+            {'#drawing-one': 'One', '#path-one': 'Now'},
+          );
+        },
+      );
+    },
+  );
 }

@@ -1,4 +1,4 @@
-import 'dart:ui' show Rect;
+import 'dart:ui' show Rect, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show PageMargin, PageThreadLine;
+import 'package:ruddr_flutter/src/shell/page_web.dart' show PagePlaces;
 
 import '../support/calls.dart' show containerOf;
 import '../support/files_fixtures.dart';
@@ -13,6 +14,7 @@ import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
+import '../support/system.dart' show setReducedMotion;
 import 'files_markdown_test.dart'
     show
         docNote,
@@ -99,6 +101,45 @@ void main() {
           expect(off.expand((each) => each), everyElement(lessThan(1)));
         },
       );
+
+      testWidgets(
+        'when Threads is clicked and v1 tells where they are in the window it had before, as one still to be laid out anew does, '
+        "then each note's card is level with its element.",
+        (tester) async {
+          await show(tester);
+          final before = web.shown.sizes.last;
+          web.shown.holdsPlaces = true;
+          await openThreads(tester);
+
+          web.shown.tell(
+            PagePlaces(notes: {...web.shown.notePlaces}, viewport: before),
+          );
+          await letPageSettle(tester);
+
+          expect(web.shown.sizes.last, isNot(before));
+          expect(offOf(tester, web), [lessThan(1), lessThan(1)]);
+        },
+      );
+
+      testWidgets('when Threads stands and you zoom v1 to twice its size, '
+          "then n4's card is level with its element there.", (tester) async {
+        await show(tester);
+        await openThreads(tester);
+
+        web.shown.tell(
+          PagePlaces(
+            notes: {...web.shown.notePlaces},
+            viewport: web.shown.sizes.last / 2,
+          ),
+        );
+        await letPageSettle(tester);
+
+        final top = web.shown.notePlaces['n4']!.topLeft * 2;
+        expect(
+          tester.getTopLeft(n4Card).dy,
+          closeTo(onScreen(tester, top & Size.zero).top, 1),
+        );
+      });
 
       /// Opens Threads beside v1, then has v2 come with its elements 60 points
       /// further down, as far as waiting to paint, laid out under v1.
@@ -310,6 +351,34 @@ void main() {
 
       expect(beside.last, isTrue);
       expect(beside, isNot(contains(false)));
+    },
+  );
+
+  testWidgets(
+    "Given threads.md in kestrel's Files, as it reads, your note on its paragraph, its threads put away, and reduced motion, "
+    'when Threads is clicked, '
+    'then one frame shows its card level with the paragraph.',
+    (tester) async {
+      const paragraph = (first: 3, last: 3);
+      final web = FakePageWeb()
+        ..linePlaces[paragraph] = paragraphBlock.translate(0, 140);
+      setReducedMotion(tester);
+      await showFilesOn(
+        tester,
+        filesBackend([threadsDoc], notes: [docNote]),
+        web,
+      );
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await tester.tap(threadsToggle);
+      await letPageSettle(tester);
+
+      await tester.tap(threadsToggle);
+      await tester.pump();
+
+      expect(
+        tester.getTopLeft(noteCard).dy,
+        closeTo(pageTopIn(tester) + web.shown.linePlaces[paragraph]!.top, 1),
+      );
     },
   );
 

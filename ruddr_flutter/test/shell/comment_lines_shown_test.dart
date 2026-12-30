@@ -1,10 +1,9 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart'
-    show EditableTextState, Size, TextSelection;
+    show EditableText, EditableTextState, Size, TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/github_lines.dart' show nearAChange, suggestionCut;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -13,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
+import '../support/begun_rows.dart' show bringHere, newNotePlace;
 import '../support/keys.dart' show pressKey;
 import '../support/pages.dart' show letPageSettle;
 import '../support/post_cards.dart' show postLine;
@@ -255,6 +255,27 @@ void main() {
       );
 
       testWidgets(
+        'when a suggestion is put in a note on lines 36 to 43, Comment is clicked, the review it starts is refused once, and it starts one again, '
+        'then the comment goes on all the lines the suggestion replaces, 36 to 43, both times (A723).',
+        (tester) async {
+          await _openWhole(tester, backend);
+          await dragGutter(tester, _line(36), _line(43));
+          await suggestInNewNote(tester);
+          await clickInNewNote(tester, BoxSwitch.commentLabel);
+
+          backend.pageRefusals[ReviewPage.id] = 'Not now.';
+          await clickInNewNote(tester, CardFoot.startLabel);
+          backend.pageRefusals.remove(ReviewPage.id);
+          await clickInNewNote(tester, CardFoot.startLabel);
+
+          expect(_sentTo(backend), [
+            'picker.dart:36-43 ${ReviewPage.second}',
+            'picker.dart:36-43 ${ReviewPage.second}',
+          ]);
+        },
+      );
+
+      testWidgets(
         'when a suggestion is put in a note on lines 36 to 43, Comment is clicked, and it is added as a single comment, '
         'then the comment goes on all the lines the suggestion replaces, 36 to 43 (A723).',
         (tester) async {
@@ -436,6 +457,27 @@ void main() {
       );
 
       testWidgets(
+        'when a suggestion is put in a note on lines 36 to 43, its box closed, a comment begun on lines 38 to 44, the words brought there, and it starts a review, '
+        'then the comment goes on all the lines selected there, 38 to 44 (A723; A704).',
+        (tester) async {
+          await _openWhole(tester, backend);
+          await dragGutter(tester, _line(36), _line(43));
+          await suggestInNewNote(tester);
+          await clickInNewNote(tester, 'Cancel');
+
+          await dragGutter(tester, _line(38), _line(44));
+          await bringHere(tester, newNote);
+          await clickInNewNote(tester, BoxSwitch.commentLabel);
+          await clickInNewNote(tester, CardFoot.startLabel);
+
+          expect(
+            _sentTo(backend).last,
+            'picker.dart:38-44 ${ReviewPage.second}',
+          );
+        },
+      );
+
+      testWidgets(
         'when a comment is begun on lines 36 to 43, a suggestion put in it, and it starts a review, '
         'then the comment goes on lines 41 to 43, those its suggestion replaces (A723).',
         (tester) async {
@@ -461,6 +503,8 @@ void main() {
           backend.tellReview(
             PullReview.atThird(github: PullReview.githubOf(threads: const [])),
           );
+          // The review keeps your choice of Comment as its commits come.
+          await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
           await letPageSettle(tester);
           await tester.tap(commitWaits);
           await letPageSettle(tester);
@@ -488,7 +532,7 @@ void main() {
             ReviewPage.second,
             'Keep it once.',
             sendId: 'from-the-phone',
-            box: DraftPlace.page(ReviewPage.id),
+            box: newNotePlace(tester),
           );
           await letPageSettle(tester);
 
@@ -517,8 +561,8 @@ void main() {
 
   testWidgets(
     "Given PR #212's review shown whole on picker.dart, your note on line 20, which GitHub shows nothing of, "
-    'when its thread is opened, '
-    'then its Draft comment is faded, and says GitHub takes comments only near a change (A723).',
+    'when its box is clicked, '
+    'then the Draft comment under it is faded, and says GitHub takes comments only near a change (A723).',
     (tester) async {
       final backend = PullReview.backend(
         thread: [ReviewPage.foldedNote],
@@ -527,7 +571,10 @@ void main() {
       await _openWhole(tester, backend);
       final card = inReviewCode(find.byType(NoteCard));
 
-      await openWhole(tester, card);
+      await tester.tap(
+        find.descendant(of: card, matching: find.byType(EditableText)),
+      );
+      await letFootOpen(tester);
 
       expect(
         (
@@ -669,6 +716,7 @@ void main() {
     'then the one on line 20 stands first (A723; post-review/p1 A).',
     (tester) async {
       final backend = PullReview.backend(
+        thread: [ReviewPage.foldedNote],
         github: PullReview.githubOf(threads: const []),
         sheet: PullReview.sheetOf(
           comments: const [
@@ -686,6 +734,7 @@ void main() {
           summary: null,
         ),
       );
+      backend.draftInPageNote(ReviewPage.id, 'n3', 'Is this still used?');
       await startWithReview(tester, backend);
       await openReviewOnFile(tester, 'picker.dart');
 

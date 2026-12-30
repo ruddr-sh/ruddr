@@ -44,6 +44,11 @@ class QuotedWords {
     ];
   }
 
+  /// Whether they take in [others], selected in the same text.
+  bool takesIn(QuotedWords others) =>
+      others.start >= start &&
+      others.start + others.text.length <= start + text.length;
+
   /// Which of [starts] is nearest [start], from 0; null for none.
   static int? nearestOf(List<int> starts, int start) {
     int? nearest;
