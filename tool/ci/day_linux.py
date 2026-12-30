@@ -332,6 +332,7 @@ class Box:
         )
         if made.returncode:
             raise CantGoOn(f"it doesn't start: {last_line(made.stderr)}")
+        self._own_kernel()
         while podman("exec", self.box, "systemctl", "is-system-running").stdout.strip() not in (
             "running",
             "degraded",
@@ -343,6 +344,22 @@ class Box:
             f'echo "{self.name} ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/{self.name}'
         )
         self.sign_in()
+
+    def _own_kernel(self):
+        """On WSL, a container's kernel is WSL's, by whose name Ruddr tells WSL from a
+        Linux of its own, and says other things there: it reads one of its own here."""
+        if "microsoft" not in os.uname().release.lower():
+            return
+        pid = podman("inspect", "-f", "{{.State.Pid}}", self.box).stdout.strip()
+        named = podman(
+            *("unshare", "nsenter", "-t", pid, "-m", "sh", "-c"),
+            "set -e; for file in /proc/sys/kernel/osrelease /proc/version; do "
+            'own=/run/walk-$(basename "$file"); '
+            "sed 's/-microsoft[^ ]*/-generic/g' \"$file\" > \"$own\"; "
+            'mount --bind "$own" "$file"; if grep -i microsoft "$file" >&2; then exit 1; fi; done',
+        )
+        if named.returncode:
+            raise CantGoOn(f"its kernel still says WSL: {last_line(named.stderr)}")
 
     def end(self, over):
         """Takes its container out, and says in the report whether it came to its end:
@@ -427,17 +444,19 @@ class Box:
 
     def sign_out(self):
         # Their sessions alone, as a desktop's does: terminate-user takes a
-        # lingering person's systemd too.
+        # lingering person's systemd too, which is a session of its own, a
+        # manager's, since systemd 256.
         self.say("the person signs out")
-        self.root(
+        theirs = (
             "loginctl list-sessions --no-legend | "
-            f"awk -v who={self.name} '$3 == who {{ print $1 }}' | "
-            "xargs -r loginctl terminate-session"
+            f"awk -v who={self.name} '$3 == who && $6 !~ /^manager/ {{ print $1 }}'"
         )
+        self.root(f"{theirs} | xargs -r loginctl terminate-session")
         self.leave_desk()
         time.sleep(25)
-        left = self.root("loginctl list-sessions --no-legend", shown=True)
-        self.needs("nobody is signed in any more", self.name not in left.split(), left)
+        self.root("loginctl list-sessions --no-legend", shown=True)
+        left = self.root(theirs)
+        self.needs("nobody is signed in any more", not left, f"their sessions: {left}")
 
     def looks(self, command):
         """What a look of the walk's own finds as the person, on no screen of theirs."""
@@ -525,9 +544,14 @@ class Box:
         return "\n".join(lines)
 
 
+# What a terminal takes as its orders and shows nothing of: Fedora's shell tells
+# it whose each command is.
+ORDERS = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~])")
+
+
 def as_it_ends(line):
     """A line drawn over itself, as apt's counts, stands as it ends."""
-    return line.rstrip("\r").rsplit("\r", 1)[-1]
+    return ORDERS.sub("", line).rstrip("\r").rsplit("\r", 1)[-1]
 
 
 # The steps that walks share.
@@ -569,7 +593,11 @@ def app_goes_in(box, words, which="release"):
     return box.check(words, holds, said[-300:])
 
 
-def app_in(box, which="release"):
+def app_in(
+    box,
+    which="release",
+    says="the one line puts the app in, once what it asks for is added",
+):
     """The one line, with what it asks for added by the command it names, as often as it asks."""
     words = ""
     for _ in range(8):
@@ -594,7 +622,7 @@ def app_in(box, which="release"):
         if code:
             break
     box.needs(
-        "the one line puts the app in, once what it asks for is added",
+        says,
         code == 0 and "in your apps" in words and app_is(box, which),
         words[-300:],
     )
@@ -747,7 +775,8 @@ def update(box):
     answers(box, "the version before's server answers", "before")
     was = chats(box, change=forty)
     box.needs("the version before runs with 40 chats", was.startswith("40 "), was)
-    app_goes_in(box, "the one line puts the release over it")
+    # A release may need of a Linux what the version before didn't, as a library.
+    app_in(box, says="the one line puts the release over it, once what it asks for is added")
     server_in(box, "the app updates its server")
     answers(box, "the release's server answers")
     now = chats(box)

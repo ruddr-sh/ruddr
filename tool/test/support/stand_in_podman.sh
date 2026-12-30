@@ -7,6 +7,8 @@
 #
 #   one_line        the words the one line says, with one_line_exit its end
 #   hangs           the one line says it's fetching, and never ends
+#   asks_for_more   the release's one line asks for libgbm1, which the version
+#                   before it went without, until it's added
 #   unreachable     the base images that can't be fetched, a line each
 #   stays_updated   install.sh --back ends well, and the release runs on
 #   falls_too_far   an update that doesn't start leaves the version before the
@@ -143,9 +145,15 @@ case $1 in
           exit "$(< "$HERE/one_line_exit")"
         fi
         which=${last#*file:///site/}
-        echo "${which%% *}" > "$box/app"
+        which=${which%% *}
+        if fault asks_for_more && [[ $which == release && ! -e $box/libgbm1 ]]; then
+          echo 'Ruddr needs libgbm1, which this Linux lacks. Add it with sudo apt-get install libgbm1, then run this again.'
+          exit 1
+        fi
+        echo "$which" > "$box/app"
         echo 'Ruddr is in your apps.'
         ;;
+      'sudo apt-get install libgbm1') touch "$box/libgbm1" ;;
       *'RUDDR_APP='*) cp "$box/app" "$box/runs" ;;
       *'/site/bad/server.tar.gz'*)
         if fault falls_too_far; then echo before > "$box/runs"; fi
