@@ -1937,10 +1937,11 @@ class ReviewScopeChip extends StatelessWidget {
 /// review for one on the review itself, none (A159); over what it says,
 /// after `changed since` its commit once they changed (A500), [thread]'s
 /// words and its latest reply's, cut short; ending with where it stands on
-/// [page] ([threadSaysOf]), a green check once resolved, its words muted
+/// [page] ([threadSaysOf]), Draft while its last word is a draft for GitHub
+/// ([reviewThreadDrafted]), a green check once resolved, its words muted
 /// then. GitHub's thread on a PR's lines (A197) has GitHub's mark, The file
-/// for one on the whole file, its first comment's words, its author's
-/// before them, and Draft at its end while a draft for GitHub stands in it.
+/// for one on the whole file, and its first comment's words, its author's
+/// before them.
 /// Your Resolve of it past its wait says On its way in its check's place
 /// (A425's answer 2).
 class _ThreadRow extends ConsumerWidget {

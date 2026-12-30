@@ -8,6 +8,7 @@ import '../model/agents.dart' show AgentCan;
 import '../model/chat.dart';
 import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/goals.dart' show GoalLine;
+import '../model/picture.dart';
 import '../model/thread.dart';
 import 'chat_threads.dart' show chatThreadsProvider;
 import 'composer.dart' show ComposerDrafts, composerDraftsProvider;
@@ -109,7 +110,7 @@ Future<void> editNotSent(
   try {
     final List<YourImage> images;
     try {
-      final read = keptImagesOf(backend, chat, message.images);
+      final read = keptImagesOf(backend, InChat(chat), message.images);
       images = read is List<YourImage> ? read : await read;
     } catch (error, stack) {
       // It stays Not sent, its images with it.
@@ -138,7 +139,7 @@ Future<void> editNotSent(
         // Another device took it back first.
       }
       return PulledMessages(text: message.text, images: message.images);
-    }, images: (ids) => keptImagesOf(backend, chat, ids));
+    }, images: (ids) => keptImagesOf(backend, InChat(chat), ids));
     typeIn.ask(chat, thread: thread);
     await back.answered;
   } finally {
@@ -188,7 +189,7 @@ class _QueueBack {
     if (_queuedIn(ref, chat) case final queued?) back._leaves(queued);
     back.answered = back._settles(
       () => backend.pullQueue(chat),
-      images: (ids) => keptImagesOf(backend, chat, ids),
+      images: (ids) => keptImagesOf(backend, InChat(chat), ids),
       refused: (refusal) => toast.showRefused(chat, refusal),
     );
     return back;
@@ -241,7 +242,7 @@ class _QueueBack {
     final queued = <_Queued>[];
     for (final thread in threads) {
       for (final message in thread.inQueue) {
-        final read = keptImagesOf(backend, chat, message.images);
+        final read = keptImagesOf(backend, InChat(chat), message.images);
         if (read is! List<YourImage>) {
           // The server's answer waits for them, and says what failed.
           read.ignore();

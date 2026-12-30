@@ -1627,8 +1627,15 @@ List<Widget> _usePageEntries(
                 review.value?.unitOf(note.path.split('/').first)?.status,
           ),
         );
-  bool queued(PageEntry entry) =>
-      entry.yours && (row?.queued(entryNumberOf(entry.id)) ?? false);
+  bool queued(PageEntry entry) => row?.queued(entry) ?? false;
+  bool waits(PageEntry entry) => row?.waitsToGo(entry) ?? false;
+  // One that went to an agent that ended before it was given it waits for the
+  // next, as it was sent.
+  bool stays(PageEntry entry) =>
+      waits(entry) && !row!.takesEdits(entryNumberOf(entry.id));
+  final waitsLine = row?.unheldReview ?? false
+      ? WaitingToSend.askLine
+      : WaitingToSend.line;
   // Yours queued one after another share one line, under the last.
   final sharing = {
     for (var at = 0; at + 1 < entries.length; at++)
@@ -1646,13 +1653,14 @@ List<Widget> _usePageEntries(
                     (entry.words ?? '').trim().isEmpty &&
                     entry.images.isEmpty =>
               WaitingToSend(
-                waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+                waits: waits(entry),
+                waitsLine: waitsLine,
                 queued: queued(entry) ? queuedLabel(away) : null,
                 saysQueued: !sharing.contains(entry),
                 onDelete: switch (entry.id) {
-                  final id? =>
+                  final id? when !stays(entry) =>
                     () => ref.read(pageActionsProvider).deleteNote(page, id),
-                  null => null,
+                  _ => null,
                 },
                 child: const InfoLineRow(
                   glyph: Glyphs.pullRequest,
@@ -1662,31 +1670,32 @@ List<Widget> _usePageEntries(
             // Waiting for Send notes, dimmed, saying so, with Delete
             // (S81).
             PageEntryKind.note || PageEntryKind.write => WaitingToSend(
-              waits: row?.waits(entryNumberOf(entry.id)) ?? false,
+              waits: waits(entry),
+              waitsLine: waitsLine,
               // Then Queued until its agent is given it (L96).
               queued: queued(entry) ? queuedLabel(away) : null,
               saysQueued: !sharing.contains(entry),
               onDelete: switch (entry.id) {
-                final id? =>
+                final id? when !stays(entry) =>
                   () => ref.read(pageActionsProvider).deleteNote(page, id),
-                null => null,
+                _ => null,
               },
               // Its words back in the box, in their bubble's place, with
               // its images (S136).
               edit: switch (entry.id) {
-                final id? => (
+                final id? when !stays(entry) => (
                   draft: pageEditDraft(page, id),
                   words: entry.words ?? '',
                   chips: entry.chips,
-                  images: switch (row?.chat) {
-                    final chat? => () => keptImagesOf(
-                      ref.read(backendProvider),
-                      chat,
-                      entry.images,
-                    ),
-                    // Never while it waits, which its row says.
-                    null => null,
-                  },
+                  images: () => keptImagesOf(
+                    ref.read(backendProvider),
+                    switch (row?.chat) {
+                      final chat? => InChat(chat),
+                      // A review no agent holds keeps its own (S567).
+                      null => OnPage(page),
+                    },
+                    entry.images,
+                  ),
                   keep: (words, images, chips) => ref
                       .read(noteEditsProvider)
                       .keep(
@@ -1697,7 +1706,7 @@ List<Widget> _usePageEntries(
                       ),
                   shows: (box) => box,
                 ),
-                null => null,
+                _ => null,
               },
               // As a message of yours in a chat's thread is drawn, its
               // images under its words (S84; AGENTS.md, Code: one core),

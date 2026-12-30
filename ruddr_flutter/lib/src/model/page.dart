@@ -196,11 +196,38 @@ class AgentPage {
     watchedUpTo: watchedUpTo,
   );
 
-  /// Whether your note or write numbered [number] on it went to its agent,
-  /// which wasn't given it yet (L96): it doesn't [waits] to be sent, and
-  /// the server hasn't marked it given, as it does once a watch returns it
-  /// or hc takes it typed in.
-  bool queued(int number) => !waits(number) && number > watchedUpTo;
+  /// Whether [entry], of its thread, is words of yours that wait to go: with
+  /// Send notes ([waits]), or, on a review no agent holds, with Ask an agent,
+  /// which gives every note no agent was given, its notes going together or at
+  /// once (S567). The one rule of what waits: for the button that counts, lists
+  /// and sends them (A710), and for what says so of a thread (A715). One that
+  /// gives its agent nothing ([PageEntry.givesNothing]) never does.
+  bool waitsToGo(PageEntry entry) {
+    final number = entryNumberOf(entry.id);
+    return entry.yours &&
+        !entry.givesNothing &&
+        (unheldReview ? number > watchedUpTo : waits(number));
+  }
+
+  /// Whether [entry], of its thread, is words of yours that went to its agent,
+  /// which wasn't given them yet (L96): they don't wait to go ([waitsToGo]),
+  /// and the server hasn't marked them given, as it does once a watch returns
+  /// them or hc takes them typed in.
+  bool queued(PageEntry entry) =>
+      entry.yours &&
+      !entry.givesNothing &&
+      !waitsToGo(entry) &&
+      entryNumberOf(entry.id) > watchedUpTo;
+
+  /// Whether the server takes your edit or delete of your note or write
+  /// numbered [number] on it (its `_waits`): it waits for Send notes, or no
+  /// chat holds the page, and it never went.
+  bool takesEdits(int number) => waitsToBeSent(
+    number,
+    together: notes == PageNotes.together || chat == null,
+    sentUpTo: sentUpTo,
+    watchedUpTo: watchedUpTo,
+  );
 
   /// Its topic as its bar and its card say it, as `Decisions page`.
   String get topicLabel => topicLabelOf(topic);
@@ -874,20 +901,16 @@ class AgentPageView {
   AgentPageView gainedAll(Iterable<PageEntry> entries) =>
       entries.fold(this, (view, entry) => view.gained(entry));
 
-  /// Your notes and writes in its thread that wait to be sent on [page],
-  /// its row, in the order you wrote them (S81), but for one that gives its
-  /// agent nothing ([PageEntry.givesNothing]), which never goes.
+  /// Your notes and writes in its thread that wait to go on [page], its row
+  /// ([AgentPage.waitsToGo]), in the order you wrote them (S81).
   List<PageEntry> waitingOn(AgentPage page) => [
     for (final entry in thread)
-      if (entry.yours &&
-          !entry.givesNothing &&
-          page.waits(entryNumberOf(entry.id)))
-        entry,
+      if (page.waitsToGo(entry)) entry,
   ];
 
   /// Your notes and writes on it that no agent was given yet, as [page]'s row
   /// has it: those a give takes with its ask, waiting or not (S567, S591), but
-  /// for one that gives it nothing, as [waitingOn].
+  /// for one that gives it nothing ([PageEntry.givesNothing]).
   List<PageEntry> notGivenOn(AgentPage page) => [
     for (final entry in thread)
       if (entry.yours &&
@@ -984,11 +1007,12 @@ class PageNote {
 
   /// Its last word, which stands it wherever it shows (A205's ruling): the
   /// latest of your words, sent or waiting to go, its agent's replies and
-  /// its agent's own note (S333); none for a thread with none.
+  /// its agent's own note (S333); none for a thread with none, as one begun
+  /// with no words for its agent ([PageEntry.givesNothing]).
   PageEntry? get lastWord => thread
       .where(
         (entry) =>
-            entry.yours ||
+            entry.yours && !entry.givesNothing ||
             entry.kind == PageEntryKind.reply ||
             entry.kind == PageEntryKind.agentNote,
       )

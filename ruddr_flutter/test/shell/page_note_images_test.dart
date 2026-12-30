@@ -20,6 +20,7 @@ import '../support/images.dart';
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/pull_asks.dart' show HarborAsk;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
@@ -536,6 +537,51 @@ void main() {
             ),
           ]);
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given a PR's review no agent holds, its notes going at once, and your note Like this? on the picker's lines 42 to 43 waiting there with a screenshot, "
+    "when its Edit is clicked, Only then. written after the screenshot's marker and Enter pressed, "
+    'then the note shows its new words, and the screenshot under them still (A715).',
+    (tester) async {
+      final backend = HarborAsk.backend(review: HarborAsk.reviewWithNoThreads)
+        ..agentPages = [HarborAsk.row.copyWith(notes: PageNotes.atOnce)];
+      await backend.noteOnPage(
+        HarborAsk.page,
+        version: 0,
+        path: '${ReviewPage.picker}:42-43',
+        text: ReviewPage.note.text!,
+        address: ReviewPage.second,
+        words: 'Like this? [image 1]',
+        images: [YourImage(name: 'search-today.png', bytes: screen)],
+      );
+      await startWithReview(tester, backend, frame: FakeFrame());
+      await openPageExpanded(
+        tester,
+        id: HarborAsk.page,
+        shows: const PageNoteShows('n1'),
+      );
+
+      final note = reviewThreadWords('Like this?');
+      await restOn(tester, note);
+      await tester.tap(actionOf(note, 'Edit'));
+      await letPageSettle(tester);
+      await typeInField(tester, editBox, ' Only then.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await letPageSettle(tester);
+
+      expect(
+        (
+          box: editBox.evaluate().length,
+          words: reviewThreadWords('Only then.').evaluate().length,
+          screen: imageOf(
+            screen,
+            within: find.byType(WaitingToSend),
+          ).evaluate().length,
+        ),
+        (box: 0, words: 1, screen: 1),
       );
     },
   );

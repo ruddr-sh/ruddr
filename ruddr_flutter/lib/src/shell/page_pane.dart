@@ -43,6 +43,7 @@ import '../model/pull_request.dart'
     show IssueComment, IssueGlance, issueNotePath;
 import '../model/markdown_edits.dart';
 import '../model/page_changes.dart';
+import '../model/picture.dart';
 import '../model/quoted_words.dart';
 import '../model/code_grammar.dart' show CodeGrammar, grammarOf;
 import '../model/review.dart';
