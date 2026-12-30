@@ -656,9 +656,9 @@ void main() {
         );
 
         test(
-          'and the coordinator\'s page "tides", harbor\'s pages kept for a device, '
-          'when you start #5 in the coordinator, and another device asks for them after, '
-          'then both hold "tides" alone, as an app from before the issues\' pages would read #5\'s as a file\'s.',
+          'and the coordinator\'s page "tides", harbor\'s pages kept for a device that names cards and one that names none (S1007), '
+          'when you start #5 in the coordinator, and two such devices ask for them after, '
+          'then each holds "tides" alone, as an app from before the issues\' pages would read #5\'s as a file\'s.',
           () async {
             final file = '${harbor.checkout}/tides.html';
             await File(file).writeAsString('<p>High at noon</p>');
@@ -667,8 +667,11 @@ void main() {
               file: file,
               topic: 'tides',
             );
-            final before = ProjectPages(harbor.world.decisions, commits: false);
+            final decisions = harbor.world.decisions;
+            final before = ProjectPages(decisions, cards: true);
+            final wholeBefore = ProjectPages(decisions, cards: false);
             await before.read(harbor.projectId);
+            await wholeBefore.read(harbor.projectId);
 
             await harbor.world.reviews.giveIssueTo(
               harbor.projectId,
@@ -676,21 +679,27 @@ void main() {
               coordinator.chatId,
               'Work on it.',
             );
-            final after = ProjectPages(harbor.world.decisions, commits: false);
+            final after = ProjectPages(decisions, cards: true);
+            final wholeAfter = ProjectPages(decisions, cards: false);
             await after.read(harbor.projectId);
+            await wholeAfter.read(harbor.projectId);
             // Each ends once what moved it was read.
             await before.close();
+            await wholeBefore.close();
             await after.close();
+            await wholeAfter.close();
 
             expect(
               [
-                for (final kept in [before, after])
+                for (final kept in [before, wholeBefore, after, wholeAfter])
                   [
                     for (final page in kept.pagesOf(harbor.projectId))
                       page.page.topic,
                   ],
               ],
               [
+                ['tides'],
+                ['tides'],
                 ['tides'],
                 ['tides'],
               ],

@@ -1,4 +1,5 @@
 import 'package:ruddr_client/standing.dart';
+import 'package:ruddr_server/src/decisions/held_page.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -68,7 +69,7 @@ void main() {
           });
 
           group('when a chat\'s model asks for its card,', () {
-            late ChatPageState card;
+            late HeldPage card;
             late Set<String> looked;
 
             setUpAll(() async {

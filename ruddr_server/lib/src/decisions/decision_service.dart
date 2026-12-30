@@ -91,6 +91,7 @@ import '../threads/words_quoted.dart';
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
+import 'held_page.dart';
 import 'given_yours.dart';
 import 'ref_follow.dart';
 import 'thread_file.dart';
@@ -539,12 +540,12 @@ final class DecisionService implements YoursOwed {
   /// reach the agents with them.
   late final pages = PageService._(this, _pageRows);
 
-  /// Every page of the projects watched, as a chat's model holds it, for
-  /// each project's kept list (S173): their questions as their cards read
-  /// them, for a watch that takes cards, and [wholeProjectPages]' whole,
-  /// with their commits, for one that takes none, read apart (S545).
-  late final projectPages = ProjectPages(this, commits: false, log: _log);
-  late final wholeProjectPages = ProjectPages(this, commits: true, log: _log);
+  /// Every page of the projects watched, for each project's kept list
+  /// (S173): as its list reads them, for a watch that takes cards (S1007),
+  /// and [wholeProjectPages]' whole, with their questions' commits, for one
+  /// that takes none, read apart (S545).
+  late final projectPages = ProjectPages(this, cards: true, log: _log);
+  late final wholeProjectPages = ProjectPages(this, cards: false, log: _log);
 
   /// The reviews (S115), each a page of its chat, whose notes are the
   /// page's.
@@ -3059,6 +3060,13 @@ final class DecisionService implements YoursOwed {
     },
     answered: row.answered != null,
   );
+
+  /// Whether [question]'s page counts it, on its card and in the lists it's
+  /// in (S1007): while it's open, or holds words of yours its agent wasn't
+  /// given, which may wait to be sent. Any other is read as it's opened.
+  bool isCounted(Decision question) =>
+      turnOf(question) != null ||
+      _givenOf(question).isNew(_lastNoted[question.id] ?? 0);
 
   /// Decision [decisionId]'s row as [watch] has it now; null for none
   /// (S154).

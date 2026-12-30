@@ -5,6 +5,7 @@ import 'package:ruddr_client/cli_answer.dart';
 import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
+import '../decisions/held_page.dart';
 import '../generated/protocol.dart';
 import '../one_line.dart';
 import '../refusals.dart';
@@ -168,7 +169,7 @@ final class ChatModels {
   /// that no card waits for a read of its commits (S545).
   final _decisionReads = <int, _Reads<ChatDecision?>>{};
   final _wholeReads = <int, _Reads<ChatDecision?>>{};
-  final _pageReads = <int, _Reads<ChatPageState?>>{};
+  final _pageReads = <int, _Reads<HeldPage?>>{};
 
   /// Each listed chat's history's date, followed while it's listed.
   final _expiries = <int, Future<HistoryFollow?>>{};
@@ -372,7 +373,9 @@ final class ChatModels {
   /// [app], the paired app whose stream it is (Pairing.appOf), takes the
   /// records of the pages of history that app reads ([historyBefore]).
   /// With [cards], it takes each decision and page as its card reads it,
-  /// then what moved of it (S527; chat-open/p2 A; RecordCards), else each
+  /// then what moved of it (S527; chat-open/p2 A; RecordCards), a page's
+  /// settled questions left out but for those its turn or its history names
+  /// ([HeldPage.counted]; S1007), else each
   /// whole, as an app from before does, each decision read so apart
   /// ([_wholeReads]; S545). A page no chat holds is on it only with
   /// [holdsNone] ([shows]).
@@ -756,7 +759,7 @@ final class ChatModels {
           for (final (_, page) in records.pages)
             if (page.value case final page?
                 when shows(page, holdsNone: holdsNone))
-              page,
+              ?page.whole,
         ],
       );
     }
@@ -767,16 +770,17 @@ final class ChatModels {
   }
 
   /// Pages [pageIds] and decisions [decisionIds] as they stand, each with
-  /// its read's place, and the questions of each page [asks] takes, all of
-  /// them when none is given: whole, for what no stream brings them to,
-  /// each decision with its commits ([_wholeReads]), or with [cards], each
-  /// as its card reads it ([RecordCards]). Each is read whatever the others
+  /// its read's place, and the questions of each page [asks] takes, of all
+  /// of them when none is given ([HeldPage.questionsFor]): whole, for what
+  /// no stream brings them to, each decision with its commits
+  /// ([_wholeReads]), or with [cards], each as its card reads it
+  /// ([RecordCards], [HeldPage.card]). Each is read whatever the others
   /// wait for, a page's questions once it is, and told as it's read: a page
   /// to [asks], a decision to [decided].
   Future<_Records> _recordsRead(
     Iterable<int> pageIds,
     Iterable<int> decisionIds, {
-    bool Function(int pageId, ChatPageState page)? asks,
+    bool Function(int pageId, HeldPage page)? asks,
     void Function(ChatDecision decision)? decided,
     bool cards = false,
   }) async {
@@ -802,7 +806,7 @@ final class ChatModels {
         _pageOf(pageId).then((seen) {
           if (seen.value case final page?
               when asks == null || asks(pageId, page)) {
-            read(questions[pageId] = page.questions);
+            read(questions[pageId] = page.questionsFor(cards: cards));
           }
           return (pageId, seen);
         }),
@@ -905,7 +909,7 @@ final class ChatModels {
       asks: (pageId, page) {
         told.ownIf(chatId, pageId, page);
         if (!told.holdsPage(pageId)) return false;
-        told.decisions.addAll(page.questions);
+        told.decisions.addAll(page.questionsFor(cards: cards));
         return true;
       },
       cards: cards,
@@ -1036,7 +1040,7 @@ final class ChatModels {
     };
   }
 
-  Future<_Seen<ChatPageState?>> _pageOf(int pageId) {
+  Future<_Seen<HeldPage?>> _pageOf(int pageId) {
     final decisions = this.decisions;
     if (decisions == null) return Future.value(_Seen(null, ++_seq));
     return (_pageReads[pageId] ??= _Reads(() async {
@@ -1127,12 +1131,22 @@ final class ChatModels {
   }
 
   /// Whether decision [decisionId], [standing] as read, is of [chat]'s
-  /// model: one it holds, or a new question of a page it holds.
-  bool _concerns(_Told chat, int decisionId, ChatDecision? standing) {
+  /// model: one it holds, or a new question of a page it holds, which with
+  /// [cards] its page counts ([HeldPage.counted]): one settled while the app
+  /// held it not comes once it's open again.
+  bool _concerns(
+    _Told chat,
+    int decisionId,
+    ChatDecision? standing, {
+    required bool cards,
+  }) {
     if (chat.decisions.contains(decisionId)) return true;
-    if (standing == null) return false;
-    final asks = decisions?.pages.pageAsking(standing.decision);
-    return asks != null && chat.holdsPage(asks);
+    final decisions = this.decisions;
+    if (standing == null || decisions == null) return false;
+    final asks = decisions.pages.pageAsking(standing.decision);
+    return asks != null &&
+        chat.holdsPage(asks) &&
+        (!cards || decisions.isCounted(standing.decision));
   }
 
   /// Whether [page] goes to an app, as a stream, a model or a history
@@ -1143,13 +1157,13 @@ final class ChatModels {
   /// after holds none, as of a page deleted. An issue's page (S591) goes to
   /// none: no card or line of a chat draws it, and an app before it would
   /// read its kind as a file's.
-  static bool shows(ChatPageState page, {required bool holdsNone}) =>
+  static bool shows(HeldPage page, {required bool holdsNone}) =>
       page.page.kind != PageKind.issue &&
       (holdsNone || page.page.holder != null);
 
   /// Whether [standing] is a page chat [chatId] holds, which its agent
   /// hasn't dropped (S166).
-  static bool _isOwn(int chatId, ChatPageState? standing) =>
+  static bool _isOwn(int chatId, HeldPage? standing) =>
       standing != null &&
       standing.page.holder == chatId &&
       standing.page.droppedAt == null;
@@ -1924,10 +1938,12 @@ final class _Client {
           asks: (pageId, page) {
             // Its model went without them, and brings its own.
             if (chat.moves != moves) return false;
+            final sent = page.sent(cards: cards);
+            if (sent == null) return false;
             chat.ownIf(chatId, pageId, page);
             if (!chat.holdsPage(pageId)) return false;
-            chat.decisions.addAll(page.questions);
-            compare(cards ? RecordCards.page(page) : page);
+            chat.decisions.addAll(page.questionsFor(cards: cards));
+            compare(sent);
             return true;
           },
           decided: (decision) =>
@@ -2133,7 +2149,7 @@ final class _Client {
         if (_Told.superseded(seq, moved: moved)) return null;
         // One on its way comes as its card whole (S527).
         final coming = chat.awaitsDecision(decisionId);
-        if (models._concerns(chat, decisionId, standing)) {
+        if (models._concerns(chat, decisionId, standing, cards: cards)) {
           if (!_Told.holdsLatest(
             seq,
             told: chat.decisionSeqs[decisionId],
@@ -2170,10 +2186,11 @@ final class _Client {
           chat.pageIn(pageId, held: false);
           if (!held) chat.cards.forgetPage(pageId);
         } else {
-          if (held) chat.decisions.addAll(standing.questions);
+          final asked = standing.questionsFor(cards: cards);
+          if (held) chat.decisions.addAll(asked);
           questions = Future.wait([
             for (final each in takes)
-              _bring(chatId, chat, each, decisions: standing.questions),
+              _bring(chatId, chat, each, decisions: asked),
           ]);
           // An event's goes as soon as it's read, its questions after it,
           // on their way with its records (S523), though a model or a page
@@ -2330,12 +2347,14 @@ final class _Client {
     );
     final name = _Told.pageName(record.pageId);
     if (!cards) {
-      if (brings) _sentRecord(chatId, chat, name, standing);
+      final page = standing.whole;
+      if (page == null) return;
+      if (brings) _sentRecord(chatId, chat, name, page);
       _add(
         ChatModelEvent(
           kind: ChatModelEventKind.page,
           chatId: chatId,
-          page: standing,
+          page: page,
           follows: follows,
         ),
         brings: brings,
@@ -2492,7 +2511,7 @@ final class _Client {
         }
       case _DecisionMoved(:final decisionId, :final standing):
         for (final MapEntry(key: chatId, value: chat) in told.entries) {
-          if (models._concerns(chat, decisionId, standing) ||
+          if (models._concerns(chat, decisionId, standing, cards: cards) ||
               chat.awaitsDecision(decisionId)) {
             _toChat(chatId, fact);
           }
@@ -2652,7 +2671,7 @@ final class _Client {
         final held = chat.holdsPage(pageId);
         chat.ownIf(chatId, pageId, standing);
         final records = _newRecords(chat, (
-          decisions: standing.questions.toSet(),
+          decisions: standing.questionsFor(cards: cards).toSet(),
           pages: const {},
         ));
         _tellPage(
@@ -3088,7 +3107,7 @@ final class _Told {
   void ownIf(
     int chatId,
     int pageId,
-    ChatPageState? standing, {
+    HeldPage? standing, {
     bool read = false,
   }) {
     if (ChatModels._isOwn(chatId, standing)) {
@@ -3312,7 +3331,7 @@ final class _CaughtUp extends _Fact {
 final class _Records {
   const _Records({required this.pages, required this.decisions});
 
-  final List<(int, _Seen<ChatPageState?>)> pages;
+  final List<(int, _Seen<HeldPage?>)> pages;
   final List<(int, _Seen<ChatDecision?>)> decisions;
 }
 
@@ -3339,7 +3358,7 @@ final class _PageMoved extends _Fact {
 
   final int pageId;
   final int seq;
-  final ChatPageState? standing;
+  final HeldPage? standing;
 }
 
 /// The clock of one chat's model built for a device's stream (S342), from
@@ -3626,7 +3645,7 @@ final class _ModelReads {
           if (page.value case final held?
               when told.holdsPage(pageId) &&
                   ChatModels.shows(held, holdsNone: holdsNone))
-            cards ? RecordCards.page(held) : held,
+            ?held.sent(cards: cards),
       ]
       ..follows = const [];
   }

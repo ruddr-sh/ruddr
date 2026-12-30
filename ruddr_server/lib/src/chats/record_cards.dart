@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../decisions/held_page.dart';
 import '../generated/protocol.dart';
 
 /// What a card reads of a decision or a page before it's opened (S527;
@@ -47,19 +48,8 @@ abstract final class RecordCards {
     images: null,
   );
 
-  /// [whole] as its card reads it: its row, its questions, a review's card,
-  /// and each entry of its thread as [pageEntry] has it; neither its
-  /// version nor its notes unread, which its pane reads as it opens.
-  static ChatPageState page(ChatPageState whole) => ChatPageState(
-    page: whole.page,
-    version: null,
-    thread: [for (final entry in whole.thread) pageEntry(entry)],
-    unread: const [],
-    questions: whole.questions,
-    review: whole.review,
-  );
-
-  /// [whole], one of a page's thread's entries, as its card reads it, as
+  /// [whole], one of a page's thread's entries, as its card reads it
+  /// ([HeldPage.card], which says which entries it holds), as
   /// [decisionEntry] has a decision's; but one with no words and no picture,
   /// as the note Resolve begins in a thread of GitHub's (S304), says so, its
   /// text blank: it never goes to an agent, so its card counts it among no
@@ -80,10 +70,11 @@ abstract final class RecordCards {
 /// What one card-taking stream told of each record it holds (S527;
 /// chat-open/p2 A), to tell it what moved since rather than the record
 /// again: a record told for the first time, or again, comes as its card
-/// whole ([RecordCards]); one it holds, as what moved of it.
+/// whole ([RecordCards], [HeldPage.card]); one it holds, as what moved of
+/// it.
 final class CardsTold {
   final _decisions = <int, _DecisionTold>{};
-  final _pages = <int, _PageTold>{};
+  final _pages = <int, HeldPage>{};
 
   /// [whole] as the stream tells it: as its card, for one it holds not, or
   /// [again]; else as what moved of it since, null when nothing did.
@@ -121,40 +112,16 @@ final class CardsTold {
     );
   }
 
-  /// [whole] as the stream tells it, as [decision] tells a decision.
+  /// [now], a page, as the stream tells it, as [decision] tells a decision
+  /// ([HeldPage.since]).
   ({ChatPageState? card, ChatPageMove? move}) page(
-    ChatPageState whole, {
+    HeldPage now, {
     bool again = false,
   }) {
-    final id = whole.page.id!;
+    final id = now.page.id!;
     final told = _pages[id];
-    final now = _PageTold.of(whole);
     _pages[id] = now;
-    if (told == null || again || now.entries < told.entries) {
-      return (card: RecordCards.page(whole), move: null);
-    }
-    final row = now.row == told.row ? null : whole.page;
-    final entries = [
-      for (final entry in whole.thread.skip(told.entries))
-        RecordCards.pageEntry(entry),
-    ];
-    final questions = _same(now.questions, told.questions)
-        ? null
-        : whole.questions;
-    final review = now.review == told.review ? null : whole.review;
-    if (row == null && entries.isEmpty && questions == null && review == null) {
-      return (card: null, move: null);
-    }
-    return (
-      card: null,
-      move: ChatPageMove(
-        pageId: id,
-        page: row,
-        entries: entries.isEmpty ? null : entries,
-        questions: questions,
-        review: review,
-      ),
-    );
+    return now.since(again ? null : told);
   }
 
   /// Lets go of decision [id]: the stream holds it no more.
@@ -191,19 +158,4 @@ final class _DecisionTold {
   final int version;
   final List<String> captures;
   final int entries;
-}
-
-/// What a stream told of a page: its row, as its JSON, how many of its
-/// thread's entries, its questions and a review's card, as its JSON.
-final class _PageTold {
-  _PageTold.of(ChatPageState whole)
-    : row = jsonEncode(whole.page),
-      entries = whole.thread.length,
-      questions = whole.questions,
-      review = whole.review == null ? null : jsonEncode(whole.review);
-
-  final String row;
-  final int entries;
-  final List<int> questions;
-  final String? review;
 }

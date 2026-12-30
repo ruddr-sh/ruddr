@@ -177,8 +177,8 @@ void main() {
               numbers = seen.now;
             });
 
-            test('then the lists hold 110 pages and 335 decisions.', () {
-              expect([kept.pages!.length, decisions.length], [110, 335]);
+            test('then the lists hold 109 pages and 335 decisions.', () {
+              expect([kept.pages!.length, decisions.length], [109, 335]);
             });
 
             test('then each number is how many of its list wait on you.', () {

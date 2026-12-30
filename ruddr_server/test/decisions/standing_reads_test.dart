@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/decisions/held_page.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -56,9 +57,9 @@ void main() {
           group(
             'when plan\'s standing is read, its agent publishes plan\'s v2, and plan\'s standing is read again (chat-open/p2 A),',
             () {
-              late ChatPageState? before;
+              late HeldPage? before;
               late String published;
-              late ChatPageState? after;
+              late HeldPage? after;
 
               setUpAll(() async {
                 before = await untilDone(
@@ -83,7 +84,10 @@ void main() {
                 'then the first read held plan at v1, no look at its thread\'s file waiting.',
                 () {
                   expect(
-                    (version: before?.version?.version, waited: held.waited),
+                    (
+                      version: before?.whole?.version?.version,
+                      waited: held.waited,
+                    ),
                     (version: 1, waited: 0),
                   );
                 },
@@ -98,9 +102,9 @@ void main() {
                 () {
                   expect(
                     {
-                      'version': after?.version?.version,
+                      'version': after?.whole?.version?.version,
                       'thread': [
-                        for (final entry in after!.thread)
+                        for (final entry in after!.whole!.thread)
                           '${entry.kind.name} ${entry.version}',
                       ],
                     },
@@ -111,6 +115,81 @@ void main() {
                   );
                 },
               );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a coordinator in the git repository "app" whose page plan holds your note n1 "Fewer?" and its agent\'s question plan/p1, waiting on you,',
+        () {
+          late DecisionWorld world;
+          late Teammate chat;
+          late int plan;
+
+          setUp(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            final repository = await gitRepository(name: 'app');
+            chat = await world.coordinatorInRepository(repository);
+            await writeIn(repository, 'plan.html', '<p>Plan</p>');
+            await world.pages.open(
+              chat.token,
+              file: '$repository/plan.html',
+              topic: 'plan',
+            );
+            plan = (await world.pageRowsOf(chat)).single.id!;
+            await world.pages.note(
+              plan,
+              version: 1,
+              path: '#rules',
+              element: 'Rules',
+              text: 'Fewer?',
+            );
+            await world.decisions.open(
+              chat.token,
+              topic: 'plan',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: '# Which way?\n## A. Left {rec}\n## B. Right',
+              pageOn: '#rules',
+            );
+          });
+
+          test(
+            'when plan\'s standing is read twice, as for two streams of its chat (S1007), '
+            'then the second holds the card made for the first.',
+            () async {
+              final first = await world.pages.standing(plan);
+              final second = await world.pages.standing(plan);
+
+              expect(second!.card, same(first!.card));
+            },
+          );
+
+          test(
+            'when plan\'s standing is read, its agent answers n1, and plan\'s standing is read again (S1007), '
+            'then the second\'s card holds the answer.',
+            () async {
+              await world.pages.standing(plan);
+              await world.pages.reply(chat.token, 'plan/n1', 'Fewer now.');
+              final after = await world.pages.standing(plan);
+
+              expect(
+                [for (final entry in after!.card.thread) entry.kind],
+                [PageEntryKind.note, PageEntryKind.reply],
+              );
+            },
+          );
+
+          test(
+            'when plan\'s standing is read, plan/p1 settles, and plan\'s standing is read again (S1007), '
+            'then plan/p1 comes with the second no more.',
+            () async {
+              await world.pages.standing(plan);
+              await world.decisions.settle(chat.token, 'plan/p1', ['A']);
+              final after = await world.pages.standing(plan);
+
+              expect(after!.questionsFor(cards: true), isEmpty);
             },
           );
         },

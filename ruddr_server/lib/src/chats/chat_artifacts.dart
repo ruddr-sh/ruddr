@@ -6,7 +6,6 @@ import '../generated/protocol.dart';
 import '../projects/kept_reads.dart';
 import '../projects/project_feed.dart';
 import '../projects/project_pages.dart';
-import 'record_cards.dart';
 
 /// Every chat's artifacts, kept as its record told them (S171), for each
 /// project's Pages and the fold of the project's others under a chat's
@@ -51,10 +50,10 @@ final class ChatArtifacts {
   final _feed = ProjectFeed<ArtifactsEvent>();
 
   /// Every project's pages, which its watch sends beside its artifacts
-  /// (S173), as `run` wires them, before any watch; none without: their
-  /// questions as their cards read them, for a watch that takes cards, and
-  /// [wholePages]' whole, with their commits, for one that takes none, each
-  /// read apart (S545).
+  /// (S173), as `run` wires them, before any watch; none without: as its
+  /// list reads them, for a watch that takes cards (S1007), and
+  /// [wholePages]' whole, with their questions' commits, for one that takes
+  /// none, each read apart (S545).
   ProjectPages? pages;
   ProjectPages? wholePages;
 
@@ -188,11 +187,11 @@ final class ChatArtifacts {
   /// each, and its pages as [pages] keeps them, with their questions, then
   /// each chat's whose change, its artifacts in the project whole, and each
   /// page and question as it moves. With [cards], each page and question as
-  /// its card reads it, then what moved of it (S527; RecordCards), else each
-  /// question whole, as [wholePages] keep them (S545).
+  /// [pages] keep them for its list, then what moved of it (S527, S1007),
+  /// else each whole, as [wholePages] do (S545).
   Stream<ArtifactsEvent> watch(int projectId, {bool cards = false}) {
     final pages = cards ? this.pages : wholePages;
-    final watched = _feed.watch(
+    return _feed.watch(
       projectId,
       before: () async {
         await Future.wait([_read(projectId), ?pages?.read(projectId)]);
@@ -205,55 +204,6 @@ final class ChatArtifacts {
       ),
       beside: pages?.feed,
     );
-    if (!cards) return watched;
-    final told = CardsTold();
-    return watched
-        .map((event) => _asCards(event, told))
-        .where((event) => event != null)
-        .cast<ArtifactsEvent>();
-  }
-
-  /// [event] as a watch that names cards takes it, [told] holding what it
-  /// told of each page and question (S527): a page or a question it holds
-  /// not yet as its card, else as what moved of it, none when nothing did;
-  /// a page its agent dropped, told once more, is held no more.
-  static ArtifactsEvent? _asCards(ArtifactsEvent event, CardsTold told) {
-    switch (event.kind) {
-      case ArtifactsEventKind.snapshot:
-        return event.copyWith(
-          pages: [
-            for (final page in event.pages ?? const <ChatPageState>[])
-              told.page(page, again: true).card!,
-          ],
-          questions: [
-            for (final question in event.questions ?? const <ChatDecision>[])
-              told.decision(question, again: true).card!,
-          ],
-        );
-      case ArtifactsEventKind.page:
-        final page = event.page!;
-        final (:card, :move) = told.page(page);
-        if (page.page.droppedAt != null) told.forgetPage(page.page.id!);
-        if (card != null) return event.copyWith(page: card);
-        if (move == null) return null;
-        return ArtifactsEvent(
-          kind: ArtifactsEventKind.pageMoved,
-          pageMove: move,
-        );
-      case ArtifactsEventKind.question:
-        final (:card, :move) = told.decision(event.question!);
-        if (card != null) return event.copyWith(question: card);
-        if (move == null) return null;
-        return ArtifactsEvent(
-          kind: ArtifactsEventKind.questionMoved,
-          questionMove: move,
-        );
-      case ArtifactsEventKind.changed ||
-          ArtifactsEventKind.pageMoved ||
-          ArtifactsEventKind.questionMoved ||
-          ArtifactsEventKind.unknown:
-        return event;
-    }
   }
 
   /// Reads each chat of project [projectId] never read, once the chat

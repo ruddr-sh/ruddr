@@ -517,7 +517,7 @@ final class _Unposted {
       thread.indexOf(draft),
     );
     final before = discarded < 0 ? thread : thread.sublist(0, discarded);
-    return !(PageService._standsIn(before)[note]?.agentsLast ?? false);
+    return !(standsIn(before)[note]?.agentsLast ?? false);
   }
 
   static AgentException _gone() => refusal(
