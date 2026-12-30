@@ -433,6 +433,10 @@ final class LaunchRecipe {
   static const modelLabel = 'ruddr.model';
   static const effortLabel = 'ruddr.effort';
 
+  /// Beside them, when the line that named them came (S989): what tells
+  /// whether an answer in its transcript is newer.
+  static const modelAtLabel = 'ruddr.model-at';
+
   /// The label the server sets on an agent that takes its role as text as
   /// its session is summarized (other-agents/p8 B; S259), from its
   /// transcript's compaction line: when, in milliseconds since the epoch;

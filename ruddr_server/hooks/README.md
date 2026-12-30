@@ -122,12 +122,14 @@ tests show what they rule.
   `ruddr.model` and
   `ruddr.effort` with the input's `model.id` and `effort.level` at once
   when either changed (S48: Claude runs it at once on `/model` and
-  `/effort`), an empty effort removing its label. Meanwhile the CLI runs
+  `/effort`), an empty effort removing its label, and `ruddr.model-at` with
+  when that line came (S989). Meanwhile the CLI runs
   your own status line with the same input, the one Claude would pick (the
   project's local settings', the project's, then yours), so the TUI looks
   as before, with the server away too. The server takes the
   newest label among its Claude terminals for the machine's Remaining, and
-  a chat's model and effort from its terminal's at each pause or relaunch.
+  a chat's model and effort from its terminal's at each pause or relaunch,
+  and once hc lost it, unless an answer in its transcript is newer.
   A subscription no chat runs on is read through it with no message
   (S223): a hidden terminal on its token, labelled `ruddr.read` in place
   of a chat, runs Claude with this script as its only status line, run

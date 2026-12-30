@@ -34,6 +34,10 @@ typedef LaunchChoices = ({
 /// otherwise, as a resumed conversation's earlier lines name what it ran
 /// on before a pick relaunched it.
 ///
+/// Given [since], when its agent's labels last named what it runs on
+/// (AgentProgram.labelsRunsOn), only a line written after it names its model
+/// and effort (S989): one from before is the older word.
+///
 /// Only its last [scan] bytes name them (S840), as a launch, and the message
 /// it goes ahead of, wait for this read: a choice named further back is one
 /// not named, which its chat's row has. Claude names its own at each turn,
@@ -42,12 +46,17 @@ Future<LaunchChoices> launchNamedIn(
   AgentKind kind,
   String path, {
   int from = 0,
+  DateTime? since,
   int scan = 8 * 1024 * 1024,
 }) async {
   const none = (model: null, effort: null, permissionMode: null);
   final file = transcriptAt(path);
   final reader = programOf(kind)?.choicesReader();
   if (reader == null || !await file.exists()) return none;
+  LaunchChoices newer(LaunchChoices named) =>
+      since == null || (reader.at?.isAfter(since) ?? false)
+      ? named
+      : (model: null, effort: null, permissionMode: named.permissionMode);
   final raf = await file.open();
   try {
     await for (final (:offset, :text) in linesBefore(
@@ -57,9 +66,9 @@ Future<LaunchChoices> launchNamedIn(
     )) {
       if (offset < from) break;
       if (text == null) continue;
-      if (reader.take(text) case final named?) return named;
+      if (reader.take(text) case final named?) return newer(named);
     }
-    return reader.named;
+    return newer(reader.named);
   } finally {
     await raf.close();
   }
@@ -74,6 +83,10 @@ abstract interface class ChoicesReader {
 
   /// The choices the lines read name, once there's none left to read.
   LaunchChoices get named;
+
+  /// When the newest line that names a model, or an effort, was written;
+  /// null for none read (S989).
+  DateTime? get at;
 }
 
 /// The version of its program an agent's transcript names, and the time

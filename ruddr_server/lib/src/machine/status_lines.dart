@@ -35,7 +35,9 @@ import 'usage_reading.dart';
 ///   `ruddr.model` and `ruddr.effort` at once when either changed, as
 ///   Claude draws its line at once on `/model` and `/effort`: a model that
 ///   takes no effort names none ([noEffort], S324), whose empty label hc
-///   takes away. One hc refused goes again at the next line.
+///   takes away. When that line came goes with them, to `ruddr.model-at`
+///   (S989): hc keeps all three on a terminal it lost, and they stand over
+///   the answers from before it. One hc refused goes again at the next line.
 /// - **The file its session is in** (S778), its `transcript_path`, goes to
 ///   what follows its sessions ([named]; SessionStarts.named): Claude says
 ///   there where it is now, at each line, as its hook at a resume from
@@ -159,7 +161,7 @@ final class StatusLines {
   /// A terminal's lines are taken one at a time, in the order they came.
   Future<void> take(String terminal, String input, {int? started}) =>
       // As it came, whatever is waited for before it's read.
-      _inTurn(terminal, _Drawn(input, started: started, came: _second));
+      _inTurn(terminal, _Drawn(input, started: started, cameAt: _now()));
 
   /// Takes [drawn] after terminal [terminal]'s lines before it; [again], one
   /// that waited, unless a newer took its place meanwhile, or its terminal
@@ -215,7 +217,8 @@ final class StatusLines {
   }
 
   Future<void> _take(String terminal, _Drawn drawn) async {
-    final _Drawn(:input, :started, :came) = drawn;
+    final _Drawn(:input, :started, :cameAt) = drawn;
+    final came = cameAt.millisecondsSinceEpoch ~/ 1000;
     final Object? json;
     try {
       json = jsonDecode(input);
@@ -277,6 +280,7 @@ final class StatusLines {
     if (model != null && choice != line.chosen) {
       labels[LaunchRecipe.modelLabel] = model;
       labels[LaunchRecipe.effortLabel] = effort;
+      labels[LaunchRecipe.modelAtLabel] = cameAt.toUtc().toIso8601String();
     }
     if (labels.isEmpty) return;
     try {
@@ -361,13 +365,13 @@ final class StatusLines {
 }
 
 /// One line a terminal drew: its [input] as it came, when that terminal
-/// [started], and the second it [came].
+/// [started], and when it came ([cameAt]).
 final class _Drawn {
-  const _Drawn(this.input, {required this.started, required this.came});
+  const _Drawn(this.input, {required this.started, required this.cameAt});
 
   final String input;
   final int? started;
-  final int came;
+  final DateTime cameAt;
 }
 
 /// What the server knows of one terminal's status line.

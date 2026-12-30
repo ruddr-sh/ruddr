@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart';
 import '../chats/support/resume_world.dart' show claudeApiError;
-import '../hc/support/waits.dart' show until, untilDone;
+import '../hc/support/waits.dart' show untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/held_reads.dart';
 import 'support/figures_world.dart';
@@ -443,9 +443,9 @@ void main() {
           );
           addTearDown(other.release);
           await untilDone(other.held, 'the other one\'s transcript read');
-          await until(
-            () => world.chats.list.transcriptsRead(agent.chatId),
-            what: 'its own transcript read',
+          await untilDone(
+            world.chats.list.readOnce(agent.chatId),
+            'its own transcript read',
           );
         });
 

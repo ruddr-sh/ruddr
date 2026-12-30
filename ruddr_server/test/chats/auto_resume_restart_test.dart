@@ -362,16 +362,18 @@ void main() {
                 addTearDown(() {
                   if (!returns.isCompleted) returns.complete();
                 });
-                world
-                    .chats
-                    .agents
-                    .launchInTranscript = (chatId, {after}) async {
-                  if (chatId == lost.chatId) {
-                    if (!reading.isCompleted) reading.complete();
-                    await returns.future;
-                  }
-                  return world.chats.transcripts.launchIn(chatId, after: after);
-                };
+                world.chats.agents.launchInTranscript =
+                    (chatId, {after, since}) async {
+                      if (chatId == lost.chatId) {
+                        if (!reading.isCompleted) reading.complete();
+                        await untilDone(returns.future, 'that read let go');
+                      }
+                      return world.chats.transcripts.launchIn(
+                        chatId,
+                        after: after,
+                        since: since,
+                      );
+                    };
                 await until(() => core.subscribers.isNotEmpty);
                 core.holdSubscribeReply = false;
                 for (final client in core.subscribers) {

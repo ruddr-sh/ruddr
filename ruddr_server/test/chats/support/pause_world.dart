@@ -334,9 +334,9 @@ final class PauseWorld {
     );
     agents.launchInTranscript = switch (launchReadWait) {
       null => transcripts.launchIn,
-      final wait => (chatId, {after}) async {
+      final wait => (chatId, {after, since}) async {
         await wait();
-        return transcripts.launchIn(chatId, after: after);
+        return transcripts.launchIn(chatId, after: after, since: since);
       },
     };
     agents.transcriptEnd = transcripts.endOf;

@@ -1229,18 +1229,23 @@ abstract final class _Rules {
       }
     }
     // A pick whose typing didn't go in goes back to what waits, for the
-    // next ready, unless a newer choice came meanwhile.
+    // next ready, unless a newer choice came meanwhile; one hc lost its
+    // terminal under, its agent's answer never heard, for its resume (S989).
     final pick = s.record.asks.where((it) => it.what == Typing.pick).lastOrNull;
     final choices = s.record.choices;
+    final cut =
+        pick?.phase == AskPhase.lost &&
+        s.record.latestTerminal?.address == pick!.terminal &&
+        s.record.latestTerminal!.phase == TerminalPhase.lost;
     if (pick != null &&
-        pick.phase == AskPhase.refused &&
+        (pick.phase == AskPhase.refused || cut) &&
         !pick.superseded &&
         pick.pick != null &&
         pick.id > choices.pickFrom) {
       s.record = s.record.copyWith(
         choices: choices.copyWith(
           pick: pick.pick,
-          pickWaitsOn: pick.terminal,
+          pickWaitsOn: cut ? null : pick.terminal,
           pickWaitsAfter: s.record.terminalAt(pick.terminal)?.readies ?? 0,
           pickFrom: pick.id,
         ),

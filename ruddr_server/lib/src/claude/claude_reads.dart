@@ -120,8 +120,16 @@ final class ClaudeChoices implements ChoicesReader {
   String? _mode;
 
   @override
+  DateTime? at;
+
+  @override
   LaunchChoices? take(String line) {
-    _reply ??= claudeReply(line);
+    if (_reply == null) {
+      if (claudeReply(line) case final reply?) {
+        _reply = reply;
+        at = jsonTimeOf(jsonObject(line));
+      }
+    }
     _mode ??= claudeMode(line);
     return _reply != null && _mode != null ? named : null;
   }

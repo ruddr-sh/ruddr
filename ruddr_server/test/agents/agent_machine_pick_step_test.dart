@@ -7,7 +7,8 @@ import 'support/agent_run.dart';
 /// A member's row names what waits for its agent, a pick or a role, until
 /// it runs on it, and where it stands as it applies (S237; polish.md, *A
 /// model or effort on its way*): compacting while the compaction its pick
-/// asked for runs, then switching while the move that applies it is open.
+/// asked for runs, then switching while the move that applies it is open. One
+/// hc loses its terminal under waits again, for its resume (S989).
 void main() {
   /// What [run]'s row says of its pick: what comes, and where it stands.
   (RunsOn?, PickPhase?) pickOf(AgentRun run) => (
@@ -136,6 +137,45 @@ void main() {
 
         expect(pickOf(run), (null, null));
       });
+
+      test(
+        'when hc loses "t1" before its session names it, '
+        'then its row names opus high, waiting, and its resume launches on it.',
+        () {
+          run.ask(const TerminalLost('t1'));
+          final waiting = pickOf(run);
+          run.ask(const Resume());
+
+          expect(
+            [waiting, run.effects.last],
+            [
+              (opusHigh, null),
+              Launch(run.attempt, LaunchKind.resume, pick: opusHigh),
+            ],
+          );
+        },
+      );
+
+      test(
+        'when its session names opus high, and hc then loses "t1", '
+        'then its row names no pick to come.',
+        () {
+          run.askAll([PickTaken(run.attempt), const TerminalLost('t1')]);
+
+          expect(pickOf(run), (null, null));
+        },
+      );
+
+      test(
+        'when you pick sonnet low as it goes in, and hc then loses "t1", '
+        'then its row names sonnet low, your newest, waiting.',
+        () {
+          final sonnetLow = RunsOn(model: 'sonnet', effort: 'low');
+          run.askAll([Pick(sonnetLow), const TerminalLost('t1')]);
+
+          expect(pickOf(run), (sonnetLow, null));
+        },
+      );
 
       test('when its session never names opus high, '
           'then its row names no pick to come, and no step.', () {
