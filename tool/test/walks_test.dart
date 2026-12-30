@@ -193,6 +193,51 @@ void main() {
     });
   });
 
+  test(
+    'Given two walks taken on a PC of ours, listed with what they are of, '
+    'when the page is made of that list, '
+    'then it says what they are of first, and where each is word for word.',
+    () async {
+      final scene = await Scene.at(changes: const []);
+      await scene.report('Debian 13', 'removal', '''
+- **held** --remove takes the app out
+- **over**
+''');
+      await scene.report('Debian 13', 'update', '''
+- **held** the app updates its server
+- **not shown** install.sh --back puts the version before back [it has none]
+- **over**
+''');
+
+      final page = await scene.pageOf('''
+# The release walked is of 1a2b3c4d5e.
+# No ARM PC was tried.
+Debian 13, removal
+Debian 13, update
+''');
+
+      expect(page.lines, [
+        'The release walked is of 1a2b3c4d5e. No ARM PC was tried.',
+        '',
+        '**It holds.**',
+        '',
+        '- **Debian 13:** 1 not shown, 2 held.',
+        '',
+        'What was typed and read in a walk is word for word in its folder here, '
+            'as `Debian 13, removal/screen.txt`.',
+        '',
+        '| Step | Debian 13 |',
+        '|---|---|',
+        '| **removal** | |',
+        '| --remove takes the app out | held |',
+        '| **update** | |',
+        '| the app updates its server | held |',
+        '| install.sh --back puts the version before back | **not shown:** it '
+            'has none |',
+      ]);
+    },
+  );
+
   test("Given this repository's own list of the walks, "
       'when none of them left a report, '
       'then the page names every walk of each system Ruddr runs on, '
@@ -414,12 +459,19 @@ final class Scene {
   }
 
   /// Makes the page of what the walks left.
-  Future<Page> page() async {
+  Future<Page> page() => _pageBy(['--main', 'main']);
+
+  /// Makes the page of what the walks of [list] left, on a PC of ours.
+  Future<Page> pageOf(String list) async {
+    await File('${repo.path}/walks.txt').writeAsString(list);
+    return _pageBy(['--listed', 'walks.txt']);
+  }
+
+  Future<Page> _pageBy(List<String> listed) async {
     final ran = await Process.run(Platform.resolvedExecutable, [
       tool,
       'page',
-      '--main',
-      'main',
+      ...listed,
       'left',
       'page.md',
     ], workingDirectory: repo.path);
