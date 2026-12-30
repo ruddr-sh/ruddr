@@ -1152,7 +1152,7 @@ class _DecisionRow extends HookConsumerWidget {
   final double indent;
 
   /// The width of what it goes with, beside its question (`.dv-r`'s
-  /// fourth column).
+  /// fourth column), in each row that has an answer to show.
   static const _answer = 270.0;
 
   @override
@@ -1321,8 +1321,11 @@ class _DecisionRow extends HookConsumerWidget {
           SizedBox(width: 34, child: code),
           const SizedBox(width: 10),
           Expanded(child: asked),
-          const SizedBox(width: 10),
-          SizedBox(width: _answer, child: goesWith),
+          // With no answer, its question takes the column's room (L722).
+          if (answer != null) ...[
+            const SizedBox(width: 10),
+            SizedBox(width: _answer, child: goesWith),
+          ],
           const SizedBox(width: 10),
           SizedBox(
             width: 104,
