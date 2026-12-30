@@ -916,6 +916,64 @@ void main() {
             },
           );
 
+          group(
+            'when you press ↑ in the composer, the server stops with Up\'s answer still to come, and Claude ends its turn before it starts again,',
+            () {
+              late List<String> taken;
+              late List<(String, HeldState)> held;
+              late List<ChatItem> waiting;
+
+              setUp(() async {
+                final out = Completer<void>();
+                final answered = Completer<void>();
+                addTearDown(answered.complete);
+                claude.onceOut = () {
+                  out.complete();
+                  return answered.future;
+                };
+                pulls.pullOf(chat.chatId).ignore();
+                await untilDone(out.future, 'Up');
+                await until(
+                  () => world.told.any(
+                    (told) => switch (told.event) {
+                      TailDequeued(:final pulled, :final message) =>
+                        pulled && message.text == fixesTyped,
+                      _ => false,
+                    },
+                  ),
+                  what: 'the reply out of the queue',
+                );
+                await world.close();
+                await claude.endsTurn();
+                final after = await ThreadWorld.start(
+                  builder,
+                  directory: world.directory,
+                  hcTerminals: world.chats.terminals.records.values.toList(),
+                  settleAfter: const Duration(milliseconds: 100),
+                );
+                final again = QueueingClaude.goingOn(after, chat, atRest: true);
+                await again.tellsRest();
+                await until(() => again.taken.isNotEmpty, what: 'the reply in');
+                await untilHeld(builder, chat.chatId, []);
+                taken = [...again.taken];
+                held = await heldOnDisk(builder, chat.chatId);
+                waiting = (await QueueShown.on(after, chat)).now;
+              });
+
+              test('then the reply goes in once (S1005).', () {
+                expect(taken, [fixesTyped]);
+              });
+
+              test('then the server keeps it no more (S1005).', () {
+                expect(held, isEmpty);
+              });
+
+              test('then a device shows nothing waiting (S1005).', () {
+                expect(waiting, isEmpty);
+              });
+            },
+          );
+
           test(
             'when you press ↑ in the composer, and the server restarts with Up\'s answer still to come, '
             'then the reply goes in once, as Claude rests.',
