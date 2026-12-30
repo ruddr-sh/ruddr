@@ -76,6 +76,9 @@
 #      GUARD_DUE_SECONDS (default 1200) - how long the run waits for room before it is due: from then on, no run of its
 #        weight that came after it starts until it has, one with GUARD_CPU_WAIT=0 too (L518: on 22 December twenty
 #        members' runs waited up to 163 minutes while newer ones took the room that came). 0 makes it due at once.
+#      GUARD_DUMPS (default 0) - 1 leaves each program of the run that crashes the dump of its memory it would have with
+#        no guard. With 0 a dump holds some KB, none of its memory (L749: on 29 December a browser that crashed ten
+#        times in three minutes wrote 37 GB on Windows' drive, which was left with 0.3 GB). A Mac's stay as they are.
 # A run counts among those going while its process group is there (S765), whatever its guard manages to write: on 25
 #   December 2026 a busy disk held three runs' guards past their leases of 60 s, so the ledger said none was going, and
 #   new ones started beside them. From when it has its room until its command starts, its guard's own process counts for
@@ -224,6 +227,7 @@ wait_room=${GUARD_WAIT:-1}
 cpu_wait=${GUARD_CPU_WAIT:-1}
 due_seconds=${GUARD_DUE_SECONDS:-1200}
 echo_output=${GUARD_ECHO:-0}
+dumps=${GUARD_DUMPS:-0}
 top=$(git rev-parse --show-toplevel 2>/dev/null)
 given_root=${GUARD_TMP_ROOT:-}
 scratch_root=${top:-$PWD}/.ruddr/scratch
@@ -288,6 +292,10 @@ if ! [[ $due_seconds =~ ^[0-9]+$ ]]; then
 fi
 if ! [[ $echo_output =~ ^[01]$ ]]; then
   echo "GUARD: GUARD_ECHO must be 1, to write the run's output to the guard's own too, or 0, to its log alone, got '${echo_output}'" >&2
+  exit 2
+fi
+if ! [[ $dumps =~ ^[01]$ ]]; then
+  echo "GUARD: GUARD_DUMPS must be 1, to leave the run's crashes their dumps of memory, or 0, for none, got '${dumps}'" >&2
   exit 2
 fi
 if ! [[ $sample =~ ^[1-9][0-9]*$ && $cache_days =~ ^[1-9][0-9]*$ ]]; then
@@ -1361,6 +1369,9 @@ if (( ! tmp_on_disk )) && tests_flutter "$@"; then
   [[ -n $run_kernel ]] \
     && set -- /bin/sh -c 'cp -p -- "$1" "$2"; shift 2; exec "$@"' guard-kernel "$kernels/$run_kernel" "$run_build/" "$@"
 fi
+# What starts from here on carries this shell's coredump_filter (core(5)), and with an empty one a crash dumps none of
+# the program's memory (L749). Where there's none to write, as on a Mac, the run starts as it is.
+(( dumps )) || { echo 0 > /proc/self/coredump_filter; } 2>/dev/null
 # Git run in a test's temp folder finds no repository around it, as it would
 # under /tmp: the temp root may sit inside this one.
 launch "$@"
