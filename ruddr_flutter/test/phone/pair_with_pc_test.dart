@@ -255,6 +255,31 @@ void main() {
   );
 
   testWidgets(
+    'Given a phone that keeps nothing, and Studio-PC on no network, its code with no address, '
+    'when Scan the code is tapped and the camera reads that code, '
+    "then the line under the square says it can't pair the phone, and what to do (A634).",
+    (tester) async {
+      final scanner = StillScanner();
+      await showPairingPhone(tester, phoneKeepingNothing(), scanner: scanner);
+      final code = Uri.parse(studioQr().payload);
+      final withNoAddress = code.replace(
+        queryParameters: {...code.queryParameters}..remove('a'),
+      );
+
+      await tapAndSlide(tester, find.text('Scan the code'));
+      await cameraReads(tester, scanner, '$withNoAddress');
+
+      expect(
+        onScan(
+          "This code can't pair your phone. Check your PC's Wi-Fi, then "
+          'open Pair a phone again.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'Given a phone that keeps nothing, and Studio-PC answering with another key than its QR\'s, '
     'when Scan the code is tapped and the camera reads Studio-PC\'s QR, '
     'then the line under the square says its key changed (A315, 1).',

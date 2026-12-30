@@ -4,7 +4,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
-import 'package:ruddr_flutter/src/shell/pair_phone.dart' show PairingQrCode;
 
 import '../support/app.dart';
 import '../support/chat_menu.dart' show inMenuToast;
@@ -115,28 +114,38 @@ void main() {
     },
   );
 
-  testWidgets('Given Ruddr on a Mac named studio, on no network, '
-      'when Pair a phone is clicked in the R\'s menu, '
-      'then its panel shows the QR with no way in, as on Windows with none.', (
-    tester,
-  ) async {
-    final clock = halfPastTwo();
-    await startPairing(
-      tester,
-      FakeBackend(chats: [ChatState.search], clock: clock, machine: mac),
-      clock: clock,
-      network: const MacTable([
-        (address: '127.0.0.1', name: 'lo0', interface: 1),
-      ], from: null),
-    );
+  testWidgets(
+    'Given Ruddr on a Mac named studio, on no network, '
+    'when Pair a phone is clicked in the R\'s menu, '
+    'then its panel says in the code\'s place that this Mac isn\'t on a network your phone can reach.',
+    (tester) async {
+      final clock = halfPastTwo();
+      await startPairing(
+        tester,
+        FakeBackend(chats: [ChatState.search], clock: clock, machine: mac),
+        clock: clock,
+        network: const MacTable([
+          (address: '127.0.0.1', name: 'lo0', interface: 1),
+        ], from: null),
+      );
 
-    await openPairPhone(tester);
+      await openPairPhone(tester);
+      await settle(tester);
 
-    expect(
-      tester.widget<PairingQrCode>(pairingQrCode).payload,
-      qrOf([]).payload,
-    );
-  });
+      expect(
+        (
+          why: inPairPanel(
+            find.text(
+              "This Mac isn't on a network your phone can reach. Connect it to "
+              'your Wi-Fi.',
+            ),
+          ).evaluate().length,
+          code: pairingQrCode.evaluate().length,
+        ),
+        (why: 1, code: 0),
+      );
+    },
+  );
 
   group('Given Ruddr on a Mac named studio, on its Wi-Fi at 192.168.1.23,', () {
     late Clock clock;

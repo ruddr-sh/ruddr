@@ -118,3 +118,9 @@ final class WifiCertificate {
     return WifiCertificate._(chain, privateKey, '${sha256.convert(der)}');
   }
 }
+
+/// What Pair a phone says where Ruddr can't make its certificate, as the
+/// machine has no openssl.
+const pairingNeedsOpenssl =
+    'Ruddr needs openssl to pair a phone, and it isn\'t installed. Install '
+    'it, then restart your PC.';

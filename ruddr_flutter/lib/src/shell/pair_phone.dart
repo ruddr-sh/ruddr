@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -26,16 +27,20 @@ import 'out_of_reach.dart' show serverHereProvider;
 import 'paired_phones.dart';
 import 'pc_network.dart';
 import 'time.dart';
+import 'wifi_forward.dart' show wifiForwardProvider;
 import 'wifi_relay_gate.dart';
 
 /// What Pair a phone shows while it's open (phone.md, *On your own Wi-Fi*;
 /// design page 84, #desk-qr-side): the QR of the code the server gave last,
 /// which carries this PC's ways in as it reads them as the code comes, and
-/// when that code ends; then the phone that paired, or why the server
-/// refused.
+/// when that code ends, or that this PC has none, with [noWayIn]; this
+/// machine's name from the first of either; then the phone that paired, or why
+/// the server refused.
 typedef PairPhoneShown = ({
+  String? name,
   PairingQr? qr,
   DateTime? endsAt,
+  bool noWayIn,
   PhonePaired? paired,
   String? refused,
 });
@@ -54,6 +59,17 @@ class PairPhone extends Notifier<PairPhoneShown> {
   /// The pairing it hears, until it ends.
   StreamSubscription<PhonePairing>? _heard;
 
+  /// This PC's ways in as they were when it last showed, and those of them the
+  /// code carries: on Windows, those Ruddr's app listens on. Both are read
+  /// again every [_lookEvery] while the panel shows, so that no code leads
+  /// nowhere (A634). None before it showed.
+  ({List<String> all, List<String> carried})? _ways;
+  Timer? _looking;
+  static const _lookEvery = Duration(seconds: 2);
+
+  /// Whether a look waits for Ruddr's app to listen.
+  var _asking = false;
+
   @override
   PairPhoneShown build() {
     final backend = ref.watch(backendProvider);
@@ -62,35 +78,79 @@ class PairPhone extends Notifier<PairPhoneShown> {
     // as a rename changes it, which the code shown takes: no QR goes
     // without it, as a phone keeps the name it carries.
     final named = machineProvider.select((machine) => machine.value?.name);
+    final forward = ref.watch(wifiForwardProvider);
+    ({List<String> all, List<String> carried}) ways() {
+      final all = network == null ? const <String>[] : waysIn(network.read());
+      return (all: all, carried: forward?.listensOn(all) ?? all);
+    }
+
     void show() {
       final offer = _offer;
       final name = ref.read(named);
       if (offer == null || name == null) return;
+      final (:all, :carried) = _ways = ways();
+      final code = carried.isNotEmpty;
       state = (
-        qr: PairingQr.of(
-          offer,
-          addresses: network == null ? const [] : waysIn(network.read()),
-          name: name,
-        ),
-        endsAt: offer.endsAt,
+        name: name,
+        qr: code ? PairingQr.of(offer, addresses: carried, name: name) : null,
+        endsAt: code ? offer.endsAt : null,
+        noWayIn: all.isEmpty,
         paired: null,
         refused: null,
       );
     }
 
-    ref.listen(named, (_, _) {
+    void showAnew() {
       if (state.paired == null && state.refused == null) show();
+    }
+
+    // Shows the ways in as they are now, if they moved. One Ruddr's Windows
+    // app doesn't listen on yet, it's asked for, and the code waits until it
+    // does.
+    Future<void> look() async {
+      if (_offer == null || _asking) return;
+      final was = _ways;
+      void showMoved() {
+        final now = ways();
+        if (!listEquals(now.all, _ways?.all) ||
+            !listEquals(now.carried, _ways?.carried)) {
+          showAnew();
+        }
+      }
+
+      showMoved();
+      final (:all, :carried) = ways();
+      if (forward == null || carried.length == all.length) return;
+      _asking = true;
+      try {
+        await forward.listenNow();
+      } finally {
+        _asking = false;
+      }
+      if (_looking == null) return;
+      showMoved();
+      // Windows' rules are the new network's.
+      if (was != null && !listEquals(was.all, all)) forward.refresh().ignore();
+    }
+
+    ref.listen(named, (_, _) {
+      showAnew();
+      look().ignore();
     });
+    _looking = Timer.periodic(_lookEvery, (_) => look().ignore());
     _heard = backend.pairPhone().listen(
       (heard) {
         switch (heard) {
           case PairingOffer():
             _offer = heard;
             show();
+            look().ignore();
           case PhonePaired():
             state = (
+              name: state.name,
               qr: state.qr,
               endsAt: state.endsAt,
+              noWayIn: false,
               paired: heard,
               refused: null,
             );
@@ -99,8 +159,10 @@ class PairPhone extends Notifier<PairPhoneShown> {
       onError: (Object error, StackTrace stack) {
         if (error is Refused) {
           state = (
+            name: state.name,
             qr: state.qr,
             endsAt: state.endsAt,
+            noWayIn: false,
             paired: null,
             refused: switch (error) {
               RefusedOnPc() => error.on(ref.read(thisPcProvider)),
@@ -114,7 +176,14 @@ class PairPhone extends Notifier<PairPhoneShown> {
       },
     );
     ref.onDispose(end);
-    return (qr: null, endsAt: null, paired: null, refused: null);
+    return (
+      name: null,
+      qr: null,
+      endsAt: null,
+      noWayIn: false,
+      paired: null,
+      refused: null,
+    );
   }
 
   /// Ends the pairing, and with it the code it shows, as Esc or Cancel
@@ -123,6 +192,8 @@ class PairPhone extends Notifier<PairPhoneShown> {
   void end() {
     _heard?.cancel().ignore();
     _heard = null;
+    _looking?.cancel();
+    _looking = null;
   }
 
   /// Renames this machine as you [typed] it, unless that's the name it has
@@ -131,9 +202,9 @@ class PairPhone extends Notifier<PairPhoneShown> {
   /// info then tells. Returns what its field shows meanwhile: the name
   /// typed, or for an empty one the name it has until then.
   String rename(String typed) {
-    final qr = state.qr;
-    if (!ref.mounted || qr == null) return typed;
-    if (typed == qr.name) return typed;
+    if (!ref.mounted) return typed;
+    final name = state.name;
+    if (name == null || typed == name) return typed;
     ref
         .read(backendProvider)
         .renameMachine(typed)
@@ -141,7 +212,7 @@ class PairPhone extends Notifier<PairPhoneShown> {
           (Object error, StackTrace stack) =>
               _report(error, stack, 'while renaming this machine'),
         );
-    return typed.isEmpty ? qr.name : typed;
+    return typed.isEmpty ? name : typed;
   }
 
   static void _report(Object error, StackTrace stack, String doing) =>
@@ -174,6 +245,12 @@ String pairedHead(String? system) => switch (system) {
 
 /// The words under it.
 const pairedLine = 'It reaches Ruddr on this Wi-Fi.';
+
+/// What stands in the QR's place while [thisPc] has no address a phone reaches
+/// it at (A634): on no network of its own, or on a VPN's alone.
+String noWayInWords(String thisPc) =>
+    "${thisPc.replaceFirst('t', 'T')} isn't on a network your phone can "
+    'reach. Connect it to your Wi-Fi.';
 
 /// The wait beside the QR, with the time its code has left as
 /// [secondsLeft] counts it, as `4:12`; with none before the first code.
@@ -313,7 +390,9 @@ class PairPanelFoot extends StatelessWidget {
 /// turns its square over to its words and back, the panel keeping its
 /// height (#desk-qr-side-cant); beside it the lede, the machine's name,
 /// which you can change, and the wait, counting the code's time down, a
-/// fresh code coming by itself as each ends; under both, the phones paired
+/// fresh code coming by itself as each ends; where this PC has no address a
+/// phone reaches, [noWayInWords] in the QR's place, and no wait, until it has
+/// one, when the code comes by itself (A634); under both, the phones paired
 /// with this PC ([PairedPhones]), which scroll once they're taller than the
 /// window leaves them; at its foot, that the QR carries this PC's key, and
 /// Cancel. Its code is made as it comes, and ended as it goes: Esc or Cancel
@@ -371,8 +450,10 @@ class PairPhoneCode extends HookConsumerWidget {
           // Each takes the whole square, as the QR's words turn it over.
           child: CrossFade(
             child: SizedBox.expand(
-              key: ValueKey(words),
-              child: words
+              key: ValueKey((words, shown.noWayIn)),
+              child: shown.noWayIn
+                  ? _NoWayIn(noWayInWords(thisPc))
+                  : words
                   ? _Words(qr: qr)
                   : PairingQrCode(payload: qr?.payload),
             ),
@@ -397,8 +478,8 @@ class PairPhoneCode extends HookConsumerWidget {
       spacing: 10,
       children: [
         Text(_lede(thisPc), style: TextStyle(color: palette.ink3)),
-        _NameField(name: qr?.name, onRename: pairing.rename),
-        _Wait(endsAt: shown.endsAt),
+        _NameField(name: shown.name, onRename: pairing.rename),
+        if (!shown.noWayIn) _Wait(endsAt: shown.endsAt),
       ],
     );
     return PairPanelFrame(
@@ -596,6 +677,34 @@ class _Words extends StatelessWidget {
             style: said(spacing: .06, color: palette.ink2),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Why no code shows, in the QR's square, on the well its words turn over to.
+class _NoWayIn extends StatelessWidget {
+  const _NoWayIn(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: palette.well,
+          borderRadius: BorderRadius.circular(PairingQrCode._corner),
+        ),
+        child: Text(
+          words,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: palette.ink2),
+        ),
       ),
     );
   }

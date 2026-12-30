@@ -203,6 +203,12 @@ const heldOffWords =
     'Too many wrong codes. Wait a minute, then use the one your PC '
     'shows.';
 
+/// What Scan says of a code of Ruddr's that no phone can pair with, as one
+/// drawn while its PC was on no network, with no address (A634).
+const unusableCodeWords =
+    "This code can't pair your phone. Check your PC's Wi-Fi, then open "
+    'Pair a phone again.';
+
 /// How long a PC takes no code from a phone it holds off (S448).
 const heldOffFor = Duration(minutes: 1);
 
@@ -469,7 +475,12 @@ class ScanScreen extends HookConsumerWidget {
     Future<void> read(String words) async {
       if (pairing.value != null || tried.value == words) return;
       final qr = PairingQr.read(words);
-      if (qr == null) return;
+      if (qr == null) {
+        if (!PairingQr.isOurs(words)) return;
+        tried.value = words;
+        failed.value = unusableCodeWords;
+        return;
+      }
       pairing.value = qr;
       failed.value = null;
       // Read before anything waits: Scan may be gone once it's done.

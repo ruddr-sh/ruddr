@@ -210,6 +210,13 @@ final class PairingQr {
     );
   }
 
+  /// Whether [payload] is a QR of Ruddr's, one [read] can't read too, as an
+  /// earlier Ruddr's drawn with no address (A634).
+  static bool isOurs(String payload) => switch (Uri.tryParse(payload)) {
+    final uri? => uri.isScheme(_scheme) && uri.host == _host,
+    null => false,
+  };
+
   /// Whether [words] are a pairing ticket as the server writes one (S480):
   /// 16 bytes, as base64url with no padding, 22 characters.
   static bool isTicket(String words) {

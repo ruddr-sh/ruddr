@@ -745,6 +745,129 @@ void main() {
     expect(pairPhoneItem, findsNothing);
   });
 
+  group(
+    "Given Ruddr on Windows, this PC on no Wi-Fi, a work's VPN at 10.8.0.2 taking every route,",
+    () {
+      late TableNetwork network;
+
+      setUp(() {
+        network = TableNetwork(
+          [(address: '10.8.0.2', interface: 30)],
+          tells: {30: tunnelAdapter, 12: wifiCard},
+          routed: 30,
+        );
+      });
+
+      Future<void> start(WidgetTester tester) {
+        final clock = halfPastTwo();
+        return startPairing(
+          tester,
+          FakeBackend(
+            chats: [ChatState.search],
+            clock: clock,
+            machine: const Machine(host: 'Studio-PC', name: 'Studio-PC'),
+          ),
+          clock: clock,
+          network: network,
+        );
+      }
+
+      const why =
+          "This PC isn't on a network your phone can reach. Connect it to your "
+          'Wi-Fi.';
+
+      testWidgets(
+        'when Pair a phone is opened, '
+        'then it says so in the code\'s place, with no code and no wait for a phone.',
+        (tester) async {
+          await start(tester);
+
+          await openPairPhone(tester);
+          await settle(tester);
+
+          expect(
+            (
+              why: inPairPanel(find.text(why)).evaluate().length,
+              code: pairingQrCode.evaluate().length,
+              wait: inPairPanel(
+                find.textContaining('Waiting for your phone'),
+              ).evaluate().length,
+            ),
+            (why: 1, code: 0, wait: 0),
+          );
+        },
+      );
+
+      testWidgets('when Pair a phone is opened, '
+          'then the machine\'s name, Studio-PC, stands in its field.', (
+        tester,
+      ) async {
+        await start(tester);
+
+        await openPairPhone(tester);
+
+        expect(nameShown(tester), 'Studio-PC');
+      });
+
+      testWidgets(
+        'when Pair a phone is opened and the PC joins its Wi-Fi at 192.168.1.23, '
+        'then the code comes by itself, with that address.',
+        (tester) async {
+          await start(tester);
+
+          await openPairPhone(tester);
+          network.addresses.add((address: '192.168.1.23', interface: 12));
+          await tester.pump(const Duration(seconds: 3));
+          await settle(tester);
+
+          expect(
+            (
+              addresses: qrShown(tester)?.addresses.join(', '),
+              why: inPairPanel(find.text(why)).evaluate().length,
+            ),
+            (addresses: '192.168.1.23', why: 0),
+          );
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Pair a phone open on Windows, its code with the Wi-Fi\'s address, 192.168.1.23, '
+    'when the PC moves to another Wi-Fi, at 10.0.0.7, '
+    'then the code carries that address.',
+    (tester) async {
+      final clock = halfPastTwo();
+      final network = TableNetwork([
+        (address: '192.168.1.23', interface: 12),
+      ], routed: 12);
+      await startPairing(
+        tester,
+        FakeBackend(
+          chats: [ChatState.search],
+          clock: clock,
+          machine: const Machine(host: 'Studio-PC', name: 'Studio-PC'),
+        ),
+        clock: clock,
+        network: network,
+      );
+      await openPairPhone(tester);
+      final before = qrShown(tester)?.addresses;
+
+      network.addresses[0] = (address: '10.0.0.7', interface: 12);
+      await tester.pump(const Duration(seconds: 3));
+      await settle(tester);
+
+      expect(
+        [before, qrShown(tester)?.addresses],
+        [
+          ['192.168.1.23'],
+          ['10.0.0.7'],
+        ],
+      );
+    },
+  );
+
   testWidgets(
     "Given a server too old to pair a phone on the Wi-Fi, this PC on its Wi-Fi at 192.168.1.23, "
     'when Pair a phone is clicked in the R\'s menu, '

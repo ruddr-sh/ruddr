@@ -117,6 +117,23 @@ final class WifiForward {
     await _read();
   }
 
+  /// Those of [ways], the PC's ways in, that it listens on: a code that
+  /// carries another leads nowhere (A634).
+  List<String> listensOn(List<String> ways) {
+    final listening = relay.listening;
+    return [
+      for (final way in ways)
+        if (listening.contains(InternetAddress(way))) way,
+    ];
+  }
+
+  /// Pair a phone found the PC at an address it doesn't listen on yet (A634):
+  /// once Allow was clicked, it listens where the addresses are now, not at
+  /// its next look, which this ends on.
+  Future<void> listenNow() async {
+    if (_state.value.allowed) await _listen();
+  }
+
   /// Allow, and Try again once Windows' rules went: it listens anew, which
   /// brings Windows' own ask where none of its rules holds for the app, and
   /// reads its rules until they answer. A second Allow while Windows asks

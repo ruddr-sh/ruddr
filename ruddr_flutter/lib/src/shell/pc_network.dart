@@ -38,8 +38,8 @@ final pcNetworkProvider = Provider<PcNetwork?>((ref) => null);
 /// The ways into this PC a phone's QR carries, in the order the phone
 /// tries them (phone.md, *On your own Wi-Fi*; the coordinator on A308, 2):
 /// the IPv4 address of the interface its system routes through, its Wi-Fi's
-/// or its Ethernet's and never a virtual adapter's such as vEthernet,
-/// which nothing routes through; then the tailnet's, in Tailscale's
+/// or its Ethernet's and never a virtual adapter's, such as vEthernet or a
+/// VPN's that takes every route ([_routedThrough]); then the tailnet's, in Tailscale's
 /// 100.64.0.0/10, when Tailscale runs: each address there [read] tells, as
 /// another VPN's may be one too, and the phone tries each. None is loopback
 /// or link-local.
@@ -67,26 +67,64 @@ List<String> waysIn(PcAddresses read) {
   ];
 }
 
-/// Windows' addresses as [waysIn] takes them, [read] from its table, which
-/// says of none whether its interface is a tunnel's: of those in Tailscale's
-/// 100.64.0.0/10 the first alone, the tailnet's, as a virtual adapter's may
-/// be one too, which the app would listen on for the phone (S573, round 2).
-PcAddresses windowsAddresses(List<PcAddress> read, {required int? routed}) {
-  final tailnet = read
-      .where((each) => onTailscale(Uri(host: each.address)))
-      .firstOrNull;
-  return (
-    routed: routed,
-    addresses: [
-      for (final each in read)
-        if (each == tailnet || !onTailscale(Uri(host: each.address))) each,
+/// What Windows tells of an interface: whether it's the PC's own [hardware],
+/// its [type], as IANA numbers them (`ipifcons.h`), and the address its
+/// network knows it by, its [mac], in hex; empty for one that has none, as a
+/// tunnel's.
+typedef WindowsInterface = ({bool hardware, int type, String mac});
+
+/// Windows' addresses as [waysIn] takes them, [read] from its table, with the
+/// interface it routes through, [routed], and what it tells of each of the
+/// PC's [interfaces], by their indexes: through a Wi-Fi's or an Ethernet's
+/// that stands on the PC's own hardware ([_routedThrough]), never a VPN's,
+/// vEthernet's or a virtual machine's; its tailnet's on a tunnel's alone.
+///
+/// Hyper-V's external switch takes the network's address off the card it
+/// shares, and gives it to a vEthernet that has the card's own mac: that one
+/// is the PC's own too, and no other vEthernet, nor a VPN's Ethernet, is.
+PcAddresses windowsAddresses(
+  List<PcAddress> read, {
+  required int? routed,
+  required Map<int, WindowsInterface> interfaces,
+}) {
+  bool card(WindowsInterface each) =>
+      each.hardware && (each.type == _ethernet || each.type == _wifi);
+  final cards = {
+    for (final each in interfaces.values)
+      if (card(each) && each.mac.isNotEmpty) each.mac,
+  };
+  return _routedThrough(
+    [
+      for (final (:address, :interface) in read)
+        (address: address, name: '$interface', interface: interface),
     ],
+    from: read.where((each) => each.interface == routed).firstOrNull?.address,
+    own: (name) => switch (interfaces[int.parse(name)]) {
+      final each? =>
+        card(each) || each.type == _ethernet && cards.contains(each.mac),
+      null => false,
+    },
+    tunnel: (name) => switch (interfaces[int.parse(name)]) {
+      (hardware: false, type: _virtual || _tunnel || _ppp, mac: _) => true,
+      _ => false,
+    },
   );
 }
 
+/// IF_TYPE_ETHERNET_CSMACD and IF_TYPE_IEEE80211, a card's.
+const _ethernet = 6;
+const _wifi = 71;
+
+/// IF_TYPE_PROP_VIRTUAL, Tailscale's and WireGuard's, IF_TYPE_TUNNEL, and
+/// IF_TYPE_PPP, a VPN of Windows' own.
+const _virtual = 53;
+const _tunnel = 131;
+const _ppp = 23;
+
 /// Windows' own reading, through iphlpapi: GetBestInterface's interface
-/// for the default route, and GetIpAddrTable's IPv4 addresses, each with
-/// its interface's index, but those disconnected or being deleted.
+/// for the default route, GetIpAddrTable's IPv4 addresses, each with its
+/// interface's index, but those disconnected or being deleted, and what
+/// GetIfTable2 tells of each interface, those with no address too.
 final class WindowsNetwork implements PcNetwork {
   WindowsNetwork();
 
@@ -102,6 +140,16 @@ final class WindowsNetwork implements PcNetwork {
         Uint32 Function(Pointer<Uint8>, Pointer<Uint32>, Int32),
         int Function(Pointer<Uint8>, Pointer<Uint32>, int)
       >('GetIpAddrTable');
+  late final _interfaceTable = _iphlpapi
+      .lookupFunction<
+        Uint32 Function(Pointer<Pointer<Uint8>>),
+        int Function(Pointer<Pointer<Uint8>>)
+      >('GetIfTable2');
+  late final _freeTable = _iphlpapi
+      .lookupFunction<
+        Void Function(Pointer<Uint8>),
+        void Function(Pointer<Uint8>)
+      >('FreeMibTable');
 
   /// NO_ERROR, and ERROR_INSUFFICIENT_BUFFER, which gives the size needed.
   static const _done = 0;
@@ -118,8 +166,53 @@ final class WindowsNetwork implements PcNetwork {
   /// MIB_IPADDR_DISCONNECTED and MIB_IPADDR_DELETED.
   static const _gone = 0x0008 | 0x0040;
 
+  /// Where a MIB_IF_TABLE2 holds its rows, after its count of them; a
+  /// MIB_IF_ROW2's size (netioapi.h), and where it holds its interface's
+  /// index, how long its mac is, the mac, its type, and its first flags, whose
+  /// lowest is HardwareInterface.
+  static const _rowsAt = 8;
+  static const _interfaceRow = 1352;
+  static const _rowIndexAt = 8;
+  static const _macLengthAt = 1056;
+  static const _macAt = 1060;
+  static const _typeAt = 1128;
+  static const _interfaceFlagsAt = 1152;
+  static const _hardware = 0x01;
+
   @override
-  PcAddresses read() => windowsAddresses(_addresses(), routed: _routed());
+  PcAddresses read() =>
+      windowsAddresses(_addresses(), routed: _routed(), interfaces: _told());
+
+  /// What Windows tells of each of the PC's interfaces, by their indexes.
+  Map<int, WindowsInterface> _told() {
+    final table = calloc<Pointer<Uint8>>();
+    try {
+      if (_interfaceTable(table) != _done) return const {};
+      try {
+        final rows = table.value + _rowsAt;
+        return {
+          for (var at = 0; at < table.value.cast<Uint32>().value; at++)
+            if (rows + at * _interfaceRow case final row)
+              (row + _rowIndexAt).cast<Uint32>().value: (
+                hardware: row[_interfaceFlagsAt] & _hardware != 0,
+                type: (row + _typeAt).cast<Uint32>().value,
+                mac: [
+                  for (
+                    var part = 0;
+                    part < (row + _macLengthAt).cast<Uint32>().value;
+                    part++
+                  )
+                    row[_macAt + part].toRadixString(16).padLeft(2, '0'),
+                ].join(':'),
+              ),
+        };
+      } finally {
+        _freeTable(table.value);
+      }
+    } finally {
+      calloc.free(table);
+    }
+  }
 
   /// The interface the default route goes through: the best route to
   /// 0.0.0.0, which only the default route reaches.
