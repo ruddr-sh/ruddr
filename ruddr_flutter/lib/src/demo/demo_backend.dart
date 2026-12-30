@@ -282,8 +282,9 @@ class DemoBackend extends FakeBackend with DemoTerminals, DemoFinds {
     ChatThreadId thread,
     List<ThreadItem> items, {
     List<String> gone = const [],
+    List<String> pulled = const [],
   }) {
-    super.writeToThread(thread, items, gone: gone);
+    super.writeToThread(thread, items, gone: gone, pulled: pulled);
     if (_ended) return;
     final row = _threadRowOf(thread);
     if (row == null) return;

@@ -2779,13 +2779,12 @@ class ThreadBox extends ConsumerWidget {
           .read(chatThreadItemsProvider((chat, thread.id)).notifier)
           .send(text, images: images, chips: chips),
       // Up takes back what you queued in it, as the chat's composer's
-      // does, with the rest of the agent's queue, the chat's messages
-      // too: Claude's Up takes them as one.
+      // does, and what waits from elsewhere waits on (S934).
       queued: () => ref
           .read(chatThreadItemsProvider((chat, thread.id)))
           .items
           .any((item) => item is YourMessage && item.queued && !item.held),
-      pullsFrom: chat,
+      pullsFrom: (chat: chat, thread: thread.id),
       // A queued reply taken back on the phone puts you in it.
       typeIn: ref.watch(
         typeInProvider.select((ask) => ask?.thread == thread.id ? ask : null),

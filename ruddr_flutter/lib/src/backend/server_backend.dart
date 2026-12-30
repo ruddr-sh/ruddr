@@ -1571,6 +1571,18 @@ final class ServerBackend implements Backend {
     };
   }
 
+  @override
+  Future<List<PulledMessage>> pullQueueOf(
+    ChatId chat, {
+    ChatThreadId? thread,
+  }) async => [
+    for (final each in await _api.pullQueueOf(
+      chat.value,
+      threadId: thread?.value,
+    ))
+      pulledMessageOf(each),
+  ];
+
   /// The first answer counts, from any device: one that comes too late, or
   /// after another, leaves the Allow? as the server settled it. The
   /// server's refusal, as while hc is out of reach, comes as [Refused], in

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_thread.dart' show ChatThreadId;
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/app.dart';
@@ -38,9 +39,12 @@ class EmptyPulls extends FakeBackend {
   EmptyPulls({super.chats, super.threads});
 
   @override
-  Future<PulledMessages?> pullQueue(ChatId chat) async {
+  Future<List<PulledMessage>> pullQueueOf(
+    ChatId chat, {
+    ChatThreadId? thread,
+  }) async {
     pulledFrom.add(chat);
-    return null;
+    return const [];
   }
 }
 
@@ -49,8 +53,10 @@ class FailingPulls extends FakeBackend {
   FailingPulls({super.chats, super.threads});
 
   @override
-  Future<PulledMessages?> pullQueue(ChatId chat) async =>
-      throw StateError('The server is down.');
+  Future<List<PulledMessage>> pullQueueOf(
+    ChatId chat, {
+    ChatThreadId? thread,
+  }) async => throw StateError('The server is down.');
 }
 
 void main() {

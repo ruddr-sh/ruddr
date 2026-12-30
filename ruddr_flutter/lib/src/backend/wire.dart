@@ -3332,6 +3332,14 @@ ServerChanges serverChangesOf(wire.ServerChanges server) => ServerChanges(
 PulledMessages pulledMessagesOf(wire.PulledMessages pulled) =>
     PulledMessages(text: pulled.text, images: List.unmodifiable(pulled.images));
 
+/// [pulled], one message that Up took back from the queue of its box (S934).
+PulledMessage pulledMessageOf(wire.PulledMessage pulled) => PulledMessage(
+  id: pulled.id,
+  was: List.unmodifiable(pulled.was),
+  text: pulled.text,
+  images: List.unmodifiable(pulled.images),
+);
+
 /// [step], what names a chat's live line as the server's one machine
 /// decides it (S336; chat.md, *One machine decides it*, 3), as the line
 /// draws it, in the side thread it names (S94); null for none, as a server
@@ -3413,6 +3421,8 @@ ThreadItem? itemOf(wire.ChatItem item) {
       },
       chips: messageChipsOf(item.chips),
       sendId: item.sendId,
+      was: item.was,
+      fromAsk: item.fromAsk ?? false,
       // The goal or the loop it set (S531), none from a server before it.
       goal: goalLineOf(item.goalLine),
     ),

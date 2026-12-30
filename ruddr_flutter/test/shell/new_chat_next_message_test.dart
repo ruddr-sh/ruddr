@@ -136,24 +136,20 @@ void main() {
         expect(rowReads(tester, 'New chat').line, _third);
       });
 
-      testWidgets(
-        'when the connection is back, and its chat takes its place, '
-        'then its thread reads the three once each, in that order.',
-        (tester) async {
-          await given(tester);
+      testWidgets('when the connection is back, and its chat takes its place, '
+          'then its thread reads the three once each, in that order.', (
+        tester,
+      ) async {
+        await given(tester);
 
-          await ruddr.isBack(tester);
+        await ruddr.isBack(tester);
 
-          expect(bubblesOf(tester, [_third, _second, _first]), [
-            _first,
-            _second,
-            _third,
-          ]);
-        },
-        // The second can stand above the first until the chat's agent takes
-        // them, though the server gets them in order: mended in the next part.
-        skip: true,
-      );
+        expect(bubblesOf(tester, [_third, _second, _first]), [
+          _first,
+          _second,
+          _third,
+        ]);
+      });
     },
   );
 

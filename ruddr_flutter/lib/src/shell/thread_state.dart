@@ -560,6 +560,10 @@ class ThreadNotifier extends Notifier<Thread> {
   /// shown as sent.
   final _gone = <String>{};
 
+  /// What each message the server put back in its agent's queue stands as now,
+  /// by the id it stood under until then ([YourMessage.was]; S934).
+  final _nowAs = <String, String>{};
+
   /// How far each copy of a message of yours took its message, by id: the
   /// stage of the copy it took ([_stageOf]). A copy takes its message once,
   /// and later only a copy of it from a stage it went past, which came
@@ -691,6 +695,7 @@ class ThreadNotifier extends Notifier<Thread> {
     _keptHere.clear();
     _wentBy.clear();
     _leaving.clear();
+    _nowAs.clear();
     _catchingUp = null;
     _answers.clear();
     _lines.clear();
@@ -981,7 +986,9 @@ class ThreadNotifier extends Notifier<Thread> {
   Thread _opened(Thread first, ChatModel model, ChatLeft? left) {
     final (:page, :queued) = _split(model.turn);
     final from = first.copyWith(
-      items: _place([...first.items, ...queued], _pieces),
+      // What the server holds goes in before what's still on its way from here,
+      // as what you sent after a new chat's first message (A635).
+      items: _place([...queued, ...first.items], _pieces),
       expiry: model.expiry,
       started: true,
     );
@@ -1407,11 +1414,12 @@ class ThreadNotifier extends Notifier<Thread> {
   }
 
   /// What you queued here that waits in the agent's own queue, which Up
-  /// takes back: none the server keeps for its agent ([YourMessage.held]).
+  /// takes back: none the server keeps for its agent ([YourMessage.held]), and
+  /// no ask you sent from elsewhere ([YourMessage.fromAsk]).
   List<YourMessage> get inQueue => [
     for (final item in state.items)
       if (item case final YourMessage message
-          when message.queued && !message.held)
+          when message.queued && !message.held && !message.fromAsk)
         message,
   ];
 
@@ -1434,6 +1442,31 @@ class ThreadNotifier extends Notifier<Thread> {
     }
   }
 
+  /// What your message [id] stands as now: [id], or what the server put it back
+  /// as since, for what holds it from before ([takesOut]).
+  String nowOf(String id) => switch (_nowAs[id]) {
+    final now? => nowOf(now),
+    null => id,
+  };
+
+  /// What of [items] the server put back in its agent's queue, by the id each
+  /// stood under until then ([YourMessage.was]; S934), whose place it takes.
+  /// What of it you're taking back stays out of here under its new id too.
+  Map<String, YourMessage> _putBackIn(List<ThreadItem> items) {
+    final again = <String, YourMessage>{};
+    for (final item in items) {
+      if (item case YourMessage(:final id, :final was?)) {
+        again[was] = item;
+        _nowAs[was] = id;
+        if (_tookTo[was] case final took?) _tookTo[id] ??= took;
+        if (_leaving.remove(was) case (_, final stands)?) {
+          _leaving[id] = (item, stands);
+        }
+      }
+    }
+    return again;
+  }
+
   /// Those of [ids] taken out of here ([takesOut]) weren't taken back: each
   /// stands here again, but one the server said went since.
   void standAgain(Set<String> ids) {
@@ -1448,9 +1481,11 @@ class ThreadNotifier extends Notifier<Thread> {
   /// if the agent took it, until that page is in. Another agent's that isn't
   /// goes at once, its line coming with that page too, or its new id, as from
   /// a server updated since, standing among them (A525). One that went in
-  /// doesn't come back ([_gone]), and what is new pairs by order ([_pair]).
+  /// doesn't come back ([_gone]), one put back in the queue takes the place it
+  /// had ([_putBackIn]), and what is new pairs by order ([_pair]).
   void _requeue(List<ThreadItem> queued) {
     _stopWaiting();
+    final again = _putBackIn(queued);
     // What you were taking back as the connection dropped, the list has the
     // last word on; what goes again stays out until its send ends.
     final leaving = {..._leaving};
@@ -1475,16 +1510,17 @@ class ThreadNotifier extends Notifier<Thread> {
     final known = {for (final item in state.items) item.id};
     final left = <String, String>{
       for (final item in state.items)
-        if (item case YourMessage(
-          queued: true,
-          :final id,
-          :final text,
-        ) when !now.containsKey(id) && !_gone.contains(id))
+        if (item case YourMessage(queued: true, :final id, :final text)
+            when !now.containsKey(id) &&
+                !_gone.contains(id) &&
+                !again.containsKey(id))
           id: text,
     };
     final items = [
       for (final item in state.items)
-        if (!isQueued(item) || left.containsKey(item.id))
+        if (again[item.id] case final putBack?)
+          ?now.remove(putBack.id)
+        else if (!isQueued(item) || left.containsKey(item.id))
           item
         else
           ?now.remove(item.id),
@@ -1499,7 +1535,7 @@ class ThreadNotifier extends Notifier<Thread> {
         for (final item in came)
           if (!known.contains(item.id)) item.id,
     };
-    final fromQueue = {...state.fromQueue};
+    final fromQueue = _drawnAsBefore(again);
     final taken = {...left};
     state = state.copyWith(
       items: _place(
@@ -1522,6 +1558,15 @@ class ThreadNotifier extends Notifier<Thread> {
       taken: taken,
     );
   }
+
+  /// [Thread.fromQueue] with what was put back in the queue, [again], each
+  /// drawn as it was where it stood ([_putBackIn]).
+  Map<String, String> _drawnAsBefore(Map<String, YourMessage> again) => {
+    ...state.fromQueue,
+    for (final item in state.items)
+      if (again[item.id] case final now?)
+        now.id: state.fromQueue[item.id] ?? item.id,
+  };
 
   /// Where [item] is on its way in, when it is a copy of a message of yours
   /// (A73): 0 on its way from this window, 1 kept by the server for its
@@ -2193,6 +2238,7 @@ class ThreadNotifier extends Notifier<Thread> {
   void _take(ThreadChange change, {required bool news}) {
     // One that brings none, such as a draft's, leaves the thread as it is.
     if (change.items.isEmpty && change.gone.isEmpty) return;
+    final again = _putBackIn(change.items);
     change.gone
       ..forEach(_leaving.remove)
       ..forEach(_lines.remove);
@@ -2221,17 +2267,20 @@ class ThreadNotifier extends Notifier<Thread> {
           id: text,
     };
     // A queued message the agent took stays queued until its message comes,
-    // which then takes its place; one that went in shown as sent stays.
+    // which then takes its place; one that went in shown as sent stays; and one
+    // put back in the queue stands where it stood.
     final next = [
       for (final item in state.items)
-        if (!gone.contains(item.id) ||
+        if (again[item.id] case final putBack?)
+          putBack
+        else if (!gone.contains(item.id) ||
             taken.containsKey(item.id) ||
             _gone.contains(item.id))
           item,
     ];
     final held = {for (final item in state.items) item.id};
     final arrived = {...state.arrived};
-    final fromQueue = {...state.fromQueue};
+    final fromQueue = _drawnAsBefore(again);
     final fresh = <String>{};
     final times = _times(state.items, atStart: state.atStart, far: state.far);
     for (final brought in change.items) {

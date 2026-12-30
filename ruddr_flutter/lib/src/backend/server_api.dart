@@ -177,6 +177,11 @@ abstract interface class ServerApi {
   /// words a line apart, with their images, or null when none did.
   Future<wire.PulledMessages?> pullQueue(int chatId);
 
+  /// `agents.pullQueueOf(chatId, threadId)`: those of your messages queued in
+  /// the chat's composer that came back, or in the box of its thread
+  /// [threadId], the oldest first (S934).
+  Future<List<wire.PulledMessage>> pullQueueOf(int chatId, {int? threadId});
+
   /// `approvals.answer(approvalId, allow)`.
   Future<wire.ApprovalAnswer> answer(String approvalId, {required bool allow});
 
@@ -2803,6 +2808,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.PulledMessages?> pullQueue(int chatId) =>
       client.agents.pullQueue(chatId);
+
+  @override
+  Future<List<wire.PulledMessage>> pullQueueOf(int chatId, {int? threadId}) =>
+      client.agents.pullQueueOf(chatId, threadId: threadId);
 
   @override
   Future<wire.ApprovalAnswer> answer(

@@ -125,6 +125,7 @@ const asTheFakeDoes = {
   'reopen',
   'deleteChat',
   'pullQueue',
+  'pullQueueOf',
   'cancel',
   'sendAgain',
   'sendFate',

@@ -598,8 +598,8 @@ class FakeBackend implements Backend {
   /// The chats whose agents' stop key was pressed, in order.
   final interrupted = <ChatId>[];
 
-  /// The chats whose queues were pulled back, in order, as [pullQueue] was
-  /// asked.
+  /// The chats whose queues were pulled back, in order, as [pullQueue] and
+  /// [pullQueueOf] were asked.
   final pulledFrom = <ChatId>[];
 
   /// What each next pull of a queue waits for before it answers, in order,
@@ -2371,11 +2371,13 @@ class FakeBackend implements Backend {
   /// Writes [items] to [thread]'s messages, as its agent's turn there and
   /// its replies come: each replaces the message with its id, or follows
   /// the rest, and the chat's live tail brings them marked with it. The
-  /// messages [gone] names leave it first.
+  /// messages [gone] names leave it first, those [pulled] names among them
+  /// pulled back out of the agent's queue.
   void writeToThread(
     ChatThreadId thread,
     List<ThreadItem> items, {
     List<String> gone = const [],
+    List<String> pulled = const [],
   }) {
     final held = _threadItems.putIfAbsent(thread, () => [])
       ..removeWhere((item) => gone.contains(item.id));
@@ -2395,6 +2397,7 @@ class FakeBackend implements Backend {
       ThreadChange(
         threaded: {thread: List.unmodifiable(items)},
         gone: List.unmodifiable(gone),
+        pulled: List.unmodifiable(pulled),
       ),
     ));
   }
@@ -3645,6 +3648,74 @@ class FakeBackend implements Backend {
   /// can't ([AgentCan.queuePull]), as Codex's, is refused.
   @override
   Future<PulledMessages?> pullQueue(ChatId chat) async {
+    final pulled = await _pulls(chat, [
+      null,
+      for (final thread in _chatThreads[chat] ?? const <ChatThread>[])
+        thread.id,
+    ], whole: true);
+    return pulled.isEmpty ? null : PulledMessages.of(pulled);
+  }
+
+  /// Pulls back, of what waits in Claude's queue, what you queued in [chat]'s
+  /// composer, or in the box of its thread [thread], as the server does (S934):
+  /// Claude gives its queue whole, so the rest goes back in it, each under a
+  /// new id. One from before S934 lacks the call ([lacks]).
+  @override
+  Future<List<PulledMessage>> pullQueueOf(
+    ChatId chat, {
+    ChatThreadId? thread,
+  }) async {
+    const call = 'agents.pullQueueOf';
+    if (lacks.contains(call)) throw const ServerLacks(call);
+    final pulled = await _pulls(chat, [thread]);
+    if (pulled.isNotEmpty) _putsBack(chat);
+    return pulled;
+  }
+
+  /// What waits in [chat]'s agent's queue goes back in it, each where it stood,
+  /// under a new id.
+  void _putsBack(ChatId chat) {
+    List<YourMessage> again(List<ThreadItem>? items) => [
+      for (final item in items ?? const <ThreadItem>[])
+        if (item case YourMessage(queued: true, held: false))
+          YourMessage(
+            id: _againAs(item.id),
+            at: item.at,
+            text: item.text,
+            images: item.images,
+            queued: true,
+            was: item.id,
+            fromAsk: item.fromAsk,
+            goal: item.goal,
+          ),
+    ];
+    List<String> stood(List<YourMessage> items) => [
+      for (final item in items) ?item.was,
+    ];
+    final inChat = again(_threads[chat]);
+    if (inChat.isNotEmpty) {
+      write(chat, inChat, gone: stood(inChat), pulled: stood(inChat));
+    }
+    for (final thread in _chatThreads[chat] ?? const <ChatThread>[]) {
+      final inThread = again(_threadItems[thread.id]);
+      if (inThread.isEmpty) continue;
+      writeToThread(
+        thread.id,
+        inThread,
+        gone: stood(inThread),
+        pulled: stood(inThread),
+      );
+    }
+  }
+
+  /// Pulls back what waits in [chat]'s agent's queue from [boxes], its
+  /// composer for null and its threads' boxes; and the [whole] queue, the asks
+  /// you sent from elsewhere too.
+  Future<List<PulledMessage>> _pulls(
+    ChatId chat,
+    List<ChatThreadId?> boxes, {
+    bool whole = false,
+  }) async {
     pulledFrom.add(chat);
     await _takesChatAct();
     if (_chats.where((each) => each.id == chat).firstOrNull?.kind
@@ -3655,18 +3726,17 @@ class FakeBackend implements Backend {
         'Up takes nothing back yet',
       );
     }
-    final threads = [
-      for (final thread in _chatThreads[chat] ?? const <ChatThread>[])
-        thread.id,
-    ];
     final waiting = [
-      for (final items in [
-        _threads[chat] ?? const <ThreadItem>[],
-        for (final thread in threads)
-          _threadItems[thread] ?? const <ThreadItem>[],
-      ])
-        for (final item in items)
-          if (item case YourMessage(queued: true, held: false)) item,
+      for (final box in boxes)
+        for (final item
+            in (box == null ? _threads[chat] : _threadItems[box]) ??
+                const <ThreadItem>[])
+          if (item case YourMessage(
+            queued: true,
+            held: false,
+            :final fromAsk,
+          ) when whole || !fromAsk)
+            item,
     ];
     // Oldest first, and of those sent at the same time, in the order they
     // came into the queue, as Claude pulls it; those a thread held before
@@ -3680,18 +3750,34 @@ class FakeBackend implements Backend {
           (final by, _) => by,
         },
       );
-    if (queued.isEmpty) return null;
+    if (queued.isEmpty) return const [];
     final ids = [for (final item in queued) item.id];
-    for (final thread in threads) {
-      _threadItems[thread]?.removeWhere((item) => ids.contains(item.id));
+    for (final box in boxes) {
+      _threadItems[box]?.removeWhere((item) => ids.contains(item.id));
     }
     write(chat, const [], gone: ids, pulled: ids);
     // The queue emptied, its answer on its way.
     if (pullsWait.isNotEmpty) await pullsWait.removeAt(0);
-    return PulledMessages(
-      text: [for (final item in queued) item.text].join('\n'),
-      images: [for (final item in queued) ...item.images],
-    );
+    return [
+      for (final item in queued)
+        PulledMessage(
+          id: item.id,
+          was: _stoodAs[item.id] ?? const [],
+          text: item.text,
+          images: item.images,
+        ),
+    ];
+  }
+
+  /// Each id a message put back in the queue stood under before, by its id
+  /// now, the oldest first.
+  final _stoodAs = <String, List<String>>{};
+
+  /// The new id that the message [id] goes back in the queue under.
+  String _againAs(String id) {
+    final now = 'live:q:again:${_made++}';
+    _stoodAs[now] = [...?_stoodAs[id], id];
+    return now;
   }
 
   /// Takes your answer as the agent does: the Allow? leaves its chat, with
@@ -5034,7 +5120,14 @@ class FakeBackend implements Backend {
   Agents described;
 
   @override
-  Future<Agents> agents() => SynchronousFuture(described);
+  Future<Agents> agents() => switch (agentsAfter) {
+    final after? => after.then((_) => described),
+    null => SynchronousFuture(described),
+  };
+
+  /// What the read of its agents waits for, when set, as over a slow
+  /// connection as the app opens.
+  Future<void>? agentsAfter;
 
   @override
   final ValueNotifier<int> agentsMoved = ValueNotifier(0);
