@@ -293,10 +293,19 @@ final class NotTyped extends TerminalMove {
 /// answered. Its ask closes refused, and the turn its typing began, if
 /// open, ends with it; its message says Not sent.
 final class LeftInBox extends TerminalMove {
-  const LeftInBox(super.terminal, {required this.ask, this.again = false});
+  const LeftInBox(
+    super.terminal, {
+    required this.ask,
+    this.stays = false,
+    this.again = false,
+  });
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int ask;
+
+  /// Whether its box holds it still, so its Enter, pressed in its terminal,
+  /// sends it yet ([AskRec.awaits]).
+  final bool stays;
 
   /// Whether it went nowhere, and its words wait in a row to go in again (S853):
   /// what they give goes with them ([AskRec.gives]), never owed a second time.
@@ -324,6 +333,55 @@ final class WaitsAgain extends TerminalMove {
 
   @override
   String get name => 'waitsAgain';
+}
+
+/// What turn ask [ask] typed is held message [held] from here, by its row's id
+/// ([AskRec.held]; S857): sent straight, it waits in its agent's box for its
+/// Enter, or hc's answer to it was lost. Its row goes as its line shows it went
+/// in ([WentIn]).
+final class HeldAs extends TerminalMove {
+  const HeldAs(super.terminal, {required this.ask, required this.held});
+
+  /// The ask that typed it, as its [TypeIn] named it.
+  final int ask;
+  final int held;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'held as it goes in');
+
+  @override
+  String get name => 'heldAs';
+}
+
+/// What turn ask [ask] typed, a held message, is your send [send] from here
+/// (S857), as its row goes: it stands in its chat with no line of its own, or
+/// was left in its agent's box. A line of it, come late, proves that send typed
+/// ([SendTyped]).
+final class SentAs extends TerminalMove {
+  const SentAs(super.terminal, {required this.ask, required this.send});
+
+  /// The ask that typed it, as its [TypeIn] named it.
+  final int ask;
+  final String send;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'sent as yours');
+
+  @override
+  String get name => 'sentAs';
+}
+
+/// Its transcripts were read to their end since its terminal ended (S857): what
+/// it was typed that no line of them shows never went in, as far as anyone can
+/// tell, and waits for its line no more ([AskRec.unread]).
+final class ReadToEnd extends TerminalMove {
+  const ReadToEnd(super.terminal);
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'read to its end');
+
+  @override
+  String get name => 'readToEnd';
 }
 
 /// Its agent stands at rest since turn ask [ask] was typed, its box without
@@ -374,6 +432,7 @@ final class Sending extends TerminalMove {
     required this.form,
     this.send,
     this.said,
+    this.held,
     this.moveNote = false,
   });
 
@@ -383,6 +442,9 @@ final class Sending extends TerminalMove {
 
   /// Its words, where nothing else keeps them ([AskRec.said]).
   final Said? said;
+
+  /// The held message it types, by its row's id ([AskRec.held]).
+  final int? held;
 
   /// The id the app sent it with; null for none.
   final String? send;
@@ -450,6 +512,10 @@ final class Took extends TerminalMove {
 /// Its transcript shows a message whose line reads as [form] pulled back
 /// out of Claude's own queue before the agent took it (S207, S57's Up),
 /// one queued by [at] when its enqueue dated it, by the line [line].
+///
+/// One of the messages [stillHeld] is typed still, and in no queue any more
+/// (S857): it's in its agent's box, or typed back there, and its own line shows
+/// it went in as any typed one's does.
 final class Pulled extends TerminalMove {
   const Pulled(
     super.terminal, {
@@ -458,6 +524,7 @@ final class Pulled extends TerminalMove {
     this.at,
     this.line,
     this.place,
+    this.stillHeld = const {},
   });
 
   /// Its enqueue's, never the line's that pulled it: no ask asked after it
@@ -471,6 +538,10 @@ final class Pulled extends TerminalMove {
   final String? formBefore;
   final DateTime? at;
   final String? line;
+
+  /// The held messages typed into it that the server holds as the pull is told,
+  /// by their rows' ids ([AskRec.held]).
+  final Set<int> stillHeld;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'pulled back');
@@ -821,9 +892,13 @@ final class FoundMute extends TerminalMove {
   String get name => 'foundMute';
 }
 
-/// Its transcript named its session.
+/// Its transcript named its session, on [transcripts], those its agent was on,
+/// by path, in the order it was: known from here, as its terminal may end
+/// before a line of them is told (S857; [TerminalRec.transcripts]).
 final class SessionKnown extends TerminalMove {
-  const SessionKnown(super.terminal);
+  const SessionKnown(super.terminal, {this.transcripts = const []});
+
+  final List<String> transcripts;
 
   @override
   Cause get cause => const Cause(Asker.agent, 'session known');
@@ -1891,6 +1966,7 @@ final class YourNote extends AgentMove {
     this.sessionKept = false,
     this.handsOver = false,
     this.goesIn = false,
+    this.back = false,
     this.yours = true,
     this.form,
     this.said,
@@ -1907,6 +1983,11 @@ final class YourNote extends AgentMove {
   /// does, it goes in as an ask, which its line proves (S853), and into an agent
   /// that pauses, short of its mark, whose pause waits for its turn (S685).
   final bool goesIn;
+
+  /// Whether what [goesIn] was in its agent's queue, and is typed back there
+  /// after the pull that took it out with yours (AgentService.typeBack; S857):
+  /// it goes in whatever waits for that agent by now, a pause or a held message.
+  final bool back;
 
   /// Whether what [goesIn] is yours: a line of the server's, as a member's ask
   /// or a routine's run, goes into no agent that pauses.
@@ -2616,6 +2697,70 @@ final class SendTyped extends AgentEffect {
   String toString() => 'SendTyped($send, $line)';
 }
 
+/// Turn ask [ask]'s message went in, as chat item [line] of its transcript
+/// shows, written [at], at [place] (S857): its agent took it, or, [queued], has
+/// it in its own queue, so it goes from wherever it waited: its watch, and its
+/// held row, [held], by its ask. Told once for its enqueue and once as it's
+/// taken, whatever words others share with it. One no line draws is told by
+/// [WentInUnseen].
+final class WentIn extends AgentEffect {
+  const WentIn(
+    this.ask, {
+    required this.terminal,
+    required this.line,
+    required this.at,
+    this.held,
+    this.send,
+    this.queued = false,
+    this.place,
+  });
+
+  final int ask;
+
+  /// The one it was typed into.
+  final String terminal;
+  final String line;
+  final DateTime at;
+  final int? held;
+  final String? send;
+  final bool queued;
+  final TranscriptPlace? place;
+
+  @override
+  bool operator ==(Object other) =>
+      other is WentIn &&
+      other.ask == ask &&
+      other.line == line &&
+      other.queued == queued;
+
+  @override
+  int get hashCode => Object.hash(ask, line, queued);
+
+  @override
+  String toString() =>
+      'WentIn(ask $ask, $line${held == null ? '' : ', held $held'}'
+      '${send == null ? '' : ', $send'}${queued ? ', queued' : ''})';
+}
+
+/// No line of your send [send] comes any more, which stands in its chat with
+/// none (S752): one of a later message came, or its terminal ended and its
+/// transcripts were read. Its store writes that with the record, in the same
+/// transaction.
+final class Lineless extends AgentEffect {
+  const Lineless(this.send);
+
+  final String send;
+
+  @override
+  bool operator ==(Object other) => other is Lineless && other.send == send;
+
+  @override
+  int get hashCode => send.hashCode;
+
+  @override
+  String toString() => 'Lineless($send)';
+}
+
 /// Turn ask [ask]'s message, known by its [form], went in [at], and no line
 /// of its transcript draws it (S752): its agent wrote none, wrote one that
 /// draws nothing, or took a later message past it. What you sent stands in
@@ -2629,6 +2774,7 @@ final class WentInUnseen extends AgentEffect {
     required this.at,
     this.form,
     this.send,
+    this.held,
     this.after,
   });
 
@@ -2636,6 +2782,9 @@ final class WentInUnseen extends AgentEffect {
   final DateTime at;
   final String? form;
   final String? send;
+
+  /// Its held row, by its id ([AskRec.held]).
+  final int? held;
   final Place? after;
 
   @override

@@ -811,10 +811,11 @@ final class ChatList {
     _chatChanges = agents.chatChanges.listen(_onChat);
     _moved = agents.moved.listen(_onMoved);
     _retypes = agents.sendOnce.retypes.listen(_tellTailMoved);
-    agents.sendOnce.chatsAwaitingLine.forEach(_readLate);
+    agents.chatsAwaitingLine.forEach(_readLate);
     _headlines = state?.headlineChanges.listen(_onHeadline);
     _routines = routines?.moved.listen(_onRoutines);
     _ruddrLines = agents.liveLines.listen(_onRuddrLine);
+    agents.goesIn = _goesIn;
     _heldGone = agents.heldGone.listen((gone) => _onHeld(gone.chatId));
     _linesGone = agents.linesGone.listen((gone) => _onHeld(gone.chatId));
     _asked = asks?.changes.listen(_onAsk);
@@ -955,6 +956,7 @@ final class ChatList {
     await _headlines?.cancel();
     await _routines?.cancel();
     await _ruddrLines?.cancel();
+    agents.goesIn = null;
     await _heldGone?.cancel();
     await _linesGone?.cancel();
     await _asked?.cancel();
@@ -1508,6 +1510,13 @@ final class ChatList {
       queued: false,
       at: said.at,
     );
+  }
+
+  /// Has chat [chatId]'s row say on what it says as waiting, held message [id],
+  /// as its transcript takes that one ([_took]).
+  void _goesIn(int chatId, String id) {
+    final waiting = _waitingOf(chatId);
+    if (waiting != null && waiting.id == id) _took[chatId] = waiting;
   }
 
   /// The newest message of yours that waits for chat [chatId]'s agent, as
@@ -2149,12 +2158,12 @@ final class ChatList {
   final _lateReads = <int, int>{};
 
   /// Reads chat [chatId]'s transcripts back for the line of each message of
-  /// yours that stands with none (S752; [AgentService.readLate]), which came
-  /// while no tail followed them, as the server was down or its agent's
-  /// terminal ended: at a start, as its tail opens, for what came before that,
-  /// and as its agent goes. It isn't [caughtUp] meanwhile.
+  /// yours that stands with none (S752; [AgentService.readLate]), or was left in
+  /// its agent's box, which came while no tail followed them, as the server was
+  /// down or its agent's terminal ended: at a start, as its tail opens, for what
+  /// came before that, and as its agent goes. It isn't [caughtUp] meanwhile.
   void _readLate(int chatId) {
-    if (_closed || agents.sendOnce.awaitingLine(chatId).isEmpty) return;
+    if (_closed || !agents.awaitsLine(chatId)) return;
     _lateReads.update(chatId, (reads) => reads + 1, ifAbsent: () => 1);
     _tellTailMoved(chatId);
     unawaited(
@@ -2221,33 +2230,36 @@ final class ChatList {
       final events = await transcripts.replay(chatId, tail, after: from);
       // The newest turn's end read.
       ({DateTime at, TranscriptPlace? place})? ended;
-      for (final event in events) {
-        agents.proveBy(chatId, event);
-        switch (event) {
-          case TailTurnBegan(:final at, :final place, :final yours):
-            agents.tellTurn(
-              chatId,
-              (terminal) =>
-                  m.TurnBegan(terminal, at: at, place: place, yours: yours),
-            );
-          case TailTurnFinished(failed: false, :final at, :final place):
-            agents.tellTurn(
-              chatId,
-              (terminal) => m.TurnEnded(
-                terminal,
-                at: at,
-                place: place,
-                read: true,
-                byItself: true,
-              ),
-            );
-          default:
-        }
-        if (_turnEndOf(event) case (:final ending, :final place)) {
-          agents.logUntakenBy(chatId, ending.at, place: place);
-          ended = (at: ending.at, place: place);
-        }
-      }
+      agents.proveAll(
+        chatId,
+        events,
+        then: (event) {
+          switch (event) {
+            case TailTurnBegan(:final at, :final place, :final yours):
+              agents.tellTurn(
+                chatId,
+                (terminal) =>
+                    m.TurnBegan(terminal, at: at, place: place, yours: yours),
+              );
+            case TailTurnFinished(failed: false, :final at, :final place):
+              agents.tellTurn(
+                chatId,
+                (terminal) => m.TurnEnded(
+                  terminal,
+                  at: at,
+                  place: place,
+                  read: true,
+                  byItself: true,
+                ),
+              );
+            default:
+          }
+          if (_turnEndOf(event) case (:final ending, :final place)) {
+            agents.logUntakenBy(chatId, ending.at, place: place);
+            ended = (at: ending.at, place: place);
+          }
+        },
+      );
       if (ended case (:final at, :final place)?) {
         agents.asksRead(chatId, endedAt: at, place: place);
       }
@@ -2372,24 +2384,13 @@ final class ChatList {
         :final ended,
         :final places,
       ):
-        // What the server held for the agent goes once its transcript
-        // holds it (§21).
-        final waiting = _waitingOf(chatId);
-        agents.transcriptHolds(chatId, items, places: places);
-        if (waiting != null &&
-            !agents.heldOf(chatId).any((item) => item.id == waiting.id)) {
-          _took[chatId] = waiting;
-        }
         for (final item in items) {
           if (item.failureCause != null) {
             (_tries[chatId] ??= []).add(item);
           }
         }
         // What Up pulled back from Claude's queue brings no line (L103).
-        if (pulledIds.isNotEmpty) {
-          agents.queueLeft(chatId, ids: pulledIds);
-          _took.remove(chatId);
-        }
+        if (pulledIds.isNotEmpty) _took.remove(chatId);
         var next = row;
         final context = _context[chatId] ??= _Context();
         for (final item in items) {
@@ -2493,7 +2494,6 @@ final class ChatList {
           _update(chatId, row.copyWith(name: _nameOf(chatId)));
         }
         // Claude's queue is read anew from the new transcript (L103).
-        agents.queueLeft(chatId);
         _took.remove(chatId);
         // The last transcript's go with it, and so do its reads under way.
         _commandReads.drop(chatId);
@@ -2605,19 +2605,9 @@ final class ChatList {
   /// failed one's AutoResume's, and its queue as Claude's transcript has
   /// it.
   void _tellRecord(int chatId, TailEvent event) {
-    // The server's typed note, taken or queued, is in, what it held for it let
-    // go as a drawn message's line lets it go ([_onTail]), before it proves its
-    // ask (S296); another agent's goes with its line (S752).
-    if (event case TailNoteIn(
-      mail: false,
-      :final text,
-      :final at,
-      :final place,
-      :final whole,
-    )) {
-      agents.noteHolds(chatId, text, at: at, place: place, whole: whole);
-    }
-    // What it proves of what was typed into it: a message pulled back by Up,
+    // What it proves of what was typed into it, which goes from where it waited
+    // there and then ([_goesIn]): a message of yours or another agent's, or the
+    // server's typed note (S296), taken or queued; one pulled back by Up,
     // untaken, begins no turn (S207).
     agents.proveBy(chatId, event);
     switch (event) {

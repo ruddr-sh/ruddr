@@ -12,14 +12,23 @@ import 'support/pause_world.dart';
 import 'support/pick_fixtures.dart';
 
 /// A message the server keeps for a chat's agent is told under an id no
-/// other had, though the database gives its row the number of one that went
-/// (A525): an app that took the first as gone takes no later one for it, and
-/// says under it that it waits.
+/// other had (A525): an app that took the first as gone takes no later one for
+/// it, and says under it that it waits. Nor does its row take the number of one
+/// that went, which its agent's record knows that one by.
 void main() {
   withServerpod(
     'The id of a message that waits',
     rollbackDatabase: RollbackDatabase.disabled,
     (builder, _) {
+      /// The number of the one row that keeps a message for chat [chatId].
+      Future<int> rowIn(int chatId) async {
+        final rows = await HeldMessage.db.find(
+          builder.build(),
+          where: (t) => t.chatId.equals(chatId),
+        );
+        return rows.single.id!;
+      }
+
       group(
         'Given a Claude chat that took your "First", kept for it while it was paused, and works on it,',
         () {
@@ -78,6 +87,47 @@ void main() {
               });
             },
           );
+        },
+      );
+
+      test(
+        'Given a Claude chat that works on your "First", kept for it while it was paused, as its server stops, '
+        'when the next server keeps your "Second" for it, its agent waiting on you, '
+        'then the row of "Second" has a number that "First" never had.',
+        () async {
+          final before = await PauseWorld.start(builder);
+          final (paused, path) = await before.pausedChat('a525-rows');
+          final chatId = paused.chatId;
+          await before.agents.sendToChat(chatId, 'First');
+          final first = await rowIn(chatId);
+          final resumed = await before.readyResumed(paused);
+          await untilHeld(builder, chatId, [('First', HeldState.typed)]);
+          await before.labelSession(
+            resumed.id,
+            sessionId: 'a525-rows',
+            path: path,
+            source: 'resume',
+          );
+          await before.status(resumed.id, 'working');
+          await appendLines(path, [
+            claudePrompt('first', 'First', DateTime.now().toUtc()),
+          ]);
+          await untilHeld(builder, chatId, []);
+          await before.close();
+          final after = await PauseWorld.start(
+            builder,
+            core: before.core,
+            terminals: before.terminals,
+          );
+          after.terminals.status(resumed.id, 'blocked', kind: 'permission');
+          await after.agents.until(
+            chatId,
+            (record) => record.waitsOnYou,
+            timeout: hangAfter,
+          );
+          await after.agents.sendToChat(chatId, 'Second');
+
+          expect(await rowIn(chatId), isNot(first));
         },
       );
     },

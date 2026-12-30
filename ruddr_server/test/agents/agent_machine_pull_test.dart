@@ -970,6 +970,19 @@ void main() {
   );
 
   test(
+    'Given an agent at work on "t1" that you pause, '
+    'when what was in its queue is typed back into it after a pull, '
+    'then it goes in, though what comes from others waits by now (S857).',
+    () {
+      final run = AgentRun.workingOn('t1')..ask(const Pause());
+
+      run.ask(const YourNote(goesIn: true, back: true, yours: false));
+
+      expect(typingsOf(run, 't1'), [Typing.message]);
+    },
+  );
+
+  test(
     'Given an agent resting on "t1" that the weekly pause takes, '
     'when a note that isn\'t yours goes in before its check answers, '
     'then it goes in, its terminal up: nobody pulled that pause (S853).',
