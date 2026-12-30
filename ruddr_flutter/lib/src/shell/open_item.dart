@@ -83,12 +83,14 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
 /// page, the question beside it, on the desktop ([SidePanelNotifier.open]),
 /// and on the phone the page full screen ([openOnPhone]), each in [chat]'s
 /// panel. An answer in its side [thread] opens that thread beside it, on the
-/// phone over it (S834).
+/// phone over it (S834). One [called] stands for its page's other questions
+/// too, and opens the page at the first that waits for you (S874).
 void openItem(
   WidgetRef ref,
   ChatId chat, {
   DecisionId? decision,
   ChatThreadId? thread,
+  bool called = false,
   required DecisionShows shows,
 }) {
   if (shows == DecisionShows.ownScreen) {
@@ -97,14 +99,14 @@ void openItem(
     // its decision over the chat.
     ref.read(phoneLineProvider.notifier).afresh(() => _onItsThread(ref, chat));
     final panel = ref.read(sidePanelProvider.notifier);
-    if (decision != null) panel.open(decision);
+    if (decision != null) panel.open(decision, called: called);
     if (thread != null) panel.openThread(chat, thread);
     return;
   }
   ref.read(openChatIdProvider.notifier).open(chat, fromRail: true);
   final panel = ref.read(sidePanelProvider.notifier);
   if (decision != null) {
-    panel.open(decision);
+    panel.open(decision, called: called);
   } else if (ref.read(decisionOverChatProvider(shows)) != null ||
       ref.read(pageOverChatProvider(shows)) != null) {
     panel.close();
@@ -128,6 +130,7 @@ void openCall(WidgetRef ref, CallItem item, {required DecisionShows shows}) {
         chat,
         decision: item.decision,
         thread: item.thread,
+        called: true,
         shows: shows,
       );
     case null:

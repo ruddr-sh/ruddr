@@ -239,6 +239,29 @@ void main() {
     );
 
     test(
+      'when the server calls a page\'s questions, decisions 7 and 8, as one, by 7, '
+      'then the call stands for 8 too (S874).',
+      () async {
+        await api.tellCall(
+          called(
+            screenCheck.copyWith(
+              decisionId: 7,
+              also: [
+                wire.CallNamed(type: wire.CallType.decision, decisionId: 8),
+              ],
+            ),
+          ),
+        );
+
+        final item = calls.said.single.item;
+        expect(
+          [item.decision, for (final each in item.also) each.decision],
+          const [DecisionId(7), DecisionId(8)],
+        );
+      },
+    );
+
+    test(
       'when the connection drops, '
       'then the stream the app watches again starts with its place, at once.',
       () async {

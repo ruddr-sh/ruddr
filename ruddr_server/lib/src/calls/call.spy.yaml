@@ -24,8 +24,13 @@ fields:
   ### for a call from before. A start takes up those a stop left so.
   owed: bool?, scope=serverOnly
   ### The side thread whose answer it is, by its row's id (S834); null for
-  ### any other. Last, as a migration adds its column.
+  ### any other.
   threadId: int?
+  ### The call it went out as, by its row's id (S874): one of a page's
+  ### questions due together, whose first went out for all of them, and
+  ### stands until none of them waits. Null for one that goes out by itself,
+  ### and for a call from before. Last, as a migration adds its column.
+  sentAs: int?, scope=serverOnly
 indexes:
   call_item_idx:
     fields: type, item

@@ -205,11 +205,13 @@ final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
   return ref.watch(openChatProvider)?.id;
 });
 
-/// Whether what [call] is about still waits for you in [chats] and
+/// Whether anything [call] stands for still waits for you in [chats] and
 /// [decisions], by the rule the server takes the phone's down by (SPEC §24,
-/// *Gone*): its decision or check open and on you, and its reply unseen;
-/// its Allow? or its stop reaching you, a member's once its coordinator
-/// forwarded it; its finished turn's chat not seen since, on any device.
+/// *Gone*), one of its page's other questions that went out with it (S874;
+/// [CallItem.also]) included: a decision or check open and on you, and a reply
+/// on one unseen; an Allow? or a stop reaching you, a member's once its
+/// coordinator forwarded it; a finished turn's chat not seen since, on any
+/// device.
 /// Null until both are first read, so that nothing reads as answered before
 /// then, and for a review's and the inbox's, which go only once opened.
 bool? stillWaits(
@@ -218,7 +220,25 @@ bool? stillWaits(
   List<Decision>? decisions,
 ) {
   if (chats == null || decisions == null) return null;
-  final item = call.item;
+  final waits = {
+    for (final item in [call.item, ...call.item.also])
+      _itemWaits(item, call.at, chats, decisions),
+  };
+  return waits.contains(true)
+      ? true
+      : waits.contains(null)
+      ? null
+      : false;
+}
+
+/// Whether [item] itself still waits for you, a call of it made [at]
+/// ([stillWaits]).
+bool? _itemWaits(
+  CallItem item,
+  DateTime? at,
+  List<Chat> chats,
+  List<Decision> decisions,
+) {
   final chat = chats.where((each) => each.id == item.chat).firstOrNull;
   final decision = decisions
       .where((each) => each.id == item.decision)
@@ -231,7 +251,7 @@ bool? stillWaits(
       chat != null &&
           chat.approvalsReachingYou.any((each) => each.id == item.approval),
     CallType.stopped => chat != null && chat.stopReachesYou,
-    CallType.finished => switch ((chat, call.at)) {
+    CallType.finished => switch ((chat, at)) {
       (null, _) => false,
       (final chat?, final at?) => chat.seenAt?.isBefore(at) ?? true,
       (_, null) => null,

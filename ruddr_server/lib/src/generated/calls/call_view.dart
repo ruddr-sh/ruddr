@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../calls/call_named.dart' as _i7hwq2zf;
 import '../calls/call_show.dart' as _ikcosy4h;
 import '../calls/call_type.dart' as _i4n6rnb7;
 import '../decisions/decision_kind.dart' as _ie8t60ou;
@@ -27,6 +28,7 @@ abstract class CallView
     required this.chatId,
     this.decisionId,
     this.approvalId,
+    this.also,
     this.threadId,
     required this.at,
     this.showAs,
@@ -45,6 +47,7 @@ abstract class CallView
     required int chatId,
     int? decisionId,
     String? approvalId,
+    List<_i7hwq2zf.CallNamed>? also,
     int? threadId,
     required DateTime at,
     _ikcosy4h.CallShow? showAs,
@@ -64,6 +67,11 @@ abstract class CallView
       chatId: jsonSerialization['chatId'] as int,
       decisionId: jsonSerialization['decisionId'] as int?,
       approvalId: jsonSerialization['approvalId'] as String?,
+      also: jsonSerialization['also'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_i7hwq2zf.CallNamed>>(
+              jsonSerialization['also'],
+            ),
       threadId: jsonSerialization['threadId'] as int?,
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       showAs: jsonSerialization['showAs'] == null
@@ -103,6 +111,11 @@ abstract class CallView
   int? decisionId;
 
   String? approvalId;
+
+  /// The other questions of its page that it stands for (S874): its
+  /// notification goes once neither it nor any of them waits for you. Null
+  /// for one that stands for itself alone.
+  List<_i7hwq2zf.CallNamed>? also;
 
   /// The side thread whose answer it is, by its row's id (S834): a turn's
   /// alone, which its words are and its Open opens; null for the chat's own.
@@ -150,6 +163,8 @@ abstract class CallView
     int? chatId,
     int? decisionId,
     String? approvalId,
+    List<_i7hwq2zf.CallNamed>? also =
+        const _is.$UndefinedList<_i7hwq2zf.CallNamed>(),
     int? threadId,
     DateTime? at,
     _ikcosy4h.CallShow? showAs,
@@ -170,6 +185,7 @@ abstract class CallView
       'chatId': chatId,
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
+      if (also != null) 'also': also?.toJson(valueToJson: (v) => v.toJson()),
       if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
       if (showAs != null) 'showAs': showAs?.toJson(),
@@ -192,6 +208,8 @@ abstract class CallView
       'chatId': chatId,
       if (decisionId != null) 'decisionId': decisionId,
       if (approvalId != null) 'approvalId': approvalId,
+      if (also != null)
+        'also': also?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (threadId != null) 'threadId': threadId,
       'at': at.toJson(),
       if (showAs != null) 'showAs': showAs?.toJson(),
@@ -225,6 +243,7 @@ class _CallViewImpl extends CallView {
     required int chatId,
     int? decisionId,
     String? approvalId,
+    List<_i7hwq2zf.CallNamed>? also,
     int? threadId,
     required DateTime at,
     _ikcosy4h.CallShow? showAs,
@@ -241,6 +260,7 @@ class _CallViewImpl extends CallView {
          chatId: chatId,
          decisionId: decisionId,
          approvalId: approvalId,
+         also: also,
          threadId: threadId,
          at: at,
          showAs: showAs,
@@ -263,6 +283,8 @@ class _CallViewImpl extends CallView {
     int? chatId,
     Object? decisionId = _Undefined,
     Object? approvalId = _Undefined,
+    List<_i7hwq2zf.CallNamed>? also =
+        const _is.$UndefinedList<_i7hwq2zf.CallNamed>(),
     Object? threadId = _Undefined,
     DateTime? at,
     Object? showAs = _Undefined,
@@ -280,6 +302,9 @@ class _CallViewImpl extends CallView {
       chatId: chatId ?? this.chatId,
       decisionId: decisionId is int? ? decisionId : this.decisionId,
       approvalId: approvalId is String? ? approvalId : this.approvalId,
+      also: also is _is.UndefinedSentinel
+          ? this.also?.map((e0) => e0.copyWith()).toList()
+          : also,
       threadId: threadId is int? ? threadId : this.threadId,
       at: at ?? this.at,
       showAs: showAs is _ikcosy4h.CallShow? ? showAs : this.showAs,

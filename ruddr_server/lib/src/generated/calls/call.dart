@@ -30,6 +30,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.pushedTo,
     this.owed,
     this.threadId,
+    this.sentAs,
   });
 
   factory Call({
@@ -43,6 +44,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<int>? pushedTo,
     bool? owed,
     int? threadId,
+    int? sentAs,
   }) = _CallImpl;
 
   factory Call.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -63,6 +65,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['owed']),
       threadId: jsonSerialization['threadId'] as int?,
+      sentAs: jsonSerialization['sentAs'] as int?,
     );
   }
 
@@ -101,8 +104,14 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
   bool? owed;
 
   /// The side thread whose answer it is, by its row's id (S834); null for
-  /// any other. Last, as a migration adds its column.
+  /// any other.
   int? threadId;
+
+  /// The call it went out as, by its row's id (S874): one of a page's
+  /// questions due together, whose first went out for all of them, and
+  /// stands until none of them waits. Null for one that goes out by itself,
+  /// and for a call from before. Last, as a migration adds its column.
+  int? sentAs;
 
   @override
   _is.Table<int?> get table => t;
@@ -121,6 +130,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
     bool? owed,
     int? threadId,
+    int? sentAs,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -136,6 +146,7 @@ abstract class Call implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (pushedTo != null) 'pushedTo': pushedTo?.toJson(),
       if (owed != null) 'owed': owed,
       if (threadId != null) 'threadId': threadId,
+      if (sentAs != null) 'sentAs': sentAs,
     };
   }
 
@@ -196,6 +207,7 @@ class _CallImpl extends Call {
     List<int>? pushedTo,
     bool? owed,
     int? threadId,
+    int? sentAs,
   }) : super._(
          id: id,
          type: type,
@@ -207,6 +219,7 @@ class _CallImpl extends Call {
          pushedTo: pushedTo,
          owed: owed,
          threadId: threadId,
+         sentAs: sentAs,
        );
 
   /// Returns a shallow copy of this [Call]
@@ -224,6 +237,7 @@ class _CallImpl extends Call {
     List<int>? pushedTo = const _is.$UndefinedList<int>(),
     Object? owed = _Undefined,
     Object? threadId = _Undefined,
+    Object? sentAs = _Undefined,
   }) {
     return Call(
       id: id is int? ? id : this.id,
@@ -238,6 +252,7 @@ class _CallImpl extends Call {
           : pushedTo,
       owed: owed is bool? ? owed : this.owed,
       threadId: threadId is int? ? threadId : this.threadId,
+      sentAs: sentAs is int? ? sentAs : this.sentAs,
     );
   }
 }
@@ -292,6 +307,11 @@ class CallUpdateTable extends _is.UpdateTable<CallTable> {
     table.threadId,
     value,
   );
+
+  _is.ColumnValue<int, int> sentAs(int? value) => _is.ColumnValue(
+    table.sentAs,
+    value,
+  );
 }
 
 class CallTable extends _is.Table<int?> {
@@ -334,6 +354,10 @@ class CallTable extends _is.Table<int?> {
       'threadId',
       this,
     );
+    sentAs = _is.ColumnInt(
+      'sentAs',
+      this,
+    );
   }
 
   late final CallUpdateTable updateTable;
@@ -366,8 +390,14 @@ class CallTable extends _is.Table<int?> {
   late final _is.ColumnBool owed;
 
   /// The side thread whose answer it is, by its row's id (S834); null for
-  /// any other. Last, as a migration adds its column.
+  /// any other.
   late final _is.ColumnInt threadId;
+
+  /// The call it went out as, by its row's id (S874): one of a page's
+  /// questions due together, whose first went out for all of them, and
+  /// stands until none of them waits. Null for one that goes out by itself,
+  /// and for a call from before. Last, as a migration adds its column.
+  late final _is.ColumnInt sentAs;
 
   @override
   List<_is.Column> get columns => [
@@ -381,6 +411,7 @@ class CallTable extends _is.Table<int?> {
     pushedTo,
     owed,
     threadId,
+    sentAs,
   ];
 }
 

@@ -26,6 +26,7 @@ class CallItem {
     this.approval,
     this.thread,
     this.call,
+    this.also = const [],
   });
 
   final CallType type;
@@ -40,6 +41,11 @@ class CallItem {
   /// it (S564); none for one read from the app's lists, or pushed by a
   /// server from before it.
   final int? call;
+
+  /// The other questions of its page that its call stands for (S874), as items
+  /// of their own: its notification goes once none of them waits. None where a
+  /// push names it, whose notification the server takes down.
+  final List<CallItem> also;
 
   /// The item a push's data names, its values as strings, or null for one
   /// whose kind or chat the app doesn't know, or of no chat but the disk's.
@@ -65,6 +71,19 @@ class CallItem {
         null => null,
       },
       call: int.tryParse('${data['callId']}'),
+      also: [
+        for (final each in '${data['also'] ?? ''}'.split(','))
+          if (each.split(':') case [final kind, final id])
+            if ((CallType.values.asNameMap()[kind], int.tryParse(id)) case (
+              final type?,
+              final id?,
+            ))
+              CallItem(
+                type,
+                chat == null ? null : ChatId(chat),
+                decision: DecisionId(id),
+              ),
+      ],
     );
   }
 
@@ -76,6 +95,7 @@ class CallItem {
     approval: approval,
     thread: thread,
     call: call,
+    also: also,
   );
 
   /// Its data as a push carries it, and as the app's notifications keep it.
@@ -86,6 +106,10 @@ class CallItem {
     'approvalId': ?approval,
     if (thread case final thread?) 'threadId': '${thread.value}',
     if (call case final call?) 'callId': '$call',
+    if (also.isNotEmpty)
+      'also': [
+        for (final each in also) '${each.type.name}:${each.decision?.value}',
+      ].join(','),
   };
 
   /// What it is, in words, before its title is known (the shell page's
@@ -110,10 +134,11 @@ class CallItem {
       other is CallItem &&
       other._about == _about &&
       other.thread == thread &&
-      other.call == call;
+      other.call == call &&
+      listEquals(other.also, also);
 
   @override
-  int get hashCode => Object.hash(_about, thread, call);
+  int get hashCode => Object.hash(_about, thread, call, Object.hashAll(also));
 
   @override
   String toString() => 'CallItem(${data.values.join(', ')})';

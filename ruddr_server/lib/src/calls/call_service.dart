@@ -135,7 +135,7 @@ Duration pushesAgainAfter(int tries) =>
 /// to one its push reached ([_standsOn]).
 ///
 /// A pushed call's gone (S112) goes to each device its push reached once
-/// what it's about no longer waits for you, wherever that happened, as
+/// nothing it stands for waits for you (S874), wherever that happened, as
 /// Needs you drops it: its decision or check settled, withdrawn, or
 /// waiting on its agent with your answer or note; a reply's read too; its
 /// Allow? answered or gone; its stop over; its finished turn's chat seen
@@ -261,6 +261,10 @@ final class CallService {
   var _checking = Future<void>.value();
   var _closed = false;
 
+  /// The calls that went out as another, by that one's id, in the order they
+  /// were made (S874; [Call.sentAs]).
+  final _sentAs = <int, List<Call>>{};
+
   /// The calls pushed whose gone hasn't gone, by id (S112): those whose
   /// rows keep the devices their pushes reached, and those being pushed.
   final _pushed = <int, Call>{};
@@ -344,6 +348,7 @@ final class CallService {
           if (call.type == CallType.reply) ?call.decisionId,
       ]);
       for (final call in made) {
+        if (call.sentAs case final sent?) (_sentAs[sent] ??= []).add(call);
         if (call.pushedTo?.isNotEmpty ?? false) _pushed[call.id!] = call;
         if (call.owed ?? false) _owed[call.id!] = _Owed(call);
       }
@@ -589,9 +594,11 @@ final class CallService {
     final ids = {for (final row in rows) row.id!};
     _queue(() async {
       _goneWhere(
-        (call) =>
-            (call.type == CallType.decision || call.type == CallType.reply) &&
-            ids.contains(call.decisionId),
+        (call) => _standsFor(call).any(
+          (each) =>
+              (each.type == CallType.decision || each.type == CallType.reply) &&
+              ids.contains(each.decisionId),
+        ),
       );
       await _callAll([
         for (final row in rows) ?_decisionDue(row.id!),
@@ -972,8 +979,9 @@ final class CallService {
   /// Makes the calls of [items], due in one check, as [_call] does, but
   /// those of one page's questions, and of replies on them (S52): each
   /// keeps its own row, and they go out as one call, naming the earliest
-  /// opened. A reply's call stands for its decision's own, due with it, as
-  /// at a start after both came (S76).
+  /// opened, which stands until none of them waits (S874; [_standsFor]). A
+  /// reply's call stands for its decision's own, due with it, as at a start
+  /// after both came (S76).
   Future<void> _callAll(List<CallItem> due) async {
     final replied = {
       for (final item in due)
@@ -1009,7 +1017,7 @@ final class CallService {
       Call? sent;
       for (final item in group) {
         // The one that goes out is owed, and stands for the rest (S834).
-        final kept = await _keep(item, owed: sent == null);
+        final kept = await _keep(item, sentAs: sent?.id);
         sent ??= kept;
       }
       if (sent != null) await _send(sent);
@@ -1019,9 +1027,9 @@ final class CallService {
   /// Keeps [item]'s call row unless it was made, or came before the first
   /// start; returns the row, or null for none. Its event for you is
   /// written first, at [CallItem.at], however its call shows after
-  /// (S211). It's [owed] from then until a device has shown it (S834),
-  /// unless another stands for it.
-  Future<Call?> _keep(CallItem item, {bool owed = true, int? thread}) async {
+  /// (S211). It's owed from then until a device has shown it (S834), unless
+  /// it went out as another, [sentAs] by its id, which stands for it (S874).
+  Future<Call?> _keep(CallItem item, {int? sentAs, int? thread}) async {
     final key = _key(item.type, item.item);
     if (_made.contains(key) || item.moment.isBefore(_since)) return null;
     _made.add(key);
@@ -1041,8 +1049,9 @@ final class CallService {
             decisionId: item.decisionId,
             approvalId: item.approvalId,
             at: _now().toUtc(),
-            owed: owed ? true : null,
+            owed: sentAs == null ? true : null,
             threadId: thread,
+            sentAs: sentAs,
           ),
         ),
       );
@@ -1052,6 +1061,7 @@ final class CallService {
       );
       return null;
     }
+    if (sentAs != null) (_sentAs[sentAs] ??= []).add(row);
     return row;
   }
 
@@ -1216,7 +1226,14 @@ final class CallService {
     if (!identical(_owed[id], owed)) return;
     final (:reached, owed: unsent) = await push(
       id,
-      _dataOf(owed.row),
+      // What its words name, which its tap opens.
+      (
+        type: view.type,
+        chatId: view.chatId,
+        decisionId: view.decisionId,
+        approvalId: view.approvalId,
+        threadId: view.threadId,
+      ),
       _wordsOf(view),
       day: view.titleDay,
       but: owed.reached,
@@ -1319,12 +1336,34 @@ final class CallService {
     }
   }
 
-  /// Whether what pushed call [call] is about still waits for you, as
+  /// What [call], as it went out, stands for (S874): its own item, then each
+  /// that went out as it, its page's other questions due with it.
+  List<Call> _standsFor(Call call) => [call, ...?_sentAs[call.id]];
+
+  /// Whether anything [call] stands for still waits for you ([_waits]): what
+  /// every way of taking it down asks, its gone as [over]. Null while nothing
+  /// that waits is known, and nothing tells of one.
+  bool? _stillWaits(Call call) {
+    final waits = {for (final each in _standsFor(call)) _waits(each)};
+    return waits.contains(true)
+        ? true
+        : waits.contains(null)
+        ? null
+        : false;
+  }
+
+  /// What [call] names as it goes out (S874): the first that waits of those it
+  /// stands for, its own item once none does.
+  Call _namedBy(Call call) => _standsFor(
+    call,
+  ).firstWhere((each) => _waits(each) ?? false, orElse: () => call);
+
+  /// Whether what [call] itself is about still waits for you, as
   /// Needs you or Not blocking would list it: its decision open and on
   /// you, a reply's unseen too; its Allow? pending; its stop the one that
   /// needs you now; its finished turn's chat not seen since it called.
   /// Null when nothing tells, as for a review's or the inbox's.
-  bool? _stillWaits(Call call) {
+  bool? _waits(Call call) {
     final decision = switch (call.decisionId) {
       final id? => _decisions[id],
       null => null,
@@ -1382,7 +1421,8 @@ final class CallService {
     });
   }
 
-  /// What [row]'s push, and its gone, carry: its type and ids.
+  /// What [row]'s gone carries: its type and its own item's ids, though its
+  /// push named another it stands for ([_namedBy]).
   static PushData _dataOf(Call row) => (
     type: row.type,
     chatId: row.chatId,
@@ -1428,20 +1468,29 @@ final class CallService {
     );
   }
 
-  /// [row] as an app shows it, [showAs], its words read now.
+  /// [row] as an app shows it, [showAs], its words read now: those of the
+  /// first that waits of what it stands for ([_namedBy]), with the rest beside
+  /// it.
   Future<CallView> _viewOf(Call row, CallShow? showAs) async {
     final listed = list.rowOf(row.chatId);
     final chat = agents.chat(row.chatId);
-    final decision = switch (row.decisionId) {
+    final named = _namedBy(row);
+    final decision = switch (named.decisionId) {
       final id? => _decisions[id],
       null => null,
     };
-    final title = await _titleOf(row, listed, decision);
+    final title = await _titleOf(named, listed, decision);
+    final also = [
+      for (final each in _standsFor(row))
+        if (each.id != named.id)
+          CallNamed(type: each.type, decisionId: each.decisionId!),
+    ];
     return CallView(
       id: row.id!,
-      type: row.type,
+      type: named.type,
       chatId: row.chatId,
-      decisionId: row.decisionId,
+      decisionId: named.decisionId,
+      also: also.isEmpty ? null : also,
       approvalId: row.approvalId,
       threadId: row.threadId,
       at: row.at,

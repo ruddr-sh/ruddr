@@ -139,6 +139,7 @@ import 'calls/app_place.dart' as _i6b87oad;
 import 'calls/call.dart' as _ik0dxo2n;
 import 'calls/call_event.dart' as _inflqq9d;
 import 'calls/call_event_kind.dart' as _ijwqrzzu;
+import 'calls/call_named.dart' as _iao5ak7z;
 import 'calls/call_show.dart' as _iskhtoa7;
 import 'calls/call_since.dart' as _iltlxgot;
 import 'calls/call_type.dart' as _ihlx01hx;
@@ -616,6 +617,7 @@ export 'calls/app_place.dart';
 export 'calls/call.dart';
 export 'calls/call_event.dart';
 export 'calls/call_event_kind.dart';
+export 'calls/call_named.dart';
 export 'calls/call_show.dart';
 export 'calls/call_since.dart';
 export 'calls/call_type.dart';
@@ -1105,6 +1107,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ik0dxo2n.Call>,
           _is.getType<_inflqq9d.CallEvent>,
           _is.getType<_ijwqrzzu.CallEventKind>,
+          _is.getType<_iao5ak7z.CallNamed>,
           _is.getType<_iskhtoa7.CallShow>,
           _is.getType<_iltlxgot.CallSince>,
           _is.getType<_ihlx01hx.CallType>,
@@ -1581,6 +1584,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ik0dxo2n.Call?>,
           _is.getType<_inflqq9d.CallEvent?>,
           _is.getType<_ijwqrzzu.CallEventKind?>,
+          _is.getType<_iao5ak7z.CallNamed?>,
           _is.getType<_iskhtoa7.CallShow?>,
           _is.getType<_iltlxgot.CallSince?>,
           _is.getType<_ihlx01hx.CallType?>,
@@ -2003,6 +2007,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_i1ptz1t8.ChatImage>?>,
           _is.getType<List<int>>,
           _is.getType<List<int>?>,
+          _is.getType<List<_iao5ak7z.CallNamed>>,
+          _is.getType<List<_iao5ak7z.CallNamed>?>,
           _is.getType<Map<int, String?>>,
           _is.getType<Map<int, String?>?>,
           _is.getType<List<_ir1itzfs.ServerChange>>,
@@ -2310,6 +2316,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'Call',
           'CallEvent',
           'CallEventKind',
+          'CallNamed',
           'CallShow',
           'CallSince',
           'CallType',
@@ -3107,6 +3114,12 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'threadId',
+          columnType: _isp.ColumnType.bigint,
+          isNullable: true,
+          dartType: 'int?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'sentAs',
           columnType: _isp.ColumnType.bigint,
           isNullable: true,
           dartType: 'int?',
@@ -11102,6 +11115,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _ijwqrzzu.CallEventKind) {
       return _ijwqrzzu.CallEventKind.fromJson(data) as T;
     }
+    if (t == _iao5ak7z.CallNamed) {
+      return _iao5ak7z.CallNamed.fromJson(data) as T;
+    }
     if (t == _iskhtoa7.CallShow) {
       return _iskhtoa7.CallShow.fromJson(data) as T;
     }
@@ -12558,6 +12574,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_ijwqrzzu.CallEventKind?>()) {
       return (data != null ? _ijwqrzzu.CallEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _is.getType<_iao5ak7z.CallNamed?>()) {
+      return (data != null ? _iao5ak7z.CallNamed.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_iskhtoa7.CallShow?>()) {
       return (data != null ? _iskhtoa7.CallShow.fromJson(data) : null) as T;
@@ -14085,6 +14104,20 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<List<int>?>()) {
       return (data != null
               ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
+    if (t == List<_iao5ak7z.CallNamed>) {
+      return (data as List)
+              .map((e) => deserialize<_iao5ak7z.CallNamed>(e))
+              .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_iao5ak7z.CallNamed>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iao5ak7z.CallNamed>(e))
+                    .toList()
               : null)
           as T;
     }
@@ -15692,6 +15725,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ik0dxo2n.Call => 'Call',
       _inflqq9d.CallEvent => 'CallEvent',
       _ijwqrzzu.CallEventKind => 'CallEventKind',
+      _iao5ak7z.CallNamed => 'CallNamed',
       _iskhtoa7.CallShow => 'CallShow',
       _iltlxgot.CallSince => 'CallSince',
       _ihlx01hx.CallType => 'CallType',
@@ -16263,6 +16297,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'CallEvent';
       case _ijwqrzzu.CallEventKind():
         return 'CallEventKind';
+      case _iao5ak7z.CallNamed():
+        return 'CallNamed';
       case _iskhtoa7.CallShow():
         return 'CallShow';
       case _iltlxgot.CallSince():
@@ -17313,6 +17349,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'CallEventKind') {
       return deserialize<_ijwqrzzu.CallEventKind>(data['data']);
+    }
+    if (dataClassName == 'CallNamed') {
+      return deserialize<_iao5ak7z.CallNamed>(data['data']);
     }
     if (dataClassName == 'CallShow') {
       return deserialize<_iskhtoa7.CallShow>(data['data']);

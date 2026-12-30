@@ -74,7 +74,7 @@ abstract class Call
   DateTime at;
 
   /// The side thread whose answer it is, by its row's id (S834); null for
-  /// any other. Last, as a migration adds its column.
+  /// any other.
   int? threadId;
 
   /// Returns a shallow copy of this [Call]
