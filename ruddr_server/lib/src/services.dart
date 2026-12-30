@@ -54,6 +54,7 @@ import 'team/team_service.dart';
 import 'terminals/chat_terminals.dart';
 import 'files/files_service.dart';
 import 'threads/thread_service.dart';
+import 'timing/frame_times.dart';
 import 'transcripts/said_files.dart';
 import 'transcripts/last_words.dart';
 import 'transcripts/transcript_service.dart';
@@ -592,6 +593,15 @@ abstract final class RuddrServices {
       _devices ?? (throw StateError('the devices are not set up'));
 
   static set devices(Devices? devices) => _devices = devices;
+
+  static FrameTimes? _frameTimes;
+
+  /// What each paired device counted of its frames (S965). Throws
+  /// [StateError] before `run` set it up.
+  static FrameTimes get frameTimes =>
+      _frameTimes ?? (throw StateError('the frames are not kept'));
+
+  static set frameTimes(FrameTimes? frameTimes) => _frameTimes = frameTimes;
 
   static Pairing? _pairing;
 

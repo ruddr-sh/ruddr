@@ -76,6 +76,8 @@ import 'package:ruddr_server/src/generated/state/state_item_kind.dart'
     as _imc3iblo;
 import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
     as _i4vdkbz7;
+import 'package:ruddr_server/src/generated/timing/scroll_stretch.dart'
+    as _it5512g9;
 import 'package:serverpod/serverpod.dart' as _is;
 import '../account/account_endpoint.dart' as _it9bm8zx;
 import '../agents/agents_endpoint.dart' as _i8yc5wb0;
@@ -1375,6 +1377,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['platform'],
                     params['fcmToken'],
                     noteKey: params['noteKey'],
+                  ),
+        ),
+        'scrolled': _is.MethodConnector(
+          name: 'scrolled',
+          params: {
+            'stretches': _is.ParameterDescription(
+              name: 'stretches',
+              type: _is.getType<List<_it5512g9.ScrollStretch>>(),
+              nullable: false,
+            ),
+            'version': _is.ParameterDescription(
+              name: 'version',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['devices'] as _inkksyx2.DevicesEndpoint).scrolled(
+                    session,
+                    params['stretches'],
+                    version: params['version'],
                   ),
         ),
       },

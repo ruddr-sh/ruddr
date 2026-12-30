@@ -64,6 +64,13 @@ final class _SlowFile implements File {
       _once(() => _file.open(mode: mode));
 
   @override
+  Future<File> writeAsBytes(
+    List<int> bytes, {
+    FileMode mode = FileMode.write,
+    bool flush = false,
+  }) => _once(() => _file.writeAsBytes(bytes, mode: mode, flush: flush));
+
+  @override
   Future<File> rename(String newPath) => _once(() => _file.rename(newPath));
 
   @override

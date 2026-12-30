@@ -20,45 +20,24 @@
 // installed server's `call-times`, in its data folder, by default.
 import 'dart:io';
 
-import 'package:ruddr_client/local_server.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
 import 'package:ruddr_server/src/timing/call_timing.dart' show WriterHold;
 import 'package:ruddr_server/src/timing/model_build.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart' show MapRead;
 
-Future<void> main(List<String> args) async {
-  String? valueOf(String flag) {
-    final at = args.indexOf(flag);
-    return at >= 0 && at + 1 < args.length ? args[at + 1] : null;
-  }
+import 'kept_times.dart';
 
-  final data = installedDataFolder(Platform.environment);
-  final folder =
-      valueOf('--folder') ?? (data == null ? null : '$data/call-times');
-  if (folder == null) {
-    stderr.writeln('no data folder found: name one with --folder');
-    exit(64);
-  }
-  final now = DateTime.now();
-  final DateTime since;
-  if (valueOf('--since') case final time?) {
-    final [hours, minutes] = [
-      for (final part in time.split(':')) int.tryParse(part) ?? -1,
-    ];
-    if (hours < 0 || minutes < 0) {
-      stderr.writeln('--since takes a time as 07:00');
-      exit(64);
-    }
-    since = DateTime(now.year, now.month, now.day, hours, minutes);
-  } else {
-    since = now.subtract(const Duration(hours: 24));
-  }
+Future<void> main(List<String> args) async {
+  final (:folder, :since) = keptAsked(
+    args,
+    name: 'call-times',
+    kept: const Duration(hours: 24),
+  );
   final times = await CallTimes.read(folder, since: since);
   final rows = [
     for (final MapEntry(key: call, value: each) in times.entries)
       (call: call, spread: spreadOf(each)!),
   ]..sort((a, b) => b.spread.slowest.compareTo(a.spread.slowest));
-  String ms(double value) => value.toStringAsFixed(value < 10 ? 1 : 0);
   final width = rows.fold(
     4,
     (most, row) => row.call.length > most ? row.call.length : most,

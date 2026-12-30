@@ -58,6 +58,8 @@ import 'package:ruddr_client/src/protocol/roles/team_template.dart'
 import 'package:ruddr_client/src/protocol/state/state_unit.dart' as _i2ftf95l;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
+import 'package:ruddr_client/src/protocol/timing/scroll_stretch.dart'
+    as _ix0focrt;
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as _imtqc230;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import 'account/ruddr_account.dart' as _irb0gbfv;
@@ -454,6 +456,9 @@ import 'threads/chat_thread.dart' as _i57mmuz2;
 import 'threads/quoted_words.dart' as _ioe601xb;
 import 'threads/thread_event.dart' as _ibld1vu0;
 import 'threads/thread_event_kind.dart' as _i5eujt25;
+import 'timing/scroll_stretch.dart' as _i5xifqr2;
+import 'timing/scrolled_view.dart' as _ifo5fqqg;
+import 'timing/sheet_over.dart' as _ikgd41hb;
 import 'transcripts/agent_switch.dart' as _ihhxzbxh;
 import 'transcripts/artifact_link.dart' as _i8luflfn;
 import 'transcripts/chat_item.dart' as _i9o1x8ky;
@@ -876,6 +881,9 @@ export 'threads/chat_thread.dart';
 export 'threads/quoted_words.dart';
 export 'threads/thread_event.dart';
 export 'threads/thread_event_kind.dart';
+export 'timing/scroll_stretch.dart';
+export 'timing/scrolled_view.dart';
+export 'timing/sheet_over.dart';
 export 'transcripts/agent_switch.dart';
 export 'transcripts/artifact_link.dart';
 export 'transcripts/chat_item.dart';
@@ -1313,6 +1321,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ioe601xb.QuotedWords>,
           _isc.getType<_ibld1vu0.ThreadEvent>,
           _isc.getType<_i5eujt25.ThreadEventKind>,
+          _isc.getType<_i5xifqr2.ScrollStretch>,
+          _isc.getType<_ifo5fqqg.ScrolledView>,
+          _isc.getType<_ikgd41hb.SheetOver>,
           _isc.getType<_ihhxzbxh.AgentSwitch>,
           _isc.getType<_i8luflfn.ArtifactLink>,
           _isc.getType<_i9o1x8ky.ChatItem>,
@@ -1735,6 +1746,9 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ioe601xb.QuotedWords?>,
           _isc.getType<_ibld1vu0.ThreadEvent?>,
           _isc.getType<_i5eujt25.ThreadEventKind?>,
+          _isc.getType<_i5xifqr2.ScrollStretch?>,
+          _isc.getType<_ifo5fqqg.ScrolledView?>,
+          _isc.getType<_ikgd41hb.SheetOver?>,
           _isc.getType<_ihhxzbxh.AgentSwitch?>,
           _isc.getType<_i8luflfn.ArtifactLink?>,
           _isc.getType<_i9o1x8ky.ChatItem?>,
@@ -1950,6 +1964,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_invvmr0o.ChatImage>?>,
           _isc.getType<List<_ib9qcymk.MessageChip>>,
           _isc.getType<List<_ib9qcymk.MessageChip>?>,
+          _isc.getType<List<_ix0focrt.ScrollStretch>>,
           _isc.getType<List<_i5ew5i9o.DraftImage>>,
           _isc.getType<List<_i5ew5i9o.DraftImage>?>,
           _isc.getType<List<_i3znyyex.HeldChat>>,
@@ -2389,6 +2404,9 @@ class Protocol extends _isc.SerializationManager
           'QuotedWords',
           'ThreadEvent',
           'ThreadEventKind',
+          'ScrollStretch',
+          'ScrolledView',
+          'SheetOver',
           'AgentSwitch',
           'ArtifactLink',
           'ChatItem',
@@ -3625,6 +3643,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i5eujt25.ThreadEventKind) {
       return _i5eujt25.ThreadEventKind.fromJson(data) as T;
+    }
+    if (t == _i5xifqr2.ScrollStretch) {
+      return _i5xifqr2.ScrollStretch.fromJson(data) as T;
+    }
+    if (t == _ifo5fqqg.ScrolledView) {
+      return _ifo5fqqg.ScrolledView.fromJson(data) as T;
+    }
+    if (t == _ikgd41hb.SheetOver) {
+      return _ikgd41hb.SheetOver.fromJson(data) as T;
     }
     if (t == _ihhxzbxh.AgentSwitch) {
       return _ihhxzbxh.AgentSwitch.fromJson(data) as T;
@@ -5093,6 +5120,16 @@ class Protocol extends _isc.SerializationManager
       return (data != null ? _i5eujt25.ThreadEventKind.fromJson(data) : null)
           as T;
     }
+    if (t == _isc.getType<_i5xifqr2.ScrollStretch?>()) {
+      return (data != null ? _i5xifqr2.ScrollStretch.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_ifo5fqqg.ScrolledView?>()) {
+      return (data != null ? _ifo5fqqg.ScrolledView.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ikgd41hb.SheetOver?>()) {
+      return (data != null ? _ikgd41hb.SheetOver.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_ihhxzbxh.AgentSwitch?>()) {
       return (data != null ? _ihhxzbxh.AgentSwitch.fromJson(data) : null) as T;
     }
@@ -6440,6 +6477,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_ix0focrt.ScrollStretch>) {
+      return (data as List)
+              .map((e) => deserialize<_ix0focrt.ScrollStretch>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_i5ew5i9o.DraftImage>) {
       return (data as List)
               .map((e) => deserialize<_i5ew5i9o.DraftImage>(e))
@@ -7055,6 +7098,9 @@ class Protocol extends _isc.SerializationManager
       _ioe601xb.QuotedWords => 'QuotedWords',
       _ibld1vu0.ThreadEvent => 'ThreadEvent',
       _i5eujt25.ThreadEventKind => 'ThreadEventKind',
+      _i5xifqr2.ScrollStretch => 'ScrollStretch',
+      _ifo5fqqg.ScrolledView => 'ScrolledView',
+      _ikgd41hb.SheetOver => 'SheetOver',
       _ihhxzbxh.AgentSwitch => 'AgentSwitch',
       _i8luflfn.ArtifactLink => 'ArtifactLink',
       _i9o1x8ky.ChatItem => 'ChatItem',
@@ -7893,6 +7939,12 @@ class Protocol extends _isc.SerializationManager
         return 'ThreadEvent';
       case _i5eujt25.ThreadEventKind():
         return 'ThreadEventKind';
+      case _i5xifqr2.ScrollStretch():
+        return 'ScrollStretch';
+      case _ifo5fqqg.ScrolledView():
+        return 'ScrolledView';
+      case _ikgd41hb.SheetOver():
+        return 'SheetOver';
       case _ihhxzbxh.AgentSwitch():
         return 'AgentSwitch';
       case _i8luflfn.ArtifactLink():
@@ -9152,6 +9204,15 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ThreadEventKind') {
       return deserialize<_i5eujt25.ThreadEventKind>(data['data']);
+    }
+    if (dataClassName == 'ScrollStretch') {
+      return deserialize<_i5xifqr2.ScrollStretch>(data['data']);
+    }
+    if (dataClassName == 'ScrolledView') {
+      return deserialize<_ifo5fqqg.ScrolledView>(data['data']);
+    }
+    if (dataClassName == 'SheetOver') {
+      return deserialize<_ikgd41hb.SheetOver>(data['data']);
     }
     if (dataClassName == 'AgentSwitch') {
       return deserialize<_ihhxzbxh.AgentSwitch>(data['data']);

@@ -337,7 +337,7 @@ Ruddr holds in its folder: `decisions/`, `pages/`, `units/`, `state/`,
 `teams/`, `team.yaml`, `after-land/`, `settings.yaml`, `star.json`, `config/`
 and `logins/`, the login files of your subscriptions besides Main. What git or a
 build brings back stays out: `reviews/`, `bundle/`, `hooks/`, `migrations/`,
-`maps/`, `work/` and `call-times/`.
+`maps/`, `work/`, `call-times/` and `frame-times/`.
 
 Each backup is one archive, `ruddr-<UTC time>.tar.gz`, made in
 `backup.new/` in the data folder: the database's copy, then each folder's,

@@ -62,6 +62,9 @@ const callsThatRead = {
   // What this computer's own app says of its hold and its sleeps (S892), which
   // no file or row keeps: said late, it's past.
   'machine.awakeHeld', 'machine.goesToSleep', 'machine.wokeUp',
+  // What a device counted of its frames (S965), which its app drops when it
+  // can't be told.
+  'devices.scrolled',
 };
 
 /// The endpoints whose calls look in nothing that the server's start reads

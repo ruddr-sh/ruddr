@@ -181,6 +181,7 @@ import 'src/timing/call_chat.dart';
 import 'src/timing/call_times.dart';
 import 'src/timing/call_timing.dart' show CallPart;
 import 'src/timing/calls_that_read.dart' show endpointsWithNoChats;
+import 'src/timing/frame_times.dart';
 import 'src/timing/loop_watch.dart';
 import 'src/timing/own_writes.dart';
 import 'src/timing/timed_database.dart';
@@ -1314,6 +1315,14 @@ Future<Serverpod> _start(
   final devices = RuddrServices.devices = Devices(
     withSession: sessionsOf('devices'),
   );
+  // What each device counts of its frames as you scroll, kept a week in the
+  // data folder (S965).
+  final frameTimes = RuddrServices.frameTimes = FrameTimes(
+    folder: '${thisMachine.dataFolder}/frame-times',
+    withSession: sessionsOf('frame times'),
+    log: diskWrites.once((message) => stderr.writeln('timing: $message')),
+  )..start();
+  pod.experimental.shutdownTasks.addTask('Frame times', frameTimes.close);
   final compactions = CompactionLog(withSession: sessionsOf('compactions'));
   // The lines of the Allow?s that went (S31).
   final approvalLines = ApprovalLines(

@@ -244,6 +244,8 @@ import 'package:ruddr_client/src/protocol/threads/quoted_words.dart'
     as _ix4mayzx;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
+import 'package:ruddr_client/src/protocol/timing/scroll_stretch.dart'
+    as _ix0focrt;
 import 'package:ruddr_client/src/protocol/transcripts/chat_item.dart'
     as _ixhwxsf3;
 import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
@@ -1083,8 +1085,8 @@ class EndpointCalls extends _isc.EndpointRef {
   );
 }
 
-/// The phones calls are pushed to (SPEC §12.3, §24). Errors are
-/// [AgentException]s.
+/// The phones calls are pushed to (SPEC §12.3, §24), and what each paired
+/// device counts of its frames (S965). Errors are [AgentException]s.
 /// {@category Endpoint}
 class EndpointDevices extends _isc.EndpointRef {
   EndpointDevices(_isc.EndpointCaller caller) : super(caller);
@@ -1108,6 +1110,22 @@ class EndpointDevices extends _isc.EndpointRef {
       'platform': platform,
       'fcmToken': fcmToken,
       'noteKey': noteKey,
+    },
+  );
+
+  /// Takes what this device counted of its frames as you scrolled, a few
+  /// [stretches] of it, its app of Ruddr's [version] (S965; [FrameTimes]).
+  /// Kept after its reply, so it waits for none of it, and none that can't be
+  /// kept fails it. Yours alone: only a paired app's call tells any.
+  _ida.Future<void> scrolled(
+    List<_ix0focrt.ScrollStretch> stretches, {
+    String? version,
+  }) => caller.callServerEndpoint<void>(
+    'devices',
+    'scrolled',
+    {
+      'stretches': stretches,
+      'version': version,
     },
   );
 }

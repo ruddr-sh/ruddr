@@ -1,0 +1,29 @@
+### What of the app scrolled in a [ScrollStretch] (S965; A746), by a name of
+### ours: never which chat, project or page it was. A name this server doesn't
+### know, as a later app's, reads as unknown.
+enum: ScrolledView
+serialized: byName
+default: unknown
+values:
+  ### A chat's conversation.
+  - chat
+  ### A side thread's.
+  - thread
+  - decision
+  ### A page, drawn by its web view.
+  - page
+  ### A sheet with no name of its own here.
+  - sheet
+  ### A review's code.
+  - reviewCode
+  ### A review's list of files.
+  - reviewList
+  - files
+  - home
+  ### A project's list.
+  - projectList
+  ### A chat's state.
+  - state
+  ### Any other of the app's, as the decisions, Settings or What's new.
+  - other
+  - unknown

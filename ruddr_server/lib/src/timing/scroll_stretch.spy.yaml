@@ -1,0 +1,29 @@
+### What a device's app counted of one stretch of scrolling (S965; A746), from
+### the finger, the wheel or a fling's start to its rest: how many of its
+### frames were late, and its longest ones. `devices.scrolled` tells a few. It
+### names no chat, project or word of yours.
+class: ScrollStretch
+fields:
+  view: ScrolledView
+  ### Null for no sheet.
+  sheet: SheetOver?
+  ### The screen's own rate, in frames a second, which `late` goes by.
+  refreshRate: double
+  ### The frames drawn.
+  frames: int
+  ### How many of them were late: in the app's own views, one whose build
+  ### ended more than a refresh after the screen's tick, or whose raster took
+  ### more than one; in a page, one that came more than one and a half after
+  ### the frame before it.
+  late: int
+  ### The longest build, in milliseconds. Null for a page, whose frames its
+  ### web view builds and draws.
+  longestBuildMs: double?
+  ### The longest raster, in milliseconds. Null for a page.
+  longestRasterMs: double?
+  ### The longest frame, in milliseconds: from the screen's tick to its last
+  ### pixel, which counts what held the app before its build too; in a page,
+  ### the longest time between two of its frames.
+  longestFrameMs: double?
+  ### How long the stretch took.
+  took: Duration
