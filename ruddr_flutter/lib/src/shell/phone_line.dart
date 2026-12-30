@@ -562,11 +562,13 @@ class PhoneLine extends Notifier<PhoneSteps> {
   });
 
   /// What showed at [was] went by itself, as an issue does once its project
-  /// reads another repository: Back takes it off, unless you left it, once
-  /// what told of it has been heard. What it was opened from may show by
-  /// itself already, as the project's issues do.
+  /// reads another repository, and a project's view once it's deleted: Back
+  /// takes it off, unless you left it, once what told of it has been heard.
+  /// What it was opened from may show by itself already, as the project's
+  /// issues do.
   void went(Place was) {
-    bool byItself() => !_moving && _at == was && _top.place != was;
+    // Where Ruddr opened again on it, nothing has moved yet.
+    bool byItself() => !_moving && (_at ?? was) == was && _top.place != was;
     if (!byItself()) return;
     scheduleMicrotask(() {
       if (!ref.mounted || !byItself()) return;

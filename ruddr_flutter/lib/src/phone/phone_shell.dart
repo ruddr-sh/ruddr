@@ -643,6 +643,21 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
         ref.read(phoneLineProvider.notifier).went(was!);
       }
     });
+    // And what shows of a project, its view or what stands over it, once
+    // that's deleted (A631): else another project's would show by itself.
+    ref.listen(
+      phoneTopProvider.select((top) => (place: top.place, owner: top.owner)),
+      (was, now) {
+        if (was?.owner case (final ProjectId project, ProjectPage _)
+            when now.place != was!.place &&
+                switch (ref.read(projectsProvider).value) {
+                  final listed? => listed.every((each) => each.id != project),
+                  null => false,
+                }) {
+          ref.read(phoneLineProvider.notifier).went(was.place);
+        }
+      },
+    );
     final asked = _line.lastOrNull;
     // What takes its place on the screen that showed, in place of sliding in
     // over it: a review, on the one it was on its way in, and a question's

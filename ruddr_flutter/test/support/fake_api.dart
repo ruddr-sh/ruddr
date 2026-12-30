@@ -1618,6 +1618,60 @@ class FakeApi implements ServerApi {
     return renamedViews[projectId]!;
   }
 
+  /// What a project's archive, reopen, delete and pointing at a folder (S837)
+  /// are refused with; none when null.
+  Object? projectActRefusal;
+
+  @override
+  Future<void> archiveProject(int projectId) async {
+    calls.add(['archiveProject', projectId]);
+    if (projectActRefusal case final refusal?) throw refusal;
+  }
+
+  @override
+  Future<void> reopenProject(int projectId) async {
+    calls.add(['reopenProject', projectId]);
+    if (projectActRefusal case final refusal?) throw refusal;
+  }
+
+  /// What goes with each project deleted, by its id.
+  final deletions = <int, wire.ProjectDeletion>{};
+
+  @override
+  Future<wire.ProjectDeletion> projectDeletion(int projectId) async {
+    calls.add(['projectDeletion', projectId]);
+    return deletions[projectId]!;
+  }
+
+  @override
+  Future<void> deleteProject(int projectId) async {
+    calls.add(['deleteProject', projectId]);
+    if (projectActRefusal case final refusal?) throw refusal;
+  }
+
+  /// How each folder fits a project whose own is gone, by its path.
+  final folderFit = <String, wire.ProjectFit>{};
+
+  @override
+  Future<wire.ProjectFit> folderFits(int projectId, String folder) async {
+    calls.add(['folderFits', projectId, folder]);
+    return folderFit[folder]!;
+  }
+
+  /// What a pointing at a folder answers, by the folder.
+  final pointedViews = <String, wire.ProjectView>{};
+
+  @override
+  Future<wire.ProjectView> pointProjectAt(
+    int projectId,
+    String folder, {
+    String? yes,
+  }) async {
+    calls.add(['pointProjectAt', projectId, folder, yes]);
+    if (projectActRefusal case final refusal?) throw refusal;
+    return pointedViews[folder]!;
+  }
+
   /// The folders New project offers, which [projectFolders] answers.
   var folderViews = <wire.ProjectFolder>[];
 

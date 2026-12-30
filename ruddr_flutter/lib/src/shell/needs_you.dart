@@ -522,14 +522,23 @@ Map<ChatId, ChatWaits> waitsByChat(
 /// What waits on you on each chat's row as the window has it now
 /// ([waitsByChat]): its counts, its line and its card. It reads the chats
 /// as the rows draw them ([drawnChats]), so that a chat's seen time alone
-/// moving makes none of it again.
-final chatWaitsProvider = Provider<Map<ChatId, ChatWaits>>(
-  (ref) => waitsByChat(
-    ref.watch(drawnChats).chats,
+/// moving makes none of it again. What a project you archived asks waits
+/// with it, out of Needs you, until you reopen it (agents.md, *A project
+/// you're done with*).
+final chatWaitsProvider = Provider<Map<ChatId, ChatWaits>>((ref) {
+  final away = ref.watch(archivedProjectsProvider);
+  final chats = ref.watch(drawnChats).chats;
+  return waitsByChat(
+    away.isEmpty
+        ? chats
+        : [
+            for (final chat in chats)
+              if (!away.contains(chat.projectId)) chat,
+          ],
     ref.watch(listedDecisionsProvider),
     ref.watch(agentPagesProvider).value ?? const <AgentPage>[],
-  ),
-);
+  );
+});
 
 /// Whether the window heard what waits on you beside the chats' own, the
 /// decisions and the pages, or that it can't be read: until then the list

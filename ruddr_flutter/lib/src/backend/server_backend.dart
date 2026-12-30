@@ -269,6 +269,10 @@ final class ServerBackend implements Backend {
   /// listing's, as a move's is (S501).
   var _listedAt = 0;
 
+  /// How many times the projects' stream had told as its last snapshot came;
+  /// 0 before the first.
+  var _snapshotAt = 0;
+
   /// The projects as `projects.watch` last told them, by id, in the order
   /// they were made: its snapshot, then each one made and each colour
   /// picked, here or on another device (S106). What it tells of a project
@@ -593,17 +597,17 @@ final class ServerBackend implements Backend {
   void _heard(wire.ProjectEvent event) {
     switch (event.kind) {
       case wire.ProjectEventKind.snapshot:
+        // Every project there is: one it leaves out was deleted (S837).
         _tells(
           KeptList.projects,
           (lists) => lists.copyWith(
             projects: {
-              ...?lists.projects,
               for (final view in event.projects ?? const <wire.ProjectView>[])
                 view.id: view,
             },
           ),
         );
-        final telling = ++_tellings;
+        final telling = _snapshotAt = ++_tellings;
         _told = {
           for (final view in event.projects ?? const <wire.ProjectView>[])
             view.id: projectOfView(view),
@@ -633,16 +637,22 @@ final class ServerBackend implements Backend {
   /// of them when they changed, or when they are first known.
   void _show() {
     final listed = {for (final project in _listed) project.id};
+    // Its stream's snapshot is every project there is: one an older listing
+    // has beside it was deleted since (S837).
+    bool deleted(Project project) =>
+        _snapshotAt > _listedAt && !_told.containsKey(project.id.value);
     final projects = List<Project>.unmodifiable([
       for (final project in _listed)
-        switch (_told[project.id.value]) {
-          // Its notes' count, and when one last moved, as the newer of the
-          // two tells them: a save tells the stream nothing, and lists them
-          // again.
-          final told? when (_toldAt[project.id.value] ?? 0) > _listedAt => told,
-          final told? => told.withNotesOf(project),
-          null => project,
-        },
+        if (!deleted(project))
+          switch (_told[project.id.value]) {
+            // Its notes' count, and when one last moved, as the newer of the
+            // two tells them: a save tells the stream nothing, and lists them
+            // again.
+            final told? when (_toldAt[project.id.value] ?? 0) > _listedAt =>
+              told,
+            final told? => told.withNotesOf(project),
+            null => project,
+          },
       for (final project in _told.values)
         if (!listed.contains(project.id)) project,
     ]);
@@ -723,6 +733,61 @@ final class ServerBackend implements Backend {
       throw refusedOf(error);
     }
     return _answered(moved, asked: asked, moved: true);
+  }
+
+  /// Each of these the server refuses, as while a chat of the project is on
+  /// its way, comes as [Refused], in its words. The projects' stream tells the
+  /// project, and the chats' its chats.
+  @override
+  Future<void> archiveProject(ProjectId project) =>
+      _refusedIn(() => _api.archiveProject(project.value));
+
+  @override
+  Future<void> reopenProject(ProjectId project) =>
+      _refusedIn(() => _api.reopenProject(project.value));
+
+  @override
+  Future<ProjectDeletion> projectDeletion(ProjectId project) =>
+      _refusedIn(() async {
+        final counted = await _api.projectDeletion(project.value);
+        return ProjectDeletion(
+          chats: counted.chats,
+          decisions: counted.decisions,
+          pages: counted.pages,
+          notes: counted.notes,
+        );
+      });
+
+  @override
+  Future<void> deleteProject(ProjectId project) =>
+      _refusedIn(() => _api.deleteProject(project.value));
+
+  @override
+  Future<FolderFit> folderFits(ProjectId project, String folder) =>
+      _refusedIn(() async {
+        final fit = await _api.folderFits(project.value, folder);
+        return FolderFit(
+          there: fit.there,
+          asks: fit.asks,
+          holds: fit.holds,
+          refusal: fit.refusal,
+        );
+      });
+
+  /// Its answer is the project as it ends, there.
+  @override
+  Future<Project> pointProjectAt(
+    ProjectId project,
+    String folder, {
+    String? yes,
+  }) async {
+    final asked = _tellings;
+    return _answered(
+      await _refusedIn(
+        () => _api.pointProjectAt(project.value, folder, yes: yes),
+      ),
+      asked: asked,
+    );
   }
 
   @override

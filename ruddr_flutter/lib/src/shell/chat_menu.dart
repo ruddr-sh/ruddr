@@ -23,13 +23,11 @@ import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/as_it_stood.dart';
-import '../widgets/ask_once.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
-import '../widgets/room_to_come.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
@@ -53,12 +51,14 @@ import 'chat_terminals.dart'
         shownTerminalProvider,
         shownTerminalsProvider,
         terminalKeysAskProvider;
+import 'delete_sheet.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'decisions_state.dart'
     show panelOwnerProvider, sidePanelProvider, sidePanelsProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
+import 'project_acts.dart' show bringingBack;
 import 'menu_toast.dart';
 import 'new_chat.dart' show NewChat, chatKeysProvider, newChatDraftsProvider;
 import 'review_state.dart' show reviewPlaceProvider;
@@ -223,13 +223,24 @@ class ChatActions {
   );
 
   /// Reopens archived [chat], resuming its session, back in its place from
-  /// the frame you reopen it ([reopening]).
-  void reopen(ChatId chat) => _act(
-    chat,
-    reopening(chat, _ref.read(chatsProvider).value),
-    (backend) => backend.reopen(chat),
-    'while reopening a chat',
-  );
+  /// the frame you reopen it ([reopening]); an archived project of its comes
+  /// back with it, and with it alone (agents.md, *A project you're done
+  /// with*).
+  void reopen(ChatId chat) {
+    final chats = _ref.read(chatsProvider).value;
+    final project = _chatIn(chats, chat)?.projectId;
+    _act(
+      chat,
+      [
+        ...reopening(chat, chats),
+        if (project != null &&
+            _ref.read(archivedProjectsProvider).contains(project))
+          bringingBack(project),
+      ],
+      (backend) => backend.reopen(chat),
+      'while reopening a chat',
+    );
+  }
 
   /// Has Ruddr forget [chat], a coordinator's members with it: each leaves
   /// from the frame you delete it ([deleting]), and one the server refuses
@@ -1010,7 +1021,7 @@ class ChatMenuPanel extends HookConsumerWidget {
     final chat = useAsItStood(listed, leaving: listed == null);
     if (chat == null) return const MenuPanel(children: []);
     // The routines Delete's question names, asked for as the menu opens, so
-    // that they're in it as it asks ([DeleteSheet.asksOf]).
+    // that they're in it as it asks ([chatDeletion]).
     ref.listen(routinesWithProvider(chat.id), (_, _) {});
     final actions = ref.read(chatActionsProvider);
     final rename = ref.read(renameAskProvider.notifier);
@@ -1205,7 +1216,8 @@ class ChatMenu extends HookWidget {
       AskedFor(
         asked: deleting.value,
         builder: (context, asked) => DeleteSheetPopover(
-          chat: chat,
+          asksOf: (ref) => chatDeletion(ref, chat),
+          onDelete: (ref) => ref.read(chatActionsProvider).delete(chat),
           asked: asked,
           onOpen: (open) {
             sheet.value = open;
@@ -1309,194 +1321,72 @@ class ChatMenuButton extends StatelessWidget {
   );
 }
 
-/// What Delete asks of a chat ([DeleteSheet.asksOf]).
-typedef ChatDeletion = ({
-  String title,
-  String forgets,
-  String stays,
-  String? room,
-});
+/// A name a little longer than the longest a routine takes, the server's
+/// 80 characters, for the room its words keep.
+final _longestRoutine = List.filled(6, 'a routine name').join(' ');
 
-/// Delete's sheet, opening as [asked] changes from where it stands, which
-/// takes no room. On the phone it asks at the screen's centre, over the
-/// whole screen dimmed, as everything that can't be undone does there
-/// ([AskOnce]; phone.md, *Unpair*; L538), with its words and its Delete,
-/// and goes once the chat is gone, as it stood.
-class DeleteSheetPopover extends HookConsumerWidget {
-  const DeleteSheetPopover({
-    super.key,
-    required this.chat,
-    required this.asked,
-    this.onOpen,
-  });
-
-  final ChatId chat;
-  final int asked;
-  final ValueChanged<bool>? onOpen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final last = useRef<ChatDeletion?>(null);
-    if (FormFactor.of(context) != FormFactor.phone) {
-      return Popover(
-        sheetWidth: DeleteSheet.width,
-        openOn: asked,
-        onOpen: onOpen,
-        anchor: (context, toggle) => const SizedBox.shrink(),
-        panel: (context, close) => DeleteSheet(chat: chat, close: close),
-      );
-    }
-    final now = DeleteSheet.asksOf(ref, chat);
-    final asks = last.value = now ?? last.value;
-    if (asks == null) return const SizedBox.shrink();
-    final actions = ref.watch(chatActionsProvider);
-    return AskOnce(
-      title: asks.title,
-      words: asks.forgets,
-      room: asks.room,
-      more: asks.stays,
-      yes: 'Delete',
-      openOn: asked,
-      closeOn: now == null,
-      onOpen: onOpen,
-      onYes: () {
-        actions.delete(chat);
-        return null;
-      },
-      anchor: (context, ask) => const SizedBox.shrink(),
-    );
-  }
-}
-
-/// Delete's sheet (design page 17, delete; agents.md, *Delete*): what
-/// Ruddr forgets of the chat, and a coordinator's members with it, what
-/// stays with its project, and that its sessions stay their agents', where
-/// Bring in finds them; Cancel, and Delete on the negative, which forgets
-/// it. It reads the chat itself, and closes once the chat is gone.
-class DeleteSheet extends ConsumerWidget {
-  const DeleteSheet({super.key, required this.chat, required this.close});
-
-  final ChatId chat;
-  final VoidCallback close;
-
-  /// How wide it is over the window, as drawn.
-  static const width = 520.0;
-
-  /// A name a little longer than the longest a routine takes, the server's
-  /// 80 characters, for the room its words keep.
-  static final _longestName = List.filled(6, 'a routine name').join(' ');
-
-  /// What it asks of [id], here and at the phone's centre: its title by
-  /// the chat's name, what Ruddr forgets, the routines that go with it
-  /// (L620) and what stays with its project, and that its sessions stay
-  /// their agents'; none once the chat is gone. It never waits for its
-  /// routines (S745): while the server hasn't said which go, it asks without
-  /// them, in the [room] they'd take at their longest, but for a chat with
-  /// none to come: open, as its members are, with none on its row.
-  static ChatDeletion? asksOf(WidgetRef ref, ChatId id) {
-    final chats = ref.watch(chatsProvider).value;
-    final chat = _chatIn(chats, id);
-    if (chat == null) return null;
-    final members = membersOf(chat, chats ?? const []);
-    // Its agents' by their descriptors' names, in the registry's order
-    // (A147): "Claude's", "Claude's and Codex's".
-    final whose = (ref.watch(agentsProvider).value ?? Agents.none).namesOf([
-      chat.kind,
-      for (final member in members) member.kind,
-    ], suffix: "'s");
-    // A chat in no project, which has no members, keeps its folder as it is
-    // (agents.md, *Chats with no project*).
-    final kept = chat.inNoProject
-        ? 'Its folder stays as it is, with its files.'
-        : 'Its pages and decisions stay with ${chat.project}.';
-    // Its routines, and its members', which go with it: one by its name,
-    // more by their count.
-    String goesOf(List<String> routines) => switch ((routines, members)) {
-      ([], _) => '',
-      ([final one], []) => 'Its routine, $one, goes with it. ',
-      ([final one], _) => 'Their routine, $one, goes with them. ',
-      (final all, []) => 'Its ${all.length} routines go with it. ',
-      (final all, _) => 'Their ${all.length} routines go with them. ',
-    };
-    String forgetsWith(List<String> routines) => members.isEmpty
-        ? 'Ruddr forgets the chat: its messages here, its name and its '
-              'avatar. ${goesOf(routines)}$kept'
-        : 'Ruddr forgets the chat and '
-              '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
-              'their messages here, their names and their avatars. '
-              '${goesOf(routines)}Their pages and decisions stay with '
-              '${chat.project}.';
-    final routines = ref.watch(routinesWithProvider(id));
-    final mayCome = [
-      chat,
-      ...members,
-    ].any((each) => each.hasRoutines || each.archived);
-    return (
-      title: 'Delete ${chat.name}?',
-      forgets: forgetsWith([
-        for (final routine in routines.value ?? const <Routine>[]) routine.name,
-      ]),
-      stays: members.isEmpty
-          ? 'Its session stays $whose, where it ran, and Bring in can find '
-                'it again.'
-          : 'Their sessions stay $whose, where they ran, and Bring in can '
-                'find them again.',
-      room: routines is AsyncLoading && mayCome
-          ? forgetsWith([_longestName])
-          : null,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final asks = asksOf(ref, chat);
-    if (asks == null) return const SizedBox.shrink();
-    final (:title, :forgets, :stays, :room) = asks;
-    final phone = Popover.inSheet(context);
-    final lead = TextStyle(
-      fontSize: FontSizes.s,
-      height: 1.5,
-      color: palette.ink3,
-    );
-    return SheetPanel(
-      width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(glyph: Glyphs.trash, title: title),
-          RoomToCome(forgets, room: room, style: lead),
-          Text(stays, style: lead),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FootButtons(
-              children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: close,
-                ),
-                Button(
-                  label: 'Delete',
-                  firstClickOnly: true,
-                  look: ButtonLook.negative,
-                  tall: phone,
-                  onPressed: () {
-                    close();
-                    ref.read(chatActionsProvider).delete(chat);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+/// What Delete asks of chat [id] ([DeleteSheet]; design page 17, delete;
+/// agents.md, *Delete*): its title by the chat's name, what Ruddr forgets of
+/// it, and of a coordinator's members with it, the routines that go with it
+/// (L620) and what stays with its project, and that its sessions stay
+/// their agents', where Bring in finds them; none once the chat is gone. It
+/// never waits for its routines (S745): while the server hasn't said which
+/// go, it asks without them, in the room they'd take at their longest, but
+/// for a chat with none to come: open, as its members are, with none on its
+/// row.
+Deletion? chatDeletion(WidgetRef ref, ChatId id) {
+  final chats = ref.watch(chatsProvider).value;
+  final chat = _chatIn(chats, id);
+  if (chat == null) return null;
+  final members = membersOf(chat, chats ?? const []);
+  // Its agents' by their descriptors' names, in the registry's order
+  // (A147): "Claude's", "Claude's and Codex's".
+  final whose = (ref.watch(agentsProvider).value ?? Agents.none).namesOf([
+    chat.kind,
+    for (final member in members) member.kind,
+  ], suffix: "'s");
+  // A chat in no project, which has no members, keeps its folder as it is
+  // (agents.md, *Chats with no project*).
+  final kept = chat.inNoProject
+      ? 'Its folder stays as it is, with its files.'
+      : 'Its pages and decisions stay with ${chat.project}.';
+  // Its routines, and its members', which go with it: one by its name,
+  // more by their count.
+  String goesOf(List<String> routines) => switch ((routines, members)) {
+    ([], _) => '',
+    ([final one], []) => 'Its routine, $one, goes with it. ',
+    ([final one], _) => 'Their routine, $one, goes with them. ',
+    (final all, []) => 'Its ${all.length} routines go with it. ',
+    (final all, _) => 'Their ${all.length} routines go with them. ',
+  };
+  String forgetsWith(List<String> routines) => members.isEmpty
+      ? 'Ruddr forgets the chat: its messages here, its name and its '
+            'avatar. ${goesOf(routines)}$kept'
+      : 'Ruddr forgets the chat and '
+            '${members.length == 1 ? 'its member' : 'its ${members.length} members'}: '
+            'their messages here, their names and their avatars. '
+            '${goesOf(routines)}Their pages and decisions stay with '
+            '${chat.project}.';
+  final routines = ref.watch(routinesWithProvider(id));
+  final mayCome = [
+    chat,
+    ...members,
+  ].any((each) => each.hasRoutines || each.archived);
+  return (
+    title: 'Delete ${chat.name}?',
+    forgets: forgetsWith([
+      for (final routine in routines.value ?? const <Routine>[]) routine.name,
+    ]),
+    stays: members.isEmpty
+        ? 'Its session stays $whose, where it ran, and Bring in can find '
+              'it again.'
+        : 'Their sessions stay $whose, where they ran, and Bring in can '
+              'find them again.',
+    room: routines is AsyncLoading && mayCome
+        ? forgetsWith([_longestRoutine])
+        : null,
+    waits: false,
+  );
 }
 
 /// The toast of a chat started fresh (design page 17, fresh): that it did,

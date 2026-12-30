@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart'
-    show Listenable, ValueListenable, listEquals;
+    show Listenable, ValueListenable, immutable, listEquals, setEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
@@ -777,6 +777,38 @@ abstract interface class Backend {
   /// taken, or a rename that couldn't be done, is [Refused], in the
   /// server's words, nothing changed unless they say so.
   Future<Project> renameProject(ProjectId project, String name);
+
+  /// Archives [project] (S837; agents.md, *A project you're done with*):
+  /// each of its chats as its own Archive does, but those archived already,
+  /// its questions out of Needs you, its routines at rest. A refusal is
+  /// [Refused], in the server's words, as each of these calls' is.
+  Future<void> archiveProject(ProjectId project);
+
+  /// Reopens archived [project], with the chats its Archive put away
+  /// ([Project.putAway]) and none archived before.
+  Future<void> reopenProject(ProjectId project);
+
+  /// What goes with [project] as it's deleted, counted.
+  Future<ProjectDeletion> projectDeletion(ProjectId project);
+
+  /// Has Ruddr forget [project]: its chats as each one's own Delete does,
+  /// its decisions, pages and notes, its name and its colour. No file of
+  /// yours is touched.
+  Future<void> deleteProject(ProjectId project);
+
+  /// How [folder] suits [project], whose own is gone ([FolderFit]).
+  Future<FolderFit> folderFits(ProjectId project, String folder);
+
+  /// Points [project], whose folder is gone, at [folder]: its chats, its
+  /// pages and its decisions go on from there, by the last steps of a
+  /// rename. [yes] is your answer to what the folder [FolderFit.asks], what it
+  /// [FolderFit.holds]: refused where it holds something else by now. It
+  /// answers the project as it is then.
+  Future<Project> pointProjectAt(
+    ProjectId project,
+    String folder, {
+    String? yes,
+  });
 
   /// New project's folders: the repositories on this machine with no
   /// project yet, as Bring in finds them, each by its name and its folder.
@@ -2937,13 +2969,24 @@ ProviderListenable<DrawnChats> drawnChatOf(ChatId? id) => chatsProvider.select(
       DrawnChats([...?chats.value?.where((each) => each.id == id).take(1)]),
 );
 
-/// Every project, in the order they were made. Until the first list
+/// The projects, each by its id, as your acts on them make them
+/// ([projectsProvider]): one you archive, reopen or delete shows so from the
+/// frame of the press, as a chat's does (A426).
+const projectActs = ActsOn<Project>('projects');
+
+/// Every project, in the order they were made, those you archived too
+/// ([Project.archived]; [ProjectsPutAway]). Until the first list
 /// arrives there are none to show. While a colour is tried on one
 /// ([triedPaletteProvider]), it is drawn in it.
 final projectsProvider = StreamProvider<List<Project>>(
   (ref) => _whileTried(
     ref,
-    ref.watch(backendProvider).watchProjects(),
+    listedWithActs(
+      ref,
+      projectActs,
+      ref.watch(backendProvider).watchProjects(),
+      (project) => project.id,
+    ),
     (projects, tried, {required again}) => tried == null
         ? projects
         : [
@@ -2955,6 +2998,34 @@ final projectsProvider = StreamProvider<List<Project>>(
           ],
   ),
 );
+
+/// The projects you archived, by their ids: their chats leave Chats, and
+/// what waits on you in them leaves Needs you, until you reopen them
+/// (agents.md, *A project you're done with*).
+final archivedProjectsProvider = Provider<Set<ProjectId>>(
+  (ref) => ref.watch(_archivedIds).ids,
+);
+
+final _archivedIds = projectsProvider.select(
+  (projects) => _Ids({
+    for (final project in projects.value ?? const <Project>[])
+      if (project.archived) project.id,
+  }),
+);
+
+/// Some projects' ids, the same while they're the same ones.
+@immutable
+class _Ids {
+  const _Ids(this.ids);
+
+  final Set<ProjectId> ids;
+
+  @override
+  bool operator ==(Object other) => other is _Ids && setEquals(other.ids, ids);
+
+  @override
+  int get hashCode => Object.hashAllUnordered(ids);
+}
 
 /// The repository project [ProjectId] reads on GitHub, as `owner/name`;
 /// null for none, or before the projects are read. What an app holds of it

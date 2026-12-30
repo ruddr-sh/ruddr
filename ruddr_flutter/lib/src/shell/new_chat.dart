@@ -513,10 +513,17 @@ bool _listsChatOf(
 /// note 4; navigation.md, *One + per page*): the project open in Projects,
 /// else the one Roles and teams shows, [viewing], while it does, else the
 /// open chat's, else the latest chat's; and that chat, whose folder a new
-/// chat takes while no project is known (A90).
+/// chat takes while no project is known (A90). From Chats, never in a
+/// project you archived, which a new chat would bring back (agents.md, *A
+/// project you're done with*).
 ({Project? project, Chat? from}) startsIn(Ref ref, {Project? viewing}) {
+  final away = ref.read(archivedProjectsProvider);
+  bool used(Chat chat) => !away.contains(chat.projectId);
   final chats = ref.read(chatsProvider).value ?? const <Chat>[];
-  final from = ref.read(openChatProvider) ?? byActivity(chats).firstOrNull;
+  final from = switch (ref.read(openChatProvider)) {
+    final open? when used(open) => open,
+    _ => byActivity(chats).where(used).firstOrNull,
+  };
   final project = switch (ref.read(railProvider).view) {
     RailView.projects => ref.read(openProjectProvider),
     RailView.chats => viewing ?? projectOfChat(ref, from),

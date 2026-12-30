@@ -354,6 +354,7 @@ class _HomeList extends HookConsumerWidget {
               project: project,
               choices: choices,
               needing: const {},
+              away: const {},
             ),
             focus: false,
           )

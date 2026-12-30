@@ -83,7 +83,9 @@ class RailChoices {
 /// The chats the rail's list holds, and the phone's Home's, of [chats]: in
 /// Chats ([projects] false), those [choices] shows, and each of [needing],
 /// the rows that show though their projects are hidden
-/// ([neededThoughHiddenProvider]), with its team; in Projects, the open
+/// ([neededThoughHiddenProvider]), with its team, but those in a project you
+/// archived, one of [away], which leave Chats with it (agents.md, *A project
+/// you're done with*); in Projects, the open
 /// [project]'s alone, which stays its focused view.
 List<Chat> listedIn(
   List<Chat> chats, {
@@ -91,13 +93,15 @@ List<Chat> listedIn(
   required Project? project,
   required RailChoices choices,
   required Set<ChatId> needing,
+  required Set<ProjectId> away,
 }) => [
   for (final chat in chats)
     if (projects
         ? project != null && chat.projectId == project.id
-        : choices.shows(chat) ||
-              needing.contains(chat.id) ||
-              needing.contains(chat.coordinator))
+        : !away.contains(chat.projectId) &&
+              (choices.shows(chat) ||
+                  needing.contains(chat.id) ||
+                  needing.contains(chat.coordinator)))
       chat,
 ];
 

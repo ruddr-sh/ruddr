@@ -111,7 +111,7 @@ class RailViews extends Notifier<RailState> {
           ? chat
           : listed(state.project)
           ? state.project
-          : projects.firstOrNull?.id,
+          : projects.inUse.firstOrNull?.id,
       overview ? ProjectPage.overview : null,
     );
   }
@@ -198,12 +198,13 @@ class RailViews extends Notifier<RailState> {
 }
 
 /// The project open in Projects as the server lists it: the one opened
-/// there, or the first while none is.
+/// there, one you archived too, or the first of those you use while none is;
+/// none where you archived them all, which wait under Archived.
 final openProjectProvider = Provider<Project?>((ref) {
   final id = ref.watch(railProvider.select((rail) => rail.project));
   final projects = ref.watch(projectsProvider).value ?? const <Project>[];
   return projects.where((project) => project.id == id).firstOrNull ??
-      projects.firstOrNull;
+      projects.inUse.firstOrNull;
 });
 
 /// The project's view the chat area shows, and its project: while the rail

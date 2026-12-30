@@ -21,7 +21,8 @@ import 'project_rename_test.dart' show nameFieldHolds, pebbleSyncRow;
 // page 23, Menus, 3; A111): its row at the rail's foot opens it with a
 // right-click, or from ⋯ as you rest on it, holding Rename… and Colour… as
 // a chat's menu holds its own, New chat having left it for Chats' +
-// (navigation.md, *One + per page*).
+// (navigation.md, *One + per page*), and Archive and Delete… as a chat's ends
+// (small-r10/p2 A).
 
 /// kestrel's row at the rail's foot.
 Finder get kestrelRow => find.byWidgetPredicate(
@@ -130,17 +131,18 @@ void main() {
         await settle(tester);
       }
 
-      testWidgets("when kestrel's row is right-clicked, "
-          'then its menu holds Rename… and Colour…, with no New chat.', (
-        tester,
-      ) async {
-        await showProjects(tester);
+      testWidgets(
+        "when kestrel's row is right-clicked, "
+        'then its menu holds Rename…, Colour…, Archive and Delete…, with no New chat.',
+        (tester) async {
+          await showProjects(tester);
 
-        await rightClick(tester, kestrelRow);
-        await settle(tester);
+          await rightClick(tester, kestrelRow);
+          await settle(tester);
 
-        expect(menuShown(tester), 'Rename…, Colour…');
-      });
+          expect(menuShown(tester), 'Rename…, Colour…, —, Archive, Delete…');
+        },
+      );
 
       testWidgets("when kestrel's row is right-clicked, "
           'then its Rename… names F2.', (tester) async {
@@ -192,7 +194,7 @@ void main() {
 
       testWidgets(
         "when the pointer rests on kestrel's row and its ⋯ is clicked, "
-        'then its menu holds Rename… and Colour…, with no New chat.',
+        'then its menu holds Rename…, Colour…, Archive and Delete…, with no New chat.',
         (tester) async {
           await showProjects(tester);
           await restMouseOn(tester, kestrelRow);
@@ -200,7 +202,7 @@ void main() {
           await tester.tap(rowMore);
           await settle(tester);
 
-          expect(menuShown(tester), 'Rename…, Colour…');
+          expect(menuShown(tester), 'Rename…, Colour…, —, Archive, Delete…');
         },
       );
 

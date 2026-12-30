@@ -638,7 +638,7 @@ Approval approvalOf(wire.ApprovalRequest request, {String? screen}) {
 
 /// [view] as the Projects view lists it: in its colour's five shades, or
 /// its named palette while it has none (S106), with its rename while one
-/// runs (S129).
+/// runs (S129), when you archived it, and whether its folder is gone (S837).
 Project projectOfView(wire.ProjectView view) => Project(
   id: ProjectId(view.id),
   name: view.name,
@@ -663,6 +663,16 @@ Project projectOfView(wire.ProjectView view) => Project(
   repository: view.repository,
   // When a note last moved in or out, which its Notes read again on (S501).
   notesMovedAt: view.notesMovedAt,
+  // When you archived it, and its folder once it's gone (S837): neither from
+  // a server before it.
+  archivedAt: view.archivedAt,
+  gone: switch (view.gone) {
+    final gone? => FolderGone(
+      foundAt: gone.foundAt,
+      leavesLink: gone.leavesLink,
+    ),
+    null => null,
+  },
   renaming: switch (view.renaming) {
     final renaming? => ProjectRenaming(
       name: renaming.name,
