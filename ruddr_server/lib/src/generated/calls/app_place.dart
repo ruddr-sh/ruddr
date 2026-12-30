@@ -26,6 +26,7 @@ abstract class AppPlace
     this.chatId,
     this.shown,
     this.unseen,
+    this.asks,
   });
 
   factory AppPlace({
@@ -34,6 +35,7 @@ abstract class AppPlace
     int? chatId,
     List<int>? shown,
     List<int>? unseen,
+    List<int>? asks,
   }) = _AppPlaceImpl;
 
   factory AppPlace.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -52,6 +54,11 @@ abstract class AppPlace
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<int>>(
               jsonSerialization['unseen'],
+            ),
+      asks: jsonSerialization['asks'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<int>>(
+              jsonSerialization['asks'],
             ),
     );
   }
@@ -81,6 +88,14 @@ abstract class AppPlace
   /// silent notifications, whose gone it sends. Null as [shown] is.
   List<int>? unseen;
 
+  /// The calls it asks about, by their ids (A643): its notifications that
+  /// stand, and those it showed with nobody there since. The server tells
+  /// which of them have gone, at once and as each goes
+  /// ([CallEventKind.gone]). Null from an app that doesn't ask, as one from
+  /// before it; an app asks once this server said it tells them
+  /// ([CallEvent.tellsGone]).
+  List<int>? asks;
+
   /// Returns a shallow copy of this [AppPlace]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -90,6 +105,7 @@ abstract class AppPlace
     int? chatId,
     List<int>? shown = const _is.$UndefinedList<int>(),
     List<int>? unseen = const _is.$UndefinedList<int>(),
+    List<int>? asks = const _is.$UndefinedList<int>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -100,6 +116,7 @@ abstract class AppPlace
       if (chatId != null) 'chatId': chatId,
       if (shown != null) 'shown': shown?.toJson(),
       if (unseen != null) 'unseen': unseen?.toJson(),
+      if (asks != null) 'asks': asks?.toJson(),
     };
   }
 
@@ -112,6 +129,7 @@ abstract class AppPlace
       if (chatId != null) 'chatId': chatId,
       if (shown != null) 'shown': shown?.toJson(),
       if (unseen != null) 'unseen': unseen?.toJson(),
+      if (asks != null) 'asks': asks?.toJson(),
     };
   }
 
@@ -130,12 +148,14 @@ class _AppPlaceImpl extends AppPlace {
     int? chatId,
     List<int>? shown,
     List<int>? unseen,
+    List<int>? asks,
   }) : super._(
          platform: platform,
          front: front,
          chatId: chatId,
          shown: shown,
          unseen: unseen,
+         asks: asks,
        );
 
   /// Returns a shallow copy of this [AppPlace]
@@ -148,6 +168,7 @@ class _AppPlaceImpl extends AppPlace {
     Object? chatId = _Undefined,
     List<int>? shown = const _is.$UndefinedList<int>(),
     List<int>? unseen = const _is.$UndefinedList<int>(),
+    List<int>? asks = const _is.$UndefinedList<int>(),
   }) {
     return AppPlace(
       platform: platform ?? this.platform,
@@ -159,6 +180,9 @@ class _AppPlaceImpl extends AppPlace {
       unseen: unseen is _is.UndefinedSentinel
           ? this.unseen?.map((e0) => e0).toList()
           : unseen,
+      asks: asks is _is.UndefinedSentinel
+          ? this.asks?.map((e0) => e0).toList()
+          : asks,
     );
   }
 }

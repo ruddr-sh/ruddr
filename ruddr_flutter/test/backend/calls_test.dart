@@ -48,6 +48,20 @@ List<List<int>?> shownOn(
 /// The server saying it hears which calls the app showed (S834).
 final hearsShown = wire.CallEvent(kind: wire.CallEventKind.hearsShown);
 
+/// The server saying that, and that it tells which of the calls the app asks
+/// about have gone (A643).
+final tellsGone = wire.CallEvent(
+  kind: wire.CallEventKind.hearsShown,
+  tellsGone: true,
+);
+
+/// A desktop app behind another, call 41's notification standing there.
+const asking = AppPlace(
+  platform: TargetPlatform.windows,
+  front: false,
+  asks: [41],
+);
+
 /// The app reading Search's chat, in front on Windows.
 const readingSearch = AppPlace(
   platform: TargetPlatform.windows,
@@ -73,7 +87,11 @@ void main() {
       api = FakeApi();
       places = StreamController<AppPlace>();
       addTearDown(places.close);
-      calls = Heard(backendOver(api).watchCalls(places.stream));
+      calls = Heard(
+        backendOver(
+          api,
+        ).watchCalls(places.stream).where((news) => news is Call).cast<Call>(),
+      );
       places.add(readingSearch);
       await pumpEventQueue();
     });
@@ -345,6 +363,85 @@ void main() {
       ],
     );
   });
+
+  group(
+    "Given a desktop app behind another, call 41's notification standing there,",
+    () {
+      late FakeApi api;
+      late Heard<CallNews> heard;
+
+      setUp(() async {
+        api = FakeApi();
+        final places = StreamController<AppPlace>();
+        addTearDown(places.close);
+        heard = Heard(backendOver(api).watchCalls(places.stream));
+        places.add(asking);
+        await pumpEventQueue();
+      });
+
+      test('when the server says it tells which calls have gone, '
+          'then the server hears that the app asks about 41 (A643).', () async {
+        await api.tellCall(tellsGone);
+        await pumpEventQueue();
+
+        expect(
+          [for (final place in api.callWatches.single.places) place.asks],
+          [
+            null,
+            [41],
+          ],
+        );
+      });
+
+      test(
+        "when an older server says it hears the calls shown alone, "
+        'then it hears of none asked about, and the app that it tells of none gone (A643).',
+        () async {
+          await api.tellCall(hearsShown);
+          await pumpEventQueue();
+
+          expect(
+            (
+              asks: [
+                for (final place in api.callWatches.single.places) ?place.asks,
+              ].length,
+              told: heard.said.single,
+            ),
+            (asks: 0, told: const GonesTold(false)),
+          );
+        },
+      );
+
+      test('when the server says 41 has gone, '
+          'then the app hears it (A643).', () async {
+        await api.tellCall(tellsGone);
+        await api.tellCall(
+          wire.CallEvent(kind: wire.CallEventKind.gone, gone: [41]),
+        );
+        await pumpEventQueue();
+
+        expect(heard.said, [
+          const GonesTold(true),
+          const CallsGone([41]),
+        ]);
+      });
+
+      test(
+        'when the line drops, and the server on it again says it tells which have gone, '
+        'then the server hears once more that the app asks about 41 (A643).',
+        () async {
+          await api.tellCall(tellsGone);
+          final opened = api.callsOpened;
+          await api.close();
+          await opened;
+          await api.tellCall(tellsGone);
+          await pumpEventQueue();
+
+          expect(api.callWatches.last.places.last.asks, [41]);
+        },
+      );
+    },
+  );
 
   test('Given the app in front on a Linux desktop, reading Search, '
       'when it watches the calls, '

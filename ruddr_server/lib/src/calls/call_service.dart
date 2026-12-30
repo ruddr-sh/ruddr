@@ -141,7 +141,11 @@ Duration pushesAgainAfter(int tries) =>
 /// Allow? answered or gone; its stop over; its finished turn's chat seen
 /// since it called. Its row keeps those devices until then ([Call.pushedTo]),
 /// so a restart in between still tells them. A call never pushed sends
-/// none.
+/// none. By the same rule, an app hears on its stream which of the calls it
+/// asks about have gone (A643; [AppPlace.asks]): its notifications, and what
+/// it showed with nobody there. It hears at once of those gone before it
+/// asked, as after a restart or a drop of either, and then of each as it
+/// goes.
 final class CallService {
   CallService({
     required this.withSession,
@@ -380,7 +384,8 @@ final class CallService {
           for (final owed in [..._owed.values]) {
             if (!owed.went) await _goAgain(owed);
           }
-          // Those a phone said stand there before this told if they wait.
+          // Those a phone said stand there, or an app asked about, before
+          // this told if they wait.
           _goneWhere((_) => true);
         }),
       ),
@@ -441,10 +446,13 @@ final class CallService {
           return;
         }
         _watchers.add(watcher);
-        watcher.add(CallEvent(kind: CallEventKind.hearsShown));
+        watcher.add(
+          CallEvent(kind: CallEventKind.hearsShown, tellsGone: true),
+        );
         watcher.following = places.listen(
           (place) {
             final toldUnseen = watcher.place?.unseen ?? const <int>[];
+            final asked = watcher.place?.asks ?? const <int>[];
             watcher
               ..place = place
               ..placedAt = _now();
@@ -465,6 +473,11 @@ final class CallService {
                     ? _passOn(call, watcher)
                     : _standsOn(call, watcher),
               );
+            }
+            final asks = place.asks ?? const <int>[];
+            watcher.asked.removeWhere((id, _) => !asks.contains(id));
+            for (final call in asks) {
+              if (!asked.contains(call)) _queue(() => _ask(call, watcher));
             }
             _giveUngot(watcher);
           },
@@ -501,22 +514,6 @@ final class CallService {
       ),
     );
     return row == null ? null : _viewOf(row, null);
-  }
-
-  /// Which of the calls [ids] wait for you no more (calls.over; A650), by
-  /// the rule their gones go by ([_stillWaits]). One that no call has isn't
-  /// among them, nor one that nothing tells of: a review's, and any before
-  /// this start read what tells.
-  Future<List<int>> over(List<int> ids) async {
-    if (ids.isEmpty || !_read) return const [];
-    final rows = await withSession(
-      (session) => Call.db.find(session, where: (t) => t.id.inSet(ids.toSet())),
-    );
-    if (_closed) return const [];
-    return [
-      for (final call in rows)
-        if (_tellsOf(call.type) && _stillWaits(call) == false) call.id!,
-    ];
   }
 
   /// Whether this start read what tells of a [type] of call: the decisions,
@@ -663,11 +660,13 @@ final class CallService {
     final row = list.rowOf(chatId);
     if (_rowsRead) {
       _goneWhere(
-        (call) =>
-            call.chatId == chatId &&
-            (call.type == CallType.approval ||
-                call.type == CallType.stopped ||
-                call.type == CallType.finished),
+        (call) => row == null
+            // Of a chat deleted, all that's about it (A643).
+            ? _standsFor(call).any((each) => _chatOf(each) == chatId)
+            : call.chatId == chatId &&
+                  (call.type == CallType.approval ||
+                      call.type == CallType.stopped ||
+                      call.type == CallType.finished),
       );
     }
     if (row == null) return;
@@ -1147,6 +1146,16 @@ final class CallService {
     });
   }
 
+  /// Takes up that [app] asks about call [id] (A643): it's told at once that
+  /// it has gone, where it has, as soon as this start read what tells; else as
+  /// it goes ([_goneWhere]). It hears nothing of one this server doesn't know.
+  Future<void> _ask(int id, _Watcher app) async {
+    final row = await _rowOf(id);
+    if (row == null || !(app.place?.asks?.contains(id) ?? false)) return;
+    app.asked[id] = row;
+    if (_tellsOf(row.type)) _goneWhere((call) => call.id == id);
+  }
+
   /// Whether a call of [type] that an app showed to nobody comes back (S838):
   /// one that waits for you, where a turn that finished only tells you.
   static bool _comesBackFor(CallType type) => switch (type) {
@@ -1342,13 +1351,19 @@ final class CallService {
   );
 
   /// Tells the devices each pushed call [of] picks reached that it's gone,
-  /// once what it's about no longer waits for you ([_stillWaits]): each
-  /// once, after its push.
+  /// and the apps that ask about it (A643), once what it's about no longer
+  /// waits for you ([_stillWaits]): each once, after its push.
   void _goneWhere(bool Function(Call call) of) {
     for (final call in _pushed.values.where(of).toList()) {
       if (_stillWaits(call) != false) continue;
       _pushed.remove(call.id);
       _inTurn('tell a ${call.type.name} call gone', () => _tellGone(call));
+    }
+    for (final watcher in _watchers) {
+      watcher.tellGone([
+        for (final MapEntry(key: id, value: call) in watcher.asked.entries)
+          if (of(call) && _stillWaits(call) == false) id,
+      ]);
     }
   }
 
@@ -1357,8 +1372,8 @@ final class CallService {
   List<Call> _standsFor(Call call) => [call, ...?_sentAs[call.id]];
 
   /// Whether anything [call] stands for still waits for you ([_waits]): what
-  /// every way of taking it down asks, its gone as [over]. Null while nothing
-  /// that waits is known, and nothing tells of one.
+  /// every way of taking it down asks, a phone's gone as an app's. Null while
+  /// nothing that waits is known, and nothing tells of one.
   bool? _stillWaits(Call call) {
     final waits = {for (final each in _standsFor(call)) _waits(each)};
     return waits.contains(true)
@@ -1374,11 +1389,17 @@ final class CallService {
     call,
   ).firstWhere((each) => _waits(each) ?? false, orElse: () => call);
 
+  /// The chat what [call] itself is about is in now: its decision's own,
+  /// which another chat that opens its page takes with it (S52), else the one
+  /// that called.
+  int _chatOf(Call call) => _decisions[call.decisionId]?.chatId ?? call.chatId;
+
   /// Whether what [call] itself is about still waits for you, as
   /// Needs you or Not blocking would list it: its decision open and on
   /// you, a reply's unseen too; its Allow? pending; its stop the one that
-  /// needs you now; its finished turn's chat not seen since it called.
-  /// Null when nothing tells, as for a review's or the inbox's.
+  /// needs you now; its finished turn's chat not seen since it called; and
+  /// its chat not deleted. Null when nothing tells, as for a review's or the
+  /// inbox's.
   bool? _waits(Call call) {
     final decision = switch (call.decisionId) {
       final id? => _decisions[id],
@@ -1391,10 +1412,12 @@ final class CallService {
         decision.waitsOn != DecisionWaitsOn.agent &&
         // Your answer that waits with its page's notes (S136) answered it.
         decision.answered == null;
-    final row = list.rowOf(call.chatId);
+    final row = list.rowOf(_chatOf(call));
+    // Before the rows are read, none says that its chat is there.
+    final deleted = _rowsRead && row == null;
     return switch (call.type) {
-      CallType.decision => onYou,
-      CallType.reply => onYou && decision.replyUnseen,
+      CallType.decision => onYou && !deleted,
+      CallType.reply => onYou && !deleted && decision.replyUnseen,
       CallType.approval =>
         row?.pendingApprovals.any(
               (approval) => approval.id == call.approvalId,
@@ -1668,6 +1691,9 @@ final class _Watcher {
   AppPlace? place;
   DateTime? placedAt;
 
+  /// The calls it asks about that haven't gone, by id (A643).
+  final asked = <int, Call>{};
+
   /// Whether its places' stream has ended.
   var ended = false;
 
@@ -1701,6 +1727,13 @@ final class _Watcher {
 
   void add(CallEvent event) {
     if (!_controller.isClosed) _controller.add(event);
+  }
+
+  /// Tells it that calls [ids], which it asked about, have gone, once.
+  void tellGone(List<int> ids) {
+    if (ids.isEmpty) return;
+    ids.forEach(asked.remove);
+    add(CallEvent(kind: CallEventKind.gone, gone: ids));
   }
 
   Future<void> close() async {

@@ -144,10 +144,46 @@ class CallItem {
   String toString() => 'CallItem(${data.values.join(', ')})';
 }
 
+/// What the server tells an app that watches the calls: a call it made
+/// ([Call]), whether it says which have gone ([GonesTold]), and which have
+/// ([CallsGone]).
+sealed class CallNews {}
+
+/// Whether the server says which of the calls the app asks about
+/// ([AppPlace.asks]) have gone (A643); one from before it doesn't.
+@immutable
+class GonesTold implements CallNews {
+  const GonesTold(this.told);
+
+  final bool told;
+
+  @override
+  bool operator ==(Object other) => other is GonesTold && other.told == told;
+
+  @override
+  int get hashCode => told.hashCode;
+}
+
+/// Of the calls the app asked about ([AppPlace.asks]), those that have gone,
+/// by their ids (A643): what each is about waits for you no more.
+@immutable
+class CallsGone implements CallNews {
+  const CallsGone(this.ids);
+
+  final List<int> ids;
+
+  @override
+  bool operator ==(Object other) =>
+      other is CallsGone && listEquals(other.ids, ids);
+
+  @override
+  int get hashCode => Object.hashAll(ids);
+}
+
 /// A call (SPEC §24; calls.md, *S51's answers*): its item, how this app
 /// shows it, and its words as the server read them when it made it.
 @immutable
-class Call {
+class Call implements CallNews {
   const Call({
     required this.id,
     required this.item,
@@ -241,6 +277,7 @@ class AppPlace {
     this.chat,
     this.shown = const [],
     this.unseen = const [],
+    this.asks = const [],
   });
 
   /// What it runs on: Windows, macOS or Linux on a desktop, Android or iOS
@@ -264,6 +301,11 @@ class AppPlace {
   /// phone's stand as its silent notifications.
   final List<int> unseen;
 
+  /// Those it asks about (A643): its notifications that stand, and those it
+  /// showed with nobody there since. The server says which of them have gone,
+  /// at once and as each goes ([CallsGone]).
+  final List<int> asks;
+
   @override
   bool operator ==(Object other) =>
       other is AppPlace &&
@@ -271,7 +313,8 @@ class AppPlace {
       other.front == front &&
       other.chat == chat &&
       listEquals(other.shown, shown) &&
-      listEquals(other.unseen, unseen);
+      listEquals(other.unseen, unseen) &&
+      listEquals(other.asks, asks);
 
   @override
   int get hashCode => Object.hash(
@@ -280,10 +323,12 @@ class AppPlace {
     chat,
     Object.hashAll(shown),
     Object.hashAll(unseen),
+    Object.hashAll(asks),
   );
 
   @override
   String toString() =>
       'AppPlace(${platform.name}, ${front ? 'front' : 'behind'}, '
-      '${chat?.value}, shown $shown, unseen $unseen)';
+      '${chat?.value}, shown $shown, unseen $unseen, '
+      'asks $asks)';
 }

@@ -12,8 +12,8 @@ import '../team/support/team_support.dart';
 import 'support/call_world.dart';
 
 /// Which calls are over (A650), as a phone asks of the notifications it
-/// still shows: those that wait for you no more, by the rule that tells a
-/// pushed call gone (S112), and no other.
+/// still shows, on the calls' stream (A643): those that wait for you no more,
+/// by the rule that tells a pushed call gone (S112), and no other.
 void main() {
   withServerpod('Which calls are over', (sessionBuilder, _) {
     group(
@@ -45,7 +45,7 @@ void main() {
           'when a phone asks of its call, '
           'then none is over.',
           () async {
-            final over = await world.calls.over([call]);
+            final over = await phoneAsks(world, [call]);
 
             expect(over, isEmpty);
           },
@@ -60,16 +60,22 @@ void main() {
             ]);
             await world.made();
 
-            final over = await world.calls.over([call]);
+            final over = await phoneAsks(world, [call]);
 
             expect(over, [call]);
           },
         );
 
         test(
-          'when the server starts again, its decisions not read yet, and a phone asks of its call, '
-          'then none is over: nothing tells yet.',
+          'when an agent\'s Allow? for "git push" calls and is answered, the server starts again, its decisions not read yet, and a phone asks of both calls, '
+          'then the Allow?\'s alone is over: nothing tells of the decision yet.',
           () async {
+            final agent = await world.launch();
+            await world.ask(agent, 'git push');
+            final ask = (await world.made()).last.id!;
+            world.hookTakes(agent, 'allow');
+            await world.statusOf(agent, 'working');
+            await world.made();
             final unread = DecisionService(
               directory: world.decisions.directory,
               withSession: world.chats.withSession,
@@ -77,9 +83,16 @@ void main() {
             );
             await world.restart(decisions: unread);
 
-            final over = await world.calls.over([call]);
+            final phone = watchAs(
+              world,
+              phoneAt(front: true, asks: [call, ask]),
+            );
+            await until(
+              () => phone.gones.isNotEmpty,
+              what: 'the phone hearing of a call that is over',
+            );
 
-            expect(over, isEmpty);
+            expect(phone.gones, [ask]);
           },
         );
 
@@ -87,7 +100,7 @@ void main() {
           'when a phone asks of a number that no call has, '
           'then none is over.',
           () async {
-            final over = await world.calls.over([call + 1000]);
+            final over = await phoneAsks(world, [call + 1000]);
 
             expect(over, isEmpty);
           },
@@ -138,7 +151,7 @@ void main() {
           'when a phone asks of both, '
           'then the first alone is over.',
           () async {
-            final over = await world.calls.over([first, second]);
+            final over = await phoneAsks(world, [first, second]);
 
             expect(over, [first]);
           },
@@ -147,17 +160,37 @@ void main() {
     );
 
     group(
-      'Given a chat whose agent hit the error "API Error: 500", which called, '
+      'Given a settled decision, "Where does the window go?", and a chat whose agent hit the error "API Error: 500", each of which called, '
       'and a server that starts again before hc tells it how its agents are,',
       () {
         late CallWorld world;
-        late int call;
+        late int settled;
+        late int stop;
 
         setUp(() async {
           final before = await CallWorld.start(sessionBuilder);
+          final caller = await before.decisions.coordinatorOf('app');
+          await before.statusOf(caller.agent, 'working');
+          await before.decisions.decisions.open(
+            caller.token,
+            topic: 'shell',
+            kind: DecisionKind.one,
+            waits: true,
+            markdown:
+                '# Where does the window go?\n## A. Beside the chat\n## B. Below it',
+          );
+          await before.endTurnOf(caller.agent);
+          settled = (await before.made())
+              .singleWhere((made) => made.type == CallType.decision)
+              .id!;
+          await before.decisions.decisions.settle(caller.token, 'shell/p1', [
+            'A',
+          ]);
           final agent = await before.launch();
           await before.statusOf(agent, 'error', msg: 'API Error: 500');
-          call = (await before.made()).single.id!;
+          stop = (await before.made())
+              .singleWhere((made) => made.type == CallType.stopped)
+              .id!;
           final terminal = before.chats.terminals.records[agent.id]!;
           await before.stop();
           await before.chats.close();
@@ -174,12 +207,19 @@ void main() {
         });
 
         test(
-          'when a phone asks of its call, '
-          'then none is over: nothing tells yet.',
+          'when a phone asks of both calls, '
+          'then the decision\'s alone is over: nothing tells of the stop yet.',
           () async {
-            final over = await world.calls.over([call]);
+            final phone = watchAs(
+              world,
+              phoneAt(front: true, asks: [stop, settled]),
+            );
+            await until(
+              () => phone.gones.isNotEmpty,
+              what: 'the phone hearing of a call that is over',
+            );
 
-            expect(over, isEmpty);
+            expect(phone.gones, [settled]);
           },
         );
       },

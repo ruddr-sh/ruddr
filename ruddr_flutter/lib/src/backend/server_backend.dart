@@ -5603,52 +5603,64 @@ final class ServerBackend implements Backend {
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
   /// after it, with the calls it showed you from when the server says it
-  /// hears them (S834), as one from before never does. A call of a kind the
-  /// app doesn't know, or an event of one, shows nothing.
+  /// hears them (S834), as one from before never does; and with those the app
+  /// asks about from when it says it tells which have gone (A643). A call of a
+  /// kind the app doesn't know, or an event of one, shows nothing.
   @override
-  Stream<Call> watchCalls(Stream<AppPlace> places) => Stream.multi((listener) {
-    AppPlace? newest;
-    StreamController<wire.AppPlace>? sending;
-    var hearsShown = false;
-    final placed = places.listen((place) {
-      newest = place;
-      sending?.add(appPlaceOf(place, hearsShown: hearsShown));
-    });
-    final calls =
-        _watched(() {
-          unawaited(sending?.close());
-          final opening = sending = StreamController<wire.AppPlace>();
-          hearsShown = false;
-          if (newest case final place?) opening.add(appPlaceOf(place));
-          return _api.watchCalls(opening.stream);
-        }).listen(
-          (event) {
-            switch (event) {
-              case wire.CallEvent(
-                kind: wire.CallEventKind.call,
-                call: final view?,
-              ):
-                if (callOf(view) case final call?) listener.add(call);
-              case wire.CallEvent(kind: wire.CallEventKind.hearsShown):
-                hearsShown = true;
-                if (newest case final place?) {
-                  sending?.add(appPlaceOf(place, hearsShown: true));
-                }
-              case _:
-            }
-          },
-          onError: listener.addError,
-          onDone: listener.close,
+  Stream<CallNews> watchCalls(Stream<AppPlace> places) =>
+      Stream.multi((listener) {
+        AppPlace? newest;
+        StreamController<wire.AppPlace>? sending;
+        var hearsShown = false;
+        var tellsGone = false;
+        void send(AppPlace place) => sending?.add(
+          appPlaceOf(place, hearsShown: hearsShown, tellsGone: tellsGone),
         );
-    listener.onCancel = () async {
-      await placed.cancel();
-      await calls.cancel();
-      await sending?.close();
-    };
-  });
-
-  @override
-  Future<List<int>> callsOver(List<int> calls) => _api.callsOver(calls);
+        final placed = places.listen((place) {
+          newest = place;
+          send(place);
+        });
+        final calls =
+            _watched(() {
+              unawaited(sending?.close());
+              final opening = sending = StreamController<wire.AppPlace>();
+              hearsShown = false;
+              tellsGone = false;
+              if (newest case final place?) opening.add(appPlaceOf(place));
+              return _api.watchCalls(opening.stream);
+            }).listen(
+              (event) {
+                switch (event) {
+                  case wire.CallEvent(
+                    kind: wire.CallEventKind.call,
+                    call: final view?,
+                  ):
+                    if (callOf(view) case final call?) listener.add(call);
+                  case wire.CallEvent(
+                    kind: wire.CallEventKind.hearsShown,
+                    tellsGone: final tells,
+                  ):
+                    hearsShown = true;
+                    tellsGone = tells ?? false;
+                    listener.add(GonesTold(tellsGone));
+                    if (newest case final place?) send(place);
+                  case wire.CallEvent(
+                    kind: wire.CallEventKind.gone,
+                    gone: final ids?,
+                  ):
+                    listener.add(CallsGone(ids));
+                  case _:
+                }
+              },
+              onError: listener.addError,
+              onDone: listener.close,
+            );
+        listener.onCancel = () async {
+          await placed.cancel();
+          await calls.cancel();
+          await sending?.close();
+        };
+      });
 
   @override
   Future<void> registerDevice(String token) async => _api.registerDevice(

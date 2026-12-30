@@ -2482,14 +2482,10 @@ abstract interface class Backend {
   /// Each call made while the app watches (SPEC §24; calls.md), from
   /// [places], where the app is: it sends one at once, at each change and
   /// every 60 s, and the server routes each call by every app's. There's no
-  /// snapshot: a call made before it watched never comes.
-  Stream<Call> watchCalls(Stream<AppPlace> places);
-
-  /// Which of [calls], by their rows ([CallItem.call]), wait for you no
-  /// more, as the server tells (A650): one it doesn't know, or can't tell
-  /// of yet as it starts, isn't among them. Fails with the server out of
-  /// reach, or from before it told this.
-  Future<List<int>> callsOver(List<int> calls);
+  /// snapshot: a call made before it watched never comes. Among them, which
+  /// of the calls its places ask about have gone ([CallsGone]; A643), from a
+  /// server that said it tells them ([GonesTold]).
+  Stream<CallNews> watchCalls(Stream<AppPlace> places);
 
   /// Registers the phone's FCM [token] as a push target, on the platform
   /// the app runs on, with the public half of the note key its pushes are

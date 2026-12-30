@@ -1537,9 +1537,6 @@ abstract interface class ServerApi {
   /// where [place] says it is.
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place);
 
-  /// `calls.over(calls)` (A650): which of [calls] wait for you no more.
-  Future<List<int>> callsOver(List<int> calls);
-
   /// `devices.register(platform, fcmToken)`, with the phone's [noteKey],
   /// the public half its pushes are sealed to (SPEC §24).
   Future<void> registerDevice(
@@ -4308,9 +4305,6 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.CallEvent> watchCalls(Stream<wire.AppPlace> place) =>
       _watched(() => streams.calls.watch(place));
-
-  @override
-  Future<List<int>> callsOver(List<int> calls) => client.calls.over(calls);
 
   @override
   Future<void> registerDevice(

@@ -14920,30 +14920,67 @@ class FakeBackend implements Backend {
 
   final _calls = StreamController<Call>.broadcast();
 
+  /// Whether it says which of the calls an app asks about have gone, as an
+  /// app starts to watch them (A643): as a server from before does, it
+  /// doesn't, unless a test sets it.
+  var tellsGone = false;
+
+  final _wentOver = StreamController<void>.broadcast();
+
   @override
-  Stream<Call> watchCalls(Stream<AppPlace> places) => Stream.multi((listener) {
-    final placed = places.listen(this.places.add);
-    final calls = _calls.stream.listen(listener.add);
-    listener.onCancel = () async {
-      await placed.cancel();
-      await calls.cancel();
-    };
-  });
+  Stream<CallNews> watchCalls(Stream<AppPlace> places) =>
+      Stream.multi((listener) {
+        var asked = const <int>[];
+        final told = <int>{};
+        // While it's out of reach, nothing it says comes.
+        void tell() {
+          if (!tellsGone || reach.value.lost) return;
+          told.retainWhere(asked.contains);
+          final gone = [
+            for (final call in asked)
+              if (over.contains(call) && told.add(call)) call,
+          ];
+          if (gone.isNotEmpty) listener.add(CallsGone(gone));
+        }
+
+        void opens() {
+          if (!tellsGone || reach.value.lost) return;
+          told.clear();
+          listener.add(const GonesTold(true));
+          tell();
+        }
+
+        final placed = places.listen((place) {
+          this.places.add(place);
+          asked = place.asks;
+          tell();
+        });
+        final calls = _calls.stream.listen(listener.add);
+        final wentOver = _wentOver.stream.listen((_) => tell());
+        // Reached again, its stream opens anew.
+        reach.gaps.addListener(opens);
+        opens();
+        listener.onCancel = () async {
+          reach.gaps.removeListener(opens);
+          await placed.cancel();
+          await calls.cancel();
+          await wentOver.cancel();
+        };
+      });
 
   /// Makes [call] to every app watching the calls, as the server routed it.
   void call(Call call) => _calls.add(call);
 
-  /// The calls that wait for you no more, by their rows; one that isn't
-  /// here waits still, or is none the server knows.
+  /// The calls that have gone, by their rows: an app that asks about one
+  /// hears so at once ([tellsGone]). One that isn't here waits still, or is
+  /// none the server knows.
   final over = <int>{};
 
-  @override
-  Future<List<int>> callsOver(List<int> calls) async {
-    if (reach.value.lost) throw const OutOfReach();
-    return [
-      for (final call in calls)
-        if (over.contains(call)) call,
-    ];
+  /// Calls [ids] go while the apps watch, as you answer them elsewhere: each
+  /// app that asks about one hears it.
+  void callsGone(List<int> ids) {
+    over.addAll(ids);
+    _wentOver.add(null);
   }
 
   /// Each push token registered, in order.

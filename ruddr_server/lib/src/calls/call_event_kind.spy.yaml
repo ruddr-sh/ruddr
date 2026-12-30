@@ -8,4 +8,7 @@ values:
   ### has shown ([AppPlace.shown]). An app from before it reads it as
   ### unknown, and one that does tells an older server nothing.
   - hearsShown
+  ### Of the calls the app asks about, those that have gone (A643;
+  ### [CallEvent.gone]). An app from before it asks about none.
+  - gone
   - unknown

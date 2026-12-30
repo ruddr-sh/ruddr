@@ -32,7 +32,6 @@ import 'pages_state.dart';
 import 'pairing_state.dart';
 import 'pc_presence.dart';
 import 'rail_state.dart';
-import 'sent_once.dart' show askUntilAnswered;
 import 'system_notifications.dart';
 import 'window_frame.dart';
 import '../widgets/glyph.dart' show Glyphs;
@@ -73,8 +72,39 @@ class CallToast extends Notifier<Call?> {
 
 /// The calls the app showed you: those it [shown], by their ids, the newest
 /// last; and, once you've left, those of them nobody was there for, which
-/// still waited for you as you left ([unseen]; S838), none of them shown.
-typedef ShownCalls = ({List<int> shown, List<Call> unseen});
+/// still waited for you as you left ([unseen]; S838), none of them shown. Of
+/// those shown, the ones that may wait for you with nobody there since are
+/// asked about ([asks]; A643).
+typedef ShownCalls = ({List<int> shown, List<Call> unseen, List<int> asks});
+
+/// Whether the server says which calls have gone (A643): a notification then
+/// goes by its word alone, and so does what stands as you leave. With one
+/// from before, the app works it out itself ([stillWaits]), which goes once
+/// no server it takes is that old.
+final gonesToldProvider = NotifierProvider<GonesHeard, bool>(GonesHeard.new);
+
+class GonesHeard extends Notifier<bool> {
+  /// Another server's is its own.
+  @override
+  bool build() {
+    ref.watch(backendProvider);
+    return false;
+  }
+
+  void hear(GonesTold news) => state = news.told;
+}
+
+/// The calls whose notifications stand on this device, by their ids, which
+/// the app asks about ([AppPlace.asks]; A643). No provider, as one may go
+/// while a build shows its chat.
+class StandingCalls extends ValueNotifier<List<int>> {
+  StandingCalls() : super(const []);
+
+  void stand(Iterable<int> ids) {
+    final now = [...ids];
+    if (!listEquals(now, value)) value = now;
+  }
+}
 
 /// The calls the app showed you while you were in front (S834): each as its
 /// toast, or in the chat you read there. Its place tells the server of them
@@ -105,13 +135,13 @@ class CallsShown extends Notifier<ShownCalls> {
     };
     left.addListener(heard);
     ref.onDispose(() => left.removeListener(heard));
-    return (shown: const [], unseen: const []);
+    return (shown: const [], unseen: const [], asks: const []);
   }
 
   /// Keeps that call [id] showed: [call], but for one that's gone before it
   /// did. Whether it hadn't.
   bool add(int id, {Call? call}) {
-    final (:shown, :unseen) = state;
+    final (:shown, :unseen, asks: _) = state;
     if (shown.contains(id)) return false;
     final from = shown.length < _keeps ? 0 : shown.length - _keeps + 1;
     final there = ref.read(appInSightProvider.notifier).there;
@@ -119,17 +149,30 @@ class CallsShown extends Notifier<ShownCalls> {
     if (call != null && _mayWait(call)) {
       _showed[id] = (call: call, at: clock.now());
     }
-    state = (shown: [...shown.skip(from), id], unseen: _without(id, unseen));
+    state = (
+      shown: [...shown.skip(from), id],
+      unseen: _without(id, unseen),
+      asks: [..._showed.keys],
+    );
     return true;
   }
 
   /// Call [id] came back to this device, as its notification: it stands
   /// somewhere again.
   void cameBack(int id) {
-    final (:shown, :unseen) = state;
+    final (:shown, :unseen, :asks) = state;
     if (unseen.any((call) => call.id == id)) {
-      state = (shown: shown, unseen: _without(id, unseen));
+      state = (shown: shown, unseen: _without(id, unseen), asks: asks);
     }
+  }
+
+  /// The server says calls [ids] have gone (A643): none of them is unseen as
+  /// you leave.
+  void gone(List<int> ids) {
+    if (!ids.any(_showed.containsKey)) return;
+    ids.forEach(_showed.remove);
+    final (:shown, :unseen, asks: _) = state;
+    state = (shown: shown, unseen: unseen, asks: [..._showed.keys]);
   }
 
   static List<Call> _without(int id, List<Call> calls) => [
@@ -144,7 +187,7 @@ class CallsShown extends Notifier<ShownCalls> {
         if (at.isAfter(since) && _waits(call)) call,
     ];
     _showed.clear();
-    if (unseen.isEmpty) return;
+    if (unseen.isEmpty && state.asks.isEmpty) return;
     final ids = {for (final call in unseen) call.id};
     state = (
       shown: [
@@ -152,12 +195,13 @@ class CallsShown extends Notifier<ShownCalls> {
           if (!ids.contains(id)) id,
       ],
       unseen: unseen,
+      asks: const [],
     );
   }
 
   void _return() {
     if (state.unseen.isEmpty) return;
-    state = (shown: state.shown, unseen: const []);
+    state = (shown: state.shown, unseen: const [], asks: state.asks);
   }
 
   /// Whether [call] is of a kind that waits for you; a turn that finished only
@@ -173,14 +217,16 @@ class CallsShown extends Notifier<ShownCalls> {
     CallType.disk => false,
   };
 
-  /// Whether [call] waits for you still, as far as the app has read.
+  /// Whether [call] waits for you still: by the server's word, one it didn't
+  /// say has gone ([gone]); by one's that doesn't, as far as the app has read.
   bool _waits(Call call) =>
+      ref.read(gonesToldProvider) ||
       stillWaits(
-        notifiedCallOf(call),
-        ref.read(chatsProvider).value,
-        ref.read(decisionsProvider).value,
-      ) !=
-      false;
+            notifiedCallOf(call),
+            ref.read(chatsProvider).value,
+            ref.read(decisionsProvider).value,
+          ) !=
+          false;
 }
 
 /// The chat shown on top in a window that shows decisions as [shows] says,
@@ -206,11 +252,12 @@ final shownChatProvider = Provider.family<ChatId?, DecisionShows>((ref, shows) {
 });
 
 /// Whether anything [call] stands for still waits for you in [chats] and
-/// [decisions], by the rule the server takes the phone's down by (SPEC §24,
-/// *Gone*), one of its page's other questions that went out with it (S874;
-/// [CallItem.also]) included: a decision or check open and on you, and a reply
-/// on one unseen; an Allow? or a stop reaching you, a member's once its
-/// coordinator forwarded it; a finished turn's chat not seen since, on any
+/// [decisions], as the app works it out for a server that doesn't say
+/// ([gonesToldProvider]), near the rule such a one takes the phone's down by
+/// (SPEC §24, *Gone*), one of its page's other questions that went out with it
+/// (S874; [CallItem.also]) included: a decision or check open and on you, and
+/// a reply on one unseen; an Allow? or a stop reaching you, a member's once
+/// its coordinator forwarded it; a finished turn's chat not seen since, on any
 /// device.
 /// Null until both are first read, so that nothing reads as answered before
 /// then, and for a review's and the inbox's, which go only once opened.
@@ -276,9 +323,23 @@ class Calls extends HookConsumerWidget {
     final shows = DecisionShows.of(context, ref);
     final latestShows = useRef(shows);
     latestShows.value = shows;
-    final now = usePlace(ref, shows);
-    final notifications = _useNotifications(ref, now, latestShows);
-    _useCalls(ref, now, (call) {
+    final standing = useMemoized(StandingCalls.new);
+    final now = usePlace(ref, shows, standing);
+    final notifications = _useNotifications(ref, now, latestShows, standing);
+    final onPhone = _usePhoneNotifications(ref, now, standing);
+    _useCalls(ref, now, (news) {
+      final Call call;
+      switch (news) {
+        case final Call made:
+          call = made;
+        case GonesTold():
+          ref.read(gonesToldProvider.notifier).hear(news);
+          return onPhone.ask();
+        case CallsGone(:final ids):
+          ref.read(callsShownProvider.notifier).gone(ids);
+          notifications.gone(ids);
+          return onPhone.gone(ids);
+      }
       final place = now.value;
       final reading = place.front && place.chat == call.chat;
       if (reading || (place.front && call.showAs == CallShow.toast)) {
@@ -293,7 +354,7 @@ class Calls extends HookConsumerWidget {
           ref.read(callToastProvider.notifier).show(call);
         case CallShow.notification:
           ref.read(callsShownProvider.notifier).cameBack(call.id);
-          notifications(call);
+          notifications.show(call);
         case null:
       }
     });
@@ -315,11 +376,11 @@ class Calls extends HookConsumerWidget {
 }
 
 /// Watches the calls with the app's places, [now] at once, then as it
-/// changes and every [placeAgain], and gives each call to [route].
+/// changes and every [placeAgain], and gives what each says to [route].
 void _useCalls(
   WidgetRef ref,
   ValueListenable<AppPlace> now,
-  void Function(Call) route,
+  void Function(CallNews) route,
 ) {
   final backend = ref.watch(backendProvider);
   final routing = useRef(route);
@@ -332,7 +393,7 @@ void _useCalls(
     final again = Timer.periodic(placeAgain, (_) => send());
     final calls = backend
         .watchCalls(places.stream)
-        .listen((call) => routing.value(call));
+        .listen((news) => routing.value(news));
     return () {
       now.removeListener(send);
       again.cancel();
@@ -343,16 +404,21 @@ void _useCalls(
 }
 
 /// The desktop's notifications (calls.md, *A42's answers* and its
-/// precision 2): what shows a call behind the window; each one opened
-/// bringing the window forward on its item; and each one taken down once
-/// its item no longer waits, after it was seen waiting, or as you open its
-/// chat in front, as [now] says. Each is its call's, so two replies on one
-/// decision are two, and both go as it settles. On the phone, there are
-/// none. Decisions show as [shows] says now.
-void Function(Call) _useNotifications(
+/// precision 2): what shows a call behind the window, and what takes down
+/// those the server says have gone (A643); each one opened bringing the
+/// window forward on its item; and each one taken down as you open its chat
+/// in front, as [now] says, or, with a server that doesn't say which have
+/// gone ([gonesToldProvider]), once its item no longer waits, after it was
+/// seen waiting. The app asks about each that stands ([standing]), those a
+/// start finds among them, but for those the server never tells of
+/// ([_mayGo]). Each is its call's, so two replies on one decision are two, and
+/// both go as it settles. On the phone, there are none. Decisions show as
+/// [shows] says now.
+({void Function(Call) show, void Function(List<int>) gone}) _useNotifications(
   WidgetRef ref,
   ValueListenable<AppPlace> now,
   ObjectRef<DecisionShows> shows,
+  StandingCalls standing,
 ) {
   final notifications = ref.watch(systemNotificationsProvider);
   final frame = ref.watch(windowFrameProvider);
@@ -361,9 +427,14 @@ void Function(Call) _useNotifications(
   final out = useMemoized(() => <int, ({NotifiedCall call, bool seen})>{}, [
     notifications,
   ]);
+  void asks() => standing.stand([
+    for (final MapEntry(key: id, value: kept) in out.entries)
+      if (_mayGo(kept.call.item.type)) id,
+  ]);
   useEffect(() {
     final opened = notifications?.opened.listen((opened) {
       out.remove(opened.call);
+      asks();
       unawaited(frame?.bringForward());
       openCall(ref, opened.item, shows: shows.value);
     });
@@ -381,8 +452,9 @@ void Function(Call) _useNotifications(
     var listening = true;
     void takeDown() {
       final place = now.value;
+      final told = ref.read(gonesToldProvider);
       for (final MapEntry(key: id, value: kept) in [...out.entries]) {
-        final waits = waitsNow(kept.call);
+        final waits = told ? null : waitsNow(kept.call);
         final seen = kept.seen || waits == true;
         if (seen != kept.seen) out[id] = (call: kept.call, seen: seen);
         final opened = place.front && place.chat == kept.call.item.chat;
@@ -392,6 +464,7 @@ void Function(Call) _useNotifications(
           unawaited(notifications.remove(id));
         }
       }
+      asks();
     }
 
     final chats = ref.listenManual(chatsProvider, (_, _) => takeDown());
@@ -412,12 +485,23 @@ void Function(Call) _useNotifications(
       decisions.close();
     };
   }, [notifications, now]);
-  return (call) {
-    if (notifications == null) return;
-    final notified = notifiedCallOf(call);
-    out[call.id] = (call: notified, seen: waitsNow(notified) ?? false);
-    unawaited(notifications.show(call, chats: ref.read(chatNamesProvider)));
-  };
+  return (
+    show: (call) {
+      if (notifications == null) return;
+      final notified = notifiedCallOf(call);
+      out[call.id] = (call: notified, seen: waitsNow(notified) ?? false);
+      asks();
+      unawaited(notifications.show(call, chats: ref.read(chatNamesProvider)));
+    },
+    gone: (ids) {
+      if (notifications == null) return;
+      for (final id in ids) {
+        if (out.remove(id) == null) continue;
+        unawaited(notifications.remove(id));
+      }
+      asks();
+    },
+  );
 }
 
 /// Once the phone pairs, by its pushed code here or behind the app, or on
@@ -470,7 +554,7 @@ bool _usePairedToast(WidgetRef ref) {
 /// of a call FCM says stopped waiting on you taken down (S112; L139), and its
 /// toast. Only the server's word that a call is over, your own swipe or your
 /// tap takes one down (the owner, 2026-11-15), and the app asks for that word
-/// too ([_useOverTakenDown]). A call its push brings in
+/// too ([_usePhoneNotifications]). A call its push brings in
 /// front, as [now] says, is its toast unless the app showed it (S834), but
 /// for the chat you're reading and your PC's disk's, which Home says; under
 /// what the phone put over the app, its notification. One that comes after the
@@ -489,16 +573,7 @@ void _usePush(
   // Registering a push target is yours alone (S269): it goes once the phone
   // is paired, and again as it pairs, which links its target to it.
   final pairing = ref.watch(appPairingProvider);
-  // A server from before pairing takes it as it always did.
-  final registers = switch (pairing) {
-    AppPairing.paired || AppPairing.unknown => true,
-    AppPairing.locked ||
-    AppPairing.waiting ||
-    AppPairing.held ||
-    AppPairing.heldHere ||
-    AppPairing.unpaired ||
-    AppPairing.reading => false,
-  };
+  final registers = _isPaired(pairing);
   useEffect(() {
     if (push == null || !registers) return null;
     Future<void> register(String token) async {
@@ -515,7 +590,6 @@ void _usePush(
     final tokens = push.tokens.listen((token) => unawaited(register(token)));
     return () => unawaited(tokens.cancel());
   }, [push, backend, registers]);
-  _useOverTakenDown(registers ? push : null, backend, now);
   // Whether it wasn't paired as the app started, so that it pairs in it.
   final pairs = useRef(false);
   if (!registers && pairing != AppPairing.reading) pairs.value = true;
@@ -618,82 +692,92 @@ void _usePush(
   }, [push, backend, now]);
 }
 
-/// As the app starts on a paired phone, as it comes in front and as it
-/// connects again, each notification [push] still shows of a call that waits
-/// for you no more goes (A650), as a desktop's do as it starts (A605). The
-/// server says which, by the calls' numbers, as its gone does: that may not
+/// Whether a call of [type] goes by itself, as what it's about waits for you
+/// no more, which the server then tells: a review's, the inbox's and the
+/// disk's stand until you open them.
+bool _mayGo(CallType type) => switch (type) {
+  CallType.decision ||
+  CallType.reply ||
+  CallType.approval ||
+  CallType.stopped ||
+  CallType.finished => true,
+  CallType.review || CallType.github || CallType.disk => false,
+};
+
+/// Whether an app [pairing] so is taken by its server: paired, or on one from
+/// before pairing, which takes it as it always did.
+bool _isPaired(AppPairing pairing) => switch (pairing) {
+  AppPairing.paired || AppPairing.unknown => true,
+  AppPairing.locked ||
+  AppPairing.waiting ||
+  AppPairing.held ||
+  AppPairing.heldHere ||
+  AppPairing.unpaired ||
+  AppPairing.reading => false,
+};
+
+/// A paired phone's notifications (A650), which the app asks the server about
+/// ([standing]), as a desktop does about its own: those the phone shows as
+/// the app starts, as it comes in front, and at each [ask], as it connects;
+/// and those [gone] by the server's word are taken down. FCM's gone may not
 /// have come, as iOS holds one back, and starts no app you swiped away with
 /// it. The app's own lists don't say: they're as you left them until the
 /// server's changes come, and Android gives back no time a finished turn
 /// called at. One of no number stays, and one the server doesn't know; with
-/// the server out of reach, or from before it told this, all do.
-///
-/// It asks until the server answers ([askUntilAnswered]), while the app is in
-/// front: the phone's network is back before its PC is found, so the first
-/// ask over it may be lost, with every stream open still and no gap to come.
-void _useOverTakenDown(
-  Push? push,
-  Backend backend,
+/// the server out of reach, or from before it told this, all do. What's asked
+/// goes with the app's place, on the stream its answer comes by, so a line
+/// that drops asks again as it's back.
+({void Function() ask, void Function(List<int>) gone}) _usePhoneNotifications(
+  WidgetRef ref,
   ValueListenable<AppPlace> now,
+  StandingCalls standing,
 ) {
-  useEffect(() {
-    if (push == null) return null;
-    Future<void> takeDown() async {
-      final shown = await push.showing();
-      final calls = {for (final each in shown) ?each.item.call};
-      if (calls.isEmpty) return;
-      final over = await backend.callsOver([...calls]);
-      for (final each in shown) {
-        if (over.contains(each.item.call)) await push.remove(each);
+  final paired = _isPaired(ref.watch(appPairingProvider));
+  final push = paired ? ref.watch(pushProvider) : null;
+  // Asks about those it shows now, once those of [gone] are taken down. A
+  // phone that can't list them this time does as it next asks.
+  Future<void> stand([List<int> gone = const []]) async {
+    if (push == null) return;
+    final stands = <int>{};
+    for (final shown in await push.showing()) {
+      final id = shown.item.call;
+      if (id == null) continue;
+      if (gone.contains(id)) {
+        await push.remove(shown);
+      } else if (_mayGo(shown.item.type)) {
+        stands.add(id);
       }
     }
+    standing.stand(stands);
+  }
 
-    // The ask with no answer yet, until it has one or the app is left.
-    Completer<void>? asking;
-    void leave() {
-      asking?.complete();
-      asking = null;
-    }
-
-    void ask() {
-      // One under way goes again by itself as a gap ends.
-      if (asking != null || !now.value.front) return;
-      final ended = asking = Completer<void>();
-      askUntilAnswered(
-        backend.reach,
-        takeDown,
-        ended: ended.future,
-        again: () => true,
-      ).whenComplete(() {
-        if (identical(asking, ended)) asking = null;
-      }).ignore();
-    }
-
+  useEffect(() {
+    if (push == null) return null;
     var front = now.value.front;
     void moved() {
       if (now.value.front == front) return;
       front = now.value.front;
-      front ? ask() : leave();
+      if (front) stand().ignore();
     }
 
-    final gaps = backend.reach.gaps;
     now.addListener(moved);
-    gaps.addListener(ask);
-    ask();
-    return () {
-      now.removeListener(moved);
-      gaps.removeListener(ask);
-      leave();
-    };
-  }, [push, backend, now]);
+    stand().ignore();
+    return () => now.removeListener(moved);
+  }, [push, now]);
+  return (ask: () => stand().ignore(), gone: (ids) => stand(ids).ignore());
 }
 
 /// Where the app is, as it changes, for the server's routing (calls.md,
 /// *A42's answers*), on the platform it runs on, in front or not
 /// ([appInSightProvider]), with the chat its window shows, where decisions
-/// show as [shows] says, and the calls it showed you, or nobody
-/// ([callsShownProvider]).
-ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
+/// show as [shows] says, the calls it showed you, or nobody
+/// ([callsShownProvider]), and those it asks about: the ones of them that may
+/// wait for you, and its notifications that stand ([standing]).
+ValueListenable<AppPlace> usePlace(
+  WidgetRef ref,
+  DecisionShows shows,
+  StandingCalls standing,
+) {
   final front = useInSight(ref);
   final chat = ref.watch(shownChatProvider(shows));
   final latestChat = useRef(chat);
@@ -705,6 +789,7 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
       chat: latestChat.value,
       shown: shown.value.shown,
       unseen: [for (final call in shown.value.unseen) call.id],
+      asks: {...standing.value, ...shown.value.asks}.toList(),
     );
     return (now: ValueNotifier(read()), read: read);
   }, [front]);
@@ -716,9 +801,11 @@ ValueListenable<AppPlace> usePlace(WidgetRef ref, DecisionShows shows) {
       shown.value = now;
       tell();
     });
+    standing.addListener(tell);
     return () {
       front.removeListener(tell);
       showing.close();
+      standing.removeListener(tell);
       place.now.dispose();
     };
   }, [place]);
