@@ -147,6 +147,27 @@ class ThumbHoldNotification extends Notification
   final bool held;
 }
 
+/// Around the scroll in [child], the [room] at its foot that something else
+/// takes, as a thread's buttons that jump through it on the phone: its thumb's
+/// way ends over that, whether they show or not, so that the thumb never jumps
+/// as one comes or goes, and a touch is always the one's it falls on (scroll.md,
+/// *The phone*; A699). As the room changes, the way's end glides with it. Where
+/// that leaves less than [least], as with the keyboard up on a short phone, no
+/// thumb shows, and a touch scrolls what's there. A scroll inside that scroll
+/// has its whole way.
+class ThumbFoot extends InheritedWidget {
+  const ThumbFoot({super.key, required this.room, required super.child});
+
+  final double room;
+
+  /// The shortest way over a [room] that has a thumb: its shortest thumb, and
+  /// as much again for that to move along.
+  static const least = 2 * QuietScrollbar.shortest;
+
+  @override
+  bool updateShouldNotify(ThumbFoot oldWidget) => room != oldWidget.room;
+}
+
 /// [child], a scroll on [controller], with the app's one scrollbar at its
 /// end, or its foot across (scroll.md). By default it measures what the
 /// scroll holds, and follows it at once; [measure] can measure more, as a
@@ -203,8 +224,8 @@ class QuietScrollbar extends StatefulWidget {
   final ValueListenable<bool>? going;
 
   /// What stands over the scroll, under the label, a [Positioned], as a
-  /// thread's buttons to the latest: on the phone clear of the thumb, which
-  /// takes a touch within [phoneReach] of the edge.
+  /// thread's buttons to the latest: on the phone, under the thumb's way, which
+  /// ends over them ([ThumbFoot]).
   final Widget? over;
 
   /// Whether its scroll follows another that you scroll, as the page's bar
@@ -392,6 +413,13 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   }
 
   bool get _phone => FormFactor.of(context) == FormFactor.phone;
+
+  /// How much of its foot is another's ([ThumbFoot]).
+  var _room = 0.0;
+
+  /// Whether the thumb has a way along its band, [length] long, to move along:
+  /// one that ends over another's room can be too short for any.
+  bool _hasWay(double length) => _room == 0 || length >= ThumbFoot.least;
 
   ScrollPosition? get _position =>
       widget.controller.hasClients && widget.controller.positions.length == 1
@@ -652,6 +680,14 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   Widget build(BuildContext context) {
     final phone = _phone;
     final over = widget.over;
+    final foot = widget.axis == Axis.vertical
+        ? context.dependOnInheritedWidgetOfExactType<ThumbFoot>()
+        : null;
+    _room = foot?.room ?? 0;
+    // What scrolls in it has its own way's foot.
+    final child = foot == null
+        ? widget.child
+        : ThumbFoot(room: 0, child: widget.child);
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -662,17 +698,48 @@ class _QuietScrollbarState extends State<QuietScrollbar>
             onNotification: _onMetrics,
             child: NotificationListener<ScrollNotification>(
               onNotification: _onScroll,
-              child: widget.child,
+              child: child,
             ),
           ),
         ),
-        _band(phone: phone),
+        _band(phone: phone, foot: foot?.room),
         ?over,
         if (widget.label != null && widget.axis == Axis.vertical)
-          _beside(phone: phone),
+          _down(
+            foot: foot?.room,
+            child: _beside(phone: phone),
+          ),
       ],
     );
   }
+
+  /// [child] down the scroll, [across] wide at its end or as wide as it is,
+  /// [inset] in from its top and from the end of the thumb's way: its foot, or
+  /// with a [foot], over that room ([ThumbFoot]), gliding as the room does.
+  Widget _down({
+    required double? foot,
+    double inset = 0,
+    double? across,
+    required Widget child,
+  }) => foot == null
+      ? Positioned(
+          top: inset,
+          bottom: inset,
+          left: across == null ? 0 : null,
+          right: 0,
+          width: across,
+          child: child,
+        )
+      : AnimatedPositioned(
+          duration: Motion.of(context).medium,
+          curve: Motion.curve,
+          top: inset,
+          bottom: inset + foot,
+          left: across == null ? 0 : null,
+          right: 0,
+          width: across,
+          child: child,
+        );
 
   /// The thumb's band along the scroll's end, or its foot across: drawn
   /// as the scroll moves, and built once. On the desktop, it takes the
@@ -681,8 +748,9 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// ([QuietScrollbar.thumbAlone]); on the phone, a touch within
   /// [QuietScrollbar.phoneReach] of the edge, around the thumb, while it
   /// shows, before the scroll under it can (scroll.md, *The phone*). At
-  /// rest, the pointer and the touch go through it to what's under it.
-  Widget _band({required bool phone}) {
+  /// rest, the pointer and the touch go through it to what's under it. Down a
+  /// scroll, it ends over what stands at its [foot].
+  Widget _band({required bool phone, required double? foot}) {
     final down = widget.axis == Axis.vertical;
     final band = phone ? QuietScrollbar.phoneReach : QuietScrollbar.band;
     const inset = QuietScrollbar.inset;
@@ -738,13 +806,7 @@ class _QuietScrollbarState extends State<QuietScrollbar>
       );
     }
     return down
-        ? Positioned(
-            top: inset,
-            bottom: inset,
-            right: 0,
-            width: band,
-            child: thumb,
-          )
+        ? _down(foot: foot, inset: inset, across: band, child: thumb)
         : Positioned(
             left: inset,
             right: inset,
@@ -758,14 +820,14 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// thumb: while it shows, on it, or within [QuietScrollbar.phoneReach]
   /// along the edge about its middle, however short it is.
   bool _touches(Offset local, Size size) {
-    if (!(_target?.scrolls ?? false) || !(_show.value > 0 || _dragging)) {
+    final down = widget.axis == Axis.vertical;
+    final track = down ? size.height : size.width;
+    if (!(_target?.scrolls ?? false) ||
+        !(_show.value > 0 || _dragging) ||
+        !_hasWay(track)) {
       return false;
     }
-    final down = widget.axis == Axis.vertical;
-    final (length, start) = _thumbIn(
-      down ? size.height : size.width,
-      _shownPlace,
-    );
+    final (length, start) = _thumbIn(track, _shownPlace);
     final reach = math.max(length, QuietScrollbar.phoneReach);
     final along = down ? local.dy : local.dx;
     return (along - (start + length / 2)).abs() <= reach / 2;
@@ -774,30 +836,29 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// The label beside the thumb as you drag it, level with its middle,
   /// placed as the thumb is painted: fading in as you take it, and out, as
   /// it last was, as you let go.
-  Widget _beside({required bool phone}) => Positioned.fill(
-    child: IgnorePointer(
-      child: Flow(
-        delegate: _BesideThumb(
-          this,
-          right: phone ? QuietScrollbar.phoneLabelIn : QuietScrollbar.labelIn,
-          repaint: _placed,
-        ),
-        children: [
-          FadeTransition(
-            opacity: _labelShowing,
-            child: ValueListenableBuilder(
-              valueListenable: _words,
-              builder: (context, words, _) => words ?? const SizedBox.shrink(),
-            ),
-          ),
-        ],
+  Widget _beside({required bool phone}) => IgnorePointer(
+    child: Flow(
+      delegate: _BesideThumb(
+        this,
+        right: phone ? QuietScrollbar.phoneLabelIn : QuietScrollbar.labelIn,
+        repaint: _placed,
       ),
+      children: [
+        FadeTransition(
+          opacity: _labelShowing,
+          child: ValueListenableBuilder(
+            valueListenable: _words,
+            builder: (context, words, _) => words ?? const SizedBox.shrink(),
+          ),
+        ),
+      ],
     ),
   );
 }
 
-/// Places the label beside the thumb, [right] in from the scroll's end,
-/// its middle level with the thumb's, each time the thumb is painted.
+/// Places the label beside the thumb, in what stands as tall as the thumb's way
+/// and its insets, [right] in from the scroll's end, its middle level with the
+/// thumb's, each time the thumb is painted.
 class _BesideThumb extends FlowDelegate {
   _BesideThumb(this._bar, {required this.right, required super.repaint});
 
@@ -813,10 +874,9 @@ class _BesideThumb extends FlowDelegate {
     final label = context.getChildSize(0);
     if (label == null) return;
     const inset = QuietScrollbar.inset;
-    final (length, start) = _thumbIn(
-      context.size.height - 2 * inset,
-      _bar._shownPlace,
-    );
+    final track = context.size.height - 2 * inset;
+    if (!_bar._hasWay(track)) return;
+    final (length, start) = _thumbIn(track, _bar._shownPlace);
     context.paintChild(
       0,
       transform: Matrix4.translationValues(
@@ -1036,6 +1096,7 @@ class ScrollThumbPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final shown = this.shown;
     if (shown == 0 || !scrolls) return;
+    if (!_bar._hasWay(down ? size.height : size.width)) return;
     if (wide > 0) {
       const across = reachedIn + reached;
       final track = down

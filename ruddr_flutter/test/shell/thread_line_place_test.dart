@@ -148,8 +148,6 @@ const underMessage9 = [
 /// Oct 2's messages whole in sight on the phone, clear of the row of doors its
 /// app bar takes with the chat's first thread.
 const wholeOnThePhone = [
-  'Oct 2, message 6',
-  'Oct 2, message 7',
   'Oct 2, message 8',
   'Oct 2, message 9',
   'Oct 2, message 10',
@@ -157,6 +155,7 @@ const wholeOnThePhone = [
   'Oct 2, message 12',
   'Oct 2, message 13',
   'Oct 2, message 14',
+  'Oct 2, message 15',
 ];
 
 /// Starts the app on [backend] on the desktop's drawing, Design pages open.
@@ -689,7 +688,7 @@ void main() {
   );
 
   group(
-    'Given Search open on the phone at Oct 2, a thousand messages up, messages 6 to 14 in sight,',
+    'Given Search open on the phone at Oct 2, a thousand messages up, messages 7 to 15 in sight,',
     () {
       late FakeBackend backend;
 

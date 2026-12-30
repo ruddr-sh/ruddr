@@ -14,6 +14,7 @@ import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/system.dart';
 import '../support/wait_faces.dart' show faceRead;
+import '../widgets/quiet_scrollbar_test.dart' show bandOf;
 import 'scrollbar_test.dart';
 import 'to_the_latest_test.dart' show buttonShown;
 
@@ -41,18 +42,24 @@ FakeBackend workingDaysAlone() =>
     searchOver(175, perDay: 24, weekends: false)
       ..historyTakes = const Duration(milliseconds: 100);
 
-/// Moves [hand], holding the open thread's thumb, so that the thumb's
-/// middle stands [share] down the thread, in a few steps, as a hand does.
+/// Moves [hand], holding the open thread's thumb, as far down its way as its
+/// middle would stand [share] down the thread, were that way as tall as the
+/// thread, as it is on the desktop; in a few steps, as a hand does.
 Future<void> dragTheThumb(
   WidgetTester tester,
   TestGesture hand, {
   required double share,
 }) async {
   final thread = tester.getRect(find.byType(ThreadView));
-  final way =
-      thread.top + share * thread.height - threadThumb(tester).center.dy;
+  final way = tester.getRect(bandOf(find.byType(ThreadView)));
+  final thumb = threadThumb(tester);
+  final inset = way.top - thread.top;
+  final through =
+      (share * thread.height - inset - thumb.height / 2) /
+      (thread.height - 2 * inset - thumb.height);
+  final to = way.top + through * (way.height - thumb.height);
   for (var step = 0; step < 6; step++) {
-    await hand.moveBy(Offset(0, way / 6));
+    await hand.moveBy(Offset(0, (to - thumb.top) / 6));
     await tester.pump(const Duration(milliseconds: 16));
   }
 }

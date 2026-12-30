@@ -19,11 +19,14 @@ import '../support/system.dart';
 
 /// A list of a hundred 40 px rows on [controller], in the app's theme and
 /// scroll behavior, as every list and panel of the app takes it, in the
-/// [formFactor]'s frame.
+/// [formFactor]'s frame; [tall], if given, at the window's top, the [room] at
+/// its foot another's.
 Future<void> showList(
   WidgetTester tester,
   ScrollController controller, {
   FormFactor formFactor = FormFactor.desktop,
+  double? tall,
+  double room = 0,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -32,12 +35,21 @@ Future<void> showList(
       home: FormFactorScope(
         formFactor: formFactor,
         child: Scaffold(
-          body: ListView(
-            controller: controller,
-            children: [
-              for (var row = 0; row < 100; row++)
-                SizedBox(height: 40, child: Text('Row $row')),
-            ],
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: SizedBox(
+              height: tall ?? double.infinity,
+              child: ThumbFoot(
+                room: room,
+                child: ListView(
+                  controller: controller,
+                  children: [
+                    for (var row = 0; row < 100; row++)
+                      SizedBox(height: 40, child: Text('Row $row')),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -317,6 +329,97 @@ void main() {
       moreOrLessEquals(.8 * controller.position.viewportDimension),
     );
   });
+
+  group(
+    'Given a hundred rows in 132 px on the phone, the 96 px at their foot taken by buttons,',
+    () {
+      testWidgets('when you scroll them, '
+          'then no thumb shows.', (tester) async {
+        final controller = ScrollController();
+        await showList(
+          tester,
+          controller,
+          formFactor: FormFactor.phone,
+          tall: 132,
+          room: 96,
+        );
+
+        await dragList(tester);
+        await settle(tester);
+
+        expect(controller.offset, greaterThan(0));
+        expect(tester.renderObject(bandOf()), paintsNothing);
+      });
+
+      testWidgets(
+        'when you scroll them, then drag down at their edge, over the buttons, '
+        'then they scroll the way your finger goes.',
+        (tester) async {
+          final controller = ScrollController();
+          await showList(
+            tester,
+            controller,
+            formFactor: FormFactor.phone,
+            tall: 132,
+            room: 96,
+          );
+          await dragList(tester);
+          await settle(tester);
+          final was = controller.offset;
+
+          await tester.dragFrom(
+            tester.getRect(find.byType(ListView)).topRight +
+                const Offset(-3, 18),
+            const Offset(0, 100),
+          );
+          await tester.pump();
+
+          expect(controller.offset, lessThan(was));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a hundred rows in 180 px on the phone, the 96 px at their foot taken by buttons,',
+    () {
+      testWidgets('when you scroll them, '
+          'then their thumb shows.', (tester) async {
+        await showList(
+          tester,
+          ScrollController(),
+          formFactor: FormFactor.phone,
+          tall: 180,
+          room: 96,
+        );
+
+        await dragList(tester);
+        await settle(tester);
+
+        expect(tester.renderObject(bandOf()), paints..rrect());
+      });
+
+      testWidgets('when you scroll them and drag their thumb down, '
+          'then they go down with it, against your finger.', (tester) async {
+        final controller = ScrollController();
+        await showList(
+          tester,
+          controller,
+          formFactor: FormFactor.phone,
+          tall: 180,
+          room: 96,
+        );
+        await dragList(tester);
+        await settle(tester);
+        final was = controller.offset;
+
+        await tester.dragFrom(thumbRect(tester).center, const Offset(0, 20));
+        await tester.pump();
+
+        expect(controller.offset, greaterThan(was));
+      });
+    },
+  );
 
   group("Given a list longer than the phone's screen,", () {
     testWidgets(
