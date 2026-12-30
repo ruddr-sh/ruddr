@@ -1,0 +1,16 @@
+### What of a review's code Ruddr brings in now (S875).
+enum: ReviewComingStep
+serialized: byName
+default: unknown
+values:
+  ### Git fetches a PR's head and its base branch.
+  - fetch
+  ### Git reads its files, its commits and its changes.
+  - files
+  ### The folder its languages read its head in is made.
+  - folder
+  ### The packages of its files are prepared there.
+  - packages
+  ### All of it is there.
+  - ready
+  - unknown

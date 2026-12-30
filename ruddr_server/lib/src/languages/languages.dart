@@ -28,6 +28,7 @@ final class Configuring {
     required this.root,
     required this.writes,
     required this.arguments,
+    this.isMember,
   });
 
   /// The file a package's root holds, as Dart's `pubspec.yaml`.
@@ -39,6 +40,11 @@ final class Configuring {
   final String writes;
 
   final List<String> arguments;
+
+  /// Whether a [root] that holds the text given is a member of the package
+  /// over it, whose run configures it too, as a Dart workspace's: nothing runs
+  /// at a member's own. Null for a language with none.
+  final bool Function(String text)? isMember;
 }
 
 /// A language a review's code may be in (S116; SPEC §27, D15): its id, as
@@ -200,8 +206,22 @@ final class Languages {
       root: 'pubspec.yaml',
       writes: '.dart_tool/package_config.json',
       arguments: ['pub', 'get', '--offline'],
+      isMember: inWorkspace,
     ),
   );
+
+  /// Whether the pubspec.yaml that holds [text] is a workspace's member, whose
+  /// `resolution` names it.
+  static bool inWorkspace(String text) {
+    try {
+      return switch (loadYaml(text)) {
+        {'resolution': 'workspace'} => true,
+        _ => false,
+      };
+    } on YamlException {
+      return false;
+    }
+  }
 
   /// A Dart package config ([text], read at [from]) as a review's base
   /// takes it: each package's root resolved where [from] says, as a

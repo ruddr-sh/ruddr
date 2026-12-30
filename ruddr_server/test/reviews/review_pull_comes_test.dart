@@ -1,0 +1,574 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:test/test.dart';
+
+import '../hc/support/waits.dart';
+import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/review_repos.dart';
+import 'support/sled_packages.dart';
+
+/// A PR's review shows each part as it comes (S875): what GitHub says of it
+/// waits for none of its code, its files for none of its packages, and one
+/// PR's for none of another's. What needs a package waits for that one, and
+/// is answered. Its folder, once it's there, is yours to edit.
+void main() {
+  withServerpod(
+    'A PR\'s review shows each part as it comes',
+    (sessionBuilder, _) {
+      /// Waits until [events] hold the files, and gives them.
+      Future<List<String>> filesOf(List<ReviewEvent> events) async {
+        await until(() => filesIn(events) != null, what: 'the review\'s files');
+        return filesIn(events)!;
+      }
+
+      /// Waits until the code [events] tell of is all there.
+      Future<void> allCame(List<ReviewEvent> events) => until(
+        () => comingIn(events)?.step == ReviewComingStep.ready,
+        what: 'the review\'s packages',
+      );
+
+      group(
+        'Given PR acme/sleds#7, which changes the packages "brakes", "runners" and "skids", each held as it\'s prepared,',
+        () {
+          late HeldPackages held;
+          late SledPulls pulls;
+
+          setUp(() async {
+            held = await HeldPackages.make();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes', 'runners', 'skids'],
+              },
+            );
+          });
+
+          test(
+            'when you open its review, '
+            'then its files show while its first package is held still.',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              final files = await filesOf(events);
+
+              expect(files, [
+                'brakes/lib/brakes.sled',
+                'runners/lib/runners.sled',
+                'skids/lib/skids.sled',
+              ]);
+            },
+          );
+
+          test(
+            'when two of its packages are held and the third waits, '
+            'then the app is told so: none of three, those two under way.',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await held.untilBegun(2);
+              await until(
+                () => comingIn(events)?.preparing?.length == 2,
+                what: 'both packages told',
+              );
+              final coming = comingIn(events)!;
+
+              expect(
+                (
+                  coming.step,
+                  coming.prepared,
+                  coming.packages,
+                  coming.preparing!.join(' '),
+                ),
+                (ReviewComingStep.packages, 0, 3, 'brakes runners'),
+              );
+            },
+          );
+
+          test(
+            'when the app asks what skids is as the two packages before its own are held, and its own is let go, '
+            'then it\'s answered, those two held still.',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await held.untilBegun(2);
+              final hover = pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('skids'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+              held.letGo('skids');
+
+              expect(await hover, contains('fn skids'));
+            },
+          );
+
+          test(
+            'when you unfold the lines of brakes\'s file, '
+            'then they show, its package held still.',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await held.untilBegun(2);
+              final unfolded = await pulls.world.reviews.lines(
+                pageId,
+                SledPulls.fileOf('brakes'),
+                ReviewSide.head,
+                1,
+                3,
+              );
+
+              expect(unfolded.lines, ['fn brakes() {', '  return 2', '}']);
+            },
+          );
+
+          test(
+            'when the package "runners" can\'t be prepared, and all are let go, '
+            'then the app is told that one failed, and skids is answered still.',
+            () async {
+              held.fail('runners');
+              final (:pageId, :events) = await pulls.follow(7);
+              held.letAllGo();
+              await allCame(events);
+              final coming = comingIn(events)!;
+              final hover = await pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('skids'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+
+              expect(
+                [coming.prepared, coming.failed, hover],
+                [
+                  3,
+                  ['runners'],
+                  contains('fn skids'),
+                ],
+              );
+            },
+          );
+
+          test(
+            'when two devices follow it and both ask what brakes is, '
+            'then each package was prepared once.',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await pulls.world.reviewViewing(pageId, readsSteps: true);
+              final hovers = [
+                for (var device = 0; device < 2; device++)
+                  pulls.world.reviews.hover(
+                    pageId,
+                    SledPulls.fileOf('brakes'),
+                    ReviewSide.head,
+                    1,
+                    4,
+                  ),
+              ];
+              held.letAllGo();
+              await Future.wait(hovers);
+              await allCame(events);
+
+              expect([...held.begun]..sort(), ['brakes', 'runners', 'skids']);
+            },
+          );
+
+          test(
+            'when the server stops as its first two packages are held, starts again, and the app asks what skids is, '
+            'then it\'s answered, its package prepared then.',
+            () async {
+              final (:pageId, :events) = await pulls.follow(7);
+              await filesOf(events);
+              await held.untilBegun(2);
+              await pulls.world.restart();
+              held.letAllGo();
+              final hover = await pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('skids'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+
+              expect(hover, contains('fn skids'));
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, which changes the package "brakes", held as it\'s prepared, and what\'s asked of it waiting for it 200 ms,',
+        () {
+          late SledPulls pulls;
+          late int pageId;
+
+          setUp(() async {
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: await HeldPackages.make(),
+              changing: const {
+                7: ['brakes'],
+              },
+              packageWithin: const Duration(milliseconds: 200),
+            );
+            final List<ReviewEvent> events;
+            (:pageId, :events) = await pulls.follow(7);
+            await until(
+              () => comingIn(events)?.preparing?.isNotEmpty ?? false,
+              what: 'its package held',
+            );
+          });
+
+          test(
+            'when the app asks what brakes is, '
+            'then it\'s answered from its file, its package held still.',
+            () async {
+              final hover = await pulls.world.reviews.hover(
+                pageId,
+                SledPulls.fileOf('brakes'),
+                ReviewSide.head,
+                1,
+                4,
+              );
+
+              expect(hover, contains('fn brakes'));
+            },
+          );
+
+          test(
+            'when its file shows its code, and you search the review for the symbol "brakes", '
+            'then it\'s found, its package held still.',
+            () async {
+              // A search asks the languages that run, and starts none.
+              await pulls.world.reviews.code(
+                pageId,
+                SledPulls.fileOf('brakes'),
+              );
+              final found = await pulls.world.reviews.symbolsNamed(
+                pageId,
+                'brakes',
+              );
+
+              expect(
+                [for (final symbol in found) symbol.name],
+                contains('brakes'),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the review of PR acme/sleds#7, whose two commits change "brakes" and "runners", all of its code there, with brakes\'s file edited and notes.txt written by you in its folder, and PRs read again every 50 ms,',
+        () {
+          late HeldPackages held;
+          late SledPulls pulls;
+          late int pageId;
+          late List<ReviewEvent> events;
+          late File edited;
+          late File written;
+
+          setUp(() async {
+            held = await HeldPackages.make();
+            held.letAllGo();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+              },
+              pullEvery: const Duration(milliseconds: 50),
+            );
+            await pulls.push(7, 'runners');
+            (:pageId, :events) = await pulls.follow(7);
+            await allCame(events);
+            edited = File('${pulls.folderOf(7)}/${SledPulls.fileOf('brakes')}');
+            written = File('${pulls.folderOf(7)}/notes.txt');
+            await edited.writeAsString('fn brakes() {\n  return 9\n}\n');
+            await written.writeAsString('Try 9.\n');
+          });
+
+          /// Asks what runners is, which its folder answers once nothing of
+          /// Ruddr's is under way in it (mechanics only).
+          Future<void> asked() => pulls.world.reviews.hover(
+            pageId,
+            SledPulls.fileOf('runners'),
+            ReviewSide.head,
+            1,
+            4,
+          );
+
+          test(
+            'when the server starts again and the review is read, '
+            'then what you edited and wrote is there still.',
+            () async {
+              await pulls.world.restart();
+              await pulls.world.reviewViewing(pageId);
+              await asked();
+
+              expect(
+                [
+                  edited.readAsStringSync(),
+                  if (written.existsSync()) written.readAsStringSync(),
+                ],
+                ['fn brakes() {\n  return 9\n}\n', 'Try 9.\n'],
+              );
+            },
+          );
+
+          test(
+            'when the server starts again and the review is read, '
+            'then no package is prepared again.',
+            () async {
+              await pulls.world.restart();
+              await pulls.world.reviewViewing(pageId);
+              await asked();
+
+              expect([...held.begun]..sort(), ['brakes', 'runners']);
+            },
+          );
+
+          test(
+            'when its first commit merges, and its base alone moves, '
+            'then what you edited and wrote is there still.',
+            () async {
+              await pulls.mergeFirstOf(7);
+              await until(
+                () => events.any(
+                  (event) =>
+                      event.view?.files.length == 1 &&
+                      event.view!.files.single.path ==
+                          SledPulls.fileOf('runners'),
+                ),
+                what: 'the review from its new base',
+              );
+              await asked();
+
+              expect(
+                [
+                  edited.readAsStringSync(),
+                  if (written.existsSync()) written.readAsStringSync(),
+                ],
+                ['fn brakes() {\n  return 9\n}\n', 'Try 9.\n'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given the review of PR acme/sleds#7, which changes the package "brakes", all of its code there, and PRs read again every 50 ms,',
+        () {
+          late HeldPackages held;
+          late SledPulls pulls;
+          late List<ReviewEvent> events;
+
+          setUp(() async {
+            held = await HeldPackages.make();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+              },
+              pullEvery: const Duration(milliseconds: 50),
+            );
+            held.letGo('brakes');
+            (pageId: _, :events) = await pulls.follow(7);
+            await allCame(events);
+          });
+
+          test(
+            'when a push changes "runners" too, its package held as it\'s prepared, '
+            'then both files show while it\'s held still.',
+            () async {
+              await pulls.push(7, 'runners');
+              await until(
+                () => events.any((event) => event.view?.files.length == 2),
+                what: 'the push\'s files',
+              );
+              final view = events
+                  .lastWhere((event) => event.view != null)
+                  .view!;
+
+              expect(
+                [for (final file in view.files) file.path],
+                ['brakes/lib/brakes.sled', 'runners/lib/runners.sled'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PRs acme/sleds#7, which changes "brakes" and "runners", and acme/sleds#8, which changes "skids", each package held as it\'s prepared,',
+        () {
+          late HeldPackages held;
+          late SledPulls pulls;
+
+          setUp(() async {
+            held = await HeldPackages.make();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes', 'runners'],
+                8: ['skids'],
+              },
+            );
+          });
+
+          test(
+            'when you open #7, then #8 while both of #7\'s packages are held, '
+            'then #8\'s file shows.',
+            () async {
+              await pulls.follow(7);
+              await held.untilBegun(2);
+              final (pageId: _, :events) = await pulls.follow(8);
+              final files = await filesOf(events);
+
+              expect(files, ['skids/lib/skids.sled']);
+            },
+          );
+
+          test(
+            'when #7\'s review is dropped as its two packages are held and #8\'s waits for its turn, '
+            'then #8\'s begins.',
+            () async {
+              await pulls.follow(7);
+              await held.untilBegun(2);
+              final (pageId: _, :events) = await pulls.follow(8);
+              await until(
+                () => comingIn(events)?.step == ReviewComingStep.packages,
+                what: '#8\'s package in line',
+              );
+              await pulls.drop(7);
+              await held.untilBegun(3);
+
+              expect(held.begun.last, 'skids');
+            },
+          );
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, whose conversation holds maker\'s "Ready for a look.", and git\'s fetch of its code held,',
+        () {
+          late HeldGit git;
+          late SledPulls pulls;
+
+          setUp(() async {
+            git = await HeldGit.make();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: await HeldPackages.make(),
+              changing: const {
+                7: ['brakes'],
+              },
+              git: git,
+            );
+            pulls.comment(7, who: 'maker', body: 'Ready for a look.');
+            await git.holdLast(SledPulls.fetchOf(7));
+          });
+
+          group('when you open its review, and its conversation comes,', () {
+            late ReviewGitHub github;
+            late ReviewComing? coming;
+            late List<String>? filesThen;
+            late ReviewComing? counted;
+
+            setUp(() async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await until(
+                () => events.any((event) => event.github != null),
+                what: 'the PR\'s conversation',
+              );
+              await until(() => git.held, what: 'git\'s fetch held');
+              github = events
+                  .firstWhere((event) => event.github != null)
+                  .github!;
+              coming = comingIn(events);
+              filesThen = filesIn(events);
+              await git.release();
+              await filesOf(events);
+              counted = [
+                for (final event in events)
+                  if (event.coming case final each? when each.objects != null)
+                    each,
+              ].lastOrNull;
+            });
+
+            test(
+              'then it holds maker\'s words, with no file of the review yet.',
+              () {
+                expect(
+                  [
+                    [for (final talk in github.talk) talk.body],
+                    filesThen,
+                  ],
+                  [contains('Ready for a look.'), null],
+                );
+              },
+            );
+
+            test('then the app is told that its code is being fetched.', () {
+              expect(coming?.step, ReviewComingStep.fetch);
+            });
+
+            test(
+              'then, git let go, it\'s told git\'s count of the objects it brings, to the last.',
+              () {
+                expect(
+                  (
+                    (counted?.objects ?? 0) > 0,
+                    counted?.received == counted?.objects,
+                  ),
+                  (true, true),
+                );
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given PR acme/sleds#7, and an app from before its steps were told,',
+        () {
+          late SledPulls pulls;
+
+          setUp(() async {
+            final held = await HeldPackages.make();
+            pulls = await SledPulls.start(
+              sessionBuilder,
+              held: held,
+              changing: const {
+                7: ['brakes'],
+              },
+            );
+            held.letAllGo();
+          });
+
+          test(
+            'when it opens the review, and all of its code came, '
+            'then its snapshot comes first, and no step is told.',
+            () async {
+              final pageId = await pulls.open(7);
+              final events = await pulls.world.reviewViewing(pageId);
+              await allCame(
+                await pulls.world.reviewViewing(pageId, readsSteps: true),
+              );
+
+              expect(
+                (events.first.kind, comingIn(events)),
+                (ReviewEventKind.snapshot, null),
+              );
+            },
+          );
+        },
+      );
+    },
+    rollbackDatabase: RollbackDatabase.disabled,
+  );
+}

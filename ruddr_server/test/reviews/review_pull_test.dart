@@ -145,7 +145,7 @@ void main() {
               view = await readWhole(
                 world.reviews,
                 page.id!,
-                (await world.reviewViewing(page.id!)).first.view!,
+                await world.reviewOnceWhole(page.id!),
               );
               worktree =
                   '${world.directory}/reviews/github.com/acme/rocket-sled/'
@@ -333,12 +333,14 @@ void main() {
                 ],
                 modified: DateTime.utc(2026, 11, 15, 10),
               );
+            // Its folder, as it stands, is told too, at the head before.
+            bool atBleed(ReviewEvent event) =>
+                event.kind == ReviewEventKind.head && event.view!.head == bleed;
             await until(
-              () => events.any((event) => event.kind == ReviewEventKind.head),
+              () => events.any(atBleed),
+              what: 'the review told at the new commit',
             );
-            final head = events.singleWhere(
-              (event) => event.kind == ReviewEventKind.head,
-            );
+            final head = events.firstWhere(atBleed);
             final chat = await world.streams.page(first.chatId);
 
             expect(

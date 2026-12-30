@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../languages/support/fake_languages.dart';
 import '../reviews/support/review_repos.dart'
     show HeldGit, gitIn, numberedLines;
+import '../reviews/support/sled_packages.dart';
 import '../reviews/support/staged_reads.dart';
 import '../reviews/support/work_events.dart';
 import '../team/support/team_support.dart';
@@ -1954,6 +1955,16 @@ void main() {
             );
             final worktree =
                 '${world.repositoryOf(coordinator)}/.ruddr/team-$pageId-s1';
+            // Its command ran, and what it did was put back: the note of that
+            // beside its worktree is gone (S875).
+            await until(
+              () =>
+                  File(
+                    '$worktree/pkg/.dart_tool/package_config.json',
+                  ).existsSync() &&
+                  !File('$worktree.making').existsSync(),
+              what: 'its package prepared',
+            );
             status = (await Process.run('git', [
               'status',
               '--porcelain',
@@ -1993,6 +2004,66 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given Payments\'s team\'s review, open, of its server-implementer\'s S1, whose patch writes .gitignore as ".sled/", brakes/sled.yaml as "name: brakes" and brakes/lib/brakes.sled as "fn brakes() {", "}", that package held as it\'s prepared (S875),',
+      () {
+        late HeldPackages held;
+        late UnitWorld world;
+        late int pageId;
+        late File configured;
+
+        setUp(() async {
+          held = await HeldPackages.make();
+          final team = await teamNamed(
+            sessionBuilder,
+            'Payments',
+            settings: quietTeam,
+            languages: Languages([held.language]),
+          );
+          final Teammate coordinator;
+          final Teammate implementer;
+          (:world, :coordinator, :implementer, reviewer: _) = team;
+          await world.units.add(
+            coordinator.token,
+            member: 'server-implementer',
+            brief: briefOf('S1', 'Write brakes'),
+          );
+          await world.watchWith(implementer, 'unit S1 is yours');
+          await handIn(
+            world,
+            implementer,
+            'S1',
+            await world.patchWriting(coordinator, {
+              '.gitignore': '.sled/\n',
+              'brakes/sled.yaml': 'name: brakes\n',
+              'brakes/lib/brakes.sled': 'fn brakes() {\n}\n',
+            }),
+          );
+          pageId = (await world.decisions.reviews.openForChat(
+            coordinator.chatId,
+          )).id!;
+          await following(world, pageId);
+          await held.untilBegun(1);
+          configured = File(
+            '${world.repositoryOf(coordinator)}/.ruddr/team-$pageId-s1/'
+            'brakes/.sled/config',
+          );
+        });
+
+        test(
+          'when the server stops and starts again, the package let go, and the review is read in the same round, '
+          'then its package is prepared.',
+          () async {
+            await world.restart(whileDown: () async => held.letAllGo());
+            await following(world, pageId);
+            await until(configured.existsSync, what: 'its package prepared');
+
+            expect(configured.readAsStringSync(), 'brakes\n');
+          },
+        );
       },
     );
 

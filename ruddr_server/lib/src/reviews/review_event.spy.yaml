@@ -22,3 +22,5 @@ fields:
   checks: ReviewChecks?
   ### What moved of them: a `checksMoved` event's (S698).
   checksMove: ReviewChecksMove?
+  ### How far its code came: a `coming` event's (S875).
+  coming: ReviewComing?

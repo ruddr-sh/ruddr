@@ -93,6 +93,8 @@ void main() {
               branch: 'picker',
             );
             final pageId = (await world.pageRowsOf(coordinator)).single.id!;
+            // Its folder stands, which is told too, to who follows it by then.
+            await world.reviewOnceWhole(pageId);
             heads = await world.reviewViewing(pageId, readsMoves: true);
             moves = await world.reviewViewing(
               pageId,
@@ -349,6 +351,8 @@ void main() {
               branch: 'picker',
             );
             final pageId = (await world.pageRowsOf(coordinator)).single.id!;
+            // Its folder stands, which is told too, to who follows it by then.
+            await world.reviewOnceWhole(pageId);
             heads = await world.reviewViewing(pageId, readsMoves: true);
             moves = <ReviewEvent>[];
             slow = endpoints.reviews

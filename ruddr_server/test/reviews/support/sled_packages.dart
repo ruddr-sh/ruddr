@@ -1,0 +1,322 @@
+import 'dart:io';
+
+import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/languages/languages.dart';
+import 'package:test/test.dart' show addTearDown;
+
+import '../../decisions/support/decision_world.dart';
+import '../../github/support/fake_github.dart';
+import '../../github/support/pull_shapes.dart';
+import '../../hc/support/waits.dart';
+import '../../integration/test_tools/serverpod_test_tools.dart';
+import '../../languages/support/fake_languages.dart';
+import '../../support/scratch_files.dart';
+import '../../team/support/team_support.dart';
+import 'pull_on_github.dart' show closeReviewsOf;
+import 'review_repos.dart';
+
+/// Sled with packages (S875): a folder that holds sled.yaml is one, prepared
+/// by a command that writes .sled/config there, as `dart pub get` writes its
+/// own, and waits to be let go before it does.
+final class HeldPackages {
+  HeldPackages._(this._folder);
+
+  static Future<HeldPackages> make() async {
+    final held = HeldPackages._(await newScratch('held-packages'));
+    addTearDown(held.letAllGo);
+    return held;
+  }
+
+  final String _folder;
+
+  /// The language, its server the tests' own, which finds symbols by name.
+  late final language = Language(
+    id: 'sled',
+    extensions: const ['.sled'],
+    command: [
+      'sh',
+      '-c',
+      r'exec "$@"',
+      'sh',
+      ...fakeServerCommand('$_folder/server.log', symbols: true),
+    ],
+    configuring: Configuring(
+      root: 'sled.yaml',
+      writes: '.sled/config',
+      arguments: [
+        '-c',
+        r'''
+held=$1
+name=$(basename "$PWD")
+echo "$name" >> "$held/begun"
+while [ -d "$held" ] && [ ! -e "$held/go" ] && [ ! -e "$held/go-$name" ]; do
+  sleep 0.02
+done
+if [ -e "$held/fails-$name" ]; then
+  echo "no version of $name fits" >&2
+  exit 65
+fi
+mkdir -p .sled && echo "$name" > .sled/config
+''',
+        'sh',
+        _folder,
+      ],
+    ),
+  );
+
+  /// The packages whose preparing began, in the order they did.
+  List<String> get begun {
+    final noted = File('$_folder/begun');
+    return noted.existsSync() ? noted.readAsLinesSync() : const [];
+  }
+
+  /// Waits until the preparing of [count] packages began.
+  Future<void> untilBegun(int count) => until(
+    () => begun.length >= count,
+    what: '$count packages\' preparing begun',
+  );
+
+  /// Has the preparing of [package] fail once it's let go.
+  void fail(String package) =>
+      File('$_folder/fails-$package').writeAsStringSync('');
+
+  /// Lets [package]'s preparing go on.
+  void letGo(String package) =>
+      File('$_folder/go-$package').writeAsStringSync('');
+
+  /// Lets every package's go on, those that begin later too.
+  void letAllGo() {
+    if (Directory(_folder).existsSync()) {
+      File('$_folder/go').writeAsStringSync('');
+    }
+  }
+}
+
+/// The repository acme/sleds on a fake GitHub, with its packages "brakes",
+/// "runners" and "skids", each a folder with its one file,
+/// `<package>/lib/<package>.sled`; and its open PRs, each a branch whose one
+/// commit changes the file of each package [open]ed for it.
+final class SledPulls {
+  SledPulls._(
+    this.world,
+    this.github,
+    this._desk, {
+    required this._repository,
+    required this._bare,
+    required this._shapes,
+  });
+
+  final DecisionWorld world;
+  final FakeGitHub github;
+  final Teammate _desk;
+
+  /// The checkout the PRs are pushed from, the one GitHub clones, and each PR
+  /// as GitHub gives it, by its number.
+  final String _repository;
+  final String _bare;
+  final Map<int, Map<String, Object?>> _shapes;
+
+  static const packages = ['brakes', 'runners', 'skids'];
+
+  static const _api = '/repos/acme/sleds';
+
+  /// The file of [package].
+  static String fileOf(String package) => '$package/lib/$package.sled';
+
+  /// Its server reads [held]'s language, and runs [git] when given; the PRs
+  /// are [changing], each by its number with the packages it changes, read
+  /// again every [pullEvery] when given. What's asked of the language waits for
+  /// its package no longer than [packageWithin], which outlasts any test unless
+  /// given.
+  static Future<SledPulls> start(
+    TestSessionBuilder sessionBuilder, {
+    required HeldPackages held,
+    required Map<int, List<String>> changing,
+    HeldGit? git,
+    Duration? pullEvery,
+    Duration packageWithin = const Duration(hours: 1),
+  }) async {
+    final repository = await gitRepository(name: 'sleds');
+    final main = await commitChanges(
+      repository,
+      'chore: Lay the sleds out',
+      branch: 'main',
+      at: '2026-12-01T08:00:00Z',
+      files: {
+        '.gitignore': '.sled/\n',
+        for (final package in packages) ...{
+          '$package/sled.yaml': 'name: $package\n',
+          fileOf(package): 'fn $package() {\n  return 1\n}\n',
+        },
+      },
+    );
+    final bare = await bareRepository();
+    await pushTo(repository, bare, main, 'refs/heads/main');
+    final gh = await FakeGh.make(token: 'gho_reviews');
+    final github = await FakeGitHub.start(token: 'gho_reviews', login: 'you');
+    final modified = DateTime.utc(2026, 12, 1, 9);
+    final shapes = <int, Map<String, Object?>>{};
+    for (final MapEntry(key: number, value: changed) in changing.entries) {
+      await gitIn(repository, ['checkout', '-q', '--detach', main]);
+      final head = await commitChanges(
+        repository,
+        'feat: Tune ${changed.join(' and ')}',
+        branch: 'pull-$number',
+        at: '2026-12-01T09:00:00Z',
+        files: {
+          for (final package in changed)
+            fileOf(package): 'fn $package() {\n  return 2\n}\n',
+        },
+      );
+      await pushTo(repository, bare, head, 'refs/pull/$number/head');
+      github
+        ..put(
+          '$_api/pulls/$number',
+          shapes[number] = {
+            ...pullShape(
+              repository: 'acme/sleds',
+              number: number,
+              title: 'Tune ${changed.join(' and ')}',
+              author: 'maker',
+              at: DateTime.utc(2026, 12, 1, 8, 30),
+              body: null,
+              head: head,
+              headRef: 'pull-$number',
+              base: main,
+              baseRef: 'main',
+              cloneUrl: bare,
+            ),
+            'commits': 1,
+            'changed_files': changed.length,
+          },
+          modified: modified,
+        )
+        ..putList('$_api/pulls/$number/commits', [], modified: modified)
+        ..putList('$_api/issues/$number/timeline', [], modified: modified)
+        ..putList('$_api/pulls/$number/comments', [], modified: modified)
+        ..putList('$_api/pulls/$number/reviews', [], modified: modified);
+    }
+    // Once its world's server stopped, as [pullOnGitHub]'s.
+    addTearDown(
+      () => closeReviewsOf(sessionBuilder, [
+        for (final number in changing.keys) _urlOf(number),
+      ]),
+    );
+    final world = await DecisionWorld.start(
+      sessionBuilder,
+      github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
+      languages: Languages([held.language]),
+      pullEvery: pullEvery,
+      packageWithin: packageWithin,
+      git: git?.git ?? 'git',
+      gitEnvironment: git?.environment ?? const {},
+    );
+    return SledPulls._(
+      world,
+      github,
+      await world.coordinatorOf('desk'),
+      repository: repository,
+      bare: bare,
+      shapes: shapes,
+    );
+  }
+
+  /// The last word of git's fetch of PR [number]'s code, by which a [HeldGit]
+  /// holds it.
+  static String fetchOf(int number) =>
+      '+refs/heads/main:refs/ruddr/pull/$number/base';
+
+  static String _urlOf(int number) =>
+      'https://github.com/acme/sleds/pull/$number';
+
+  /// Opens the review of PR [number], and gives its page's id.
+  Future<int> open(int number) async {
+    await world.reviews.openFor(_desk.token, _urlOf(number));
+    return (await world.pageRowsOf(
+      _desk,
+    )).singleWhere((page) => page.topic == 'pr-sleds-$number').id!;
+  }
+
+  /// Pushes a commit to PR [number] that changes the file of [package] too.
+  Future<void> push(int number, String package) async {
+    await gitIn(_repository, ['checkout', '-q', 'pull-$number']);
+    final head = await commitChanges(
+      _repository,
+      'feat: Tune $package',
+      branch: 'pull-$number',
+      at: '2026-12-01T12:00:00Z',
+      files: {fileOf(package): 'fn $package() {\n  return 3\n}\n'},
+    );
+    await pushTo(_repository, _bare, head, 'refs/pull/$number/head');
+    final shape = _shapes[number]!;
+    _put(number, {
+      ...shape,
+      'head': {...shape['head']! as Map<String, Object?>, 'sha': head},
+    }, at: DateTime.utc(2026, 12, 1, 12));
+  }
+
+  /// Merges the first commit of PR [number], one [push]ed to since, into its
+  /// base branch, main: the PR's base moves there, and its head stays.
+  Future<void> mergeFirstOf(int number) async {
+    final first = await gitIn(_repository, ['rev-parse', 'pull-$number~1']);
+    await pushTo(_repository, _bare, first, 'refs/heads/main');
+    final shape = _shapes[number]!;
+    _put(number, {
+      ...shape,
+      'base': {...shape['base']! as Map<String, Object?>, 'sha': first},
+    }, at: DateTime.utc(2026, 12, 1, 13));
+  }
+
+  /// Has GitHub give PR [number] as [shape], changed [at].
+  void _put(int number, Map<String, Object?> shape, {required DateTime at}) =>
+      github.put(
+        '$_api/pulls/$number',
+        _shapes[number] = shape,
+        modified: at,
+      );
+
+  /// Drops the review of PR [number], as its agent does.
+  Future<void> drop(int number) =>
+      world.pages.drop(_desk.token, topic: 'pr-sleds-$number');
+
+  /// The folder the languages read PR [number]'s code in.
+  String folderOf(int number) =>
+      '${world.directory}/reviews/github.com/acme/sleds/'
+      '.ruddr/review-pr-sleds-$number';
+
+  /// What [open] of PR [number] tells the device that follows it, from its
+  /// first word.
+  Future<({int pageId, List<ReviewEvent> events})> follow(int number) async {
+    final pageId = await open(number);
+    final events = await world.reviewViewing(pageId, readsSteps: true);
+    return (pageId: pageId, events: events);
+  }
+
+  /// Puts [who]'s comment [body] in PR [number]'s conversation.
+  void comment(int number, {required String who, required String body}) =>
+      github.putList('$_api/issues/$number/timeline', [
+        commentedEvent(
+          id: 41,
+          who: who,
+          at: DateTime.utc(2026, 12, 1, 10),
+          body: body,
+          repository: 'acme/sleds',
+          number: number,
+        ),
+      ], modified: DateTime.utc(2026, 12, 1, 11));
+}
+
+/// The files the snapshot among [events] shows, once it came; null before.
+List<String>? filesIn(List<ReviewEvent> events) {
+  for (final event in events) {
+    if (event.kind == ReviewEventKind.snapshot) {
+      return [for (final file in event.view!.files) file.path];
+    }
+  }
+  return null;
+}
+
+/// How far the code last came by [events]; null before any said.
+ReviewComing? comingIn(List<ReviewEvent> events) => [
+  for (final event in events) ?event.coming,
+].lastOrNull;

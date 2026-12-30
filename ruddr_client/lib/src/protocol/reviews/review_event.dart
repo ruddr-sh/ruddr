@@ -15,6 +15,7 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../reviews/review_checks.dart' as _i8hn4phy;
 import '../reviews/review_checks_move.dart' as _iwqjnxhr;
 import '../reviews/review_code.dart' as _iunitmmt;
+import '../reviews/review_coming.dart' as _ievfj597;
 import '../reviews/review_event_kind.dart' as _isi8meq7;
 import '../reviews/review_github.dart' as _i297h423;
 import '../reviews/review_state.dart' as _in6lh1ju;
@@ -35,6 +36,7 @@ abstract class ReviewEvent
     this.github,
     this.checks,
     this.checksMove,
+    this.coming,
   });
 
   factory ReviewEvent({
@@ -47,6 +49,7 @@ abstract class ReviewEvent
     _i297h423.ReviewGitHub? github,
     _i8hn4phy.ReviewChecks? checks,
     _iwqjnxhr.ReviewChecksMove? checksMove,
+    _ievfj597.ReviewComing? coming,
   }) = _ReviewEventImpl;
 
   factory ReviewEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -94,6 +97,11 @@ abstract class ReviewEvent
           : _iiuo4gst.Protocol().deserialize<_iwqjnxhr.ReviewChecksMove>(
               jsonSerialization['checksMove'],
             ),
+      coming: jsonSerialization['coming'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_ievfj597.ReviewComing>(
+              jsonSerialization['coming'],
+            ),
     );
   }
 
@@ -127,6 +135,9 @@ abstract class ReviewEvent
   /// What moved of them: a `checksMoved` event's (S698).
   _iwqjnxhr.ReviewChecksMove? checksMove;
 
+  /// How far its code came: a `coming` event's (S875).
+  _ievfj597.ReviewComing? coming;
+
   /// Returns a shallow copy of this [ReviewEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -141,6 +152,7 @@ abstract class ReviewEvent
     _i8hn4phy.ReviewChecks? checks = const _UndefinedReviewEvent$checks(),
     _iwqjnxhr.ReviewChecksMove? checksMove =
         const _UndefinedReviewEvent$checksMove(),
+    _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -155,6 +167,7 @@ abstract class ReviewEvent
       if (github != null) 'github': github?.toJson(),
       if (checks != null) 'checks': checks?.toJson(),
       if (checksMove != null) 'checksMove': checksMove?.toJson(),
+      if (coming != null) 'coming': coming?.toJson(),
     };
   }
 
@@ -171,6 +184,7 @@ abstract class ReviewEvent
       if (github != null) 'github': github?.toJsonForProtocol(),
       if (checks != null) 'checks': checks?.toJsonForProtocol(),
       if (checksMove != null) 'checksMove': checksMove?.toJsonForProtocol(),
+      if (coming != null) 'coming': coming?.toJsonForProtocol(),
     };
   }
 
@@ -220,6 +234,11 @@ class _UndefinedReviewEvent$checksMove extends _isc.UndefinedSentinel
   const _UndefinedReviewEvent$checksMove();
 }
 
+class _UndefinedReviewEvent$coming extends _isc.UndefinedSentinel
+    implements _ievfj597.ReviewComing {
+  const _UndefinedReviewEvent$coming();
+}
+
 class _ReviewEventImpl extends ReviewEvent {
   _ReviewEventImpl({
     required _isi8meq7.ReviewEventKind kind,
@@ -231,6 +250,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _i297h423.ReviewGitHub? github,
     _i8hn4phy.ReviewChecks? checks,
     _iwqjnxhr.ReviewChecksMove? checksMove,
+    _ievfj597.ReviewComing? coming,
   }) : super._(
          kind: kind,
          view: view,
@@ -241,6 +261,7 @@ class _ReviewEventImpl extends ReviewEvent {
          github: github,
          checks: checks,
          checksMove: checksMove,
+         coming: coming,
        );
 
   /// Returns a shallow copy of this [ReviewEvent]
@@ -258,6 +279,7 @@ class _ReviewEventImpl extends ReviewEvent {
     _i8hn4phy.ReviewChecks? checks = const _UndefinedReviewEvent$checks(),
     _iwqjnxhr.ReviewChecksMove? checksMove =
         const _UndefinedReviewEvent$checksMove(),
+    _ievfj597.ReviewComing? coming = const _UndefinedReviewEvent$coming(),
   }) {
     return ReviewEvent(
       kind: kind ?? this.kind,
@@ -277,6 +299,9 @@ class _ReviewEventImpl extends ReviewEvent {
       checksMove: checksMove is _isc.UndefinedSentinel
           ? this.checksMove?.copyWith()
           : checksMove,
+      coming: coming is _isc.UndefinedSentinel
+          ? this.coming?.copyWith()
+          : coming,
     );
   }
 }

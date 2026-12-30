@@ -91,6 +91,7 @@ import '../units/unit_rows.dart';
 import '../reviews/blob_text.dart';
 
 part 'answers.dart';
+part 'head_folders.dart';
 part 'issue_glances.dart';
 part 'issue_lists.dart';
 part 'issue_pages.dart';
@@ -171,6 +172,7 @@ final class DecisionService {
     this.folderWatch,
     Duration? mainEvery,
     Duration? pullEvery,
+    Duration? packageWithin,
     Pool? files,
     DateTime Function()? now,
     Timer Function(Duration after, void Function() callback)? timer,
@@ -180,6 +182,7 @@ final class DecisionService {
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
+       packageWithin = packageWithin ?? const Duration(seconds: 12),
        _files = files ?? filesBound(),
        _now = now ?? serverNow,
        _timer = timer ?? serverTimer,
@@ -346,6 +349,11 @@ final class DecisionService {
   /// How often an open PR review reads its PR for a new head (S115), with
   /// its ETag, so an unchanged read costs none of the rate limit.
   final Duration pullEvery;
+
+  /// How long a card, a definition or a search in a review waits for its
+  /// package to be prepared (S875): an app gives a call up after 20 s, its
+  /// language's server's start and its answer among them.
+  final Duration packageWithin;
 
   /// The languages a review's code is read in, each by its server (S116);
   /// with none, a review has no tokens, symbols, definitions or hovers.

@@ -5539,12 +5539,16 @@ class EndpointReviews extends _isc.EndpointRef {
   /// [readsViewMoves] true too, as the app sends it since A475, its view is
   /// told whole in its snapshot alone, and each new head by what moved of
   /// its view and its state (S665; [ReviewEventKind.headMoved]); an app on
-  /// A462 sends none, and is told each new head whole.
+  /// A462 sends none, and is told each new head whole. With [readsSteps]
+  /// true, it's told how far the review's code came, before its snapshot too
+  /// (S875; [ReviewEventKind.coming]), and there what GitHub says of a PR; an
+  /// app that sends none is told nothing before its snapshot.
   _ida.Stream<_ishh68tx.ReviewEvent> get(
     int pageId,
     bool? tellsOpened, {
     bool? readsMoves,
     bool? readsViewMoves,
+    bool? readsSteps,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_ishh68tx.ReviewEvent>,
@@ -5557,6 +5561,7 @@ class EndpointReviews extends _isc.EndpointRef {
           'tellsOpened': tellsOpened,
           'readsMoves': readsMoves,
           'readsViewMoves': readsViewMoves,
+          'readsSteps': readsSteps,
         },
         {},
       );

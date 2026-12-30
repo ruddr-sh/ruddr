@@ -343,7 +343,7 @@ void main() {
                   base: 'upstream/main',
                 );
                 final pageId = (await world.pageRowsOf(coordinator)).single.id!;
-                view = (await world.reviewViewing(pageId)).first.view!;
+                view = await world.reviewOnceWhole(pageId);
                 after = await writtenIn(basalt.path);
               });
 

@@ -83,6 +83,10 @@ final class _PullGitHub {
   /// null for one whose old head GitHub no longer holds.
   final _replaced = <int, Map<String, List<ReviewBlameCommit>?>>{};
 
+  /// The reviews whose last read came before their code did (S875), by their
+  /// pages' ids: what it took from their threads' hunks alone is read again.
+  final _beforeCode = <int>{};
+
   /// Each review's reads of GitHub, one after another, by its page's id.
   final _reads = <int, Future<void>>{};
 
@@ -168,13 +172,22 @@ final class _PullGitHub {
           );
         }
       }
-      final replaced = await _replacedIn(
-        github,
-        pageId,
-        row.folder,
-        address,
-        timeline.items,
-      );
+      // Its code may come after it (S875): what its clone alone tells, a
+      // force push's units and its threads' lines, is read once it's there.
+      final codeIn = !ReviewService._awaitsCode(row);
+      final readBefore = codeIn && _beforeCode.remove(pageId)
+          ? null
+          : _read[pageId];
+      if (!codeIn) _beforeCode.add(pageId);
+      final replaced = codeIn
+          ? await _replacedIn(
+              github,
+              pageId,
+              row.folder,
+              address,
+              timeline.items,
+            )
+          : const <String, List<ReviewBlameCommit>?>{};
       now = ReviewGitHub(
         talk: _talkOf(
           pull.description,
@@ -183,14 +196,14 @@ final class _PullGitHub {
           replaced: replaced,
         ),
         threads: await _withTexts(
-          row.folder,
+          codeIn ? row.folder : null,
           _threadsOf(
             comments.items,
             pendingId: pending?.id,
             resolved: _resolved[pageId] ?? const {},
           ),
           comments: comments.items,
-          before: _read[pageId],
+          before: readBefore,
         ),
         pending: pending,
         login: login,
@@ -648,14 +661,15 @@ query($ids: [ID!]!) {
     ];
   }
 
-  /// [threads] of a PR's review whose clone is [folder], each with its
+  /// [threads] of a PR's review whose clone is [folder], null while its code
+  /// isn't in, each with its
   /// lines' text where it was written (S323; [ReviewGitHubThread.text]),
   /// its first comment's hunk among [comments]. A thread [before] held,
   /// the review's last read, keeps the text read then: a comment's lines,
   /// its commit and its hunk never change on GitHub, so only a new
   /// thread's are read.
   Future<List<ReviewGitHubThread>> _withTexts(
-    String folder,
+    String? folder,
     List<ReviewGitHubThread> threads, {
     required List<Object?> comments,
     required ReviewGitHub? before,
@@ -691,14 +705,14 @@ query($ids: [ID!]!) {
   /// clone fetches holds. Null for a thread on the whole file, or one
   /// neither holds.
   Future<String?> _textOf(
-    String folder,
+    String? folder,
     ReviewGitHubThread thread,
     String? hunk,
   ) async {
     final last = thread.originalLine;
     if (last == null) return null;
     final first = thread.originalStartLine ?? last;
-    if (thread.side != ReviewSide.base) {
+    if (folder != null && thread.side != ReviewSide.base) {
       final git = _reviews._git;
       if (await git.commitOf(folder, thread.commit) case final at?) {
         if (await git.show(folder, at, thread.path) case final text?) {
