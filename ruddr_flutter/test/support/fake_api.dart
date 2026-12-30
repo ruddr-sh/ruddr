@@ -852,12 +852,16 @@ class FakeApi implements ServerApi {
   /// blocked; null while it pauses.
   String? pauseAllBlocked;
 
+  /// Why the server refuses a Pause all for another reason, while it does.
+  wire.AgentException? pauseAllRefusal;
+
   /// The chats Resume all brings back.
   var resumedAll = <int>[];
 
   @override
   Future<void> pauseAll({required bool now, required bool compactFirst}) async {
     calls.add(['pauseAll', now, compactFirst]);
+    if (pauseAllRefusal case final refusal?) throw asRefused(refusal);
     if (pauseAllBlocked case final words?) {
       throw asRefused(
         wire.AgentException(kind: wire.AgentErrorKind.blocked, message: words),

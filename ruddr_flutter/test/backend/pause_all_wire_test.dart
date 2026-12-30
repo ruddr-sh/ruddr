@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart';
@@ -92,7 +93,7 @@ void main() {
       await expectLater(
         refused,
         throwsA(
-          isA<Refused>().having(
+          isA<PauseBlocked>().having(
             (refused) => refused.reason,
             'reason',
             "Nothing paused: answer it first · chat 1's Allow?, Bash: git push.",
@@ -100,6 +101,37 @@ void main() {
         ),
       );
     });
+
+    test(
+      "when you pull Pause all while the server can't keep it, its disk full, "
+      "then it is refused in the server's words, as nothing blocks it.",
+      () async {
+        api.pauseAllRefusal = wire.AgentException(
+          kind: wire.AgentErrorKind.failed,
+          message: 'the disk is full',
+          says: "Your PC's disk is full.",
+        );
+
+        final refused = backend.pauseAll();
+
+        await expectLater(
+          refused,
+          throwsA(
+            isA<Refused>()
+                .having(
+                  (refused) => refused.reason,
+                  'reason',
+                  "Your PC's disk is full.",
+                )
+                .having(
+                  (refused) => refused is PauseBlocked,
+                  'blocked on you',
+                  isFalse,
+                ),
+          ),
+        );
+      },
+    );
 
     test('when you pull Resume all and the server brings back chats 2 and 21, '
         'then it answers with those chats.', () async {

@@ -152,17 +152,11 @@ class _Phone extends HookConsumerWidget {
                         final press = ref.read(pcPressProvider);
                         if (press.why case final why?) return why;
                         unawaited(
-                          ref
-                              .read(backendProvider)
-                              .unpairPhone(phone.id)
-                              .catchError(
-                                (Object error, StackTrace stack) =>
-                                    press.failed(
-                                      error,
-                                      stack,
-                                      'while unpairing a phone',
-                                    ),
-                              ),
+                          press.goes(
+                            (backend) => backend.unpairPhone(phone.id),
+                            'while unpairing a phone',
+                            of: phone.name,
+                          ),
                         );
                         return null;
                       },

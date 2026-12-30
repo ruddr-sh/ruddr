@@ -29,7 +29,6 @@ import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
-import '../widgets/reported.dart';
 import '../widgets/row_ground.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/shown_fade.dart';
@@ -1385,7 +1384,6 @@ class _Remove extends ConsumerWidget {
       _ => 'Its $chats chats start on Main from their next start.',
     };
     // Its question stands though the subscription goes from under it.
-    final backend = ref.watch(backendProvider);
     final press = ref.watch(pcPressProvider);
     return AskOnce(
       title: '$label?',
@@ -1394,12 +1392,11 @@ class _Remove extends ConsumerWidget {
       onYes: () {
         if (press.why case final why?) return why;
         unawaited(
-          backend
-              .removeSubscription(id)
-              .catchError(
-                (Object error, StackTrace stack) =>
-                    press.failed(error, stack, 'while removing a subscription'),
-              ),
+          press.goes(
+            (backend) => backend.removeSubscription(id),
+            'while removing a subscription',
+            of: subscription.name,
+          ),
         );
         return null;
       },
@@ -1421,7 +1418,7 @@ class _Remove extends ConsumerWidget {
 /// frame you pick it, until the server answered it and its next reading
 /// tells it, or tells another plan since, as another device's. Picks go to
 /// the server in turn, so that the last one is the plan it keeps, however
-/// its answers come; one it refuses goes back, and is reported.
+/// its answers come; one it refuses goes back, the toast saying why.
 final planPicksProvider = Provider<PlanPicks>(PlanPicks.new);
 
 class PlanPicks {
@@ -1433,9 +1430,9 @@ class PlanPicks {
   /// waits for, by its id.
   final _turns = <int, Future<void>>{};
 
-  /// Sets subscription [id]'s plan to [plan]
+  /// Sets the plan of subscription [id], [name], to [plan]
   /// ([Backend.setSubscriptionPlan]).
-  void pick(int id, SubscriptionPlan plan) {
+  void pick(int id, SubscriptionPlan plan, {required String name}) {
     final before = _turns[id] ?? Future<void>.value();
     late final Future<void> turn;
     turn = _turns[id] = _ref
@@ -1453,7 +1450,14 @@ class PlanPicks {
           (_) {},
           onError: (Object error, StackTrace stack) {
             if (!_ref.mounted) return;
-            reportError(error, stack, "while setting a subscription's plan");
+            _ref
+                .read(pcPressProvider)
+                .failed(
+                  error,
+                  stack,
+                  "while setting a subscription's plan",
+                  of: name,
+                );
           },
         )
         .whenComplete(() {
@@ -1516,7 +1520,7 @@ class _PlanChip extends ConsumerWidget {
               onTap: () {
                 if (each != shown && !press.reaches()) return;
                 close();
-                if (each != shown) picks.pick(id, each);
+                if (each != shown) picks.pick(id, each, name: name);
               },
             ),
         ],

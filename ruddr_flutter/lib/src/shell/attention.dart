@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -17,7 +15,6 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
-import '../widgets/reported.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'card_comes.dart' show CardSwap;
@@ -27,9 +24,11 @@ import 'info_run.dart';
 import 'interrupted.dart';
 import 'chat_menu.dart' show chatActionsProvider;
 import 'live_terminal.dart' show hasLiveTerminal;
+import 'menu_toast.dart' show menuToastProvider;
 import 'message_text.dart';
 import 'named_files.dart' show saidIn;
 import 'open_chat.dart';
+import 'pc_press.dart' show pcPressProvider;
 import 'screen_view.dart';
 import 'time.dart';
 
@@ -728,18 +727,15 @@ class _CardFoot extends ConsumerWidget {
                       firstClickOnly: true,
                       look: ButtonLook.primary,
                       small: true,
-                      onPressed: () => unawaited(
-                        ref
-                            .read(backendProvider)
-                            .resumeInterrupted(chat.id)
-                            .catchError(
-                              (Object error, StackTrace stack) => reportError(
-                                error,
-                                stack,
-                                'while resuming an interrupted agent',
-                              ),
-                            ),
-                      ),
+                      onPressed: () => ref
+                          .read(pcPressProvider)
+                          .goes(
+                            (backend) => backend.resumeInterrupted(chat.id),
+                            'while resuming an interrupted agent',
+                            of: ref
+                                .read(menuToastProvider.notifier)
+                                .nameOf(chat.id),
+                          ),
                     ),
                   // Pick another model opens its agent's card, as /model in
                   // its box does, whose Model row picks it, and Ruddr resumes

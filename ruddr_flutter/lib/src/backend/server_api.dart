@@ -1711,6 +1711,31 @@ bool isUnreached(Object error) =>
     error is SocketException ||
     error is wire.ServerpodClientNetworkException;
 
+/// How a call ends that ran out of its time, its server heard meanwhile or not:
+/// Serverpod's own for one, which reads as a connection that dropped
+/// ([isUnreached]) and has how long it waited in its words alone (A685).
+/// Nothing says whether the server took it.
+final class NoAnswer extends wire.ServerpodClientNetworkException
+    implements TimeoutException {
+  const NoAnswer(this.duration) : super(_words);
+
+  /// How long it waited.
+  @override
+  final Duration duration;
+
+  /// How Serverpod's words for one start.
+  static const _words = 'Request timed out.';
+
+  /// [error], what a call given [within] to answer failed with, as this where
+  /// it ran out of that time.
+  static Object asTold(Object error, Duration within) =>
+      error is wire.ServerpodClientNetworkException &&
+          error is! NoAnswer &&
+          error.message.startsWith(_words)
+      ? NoAnswer(within)
+      : error;
+}
+
 /// How a stream fails to open where the PC says at once that Ruddr's server
 /// isn't there (A597): nobody at its address, the connection refused, or
 /// closed before anything answered on it as Ruddr's. It alone says so at
@@ -1860,6 +1885,7 @@ final class _CountingClient extends wire.Client {
     this._lacked,
     this._connections, {
     super.streamingConnectionTimeout,
+    super.connectionTimeout,
   }) : super(httpClientOverride: _connections.shared);
 
   final CallConnections _connections;
@@ -1877,11 +1903,12 @@ final class _CountingClient extends wire.Client {
 
   /// [error], what [call] failed with, as the app takes it, what the server
   /// lacks kept. Every call and every stream fails by here, so that the
-  /// server's refusal of any of them is the app's own ([RefusedByServer]).
+  /// server's refusal of any of them is the app's own ([RefusedByServer]), and
+  /// one that got no answer in time says so ([NoAnswer]).
   Object _told(Object error, String call) {
     final told = ServerLacks.asTold(error, call);
     if (told is ServerLacks) _lacked.add(call);
-    return asRefused(told);
+    return asRefused(NoAnswer.asTold(told, connectionTimeout));
   }
 
   /// Told as one of the app's streams opens on it with no other there, which
@@ -2126,8 +2153,11 @@ class ClientApi implements ServerApi {
   ClientApi(wire.Client client, {wire.Client? streams})
     : this._(client, null, streams, {}, CallConnections());
 
-  /// The client of the server at [uri], such as `http://localhost:8740/`.
-  ClientApi.at(Uri uri) : this._at('$uri', null, {});
+  /// The client of the server at [uri], such as `http://localhost:8740/`. Each
+  /// call gets [answersWithin] for its answer, Serverpod's own 20 s unless
+  /// given.
+  ClientApi.at(Uri uri, {@visibleForTesting Duration? answersWithin})
+    : this._at('$uri', null, {}, answersWithin: answersWithin);
 
   /// The client of Ruddr's server on this machine (A121), where [local]
   /// last found it. Each of its streams that ends or fails, as when the
@@ -2135,21 +2165,32 @@ class ClientApi implements ServerApi {
   /// calls and streams after the look go where it found it.
   ClientApi.local(LocalServer local) : this._at('${local.address}', local, {});
 
-  ClientApi._at(String host, LocalServer? local, Set<String> lacked)
-    : this._on(host, local, lacked, CallConnections());
+  ClientApi._at(
+    String host,
+    LocalServer? local,
+    Set<String> lacked, {
+    Duration? answersWithin,
+  }) : this._on(
+         host,
+         local,
+         lacked,
+         CallConnections(),
+         answersWithin: answersWithin,
+       );
 
   ClientApi._on(
     String host,
     LocalServer? local,
     Set<String> lacked,
-    CallConnections connections,
-  ) : this._(
-        _made(host, lacked, connections),
-        local,
-        _made(host, lacked, connections),
-        lacked,
-        connections,
-      );
+    CallConnections connections, {
+    Duration? answersWithin,
+  }) : this._(
+         _made(host, lacked, connections, answersWithin: answersWithin),
+         local,
+         _made(host, lacked, connections),
+         lacked,
+         connections,
+       );
 
   ClientApi._(
     wire.Client client,
@@ -2194,11 +2235,13 @@ class ClientApi implements ServerApi {
   static _CountingClient _made(
     String host,
     Set<String> lacked,
-    CallConnections connections,
-  ) => _CountingClient(
+    CallConnections connections, {
+    Duration? answersWithin,
+  }) => _CountingClient(
     host,
     lacked,
     connections,
+    connectionTimeout: answersWithin,
     streamingConnectionTimeout: PhoneWays.throughAnywhere(Uri.parse(host))
         ? anywhereStreamConnectTimeout
         : streamConnectTimeout,

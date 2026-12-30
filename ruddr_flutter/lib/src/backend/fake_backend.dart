@@ -6246,6 +6246,12 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Why the server refuses what you press on the PC, while it's set, nothing
+  /// changing: Pause all and Pause now, Resume all, Resume and Resume all now
+  /// of what's interrupted, Update all now, Unpair, a project's colour, and a
+  /// review's Reopen.
+  Refused? pressRefusal;
+
   /// Pause all as the server does it (S95): refused, its words naming each,
   /// while a live agent is blocked, on an Allow? or its own dialog; else
   /// every live agent's row is held by it, an agent at rest paused at once
@@ -6255,6 +6261,7 @@ class FakeBackend implements Backend {
   /// context is over the idle rule's mark compacts from then on (S708).
   @override
   Future<void> pauseAll({bool now = false, bool compactFirst = false}) async {
+    if (pressRefusal case final refusal?) throw refusal;
     pauseAlls.add(now);
     pauseAllsCompactFirst.add(compactFirst);
     bool live(Chat chat) => _pauseTakes(chat);
@@ -6265,7 +6272,7 @@ class FakeBackend implements Backend {
           'chat ${chat.id.value} is blocked',
     ];
     if (blocks.isNotEmpty) {
-      throw Refused(
+      throw PauseBlocked(
         'nothing paused: answer ${blocks.length > 1 ? 'them' : 'it'} '
         'first · ${blocks.join(' · ')}',
       );
@@ -6340,6 +6347,7 @@ class FakeBackend implements Backend {
   /// coordinator first; answered with those chats.
   @override
   Future<List<ChatId>> resumeAll() async {
+    if (pressRefusal case final refusal?) throw refusal;
     resumeAlls++;
     pauseAllTold = _pauseAllTold?.bringing(const []);
     final held = [
@@ -6430,6 +6438,7 @@ class FakeBackend implements Backend {
   /// again would read.
   @override
   Future<void> resumeInterrupted(ChatId chat) async {
+    if (pressRefusal case final refusal?) throw refusal;
     resumedInterrupted.add(chat);
     _tryAgain(chat);
   }
@@ -6440,6 +6449,7 @@ class FakeBackend implements Backend {
   /// which waits for your pick of another (S506, A348).
   @override
   Future<List<ChatId>> resumeAllInterrupted() async {
+    if (pressRefusal case final refusal?) throw refusal;
     resumeAllsInterrupted++;
     final tried = [
       for (final chat in _chats)
@@ -6467,6 +6477,7 @@ class FakeBackend implements Backend {
   /// work stays on its own until its rest.
   @override
   Future<List<ChatId>> updateAll() async {
+    if (pressRefusal case final refusal?) throw refusal;
     updateAlls++;
     final moved = [
       for (final chat in _chats)
@@ -6874,6 +6885,7 @@ class FakeBackend implements Backend {
   /// chat of it, on every device.
   @override
   Future<Project> setProjectColour(ProjectId project, Color colour) async {
+    if (pressRefusal case final refusal?) throw refusal;
     coloursPicked.add((project, colour));
     if (coloursWait.isNotEmpty) await coloursWait.removeAt(0);
     final palette = ProjectPalette.of(colour);
@@ -9575,6 +9587,7 @@ class FakeBackend implements Backend {
 
   @override
   Future<void> reopenReview(PageId page) async {
+    if (pressRefusal case final refusal?) throw refusal;
     reviewsReopened.add(page);
     // As the server does: its coming back in its thread, then its code
     // read again.
@@ -15707,6 +15720,7 @@ class FakeBackend implements Backend {
 
   @override
   Future<void> unpairPhone(int phone) async {
+    if (pressRefusal case final refusal?) throw refusal;
     phonesUnpaired.add(phone);
     pairs([...phonesPaired.where((each) => each.id != phone)]);
   }

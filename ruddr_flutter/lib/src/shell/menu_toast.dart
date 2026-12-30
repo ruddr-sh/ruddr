@@ -59,7 +59,7 @@ class MenuToast extends Notifier<MenuToastSaid?> {
   /// Says [refusal]'s words, as the server gave them, under [chat]'s name
   /// as its row has it; alone, once the chat is gone (L320).
   void showRefused(ChatId chat, Refused refusal) {
-    switch (_nameOf(chat)) {
+    switch (nameOf(chat)) {
       case final name?:
         show(name, line: refusal.reason);
       case null:
@@ -71,12 +71,12 @@ class MenuToast extends Notifier<MenuToastSaid?> {
   /// agent's shells end (L445), with no Undo: its fresh start's toast comes
   /// then. Returns how many times one has shown, which this one is.
   int showFreshAtRest(ChatId chat) {
-    show('${_nameOf(chat) ?? 'It'} starts fresh once its shells end');
+    show('${nameOf(chat) ?? 'It'} starts fresh once its shells end');
     return _shown;
   }
 
   /// [chat]'s name as its row has it, in its team; null once it's gone.
-  String? _nameOf(ChatId chat) {
+  String? nameOf(ChatId chat) {
     final chats = ref.read(chatsProvider).value;
     Chat? named(ChatId id) => chats?.where((each) => each.id == id).firstOrNull;
     final chatOf = named(chat);

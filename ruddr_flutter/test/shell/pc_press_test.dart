@@ -1,29 +1,46 @@
 import 'dart:io' show SocketException;
 
 import 'package:clock/clock.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/server_api.dart' show NoAnswer;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
+import 'package:ruddr_flutter/src/model/page.dart' show PageId;
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
+import 'package:ruddr_flutter/src/model/review.dart' show ReviewClose;
+import 'package:ruddr_flutter/src/widgets/beam.dart' show AvatarPalettes;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
 
-import '../support/app.dart' show deliver, drawingClock;
+import '../support/app.dart' show deliver, drawingClock, showProject;
 import '../support/ask_once.dart';
+import '../support/chat_menu.dart' show showAgentsPage;
 import '../support/fixtures.dart' show ChatState, Projects;
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
-import '../support/motion.dart' show opacityOf;
+import '../support/motion.dart' show opacityOf, settle;
+import '../support/new_project_fixtures.dart';
+import '../support/pages.dart' show letPageSettle;
 import '../support/pause_all.dart' show holdButton, pullHold;
 import '../support/pause_steps.dart';
 import '../support/pause_steps_fixtures.dart';
+import '../support/pull_review_fixtures.dart';
+import '../support/review_fixtures.dart';
+import '../support/reviews.dart';
 import '../support/standing_sheets.dart' show toastWords;
+import '../support/stops.dart' as stops;
 import '../support/templates.dart' show buttonSaying, iconButtonSaying;
 import '../support/threads.dart' show restOn;
 import '../support/unreached_head.dart' show serverGoes;
 import 'pause_all_asks_test.dart' show click, clickPauseAll, showOnDesktop;
+import 'project_colour_test.dart'
+    show leaveColour, offlineColoursOf, openColour;
 import 'providers_panel_test.dart' show inResetSheet, resetSheet;
+import 'review_closed_test.dart' show reopenOnHead;
+import 'stop_resume_test.dart' show pressResume;
 
 // What you press on the desktop that the PC does then or not at all, while it
 // can't be reached (A570; loading.md, *Out of reach*): it does nothing and says
@@ -65,6 +82,28 @@ class _Drops extends FakeBackend {
 
   @override
   Future<void> unpairPhone(int phone) => Future.error(dropped);
+}
+
+/// A server that takes Pause all and Resume all and answers neither in its 20
+/// s, each as the app's client gives it, while its streams are heard.
+class _Quiet extends FakeBackend {
+  _Quiet(List<Chat> chats, Clock clock)
+    : super(
+        chats: chats,
+        projects: Projects.all,
+        clock: clock,
+        machine: const Machine(vm: 'WSL'),
+        pauseAllTold: PauseStepsPage.toldCompacts,
+      );
+
+  static const late = NoAnswer(Duration(seconds: 20));
+
+  @override
+  Future<void> pauseAll({bool now = false, bool compactFirst = false}) =>
+      Future.error(late);
+
+  @override
+  Future<List<ChatId>> resumeAll() => Future.error(late);
 }
 
 void main() {
@@ -194,6 +233,80 @@ void main() {
         expect(tester.takeException(), same(_Drops.dropped));
         expect(toastWords(tester), ["This PC can't be reached"]);
       });
+    },
+  );
+
+  group(
+    'Given the desktop, a server that is heard and answers neither Pause all nor Resume all in 20 s,',
+    () {
+      testWidgets(
+        'when Pause all is held in the status bar, '
+        "then the toast says under Pause all that the server didn't answer in 20 s.",
+        (tester) async {
+          await showOnDesktop(
+            tester,
+            PauseStepsPage.running,
+            backend: _Quiet.new,
+          );
+
+          await pullHold(tester, holdButton('Pause all'));
+          await deliver(tester);
+
+          expect(tester.takeException(), same(_Quiet.late));
+          expect(toastWords(tester), [
+            'Pause all',
+            "The server didn't answer in 20 s",
+          ]);
+        },
+      );
+
+      testWidgets(
+        "when Pause all is clicked and then its question's own, "
+        "then it asks again, and says under its words that the server didn't answer in 20 s.",
+        (tester) async {
+          await showOnDesktop(
+            tester,
+            PauseStepsPage.running,
+            backend: _Quiet.new,
+          );
+          await clickPauseAll(tester);
+
+          await click(tester, sheetButton('Pause all'));
+
+          expect(tester.takeException(), same(_Quiet.late));
+          expect(
+            {
+              'says': onSheet(
+                "The server didn't answer in 20 s",
+              ).evaluate().length,
+              'asks': sheetButton('Pause all').evaluate().length,
+              'toast': toastWords(tester),
+            },
+            {'says': 1, 'asks': 1, 'toast': <String>[]},
+          );
+        },
+      );
+
+      testWidgets(
+        'when Resume all is held in the status bar, '
+        "then the toast says under Resume all that the server didn't answer in 20 s.",
+        (tester) async {
+          await showOnDesktop(
+            tester,
+            PauseStepsPage.paused,
+            backend: _Quiet.new,
+          );
+
+          await pullHold(tester, holdButton('Resume all'));
+          await deliver(tester);
+
+          expect(tester.takeException(), same(_Quiet.late));
+          expect(toastWords(tester), [
+            'Resume all',
+            "The server didn't answer in 20 s",
+          ]);
+        },
+      );
     },
   );
 
@@ -360,4 +473,86 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    "Given pebble_sync's colour open from its Overview on the desktop, cyan picked, "
+    'when the PC goes out of reach and its colour is left, '
+    "then the toast says This PC can't be reached, and its chats are in its purple again, nothing kept.",
+    (tester) async {
+      final backend = ProjectOfYourOwn.backend()
+        ..machine = const Machine(vm: 'WSL');
+      await showAgentsPage(tester, backend);
+      await showProject(tester, Projects.pebbleSync.id);
+      await openColour(tester);
+      await tester.tap(swatchOf('cyan'));
+      await settle(tester);
+      await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+      await leaveColour(tester);
+
+      expect(
+        {
+          'says': toastWords(tester),
+          'purple': offlineColoursOf(tester) == AvatarPalettes.pebbleSync,
+          'kept': backend.coloursPicked,
+        },
+        {
+          'says': ["This PC can't be reached"],
+          'purple': true,
+          'kept': <(ProjectId, Color)>[],
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given the review of PR #212 closed as the PR merged, given the window on the desktop, '
+    'when the PC goes out of reach and Reopen is clicked on its head, '
+    "then the toast says This PC can't be reached, and nothing is reopened.",
+    (tester) async {
+      final backend = ReviewPage.backend(
+        review: PullReview.closedReview(),
+        view: ReviewPage.viewOf([
+          ReviewPage.note,
+          PullReview.closeAs(ReviewClose.merged),
+        ]),
+      )..machine = const Machine(vm: 'WSL');
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+      await tester.tap(reopenOnHead);
+      await letPageSettle(tester);
+
+      expect(
+        {'says': toastWords(tester), 'asked': backend.reviewsReopened},
+        {
+          'says': ["This PC can't be reached"],
+          'asked': <PageId>[],
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the desktop, its agent waiting for you after 6 hours of tries at capacity, '
+    "when the PC goes out of reach and its card's Resume is pressed, "
+    "then the toast says This PC can't be reached, and nothing is asked.",
+    (tester) async {
+      final backend = stops.interruptedFor6Hours()
+        ..machine = const Machine(vm: 'WSL');
+      await stops.showOnDesktop(tester, backend);
+      await serverGoes(tester, backend, after: const Duration(hours: 1));
+
+      await pressResume(tester);
+
+      expect(
+        {'says': toastWords(tester), 'asked': backend.resumedInterrupted},
+        {
+          'says': ["This PC can't be reached"],
+          'asked': <ChatId>[],
+        },
+      );
+    },
+  );
 }

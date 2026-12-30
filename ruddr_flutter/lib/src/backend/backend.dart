@@ -553,12 +553,12 @@ abstract interface class Backend {
   /// every running agent pauses at once, each as [pause] pauses one, its
   /// chat's row held by it ([Chat.inPauseAll]) and saying its steps; with
   /// [now], each running turn is interrupted, and a Pause all that waits
-  /// joins in. Answered once the pauses are under way. While any agent is
-  /// blocked, on an Allow? or its own dialog, nothing pauses, and it is
-  /// [Refused] with the server's words naming each. With [compactFirst], each
-  /// agent whose context is large compacts once its step is done, before it
-  /// stops (S708), on a server that says it can
-  /// ([PauseAllTold.compactFirst]).
+  /// joins in. Answered once the pauses are under way. The app asks it of
+  /// none while an agent is blocked on you; one blocked since pauses once you
+  /// answer it, but on a server from before S156, where nothing pauses and it's
+  /// [PauseBlocked]. With [compactFirst], each agent whose context is large
+  /// compacts once its step is done, before it stops (S708), on a server that
+  /// says it can ([PauseAllTold.compactFirst]).
   Future<void> pauseAll({bool now = false, bool compactFirst = false});
 
   /// Resume all, and Pause all's Cancel (S95): ends the Pause all, calling
@@ -2674,6 +2674,13 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// Pause all refused as an agent it would pause is blocked on you, as a server
+/// from before S156 does ([Backend.pauseAll]): what blocks it shows, for you to
+/// answer first. For any other reason, it's a [Refused] as every call's.
+final class PauseBlocked extends Refused {
+  const PauseBlocked(super.reason);
 }
 
 /// A refusal that names the server's machine: [on] says it by the name the

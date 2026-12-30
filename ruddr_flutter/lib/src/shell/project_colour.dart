@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show BoxWidthStyle;
 
@@ -19,6 +20,7 @@ import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/tip.dart';
+import 'pc_press.dart' show pcPressProvider;
 
 // A project's colour (agents.md, *A project of your own*; design page 17's
 // round 2): the swatches New project picks from, and its Overview's dot,
@@ -573,12 +575,18 @@ class ProjectColourDot extends HookConsumerWidget {
           tries.end(project.id, by: by);
           return;
         }
-        // The try holds until the projects draw the colour kept.
-        ref
-            .read(backendProvider)
-            .setProjectColour(project.id, kept)
-            .whenComplete(() => tries.end(project.id, by: by))
-            .ignore();
+        // The try holds until the projects draw the colour kept, or it didn't
+        // go, which the toast says.
+        unawaited(
+          ref
+              .read(pcPressProvider)
+              .goes(
+                (backend) => backend.setProjectColour(project.id, kept),
+                "while keeping a project's colour",
+                of: project.name,
+              )
+              .whenComplete(() => tries.end(project.id, by: by)),
+        );
       },
       anchor: (context, toggle) => TouchTarget(
         child: Semantics(
