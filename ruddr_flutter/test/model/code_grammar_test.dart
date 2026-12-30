@@ -588,6 +588,54 @@ void main() {
       },
     );
 
+    test(
+      'when the last two of five long Dart texts asked for in turn are to go next, '
+      'then they come before the second, in their order (A732).',
+      () async {
+        final texts = [for (var text = 1; text <= 5; text++) _longDart()];
+        final came = <int>[];
+
+        final reading = Future.wait([
+          for (final (at, text) in texts.indexed)
+            CodeGrammar.shared
+                .readAllSoon([(text, 'dart')])
+                .then((_) => came.add(at + 1)),
+        ]);
+        CodeGrammar.shared.goNext([(texts[3], 'dart'), (texts[4], 'dart')]);
+        await reading;
+
+        expect(came.where((text) => text != 1), [4, 5, 2, 3]);
+      },
+    );
+
+    test(
+      'when the last of three Dart texts of 10 KB is to go next, the first being read, '
+      'then it comes before the second (A732).',
+      () async {
+        final texts = [
+          for (var text = 1; text <= 3; text++)
+            '// Short text ${_files++}.\n${_longDart().substring(0, 10 * 1024)}',
+        ];
+        await CodeGrammar.shared.readSoon("final before = 'three';", 'dart');
+        final goesOn = CodeGrammar.shared.holdReading(short: true);
+        final came = <int>[];
+        Future<void> read(int text) => CodeGrammar.shared
+            .readSoon(texts[text - 1], 'dart')
+            .then((_) => came.add(text));
+        final first = read(1);
+        // The thread has the first, and no room for another beside it.
+        await pumpEventQueue();
+        final others = [read(2), read(3)];
+        await pumpEventQueue();
+
+        CodeGrammar.shared.goNext([(texts.last, 'dart')]);
+        goesOn();
+        await Future.wait([first, ...others]);
+
+        expect(came, [1, 3, 2]);
+      },
+    );
+
     test('when the system ends the thread that reads a short Dart text, '
         'then its colours still come (A691).', () async {
       // Its thread stands before the text is asked for.

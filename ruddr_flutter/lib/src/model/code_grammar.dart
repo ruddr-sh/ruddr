@@ -301,13 +301,29 @@ class CodeGrammar {
   /// Each of [texts]' tokens, a text with the grammar named beside it, as
   /// [read] gives them, read on another thread: as [readSoon] reads one while
   /// those not read yet come to no more than [readsNow] in all, which are
-  /// waited for, else in their order, after what is.
-  Future<List<CodeTokens>> readAllSoon(List<(String, String?)> texts) =>
-      _readAll(texts, waited: false);
+  /// waited for, else in their order, after what is. [inTurn], they are so
+  /// however short, as part of more that nobody waits for.
+  Future<List<CodeTokens>> readAllSoon(
+    List<(String, String?)> texts, {
+    bool inTurn = false,
+  }) => _readAll(texts, waited: false, inTurn: inTurn);
+
+  /// Has [texts], asked for already and not read yet, go next in their order,
+  /// each before all that waits for the thread it waits for: only what that
+  /// thread is at comes before them.
+  void goNext(List<(String, String?)> texts) {
+    for (final (text, grammar) in texts.reversed) {
+      if (_grammars[grammar]?.id case final id?) {
+        _ahead.goesNext((id, text));
+        _apart.goesNext((id, text));
+      }
+    }
+  }
 
   Future<List<CodeTokens>> _readAll(
     List<(String, String?)> texts, {
     required bool waited,
+    bool inTurn = false,
   }) async {
     var unread = 0;
     for (final (text, grammar) in texts) {
@@ -316,7 +332,7 @@ class CodeGrammar {
         unread += text.length;
       }
     }
-    final short = unread <= readsNow;
+    final short = !inTurn && unread <= readsNow;
     if (short && readsHere) {
       return [for (final (text, grammar) in texts) read(text, grammar)];
     }
@@ -367,11 +383,11 @@ class CodeGrammar {
   final _apart = _Apart();
   final _ahead = _Apart();
 
-  /// Holds the thread that reads long texts, which stands, as one long enough
-  /// does, until what it gives is called.
+  /// Holds the thread that reads long texts, or the one of the [short], which
+  /// stands, as one long enough does, until what it gives is called.
   @visibleForTesting
-  void Function() holdReading() {
-    final thread = _apart._isolate!;
+  void Function() holdReading({bool short = false}) {
+    final thread = (short ? _ahead : _apart)._isolate!;
     final held = thread.pause();
     return () => thread.resume(held);
   }
@@ -512,6 +528,12 @@ class _Apart {
   Completer<CodeTokens>? take((String, String) key) {
     final at = _waits.indexWhere((ask) => ask.key == key);
     return at < 0 ? null : _waits.removeAt(at).tokens;
+  }
+
+  /// [key]'s text, if it waits here, goes before all that do.
+  void goesNext((String, String) key) {
+    final at = _waits.indexWhere((ask) => ask.key == key);
+    if (at > 0) _waits.insert(0, _waits.removeAt(at));
   }
 
   /// Sends the thread what comes next, while it has room for it.
