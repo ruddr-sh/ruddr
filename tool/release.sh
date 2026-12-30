@@ -6,11 +6,16 @@
 #
 #   tool/release.sh --run <id> --mac <folder> --key <key> --mac-key <key>
 #     <folder>
+#   tool/release.sh --built <folder> --mac <folder> --key <key>
+#     --mac-key <key> <folder>
 #   tool/release.sh --publish <version>
 #
 # The first takes what's built already, and builds nothing:
 #   <id>      the run of .github/workflows/release.yml that built Linux's app
 #             and Windows' package, never a night's rehearsal;
+#   --built   in its place, when GitHub's machines build nothing, the folder
+#             that tool/ci/release_here.sh made on a PC of ours (S951), with
+#             Windows' package beside, each with its SHA-256 in done;
 #   --mac     what ruddr_flutter/macos/release.sh made on the Mac: Ruddr.dmg,
 #             with its SHA-256 in done, the commit and the number it was
 #             built from in ruddr.build and ruddr.number, and the release it's
@@ -26,6 +31,9 @@
 # cuts it; when one of them, or the server they carry, isn't of that release,
 # by the changes it holds; when Windows' package isn't Partner Center's; and
 # when a key isn't the one install.sh, or the Mac's app, checks with.
+# release.yml's run starts only on a commit of main that every check passed
+# on. For files built on a PC, this asks GitHub for both, and refuses a
+# commit without them (tool/ci/release_commit.sh).
 #
 # The draft, v<version>, is of that commit, with the release's lines as its
 # text, and these files, whose names never change, so that
@@ -44,6 +52,10 @@
 # <folder>, new, says how far it got, as ruddr_flutter/tool/release_steps.sh
 # has it.
 #
+# --no-windows, in the first call, makes the draft with nothing for Windows,
+# and says so: its package is then built later, from that same commit. Without
+# it, one that's missing is refused as any other file is.
+#
 # --trial, in the first call, takes files of no release too, and a test's
 # package, to try all of this: its draft, trial-<number>, is one --publish
 # never takes.
@@ -61,7 +73,7 @@ export GH_REPO=ruddr-sh/ruddr
 archive=Ruddr-linux-x64.tar.gz
 
 usage() {
-  echo "usage: release.sh --run <id> --mac <folder> --key <key> --mac-key <key> [--trial] <folder>" >&2
+  echo "usage: release.sh (--run <id> | --built <folder>) --mac <folder> --key <key> --mac-key <key> [--no-windows] [--trial] <folder>" >&2
   echo "       release.sh --publish <version>" >&2
   exit 2
 }
@@ -107,24 +119,39 @@ publish() {
   printf '%s\n' "Ruddr $1 is public."
 }
 
-run='' mac='' key='' mac_key='' trial='' folder=''
+# Takes the file $1, by its place in the folder built here, which has its sum
+# in done; or returns 1 when it isn't there.
+take_built() {
+  [ -f "$built/$1" ] &&
+    grep "^[0-9a-f]*  $1\$" "$built/done" > "$work/sum" 2> /dev/null &&
+    mkdir "$work/${1%/*}" && cp "$built/$1" "$work/$1" || return 1
+  (cd "$work" && sha256sum -c sum) > /dev/null 2>&1 ||
+    failed "${1##*/} isn't the one that was built: done has another sum"
+}
+
+run='' built='' mac='' key='' mac_key='' no_windows='' trial='' folder=''
 while [ $# -gt 0 ]; do
   case $1 in
     --publish)
       [ $# -eq 2 ] && [ -n "$2" ] &&
-        [ -z "$run$mac$key$mac_key$trial$folder" ] || usage
+        [ -z "$run$built$mac$key$mac_key$no_windows$trial$folder" ] || usage
       publish "$2"
       exit
       ;;
-    --run | --mac | --key | --mac-key)
+    --run | --built | --mac | --key | --mac-key)
       [ $# -ge 2 ] && [ -n "$2" ] || usage
       case $1 in
         --run) run=$2 ;;
+        --built) built=$2 ;;
         --mac) mac=$2 ;;
         --key) key=$2 ;;
         --mac-key) mac_key=$2 ;;
       esac
       shift 2
+      ;;
+    --no-windows)
+      no_windows=true
+      shift
       ;;
     --trial)
       trial=true
@@ -138,33 +165,43 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-[ -n "$run" ] && [ -n "$mac" ] && [ -n "$key" ] && [ -n "$mac_key" ] &&
-  [ -n "$folder" ] || usage
+[ -n "$run$built" ] && { [ -z "$run" ] || [ -z "$built" ]; } &&
+  [ -n "$mac" ] && [ -n "$key" ] && [ -n "$mac_key" ] && [ -n "$folder" ] ||
+  usage
 
 new_folder "$folder"
 work=$out/work
 files=$out/files
 mkdir "$work" "$files"
 
-step run
-ended=$(gh run view "$run" --json displayTitle,conclusion \
-  --jq '"\(.displayTitle) \(.conclusion)"') || failed "GitHub shows no run $run"
-# As release.yml names its runs. A rehearsal ends well whatever it built.
-[ "${ended%% *}" = Release ] ||
-  failed "the run $run isn't a release's: start one with gh workflow run release.yml --ref main -f version=<version>"
-conclusion=${ended#* }
-[ "$conclusion" = success ] ||
-  failed "the run $run didn't end well: ${conclusion:-it still runs}"
-gh run download "$run" --name linux --dir "$work/linux" ||
-  failed "the run $run has no Linux app to give"
-gh run download "$run" --name windows --dir "$work/windows" ||
-  failed "the run $run has no Windows package to give"
+if [ -n "$run" ]; then
+  step run
+  ended=$(gh run view "$run" --json displayTitle,conclusion \
+    --jq '"\(.displayTitle) \(.conclusion)"') || failed "GitHub shows no run $run"
+  # As release.yml names its runs. A rehearsal ends well whatever it built.
+  [ "${ended%% *}" = Release ] ||
+    failed "the run $run isn't a release's: start one with gh workflow run release.yml --ref main -f version=<version>"
+  conclusion=${ended#* }
+  [ "$conclusion" = success ] ||
+    failed "the run $run didn't end well: ${conclusion:-it still runs}"
+  gh run download "$run" --name linux --dir "$work/linux" ||
+    failed "the run $run has no Linux app to give"
+  [ -n "$no_windows" ] ||
+    gh run download "$run" --name windows --dir "$work/windows" ||
+    failed "the run $run has no Windows package to give"
+else
+  step built
+  take_built "linux/$archive" || failed "$built has no Linux app to give"
+  [ -n "$no_windows" ] || take_built windows/Ruddr.msix ||
+    failed "$built has no Windows package to give: add it, or leave it out with --no-windows"
+fi
 
 step files
 missing=
 package=$work/windows/Ruddr.msix
-for file in "$work/linux/$archive" "$package" "$mac/Ruddr.dmg" "$mac/done" \
-  "$mac/ruddr.build" "$mac/ruddr.number"; do
+[ -z "$no_windows" ] || package=
+for file in "$work/linux/$archive" ${package:+"$package"} "$mac/Ruddr.dmg" \
+  "$mac/done" "$mac/ruddr.build" "$mac/ruddr.number"; do
   [ -f "$file" ] || missing="$missing ${file##*/}"
 done
 [ -z "$missing" ] || failed "missing:$missing"
@@ -175,8 +212,9 @@ changes=data/flutter_assets/assets/changes.json
 tar -xzf "$work/linux/$archive" -C "$work" ruddr/ruddr.build \
   ruddr/ruddr.number ruddr/install.sh "ruddr/$changes" \
   ruddr/server/changes.json ruddr/server/ruddr.tar.gz || failed "$archive isn't Linux's app, whole"
-unzip -q "$package" ruddr.build ruddr.number AppxManifest.xml "$changes" \
-  server/ruddr.tar.gz -d "$work/msix" ||
+[ -z "$package" ] ||
+  unzip -q "$package" ruddr.build ruddr.number AppxManifest.xml "$changes" \
+    server/ruddr.tar.gz -d "$work/msix" ||
   failed "Ruddr.msix isn't Windows' package, whole"
 
 # What each was built from: its commit, its number and its name.
@@ -187,20 +225,43 @@ server=$work/ruddr/server/changes.json
   # As ruddr_server/tool/build_bundle.sh starts it.
   sed -n '1s/^{"build": "\([0-9a-f]*\)", "buildNumber": \([0-9]*\), .*/\1 \2 the server it carries/p' \
     "$server"
-  printf '%s %s %s\n' "$(cat "$work/msix/ruddr.build")" \
-    "$(cat "$work/msix/ruddr.number")" Ruddr.msix
+  [ -z "$package" ] ||
+    printf '%s %s %s\n' "$(cat "$work/msix/ruddr.build")" \
+      "$(cat "$work/msix/ruddr.number")" Ruddr.msix
   printf '%s %s %s\n' "$(cat "$mac/ruddr.build")" "$(cat "$mac/ruddr.number")" \
     Ruddr.dmg
 } > "$work/built"
-[ "$(wc -l < "$work/built")" -eq 4 ] ||
+grep -q ' the server it carries$' "$work/built" ||
   failed "the server Linux's app carries doesn't say which build it is"
+# A line each, and no more: a build says this of itself once.
+records=4
+[ -n "$package" ] || records=3
+[ "$(wc -l < "$work/built")" -eq "$records" ] ||
+  failed "one of them says which build it is more than once:
+$(cat "$work/built")"
 if [ "$(cut -d ' ' -f 1,2 "$work/built" | sort -u | wc -l)" -ne 1 ]; then
   failed "they aren't of one build:
 $(cat "$work/built")"
 fi
-cmp -s "$work/ruddr/server/ruddr.tar.gz" "$work/msix/server/ruddr.tar.gz" ||
+[ -z "$package" ] ||
+  cmp -s "$work/ruddr/server/ruddr.tar.gz" "$work/msix/server/ruddr.tar.gz" ||
   failed "Windows' package carries another server than Linux's app"
 read -r commit number _ < "$work/built"
+
+if [ -n "$built" ]; then
+  step commit
+  # As main stands from there: ahead of it, or that very commit.
+  main=$(gh api "repos/$GH_REPO/compare/$commit...main?per_page=1" \
+    --jq .status) || failed "GitHub has no commit $commit"
+  case $main in
+    ahead | identical) ;;
+    *) failed "$commit isn't on main" ;;
+  esac
+  said=$(REHEARSAL=false RUDDR_RELEASE='' GITHUB_REF=refs/heads/main \
+    GITHUB_SHA=$commit "$root/tool/ci/release_commit.sh" 2>&1) ||
+    failed "$(printf '%s\n' "$said" | sed 's/^release_commit\.sh: //')"
+  printf '%s\n' "$said"
+fi
 
 step version
 git -C "$root" show "$commit:CHANGELOG.md" > "$work/CHANGELOG.md" ||
@@ -217,17 +278,27 @@ else
   {
     printf '%s %s\n' "$(changes_version "$work/ruddr/$changes")" "$archive"
     printf '%s the server it carries\n' "$(changes_version "$server")"
-    printf '%s Ruddr.msix\n' "$(changes_version "$work/msix/$changes")"
+    [ -z "$package" ] ||
+      printf '%s Ruddr.msix\n' "$(changes_version "$work/msix/$changes")"
     printf '%s Ruddr.dmg\n' \
       "$(cat "$mac/ruddr.version" 2> /dev/null || echo none)"
   } > "$work/versions"
+  # What gives a build its version, and its name at the Store.
+  if [ -n "$run" ]; then
+    for_it="-f version=$version on GitHub and RUDDR_RELEASE=$version on the Mac"
+    its_build='the repository the variables'
+  else
+    for_it="RUDDR_RELEASE=$version here and on the Mac"
+    its_build='its build'
+  fi
   if [ "$(cut -d ' ' -f 1 "$work/versions" | sort -u)" != "$version" ]; then
-    failed "they aren't all of $version: build them for it, with -f version=$version on GitHub and RUDDR_RELEASE=$version on the Mac:
+    failed "they aren't all of $version: build them for it, with $for_it:
 $(cat "$work/versions")"
   fi
   # As ruddr_flutter/windows/package.sh names one with no identity given.
-  if grep -q 'Name="Ruddr.Test"' "$work/msix/AppxManifest.xml"; then
-    failed "Ruddr.msix has a test's identity, which the Store takes for nobody's: give the repository the variables RUDDR_STORE_NAME, RUDDR_STORE_PUBLISHER and RUDDR_STORE_PUBLISHER_NAME, and build again"
+  if [ -n "$package" ] &&
+    grep -q 'Name="Ruddr.Test"' "$work/msix/AppxManifest.xml"; then
+    failed "Ruddr.msix has a test's identity, which the Store takes for nobody's: give $its_build RUDDR_STORE_NAME, RUDDR_STORE_PUBLISHER and RUDDR_STORE_PUBLISHER_NAME, and build again"
   fi
 fi
 draft=$(is_draft "$tag") || failed "GitHub didn't list its releases"
@@ -275,9 +346,14 @@ step draft
 (cd "$files" && gh release create "$tag" --draft --target "$commit" \
   --title "$title" --notes-file "$work/notes.md" -- *) ||
   failed "GitHub didn't take the draft whole: delete what it kept of $tag, with gh release delete $tag --repo $GH_REPO"
-mv "$package" "$out/Ruddr.msix" || failed "keeping Ruddr.msix failed"
+[ -z "$package" ] || mv "$package" "$out/Ruddr.msix" ||
+  failed "keeping Ruddr.msix failed"
 rm -rf "$work"
-printf '%s\n' "Windows' package, for the Store, is $out/Ruddr.msix"
+if [ -n "$package" ]; then
+  printf '%s\n' "Windows' package, for the Store, is $out/Ruddr.msix"
+else
+  printf '%s\n' "It has nothing for Windows, as --no-windows asked: build its package from $commit"
+fi
 if [ -n "$trial" ]; then
   printf '%s\n' "$tag is a draft, which never goes public."
 else

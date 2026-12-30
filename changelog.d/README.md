@@ -154,6 +154,8 @@ A release is what people outside get, once the owner approves it (first-release/
    ```
 
    The run's page says first what was walked, which has to be `main` as it is, then whether it holds, and each step of it in a table, a column a system. A step that failed has its picture's name there. The run makes packages of its own for it, on GitHub's machines (`ruddr_flutter/README.md`, *Its walks*).
+
+   With GitHub's machines off, walk it on ours, and say with the draft which system was walked and how.
 5. **Print what each place shows:**
 
    ```bash
@@ -167,12 +169,27 @@ A release is what people outside get, once the owner approves it (first-release/
    gh workflow run ci.yml --ref main   # every check, on that commit
    # Once they passed: Linux's app and Windows' package, and the Mac's.
    gh workflow run release.yml --ref main -f version=1.1.0
+   ruddr_server/tool/build_iroh.sh     # on the Mac, once for each version of iroh
    RUDDR_RELEASE=1.1.0 ruddr_flutter/macos/release.sh <folder>
    tool/release.sh --run <id> --mac <folder> --key <key> --mac-key <key> <folder>
    tool/release.sh --publish 1.1.0     # once the owner approves the draft
    ```
 
    Each build is given the version it's for: it carries the releases' changes alone, and is refused when the changelog's newest release is another. The first call of `tool/release.sh` takes what `release.yml`'s run `<id>` built and what `macos/release.sh` made on a Mac, refuses files of two commits or of another version, signs Linux's with the first key and the Mac's next version with the second, in the feed it writes, `appcast.xml`, and puts Linux's and the Mac's in a draft of the GitHub Release, which nobody outside sees. Windows' package stays in `<folder>` as `Ruddr.msix`, for the Microsoft Store. The second makes that draft public as it is: nothing is built again. Its header has the rest.
+
+   **With GitHub's machines off,** neither workflow runs. The checks then run on a PC of ours, every one of them on that commit, which gets the status `every-check` on GitHub. Linux's app and Windows' package are built on machines of ours too:
+
+   ```bash
+   RUDDR_RELEASE=1.1.0 tool/ci/release_here.sh <webkit-commit> <built>   # on Linux
+   # On Windows, with <built>/server as its ruddr_flutter/server, and Partner Center's three names.
+   RUDDR_RELEASE=1.1.0 tool/ci/release_windows.sh <folder>
+   # Its Ruddr.msix then goes in <built>/windows, with its sum in <built>/done.
+   tool/release.sh --built <built> --mac <folder> --key <key> --mac-key <key> <folder>
+   ```
+
+   `tool/release.sh` holds these files to all it holds a run's to. It also asks GitHub what `release.yml` asks before it builds: that the commit is on `main`, and that every check passed on it.
+
+   **With no package for Windows yet,** name `--no-windows` in that call, whichever way the files were built. The draft then has nothing for Windows, whose package is built later from the same commit.
 
 ### Baking a release
 

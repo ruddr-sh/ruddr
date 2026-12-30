@@ -11,7 +11,9 @@ import 'package:test/test.dart';
 /// reads as `gh` does, and `runs/<id>/<artifact>/` holds what it kept.
 /// `logs/<id>` is what a job said. `workflows` lists runs by what `gh run
 /// list` finds them by, a line each: the id, the workflow, the commit, the
-/// event and the status. `releases/<tag>/` holds a release: `draft`,
+/// event and the status. `compared/<commit>.json` is how `main` stands from a
+/// commit, and `statuses/<commit>.json` what a commit was told, each as
+/// GitHub's API gives it; `statuses/<commit>.refused` has it refused. `releases/<tag>/` holds a release: `draft`,
 /// `target`, `title`, `notes` and its `files/`; and `latest`, the tag of the
 /// one marked so.
 const _standInGh = r'''#!/bin/bash
@@ -56,6 +58,22 @@ case $call in
   api\ repos/ruddr-sh/ruddr/actions/jobs/*/logs)
     job=${call%/logs}
     cat "$here/logs/${job##*/}" ;;
+  api\ repos/ruddr-sh/ruddr/compare/*...main?per_page=1)
+    commit=${call##*/compare/}
+    commit=${commit%%...*}
+    if [[ ! -f $here/compared/$commit.json ]]; then
+      echo 'gh: Not Found (HTTP 404)' >&2
+      exit 1
+    fi
+    jq -r "$jq" "$here/compared/$commit.json" ;;
+  api\ repos/ruddr-sh/ruddr/commits/*/status)
+    commit=${call%/status}
+    told=$here/statuses/${commit##*/}
+    if [[ -f $told.refused ]]; then
+      echo 'gh: Resource not accessible by integration (HTTP 403)' >&2
+      exit 1
+    fi
+    if [[ -f $told.json ]]; then jq -r "$jq" "$told.json"; fi ;;
   'run download')
     if [[ ! -d $here/runs/${words[0]}/$name ]]; then
       echo 'no artifact matches any of the names or patterns provided' >&2
@@ -176,6 +194,30 @@ final class StandInGitHub {
     required String event,
     required String status,
   }) => _write('workflows', '$id $workflow $commit $event $status\n');
+
+  /// Has `main` stand from [commit] as [status] says: `identical`, `ahead`
+  /// of it, or, from a commit that isn't its own, `behind` or `diverged`.
+  void compareMain(String commit, {required String status}) =>
+      _write('compared/$commit.json', jsonEncode({'status': status}));
+
+  /// Tells [commit] the status [context], of [state], with [description].
+  void tellStatus(
+    String commit, {
+    required String context,
+    required String state,
+    required String description,
+  }) => _write(
+    'statuses/$commit.json',
+    jsonEncode({
+      'state': state,
+      'statuses': [
+        {'context': context, 'state': state, 'description': description},
+      ],
+    }),
+  );
+
+  /// Has GitHub refuse to say what [commit] was told, with a 403.
+  void refuseStatus(String commit) => _write('statuses/$commit.refused', '');
 
   /// Each release's tag, sorted.
   List<String> get tags => _names('releases');

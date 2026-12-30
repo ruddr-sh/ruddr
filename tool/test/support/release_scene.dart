@@ -37,6 +37,9 @@ final class ReleaseScene {
   /// The Mac's files.
   String get mac => '$folder/mac';
 
+  /// What tool/ci/release_here.sh and Windows' build leave on a PC of ours.
+  String get built => '$folder/built';
+
   /// Makes a checkout whose one commit holds [changelog].
   static Future<ReleaseScene> make({required String changelog}) async {
     await newChangelogRepo();
@@ -47,6 +50,7 @@ final class ReleaseScene {
         '../ruddr_flutter/tool/release_steps.sh',
         'ruddr_flutter/tool/release_steps.sh',
       ),
+      ('ci/release_commit.sh', 'tool/ci/release_commit.sh'),
     ]) {
       write(to, await File(from).readAsString());
     }
@@ -55,6 +59,7 @@ final class ReleaseScene {
       '755',
       '${repo.path}/tool/release.sh',
       '${repo.path}/tool/appcast.sh',
+      '${repo.path}/tool/ci/release_commit.sh',
     ]);
     write('CHANGELOG.md', changelog);
     final folder = await Directory.systemTemp.createTemp('release-');
@@ -133,6 +138,64 @@ final class ReleaseScene {
     String store = '12345Atlas.Ruddr',
     String windowsServer = _server,
   }) async {
+    github.keepRun(run, title: 'Release', conclusion: 'success');
+    await _keepLinux(
+      github.artifact(run, 'linux').path,
+      linux: linux,
+      server: server,
+      line: line,
+    );
+    await _keepWindows(
+      github.artifact(run, 'windows').path,
+      windows: windows,
+      store: store,
+      server: windowsServer,
+    );
+    await _keepMac(onMac);
+  }
+
+  /// Keeps what a release is made of as [keep] does, but built on a PC of
+  /// ours: Linux's app in [built], and Windows' package from [windows], or
+  /// none, each with its sum in [built]'s done.
+  Future<void> keepBuilt({
+    required Build linux,
+    required Build server,
+    required Build? windows,
+    required Build onMac,
+    String store = '12345Atlas.Ruddr',
+  }) async {
+    Directory('$built/linux').createSync(recursive: true);
+    await _keepLinux(
+      '$built/linux',
+      linux: linux,
+      server: server,
+      line: 'Draws a map.',
+    );
+    if (windows != null) {
+      Directory('$built/windows').createSync();
+      await _keepWindows(
+        '$built/windows',
+        windows: windows,
+        store: store,
+        server: _server,
+      );
+    }
+    _write(
+      '$built/done',
+      await _run('sha256sum', [
+        'linux/Ruddr-linux-x64.tar.gz',
+        if (windows != null) 'windows/Ruddr.msix',
+      ], from: built),
+    );
+    await _keepMac(onMac);
+  }
+
+  Future<void> _keepLinux(
+    String kept, {
+    required Build linux,
+    required Build server,
+    required String line,
+  }) async {
     final app = '$folder/ruddr';
     _write('$app/ruddr.build', '${linux.$1}\n');
     _write('$app/ruddr.number', '${linux.$2}\n');
@@ -148,25 +211,30 @@ final class ReleaseScene {
       "release_key() {\n  cat << 'KEY'\n"
           '${File('$key.pub').readAsStringSync()}KEY\n}\n',
     );
-    github.keepRun(run, title: 'Release', conclusion: 'success');
-    final kept = github.artifact(run, 'linux').path;
     await _run('tar', [
       ...['-czf', '$kept/Ruddr-linux-x64.tar.gz', '-C', folder, 'ruddr'],
     ]);
+  }
 
+  Future<void> _keepWindows(
+    String kept, {
+    required Build windows,
+    required String store,
+    required String server,
+  }) async {
     final package = '$folder/package';
     _write('$package/ruddr.build', '${windows.$1}\n');
     _write('$package/ruddr.number', '${windows.$2}\n');
     _write('$package/AppxManifest.xml', '<Identity\n    Name="$store" />\n');
-    _write('$package/server/ruddr.tar.gz', windowsServer);
+    _write('$package/server/ruddr.tar.gz', server);
     _write(
       '$package/$_appChanges',
       _changes('Draws a map.', version: windows.$3),
     );
-    await _run('zip', [
-      ...['-qr', '${github.artifact(run, 'windows').path}/Ruddr.msix', '.'],
-    ], from: package);
+    await _run('zip', ['-qr', '$kept/Ruddr.msix', '.'], from: package);
+  }
 
+  Future<void> _keepMac(Build onMac) async {
     _write('$mac/Ruddr.dmg', 'the image\n');
     _write('$mac/ruddr.build', '${onMac.$1}\n');
     _write('$mac/ruddr.number', '${onMac.$2}\n');
@@ -190,6 +258,16 @@ final class ReleaseScene {
     ...options,
     '$folder/out',
   ]);
+
+  /// Runs the first call as [draft] does, on what's [built] in place of a
+  /// run, with [options] besides.
+  Future<ProcessResult> draftBuilt({List<String> options = const []}) =>
+      _release([
+        ...['--built', built, '--mac', mac, '--key', key],
+        ...['--mac-key', macKey],
+        ...options,
+        '$folder/out',
+      ]);
 
   /// Runs the second call, for [version].
   Future<ProcessResult> publish(String version) =>
