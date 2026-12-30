@@ -1366,9 +1366,11 @@ class ChatBody extends HookConsumerWidget {
               ),
       ),
     );
+    // Whether its state covers all of it, full screen (L148).
+    final full = draft == null && fullStateIn(context, ref, chat);
     // What's staged waits in its tab on the box's top edge, drawn over the
     // thread, while the composer stands (design page 22, 2).
-    final tab = draft == null && !archived && !fullStateIn(context, ref, chat)
+    final tab = draft == null && !archived && !full
         ? StagedTab(chat: chat)
         : null;
     // Where its agent answered you stands over the box with it, the
@@ -1386,6 +1388,7 @@ class ChatBody extends HookConsumerWidget {
     );
     return SeesChat(
       chat: draft == null ? chat : draft.started,
+      covered: full,
       child: CustomMultiChildLayout(
         delegate: ComposerUnder(),
         children: [
@@ -1400,11 +1403,7 @@ class ChatBody extends HookConsumerWidget {
             child: LaidOut(
               onLaidOut: (size) => onBoxLaidOut?.call(size),
               child: BoxPlace(
-                child: _BoxFold(
-                  gone: draft == null && fullStateIn(context, ref, chat),
-                  inCard: inCard,
-                  child: foot,
-                ),
+                child: _BoxFold(gone: full, inCard: inCard, child: foot),
               ),
             ),
           ),

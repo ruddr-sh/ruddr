@@ -361,6 +361,37 @@ void main() {
   );
 
   testWidgets(
+    "Given Search's reply read at its foot, then Retry fix's at its own, "
+    "when Search is opened again, and Send feedback clicked in the R's menu, "
+    "then the form quotes Search's reply (A741).",
+    (tester) async {
+      final backend = FakeBackend(
+        chats: [searchOnOpus, ChatState.retryFix],
+        threads: {
+          ChatState.search.id: ChatState.searchThread,
+          ChatState.retryFix.id: [
+            AgentMessage(
+              id: 'retry-reply',
+              at: DateTime(2026, 11, 6, 14, 24),
+              messageId: 'retry-reply',
+              text: 'The backoff counts its first try as a retry.',
+            ),
+          ],
+        },
+      );
+      await openChatOn(tester, backend, searchOnOpus);
+      await showChat(tester, ChatState.retryFix.id);
+      await settle(tester);
+
+      await showChat(tester, ChatState.search.id);
+      await settle(tester);
+      await openSendFeedback(tester);
+
+      expect(formFields(tester).quote, ChatState.searchReply);
+    },
+  );
+
+  testWidgets(
     'Given the window open on Search\'s chats with no chat opened since Ruddr started, '
     "when Send feedback is clicked in the R's menu, "
     'then the quote\'s place says "Open the chat it\'s in first", and Send it is faded (feedback.md#8).',

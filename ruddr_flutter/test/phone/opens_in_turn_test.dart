@@ -1,20 +1,24 @@
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/call.dart' show conversationNamed;
+import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_doors.dart' show ChatDoor;
 
-import '../shell/opens_in_turn_test.dart' show reply;
+import '../shell/opens_in_turn_test.dart' show reply, searchFinished;
 import '../shell/opens_where_left_test.dart'
     show releaseNotes, repliesOf, scrollUpTo, topOf;
 import '../shell/warm_chat_test.dart' show fieldOf, rowOf;
 import '../support/app.dart';
+import '../support/calls.dart' show deliverCall;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/opens_in_turn.dart';
 import '../support/phone.dart';
 import '../support/system.dart' show setReducedMotion;
 import 'opens_where_left_test.dart' show backHome;
+import 'push_in_front_test.dart' show toasts;
 
 // A chat opens a part a frame on the phone too (A687): its app bar and its box
 // in the tap's own frame, then its rows from the newest up, or from those you
@@ -44,6 +48,11 @@ Opened openedOf(WidgetTester tester) {
         .length,
   );
 }
+
+/// [chat]'s screen, in sight or on its way in.
+Finder _screenOf(ChatId chat) => find.byWidgetPredicate(
+  (widget) => widget is ChatScreen && widget.chat == chat,
+);
 
 void main() {
   group(
@@ -147,6 +156,72 @@ void main() {
             (right, words.containsAll([reply(30), reply(22)]), doors),
             (0.0, true, 1),
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given Release notes, thirty replies long, and the phone in front on Search,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [ChatState.search, releaseNotes],
+          projects: Projects.all,
+          threads: {
+            ChatState.search.id: ChatState.searchThread,
+            releaseNotes.id: repliesOf(30),
+          },
+        ),
+      );
+
+      Future<void> startOnSearch(WidgetTester tester) async {
+        await startInTurn(tester, backend);
+        openChat(tester, ChatState.search.id);
+        await settle(tester);
+      }
+
+      testWidgets(
+        "when Release notes opens over it, and Search's turn finishes before all of it is there, "
+        'then no toast shows, and the server hears that you read Search still, and have it (A741).',
+        (tester) async {
+          await startOnSearch(tester);
+
+          openChat(tester, releaseNotes.id);
+          await tester.pump();
+          await deliverCall(tester, backend, searchFinished);
+
+          final place = backend.places.last;
+          expect(
+            (
+              releaseNotes: tester.getRect(_screenOf(releaseNotes.id)).left,
+              toasts: toasts(),
+              reads: place.reads.join(', '),
+              shown: place.shown.join(', '),
+            ),
+            (
+              releaseNotes: phoneDrawing.width,
+              toasts: 0,
+              reads: conversationNamed(ChatState.search.id.value),
+              shown: '${searchFinished.id}',
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Release notes opens over it, and Search's turn finishes once it shows, "
+        "then Search's toast shows (A741).",
+        (tester) async {
+          await startOnSearch(tester);
+
+          openChat(tester, releaseNotes.id);
+          await settle(tester);
+          await deliverCall(tester, backend, searchFinished);
+
+          expect(toasts(), 1);
         },
       );
     },

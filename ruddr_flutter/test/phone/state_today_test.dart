@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart'
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/phone/chat_screen.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart';
@@ -19,12 +20,14 @@ import '../shell/state_next_test.dart' show landingTogether, rowSays;
 import '../shell/state_today_test.dart'
     show markOf, near, releasedThenExportPath, wordsShown;
 import '../support/app.dart' show deliver;
+import '../support/calls.dart' show deliverCall;
 import '../support/motion.dart';
 import '../support/phone.dart';
 import '../support/quiet_fixtures.dart' show toldOf;
 import '../support/state_page_fixtures.dart';
 import '../support/state_strip.dart';
 import '../support/system.dart';
+import 'push_in_front_test.dart' show toasts;
 
 // Today and Next on the phone (state.md, *Today and Next on the phone*;
 // design page 8's round 2, B, settled with the owner's notes, 2026-11-15):
@@ -94,6 +97,17 @@ Finder fullButton(String label) => inState(
 Offset onTheDay(WidgetTester tester) => Offset(
   readLineX(tester),
   tester.getCenter(laneFaceOf(StatePage.implementer.id)).dy,
+);
+
+/// Sync v2's turn, which finished in its conversation.
+final syncFinished = Call(
+  id: 63,
+  item: CallItem(CallType.finished, StatePage.syncV2.id),
+  at: DateTime(2026, 11, 6, 14, 32),
+  showAs: CallShow.toast,
+  chatName: StatePage.syncV2.name,
+  avatarSeed: 'sync',
+  title: 'Batch retries is in.',
 );
 
 /// Two fingers come down [from] apart either side of [at], and spread
@@ -919,6 +933,45 @@ void main() {
 
         expect(modes, [SystemUiMode.immersiveSticky, SystemUiMode.edgeToEdge]);
       });
+
+      testWidgets(
+        'when you tap Expand, and its turn finishes, '
+        'then its toast shows, and the server hears that you read no chat (A741).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          await deliverCall(tester, backend, syncFinished);
+
+          expect(
+            (toasts: toasts(), reads: backend.places.last.reads.join(', ')),
+            (toasts: 1, reads: ''),
+          );
+        },
+      );
+
+      testWidgets(
+        'when you tap Expand, then Collapse, '
+        'then the server hears that you read its conversation again (A741).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend, window: phoneSideways);
+          final before = backend.places.last.reads.join(', ');
+
+          await tapAndLetEnd(tester, fullButton('Expand'));
+          final full = backend.places.last.reads.join(', ');
+          await tapAndLetEnd(tester, fullButton('Collapse'));
+
+          final conversation = conversationNamed(StatePage.syncV2.id.value);
+          expect(
+            (
+              before: before,
+              full: full,
+              after: backend.places.last.reads.join(', '),
+            ),
+            (before: conversation, full: '', after: conversation),
+          );
+        },
+      );
 
       testWidgets(
         'when you tap Expand, and the phone turns upright and back sideways, '

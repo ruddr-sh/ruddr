@@ -1023,7 +1023,11 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
               chatAreaShows(ref, known);
         },
         child: _KeyboardBack(
-          child: ThreadCover(covered: covered, child: _visiting(known, screen)),
+          child: ThreadCover(
+            covered: covered,
+            inTurn: true,
+            child: _visiting(known, screen),
+          ),
         ),
       ),
     ),
