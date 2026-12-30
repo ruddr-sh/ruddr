@@ -125,7 +125,7 @@ class ProjectViews extends ConsumerWidget {
           // A project on GitHub has its issues, over its PRs, with no count
           // and no dot: what needs you calls through the inbox (A400;
           // github.md, *Nothing here calls you*), on the phone too (A473).
-          if (project.gitHub != null)
+          if (ProjectPage.issues.isIn(project))
             ProjectViewRow(
               key: const ValueKey(ProjectPage.issues),
               glyph: Glyphs.issue,
@@ -136,7 +136,7 @@ class ProjectViews extends ConsumerWidget {
           // A project on GitHub has its PRs (A381), on the phone too
           // (github.md, *Pull requests on the phone*; A472); none counts,
           // as its lanes are read once it opens (*Reads and refresh*).
-          if (project.gitHub != null)
+          if (ProjectPage.pullRequests.isIn(project))
             ProjectViewRow(
               key: const ValueKey(ProjectPage.pullRequests),
               glyph: Glyphs.pullRequest,
@@ -329,9 +329,10 @@ List<Project> projectsFound(List<Project> projects, String find) => [
 /// open one glides to its own.
 /// Folded, the open row counts the folded projects that need you, beside
 /// its dot; unfolded, each dot is on its own project, so no dot moves.
-/// Another project's row opens it, on its Overview; on the phone, where
-/// it sits at Home's foot under your thumb, on its views and chats (the
-/// shell page's phone, note 3). While Home's Find looks for [find] in
+/// Another project's row opens it and folds the list to it, on the page the
+/// chat area shows, or on its Overview ([RailViews.pickProject]; L713); on
+/// the phone, where it sits at Home's foot under your thumb, on its views
+/// and chats (the shell page's phone, note 3). While Home's Find looks for [find] in
 /// Projects, every project whose name holds it, folded or not, and those
 /// alone (L391).
 class ProjectList extends ConsumerWidget {
@@ -385,7 +386,7 @@ class ProjectList extends ConsumerWidget {
                   ? ref.read(railChoicesProvider.notifier).fold
                   : () => ref
                         .read(railProvider.notifier)
-                        .openProject(project.id, overview: !phone),
+                        .pickProject(project.id, overview: !phone),
             ),
         ],
       ),

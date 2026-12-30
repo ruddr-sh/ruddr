@@ -195,6 +195,12 @@ class RailChoicesNotifier extends Notifier<RailChoices> {
   /// Unfolds the projects at the rail's foot, or folds them again.
   void fold() => _keep(state.copyWith(folded: !state.folded));
 
+  /// Folds the projects at the rail's foot to the open one, as you pick
+  /// another among them (L713); folded already, they stay so.
+  void foldProjects() {
+    if (!state.folded) fold();
+  }
+
   /// Shows Chats through [lens].
   void look(ChatsLens lens) => _keep(state.copyWith(lens: lens));
 

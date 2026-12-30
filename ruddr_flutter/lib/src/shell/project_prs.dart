@@ -38,6 +38,7 @@ import 'issue_glance.dart';
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
+import 'list_spots.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
@@ -656,6 +657,8 @@ class _Lane extends HookConsumerWidget {
             failed: failed,
             again: readAgain,
           );
+    final spots = ref.read(listSpotsProvider);
+    final listed = (lane, project.gitHub);
     final sides = _sidesOf(context);
     // Under the phone's switch, which keeps its own room.
     final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
@@ -733,11 +736,14 @@ class _Lane extends HookConsumerWidget {
                     loads: loads,
                   );
             return GlideScrollView.slivers(
+              // Each lane stands where you left it (A344, L713).
+              spot: spots.projectScrollOf(project.id, listed),
               padding: padding,
               slivers: [
                 if (columns != null)
                   SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
                 GlideList(
+                  rows: spots.projectRowsOf(project.id, listed),
                   children: [
                     if (pulls?.outOfReachSince case final since?)
                       GitHubOutOfReach(

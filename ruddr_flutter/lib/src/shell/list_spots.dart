@@ -12,9 +12,11 @@ import 'margin.dart' show ThreadsFilter;
 /// Decisions, its Threads and its Code's Work and Files, each by the chat
 /// and the list, on the desktop and the phone, with the folds you opened in
 /// them and the threads you chose to see, which are part of where a list
-/// stands; and a project's, as each tab of its Issues (A400). A list built again, as its chat shows again, as its screen comes
-/// back on the phone, or as you come back to it from what it opened, stands
-/// where you left it. It lives while the app runs.
+/// stands; and a project's, as each tab of its Issues (A400), each lane of
+/// its PRs and the lists of its other views (L713). A list built again, as
+/// its chat shows again, as its screen comes back on the phone, or as you
+/// come back to it from what it opened, stands where you left it. It lives
+/// while the app runs.
 final listSpotsProvider = Provider<ListSpots>((ref) => ListSpots());
 
 /// Where a list scrolls to, and how tall its rows stood.

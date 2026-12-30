@@ -173,7 +173,7 @@ class RailFindNotifier extends Notifier<RailFind?> {
   /// Opens [project] in Projects, as a click on its row does.
   void openProject(ProjectId project) {
     if (ref.read(openProjectProvider)?.id != project) {
-      ref.read(railProvider.notifier).openProject(project);
+      ref.read(railProvider.notifier).pickProject(project);
     }
     _close();
   }
