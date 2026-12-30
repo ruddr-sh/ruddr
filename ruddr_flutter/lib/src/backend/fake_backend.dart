@@ -2808,6 +2808,35 @@ class FakeBackend implements Backend {
     return told.stream;
   }
 
+  /// What the messages of the chats say of the words a Find among them looks
+  /// for; none unless a test says. While [holdsMessages], each search waits in
+  /// [messagesFinds] for the test to tell it.
+  List<MessagesIn> Function(String words) messagesSaying = (_) => const [];
+  var holdsMessages = false;
+
+  /// The searches of every chat's messages held and not ended, the latest
+  /// last.
+  final messagesFinds = <FakeMessagesFind>[];
+
+  /// The words each such search asked for looked for.
+  final messagesFindsAsked = <String>[];
+
+  @override
+  Stream<MessagesFound> findInMessages(String words) {
+    messagesFindsAsked.add(words);
+    if (!holdsMessages) {
+      return Stream.value(
+        MessagesFound(chats: messagesSaying(words), done: true),
+      );
+    }
+    late final FakeMessagesFind find;
+    final told = StreamController<MessagesFound>(
+      onCancel: () => messagesFinds.remove(find),
+    );
+    messagesFinds.add(find = FakeMessagesFind._(words, told));
+    return told.stream;
+  }
+
   /// [chat]'s map changes from its stretch [first] on to [change]'s, as the
   /// server cuts what the chat gained, and its stream tells of it.
   void mapGrows(ChatId chat, int first, ChatMap change) {
@@ -15606,6 +15635,27 @@ class FakeSession {
       agentVersion: session.agentVersion,
       subscription: session.subscription,
     );
+  }
+}
+
+/// A search of every chat's messages for [words] a window asked for, which
+/// the test has find what it says.
+class FakeMessagesFind {
+  FakeMessagesFind._(this.words, this._told);
+
+  final String words;
+  final StreamController<MessagesFound> _told;
+
+  /// It found [chats], all of them once [done].
+  void finds(List<MessagesIn> chats, {bool done = false}) {
+    _told.add(MessagesFound(chats: chats, done: done));
+    if (done) unawaited(_told.close());
+  }
+
+  /// It failed with [error].
+  void fails(Object error) {
+    _told.addError(error);
+    unawaited(_told.close());
   }
 }
 

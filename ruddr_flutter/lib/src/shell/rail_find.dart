@@ -16,12 +16,15 @@ import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'bring_in.dart' show bringInProvider;
 import 'chat_find.dart';
+import 'chat_find_view.dart' show openFoundIn;
 import 'chat_list.dart';
 import 'chat_menu.dart' show ArchivedChats;
 import 'decisions_state.dart' show sidePanelProvider;
 import 'found_words.dart' show FoundWords;
 import 'keys_place.dart' show keysPlaceProvider;
+import 'messages_find_state.dart' show messagesWaitOf;
 import 'new_chat.dart' show newChatDraftsProvider, newChatProvider;
+import 'on_its_way.dart' show WaitsFor;
 import 'open_chat.dart';
 import 'phone_line.dart' show phoneFrameProvider;
 import 'projects_rail.dart' show projectsFound;
@@ -44,7 +47,7 @@ class RailFind {
   const RailFind({
     required this.view,
     this.panelWhole = false,
-    this.chat,
+    this.row,
     this.project,
   });
 
@@ -56,15 +59,11 @@ class RailFind {
   final bool panelWhole;
 
   /// The one ↑ and ↓ went to; none while the first one found is ready.
-  final ChatId? chat;
+  final FoundRow? row;
   final ProjectId? project;
 
-  RailFind _on({ChatId? chat, ProjectId? project}) => RailFind(
-    view: view,
-    panelWhole: panelWhole,
-    chat: chat,
-    project: project,
-  );
+  RailFind _on({FoundRow? row, ProjectId? project}) =>
+      RailFind(view: view, panelWhole: panelWhole, row: row, project: project);
 }
 
 /// The rail's Find, null while it's closed.
@@ -138,10 +137,10 @@ class RailFindNotifier extends Notifier<RailFind?> {
     keys.requestFocus();
   }
 
-  /// Puts ↑ and ↓ on [chat], or on [project], or on none, for the first one
+  /// Puts ↑ and ↓ on [row], or on [project], or on none, for the first one
   /// found.
-  void pick({ChatId? chat, ProjectId? project}) =>
-      state = state?._on(chat: chat, project: project);
+  void pick({FoundRow? row, ProjectId? project}) =>
+      state = state?._on(row: row, project: project);
 
   /// Closes it, as Escape and × do: the rail as it was, the keys and the
   /// cursor where they were.
@@ -169,6 +168,9 @@ class RailFindNotifier extends Notifier<RailFind?> {
     }
     _opened(true);
   }
+
+  /// A row under Messages opened its chat, the one open already too.
+  void openedMessage() => _opened(true);
 
   /// Opens [project] in Projects, as a click on its row does.
   void openProject(ProjectId project) {
@@ -369,7 +371,11 @@ class _RailFindField extends HookConsumerWidget {
       projects ? projectsFindProvider : chatsFindProvider,
     );
     final looks = open && words.trim().isNotEmpty;
-    final chats = looks && !projects ? rowsFound(ref, words) : const <Chat>[];
+    final rows = looks && !projects ? rowsFound(ref, words) : const <Chat>[];
+    final said = looks && !projects
+        ? messagesListed(ref, rows)
+        : const <FoundMessage>[];
+    final chats = foundRows(rows, said);
     final named = looks && projects
         ? projectsFound(
             ref.watch(projectsProvider).value ?? const <Project>[],
@@ -387,9 +393,8 @@ class _RailFindField extends HookConsumerWidget {
     void step(int by) {
       int next(int at, int of) => (at + by).clamp(0, of - 1);
       if (chats.isNotEmpty) {
-        final ready = readyIn([for (final chat in chats) chat.id], find.chat);
-        final at = chats.indexWhere((chat) => chat.id == ready);
-        finds.pick(chat: chats[next(at, chats.length)].id);
+        final at = chats.indexOf(readyIn(chats, find.row)!);
+        finds.pick(row: chats[next(at, chats.length)]);
       } else if (named.isNotEmpty) {
         final ready = readyIn([
           for (final project in named) project.id,
@@ -409,10 +414,13 @@ class _RailFindField extends HookConsumerWidget {
         case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
           if (event is! KeyDownEvent) break;
           if (chats.isNotEmpty) {
-            final ready = readyIn([
-              for (final chat in chats) chat.id,
-            ], find.chat);
-            finds.openChat(chats.firstWhere((chat) => chat.id == ready));
+            final at = chats.indexOf(readyIn(chats, find.row)!);
+            if (at < rows.length) {
+              finds.openChat(rows[at]);
+            } else {
+              final found = said[at - rows.length];
+              openFoundIn(context, ref, found.said, found.words);
+            }
           } else if (named.isNotEmpty) {
             finds.openProject(
               readyIn([for (final project in named) project.id], find.project)!,
@@ -493,10 +501,13 @@ class FoundChats extends HookConsumerWidget {
     });
     final looks = find.trim().isNotEmpty;
     final (:chats, :focus) = chatsListed(ref, find);
-    final picked = ref.watch(railFindProvider.select((find) => find?.chat));
-    final ready = looks
-        ? readyIn([for (final chat in rowsFound(ref, find)) chat.id], picked)
-        : null;
+    final picked = ref.watch(railFindProvider.select((find) => find?.row));
+    final found = looks ? allFound(ref, find) : const <FoundRow>[];
+    final (ready, message) = switch (readyIn(found, picked)) {
+      (:final chat, message: false) => (chat, null),
+      (:final chat, message: true) => (null, chat),
+      null => (null, null),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -506,8 +517,17 @@ class FoundChats extends HookConsumerWidget {
             bars: BarsAt.head,
             controller: scroll,
             slivers: [
-              if (looks && chats.isEmpty)
-                const SliverToBoxAdapter(child: ChatFindEmpty()),
+              if (looks && found.isEmpty)
+                switch (messagesWaitOf(ref)) {
+                  final wait? => SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: WaitsFor(
+                      wait: wait,
+                      builder: (_) => const SizedBox.shrink(),
+                    ),
+                  ),
+                  null => const SliverToBoxAdapter(child: ChatFindEmpty()),
+                },
               ChatList(
                 chats: chats,
                 grouped: ref.watch(
@@ -525,6 +545,7 @@ class FoundChats extends HookConsumerWidget {
                     picked: ready,
                   ),
                 ),
+              FoundInMessages(find: find, picked: message),
             ],
           ),
         ),

@@ -181,6 +181,15 @@ class ChatFind extends Notifier<ChatFinding> {
 
   var _serial = 0;
 
+  /// The last place it had its thread go to that a thread took ([took]): one
+  /// that comes to show the chat takes a later one, as the chat a Find among
+  /// your chats opens at a message (A630), and none before it.
+  int get taken => _taken;
+  var _taken = 0;
+
+  /// The chat's thread went where [goes] has it.
+  void took(FindGoes goes) => _taken = goes.serial;
+
   @override
   ChatFinding build() {
     // The PC's Ruddr may be back from the update it was asked for.
@@ -196,12 +205,33 @@ class ChatFind extends Notifier<ChatFinding> {
     return const ChatFinding();
   }
 
+  void _hears() => _open ??= ref.listen(_openProvider(chat), (_, open) {
+    if (!open) _closed();
+  });
+
+  /// It opens on [typed] at [to], the newest message a Find among your chats
+  /// found in this one (A630): the chat goes there at once, and the rest
+  /// come as it reads the chat back, [to] standing until it's read.
+  void lookAt(String typed, FoundItem to) {
+    _hears();
+    _stop();
+    _waits = null;
+    _from ??= _reads;
+    state = ChatFinding(
+      typed: typed,
+      found: [to],
+      told: true,
+      on: 0,
+      asks: state.asks + 1,
+      goes: FindGoes._(++_serial, to: to),
+    );
+    _find();
+  }
+
   /// You asked for it: the cursor goes in its words, which it looks for
   /// anew unless it holds what they find.
   void ask() {
-    _open ??= ref.listen(_openProvider(chat), (_, open) {
-      if (!open) _closed();
-    });
+    _hears();
     state = state._with(asks: state.asks + 1);
     if (_asked == null) _find();
   }

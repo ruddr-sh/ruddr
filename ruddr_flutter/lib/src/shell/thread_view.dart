@@ -1322,7 +1322,7 @@ class _Thread extends HookConsumerWidget {
     final finds = ref.watch(
       chatFindProvider(chat).select((finding) => finding.goes),
     );
-    final found = useRef(finds?.serial);
+    final found = useRef(ref.read(chatFindProvider(chat).notifier).taken);
     // The word it goes to, down the view; null while it isn't drawn.
     Rect? wordInView() {
       final view = scroll.position.context.notificationContext
@@ -1367,6 +1367,7 @@ class _Thread extends HookConsumerWidget {
         return;
       }
       found.value = finds.serial;
+      ref.read(chatFindProvider(chat).notifier).took(finds);
       if (finds.back case (:final place, :final at)?) {
         seeks.value = null;
         if (place?.at case final item? when at != null) {

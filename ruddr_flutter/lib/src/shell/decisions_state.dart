@@ -10,6 +10,7 @@ import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart';
+import '../model/chat_find.dart' show FoundItem;
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
@@ -1868,6 +1869,27 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ref.read(chatFindProvider(chat).notifier).ask();
   }
 
+  /// Opens [chat] at [to], the newest message in it that a Find among your
+  /// chats found for [words], with its own Find beside it on them, or, on
+  /// the phone, in its bar, Back going back to that Find (A630).
+  void openFoundIn(ChatId chat, String words, FoundItem to) {
+    ref.opening(() {
+      ref.read(openChatIdProvider.notifier).open(chat);
+      final Object? owner = chat;
+      final held = ref.read(sidePanelsProvider)[owner] ?? const SidePanel();
+      _panel = held._finding(
+        FindHeld(
+          chat,
+          inChat: ref.read(phoneFrameProvider).stands,
+          wasExpanded: held.find?.wasExpanded ?? held.expanded,
+        ),
+        expanded: false,
+      );
+    }, thread: chat);
+    ref.read(actedInPanelProvider.notifier).acted(inPanel: false);
+    ref.read(chatFindProvider(chat).notifier).lookAt(words, to);
+  }
+
   /// Shows the chat of the Find the panel holds, at the [at]th it found: the
   /// panel docked beside it, or, on the phone, the chat over Find's screen
   /// ([FindHeld.inChat]), for Back to go back to its list.
@@ -1907,12 +1929,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ref.read(typeInProvider.notifier).ask(find.of);
   }
 
-  /// Back to the list of Find from the chat at one it found, on the phone,
-  /// the cursor in its words.
+  /// To the list of Find from the chat at one it found, on the phone, the
+  /// cursor in its words: back to it, or, in a chat that a Find among your
+  /// chats opened there (A630), over it.
   void backToFound() {
     final find = state.find;
     if (find == null || !find.inChat) return;
-    ref.backOnPhone();
+    final list = (PlaceKind.find, find.of);
+    if (!ref.backOnPhone(to: list)) return openFind(find.of);
     ref.read(chatFindProvider(find.of).notifier).ask();
   }
 

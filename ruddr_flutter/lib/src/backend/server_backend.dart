@@ -2078,6 +2078,20 @@ final class ServerBackend implements Backend {
   Stream<ChatFound> findInChat(ChatId chat, String words) =>
       _refusedOn(_api.findInChat(chat.value, words)).map(chatFoundOf);
 
+  /// A server from before S836, as a phone newer than its PC meets, looks in
+  /// none: Find goes on by the chats' rows alone.
+  @override
+  Stream<MessagesFound> findInMessages(String words) =>
+      _refusedOn(_api.findInMessages(words))
+          .map(messagesFoundOf)
+          .transform(
+            StreamTransformer.fromHandlers(
+              handleError: (error, stack, sink) => error is ServerLacks
+                  ? sink.add(const MessagesFound(done: true))
+                  : sink.addError(error, stack),
+            ),
+          );
+
   @override
   Future<ChatMap> chatMap(ChatId chat) async =>
       chatMapOf(await _api.chatMap(chat.value));

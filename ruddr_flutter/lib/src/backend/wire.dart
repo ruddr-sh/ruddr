@@ -4432,21 +4432,31 @@ ChatFound chatFoundOf(wire.ChatFound told) => ChatFound(
   more: told.more,
 );
 
+/// [told], what a Find among your chats found in their messages since it last
+/// said (S836), less what is of a kind the app doesn't know.
+MessagesFound messagesFoundOf(wire.ChatsFound told) => MessagesFound(
+  chats: [
+    for (final said in told.chats)
+      if ((_foundItemOf(said.newest), _foundKindOf(said.said)) case (
+        final newest?,
+        final by?,
+      ))
+        MessagesIn(
+          chat: ChatId(said.chatId),
+          newest: newest,
+          at: said.at,
+          by: by,
+          count: said.count,
+        ),
+  ],
+  done: told.done,
+);
+
 /// [item] as Find lists it: another agent's by its name, and a decision by
 /// its code, as P4. Its marks stay behind: the app lights the words by the
 /// same reading of them wherever it draws them ([FindWords]).
 FoundItem? _foundItemOf(wire.ChatFoundItem item) {
-  final kind = switch (item.kind) {
-    wire.ChatFoundKind.yours => FoundKind.yours,
-    wire.ChatFoundKind.agent => FoundKind.agent,
-    wire.ChatFoundKind.mailIn => FoundKind.mailIn,
-    wire.ChatFoundKind.mailOut => FoundKind.mailOut,
-    wire.ChatFoundKind.decision => FoundKind.decision,
-    wire.ChatFoundKind.page => FoundKind.page,
-    wire.ChatFoundKind.thread => FoundKind.thread,
-    wire.ChatFoundKind.attached => FoundKind.attached,
-    wire.ChatFoundKind.unknown => null,
-  };
+  final kind = _foundKindOf(item.kind);
   if (kind == null) return null;
   return FoundItem(
     itemId: item.itemId,
@@ -4457,6 +4467,19 @@ FoundItem? _foundItemOf(wire.ChatFoundItem item) {
     text: item.text,
   );
 }
+
+/// [kind] as Find has it; null for one the app doesn't know.
+FoundKind? _foundKindOf(wire.ChatFoundKind kind) => switch (kind) {
+  wire.ChatFoundKind.yours => FoundKind.yours,
+  wire.ChatFoundKind.agent => FoundKind.agent,
+  wire.ChatFoundKind.mailIn => FoundKind.mailIn,
+  wire.ChatFoundKind.mailOut => FoundKind.mailOut,
+  wire.ChatFoundKind.decision => FoundKind.decision,
+  wire.ChatFoundKind.page => FoundKind.page,
+  wire.ChatFoundKind.thread => FoundKind.thread,
+  wire.ChatFoundKind.attached => FoundKind.attached,
+  wire.ChatFoundKind.unknown => null,
+};
 
 /// [map] as the thread's scrollbar measures the chat by it (S119).
 ChatMap chatMapOf(wire.ChatMap map) => ChatMap(

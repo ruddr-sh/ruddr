@@ -534,6 +534,10 @@ class PhoneLine extends Notifier<PhoneSteps> {
     state = PhoneSteps(_once([home, ...all.skip(1)], now.place), began: began);
   }
 
+  /// Whether Back goes to [place] from the screen that shows.
+  bool leadsTo(Place place) =>
+      _under(ref.read, _line, _top).lastOrNull?.place == place;
+
   /// Goes back to the screen under the one that shows, as you left it.
   void back() {
     final top = _top;
@@ -670,10 +674,13 @@ extension PhoneLineOf on Ref {
       : open();
 
   /// Goes back on the phone ([PhoneLine.back]), and says whether it's the
-  /// phone's to: never in the desktop's frame.
-  bool backOnPhone() {
+  /// phone's to: never in the desktop's frame, nor, given [to], where Back
+  /// goes elsewhere.
+  bool backOnPhone({Place? to}) {
     if (!read(phoneFrameProvider).stands) return false;
-    read(phoneLineProvider.notifier).back();
+    final line = read(phoneLineProvider.notifier);
+    if (to != null && !line.leadsTo(to)) return false;
+    line.back();
     return true;
   }
 }

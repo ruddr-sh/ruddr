@@ -662,6 +662,13 @@ abstract interface class Backend {
   /// other words.
   Stream<ChatFound> findInChat(ChatId chat, String words);
 
+  /// The chats where [words], as you typed them, were said, archived ones
+  /// too, a thread's messages as its line's in its chat (S836;
+  /// [FindWords]): each with its newest that says them, told as the server
+  /// finds it. It ends as nobody listens, and as a device asks for other
+  /// words.
+  Stream<MessagesFound> findInMessages(String words);
+
   /// Stages [text], the words of [chat]'s box, with what else it holds, as
   /// [setDraft] takes it, on top of its staged messages, and clears its
   /// draft, as a send does (S118; chat.md, *Stage a message, send another,

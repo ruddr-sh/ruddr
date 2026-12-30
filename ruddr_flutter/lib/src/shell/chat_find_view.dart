@@ -32,6 +32,7 @@ import 'list_spots.dart';
 import 'older_ruddr.dart';
 import 'on_its_way.dart';
 import 'phone_line.dart';
+import 'rail_find.dart' show railFindProvider;
 import 'side_panel.dart' show WindowBody, sideWidthsProvider;
 import 'time.dart'
     show
@@ -136,6 +137,24 @@ class ChatFindField extends HookConsumerWidget {
 void _stay(BuildContext context, WidgetRef ref) {
   final panel = ref.read(sidePanelProvider.notifier)..stayAtFound();
   if (_covers(context, ref)) panel.close();
+}
+
+/// Opens the chat where [words] were [said] at the newest that says them, as
+/// the Find among your chats lists it: the chat's own Find beside it, on
+/// them, and in a window that holds no panel beside the chat, the chat alone
+/// (A630). The rail's Find ends there, as with any chat it opens, the chat
+/// open already too.
+void openFoundIn(
+  BuildContext context,
+  WidgetRef ref,
+  MessagesIn said,
+  String words,
+) {
+  ref
+      .read(sidePanelProvider.notifier)
+      .openFoundIn(said.chat, words, said.newest);
+  ref.read(railFindProvider.notifier).openedMessage();
+  if (_covers(context, ref)) _stay(context, ref);
 }
 
 /// Whether Find's panel stands in the chat's place, in a desktop's window
