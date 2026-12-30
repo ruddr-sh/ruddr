@@ -10119,6 +10119,14 @@ class FakeBackend implements Backend {
     _reviewArrivalChanges.add(page);
   }
 
+  /// The reviews whose packages that couldn't be prepared were asked for
+  /// again, in order; how they go is told by [tellReviewArrival].
+  final packagesAskedAgain = <PageId>[];
+
+  @override
+  Future<void> preparePackagesAgain(PageId page) async =>
+      packagesAskedAgain.add(page);
+
   @override
   Stream<ReviewArrival> watchReviewArrival(PageId page) =>
       Stream.multi((listener) {

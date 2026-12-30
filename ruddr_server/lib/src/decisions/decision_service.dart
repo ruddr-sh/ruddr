@@ -95,6 +95,7 @@ import '../units/unit_rows.dart';
 import '../reviews/blob_text.dart';
 import '../git_runs.dart';
 import '../process_tree.dart';
+import '../languages/fault_line.dart';
 
 part 'answers.dart';
 part 'clones_at_rest.dart';
@@ -181,6 +182,7 @@ final class DecisionService {
     Duration? mainEvery,
     Duration? pullEvery,
     Duration? packageWithin,
+    this.quietWatch = Stopwatch.new,
     DiskTurns? disk,
     Pool? files,
     DateTime Function()? now,
@@ -410,6 +412,10 @@ final class DecisionService {
   /// package to be prepared (S875): an app gives a call up after 20 s, its
   /// language's server's start and its answer among them.
   final Duration packageWithin;
+
+  /// What times how long a package's download says nothing
+  /// ([ReviewService.configureQuietWithin]).
+  final Stopwatch Function() quietWatch;
 
   /// The tidying's turn with a backup and a land: it never runs beside either
   /// (S863).

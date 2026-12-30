@@ -5737,6 +5737,17 @@ class EndpointReviews extends _isc.EndpointRef {
     },
   );
 
+  /// Try again, on the packages of review [pageId] that couldn't be prepared
+  /// ([ReviewComing.failed]; L725): those alone are prepared again, and what
+  /// the review shows stays meanwhile. How they go comes as `coming` does.
+  /// Nothing for a review with none, or whose last still go. An agent's
+  /// process is refused.
+  _ida.Future<void> prepareAgain(int pageId) => caller.callServerEndpoint<void>(
+    'reviews',
+    'prepareAgain',
+    {'pageId': pageId},
+  );
+
   /// Review [pageId]'s tests as sentences (S518; review.md, *Tests as
   /// sentences*): each test file a language's reader reads, its calls at
   /// the head and those it removed, each with its kind of change, its

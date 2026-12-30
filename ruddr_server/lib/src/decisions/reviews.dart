@@ -63,6 +63,10 @@ final class ReviewService {
   /// review's own before it's stopped (S162; [_HeadFolders]).
   static const configureWithin = Duration(minutes: 2);
 
+  /// How long one that may download says nothing before it's stopped (L725):
+  /// a slow one goes on, as git's do that go out (S895).
+  static const configureQuietWithin = Duration(minutes: 2);
+
   /// The rows, by their pages' ids.
   final _rows = <int, Review>{};
 
@@ -1603,9 +1607,22 @@ final class ReviewService {
       ],
       failed: [
         for (final each in packages)
-          if (each.failed) each.dir,
+          if (each.why != null) each.dir,
       ],
+      whyFailed: packages.any((each) => each.why != null)
+          ? {for (final each in packages) each.dir: ?each.why}
+          : null,
     );
+  }
+
+  /// Try again, on the packages of review [pageId] that couldn't be prepared
+  /// (L725): those alone are, by what may download, and its devices hear how
+  /// they go. Nothing for a review with none.
+  void prepareAgain(int pageId) {
+    final row = _rows[pageId];
+    final worktree = row?.worktree;
+    if (row == null || row.closed != null || worktree == null) return;
+    _heads.again(worktree);
   }
 
   /// Tells the devices that follow review [pageId] how far its code came.

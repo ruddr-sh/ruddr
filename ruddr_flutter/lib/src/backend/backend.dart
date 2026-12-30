@@ -1912,6 +1912,11 @@ abstract interface class Backend {
   /// which the page's thread gains too.
   Future<PageEntry> makeItTheDraft(PageId page, String answer);
 
+  /// Try again, on the packages of review [page] that couldn't be prepared
+  /// (L725's `reviews.prepareAgain`): those alone are prepared again, and how
+  /// they go comes as the rest did ([watchReviewArrival]).
+  Future<void> preparePackagesAgain(PageId page);
+
   /// Resolve on GitHub's thread [thread] of PR review [page], by its first
   /// comment's id (S304's `reviews.resolveHere`): it resolves here your
   /// note in it, begun with no

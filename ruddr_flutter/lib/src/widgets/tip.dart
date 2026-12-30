@@ -106,9 +106,9 @@ class Tip extends SingleChildRenderObjectWidget {
     this.above = false,
     this.onPhone = false,
     this.onPhoneTap = false,
+    this.widest,
     required Widget super.child,
   }) : rich = null,
-       widest = null,
        padding = tipPadding;
 
   /// A tip whose words keep their own styles, [rich], on the ink as a tip
@@ -148,8 +148,8 @@ class Tip extends SingleChildRenderObjectWidget {
   /// 24's `.ptip`).
   final bool above;
 
-  /// The widest a [rich] one goes, its words wrapping inside, as a path's
-  /// tip does; as wide as its words when null.
+  /// The widest it goes, its words wrapping inside, as a path's tip does; as
+  /// wide as its words when null.
   final double? widest;
 
   /// The room around its words: [tipPadding] but where a [rich] one's last

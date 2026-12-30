@@ -2172,6 +2172,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<Map<String, String>>,
           _is.getType<List<_iz4mag5x.ReviewSymbol>?>,
           _is.getType<List<_iv26w7fn.ReviewCodePart>?>,
+          _is.getType<Map<String, String>?>,
           _is.getType<List<_idwnjs5l.ReviewFile>>,
           _is.getType<List<_ikcajcoq.ReviewTalk>>,
           _is.getType<List<_i9ndl5do.ReviewGitHubThread>>,
@@ -2226,7 +2227,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<Map<String, int>?>,
           _is.getType<Map<String, _izp3iumo.ScannedCall>>,
           _is.getType<Map<String, _izp3iumo.ScannedCall>?>,
-          _is.getType<Map<String, String>?>,
           _is.getType<List<_imflvbqj.LandPart>>,
           _is.getType<List<_imflvbqj.LandPart>?>,
           _is.getType<List<_igor8ojn.LandEntry>>,
@@ -15250,6 +15250,15 @@ class Protocol extends _is.DatabaseSerializationManager
               : null)
           as T;
     }
+    if (t == _is.getType<Map<String, String>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
+                )
+              : null)
+          as T;
+    }
     if (t == List<_idwnjs5l.ReviewFile>) {
       return (data as List)
               .map((e) => deserialize<_idwnjs5l.ReviewFile>(e))
@@ -15619,15 +15628,6 @@ class Protocol extends _is.DatabaseSerializationManager
                     deserialize<String>(k),
                     deserialize<_izp3iumo.ScannedCall>(v),
                   ),
-                )
-              : null)
-          as T;
-    }
-    if (t == _is.getType<Map<String, String>?>()) {
-      return (data != null
-              ? (data as Map).map(
-                  (k, v) =>
-                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
                 )
               : null)
           as T;

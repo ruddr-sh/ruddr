@@ -1873,6 +1873,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<Map<String, String>>,
           _isc.getType<List<_iz4mag5x.ReviewSymbol>?>,
           _isc.getType<List<_iv26w7fn.ReviewCodePart>?>,
+          _isc.getType<Map<String, String>?>,
           _isc.getType<List<_idwnjs5l.ReviewFile>>,
           _isc.getType<List<_ikcajcoq.ReviewTalk>>,
           _isc.getType<List<_i9ndl5do.ReviewGitHubThread>>,
@@ -6035,6 +6036,15 @@ class Protocol extends _isc.SerializationManager
               ? (data as List)
                     .map((e) => deserialize<_iv26w7fn.ReviewCodePart>(e))
                     .toList()
+              : null)
+          as T;
+    }
+    if (t == _isc.getType<Map<String, String>?>()) {
+      return (data != null
+              ? (data as Map).map(
+                  (k, v) =>
+                      MapEntry(deserialize<String>(k), deserialize<String>(v)),
+                )
               : null)
           as T;
     }

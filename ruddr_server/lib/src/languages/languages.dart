@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+import 'fault_line.dart' show Fault;
+
 /// How a review's base takes a file its language reads that git keeps
 /// none of ([Language.untracked]): the file's [text], read at [from] in
 /// the head's folder [head], as it's written at the same place in the
@@ -20,7 +22,9 @@ typedef Untracked =
 /// of its own (S162), as a PR's review worktree is, where no `pub get` or
 /// alike ever ran: at each package root, the folder holding [root], that
 /// lacks [writes] there, the language's own executable (its
-/// [Language.command]'s first word) runs once with [arguments], offline.
+/// [Language.command]'s first word) runs once with [arguments], offline, and
+/// with [againArguments], which may download, as you press Try again on one
+/// that failed (L725).
 /// Whatever it changes besides what git ignores is put back after it, so
 /// the head stays as it was prepared, whatever the command writes.
 final class Configuring {
@@ -28,7 +32,10 @@ final class Configuring {
     required this.root,
     required this.writes,
     required this.arguments,
+    this.againArguments,
     this.isMember,
+    this.faults = const [],
+    this.againFaults = const [],
   });
 
   /// The file a package's root holds, as Dart's `pubspec.yaml`.
@@ -41,10 +48,21 @@ final class Configuring {
 
   final List<String> arguments;
 
+  /// What Try again runs in place of [arguments], your press the yes to what
+  /// it downloads; null for a language that runs the same.
+  final List<String>? againArguments;
+
   /// Whether a [root] that holds the text given is a member of the package
   /// over it, whose run configures it too, as a Dart workspace's: nothing runs
   /// at a member's own. Null for a language with none.
   final bool Function(String text)? isMember;
+
+  /// How the lines of its errors that conclude what's wrong read, and what's
+  /// told of each ([faultLineOf]), of a run of [arguments], and of one of
+  /// [againArguments]. A tool that none of them fits is told by its first
+  /// line.
+  final List<Fault> faults;
+  final List<Fault> againFaults;
 }
 
 /// A language a review's code may be in (S116; SPEC §27, D15): its id, as
@@ -206,9 +224,57 @@ final class Languages {
       root: 'pubspec.yaml',
       writes: '.dart_tool/package_config.json',
       arguments: ['pub', 'get', '--offline'],
+      againArguments: ['pub', 'get'],
       isMember: inWorkspace,
+      faults: [..._pubMissing, ..._pubFaults],
+      againFaults: _pubFaults,
     ),
   );
+
+  /// What `dart pub get --offline` lacks that a download may bring, as
+  /// `Because server_test depends on serverpod 4.2.0 which doesn't match any
+  /// versions, version solving failed.`, told as what this PC hasn't.
+  static const List<Fault> _pubMissing = [
+    (
+      line:
+          r"^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+) which doesn't match any versions, version solving failed\.$",
+      told: r"$1, which doesn't match any versions on this PC",
+    ),
+    (
+      line:
+          r"^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+) which doesn't exist \(could not find package \S+ in cache\), version solving failed\.$",
+      told: r"$1, which isn't on this PC",
+    ),
+    // One that needs another Dart or Flutter needs no download.
+    (
+      line:
+          r'^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+ requires .*SDK.*), version solving failed\.$',
+      told: r'$1',
+    ),
+    (
+      line:
+          r'^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+), version solving failed\.$',
+      told: r'$1, by the versions on this PC',
+    ),
+  ];
+
+  /// How `dart pub get` concludes why no versions fit, and that a site didn't
+  /// answer it, or git's.
+  static const List<Fault> _pubFaults = [
+    (
+      line:
+          r'^(?:\(\d+\) +)?(?:So, |And )?[Bb]ecause (.+), version solving failed\.$',
+      told: r'$1',
+    ),
+    (
+      line: r'^Got socket error trying to find package (\S+) at (\S+?)\.?$',
+      told: r"$1 isn't on this PC, and $2 can't be reached",
+    ),
+    (
+      line: r"^fatal: unable to access '(\S+?)/?': (.+)$",
+      told: r"$1 can't be reached: $2",
+    ),
+  ];
 
   /// Whether the pubspec.yaml that holds [text] is a workspace's member, whose
   /// `resolution` names it.

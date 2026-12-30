@@ -4918,6 +4918,10 @@ final class ServerBackend implements Backend {
     }),
   );
 
+  @override
+  Future<void> preparePackagesAgain(PageId page) =>
+      _refusedIn(() => _api.prepareAgain(page.value));
+
   /// The server's refusal, as GitHub off or unread, comes as [Refused], in
   /// its words.
   @override
