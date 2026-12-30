@@ -18,7 +18,9 @@ import '../model/page.dart';
 import '../model/project.dart';
 import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
+import '../model/time_order.dart';
 import '../widgets/held_here.dart';
+import '../widgets/reported.dart';
 import 'chat_find_state.dart' show chatFindProvider;
 import 'chat_models.dart' show chatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
@@ -1862,27 +1864,11 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     );
   }
 
-  /// Whether [decision] is a question of the page the panel shows.
-  bool onPageShown(DecisionId decision) => switch (state.pageShown) {
-    final page? =>
-      ref
-          .read(pageQuestionsProvider(page))
-          .any((question) => question.id == decision),
-    null => false,
-  };
-
   /// The questions of [page] on you but [answered].
   List<Decision> _leftOnPage(PageId page, Decision answered) => [
     for (final question in ref.read(pageQuestionsProvider(page)))
       if (question.onYou && question.id != answered.id) question,
   ];
-
-  /// Whether a question on you is left on the page the panel shows, but
-  /// [answered], for an answer to pass on to there.
-  bool leftOnPage(Decision answered) => switch (state.pageShown) {
-    final page? => _leftOnPage(page, answered).isNotEmpty,
-    null => false,
-  };
 
   /// Passes on from [answered], a question of the page the panel shows,
   /// which the server just took your answer [answer] to (design page 2's
@@ -3998,14 +3984,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       if (ref.mounted && !went) {
         _refused(decision, back(), neverReached, past: past);
       }
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while giving a decision your words'),
-        ),
-      );
+      reportError(error, stack, 'while giving a decision your words');
     } finally {
       if (marked) _answering = false;
     }
@@ -4098,14 +4077,7 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
       if (ref.mounted && !went) {
         _refused(check, null, neverReached);
       }
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while answering a check'),
-        ),
-      );
+      reportError(error, stack, 'while answering a check');
       return null;
     } finally {
       _answering = false;
@@ -4768,12 +4740,7 @@ List<Decision> onYouNewestFirst(Iterable<Decision> decisions) => _newestFirst([
 /// by id.
 List<Decision> _newestFirst(List<Decision> decisions) =>
     decisions..sort((a, b) {
-      final waits = switch ((a.onYouSince, b.onYouSince)) {
-        (final a?, final b?) => b.compareTo(a),
-        (null, null) => 0,
-        (null, _) => 1,
-        (_, null) => -1,
-      };
+      final waits = laterFirst(a.onYouSince, b.onYouSince);
       return waits != 0 ? waits : b.id.value.compareTo(a.id.value);
     });
 
@@ -4781,12 +4748,7 @@ List<Decision> _newestFirst(List<Decision> decisions) =>
 /// by when each opened, one whose time isn't known after those whose is,
 /// and of two at once by id, the order the server opens them in.
 int _byOpening(Decision a, Decision b) {
-  final opened = switch ((a.openedAt, b.openedAt)) {
-    (final a?, final b?) => a.compareTo(b),
-    (null, null) => 0,
-    (null, _) => 1,
-    (_, null) => -1,
-  };
+  final opened = soonerFirst(a.openedAt, b.openedAt);
   return opened != 0 ? opened : a.id.value.compareTo(b.id.value);
 }
 

@@ -11,6 +11,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/first_click.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/touch_target.dart';
 import 'chat_pages.dart' show ListedRow;
 import 'sent_once.dart' show sendOnce;
@@ -103,14 +104,7 @@ class ChatLinksNotifier extends Notifier<ChatLinks> {
             },
             onError: (Object error, StackTrace stack) {
               _removing--;
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription('while removing a link from Pages'),
-                ),
-              );
+              reportError(error, stack, 'while removing a link from Pages');
             },
           ),
     );

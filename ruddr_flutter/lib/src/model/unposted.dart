@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import 'chat.dart' show ChatId;
+import 'count_label.dart';
 import 'page.dart' show PageId;
+import 'time_order.dart';
 
 // What you wrote for GitHub and haven't posted (A398; S709; github.md,
 // *Drafts has a list*; design page 122): one row for each pull request and
@@ -207,12 +209,7 @@ class Unposted {
 List<Unposted> inWrittenOrder(Iterable<Unposted> rows) =>
     [...rows]..sort((a, b) {
       if (a.posts != b.posts) return a.posts ? -1 : 1;
-      final written = switch ((a.writtenAt, b.writtenAt)) {
-        (final a?, final b?) => b.compareTo(a),
-        (_?, null) => -1,
-        (null, _?) => 1,
-        (null, null) => 0,
-      };
+      final written = laterFirst(a.writtenAt, b.writtenAt);
       return written != 0 ? written : b.number.compareTo(a.number);
     });
 
@@ -223,20 +220,17 @@ String unpostedLabel(Unposted row) {
   if (row.kind == UnpostedKind.reply) return 'Your reply';
   if (row.kept == 0) {
     return switch (row.begunComments) {
-      final count? when count > 0 => _count(count, 'comment', 'comments'),
+      final count? when count > 0 => countLabel(count, 'comment'),
       _ => 'Your review',
     };
   }
   final label = [
-    if (row.comments > 0) _count(row.comments, 'comment', 'comments'),
-    if (row.replies > 0) _count(row.replies, 'reply', 'replies'),
+    if (row.comments > 0) countLabel(row.comments, 'comment'),
+    if (row.replies > 0) countLabel(row.replies, 'reply', 'replies'),
     if (row.summary) 'a summary',
   ].join(', ');
   return label[0].toUpperCase() + label.substring(1);
 }
-
-String _count(int count, String one, String many) =>
-    '$count ${count == 1 ? one : many}';
 
 /// What [row] says under what waits, in place of its newest words: that its
 /// pull request merged, or it closed, before you posted it, or that it was

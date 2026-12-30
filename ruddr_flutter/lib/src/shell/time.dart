@@ -7,6 +7,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/clock.dart';
+import '../model/count_label.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
@@ -408,18 +409,6 @@ String measuredLabel(DateTime at, DateTime now) {
       : 'measured ${spanLabel(span)} ago';
 }
 
-/// How long ago [at] was, in whole seconds and at least one, as the screen
-/// view says when its text was read.
-String agoLabel(DateTime at, DateTime now) => '${_secondsSince(at, now)} s ago';
-
-/// When [agoLabel] of [at] next changes after [now]: at its next whole
-/// second.
-DateTime agoLabelChanges(DateTime at, DateTime now) =>
-    at.add(Duration(seconds: _secondsSince(at, now) + 1));
-
-int _secondsSince(DateTime at, DateTime now) =>
-    math.max(1, now.difference(at).inSeconds);
-
 /// How long the agent has been at what it does now, from [since], as its
 /// live line counts it (the chat page's `.live`): `6 s` within the minute,
 /// then `1:12`, and `1:02:03` past the hour.
@@ -599,8 +588,7 @@ String? expiryNotice(String agent, DateTime at, DateTime now) {
   final when = switch (days) {
     < 0 => 'at its next start',
     0 => 'today',
-    1 => 'in 1 day',
-    _ => 'in $days days',
+    _ => 'in ${countLabel(days, 'day')}',
   };
   return "$agent deletes this chat's history from "
       '${_months[day.month - 1]} ${day.day}, $when';
@@ -617,13 +605,6 @@ bool sameDay(DateTime a, DateTime b) => _sameDay(a.toLocal(), b.toLocal());
 
 bool _sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
-
-/// The month [at] is in, with its year, as a token's end far off says it:
-/// "Nov 2027".
-String monthLabel(DateTime at) {
-  final day = at.toLocal();
-  return '${_months[day.month - 1]} ${day.year}';
-}
 
 const _months = [
   'Jan',

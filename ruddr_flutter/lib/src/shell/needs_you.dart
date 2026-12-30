@@ -6,8 +6,10 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/time_order.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -21,7 +23,6 @@ import 'attention.dart';
 import 'chat_avatar.dart';
 import 'chat_list.dart';
 import 'chat_menu.dart' show chatActionsProvider;
-import 'count_label.dart';
 import 'decisions_state.dart';
 import 'message_text.dart';
 import 'open_chat.dart';
@@ -269,17 +270,11 @@ List<Need> _chatNeeds(
       (reviews[chat.id] ??= []).add(NeedEntry.review(review));
     }
   }
-  int oldestFirst(NeedEntry a, NeedEntry b) => switch ((a.since, b.since)) {
-    (final a?, final b?) => a.compareTo(b),
-    (null, null) => 0,
-    (null, _) => 1,
-    (_, null) => -1,
-  };
   return [
     for (final (chat, listed) in rows.values)
       Need.decisions(
         chat,
-        _sortedEntries([
+        _sorted([
           for (final (page, questions) in byPage(
             listed,
             (each) => each.decision,
@@ -290,7 +285,7 @@ List<Need> _chatNeeds(
                 ? NeedEntry.decision(questions.single)
                 : NeedEntry.page(page, questions),
           ...?reviews[chat.id],
-        ], oldestFirst),
+        ], (a, b) => soonerFirst(a.since, b.since)),
         notBlocking: state == DecisionState.notBlocking,
       ),
   ];
@@ -307,48 +302,18 @@ List<AgentPage> reviewsWaitingIn(List<AgentPage> pages) => [
 /// A chat's [entries] the newest first, as its card lists them, one whose
 /// time isn't known after those whose is (the owner, 2026-11-14: "Sort
 /// "Needs you" hover panel from recent to older").
-List<NeedEntry> _newestFirstEntries(List<NeedEntry> entries) => _sortedEntries(
-  entries,
-  (a, b) => switch ((a.since, b.since)) {
-    (final a?, final b?) => b.compareTo(a),
-    (null, null) => 0,
-    (null, _) => 1,
-    (_, null) => -1,
-  },
-);
-
-/// [entries] in [order], those it puts level keeping theirs.
-List<NeedEntry> _sortedEntries(
-  List<NeedEntry> entries,
-  int Function(NeedEntry, NeedEntry) order,
-) {
-  final indexed = entries.indexed.toList()
-    ..sort((a, b) {
-      final ordered = order(a.$2, b.$2);
-      return ordered != 0 ? ordered : a.$1.compareTo(b.$1);
-    });
-  return [for (final (_, entry) in indexed) entry];
-}
+List<NeedEntry> _newestFirstEntries(List<NeedEntry> entries) =>
+    _sorted(entries, (a, b) => laterFirst(a.since, b.since));
 
 /// The older first, and one whose time isn't known after those whose is.
-int _oldestFirst(Need a, Need b) => switch ((a.since, b.since)) {
-  (final a?, final b?) => a.compareTo(b),
-  (null, null) => 0,
-  (null, _) => 1,
-  (_, null) => -1,
-};
+int _oldestFirst(Need a, Need b) => soonerFirst(a.since, b.since);
 
 /// The newer first, and one whose time isn't known after those whose is.
-int _newestFirst(Need a, Need b) => switch ((a.since, b.since)) {
-  (final a?, final b?) => b.compareTo(a),
-  (null, null) => 0,
-  (null, _) => 1,
-  (_, null) => -1,
-};
+int _newestFirst(Need a, Need b) => laterFirst(a.since, b.since);
 
-/// [needs] in [order], those it puts level keeping theirs: a sort of Dart's
-/// own may swap them.
-List<Need> _sorted(List<Need> needs, int Function(Need, Need) order) {
+/// [needs], or a card's entries, in [order], those it puts level keeping
+/// theirs: a sort of Dart's own may swap them.
+List<T> _sorted<T>(List<T> needs, int Function(T, T) order) {
   final indexed = needs.indexed.toList()
     ..sort((a, b) {
       final ordered = order(a.$2, b.$2);

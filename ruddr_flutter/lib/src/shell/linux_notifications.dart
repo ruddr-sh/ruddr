@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app.dart' show appName;
 import '../model/call.dart';
+import '../widgets/reported.dart';
 import 'clock_icon.dart';
 import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
@@ -23,7 +24,7 @@ Future<void> giveWindowToken(String token) async {
   try {
     await _runner.invokeMethod<void>('token', token);
   } catch (error, stack) {
-    reportNotifying(error, stack, 'while giving the window its token');
+    reportError(error, stack, 'while giving the window its token');
   }
 }
 
@@ -314,7 +315,7 @@ final class LinuxNotifications
       final service = await (_service ??= _start());
       service == null ? _service = null : await ask(service);
     } catch (error, stack) {
-      reportNotifying(error, stack, doing);
+      reportError(error, stack, doing);
     }
   });
 }

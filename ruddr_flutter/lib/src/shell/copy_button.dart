@@ -8,6 +8,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 
 /// How long Copy shows its check once it has copied: a moment (chat.md,
 /// *Hover and copy*). Reduced motion keeps it whole: it is how long the check
@@ -137,14 +138,7 @@ class _CopyButtonState extends State<CopyButton> {
     try {
       await Clipboard.setData(ClipboardData(text: widget.text));
     } on PlatformException catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while copying'),
-        ),
-      );
+      reportError(error, stack, 'while copying');
       return;
     }
     if (!mounted) return;

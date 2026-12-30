@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/cut_line.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
+import '../widgets/reported.dart';
 import '../widgets/tip.dart';
 import 'chat_acts.dart' show pausedWith;
 import 'chat_draws.dart';
@@ -411,14 +412,7 @@ class HeldLine extends ConsumerWidget {
             .then(
               (_) => thread.takenBack(message.id),
               onError: (Object error, StackTrace stack) =>
-                  FlutterError.reportError(
-                    FlutterErrorDetails(
-                      exception: error,
-                      stack: stack,
-                      library: 'ruddr',
-                      context: ErrorDescription('while taking back a message'),
-                    ),
-                  ),
+                  reportError(error, stack, 'while taking back a message'),
             ),
       );
     }

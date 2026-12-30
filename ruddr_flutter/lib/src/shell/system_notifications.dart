@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +9,7 @@ import 'package:ruddr_client/call_words.dart' show notifiedTitleOf;
 import '../app.dart' show appName;
 import '../model/call.dart';
 import '../model/notifying_device.dart';
+import '../widgets/reported.dart';
 import 'clock_icon.dart';
 import 'goes_on_closed.dart' show ClosedNote;
 import 'mentions.dart' show ChatNames;
@@ -196,18 +196,6 @@ NotifiedCall? notifiedOf(String? payload) {
   return null;
 }
 
-/// Reports [error], met while [doing] with the system's notifications, as
-/// the app goes on.
-void reportNotifying(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
-
 /// Windows' notifications, as A42's probe found them
 /// (`docs/probes/a42-probe.txt`). flutter_local_notifications writes the
 /// app's one AUMID and its activator in HKCU at each start, with no MSIX,
@@ -279,7 +267,7 @@ final class WindowsNotifications
       );
       return ready == true ? notifications : null;
     } catch (error, stack) {
-      reportNotifying(error, stack, 'while registering for notifications');
+      reportError(error, stack, 'while registering for notifications');
       return null;
     }
   }
@@ -305,7 +293,7 @@ final class WindowsNotifications
           ?notifiedOf(payload),
       ];
     } on PlatformException catch (error, stack) {
-      reportNotifying(error, stack, 'while reading Windows notifications');
+      reportError(error, stack, 'while reading Windows notifications');
       return const [];
     }
   }
@@ -364,7 +352,7 @@ final class WindowsNotifications
     try {
       await _channel.invokeMethod<void>(method, {'app': _app, ...arguments});
     } on PlatformException catch (error, stack) {
-      reportNotifying(error, stack, 'as Windows was to $method a notification');
+      reportError(error, stack, 'as Windows was to $method a notification');
     }
   }
 }

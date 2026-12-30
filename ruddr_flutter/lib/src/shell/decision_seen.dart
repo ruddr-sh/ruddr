@@ -8,6 +8,7 @@ import 'package:ruddr_client/call_words.dart' show decisionNamed;
 import '../backend/backend.dart';
 import '../model/decision.dart';
 import '../model/page.dart' show lastNumberOf;
+import '../widgets/reported.dart';
 import 'decisions_state.dart';
 import 'on_show.dart';
 import 'out_of_reach.dart' show serverReachProvider;
@@ -113,14 +114,7 @@ Future<void> seeDecisionIn(
         .read(backendProvider)
         .seeDecision(id, version: version, upTo: upTo);
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription("while marking a decision's replies seen"),
-      ),
-    );
+    reportError(error, stack, "while marking a decision's replies seen");
   }
 }
 

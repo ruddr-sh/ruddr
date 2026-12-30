@@ -297,48 +297,6 @@ void main() {
     expect(changes, DateTime(2026, 11, 6, 14, 32, 50));
   });
 
-  test('Given a screen read 4.5 seconds ago, '
-      'when the screen view says how long ago it was read, '
-      'then it says 4 s ago.', () {
-    final label = agoLabel(
-      DateTime(2026, 11, 6, 15, 28),
-      DateTime(2026, 11, 6, 15, 28, 4, 500),
-    );
-
-    expect(label, '4 s ago');
-  });
-
-  test('Given a screen read half a second ago, '
-      'when the screen view says how long ago it was read, '
-      'then it says 1 s ago.', () {
-    final label = agoLabel(
-      DateTime(2026, 11, 6, 15, 28),
-      DateTime(2026, 11, 6, 15, 28, 0, 500),
-    );
-
-    expect(label, '1 s ago');
-  });
-
-  test('Given a screen read 4.5 seconds ago, '
-      'when the screen view asks when its age next changes, '
-      'then it is 5 seconds after the read.', () {
-    final at = DateTime(2026, 11, 6, 15, 28);
-
-    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28, 4, 500));
-
-    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
-  });
-
-  test('Given a screen read a little after now, as the server\'s clock had it, '
-      'when the screen view asks when its age next changes, '
-      'then it is 2 seconds after the read, as it says 1 s until then.', () {
-    final at = DateTime(2026, 11, 6, 15, 28, 3);
-
-    final changes = agoLabelChanges(at, DateTime(2026, 11, 6, 15, 28));
-
-    expect(changes, DateTime(2026, 11, 6, 15, 28, 5));
-  });
-
   test('Given Claude deletes a chat\'s history twelve days from now, '
       'when its thread says so, '
       'then it says from Dec 2, in 12 days.', () {

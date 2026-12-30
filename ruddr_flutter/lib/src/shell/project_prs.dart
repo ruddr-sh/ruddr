@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/acts.dart' show heldWithActs;
 import '../backend/backend.dart';
+import '../model/count_label.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart' show CheckCounts, CheckCountsEnd, linesLabel;
@@ -33,7 +34,6 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'chat_area.dart' show viewRise;
-import 'count_label.dart';
 import 'github_reach.dart';
 import 'issue_glance.dart';
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
@@ -808,9 +808,7 @@ class _Lane extends HookConsumerWidget {
                     if (upgrades.isNotEmpty) ...[
                       fold(
                         'upgrades',
-                        label:
-                            '${upgrades.length} '
-                            '${upgrades.length == 1 ? 'upgrade' : 'upgrades'}',
+                        label: countLabel(upgrades.length, 'upgrade'),
                         info: upgradesInfo(upgrades),
                         open: upgradesOpen,
                       ),
@@ -820,9 +818,7 @@ class _Lane extends HookConsumerWidget {
                     if (drafts.isNotEmpty) ...[
                       fold(
                         'drafts',
-                        label:
-                            '${drafts.length} '
-                            '${drafts.length == 1 ? 'draft' : 'drafts'}',
+                        label: countLabel(drafts.length, 'draft'),
                         info: ', never your move until marked ready',
                         open: draftsOpen,
                       ),
@@ -1135,7 +1131,7 @@ class PullRequestTile extends HookConsumerWidget {
   /// [row]'s review load on one line, on the phone: its lines, then its
   /// files, as "10,096 lines, 593 files".
   static String loadLineOf(PullRequest row) =>
-      '${_linesOf(row)} ${row.lines == 1 ? 'line' : 'lines'}, '
+      '${_linesOf(row)} ${nounOf(row.lines, 'line')}, '
       '${loadFilesLabel(row)}';
 
   /// The room between two of its hover's actions.

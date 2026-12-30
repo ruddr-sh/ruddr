@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/found.dart';
+import '../widgets/reported.dart';
 import 'chat_name.dart';
 import 'mac_install.dart' show installOfferProvider;
 import 'new_chat.dart';
@@ -279,7 +280,7 @@ class BringIn extends Notifier<BringInState?> {
             );
           },
           onError: (Object error, StackTrace stack) {
-            _report(error, stack, 'reading what Bring in finds');
+            reportError(error, stack, 'reading what Bring in finds');
             final shown = state;
             if (waiting) _lookEnded(opened: false);
             if (!ref.mounted || waiting || shown == null) return;
@@ -484,17 +485,6 @@ class BringIn extends Notifier<BringInState?> {
       }
       return null;
     }
-  }
-
-  void _report(Object error, StackTrace stack, String doing) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
   }
 }
 

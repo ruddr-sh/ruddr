@@ -10,11 +10,13 @@ import 'package:ruddr_client/word_edits.dart' show diffOf;
 import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/code_grammar.dart';
+import '../model/count_label.dart';
 import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/state.dart' show UnitStatus;
 import '../widgets/glide_list.dart' show GlideRows;
+import '../widgets/reported.dart';
 import '../widgets/wheel_glide.dart' show ScrollSpot;
 import 'kept_boxes.dart';
 import 'note_on.dart';
@@ -648,14 +650,7 @@ class ChangesGrammar {
         for (final run in runs) (run.text, grammarOf(run.path)),
       ]);
     } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while reading a review's colours"),
-        ),
-      );
+      reportError(error, stack, "while reading a review's colours");
       return;
     }
     final heads = [for (final _ in unread) <int, List<CodeToken>>{}];
@@ -1765,9 +1760,9 @@ String unitLineOf(Review review, ReviewUnit unit) {
     else if (unitGeneratedOf(review, unit))
       'generated'
     else if (unit.status == UnitStatus.working)
-      '${_count(files, 'file')} so far'
+      '${countLabel(files, 'file')} so far'
     else
-      _count(files, 'file'),
+      countLabel(files, 'file'),
   ].join(' · ');
 }
 
@@ -2112,17 +2107,17 @@ String reviewHeadOf(ReviewHead review) {
   // One narrowed to a unit (A297; page 72's #unit-c): its name and files.
   if (review case Review(scope: final unit?)) {
     return '${review.unitOf(unit)?.name ?? unit} · '
-        '${_count(review.fileCount, 'file')}';
+        '${countLabel(review.fileCount, 'file')}';
   }
   if (review.ofTeam) {
-    return '${_count(review.unitCount, 'unit')} in flight · '
-        '${_count(review.fileCount, 'file')}';
+    return '${countLabel(review.unitCount, 'unit')} in flight · '
+        '${countLabel(review.fileCount, 'file')}';
   }
   if (review.ofWork) {
     return '${foldersLabel(review.folderCount)} · '
-        '${_count(review.fileCount, 'file')}';
+        '${countLabel(review.fileCount, 'file')}';
   }
-  return '${shortSha(review.head)} · ${_count(review.commitCount, 'commit')}';
+  return '${shortSha(review.head)} · ${countLabel(review.commitCount, 'commit')}';
 }
 
 /// [reviewHeadOf] [review] as its bar says it: a local branch's with how
@@ -2143,7 +2138,7 @@ String? reviewKeptOf(Review review) => switch (review.closed) {
   final closed? => closed.name,
   null when review.scope == null && !review.ofTeam && !review.ofWork =>
     switch (notOnGitHubLabel(review.state.notOnGitHub.length)) {
-      final lacked? => '${_count(review.commitCount, 'commit')} · $lacked',
+      final lacked? => '${countLabel(review.commitCount, 'commit')} · $lacked',
       null => null,
     },
   null => null,
@@ -2210,8 +2205,4 @@ String namesLabel(List<String> names) => switch (names) {
 const notCommitted = 'not committed';
 
 /// [count] folders, as a chat's work says them: `1 folder`, `2 folders`.
-String foldersLabel(int count) => _count(count, 'folder');
-
-/// [count] of [thing], as `1 file` or `4 files`.
-String _count(int count, String thing) =>
-    '$count ${count == 1 ? thing : '${thing}s'}';
+String foldersLabel(int count) => countLabel(count, 'folder');

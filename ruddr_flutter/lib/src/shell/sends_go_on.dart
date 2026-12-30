@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../backend/acts.dart';
@@ -20,6 +19,7 @@ import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/pull_request.dart' show issueNotePath;
 import '../model/review.dart' show ReviewBox, reviewDraftsOf;
 import '../model/state.dart' show StateEntry;
+import '../widgets/reported.dart';
 import 'box_lists.dart' show givenPicksProvider;
 import 'changes_state.dart' show changesProvider;
 import 'chat_threads.dart' show threadGoesOn;
@@ -327,14 +327,7 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       }
     }
   } catch (error, stack) {
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription('while sending what waited for the server'),
-      ),
-    );
+    reportError(error, stack, 'while sending what waited for the server');
   }
 }
 

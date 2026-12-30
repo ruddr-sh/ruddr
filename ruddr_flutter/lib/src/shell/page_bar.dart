@@ -801,20 +801,6 @@ class PageHeadBack extends ConsumerWidget {
   }
 }
 
-/// Runs [doing], reporting what fails as the page's pane does.
-void _reportedIn(Future<void> done, String doing) => unawaited(
-  done.catchError(
-    (Object error, StackTrace stack) => FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    ),
-  ),
-);
-
 /// The page of Ruddr's at the panel's head's left (live.md, *Round 2: the
 /// head beside the page*; design page 50's `.pgt`): what its bar named of
 /// it ([_PageNamed]), whole, its title as its view read it (L259): as its
@@ -1294,10 +1280,9 @@ class PageEditsBar extends StatelessWidget {
     String Function(MarkdownEdits edits) refusedOf,
   ) => switch (edits.count) {
     _ when edits.refused > 0 => refusedOf(edits),
-    1 when editing.failed => "1 change didn't save",
-    final count when editing.failed => "$count changes didn't save",
-    1 => '1 change',
-    final count => '$count changes',
+    final count when editing.failed =>
+      "${countLabel(count, 'change')} didn't save",
+    final count => countLabel(count, 'change'),
   };
 
   @override
@@ -1404,7 +1389,7 @@ class PageHeadButtons extends ConsumerWidget {
           canSee: shown != null && seen > 0 && seen < shown,
           onSeen: shown == null
               ? null
-              : () => _reportedIn(
+              : () => quietly(
                   ref
                       .read(backendProvider)
                       .seeAgentPage(
@@ -1424,10 +1409,8 @@ class PageHeadButtons extends ConsumerWidget {
           // A page its agent dropped takes no notes (S83).
           onNoting: life == null || (row?.dropped ?? false)
               ? null
-              : () => _reportedIn(
-                  life.setNoting(!life.noting),
-                  'while turning Note',
-                ),
+              : () =>
+                    quietly(life.setNoting(!life.noting), 'while turning Note'),
           headFolds: headFolds,
           folds: folds,
         );

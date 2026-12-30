@@ -32,6 +32,7 @@ import '../widgets/held_here.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/out_of_sight.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
@@ -527,7 +528,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
         .listen(
           (_) => _told(),
           onError: (Object error, StackTrace stack) =>
-              _report(error, stack, "while following the roles' files"),
+              reportError(error, stack, "while following the roles' files"),
         );
     _read();
   }
@@ -711,7 +712,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
         await _backend.teams(project: project),
       );
     } catch (error, stack) {
-      _report(error, stack, 'while reading the roles and teams');
+      reportError(error, stack, 'while reading the roles and teams');
       final shown = state;
       if (ref.mounted && shown != null && read.lands) {
         state = shown.copyWith(failure: error);
@@ -832,7 +833,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
       if (!ref.mounted || shown == null || !read.lands || shown.file != null) {
         return;
       }
-      _report(error, stack, "while reading a role's file");
+      reportError(error, stack, "while reading a role's file");
       state = shown.copyWith(fileFailure: error);
       return;
     }
@@ -998,7 +999,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
           .then(
             (_) => ref.mounted ? _read() : null,
             onError: (Object error, StackTrace stack) {
-              _report(
+              reportError(
                 error,
                 stack,
                 draft.key.team
@@ -1213,7 +1214,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
           );
         },
         onError: (Object error, StackTrace stack) async {
-          _report(
+          reportError(
             error,
             stack,
             picked.team
@@ -1370,7 +1371,7 @@ class RolesView extends Notifier<RolesAndTeams?> {
             );
             return;
           }
-          _report(
+          reportError(
             error,
             stack,
             naming.team
@@ -1415,16 +1416,6 @@ class RolesView extends Notifier<RolesAndTeams?> {
     );
     _flush();
   }
-
-  void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 }
 
 /// Roles and teams in the chat area's place (design page 17, Roles and

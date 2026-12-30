@@ -18,9 +18,9 @@ import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
-import 'package:ruddr_flutter/src/shell/sent_once.dart' show sendUnderId;
 
 import 'pc_tls.dart' show testPcKey;
+import 'send_under_id.dart';
 
 // The phone's side of a test of its ways in, mechanics only: in an isolate
 // of its own, as the phone's main isolate and its push handler's are.

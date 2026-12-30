@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/files.dart';
 import '../model/markdown_edits.dart' show MarkdownEdits;
 import '../model/review.dart' show CodeSide;
+import '../widgets/reported.dart';
 import 'files_state.dart';
 import 'page_life.dart';
 import 'page_web.dart';
@@ -192,14 +193,7 @@ class FilesPage extends ChangeNotifier {
       }
       put = true;
     } catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription("while putting Files' layer on its page"),
-        ),
-      );
+      reportError(error, stack, "while putting Files' layer on its page");
     } finally {
       _layering = false;
     }

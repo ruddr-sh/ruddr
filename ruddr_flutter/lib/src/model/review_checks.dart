@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'time_order.dart';
+
 // A PR's checks (S698; github.md, *Pull requests, Collaborators*): what the
 // lane counts of them on its rows, and each of them in its review.
 
@@ -139,8 +141,8 @@ class ReviewChecks implements CheckCounts {
       ]..sort((a, b) {
         final by = switch (state) {
           ReviewChecksState.failed ||
-          ReviewChecksState.cancelled => _byTime(a.endedAt, b.endedAt),
-          ReviewChecksState.running => _byTime(a.startedAt, b.startedAt),
+          ReviewChecksState.cancelled => soonerFirst(a.endedAt, b.endedAt),
+          ReviewChecksState.running => soonerFirst(a.startedAt, b.startedAt),
           _ => 0,
         };
         return by != 0 ? by : a.name.compareTo(b.name);
@@ -220,11 +222,3 @@ class ReviewChecksMove implements CheckCounts {
   final List<ReviewChecksRow> moved;
   final List<String> gone;
 }
-
-/// The sooner of [a] and [b] first, one that's not known last.
-int _byTime(DateTime? a, DateTime? b) => switch ((a, b)) {
-  (null, null) => 0,
-  (null, _) => 1,
-  (_, null) => -1,
-  (final a?, final b?) => a.compareTo(b),
-};

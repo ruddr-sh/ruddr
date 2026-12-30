@@ -6,6 +6,7 @@ import 'package:ruddr_client/interruption_words.dart'
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/machine.dart' show UsageWindowKind;
 import '../model/thread.dart';
 import 'time.dart';
@@ -316,8 +317,7 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
   final until = line.backAt ?? line.endedAt;
   final tries = switch (line.tries) {
     < 1 => null,
-    1 => '· 1 try',
-    final n => '· $n tries',
+    final n => '· ${countLabel(n, 'try', 'tries')}',
   };
   if (until == null) {
     return (

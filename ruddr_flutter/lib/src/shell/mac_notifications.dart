@@ -6,6 +6,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import '../model/call.dart';
 import '../model/notifying_device.dart';
+import '../widgets/reported.dart';
 import 'mac_send_key.dart' show MacSendKey;
 import 'mentions.dart' show ChatNames;
 import 'system_notifications.dart';
@@ -39,7 +40,7 @@ final class MacNotifications implements SystemNotifications, NotifyingDevice {
       await notifications._start();
       return notifications;
     } catch (error, stack) {
-      reportNotifying(error, stack, 'while starting the notifications');
+      reportError(error, stack, 'while starting the notifications');
       return null;
     }
   }
@@ -101,7 +102,7 @@ final class MacNotifications implements SystemNotifications, NotifyingDevice {
         payload: openedPayload(call),
       );
     } catch (error, stack) {
-      reportNotifying(error, stack, 'as macOS was to show a notification');
+      reportError(error, stack, 'as macOS was to show a notification');
     }
   }
 
@@ -145,7 +146,7 @@ final class MacNotifications implements SystemNotifications, NotifyingDevice {
           ?notifiedOf(shown.payload),
       ];
     } catch (error, stack) {
-      reportNotifying(error, stack, 'while reading macOS notifications');
+      reportError(error, stack, 'while reading macOS notifications');
       return const [];
     }
   }
@@ -156,7 +157,7 @@ final class MacNotifications implements SystemNotifications, NotifyingDevice {
     try {
       await _plugin.cancel(id: id);
     } catch (error, stack) {
-      reportNotifying(error, stack, 'as macOS was to remove a notification');
+      reportError(error, stack, 'as macOS was to remove a notification');
     }
   }
 }

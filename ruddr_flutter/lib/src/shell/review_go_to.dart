@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../backend/backend.dart';
+import '../model/file_names.dart';
 import '../model/files.dart';
 import '../model/page.dart';
 import '../model/review.dart';
@@ -485,21 +486,21 @@ List<ReviewFound> useReviewNamed(WidgetRef ref, Review review, String? words) {
     if (listed.add(path)) {
       files.add((
         path: path,
-        marks: matchedIn(_nameOf(path), by) ?? const <int>[],
+        marks: matchedIn(fileNameOf(path), by) ?? const <int>[],
       ));
     }
   }
   files.sort(
-    (a, b) => _closer(a.marks, b.marks, _nameOf(a.path), _nameOf(b.path)),
+    (a, b) => _closer(a.marks, b.marks, fileNameOf(a.path), fileNameOf(b.path)),
   );
   final fileEntries = [
     for (final (:path, :marks) in files.take(ReviewGoTo.mostFiles))
       GoToEntry(
         lead: FileMark(path: path),
-        name: _nameOf(path),
+        name: fileNameOf(path),
         marks: marks,
         what: '',
-        where: _folderOf(path),
+        where: parentOf(path),
         pick: GoToFile(path),
       ),
   ];
@@ -720,9 +721,10 @@ List<GoToEntry> _threadsFound(
   )) {
     final at = switch (lines) {
       (first: 0, last: 0, file: _, outdated: _) => 'The file',
-      (:final first, :final last, file: _, outdated: _) when first == last =>
-        'Line $first',
-      (:final first, :final last, file: _, outdated: _) => 'Lines $first–$last',
+      (:final first, :final last, file: _, outdated: _) => linesNamed(
+        first,
+        last,
+      ),
     };
     final file = lines.file.split('/').last;
     entries.add(
@@ -772,15 +774,6 @@ List<({String key, String head})> _foldersOf(Review review) =>
         for (final folder in review.folders)
           (key: folder.key, head: folder.uncommitted ?? folder.head),
       ];
-
-/// [path]'s file's name, as a row leads with it.
-String _nameOf(String path) => path.split('/').last;
-
-/// [path]'s folder, as a row says where a file is.
-String _folderOf(String path) {
-  final at = path.lastIndexOf('/');
-  return at < 0 ? '' : path.substring(0, at);
-}
 
 /// Which of two matches stands first: the one found whole, then the
 /// earlier, then the shorter name.

@@ -19,6 +19,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_draws.dart' show drawnOf;
@@ -634,14 +635,7 @@ class WaitingToSend extends HookConsumerWidget {
           null => const [],
         };
       } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription("while reading back a note's images"),
-          ),
-        );
+        reportError(error, stack, "while reading back a note's images");
         return;
       } finally {
         opening.value = false;

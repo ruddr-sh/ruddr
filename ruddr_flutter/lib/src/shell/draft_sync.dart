@@ -15,6 +15,7 @@ import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/thread.dart';
 import '../model/shortcuts.dart';
+import '../widgets/reported.dart';
 import 'composer.dart';
 import 'composer_images.dart';
 import 'image_marks.dart';
@@ -252,14 +253,7 @@ class DraftSync {
   void _failed(Object error, StackTrace stack, String doing) {
     if (error is CallCut) return;
     if (_ref.mounted && _ref.read(backendProvider).reach.value.lost) return;
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
+    reportError(error, stack, doing);
   }
 
   /// What you typed in the composer known by [key] goes as a message: it

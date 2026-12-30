@@ -2,9 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/chat.dart' show ChatId;
+import '../model/count_label.dart';
 import '../model/page.dart' show PageEntryKind, PageNote;
 import 'chat_draws.dart' show drawnOf;
-import 'count_label.dart';
 import 'decision_thread.dart' show WaitingToSend;
 import 'time.dart';
 

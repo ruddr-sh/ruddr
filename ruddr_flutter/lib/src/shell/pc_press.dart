@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/server_api.dart' show isUnreached;
+import '../widgets/reported.dart';
 import 'machine_state.dart' show machineCalledProvider;
 import 'menu_toast.dart' show menuToastProvider;
 import 'out_of_reach.dart' show serverReachProvider;
@@ -46,20 +46,8 @@ class PcPress {
   /// the PC can't be reached, the toast says so ([whyFailed]).
   void failed(Object error, StackTrace stack, String doing) {
     if (_ref.mounted) says(whyFailed(error));
-    report(error, stack, doing);
+    reportError(error, stack, doing);
   }
-
-  /// Reports [error], what you pressed failed with, [doing], and says nothing
-  /// of it: what asked it does.
-  void report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 
   /// Says [why] what you pressed didn't go in the app's toast; nothing for
   /// none.

@@ -26,6 +26,7 @@ import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/none_found.dart';
 import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
 import '../widgets/switch_band.dart';
 import '../widgets/view_swap.dart';
@@ -45,7 +46,6 @@ import 'list_groups.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
-import 'project_decisions.dart' show NoneFound;
 import 'project_prs.dart'
     show ColumnName, PullRequestTile, projectPullRequestsProvider;
 import 'chat_area.dart' show viewRise;

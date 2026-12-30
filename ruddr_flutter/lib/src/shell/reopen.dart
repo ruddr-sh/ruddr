@@ -18,6 +18,7 @@ import '../model/project.dart';
 import '../model/thread.dart';
 import '../widgets/buttons.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import 'changes_state.dart';
 import 'decisions_state.dart';
 import 'draft_sync.dart' show draftSyncProvider;
@@ -1209,7 +1210,7 @@ class Reopener extends Notifier<bool> {
           ? _Went.notPutIn
           : await _wait(starting, frame, closed: closed);
     } catch (error, stack) {
-      _report(error, stack, 'while starting the installed app');
+      reportError(error, stack, 'while starting the installed app');
       starting?.end();
       _stays(keeper);
       // A platform that puts it in itself says why it didn't.
@@ -1308,20 +1309,10 @@ class Reopener extends Notifier<bool> {
     try {
       return await ref.read(pageSpotsProvider).of(page);
     } catch (error, stack) {
-      _report(error, stack, 'while reading where the page stands');
+      reportError(error, stack, 'while reading where the page stands');
       return null;
     }
   }
-
-  static void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 }
 
 /// How a new version went, once this one started it.

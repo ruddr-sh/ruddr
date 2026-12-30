@@ -15,6 +15,7 @@ import '../widgets/cross_fade.dart';
 import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/turning.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
@@ -172,7 +173,7 @@ class PairPhone extends Notifier<PairPhoneShown> {
           return;
         }
         // The server out of reach, which the bar's foot says.
-        _report(error, stack, 'while pairing a phone');
+        reportError(error, stack, 'while pairing a phone');
       },
     );
     ref.onDispose(end);
@@ -210,20 +211,10 @@ class PairPhone extends Notifier<PairPhoneShown> {
         .renameMachine(typed)
         .catchError(
           (Object error, StackTrace stack) =>
-              _report(error, stack, 'while renaming this machine'),
+              reportError(error, stack, 'while renaming this machine'),
         );
     return typed.isEmpty ? name : typed;
   }
-
-  static void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 }
 
 /// What a sentence calls the machine your agents run on, wherever one names

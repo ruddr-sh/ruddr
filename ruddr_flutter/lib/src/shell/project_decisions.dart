@@ -4,9 +4,11 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart';
+import '../model/time_order.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
@@ -15,11 +17,11 @@ import '../widgets/chips.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/none_found.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
-import 'count_label.dart';
 import 'found_words.dart';
 import 'in_turn.dart';
 import 'phone_line.dart' show PanelHereOf;
@@ -514,19 +516,11 @@ class ChatDecisions extends HookConsumerWidget {
 /// which the server gives in the order it opens them.
 List<Decision> _newestFirst(Iterable<Decision> decisions) =>
     decisions.toList()..sort((a, b) {
-      final stands = _laterFirst(a.standsSince, b.standsSince);
+      final stands = laterFirst(a.standsSince, b.standsSince);
       if (stands != 0) return stands;
-      final opened = _laterFirst(a.openedAt, b.openedAt);
+      final opened = laterFirst(a.openedAt, b.openedAt);
       return opened != 0 ? opened : b.id.value.compareTo(a.id.value);
     });
-
-/// How [a] and [b] go, the later first, and one not known after one known.
-int _laterFirst(DateTime? a, DateTime? b) => switch ((a, b)) {
-  (final a?, final b?) => b.compareTo(a),
-  (null, null) => 0,
-  (null, _) => 1,
-  (_, null) => -1,
-};
 
 /// How the list draws its rows: narrowed to two lines or not, against what
 /// time, which decision the side panel shows, what Find looks for, and the
@@ -919,23 +913,6 @@ class _FoundList extends ConsumerWidget {
       ],
     );
   }
-}
-
-/// Find's line while it found nothing (the decisions page's `.dv-none`), as
-/// the issues' Find's (A400).
-class NoneFound extends StatelessWidget {
-  const NoneFound(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-    child: Text(
-      words,
-      style: TextStyle(fontSize: FontSizes.s, color: Palette.of(context).ink3),
-    ),
-  );
 }
 
 /// The rest of an open topic's rows, a click away (the decisions page's

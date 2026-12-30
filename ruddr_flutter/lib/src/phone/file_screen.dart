@@ -11,6 +11,7 @@ import '../model/project.dart';
 import '../model/review.dart' show CodeSide;
 import '../theme/palette.dart';
 import '../widgets/fold.dart';
+import '../widgets/reported.dart';
 import 'app_bar.dart' show ScreenHeadRule;
 import '../shell/code_cursor.dart';
 import '../shell/code_layout.dart';
@@ -39,7 +40,6 @@ import '../shell/page_pane.dart'
 import '../shell/message_text.dart' show openPageLink;
 import '../shell/page_web.dart'
     show BlockLines, PageLayer, PageLink, PageNoteClick;
-import '../shell/web_page_pane.dart' show quietly;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
 import '../shell/thread_state.dart' show threadDraft;

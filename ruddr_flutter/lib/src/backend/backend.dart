@@ -2720,7 +2720,7 @@ class FileChanged extends Refused {
 /// the server gave it your words, so they may be in its agent's terminal,
 /// or nowhere. A send again of its id tells which: the server answers it as
 /// one that went where they may be in, and with this again where they went
-/// nowhere, which is then [refused] ([sendUnderId]).
+/// nowhere, which is then [refused] ([sendInTurn]).
 class Unconfirmed implements Exception {
   const Unconfirmed(this.refused);
 

@@ -16,6 +16,7 @@ import '../theme/tokens.dart';
 import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/tip.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart';
@@ -422,14 +423,7 @@ class NewProjectSheet extends ConsumerWidget {
       try {
         project = await notifier.create();
       } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while making a project'),
-          ),
-        );
+        reportError(error, stack, 'while making a project');
         return;
       }
       // Closed meanwhile, it opens nothing.

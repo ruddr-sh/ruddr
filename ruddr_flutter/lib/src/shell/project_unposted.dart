@@ -16,7 +16,9 @@ import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/none_found.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu;
@@ -33,7 +35,6 @@ import 'menu_toast.dart';
 import 'message_text.dart' show gitHubTitleSpans, messageLineSpans;
 import 'notes_state.dart' show noteToastProvider;
 import 'phone_line.dart' show PanelHereOf;
-import 'project_decisions.dart' show NoneFound;
 import 'project_prs.dart'
     show ColumnName, PullRequestTile, pullRequestsToldProvider;
 import 'rail_state.dart' show ProjectPage;
@@ -249,14 +250,7 @@ class UnpostedList extends HookConsumerWidget {
 /// reports it, which came [doing].
 void _refused(MenuToast toast, Object error, StackTrace stack, String doing) {
   if (error case Refused(:final reason)) toast.show(reason);
-  FlutterError.reportError(
-    FlutterErrorDetails(
-      exception: error,
-      stack: stack,
-      library: 'ruddr',
-      context: ErrorDescription(doing),
-    ),
-  );
+  reportError(error, stack, doing);
 }
 
 /// The names of the columns over the rows (page 122's `.col-h`), as a PRs'

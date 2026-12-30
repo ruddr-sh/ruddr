@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatDraft;
+import '../model/count_label.dart';
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
 import '../model/pull_request.dart';
@@ -27,6 +28,7 @@ import '../widgets/control.dart' show Control, ControlSays;
 import '../widgets/escape_order.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glance.dart';
+import '../widgets/reported.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
@@ -791,8 +793,7 @@ class IssueReplyBox extends KeptBox {
 /// [count] comments, as an issue's card and its glance say them.
 String commentsLabel(int count) => switch (count) {
   0 => 'no comments',
-  1 => '1 comment',
-  _ => '$count comments',
+  _ => countLabel(count, 'comment'),
 };
 
 /// An issue's head (page 98's `.gl-h`; page 106's `.io-h`), at a glance and
@@ -1315,7 +1316,7 @@ class IssueReplyCard extends ConsumerWidget {
           .read(draftEditsProvider.notifier)
           .edit(box, id, saving ?? reply.words),
       onDelete: () => unawaited(
-        _reported(
+        quietly(
           ref.read(backendProvider).discardIssueReply(project, number),
           'while deleting your reply',
         ),
@@ -1952,19 +1953,3 @@ class PostReplySheet extends ConsumerWidget {
     );
   }
 }
-
-/// [done], reported once it fails, [what] naming what failed.
-Future<void> _reported(Future<void> done, String what) => done.catchError(
-  (Object error, StackTrace stack) => _report(error, stack, what),
-);
-
-/// Reports [error], [what] naming what failed.
-void _report(Object error, StackTrace stack, String what) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(what),
-      ),
-    );

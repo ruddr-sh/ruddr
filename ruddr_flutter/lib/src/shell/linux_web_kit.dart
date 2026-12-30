@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview_platform_interface/flutter_inappwebview_platform_interface.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../widgets/reported.dart';
+
 // The WebKit the app carries on Linux, which draws its pages and sites there
 // (A485; platform.md, *How people get it*). WebKit keeps each page in a
 // sandbox, and where a system refuses it one, it ends the whole app: so the
@@ -177,14 +179,7 @@ class LinuxWebKit {
       return null;
     } on PlatformException catch (error, stack) {
       // As where a library it needs is missing: the app runs on without it.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription('while starting WebKit'),
-        ),
-      );
+      reportError(error, stack, 'while starting WebKit');
       return const PagesNotHere();
     }
   }

@@ -7,6 +7,7 @@ import 'package:ruddr_client/message_words.dart'
 
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/project.dart';
 import '../model/review.dart';
 import '../model/work.dart';
@@ -23,7 +24,6 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'chat_avatar.dart';
 import 'chat_menu.dart' show chatActionsProvider;
-import 'count_label.dart';
 import 'find_field.dart';
 import 'kept_follow.dart';
 import 'list_groups.dart';

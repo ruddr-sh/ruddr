@@ -36,7 +36,9 @@ import '../backend/backend.dart';
 import '../model/agents.dart' show AgentDescriptor;
 import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show AgentKind, Chat, ChatId;
+import '../model/count_label.dart';
 import '../model/decision.dart';
+import '../model/file_names.dart';
 import '../model/page.dart';
 import '../model/project.dart' show ProjectId;
 import '../model/pull_request.dart'
@@ -58,6 +60,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
+import '../widgets/reported.dart';
 import '../widgets/still_bars.dart';
 import '../widgets/swiped_back.dart';
 import '../widgets/buttons.dart';
@@ -198,7 +201,6 @@ import 'box_first.dart';
 import '../widgets/pending_dim.dart';
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart';
-import 'count_label.dart';
 import 'draft_in_place.dart';
 import '../widgets/shown_fade.dart';
 import 'thread_says.dart';
@@ -623,7 +625,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Gives the page's layer the app's colours, once they changed.
   Future<void> _theme() async {
     if (!_holds.value) return;
-    await _quietly(
+    await quietly(
       _life.theme(pageLayerColors(Palette.of(context))),
       "while giving a page the app's colours",
     );
@@ -634,7 +636,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _takeSendKey(int toSend) {
     if (!_holds.value) return;
     unawaited(
-      _quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
+      quietly(_life.takeSendKey(toSend > 0), 'while taking Ctrl+Enter'),
     );
   }
 
@@ -1036,7 +1038,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   bool _key(KeyEvent event) {
     if (!_here) return false;
     if (_life.heardKey(event, shows: OnShow.now(context)) case final told?) {
-      unawaited(_quietly(told, 'while telling the page Ctrl'));
+      unawaited(quietly(told, 'while telling the page Ctrl'));
     }
     return false;
   }
@@ -1141,7 +1143,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   void _toggleNoting() =>
-      unawaited(_quietly(_life.setNoting(!_life.noting), 'while turning Note'));
+      unawaited(quietly(_life.setNoting(!_life.noting), 'while turning Note'));
 
   // ---- The page as the app has it: its layer, where it goes, what's seen.
 
@@ -1159,7 +1161,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     // One scrollbar beside the margin, the app's at its end (L95).
     final ownBar = !_margin;
     if (ownBar != _life.ownBar) {
-      await _quietly(
+      await quietly(
         _life.showOwnBar(ownBar),
         "while showing or hiding a page's scrollbar",
       );
@@ -1174,7 +1176,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         _placed(found);
         await _readNames();
       } catch (error, stack) {
-        _report(error, stack, "while putting the app's layer on a page");
+        reportError(error, stack, "while putting the app's layer on a page");
       } finally {
         _putting = false;
       }
@@ -1184,10 +1186,10 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
     if (widget.goes != _wentFor && _hereToGo(widget.shows)) {
       _wentFor = widget.goes;
-      await _quietly(_go(widget.shows), 'while taking a page to an element');
+      await quietly(_go(widget.shows), 'while taking a page to an element');
     } else if (_toOption case final address?) {
       _toOption = null;
-      await _quietly(_goToOption(address), 'while taking a page to an option');
+      await quietly(_goToOption(address), 'while taking a page to an option');
     }
     _see();
   }
@@ -1340,7 +1342,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   int get _drawnTo =>
       ref.read(pageViewProvider(widget.page)).value?.lastEntry ?? 0;
 
-  Future<void> _seeIn({int? version}) => _quietly(
+  Future<void> _seeIn({int? version}) => quietly(
     ref
         .read(backendProvider)
         .seeAgentPage(widget.page, version: version, upTo: _drawnTo),
@@ -1381,7 +1383,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     if (on == null) return;
     final surface = _life.surface;
-    await _quietly(
+    await quietly(
       surface.go(
         on.address.isEmpty ? null : on.address,
         path: on.path,
@@ -1393,7 +1395,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     // Told where it stands ([PageRect]), its card opens.
     if (mounted && identical(_comesBack, on)) {
-      await _quietly(
+      await quietly(
         surface.anchor(on.path, text: on.text, words: on.words),
         'while following a note',
       );
@@ -1420,7 +1422,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _life.hold(true);
     if (!again) {
       unawaited(
-        _quietly(
+        quietly(
           _life.surface.anchor(
             click.path,
             text: click.text,
@@ -1447,7 +1449,7 @@ class _PagePaneState extends ConsumerState<PagePane>
         click.rect.bottom >
             click.viewport.height * (1 - sheetShareIn(context, _pageRoom))) {
       unawaited(
-        _quietly(
+        quietly(
           _life.surface.go(
             null,
             path: click.path,
@@ -1477,7 +1479,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       if (_sheeted) _note = null;
     });
     _life.hold(false);
-    unawaited(_quietly(_life.surface.anchor(null), 'while following a note'));
+    unawaited(quietly(_life.surface.anchor(null), 'while following a note'));
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
       _loadIfNew(latest);
     }
@@ -1578,28 +1580,6 @@ class _PagePaneState extends ConsumerState<PagePane>
       changes: sent.pending,
     );
   }
-
-  @override
-  Future<void> quietly(Future<void> future, String doing) =>
-      _quietly(future, doing);
-
-  Future<void> _quietly(Future<void> future, String doing) async {
-    try {
-      await future;
-    } catch (error, stack) {
-      _report(error, stack, doing);
-    }
-  }
-
-  void _report(Object error, StackTrace stack, String doing) =>
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -1729,7 +1709,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     _scheduleSync();
 
     void showVersion() => unawaited(
-      _quietly(_life.surface.firstChange(), 'while showing a change'),
+      quietly(_life.surface.firstChange(), 'while showing a change'),
     );
     // Threads counts what waits on you: the page's questions and threads
     // (navigation.md, *One door per kind*; A78).
@@ -2115,13 +2095,13 @@ class _PagePaneState extends ConsumerState<PagePane>
                             pageWidth: pageWidth,
                             atPage: questionWhole,
                             onScrollTo: (y) => unawaited(
-                              _quietly(
+                              quietly(
                                 _life.surface.scrollTo(y),
                                 'while scrolling a page from its scrollbar',
                               ),
                             ),
                             onScrollDown: (by, {required glides}) => unawaited(
-                              _quietly(
+                              quietly(
                                 _life.surface.scrollDown(by, glides: glides),
                                 'while scrolling a page from its margin',
                               ),
@@ -2141,7 +2121,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             // The page's own wheel, at its edge beside the
                             // margin, level with the pointer (L371).
                             onWheel: (by, {required y}) => unawaited(
-                              _quietly(
+                              quietly(
                                 _life.surface.wheel(
                                   Offset(0, by),
                                   at: Offset(
@@ -2178,7 +2158,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     // Gliding as the card does, at once under
                                     // reduced motion (motion.md).
                                     onLevel: (by) => unawaited(
-                                      _quietly(
+                                      quietly(
                                         _life.surface.scrollDown(
                                           by,
                                           glides:
@@ -2314,7 +2294,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _onShowChanged(bool active) {
     if (active) return _scheduleSync();
     if (_life.holdCtrl(false) case final told?) {
-      unawaited(_quietly(told, 'while letting Ctrl go'));
+      unawaited(quietly(told, 'while letting Ctrl go'));
     }
   }
 
@@ -2356,12 +2336,6 @@ class _PagePaneState extends ConsumerState<PagePane>
 const _noteKey = 'n:';
 const _questionKey = 'q:';
 const _composerKey = 'composer';
-
-/// The note whose card the margin's [key] names, as its `rested` tells it;
-/// none for a question's, the composer's or none (A101).
-String? noteOfCard(String? key) => key != null && key.startsWith(_noteKey)
-    ? key.substring(_noteKey.length)
-    : null;
 
 /// The light line's key for a question whole in the margin, as `whole:9`.
 const _wholeKey = 'whole:';

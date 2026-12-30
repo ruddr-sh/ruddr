@@ -14,6 +14,7 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import 'chat_menu.dart';
 import 'delete_sheet.dart';
 import 'chat_name.dart';
@@ -181,14 +182,7 @@ class SaveTemplateSheet extends HookConsumerWidget {
             ?whyOf(error),
           ].join(' · ');
         }
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription("while reading a team's templates"),
-          ),
-        );
+        reportError(error, stack, "while reading a team's templates");
         return;
       }
       if (!context.mounted || !identical(asked.value, request)) return;

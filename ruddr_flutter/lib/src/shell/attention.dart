@@ -17,6 +17,7 @@ import '../widgets/beam.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/whole_pixels.dart';
 import 'agent_card.dart' show agentCardAsksProvider;
 import 'card_comes.dart' show CardSwap;
@@ -730,7 +731,7 @@ class _CardFoot extends ConsumerWidget {
                             .read(backendProvider)
                             .resumeInterrupted(chat.id)
                             .catchError(
-                              (Object error, StackTrace stack) => _report(
+                              (Object error, StackTrace stack) => reportError(
                                 error,
                                 stack,
                                 'while resuming an interrupted agent',
@@ -903,14 +904,3 @@ class _Forward extends ConsumerWidget {
     );
   }
 }
-
-/// Reports [error], met [doing], as the app reports a call that failed.
-void _report(Object error, StackTrace stack, String doing) =>
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );

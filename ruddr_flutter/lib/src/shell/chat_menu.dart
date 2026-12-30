@@ -28,6 +28,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
+import '../widgets/reported.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/toast.dart';
 import '../widgets/touch_target.dart';
@@ -513,14 +514,7 @@ class ChatActions {
               _ref.read(menuToastProvider.notifier).showRefused(chat, refusal);
             }
             if (quiet) return;
-            FlutterError.reportError(
-              FlutterErrorDetails(
-                exception: error,
-                stack: stack,
-                library: 'ruddr',
-                context: ErrorDescription(doing),
-              ),
-            );
+            reportError(error, stack, doing);
           },
         ),
   );
@@ -967,14 +961,7 @@ class ChatActions {
               ? toast.show(error.reason)
               : toast.showRefused(chat, error);
         }
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription(doing),
-          ),
-        );
+        reportError(error, stack, doing);
       },
     ),
   );

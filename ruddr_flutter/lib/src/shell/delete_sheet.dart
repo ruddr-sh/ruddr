@@ -3,9 +3,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../theme/form_factor.dart';
-import '../theme/palette.dart';
-import '../theme/tokens.dart';
 import '../widgets/ask_once.dart';
+import '../widgets/asking_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
@@ -104,54 +103,23 @@ class DeleteSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final asks = asksOf(ref);
     if (asks == null) return const SizedBox.shrink();
     final (:title, :forgets, :stays, :room, :waits) = asks;
-    final phone = Popover.inSheet(context);
-    final lead = TextStyle(
-      fontSize: FontSizes.s,
-      height: 1.5,
-      color: palette.ink3,
-    );
-    return SheetPanel(
+    final lead = AskingSheet.leadOf(context);
+    return AskingSheet(
       width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(glyph: Glyphs.trash, title: title),
-          RoomToCome(forgets, room: room, style: lead),
-          Text(stays, style: lead),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FootButtons(
-              children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: close,
-                ),
-                Button(
-                  label: 'Delete',
-                  firstClickOnly: true,
-                  look: ButtonLook.negative,
-                  tall: phone,
-                  onPressed: waits
-                      ? null
-                      : () {
-                          close();
-                          onDelete(ref);
-                        },
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      glyph: Glyphs.trash,
+      title: title,
+      lines: [
+        RoomToCome(forgets, room: room, style: lead),
+        Text(stays, style: lead),
+      ],
+      act: 'Delete',
+      firstClickOnly: true,
+      look: ButtonLook.negative,
+      onAct: waits ? null : () => onDelete(ref),
+      close: close,
     );
   }
 }

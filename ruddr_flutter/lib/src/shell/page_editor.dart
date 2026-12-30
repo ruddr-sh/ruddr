@@ -40,9 +40,6 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
   /// How Save sends your changes, made at its click ([MarkdownSend]).
   MarkdownSend get sendOf;
 
-  /// Runs [future], reporting what it throws, as the pane does [doing].
-  Future<void> quietly(Future<void> future, String doing);
-
   /// Whether Markdown edits the text, as a page's does; Files' shows the
   /// file as it stands, read-only (A269's answer 3).
   bool get editsMarkdown => true;

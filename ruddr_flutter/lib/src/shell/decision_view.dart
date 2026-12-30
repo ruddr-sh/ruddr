@@ -10,6 +10,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -60,7 +61,6 @@ import '../widgets/thread_keyboard.dart';
 import '../widgets/tip.dart';
 import '../widgets/whole_line.dart';
 import 'trail.dart';
-import 'count_label.dart';
 
 /// A decision as the side panel shows it (the decisions page's card,
 /// several, embeds, thread, goes, settled and built states): its header,

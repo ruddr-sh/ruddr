@@ -7,8 +7,8 @@ import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/machine.dart';
-import 'count_label.dart';
 import 'out_of_reach.dart' show serverHereProvider;
 import 'pairing_state.dart' show pairedPcProvider;
 import 'time.dart';
@@ -1179,13 +1179,11 @@ String paceWords(
 /// [span] in its largest unit, rounded: days from a day, hours from an
 /// hour, else minutes, at least one, as "5 days" or "1 hour".
 String gapLabel(Duration span) {
-  String count(int count, String unit) =>
-      '$count $unit${count == 1 ? '' : 's'}';
   const minute = Duration.microsecondsPerMinute;
   final minutes = span.inMicroseconds / minute;
-  if (minutes >= _day) return count((minutes / _day).round(), 'day');
-  if (minutes >= 60) return count((minutes / 60).round(), 'hour');
-  return count(math.max(1, minutes.round()), 'minute');
+  if (minutes >= _day) return countLabel((minutes / _day).round(), 'day');
+  if (minutes >= 60) return countLabel((minutes / 60).round(), 'hour');
+  return countLabel(math.max(1, minutes.round()), 'minute');
 }
 
 /// What Providers says of when [vendor] was read at [now], as "read 2 min
@@ -1744,16 +1742,14 @@ String? resetsWords(DateTime? resetsAt, DateTime now) {
 String? resetWords(DateTime? resetsAt, DateTime now) {
   final minutes = _minutesTo(resetsAt, now);
   if (minutes == null) return null;
-  String count(int count, String unit) =>
-      '$count $unit${count == 1 ? '' : 's'}';
   if (minutes >= _day) {
-    return '${count(minutes ~/ _day, 'day')} '
-        '${count(minutes % _day ~/ 60, 'hour')}';
+    return '${countLabel(minutes ~/ _day, 'day')} '
+        '${countLabel(minutes % _day ~/ 60, 'hour')}';
   }
   if (minutes >= 60) {
-    return '${count(minutes ~/ 60, 'hour')} ${count(minutes % 60, 'minute')}';
+    return '${countLabel(minutes ~/ 60, 'hour')} ${countLabel(minutes % 60, 'minute')}';
   }
-  return count(minutes, 'minute');
+  return countLabel(minutes, 'minute');
 }
 
 /// When what [resetLabel] says of any of [times] next changes after [now]:

@@ -87,9 +87,8 @@ class BoxAims extends Notifier<Map<Object?, BoxAim>> {
 
 /// [words] as [aim] sends them, and the [chips] picked in them where they
 /// stand then: the agent's own `/goal` or `/loop`, its interval, leading
-/// the words trimmed, as [goalCommand] and [loopCommand] write them, each
-/// chip moved by the lead less the space trimmed before the words; as
-/// they are for none. With them, the [goal] line its message wears, as
+/// the words trimmed ([goalLead], [loopLead]), each chip moved by the lead
+/// less the space trimmed before the words; as they are for none. With them, the [goal] line its message wears, as
 /// its agent's copy will (S531), and how long its [lead] is, which its
 /// message on its way leaves out (A368's answer; chat.md, *Your message
 /// shows as you send it*).

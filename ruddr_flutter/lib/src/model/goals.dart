@@ -265,18 +265,8 @@ String everyLabel(int? everySeconds) {
 /// and null, "When it sees fit", at the agent's own pace.
 const loopIntervals = <int?>[60, 300, 900, 1800, 3600, null];
 
-/// The command the box types for a goal of [words]: the agent's own
-/// `/goal` (goals.md, *Send sets it as the agent's own*).
-String goalCommand(String words) => '$goalLead${words.trim()}';
-
 /// What leads a goal's words in its command: the agent's own `/goal`.
 const goalLead = '/goal ';
-
-/// The command the box types for a loop of [words] at [everySeconds]: the
-/// agent's own `/loop`, its interval leading its words, `/loop 5m …`, or
-/// none for one at its own pace, `/loop …` (S531's `loopWordsOf`).
-String loopCommand(String words, int? everySeconds) =>
-    '${loopLead(everySeconds)}${words.trim()}';
 
 /// What leads a loop's words in its command at [everySeconds]: the
 /// agent's own `/loop`, then its interval, as `/loop 5m `; `/loop ` alone

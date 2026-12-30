@@ -11,6 +11,7 @@ import '../backend/backend.dart';
 import '../model/box_draft.dart' show DraftPlace;
 import '../model/chat.dart' show ChatId;
 import '../model/chat_model.dart' show ChatPageState;
+import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
@@ -18,7 +19,6 @@ import '../model/project.dart' show ProjectId;
 import '../model/review.dart' show notesInGitHub, reviewDraftsOf;
 import '../model/shortcuts.dart' show MessageChip;
 import 'chat_models.dart' show modelPagesProvider;
-import 'count_label.dart';
 import 'decisions_state.dart';
 import 'kept_boxes.dart';
 import 'kept_follow.dart';
@@ -1060,38 +1060,6 @@ List<Decision> questionsInPageOrder(
       _ => number(a).compareTo(number(b)),
     };
   });
-}
-
-/// A page's resolved [notes], in page order ([notesInPageOrder]), and its
-/// settled [questions] in one page order (L135), as Resolved lists them:
-/// by their elements' places in the page, so that a question stands where
-/// the open margin puts one among the threads; those the page hasn't
-/// placed after, the questions first. Each is a [PageNote] or a
-/// [Decision].
-List<Object> resolvedInPageOrder(
-  List<PageNote> notes,
-  List<Decision> questions,
-  PageReading reading,
-) {
-  final ordered = questionsInPageOrder(questions, reading);
-  final placed =
-      [
-        for (final question in ordered)
-          if (reading.questions[question.id] case final at?)
-            (at, question as Object),
-        for (final note in notes)
-          if (reading.notes[note.id] case final at?) (at, note as Object),
-      ].indexed.toList()..sort((a, b) {
-        final byPlace = a.$2.$1.compareTo(b.$2.$1);
-        return byPlace != 0 ? byPlace : a.$1.compareTo(b.$1);
-      });
-  return [
-    for (final (_, (_, each)) in placed) each,
-    for (final question in ordered)
-      if (reading.questions[question.id] == null) question,
-    for (final note in notes)
-      if (reading.notes[note.id] == null) note,
-  ];
 }
 
 /// Version [key].$2 of page [key].$1, as rendered, its own script run

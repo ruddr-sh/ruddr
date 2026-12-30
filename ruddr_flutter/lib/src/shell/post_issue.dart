@@ -15,6 +15,7 @@ import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/popover.dart';
 import 'github_words.dart' show NamesYourFolder, gitHubReadsOtherwise;
@@ -178,14 +179,7 @@ class PostIssueSheet extends HookConsumerWidget {
           ]);
         } on Object catch (error, stack) {
           // Its own words then: Post sends what GitHub gets all the same.
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while reading what an issue says'),
-            ),
-          );
+          reportError(error, stack, 'while reading what an issue says');
         }
         if (!context.mounted) return;
         if (!typed.value.contains(titleField)) titleField.text = named;
@@ -217,14 +211,7 @@ class PostIssueSheet extends HookConsumerWidget {
         refusal.value = refused.reason;
         return;
       } catch (error, stack) {
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while posting an issue'),
-          ),
-        );
+        reportError(error, stack, 'while posting an issue');
         if (!context.mounted) return;
         posting.value = false;
         refusal.value = _noAnswer(ref);

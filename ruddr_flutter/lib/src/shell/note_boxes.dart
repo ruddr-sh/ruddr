@@ -15,6 +15,7 @@ import '../model/picture.dart' show InNote;
 import '../model/project.dart';
 import '../model/shortcuts.dart' show ChipKind, MessageChip;
 import '../model/thread.dart';
+import '../widgets/reported.dart';
 import 'composer.dart' show composerDraftsProvider;
 import 'composer_images.dart';
 import 'draft_sync.dart';
@@ -1114,14 +1115,7 @@ class NoteSync extends Notifier<NotesHere> {
   /// back.
   void _failed(Object error, StackTrace stack, String doing) {
     if (!ref.mounted || _backend.reach.value.lost) return;
-    FlutterError.reportError(
-      FlutterErrorDetails(
-        exception: error,
-        stack: stack,
-        library: 'ruddr',
-        context: ErrorDescription(doing),
-      ),
-    );
+    reportError(error, stack, doing);
   }
 }
 

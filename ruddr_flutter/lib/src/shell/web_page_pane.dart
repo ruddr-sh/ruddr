@@ -34,6 +34,7 @@ import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/toast.dart' show ToastStay, ToastSwitcher;
 import '../widgets/folding_row.dart' show RowFolds;
 import '../widgets/glyph.dart';
@@ -508,23 +509,6 @@ Map<ShortcutActivator, VoidCallback> liveBindings(
     if (keyWorks(ref, Keys.newPage))
       Keys.newPage: () => liveKey(ref, page, SiteKey.newPage),
   };
-}
-
-/// Runs [doing] on the view, reporting what fails.
-void quietly(Future<void>? done, String doing) {
-  if (done == null) return;
-  unawaited(
-    done.catchError(
-      (Object error, StackTrace stack) => FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stack,
-          library: 'ruddr',
-          context: ErrorDescription(doing),
-        ),
-      ),
-    ),
-  );
 }
 
 /// The head's keys while the app has the focus by [page] ([liveBindings]).

@@ -32,6 +32,7 @@ import '../widgets/keys_ask.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
+import '../widgets/reported.dart';
 import '../widgets/sentence_input.dart';
 import '../widgets/pointer_gate.dart';
 import '../widgets/state_fade.dart';
@@ -2547,14 +2548,7 @@ class MessageBox extends HookConsumerWidget {
         drafts.restore(from, text, images: going, at: at);
         drafts.notSent(from, whyNotSent(error));
         if (error is Refused) return false;
-        FlutterError.reportError(
-          FlutterErrorDetails(
-            exception: error,
-            stack: stack,
-            library: 'ruddr',
-            context: ErrorDescription('while sending a message'),
-          ),
-        );
+        reportError(error, stack, 'while sending a message');
         return false;
       }
     }
@@ -2702,7 +2696,7 @@ class MessageBox extends HookConsumerWidget {
             .read(imageSourcesProvider)
             .pasted(ref.read(clockProvider).now());
       } catch (error, stack) {
-        reportImageError(error, stack, 'while pasting an image');
+        reportError(error, stack, 'while pasting an image');
         return false;
       }
       if (pasted.images.isEmpty && pasted.refused.isEmpty) return pasteTokens();
@@ -2717,7 +2711,7 @@ class MessageBox extends HookConsumerWidget {
       try {
         came(to, await ref.read(imageSourcesProvider).picked());
       } catch (error, stack) {
-        reportImageError(error, stack, 'while picking images');
+        reportError(error, stack, 'while picking images');
         if (context.mounted && to == draft) refuse(notAttached(error));
       }
     }
@@ -2755,7 +2749,7 @@ class MessageBox extends HookConsumerWidget {
             );
           }
         } catch (error, stack) {
-          reportImageError(error, stack, 'while reading what was dropped');
+          reportError(error, stack, 'while reading what was dropped');
           failures.add(error);
         }
       }
@@ -2794,7 +2788,7 @@ class MessageBox extends HookConsumerWidget {
       try {
         return await ref.read(imageSourcesProvider).holdsPicture();
       } catch (error, stack) {
-        reportImageError(error, stack, 'while asking what the clipboard holds');
+        reportError(error, stack, 'while asking what the clipboard holds');
         return false;
       }
     }

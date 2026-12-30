@@ -14,21 +14,11 @@ import 'review.dart';
 /// [end].
 typedef WordRange = ({int start, int end});
 
-/// The words each line of [change] changes, by its line, in order along
-/// it: each run of them with the spaces between them as one range. A line
-/// that changes none, or a line around the change, has none. Worked out
-/// once for each of its runs ([changedWordsOn]).
-Map<ReviewLine, List<WordRange>> changedWordsOf(ReviewChange change) {
-  final runs = _runsOf(change);
-  return {
-    for (var run = 0; run < runs.count; run++) ...runs.wordsIn(run, change),
-  };
-}
-
-/// The words [line] of [change] changes, in order along it, as
-/// [changedWordsOf] has them: worked out for its run of removed and added
-/// lines alone, once a line of it asks, as it's drawn; none for a line
-/// around them, nor one of a run that only removes or only adds lines.
+/// The words [line] of [change] changes, in order along it: each run of them
+/// with the spaces between them as one range. They're worked out for its run
+/// of removed and added lines alone, once a line of it asks, as it's drawn;
+/// none for a line that changes none, for one around the change, and for one
+/// of a run that only removes or only adds lines.
 List<WordRange> changedWordsOn(ReviewChange change, ReviewLine line) {
   if (line.kind == ReviewLineKind.context) return const [];
   final runs = _runsOf(change);

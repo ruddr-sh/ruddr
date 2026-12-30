@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/found.dart';
 import '../model/project.dart';
 import '../theme/form_factor.dart';
@@ -421,8 +422,8 @@ class FoundCount {
       1 => ", beside 1 session that isn't",
       _ => ", beside $resting sessions that aren't",
     };
-    return 'Ruddr found $running running in $repositories '
-        '${repositories == 1 ? 'repository' : 'repositories'}$beside. Bring '
+    return 'Ruddr found $running running in '
+        '${countLabel(repositories, 'repository', 'repositories')}$beside. Bring '
         'only a few or all at once. You can always bring the others later '
         'if you need.';
   }
@@ -450,8 +451,8 @@ class FoundCount {
     0 when !read || resting == 0 => null,
     0 => 'None running now',
     _ =>
-      '$running running in $repositories '
-          '${repositories == 1 ? 'repository' : 'repositories'}',
+      '$running running in '
+          '${countLabel(repositories, 'repository', 'repositories')}',
   };
 
   static String _words(int count) => switch (count) {

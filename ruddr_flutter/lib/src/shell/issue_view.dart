@@ -26,6 +26,7 @@ import '../widgets/giving_head.dart';
 import '../widgets/glide_list.dart' show GlideRows;
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf, spanWidthOf;
+import '../widgets/reported.dart';
 import '../widgets/whole_pixels.dart' show PixelBorder;
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton;
 import 'chat_draws.dart' show drawnOf, useDrawn;
@@ -270,14 +271,7 @@ class IssueView extends HookConsumerWidget {
               return;
             } catch (error, stack) {
               if (!isUnreached(error)) {
-                FlutterError.reportError(
-                  FlutterErrorDetails(
-                    exception: error,
-                    stack: stack,
-                    library: 'ruddr',
-                    context: ErrorDescription("while opening an issue's page"),
-                  ),
-                );
+                reportError(error, stack, "while opening an issue's page");
               }
               rethrow;
             }
@@ -395,14 +389,7 @@ class IssueView extends HookConsumerWidget {
             .read(backendProvider)
             .seenIssue(project.id, number, said.id)
             .catchError((Object error, StackTrace stack) {
-              FlutterError.reportError(
-                FlutterErrorDetails(
-                  exception: error,
-                  stack: stack,
-                  library: 'ruddr',
-                  context: ErrorDescription('while keeping your place'),
-                ),
-              );
+              reportError(error, stack, 'while keeping your place');
             }),
       );
     }

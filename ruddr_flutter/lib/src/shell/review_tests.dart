@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/count_label.dart';
+import '../model/file_names.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import '../model/review_tests.dart';
@@ -26,7 +28,6 @@ import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
 import 'code_texts.dart' show CodeText;
 import 'code_wrap.dart' show codeWrapsProvider;
-import 'count_label.dart';
 import 'review_code.dart';
 import 'review_state.dart';
 import 'window_keys.dart';
@@ -394,12 +395,6 @@ List<String> _countsOf({
   if (regrouped > 0) '$regrouped regrouped',
   if (removed > 0) '$removed removed',
 ];
-
-/// The name of the file at [path], its folders left out.
-String fileNameOf(String path) => path.substring(path.lastIndexOf('/') + 1);
-
-/// The folder of the file at [path], with its last slash; none at the top.
-String folderOf(String path) => path.substring(0, path.lastIndexOf('/') + 1);
 
 /// A row of the Tests view (page 94's `.tfh`, `.tt`, `.tfold`), by its key
 /// among them.

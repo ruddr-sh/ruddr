@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart';
+import '../model/count_label.dart';
 import '../model/thread.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -24,7 +25,6 @@ import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_menu.dart' show chatActionsProvider;
-import 'count_label.dart';
 import 'time.dart';
 import '../widgets/tip.dart';
 

@@ -8,6 +8,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart';
+import '../model/file_names.dart';
 import '../model/files.dart';
 import '../model/named_file.dart' show FileIn;
 import '../model/project.dart';
@@ -569,7 +570,7 @@ class FilesTree {
   FilesTree(Iterable<FilesEntry> entries) : _paths = const {} {
     final under = <String, List<FilesEntry>>{};
     for (final entry in entries) {
-      (under[_folderOf(entry.path)] ??= []).add(entry);
+      (under[parentOf(entry.path)] ??= []).add(entry);
     }
     _under.addAll(under.map(_listed));
   }
@@ -607,13 +608,13 @@ class FilesTree {
     // One that empties a folder, or stands first in one, takes or brings the
     // folder with it.
     void take(String path, {required bool folder}) {
-      final over = _folderOf(path);
+      final over = parentOf(path);
       final held = inFolder(over)..remove((path, folder));
       if (held.isEmpty && over.isNotEmpty) take(over, folder: true);
     }
 
     void bring(String path, {required bool folder}) {
-      final over = _folderOf(path);
+      final over = parentOf(path);
       final held = inFolder(over);
       if (held.isEmpty && over.isNotEmpty) bring(over, folder: true);
       held[(path, folder)] = (
@@ -644,12 +645,6 @@ class FilesTree {
   final Set<String> _paths;
 
   final _under = <String, List<FilesEntry>>{};
-
-  /// The folder that holds what's at [path], its top for the empty path.
-  static String _folderOf(String path) {
-    final cut = path.lastIndexOf('/');
-    return cut < 0 ? '' : path.substring(0, cut);
-  }
 
   /// What [folder] holds, [entries], in the order it lists them.
   static MapEntry<String, List<FilesEntry>> _listed(
@@ -1368,11 +1363,4 @@ Future<ChatThread> noteOnFile(
         images: images,
         chips: chips,
       );
-}
-
-/// What Files says of [lines] of its file, as a card's `.on` does:
-/// `socket_path.dart 7–13`, or one line's number alone.
-String filesLinesLabel(String path, int first, int last) {
-  final name = path.split('/').last;
-  return first == last ? '$name $first' : '$name $first–$last';
 }
