@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
+import '../widgets/keys_ask.dart';
 import 'composer.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'github_words.dart' show WordsForGitHub;
@@ -43,7 +44,7 @@ final draftEditedIn = Provider.autoDispose.family<String?, Object>(
 
 /// The edits of your drafts for GitHub, by the box each is edited in, and
 /// each ask of a pencil's to take you into it ([MessageBox.typeIn]).
-final draftEditsProvider = NotifierProvider<DraftEdits, Map<Object, Object>>(
+final draftEditsProvider = NotifierProvider<DraftEdits, Map<Object, KeysAsk>>(
   DraftEdits.new,
 );
 
@@ -51,9 +52,9 @@ final draftEditsProvider = NotifierProvider<DraftEdits, Map<Object, Object>>(
 /// as you began.
 typedef DraftBegun = ({String? draft, String? from});
 
-class DraftEdits extends Notifier<Map<Object, Object>> {
+class DraftEdits extends Notifier<Map<Object, KeysAsk>> {
   @override
-  Map<Object, Object> build() => const {};
+  Map<Object, KeysAsk> build() => const {};
 
   BoxBeside get _beside => ref.read(boxBesideProvider.notifier);
   ComposerDrafts get _drafts => ref.read(composerDraftsProvider.notifier);
@@ -72,7 +73,7 @@ class DraftEdits extends Notifier<Map<Object, Object>> {
     _beside
       ..put(box, _begunBeside, null)
       ..put(box, editsBeside, begun ?? draft);
-    state = {...state, box: Object()};
+    state = {...state, box: KeysAsk()};
   }
 
   /// Whether what [box] holds is a change of yours to the draft it was opened

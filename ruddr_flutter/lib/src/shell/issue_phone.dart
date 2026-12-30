@@ -15,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/control.dart' show Control, ControlSays;
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/keys_ask.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show FirstNoteOn, StartIssueButton, StartIssueSheet;
 import 'box_first.dart' show BoxSheet;
@@ -165,7 +166,7 @@ class IssueFoot extends HookConsumerWidget {
     final works = issue?.chat;
     final listed = ref.watch(drawnOf(works, (_) => true)) ?? false;
     // The box's sheet, asked for by a tap.
-    final typeIn = useState<Object>(0);
+    final typeIn = useState(KeysAsk());
     final boxAsks = useMemoized(PopoverAsks.new);
     final postAsks = useMemoized(PopoverAsks.new);
     final gone = useRef(false);
@@ -178,7 +179,7 @@ class IssueFoot extends HookConsumerWidget {
       const [],
     );
     void openBox() {
-      typeIn.value = Object();
+      typeIn.value = KeysAsk();
       boxAsks.ask();
     }
 
@@ -349,7 +350,7 @@ class _BoxSheet extends ConsumerWidget {
   final ProjectId project;
   final int number;
   final AgentPage? page;
-  final Object typeIn;
+  final KeysAsk typeIn;
   final ValueChanged<FirstNoteOn> onFirstNote;
   final ValueChanged<String> onNoted;
   final VoidCallback onDone;

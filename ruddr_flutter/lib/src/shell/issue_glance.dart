@@ -31,6 +31,7 @@ import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_view.dart';
+import '../widgets/keys_ask.dart';
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import 'ask_agent.dart' show AskSheet, FirstNoteOn, StartIssueSheet;
@@ -1575,7 +1576,7 @@ class IssueBox extends HookConsumerWidget {
 
   /// An ask to take the keys ([MessageBox.typeIn]), as the phone's sheet
   /// that holds it opens.
-  final Object? typeIn;
+  final KeysAsk? typeIn;
 
   /// Told once it's done with: Cancel, or its words sent or kept. The phone's
   /// sheet that holds it goes then (A473), its foot there from the start, as

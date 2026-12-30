@@ -1566,6 +1566,7 @@ class KeptInSight extends StatefulWidget {
     this.view,
     this.foot,
     this.caret,
+    this.still = false,
     required this.child,
   });
 
@@ -1573,6 +1574,11 @@ class KeptInSight extends StatefulWidget {
   final double under;
   final EdgeInsets Function()? covered;
   final double? view;
+
+  /// Whether its field's ask to show its caret, which each makes once it has
+  /// the keys, moves nothing, over what's [covered]: they came back to it by
+  /// themselves (A716). It isn't [kept] meanwhile.
+  final bool still;
 
   /// How far down it what's kept ends; null for its own foot.
   final double? Function()? foot;
@@ -1700,11 +1706,10 @@ class _KeptInSightState extends State<KeptInSight> {
   void _showOver(_RenderSight box, Duration at) {
     final position = Scrollable.maybeOf(context)?.position;
     final to = box.leastShown;
+    final turnedOn = _turnedOn;
+    _turnedOn = false;
     if (position == null || to == null) return;
-    if (_turnedOn) {
-      _turnedOn = false;
-      _glide = (from: at, off: to - position.pixels);
-    }
+    if (turnedOn) _glide = (from: at, off: to - position.pixels);
     var left = 0.0;
     if (_glide case (:final from, :final off)) {
       final over = Motion.of(context).medium.inMicroseconds;
@@ -1738,6 +1743,8 @@ class _KeptInSightState extends State<KeptInSight> {
   Widget build(BuildContext context) => switch (widget.covered) {
     final covered? => _Sight(
       kept: widget.kept,
+      still: widget.still,
+      comes: () => _turnedOn || _glide != null,
       covered: covered,
       footOf: widget.foot,
       caretOf: widget.caret,
@@ -1752,6 +1759,8 @@ class _KeptInSightState extends State<KeptInSight> {
 class _Sight extends SingleChildRenderObjectWidget {
   const _Sight({
     required this.kept,
+    required this.still,
+    required this.comes,
     required this.covered,
     required this.footOf,
     required this.caretOf,
@@ -1760,6 +1769,8 @@ class _Sight extends SingleChildRenderObjectWidget {
   });
 
   final bool kept;
+  final bool still;
+  final ValueGetter<bool> comes;
   final EdgeInsets Function() covered;
   final double? Function()? footOf;
   final ({RenderBox field, Rect line})? Function()? caretOf;
@@ -1767,12 +1778,14 @@ class _Sight extends SingleChildRenderObjectWidget {
 
   @override
   _RenderSight createRenderObject(BuildContext context) =>
-      _RenderSight(kept, covered, footOf, caretOf, onGrown);
+      _RenderSight(kept, still, comes, covered, footOf, caretOf, onGrown);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSight renderObject) =>
       renderObject
         ..kept = kept
+        ..still = still
+        ..comes = comes
         ..covered = covered
         ..footOf = footOf
         ..caretOf = caretOf
@@ -1782,6 +1795,8 @@ class _Sight extends SingleChildRenderObjectWidget {
 class _RenderSight extends RenderProxyBox {
   _RenderSight(
     this.kept,
+    this.still,
+    this.comes,
     this.covered,
     this.footOf,
     this.caretOf,
@@ -1789,6 +1804,10 @@ class _RenderSight extends RenderProxyBox {
   );
 
   bool kept;
+  bool still;
+
+  /// Whether it glides in now, as it turned on.
+  ValueGetter<bool> comes;
   EdgeInsets Function() covered;
   double? Function()? footOf;
   ({RenderBox field, Rect line})? Function()? caretOf;
@@ -1930,7 +1949,10 @@ class _RenderSight extends RenderProxyBox {
 
   /// Shows its foot, over what covers its view, with what of it asks to be
   /// shown, as its field's caret does; under a pointer that's down in it, what
-  /// asks alone, so that a selection goes as far as the pointer does.
+  /// asks alone, so that a selection goes as far as the pointer does. Nothing
+  /// while it's [still], as a field asks each time it has the keys, nor while
+  /// it glides in ([comes]), which ends with your caret's line in sight
+  /// ([leastShown]): the scroll would go on ahead of the glide, and back.
   @override
   void showOnScreen({
     RenderObject? descendant,
@@ -1938,6 +1960,7 @@ class _RenderSight extends RenderProxyBox {
     Duration duration = Duration.zero,
     Curve curve = Curves.ease,
   }) {
+    if (still || kept && comes()) return;
     if (!kept) {
       return super.showOnScreen(
         descendant: descendant,

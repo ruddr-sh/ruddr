@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../widgets/lent_keys.dart';
 import '../widgets/still_list.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
 import 'code_layout.dart';
@@ -11,10 +12,18 @@ import 'window_keys.dart' show boxHasCursor, caretLine;
 
 /// [child], a thread or a new note's box in the code's scroll, or in a pull
 /// request's Conversation, which carries its boxes: each is as tall as its
-/// words ([BoxesWhole]; A708), and while your cursor is in one, the line you
-/// write is kept in sight over what [covered] says stands over the view, and
-/// the box's foot under it, with its buttons, wherever there's room for both
+/// words ([BoxesWhole]; A708), and while you're in one, the line you write is
+/// kept in sight over what [covered] says stands over the view, and the box's
+/// foot under it, with its buttons, wherever there's room for both
 /// ([KeptInSight]; L617), on a file's last lines too.
+///
+/// The scroll goes to a box as you go into it, by a click, a key or an ask, and
+/// never as your caret comes back there by itself (A716): the window in front
+/// again, or a menu or a sheet closed ([LentKeys]). From when the keys leave it
+/// for what's in front, the scroll stays still, however the box grows as they
+/// come back, until you write in it or move your caret. You're in it until the
+/// keys go to another place beside it, so it stays built meanwhile, though the
+/// scroll took it away, and your caret has where to come back to.
 class BoxesCarried extends StatefulWidget {
   const BoxesCarried({
     super.key,
@@ -38,13 +47,30 @@ class BoxesCarried extends StatefulWidget {
   State<BoxesCarried> createState() => _BoxesCarriedState();
 }
 
-class _BoxesCarriedState extends State<BoxesCarried> {
+class _BoxesCarriedState extends State<BoxesCarried>
+    with AutomaticKeepAliveClientMixin {
   final _node = FocusNode(
     debugLabel: 'Boxes the scroll carries',
     canRequestFocus: false,
     skipTraversal: true,
   );
+
+  /// The field you're in, none of its own while you're elsewhere.
+  FocusNode? _field;
+
+  /// Whether that field has the keys now, which what's in front of it may have
+  /// meanwhile.
   var _written = false;
+
+  /// Whether they went to what's in front of it, or came back by themselves,
+  /// and you did nothing in it since.
+  var _still = false;
+
+  /// The words of that field, which tell as you write there or move your caret.
+  TextEditingController? _words;
+
+  @override
+  bool get wantKeepAlive => _field != null;
 
   @override
   void initState() {
@@ -55,32 +81,67 @@ class _BoxesCarriedState extends State<BoxesCarried> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_focusMoved);
+    _words?.removeListener(_wrote);
     _node.dispose();
     super.dispose();
   }
 
   void _focusMoved() {
+    final now = FocusManager.instance.primaryFocus;
     final written = _node.hasFocus && boxHasCursor();
-    if (written != _written) setState(() => _written = written);
+    // Its scope still has the field for its own while something in front of
+    // them has the keys.
+    final field = written
+        ? now
+        : _field?.enclosingScope?.focusedChild == _field
+        ? _field
+        : null;
+    final still =
+        field != null &&
+        (!written || (field == _field ? _still : LentKeys.gave(field)));
+    _written = written;
+    if (field == _field && still == _still) return;
+    if (field != _field) {
+      _words?.removeListener(_wrote);
+      _words = field?.context
+          ?.findAncestorWidgetOfExactType<EditableText>()
+          ?.controller;
+      _words?.addListener(_wrote);
+    }
+    setState(() {
+      _field = field;
+      _still = still;
+    });
+    updateKeepAlive();
+  }
+
+  /// You wrote in its field, or moved your caret there; words that come into it
+  /// while it hasn't the keys, as from another device, are none of that.
+  void _wrote() {
+    if (_written && _still) setState(() => _still = false);
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _node,
-    includeSemantics: false,
-    child: KeptInSight(
-      kept: _written,
-      covered: widget.covered,
-      view: widget.view,
-      foot: () => switch (FocusManager.instance.primaryFocus?.context
-          ?.findRenderObject()) {
-        final field? => widget.footOf?.call(field),
-        null => null,
-      },
-      caret: caretLine,
-      child: BoxesWhole(child: widget.child),
-    ),
-  );
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Focus(
+      focusNode: _node,
+      includeSemantics: false,
+      child: KeptInSight(
+        kept: _field != null && !_still,
+        still: _still,
+        covered: widget.covered,
+        view: widget.view,
+        foot: () => switch (FocusManager.instance.primaryFocus?.context
+            ?.findRenderObject()) {
+          final field? => widget.footOf?.call(field),
+          null => null,
+        },
+        caret: caretLine,
+        child: BoxesWhole(child: widget.child),
+      ),
+    );
+  }
 }
 
 /// Tells a thread's card that it stands under a review's lines, a row of the

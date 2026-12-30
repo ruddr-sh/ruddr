@@ -427,7 +427,7 @@ class KeysPlace {
     if (code != null) return _giveCode(code);
     final box = can.lastOrNull;
     _waits = box == null;
-    box?.focus.requestFocus();
+    if (box != null) LentKeys.give(box.focus);
   }
 
   /// Whether nothing that opened over the window has the keys from [stand],

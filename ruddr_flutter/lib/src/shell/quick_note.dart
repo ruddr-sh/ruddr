@@ -20,6 +20,7 @@ import '../widgets/chips.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
+import '../widgets/keys_ask.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/own_menu.dart';
 import '../widgets/sentence_input.dart';
@@ -425,7 +426,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   KeptNote? _kept;
 
   /// Asks the box for the keys, at each opening.
-  var _typeIn = Object();
+  var _typeIn = KeysAsk();
 
   /// The keys, lent to the dialog while it's open by what had them.
   late final _lent = LentKeys(within: () => _focus.within);
@@ -500,7 +501,7 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
     if (now.open && !wasOpen) {
       _lent.borrow();
       _kept = null;
-      _typeIn = Object();
+      _typeIn = KeysAsk();
       _shown.value = 1;
       _float();
       _growth.forward();
@@ -615,7 +616,7 @@ class _Corner extends StatelessWidget {
   final PlaceBox draft;
   final KeptNote? kept;
   final _DialogFocus focus;
-  final Object typeIn;
+  final KeysAsk typeIn;
 
   @override
   Widget build(BuildContext context) {
@@ -679,7 +680,7 @@ class _NoteDialog extends HookConsumerWidget {
 
   final PlaceBox draft;
   final _DialogFocus focus;
-  final Object typeIn;
+  final KeysAsk typeIn;
 
   /// The room at its sides.
   static const side = 12.0;

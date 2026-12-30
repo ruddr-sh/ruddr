@@ -28,6 +28,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart' show BoxSends;
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/keys_ask.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show FootRoom, GiveWay, RenderLeastHeight;
 import '../widgets/own_menu.dart';
@@ -425,8 +426,8 @@ class Composer extends StatelessWidget {
 
   /// An ask to put you in the field, as opening its chat from the rail on
   /// the desktop makes (`typeInProvider`): the one it's built with, and each
-  /// other one after it, takes the keys.
-  final Object? typeIn;
+  /// other one after it, takes the keys, once each ([useKeysAsk]).
+  final KeysAsk? typeIn;
 
   /// Whether it floats over what's under it ([MessageBox.floats]).
   final bool floats;
@@ -2234,7 +2235,7 @@ class MessageBox extends HookConsumerWidget {
   final bool autofocus;
 
   /// An ask to put you in the field ([Composer.typeIn]).
-  final Object? typeIn;
+  final KeysAsk? typeIn;
 
   /// Whether Enter alone gives what it holds, on the desktop. Where it
   /// doesn't, as in a note, Enter starts a new line there too, and Ctrl+Enter
@@ -2411,12 +2412,7 @@ class MessageBox extends HookConsumerWidget {
       const [],
     );
     fit.onFewer = scroll.keepCaret;
-    // Each ask puts you in the field, the one it's built with too, which
-    // takes the keys once the field is in the tree.
-    useEffect(() {
-      if (typeIn != null) focus.requestFocus();
-      return null;
-    }, [typeIn]);
+    useKeysAsk(typeIn, focus);
     // Enter sends only from a desktop's keyboard (chat.md, *Enter sends on
     // the desktop, Shift+Enter writes*).
     final desktop = ref.watch(windowFrameProvider) != null;
