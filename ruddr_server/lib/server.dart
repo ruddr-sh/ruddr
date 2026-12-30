@@ -72,6 +72,7 @@ import 'src/chats/place_drafts.dart';
 import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
+import 'src/disk_turns.dart';
 import 'src/feedback/answer_reports.dart';
 import 'src/feedback/reported_answers.dart';
 import 'src/files/files_service.dart';
@@ -857,8 +858,12 @@ Future<Serverpod> _start(
   // The coordinators' units (S79): their briefs and queues in the data
   // directory's units/, and the team's workflow in its team.yaml, beside
   // the roles; the checkout's own for a development run (README).
+  // What's tidied in the data folder at rest runs beside no land and no
+  // backup (S863).
+  final turns = DiskTurns();
   final units = RuddrServices.units = Units(
     withSession: sessionsOf('units'),
+    disk: turns,
     team: team,
     files: UnitFiles(directory: pod.serverDirectory.path),
     // A land's git, and a review's worktree's, run as yours does (S303):
@@ -949,6 +954,7 @@ Future<Serverpod> _start(
   // the checkout's for a development run (README).
   final decisions = RuddrServices.decisions = DecisionService(
     directory: pod.serverDirectory.path,
+    disk: turns,
     withSession: sessionsOf('decisions'),
     team: team,
     agents: agents,
@@ -2286,8 +2292,12 @@ Future<Serverpod> _start(
         windowsLocalAppData: WslDistro.localAppData,
       ),
       log: say,
+      turns: turns,
     );
     unawaited(backups.start());
+    // Old patches and old reviews' folders give their room back (S863).
+    units.packsAtRest();
+    decisions.reviews.seesToClonesAtRest();
     // A backup under way as the server stops ends where it is; the next
     // start clears what it left.
     pod.experimental.shutdownTasks.addTask('Backups', backups.close);

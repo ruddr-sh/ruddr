@@ -98,6 +98,7 @@ mkdir -p .sled && echo "$name" > .sled/config
 /// commit changes the file of each package [open]ed for it.
 final class SledPulls {
   SledPulls._(
+    this._builder,
     this.world,
     this.github,
     this._desk, {
@@ -106,6 +107,7 @@ final class SledPulls {
     required this._shapes,
   });
 
+  final TestSessionBuilder _builder;
   final DecisionWorld world;
   final FakeGitHub github;
   final Teammate _desk;
@@ -127,7 +129,7 @@ final class SledPulls {
   /// are [changing], each by its number with the packages it changes, read
   /// again every [pullEvery] when given. What's asked of the language waits for
   /// its package no longer than [packageWithin], which outlasts any test unless
-  /// given.
+  /// given. Its reviews' clock is [now], else the system's.
   static Future<SledPulls> start(
     TestSessionBuilder sessionBuilder, {
     required HeldPackages held,
@@ -135,6 +137,7 @@ final class SledPulls {
     HeldGit? git,
     Duration? pullEvery,
     Duration packageWithin = const Duration(hours: 1),
+    DateTime Function()? now,
   }) async {
     final repository = await gitRepository(name: 'sleds');
     final main = await commitChanges(
@@ -143,7 +146,7 @@ final class SledPulls {
       branch: 'main',
       at: '2026-12-01T08:00:00Z',
       files: {
-        '.gitignore': '.sled/\n',
+        '.gitignore': '.sled/\n.env\n',
         for (final package in packages) ...{
           '$package/sled.yaml': 'name: $package\n',
           fileOf(package): 'fn $package() {\n  return 1\n}\n',
@@ -208,10 +211,12 @@ final class SledPulls {
       languages: Languages([held.language]),
       pullEvery: pullEvery,
       packageWithin: packageWithin,
+      now: now,
       git: git?.git ?? 'git',
       gitEnvironment: git?.environment ?? const {},
     );
     return SledPulls._(
+      sessionBuilder,
       world,
       github,
       await world.coordinatorOf('desk'),
@@ -232,9 +237,7 @@ final class SledPulls {
   /// Opens the review of PR [number], and gives its page's id.
   Future<int> open(int number) async {
     await world.reviews.openFor(_desk.token, _urlOf(number));
-    return (await world.pageRowsOf(
-      _desk,
-    )).singleWhere((page) => page.topic == 'pr-sleds-$number').id!;
+    return (await _pageOf(number)).id!;
   }
 
   /// Pushes a commit to PR [number] that changes the file of [package] too.
@@ -275,14 +278,59 @@ final class SledPulls {
         modified: at,
       );
 
+  /// Merges PR [number] on GitHub, and waits until its review closed with it.
+  Future<void> merge(int number) async {
+    final at = DateTime.utc(2026, 12, 1, 14);
+    _put(number, {
+      ..._shapes[number]!,
+      'state': 'closed',
+      'closed_at': gitHubTime(at),
+      'merged_at': gitHubTime(at),
+      'merged': true,
+    }, at: at);
+    final page = await _pageOf(number);
+    await until(
+      () async =>
+          (await Review.db.findFirstRow(
+            _builder.build(),
+            where: (t) => t.pageId.equals(page.id),
+          ))?.closed !=
+          null,
+      what: 'the review of #$number closed',
+    );
+  }
+
+  /// Your draft [text] for PR [number], on a note its agent opened on the first
+  /// two lines of [package]'s file.
+  Future<void> draft(
+    int number,
+    String text, {
+    required String package,
+  }) async {
+    final page = await _pageOf(number);
+    await world.pages.openNote(
+      _desk.token,
+      page.topic,
+      on: '${fileOf(package)}:1-2',
+      markdown: 'Should we say why?',
+    );
+    await world.pages.draft(_desk.token, '${page.topic}/n1', 'Say why.');
+    await world.reviews.editDraft(page.id!, 'n1', text);
+  }
+
+  Future<Page> _pageOf(int number) async => (await world.pageRowsOf(
+    _desk,
+  )).singleWhere((page) => page.topic == 'pr-sleds-$number');
+
   /// Drops the review of PR [number], as its agent does.
   Future<void> drop(int number) =>
       world.pages.drop(_desk.token, topic: 'pr-sleds-$number');
 
+  /// The server's clone of acme/sleds.
+  String get clone => '${world.directory}/reviews/github.com/acme/sleds';
+
   /// The folder the languages read PR [number]'s code in.
-  String folderOf(int number) =>
-      '${world.directory}/reviews/github.com/acme/sleds/'
-      '.ruddr/review-pr-sleds-$number';
+  String folderOf(int number) => '$clone/.ruddr/review-pr-sleds-$number';
 
   /// What [open] of PR [number] tells the device that follows it, from its
   /// first word.

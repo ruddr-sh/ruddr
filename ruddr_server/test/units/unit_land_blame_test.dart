@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ruddr_server/src/files/files_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/units/packed_patches.dart';
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -443,6 +444,58 @@ void main() {
             );
           },
         );
+
+        group('and S80\'s and S81\'s patches packed since (S863),', () {
+          List<String> patches() => [
+            for (final unit in ['S80', 'S81'])
+              world.units.files.patchOf(coordinator.chatId, unit, 1),
+          ];
+
+          setUp(() async {
+            for (final path in patches()) {
+              await PackedPatches.pack(
+                path,
+                before: DateTime.now().add(const Duration(days: 1)),
+                least: 0,
+              );
+            }
+          });
+
+          tearDown(() async {
+            for (final path in patches()) {
+              await PackedPatches.putBack(path);
+            }
+          });
+
+          test(
+            'when a device asks the coordinator\'s review of stop for notes.txt\'s blame, '
+            'then its lines 2 and 18 name S80 alone and S81 alone still.',
+            () async {
+              final pageId = (await world.decisions.reviews.openForChat(
+                coordinator.chatId,
+              )).id!;
+              final blame = await world.decisions.reviews.blame(
+                pageId,
+                'notes.txt',
+              );
+
+              final lines = namedIn(blame!);
+              expect(
+                [lines[1], lines[17]],
+                [
+                  [
+                    landed,
+                    [('S80', 'server-implementer', 1)],
+                  ],
+                  [
+                    landed,
+                    [('S81', 'server-implementer', 1)],
+                  ],
+                ],
+              );
+            },
+          );
+        });
 
         test(
           'when Files is asked for notes.txt\'s blame in the coordinator\'s folder, as it stands, '

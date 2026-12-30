@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import '../units/packed_patches.dart';
 import '../units/team_units.dart';
 import 'review_git.dart';
 
@@ -67,15 +68,16 @@ Future<ReviewBlame> reviewBlameOf(
     String sha,
     String at,
     List<({TeamUnit unit, String patch})> all,
+    // A land's patches may be packed away by now (S863).
+  ) => PackedPatches.reading([for (final each in all) each.patch], (
+    patches,
   ) async {
     final touching = [
-      for (final (place, each) in all.indexed)
-        if ((await git.pathsOfPatch(folder, each.patch)).contains(at)) place,
+      for (final (place, patch) in patches.indexed)
+        if ((await git.pathsOfPatch(folder, patch)).contains(at)) place,
     ];
     final byLine = touching.length > 1
-        ? await git.linesByPatch(folder, sha, [
-            for (final each in all) each.patch,
-          ], at)
+        ? await git.linesByPatch(folder, sha, patches, at)
         : null;
     return (
       byLine: byLine ?? const <int, int>{},
@@ -83,7 +85,7 @@ Future<ReviewBlame> reviewBlameOf(
           ? [for (var at = 0; at < all.length; at++) at]
           : touching,
     );
-  }
+  });
 
   // The units that landed line [number]'s commit [sha] there; null for a
   // commit no land made.

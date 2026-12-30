@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../server_clock.dart';
+import 'packed_patches.dart';
 
 /// A coordinator's units' files in the server's folder (S79; design page
 /// 10, Where units live): `units/<chat>/`, by the coordinator's chat, holds
@@ -19,6 +20,9 @@ import '../server_clock.dart';
 /// database's, and no file copies them (team/p7 C).
 /// The decisions a brief names are kept as its unit is added, and read
 /// again as the units start (S613), as a brief changes only through Ruddr.
+///
+/// A patch nobody works on any more is packed beside where it was (S863;
+/// [PackedPatches]).
 final class UnitFiles {
   UnitFiles({required this.directory});
 
@@ -186,14 +190,46 @@ final class UnitFiles {
     return (path: path, sha: sha256.convert(bytes).toString());
   }
 
-  /// The sha256 of the patch at [path], as [keepPatch] gave it; null when
-  /// it can't be read.
+  /// The sha256 of the patch at [path], as [keepPatch] gave it, packed away or
+  /// not; null when it can't be read.
   Future<String?> shaOf(String path) async {
     try {
-      return sha256.convert(await File(path).readAsBytes()).toString();
+      final bytes = await PackedPatches.bytesOf(path);
+      return bytes == null ? null : sha256.convert(bytes).toString();
     } on FileSystemException {
       return null;
     }
+  }
+
+  /// A patch's name: its unit's, for a round's as its member handed it in, as
+  /// it passed or as its land made it again; or its coordinator's own
+  /// commit's.
+  static final _patchName = RegExp(
+    r'^(?:commit-[^/]+?|(.+?)\.r\d+(?:-tests|-passed)?)(?:\.(?:generated|migration)-[^/]+)?\.patch$',
+  );
+
+  /// Coordinator [chatId]'s patches that stand [packed] away, or those that
+  /// stand plain, by the paths they're read by: each with the name of its unit,
+  /// null for a commit of its own.
+  Future<Map<String, String?>> patchesIn(
+    int chatId, {
+    required bool packed,
+  }) async {
+    final folder = Directory(folderOf(chatId));
+    if (!await folder.exists()) return const {};
+    final found = <String, String?>{};
+    await for (final entry in folder.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final path = packed
+          ? PackedPatches.patchPackedIn(entry.path)
+          : entry.path;
+      if (path == null) continue;
+      final name = _patchName.firstMatch(
+        path.substring(folder.path.length + 1),
+      );
+      if (name != null) found[path] = name[1];
+    }
+    return found;
   }
 
   static Future<void> _writeWhole(String path, String text) async {

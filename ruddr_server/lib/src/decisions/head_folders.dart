@@ -73,6 +73,7 @@ final class _HeadFolders {
     bool resumes = false,
   }) {
     if (_closed) return;
+    _ClonesAtRest.neededAgain(path);
     final before = _folders[path];
     if (before != null &&
         before.layout.head == layout.head &&
@@ -221,6 +222,19 @@ final class _HeadFolders {
       }
     }
   }
+
+  /// Has the folder at [path], one of the server's clones' that nobody needs
+  /// (S863), be laid out by the next ask of it, as it won't hold its head's
+  /// files from here on. Nothing of it is under way ([leave]).
+  Future<void> rest(String path, String head) =>
+      _note(path, _HeadStep.folder, head);
+
+  /// Whether the folder at [path] is to be laid out by the next ask of it: at
+  /// rest ([rest]), or cut off as it was made.
+  Future<bool> isUnlaid(String path) async => switch (await _leftOf(path)) {
+    final left? => !left.isMade,
+    null => false,
+  };
 
   /// Where what's under way in the folder at [path] is noted, beside it: its
   /// step, its head, and what it holds as made once its packages are to run

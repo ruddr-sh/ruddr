@@ -1366,6 +1366,7 @@ final class _PullLanes {
               '+refs/heads/$base:refs/ruddr/pull/$number/base',
             ],
         ], gh: _decisions.github?.gh ?? 'gh');
+        _ClonesAtRest.neededAgain(folder);
       });
     } on ReviewGitException catch (error) {
       _decisions._log('$repository\'s PRs can\'t be fetched: $error');

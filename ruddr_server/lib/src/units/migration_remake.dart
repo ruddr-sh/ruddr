@@ -9,6 +9,7 @@ import '../generated/protocol.dart' show ReviewLineKind;
 import '../projects/ruddr_folder.dart';
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../serial.dart';
+import 'packed_patches.dart';
 import 'team_settings.dart' show LandGenerator;
 
 /// How an apply takes a patch whose conflicts are all in what's made from
@@ -228,7 +229,9 @@ final class PatchMigration {
 Future<String?> addedBy(String patch, String path) async {
   final String text;
   try {
-    text = utf8.decode(await File(patch).readAsBytes(), allowMalformed: true);
+    final bytes = await PackedPatches.bytesOf(patch);
+    if (bytes == null) return null;
+    text = utf8.decode(bytes, allowMalformed: true);
   } on FileSystemException {
     return null;
   }
