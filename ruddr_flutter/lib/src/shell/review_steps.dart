@@ -1080,7 +1080,7 @@ class _StepRow extends StatelessWidget {
                                 children: [
                                   Expanded(child: Text(why, style: under)),
                                   if (onAgain case final onAgain?)
-                                    _TryAgain(onTap: onAgain, style: under),
+                                    TryAgainWords(onTap: onAgain, style: under),
                                 ],
                               )
                             : Column(
@@ -1123,9 +1123,10 @@ class _StepRow extends StatelessWidget {
 }
 
 /// Try again at the end of what failed, in its [style] but underlined, in the
-/// ink.
-class _TryAgain extends StatelessWidget {
-  const _TryAgain({
+/// ink: a step of a review's, and a check's log (A750).
+class TryAgainWords extends StatelessWidget {
+  const TryAgainWords({
+    super.key,
     required this.onTap,
     required this.style,
     this.label = 'Try again',
@@ -1305,7 +1306,7 @@ class ReviewPackagesLine extends HookConsumerWidget {
                   ),
                 ),
               ),
-              _TryAgain(
+              TryAgainWords(
                 style: small,
                 label: _prepareLabel,
                 onTap: ref
@@ -1354,7 +1355,7 @@ class ReviewPackagesLine extends HookConsumerWidget {
                 ),
               ),
               if (why != null)
-                _TryAgain(
+                TryAgainWords(
                   style: small,
                   onTap: ref
                       .read(reviewStepsProvider(page).notifier)

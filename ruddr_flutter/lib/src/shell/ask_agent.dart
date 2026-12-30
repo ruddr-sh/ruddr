@@ -69,10 +69,14 @@ String reviewAskOf(int? number) => asks.reviewAsk(number);
 /// ([ReviewState.ask]) stays as it was.
 @immutable
 class AskAbout {
-  const AskAbout({required this.id, required this.words});
+  const AskAbout({required this.id, required this.words, this.check});
 
   final Object id;
   final String words;
+
+  /// The check it's about, by its row's id: the server names the place its log is
+  /// kept at after the ask (S970). Null for what is none.
+  final String? check;
 
   /// By what it's about alone, so that a box open on it stays as it is while
   /// what it would start from moves, as a check that ends does.
@@ -280,6 +284,7 @@ class ReviewerDraft extends AskDraft {
         model: draft.pickedModel,
         effort: effort,
         keepAsk: key.about == null,
+        check: key.about?.check,
         sendId: sendId,
         box: box,
       );
@@ -1093,6 +1098,7 @@ class _AskSheetBody extends HookConsumerWidget {
             words,
             chips: await picks,
             keepAsk: keeps,
+            check: about?.check,
             sendId: sendId,
             box: box,
           );

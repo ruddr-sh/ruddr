@@ -13,13 +13,23 @@ import '../theme/tokens.dart';
 /// it looks for in each [FoundWords], and the thing you're on, whose first
 /// match is the stronger.
 class FoundScope extends InheritedWidget {
-  const FoundScope({super.key, this.words, this.on, required super.child});
+  const FoundScope({
+    super.key,
+    this.words,
+    this.on,
+    this.onId,
+    required super.child,
+  });
 
   /// What it looks for; null while none does.
   final FindWords? words;
 
   /// What you're on; null for none.
   final FoundItem? on;
+
+  /// The same by its id alone, for a Find that looks in what is no message, as
+  /// the number of a line of a check's log (A750).
+  final String? onId;
 
   static FoundScope? _of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FoundScope>();
@@ -29,7 +39,7 @@ class FoundScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(FoundScope oldWidget) =>
-      words != oldWidget.words || on != oldWidget.on;
+      words != oldWidget.words || on != oldWidget.on || onId != oldWidget.onId;
 }
 
 /// [child], what a Find looks through of the thing [item], as a message's
@@ -43,6 +53,7 @@ class FoundWords extends StatelessWidget {
   const FoundWords({
     super.key,
     required String this.item,
+    this.whole,
     this.skips = 0,
     required this.child,
   }) : words = null;
@@ -54,10 +65,16 @@ class FoundWords extends StatelessWidget {
     super.key,
     this.skips = 0,
     required this.child,
-  }) : item = null;
+  }) : item = null,
+       whole = null;
 
   final FindWords? words;
   final String? item;
+
+  /// All that the thing says, where a Find finds only one that holds every word
+  /// it looks for, as a line of a check's log (A750): none of its words is lit
+  /// in one that doesn't. Null for a thing whose words are lit as they are.
+  final String? whole;
   final int skips;
   final Widget child;
 
@@ -65,9 +82,10 @@ class FoundWords extends StatelessWidget {
   Widget build(BuildContext context) {
     final scope = words == null ? FoundScope._of(context) : null;
     final looked = words ?? scope?.words;
+    final whole = this.whole;
     return _Lit(
-      words: looked,
-      on: item != null && scope?.on?.itemId == item,
+      words: whole == null || (looked?.heldBy(whole) ?? false) ? looked : null,
+      on: item != null && (scope?.on?.itemId ?? scope?.onId) == item,
       skips: skips,
       duration: Motion.of(context).short,
       palette: Palette.of(context),
@@ -326,7 +344,8 @@ class RenderFoundWords extends RenderProxyBox {
   }
 
   /// Writes [match]'s words again in [ink] over its ground, each line's in
-  /// its box, as they stand in their paragraph.
+  /// its box, as they stand in their paragraph, and as large as that's drawn: a
+  /// line of code is smaller than what it's laid out as.
   void _write(
     Canvas canvas,
     Offset offset,
@@ -336,6 +355,10 @@ class RenderFoundWords extends RenderProxyBox {
   ) {
     final paragraph = match.paragraph;
     final text = paragraph.text.toPlainText(includeSemanticsLabels: false);
+    canvas
+      ..save()
+      ..translate(offset.dx, offset.dy)
+      ..transform(paragraph.getTransformTo(this).storage);
     var from = match.start;
     while (from < match.end) {
       // As far as one line and one type go.
@@ -361,16 +384,20 @@ class RenderFoundWords extends RenderProxyBox {
         final own = words.getBoxesForSelection(
           TextSelection(baseOffset: 0, extentOffset: to - from),
         );
-        if (own.firstOrNull case final box?) {
-          words.paint(
-            canvas,
-            offset + line.topLeft - Offset(box.left, box.top),
-          );
+        final stands = paragraph.getBoxesForSelection(
+          TextSelection(baseOffset: from, extentOffset: from + 1),
+        );
+        if ((own.firstOrNull, stands.firstOrNull) case (
+          final box?,
+          final at?,
+        )) {
+          words.paint(canvas, Offset(at.left - box.left, at.top - box.top));
         }
         words.dispose();
       }
       from = to;
     }
+    canvas.restore();
   }
 
   /// The type of the character at [at] in [span], all it takes from those

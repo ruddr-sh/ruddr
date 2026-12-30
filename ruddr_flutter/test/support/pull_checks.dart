@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
+import 'package:ruddr_flutter/src/shell/check_log_view.dart' show CheckLogView;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_checks.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -175,6 +176,13 @@ Future<void> openChecks(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
+/// The same where the server is from before logs: the log of what failed first
+/// opens beside the list, and goes as the server says it reads none.
+Future<void> openChecksAlone(WidgetTester tester) async {
+  await openChecks(tester);
+  await letPageSettle(tester);
+}
+
 /// The PR's checks on show, and what [finder] finds in them.
 Finder get checksView => find.byType(ReviewChecksView);
 Finder inChecks(Finder finder) => descendant(of: checksView, matching: finder);
@@ -184,16 +192,21 @@ Finder checkLine(String name) => find.byWidgetPredicate(
   (widget) => widget is CheckLine && widget.row.name == name,
 );
 
-/// Each line of the checks on show, from the top down, as it reads from its
-/// start: its marks, ◌ for the ring, and its words, its buttons left out.
+/// Each line of the checks' list, from the top down, as it reads from its
+/// start: its marks, ◌ for the ring, and its words, its buttons and the log
+/// beside it left out.
 List<String> checksRead(WidgetTester tester) {
+  Iterable<Element> listed(Type type) =>
+      inChecks(find.byType(type)).evaluate().where(
+        (element) =>
+            element.findAncestorWidgetOfExactType<CheckLogView>() == null,
+      );
   final words = <(Offset, String)>[
-    for (final element in inChecks(find.byType(RichText)).evaluate())
+    for (final element in listed(RichText))
       if (element.widget case final RichText text
           when !text.text.toPlainText().contains('\u{fffc}'))
         (_middleOf(element), text.text.toPlainText().trim()),
-    for (final element in inChecks(find.byType(TurningRing)).evaluate())
-      (_middleOf(element), _ring),
+    for (final element in listed(TurningRing)) (_middleOf(element), _ring),
   ]..sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
   final lines = <List<(Offset, String)>>[];
   for (final word in words) {

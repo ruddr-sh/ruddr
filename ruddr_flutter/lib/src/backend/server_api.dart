@@ -748,6 +748,7 @@ abstract interface class ServerApi {
     String ask, {
     List<wire.MessageChip>? chips,
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -758,6 +759,7 @@ abstract interface class ServerApi {
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -1020,6 +1022,31 @@ abstract interface class ServerApi {
     String from,
     String at,
     String address,
+  );
+
+  /// `reviews.watchCheck(pageId, check)` (S970).
+  Stream<wire.ReviewCheckEvent> watchReviewCheck(int pageId, String check);
+
+  /// `reviews.checkLines(pageId, check, from, to)` (S970).
+  Future<wire.ReviewCheckLines> reviewCheckLines(
+    int pageId,
+    String check,
+    int from,
+    int to,
+  );
+
+  /// `reviews.checkFind(pageId, check, words)` (S970).
+  Future<wire.ReviewCheckFound> findInReviewCheck(
+    int pageId,
+    String check,
+    String words,
+  );
+
+  /// `reviews.checkFiles(pageId, check, paths)` (S970).
+  Future<List<String?>> reviewCheckFiles(
+    int pageId,
+    String check,
+    List<String> paths,
   );
 
   /// `reviews.picture(pageId, from, at, address, has: has)` (S946).
@@ -3633,6 +3660,7 @@ class ClientApi implements ServerApi {
     String ask, {
     List<wire.MessageChip>? chips,
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.reviews.giveTo(
@@ -3641,6 +3669,7 @@ class ClientApi implements ServerApi {
     ask,
     chips: chips,
     keepAsk: keepAsk,
+    check: check,
     sendId: sendId,
     box: box,
   );
@@ -3650,12 +3679,14 @@ class ClientApi implements ServerApi {
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   }) => client.reviews.startReviewer(
     pageId,
     request,
     keepAsk: keepAsk,
+    check: check,
     sendId: sendId,
     box: box,
   );
@@ -3998,6 +4029,32 @@ class ClientApi implements ServerApi {
     String at,
     String address,
   ) => client.reviews.linked(pageId, from, at, address);
+
+  @override
+  Stream<wire.ReviewCheckEvent> watchReviewCheck(int pageId, String check) =>
+      _watched(() => streams.reviews.watchCheck(pageId, check));
+
+  @override
+  Future<wire.ReviewCheckLines> reviewCheckLines(
+    int pageId,
+    String check,
+    int from,
+    int to,
+  ) => client.reviews.checkLines(pageId, check, from, to);
+
+  @override
+  Future<wire.ReviewCheckFound> findInReviewCheck(
+    int pageId,
+    String check,
+    String words,
+  ) => client.reviews.checkFind(pageId, check, words);
+
+  @override
+  Future<List<String?>> reviewCheckFiles(
+    int pageId,
+    String check,
+    List<String> paths,
+  ) => client.reviews.checkFiles(pageId, check, paths);
 
   @override
   Future<wire.ReviewPicture?> reviewPicture(

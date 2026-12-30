@@ -64,7 +64,16 @@ enum CodeKind {
 
   /// Markdown's bold text, and its italic.
   strong,
-  emphasis;
+  emphasis,
+
+  /// What a log's own colours say (A750): what failed, what passed, and what
+  /// stands back.
+  failed,
+  passed,
+  faint,
+
+  /// A file a log names, which a click opens.
+  place;
 
   /// Whether it's a name, which Ctrl+click goes to the definition of, as an
   /// editor's go to definition does, and resting on shows what its language
@@ -76,7 +85,8 @@ enum CodeKind {
     parameter ||
     property ||
     namespace ||
-    constant => true,
+    constant ||
+    place => true,
     _ => false,
   };
 }

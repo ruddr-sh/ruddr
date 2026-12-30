@@ -30,7 +30,7 @@ import '../support/threads.dart' show restOn;
 Future<void> _openOnChecks(WidgetTester tester, FakeBackend backend) async {
   await startWithReview(tester, backend);
   await openReviewExpanded(tester);
-  await openChecks(tester);
+  await openChecksAlone(tester);
 }
 
 void main() {
