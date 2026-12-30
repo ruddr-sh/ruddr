@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Socket;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -7,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart' show addTearDown;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/local_server.dart' show findWithin;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_client/socket_pass.dart' show PassSide;
 import 'package:ruddr_flutter/src/backend/anywhere_way.dart';
 import 'package:ruddr_flutter/src/backend/device_pictures.dart';
 import 'package:ruddr_flutter/src/backend/phone_ways.dart';
@@ -445,7 +445,7 @@ final class _Left implements AnywhereWay {
   }
 
   @override
-  Future<Socket> open(PairedPc pc) => _way.open(pc);
+  Future<PassSide> open(PairedPc pc) => _way.open(pc);
 
   @override
   Future<bool> admit(PairedPc pc, String ticket) => _way.admit(pc, ticket);

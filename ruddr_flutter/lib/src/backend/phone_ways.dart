@@ -6,7 +6,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:ruddr_client/local_server.dart'
-    show answersAsRuddr, findWithin, firstAnswering;
+    show findWithin, firstAnswering, lookWithin;
 import 'package:ruddr_client/socket_pass.dart' show SocketBringing;
 
 import '../model/phone_pairing.dart';
@@ -90,31 +90,46 @@ final class PinnedHttps extends HttpOverrides {
   /// The knock under way at each way in, by its host.
   final _knocking = <String, Future<bool>>{};
 
+  /// The connection each way in's newest knock opens, by its host, its https
+  /// still to come: past that knock's time, for the next to go on with.
+  final _opening = <String, _Opening>{};
+
   /// The ways it serves, the last that started: what stands is theirs.
   PhoneWays? ways;
 
   /// How many times it [forget]s: a knock from before one leaves nothing.
   var _forgotten = 0;
 
-  /// Whether [pc] is at [way], one of its ways in or Anywhere's: its https
-  /// opens there within [within], under a certificate of [pc]'s key, which
-  /// nobody else holds, so that nothing is asked of it (A616). The connection
-  /// stays, with nothing sent on it, for what opens there next to go on,
-  /// until it's [letGo] or [_Standing.lasts] has passed: the streams' alone
-  /// to take, as in the app, whose list comes by it, or, with no [streams],
-  /// any call's, as in the push handler, which opens none. A knock at a way
-  /// where one stands is answered at once, and one while another is under
-  /// way there shares it, unless asked [anew], as once the phone's network
-  /// is back, when the one before may never be answered.
+  /// Whether [pc] is at [way], one of its ways in or Anywhere's: somebody
+  /// takes a connection there within [within], and its https opens on it
+  /// within [answersWithin] from then, under a certificate of [pc]'s key, which
+  /// nobody else holds, so that nothing is asked of it (A616). A PC that's off
+  /// or away takes none, and is told soon; a busy one takes it at once, its
+  /// system does that, and its server can take many seconds to answer (A726).
+  ///
+  /// The connection stays, with nothing sent on it, for what opens there next to
+  /// go on, until it's [letGo] or [_Standing.lasts] has passed: the streams'
+  /// alone to take, as in the app, whose list comes by it, or, with no
+  /// [streams], any call's, as in the push handler, which opens none. A knock at
+  /// a way where one stands is answered at once, and one while another is under
+  /// way there shares it, unless asked [anew], as once the phone's network is
+  /// back, when the one before may never be answered.
   Future<bool> knocks(
     Uri way, {
     required Duration within,
+    required Duration answersWithin,
     bool anew = false,
     bool streams = true,
   }) {
     if (standsAt(way)) return Future.value(true);
     if (_knocking[way.host] case final under? when !anew) return under;
-    final knocking = _knocking[way.host] = _knocks(way, within, streams);
+    final knocking = _knocking[way.host] = _knocks(
+      way,
+      within: within,
+      answersWithin: answersWithin,
+      anew: anew,
+      streams: streams,
+    );
     unawaited(
       knocking.whenComplete(() {
         if (identical(_knocking[way.host], knocking)) {
@@ -125,24 +140,52 @@ final class PinnedHttps extends HttpOverrides {
     return knocking;
   }
 
-  Future<bool> _knocks(Uri way, Duration within, bool streams) async {
+  Future<bool> _knocks(
+    Uri way, {
+    required Duration within,
+    required Duration answersWithin,
+    required bool anew,
+    required bool streams,
+  }) async {
     final since = _forgotten;
-    final ConnectionTask<Socket> opening;
+    final _Opening opening;
+    try {
+      opening = await _openingAt(
+        way,
+        goingOnFor: answersWithin * 3,
+        anew: anew,
+      );
+    } on Object {
+      return false;
+    }
+    opening.awaited = true;
+    var taken = false;
+    Timer? slow;
     final Socket socket;
     try {
-      opening = await _opens(way);
-    } on Object {
+      await opening.taken.timeout(within);
+      taken = true;
+      // One that answers sooner, as another machine at the PC's old address
+      // does, is no busy PC.
+      slow = Timer(within - opening.age, () => ways?._awaits(opening));
+      socket = await opening.secured.timeout(answersWithin);
+    } on Object catch (error) {
+      opening.awaited = false;
+      // The next knock goes on with it, for as long as it waits there.
+      if (taken && error is TimeoutException && _isAt(way, opening)) {
+        opening.secured
+            .whenComplete(() => opening.awaited ? null : _endAt(way, opening))
+            .ignore();
+      } else {
+        _endAt(way, opening);
+      }
       return false;
+    } finally {
+      slow?.cancel();
+      ways?._awaitsNoMore(opening);
     }
-    try {
-      socket = await opening.socket.timeout(within);
-    } on Object {
-      opening.cancel();
-      // One that opens after its time is closed as it comes.
-      opening.socket.then((late) => late.destroy()).ignore();
-      return false;
-    }
-    if (since != _forgotten) {
+    if (_isAt(way, opening)) _opening.remove(way.host);
+    if (opening.ended || since != _forgotten) {
       socket.destroy();
       return false;
     }
@@ -163,6 +206,39 @@ final class PinnedHttps extends HttpOverrides {
     return true;
   }
 
+  /// The connection to [way] a knock waits on: the one the knock before left
+  /// waiting there, until [goingOnFor] after it began, as one to a PC that lost
+  /// its power is never answered; else, or asked [anew], a new one.
+  ///
+  /// So a busy PC has one of the phone's to answer at a time, however many
+  /// looks that takes (A726): dart:io closes none whose TLS is under way.
+  Future<_Opening> _openingAt(
+    Uri way, {
+    required Duration goingOnFor,
+    required bool anew,
+  }) async {
+    if (_opening[way.host] case final waiting?) {
+      if (!anew && waiting.age < goingOnFor) return waiting;
+      if (!waiting.awaited) _endAt(way, waiting);
+    }
+    final since = _forgotten;
+    final opening = await _opens(way);
+    if (since != _forgotten) {
+      opening.end();
+      throw const SocketException('The phone goes to another PC now');
+    }
+    return _opening[way.host] = opening;
+  }
+
+  bool _isAt(Uri way, _Opening opening) =>
+      identical(_opening[way.host], opening);
+
+  /// Gives up [opening], one to [way].
+  void _endAt(Uri way, _Opening opening) {
+    if (_isAt(way, opening)) _opening.remove(way.host);
+    opening.end();
+  }
+
   /// Whether what a knock left at [way] stands, for one to go on.
   bool standsAt(Uri way) => _standing[way.host]?.stands ?? false;
 
@@ -175,9 +251,13 @@ final class PinnedHttps extends HttpOverrides {
     letGo();
   }
 
-  /// Closes what stands at each way [unless] doesn't keep; all of it with
-  /// none given.
+  /// Closes what stands, and gives up what opens, at each way [unless] doesn't
+  /// keep; all of it with none given.
   void letGo({bool Function(String host)? unless}) {
+    for (final host in [..._opening.keys]) {
+      if (unless?.call(host) ?? false) continue;
+      _opening.remove(host)?.end();
+    }
     for (final host in [..._standing.keys]) {
       if (unless?.call(host) ?? false) continue;
       _standing.remove(host)?.letGo();
@@ -239,7 +319,7 @@ final class PinnedHttps extends HttpOverrides {
         }),
       ),
     );
-    // As [_overAnywhere]'s: a client that let go of it hears no failure.
+    // As [_Opening]'s: a client that let go of it hears no failure.
     socket.ignore();
     return ConnectionTask.fromSocket(socket, connecting.cancel);
   }
@@ -258,7 +338,7 @@ final class PinnedHttps extends HttpOverrides {
     if (PhoneWays.throughAnywhere(url) || _pinned(url)) {
       final standing = _taken(url);
       return (standing == null
-              ? _opens(url)
+              ? _opens(url).then((it) => it.task)
               : Future.value(
                   ConnectionTask.fromSocket(
                     Future.value(standing),
@@ -278,49 +358,43 @@ final class PinnedHttps extends HttpOverrides {
 
   /// A new connection to [way], one of [pc]'s ways in or Anywhere's, under
   /// TLS that takes [pc]'s key alone.
-  Future<ConnectionTask<Socket>> _opens(Uri way) =>
-      PhoneWays.throughAnywhere(way)
-      ? _overAnywhere(way)
-      : SecureSocket.startConnect(
-          way.host,
-          way.port,
-          context: _noRoots,
-          onBadCertificate: (certificate) =>
-              takes(certificate.der, host: way.host, port: way.port),
-        );
-
-  /// A connection to [url], Anywhere's: a stream of the connection to
-  /// [pc]'s server, under TLS that takes [pc]'s key alone, as its Wi-Fi's
-  /// does; none while the phone keeps no PC, or dials no Anywhere.
-  Future<ConnectionTask<Socket>> _overAnywhere(Uri url) {
-    final (pc, anywhere) = (this.pc, this.anywhere);
-    if (pc == null || anywhere == null) {
-      return Future.error(
-        SocketException('This phone reaches no PC through Anywhere'),
+  Future<_Opening> _opens(Uri way) async {
+    if (PhoneWays.throughAnywhere(way)) {
+      final (pc, anywhere) = (this.pc, this.anywhere);
+      if (pc == null || anywhere == null) {
+        throw SocketException('This phone reaches no PC through Anywhere');
+      }
+      // A stream of the connection to [pc]'s server.
+      final streaming = anywhere.open(pc);
+      return _secured(
+        way,
+        streaming.then(pairedOver),
+        breaks: () => streaming.then((stream) => stream.destroy()).ignore(),
       );
     }
-    final secured = anywhere
-        .open(pc)
-        .then(
-          (stream) => SecureSocket.secure(
-            stream,
-            host: url.host,
-            context: _noRoots,
-            onBadCertificate: (certificate) =>
-                takes(certificate.der, host: url.host, port: url.port),
-          ),
-        );
-    // One that fails is told to who waits for the task's socket. The task's
-    // cancel takes it too, so that a client that let go of it first leaves
-    // no failure nobody heard (A566).
-    secured.ignore();
-    return Future.value(
-      ConnectionTask.fromSocket(
-        secured,
-        () => secured.then((socket) => socket.destroy(), onError: (_) {}),
-      ),
-    );
+    final connecting = await Socket.startConnect(way.host, way.port);
+    return _secured(way, connecting.socket, breaks: connecting.cancel);
   }
+
+  /// TLS that takes [pc]'s key alone over [connecting], a connection to [way],
+  /// as it opens, which [breaks] breaks.
+  _Opening _secured(
+    Uri way,
+    Future<Socket> connecting, {
+    required void Function() breaks,
+  }) => _Opening(
+    taken: connecting,
+    secured: connecting.then(
+      (socket) => SecureSocket.secure(
+        socket,
+        host: way.host,
+        context: _noRoots,
+        onBadCertificate: (certificate) =>
+            takes(certificate.der, host: way.host, port: way.port),
+      ),
+    ),
+    breaks: breaks,
+  );
 
   /// Whether it takes the certificate [der] from [host] on [port]: only at
   /// [pc]'s ways in, Anywhere's included, and only its key. Another key
@@ -336,6 +410,48 @@ final class PinnedHttps extends HttpOverrides {
     if (!taken) otherKeyAt.add(host);
     return taken;
   }
+}
+
+/// A connection to a way in as it opens ([PinnedHttps._opens]): somebody there
+/// has [taken] it, then its https opens on it, [secured].
+final class _Opening {
+  _Opening({
+    required this.taken,
+    required this.secured,
+    required this._breaks,
+  }) {
+    // One that fails is told to who waits for it, and one given up to nobody
+    // (A566).
+    taken.ignore();
+    secured.ignore();
+  }
+
+  final Future<void> taken;
+  final Future<Socket> secured;
+  final void Function() _breaks;
+
+  /// Whether a knock waits for it.
+  var awaited = false;
+
+  /// Whether it was given up.
+  var ended = false;
+
+  /// By the wall's clock, as a phone's timers stand still while it sleeps.
+  final _since = DateTime.now();
+
+  Duration get age => DateTime.now().difference(_since).abs();
+
+  /// Gives it up: Anywhere's stream breaks at once, and a connection nobody has
+  /// taken; one whose TLS is under way, which dart:io can't close, is closed as
+  /// that ends.
+  void end() {
+    ended = true;
+    _breaks();
+    secured.then((socket) => socket.destroy()).ignore();
+  }
+
+  /// It, for a client to go on.
+  ConnectionTask<Socket> get task => ConnectionTask.fromSocket(secured, end);
 }
 
 /// What a look asked its PC's ways in at once ([PhoneWays._find]): the way
@@ -458,6 +574,7 @@ final class PhoneWays {
     this.built,
     this._pc,
     this._within,
+    this._answersWithin,
     this._anywhere,
     this._anywhereWithin,
     this._anywhereAhead,
@@ -474,7 +591,9 @@ final class PhoneWays {
   /// the push handler's behind the app starts its own. It starts before
   /// the isolate's first WebSocket, which keeps the https that stood then
   /// ([PinnedHttps]), and ends once its first look, which every way in is
-  /// asked in at once within [within], has: away from the Wi-Fi, the
+  /// asked in at once, has: somebody there within [within], as a PC that's off
+  /// or away tells soon, and its answer within [answersWithin] from then, as a
+  /// busy one takes its time (A726). Away from the Wi-Fi, it takes the
   /// tailnet's way in [wifiAhead] after it answered ([_find]), and
   /// [anywhere]'s, when given, dialled beside them once they left it
   /// unanswered for [ahead], within [anywhereWithin]. What a look leaves
@@ -484,6 +603,7 @@ final class PhoneWays {
     required TokenKeep keep,
     required Uri? built,
     Duration within = findWithin,
+    Duration answersWithin = lookWithin,
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
     Duration ahead = anywhereAhead,
@@ -493,6 +613,7 @@ final class PhoneWays {
       keep: keep,
       built: built,
       within: within,
+      answersWithin: answersWithin,
       anywhere: anywhere,
       anywhereWithin: anywhereWithin,
       ahead: ahead,
@@ -512,6 +633,7 @@ final class PhoneWays {
     required TokenKeep keep,
     required Uri? built,
     Duration within = findWithin,
+    Duration answersWithin = lookWithin,
     AnywhereWay? anywhere,
     Duration anywhereWithin = IrohAnywhere.dialsWithin,
     Duration ahead = anywhereAhead,
@@ -534,6 +656,7 @@ final class PhoneWays {
       built,
       pc,
       within,
+      answersWithin,
       anywhere,
       anywhereWithin,
       ahead,
@@ -632,11 +755,28 @@ final class PhoneWays {
   /// Whether the PC answers at one of its ways in, as far as the phone can
   /// tell: false once a look the phone had a network for found none, as
   /// when the PC moved, which Home's foot says with Scan again; true while
-  /// it has no network, and until a look over the next one ends (L673).
+  /// it has no network, and until a look over the next one ends (L673), its
+  /// first as the app starts included, and while a look waits for the answer of
+  /// somebody there ([_awaited]; A726).
   ValueListenable<bool> get answers => _answers;
-  late final ValueNotifier<bool> _answers = ValueNotifier(server.found);
+  late final ValueNotifier<bool> _answers = ValueNotifier(
+    server.foundAtStart.value ?? true,
+  );
 
-  void _tellAnswers() => _answers.value = server.found || _unasked;
+  void _tellAnswers() =>
+      _answers.value = server.found || _unasked || _awaited.isNotEmpty;
+
+  /// The connections somebody at a way in took, and whose https a look has
+  /// waited for longer than the PC takes when it isn't busy: until the look
+  /// ends, that's a PC that takes its time, not one that moved (A726).
+  final _awaited = <_Opening>{};
+
+  void _awaits(_Opening opening) {
+    _awaited.add(opening);
+    _tellAnswers();
+  }
+
+  void _awaitsNoMore(_Opening opening) => _awaited.remove(opening);
 
   /// Tells the look under way each change [hear] hears, at once.
   final _back = StreamController<void>.broadcast(sync: true);
@@ -668,14 +808,21 @@ final class PhoneWays {
   /// for a build that names none.
   final Uri? built;
 
+  /// How long the phone waits for somebody to be at a way in.
   final Duration _within;
+
+  /// How long it then waits for the PC's server to answer there, which a busy
+  /// one can take (A726): as long as the app gives one that says nothing
+  /// ([Reach.lostAfter]).
+  final Duration _answersWithin;
 
   /// Anywhere's way to the PC's server; none where the phone dials no
   /// Anywhere.
   final AnywhereWay? _anywhere;
 
-  /// How long each try through Anywhere takes at most, its dial, its ask
-  /// of ruddr.sh and its answer as Ruddr's included (A332's review).
+  /// How long each try through Anywhere has to reach the PC, its dial and its
+  /// ask of ruddr.sh included (A332's review); the PC's answer then has its own
+  /// time, as at any way in (A726).
   final Duration _anywhereWithin;
 
   /// How long the PC's ways in may leave a look unanswered before it dials
@@ -816,15 +963,28 @@ final class PhoneWays {
   /// nearer way already.
   Future<bool> _knocks(Uri way, {bool anew = false}) async {
     final there = await _outside(
-      () => pins.knocks(way, within: _within, anew: anew, streams: _streams),
+      () => pins.knocks(
+        way,
+        within: _within,
+        answersWithin: _answersWithin,
+        anew: anew,
+        streams: _streams,
+      ),
     );
     if (there != true) return false;
     if (_finding == 0 &&
         server.found &&
         !_stays(way.host, by: server.address.host)) {
-      pins.letGo(unless: (host) => host != way.host);
+      _letGo(unless: (host) => host != way.host);
     }
     return true;
+  }
+
+  /// Has the https close what this one's looks left and opened at each way
+  /// [unless] doesn't keep ([PinnedHttps.letGo]): nothing once another took its
+  /// place there, whose looks go on.
+  void _letGo({required bool Function(String host) unless}) {
+    if (identical(pins.ways, this)) pins.letGo(unless: unless);
   }
 
   /// Whether what a look left standing at [way] stays, the phone going [by]
@@ -901,7 +1061,7 @@ final class PhoneWays {
   /// ([AnywhereWay.leave]). The keychain keeps which way, for the next start
   /// ([_last]).
   void _goesBy(Uri way) {
-    pins.letGo(unless: (host) => _stays(host, by: way.host));
+    _letGo(unless: (host) => _stays(host, by: way.host));
     if (way != anywhere) _anywhere?.leave();
     if (_pc == null || way.host == _last) return;
     _last = way.host;
@@ -909,12 +1069,12 @@ final class PhoneWays {
     unawaited(_keep.keepLastWay(way.host).then((_) {}, onError: (Object _) {}));
   }
 
-  /// [anywhere], where the phone reaches [pc]'s server through Anywhere and
-  /// it [answers] there, over the https the look runs under, within
-  /// [_anywhereWithin]; none where it doesn't, or where the phone dials no
-  /// Anywhere. A dial that takes longer goes on, for the next look
-  /// to take. Nothing is asked through one that ends once [unless] says that
-  /// the phone goes by a nearer way.
+  /// [anywhere], where the phone reaches [pc]'s server through Anywhere within
+  /// [_anywhereWithin], and it [answers] there, over the https the look runs
+  /// under; none where it doesn't, or where the phone dials no Anywhere. A dial
+  /// that takes longer goes on, for the next look to take. Nothing is asked
+  /// through one that ends once [unless] says that the phone goes by a nearer
+  /// way.
   Future<Uri?> _overAnywhere(
     PairedPc pc, {
     required Future<bool> Function(Uri way) answers,
@@ -922,13 +1082,11 @@ final class PhoneWays {
   }) async {
     final way = _anywhere;
     if (way == null) return null;
-    Future<Uri?> trying() async {
-      if (await _outside(() => way.reach(pc)) != true) return null;
-      if (unless?.call() ?? false) return null;
-      return await answers(anywhere) ? anywhere : null;
-    }
-
-    return trying().timeout(_anywhereWithin, onTimeout: () => null);
+    final reached = await _outside(
+      () => way.reach(pc),
+    ).timeout(_anywhereWithin, onTimeout: () => null);
+    if (reached != true || (unless?.call() ?? false)) return null;
+    return await answers(anywhere) ? anywhere : null;
   }
 
   /// Pairs with [pc] by [claim]: at the first of its ways in that answers,
@@ -942,34 +1100,55 @@ final class PhoneWays {
   /// its tailnet alone. None of them answering is [NoWayIn], and
   /// [KeyChanged] when one answered with another key (A315). The way in it
   /// claimed at, and what the claim gave.
+  ///
+  /// Each way in has the look's own times (A726): a PC that has just installed
+  /// Ruddr reads all its chats as you pair, and takes its time to answer.
   Future<({Uri address, T claimed})> pairingWith<T>(
     PairedPc pc,
     Future<T> Function(Uri address) claim, {
     String? ticket,
   }) {
     final pins = PinnedHttps._(pc)..anywhere = _anywhere;
+    // Its claim takes the connection the knock leaves.
+    Future<bool> answers(Uri way) async =>
+        await _outside(
+          () => pins.knocks(
+            way,
+            within: _within,
+            answersWithin: _answersWithin,
+            streams: false,
+          ),
+        ) ??
+        false;
     return HttpOverrides.runWithHttpOverrides(() async {
-      final address =
-          await _outside(() => firstAnswering(pc.ways, within: _within)) ??
-          await _pairingOverAnywhere(pc, ticket) ??
-          (throw pins.otherKeyAt.isEmpty ? NoWayIn(pc) : KeyChanged(pc));
-      return (address: address, claimed: await claim(address));
+      try {
+        final address =
+            await firstAnswering(
+              pc.ways,
+              ahead: findWithin,
+              answers: (way, {within = findWithin}) => answers(way),
+            ) ??
+            await _pairingOverAnywhere(pc, ticket, answers: answers) ??
+            (throw pins.otherKeyAt.isEmpty ? NoWayIn(pc) : KeyChanged(pc));
+        return (address: address, claimed: await claim(address));
+      } finally {
+        pins.forget();
+      }
     }, pins);
   }
 
   /// [anywhere], where ruddr.sh admits the phone by [ticket] and Anywhere
-  /// reaches [pc]'s server ([_overAnywhere]); none with no ticket.
-  Future<Uri?> _pairingOverAnywhere(PairedPc pc, String? ticket) async {
+  /// reaches [pc]'s server, which [answers] there ([_overAnywhere]); none with
+  /// no ticket.
+  Future<Uri?> _pairingOverAnywhere(
+    PairedPc pc,
+    String? ticket, {
+    required Future<bool> Function(Uri way) answers,
+  }) async {
     final way = _anywhere;
     if (way == null || ticket == null || pc.endpointId == null) return null;
     if (await _outside(() => way.admit(pc, ticket)) != true) return null;
-    // Asked as its ways in are, over this pairing's own https, which leaves
-    // nothing standing.
-    return _overAnywhere(
-      pc,
-      answers: (way) async =>
-          await _outside(() => answersAsRuddr(way, within: _within)) ?? false,
-    );
+    return _overAnywhere(pc, answers: answers);
   }
 
   /// The phone paired with [pc] at [address], the way in [pairingWith]
@@ -988,26 +1167,27 @@ final class PhoneWays {
   /// The key the server at [host] offers on [port], the SHA-256 of its
   /// certificate in hex, whatever its roots or the pins say of it, for you
   /// to match with your PC's, as Type it reads it (A315): none when
-  /// nothing answers there over TLS within the look's time, nor once its
-  /// ways [end]ed ([_outside]).
+  /// nobody takes a connection there, or answers it over TLS, within the look's
+  /// times (A726), nor once its ways [end]ed ([_outside]).
   Future<String?> keyAt(String host, int port) => _outside(() async {
-    final connecting = SecureSocket.connect(
-      host,
-      port,
-      onBadCertificate: (_) => true,
-      timeout: _within,
-    );
+    ConnectionTask<RawSocket>? connecting;
+    // Its own, to close whether or not its TLS ever opens.
+    RawSocket? taken;
     try {
-      final socket = await connecting.timeout(_within);
-      final der = socket.peerCertificate?.der;
-      socket.destroy();
+      connecting = await RawSocket.startConnect(host, port);
+      taken = await connecting.socket.timeout(_within);
+      final secured = await RawSecureSocket.secure(
+        taken,
+        host: host,
+        onBadCertificate: (_) => true,
+      ).timeout(_answersWithin);
+      final der = secured.peerCertificate?.der;
       return der == null ? null : '${sha256.convert(der)}';
-    } catch (_) {
-      // One that connects after its time is closed as it comes.
-      unawaited(
-        connecting.then((late) => late.destroy(), onError: (Object _) {}),
-      );
+    } on Object {
       return null;
+    } finally {
+      if (taken == null) connecting?.cancel();
+      connecting?.socket.then((socket) => socket.close()).ignore();
     }
   });
 
