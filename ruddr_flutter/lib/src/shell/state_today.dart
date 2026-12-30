@@ -32,6 +32,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart';
 import '../widgets/whole_pixels.dart';
 import 'bar_panel.dart' show PanelBack;
@@ -593,18 +594,10 @@ class TodayAndNext extends HookConsumerWidget {
         // The wheel over the lanes' heads, the day or Next is the day's
         // alone (A186): at either end of its days it stops, and the panel
         // stays where it is.
-        void wheel(PointerSignalEvent event) {
-          if (event is! PointerScrollEvent) return;
-          final at = standing();
-          final next = scrolled(
-            at,
-            event.scrollDelta,
-            event.localPosition.dx - look.heads,
-          );
-          final moves = clamped(next) != at;
-          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-            if (moves) moveTo(next, motion.short);
-          });
+        void wheel(PointerScrollEvent notch, Offset at) {
+          final stood = standing();
+          final next = scrolled(stood, notch.scrollDelta, at.dx - look.heads);
+          if (clamped(next) != stood) moveTo(next, motion.short);
         }
 
         // A touchpad's two fingers over them move the day as the wheel
@@ -926,9 +919,9 @@ class TodayAndNext extends HookConsumerWidget {
         );
         // The wheel and a touchpad's two fingers anywhere over the lanes'
         // heads, the day and Next, its axis too, are the day's (A186).
-        withDay = Listener(
+        withDay = ScrollMark(
           behavior: HitTestBehavior.opaque,
-          onPointerSignal: wheel,
+          taker: () => WheelTaker(context, onTurn: wheel),
           child: withDay,
         );
         // In every layout: a desktop window short enough for the phone's

@@ -38,6 +38,7 @@ import 'widgets/refreshes_apart.dart';
 import 'widgets/system_bars.dart';
 import 'widgets/tip.dart' show TipLayer;
 import 'widgets/touch_target.dart';
+import 'widgets/wheel_glide.dart' show ScrollsHeld;
 import 'widgets/window_focus.dart';
 import 'widgets/window_shots.dart';
 import 'widgets/zoom.dart';
@@ -201,52 +202,55 @@ class AppRoot extends HookConsumerWidget {
       active: true,
       inSight: sight.attended,
       child: KeyboardFromZero(
-        child: WindowFocus(
-          focused: window
-              ? windowFocused || !hadFocus.value
-              : lifecycle == null || lifecycle == AppLifecycleState.resumed,
-          touched: touched,
-          child: FormFactorScope(
-            formFactor: formFactor,
-            roomy: FormFactor.roomy(size),
-            // An iPhone's largest text is drawn at the phone's (A496).
-            child: TextSizeCap(
-              child: TouchTargets(
-                enabled: formFactor == FormFactor.phone,
-                child: AnimatedTheme(
-                  data: switch (formFactor) {
-                    FormFactor.desktop => theme,
-                    // What sets no size of its own takes the phone's.
-                    FormFactor.phone => theme.copyWith(
-                      textTheme: theme.textTheme.copyWith(
-                        bodyMedium: theme.textTheme.bodyMedium!.copyWith(
-                          fontSize: Sizes.phone.base,
+        // Each scroll stays with what it began on (A694).
+        child: ScrollsHeld(
+          child: WindowFocus(
+            focused: window
+                ? windowFocused || !hadFocus.value
+                : lifecycle == null || lifecycle == AppLifecycleState.resumed,
+            touched: touched,
+            child: FormFactorScope(
+              formFactor: formFactor,
+              roomy: FormFactor.roomy(size),
+              // An iPhone's largest text is drawn at the phone's (A496).
+              child: TextSizeCap(
+                child: TouchTargets(
+                  enabled: formFactor == FormFactor.phone,
+                  child: AnimatedTheme(
+                    data: switch (formFactor) {
+                      FormFactor.desktop => theme,
+                      // What sets no size of its own takes the phone's.
+                      FormFactor.phone => theme.copyWith(
+                        textTheme: theme.textTheme.copyWith(
+                          bodyMedium: theme.textTheme.bodyMedium!.copyWith(
+                            fontSize: Sizes.phone.base,
+                          ),
                         ),
                       ),
-                    ),
-                  },
-                  duration: Motion.of(context).short,
-                  curve: Motion.curve,
-                  child: _WindowType(
-                    // A kept page's view, back in its chat, shows what the window
-                    // drew of it as it went until it paints (L195).
-                    child: WindowShots(
-                      // The phone zooms its screens itself, under its title bar.
-                      child: Clicks(
-                        child: Zoom(
-                          factor: formFactor == FormFactor.desktop && window
-                              ? Shell.zoom
-                              : 1,
-                          // The window's one tip, over every screen (A336); Escape,
-                          // one step at a time, over every screen (A79); the
-                          // keyboard's layout, which names the keys (L637); and
-                          // your keys, kept in the box as you press the
-                          // window's own frame (A552).
-                          child: KeyLayoutWatch(
-                            child: TipLayer(
-                              child: FrameKeepsKeys(
-                                child: SystemBars(
-                                  child: EscapeKeys(child: child),
+                    },
+                    duration: Motion.of(context).short,
+                    curve: Motion.curve,
+                    child: _WindowType(
+                      // A kept page's view, back in its chat, shows what the window
+                      // drew of it as it went until it paints (L195).
+                      child: WindowShots(
+                        // The phone zooms its screens itself, under its title bar.
+                        child: Clicks(
+                          child: Zoom(
+                            factor: formFactor == FormFactor.desktop && window
+                                ? Shell.zoom
+                                : 1,
+                            // The window's one tip, over every screen (A336); Escape,
+                            // one step at a time, over every screen (A79); the
+                            // keyboard's layout, which names the keys (L637); and
+                            // your keys, kept in the box as you press the
+                            // window's own frame (A552).
+                            child: KeyLayoutWatch(
+                              child: TipLayer(
+                                child: FrameKeepsKeys(
+                                  child: SystemBars(
+                                    child: EscapeKeys(child: child),
+                                  ),
                                 ),
                               ),
                             ),

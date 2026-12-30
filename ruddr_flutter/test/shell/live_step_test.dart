@@ -119,6 +119,9 @@ Future<void> readUp(WidgetTester tester, Finder what) async {
   final talk = tester.getCenter(talkIn(what));
   await turnWheel(tester, talk, 4000);
   await letPageSettle(tester);
+  // A second later, so that it's a scroll of its own, which the card takes
+  // (A694).
+  await tester.pump(const Duration(seconds: 1));
   await turnWheel(tester, talk, -240);
   await letPageSettle(tester);
 }

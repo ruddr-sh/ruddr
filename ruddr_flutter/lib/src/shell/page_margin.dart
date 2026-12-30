@@ -414,31 +414,19 @@ class _Left {
 /// by the line between them and clear of the line's reach, so that each
 /// stands beside what it scrolls (L109): laid out [besidePage] wider, to
 /// the margin's left.
-///
-/// Beside an issue's talk ([PageMarginScroll.besideTalk]; A429), which the
-/// app draws and scrolls, its scrollbar with it, the wheel and a touchpad
-/// over the margin scroll that alone.
 class PageMarginScroll extends StatefulWidget {
   const PageMarginScroll({
     super.key,
     required this.scroll,
     required this.pageWidth,
     required this.atPage,
-    required ValueChanged<double> this.onScrollTo,
+    required this.onScrollTo,
     required this.onScrollDown,
+    required this.onFlick,
+    required this.onTouch,
     required this.onWheel,
     required this.child,
   });
-
-  const PageMarginScroll.besideTalk({
-    super.key,
-    required this.onScrollDown,
-    required this.onWheel,
-    required this.child,
-  }) : scroll = const AlwaysStoppedAnimation(PageScroll()),
-       pageWidth = 0,
-       atPage = false,
-       onScrollTo = null;
 
   /// How much wider than the margin it is laid out, to its left, to stand
   /// the page's scrollbar at the page's edge.
@@ -449,9 +437,17 @@ class PageMarginScroll extends StatefulWidget {
   final double pageWidth;
   final bool atPage;
 
-  /// What a drag on its scrollbar's thumb does; none for no scrollbar.
-  final ValueChanged<double>? onScrollTo;
+  /// What a drag on its scrollbar's thumb does.
+  final ValueChanged<double> onScrollTo;
   final void Function(double by, {required bool glides}) onScrollDown;
+
+  /// A drag that moved the page is let go: the page flies on [by] its pixels
+  /// down, [speed] a second as it begins ([PageSurface.flyOn]).
+  final void Function(double by, {required double speed}) onFlick;
+
+  /// A finger, or a touchpad's, comes down over the margin: a page that flies
+  /// on stands ([PageSurface.land]).
+  final VoidCallback onTouch;
 
   /// A wheel's turn [by] the window's points down, as Flutter's embedder
   /// made it of a notch, [y] points down from its top, level with the
@@ -464,19 +460,11 @@ class PageMarginScroll extends StatefulWidget {
 }
 
 class _PageMarginScrollState extends State<PageMarginScroll> {
-  late final _bar = _BarScroll(onWheel: _wheel);
+  final _bar = ScrollController(keepScrollOffset: false);
 
   /// Whether the bar is being brought to where the page told it is, which
   /// scrolls the page nowhere.
   bool _following = false;
-
-  /// How far down from its top the wheel turned last, as it heard it
-  /// before what's under the pointer took it or left it (L371).
-  double _wheelY = 0;
-
-  /// The touchpad's gestures a card's thread took, by their pointers, which
-  /// scroll that thread alone, never the page (patches/c6, rule 8).
-  final _taken = <int>{};
 
   @override
   void initState() {
@@ -536,48 +524,32 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
 
   void _moved() {
     if (_following || !_bar.hasClients) return;
-    widget.onScrollTo?.call(_bar.position.pixels / _scale);
+    widget.onScrollTo(_bar.position.pixels / _scale);
   }
 
-  /// A wheel's turn [by] the window's points down, as Flutter's embedder
-  /// makes it of a notch, over the margin or its scrollbar: the page's own
-  /// wheel turns, level with the pointer, so that the page moves as far
-  /// and over the same time as under its own wheel (L371).
-  void _wheel(double by) => widget.onWheel(by, y: _wheelY);
-
-  void _signal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
-    _wheelY = event.localPosition.dy;
-    // After what is under the pointer, which hears it first, and takes it
-    // while it can scroll that way.
-    GestureBinding.instance.pointerSignalResolver.register(
-      event,
-      (event) => _wheel((event as PointerScrollEvent).scrollDelta.dy),
-    );
+  /// A touchpad's fingers, or one, moved [by] down over the margin: the page
+  /// follows them, as it does under them.
+  void _follows(double by) {
+    if (mounted && by != 0) widget.onScrollDown(-by / _scale, glides: false);
   }
 
-  /// A touchpad's fingers moving over the margin: the page follows them,
-  /// as it does under them.
-  void _pan(PointerPanZoomUpdateEvent event) {
-    if (_taken.contains(event.pointer)) return;
-    final moved = event.localPanDelta.dy;
-    if (moved == 0) return;
-    widget.onScrollDown(-moved / _scale, glides: false);
+  /// A drag over the margin let go at [velocity] down: the page it moved flies
+  /// on, as far and as fast as a scroll of the app's own would (A694).
+  void _fliesOn(double velocity) {
+    if (!mounted || velocity == 0) return;
+    final far = ClampingScrollSimulation(position: 0, velocity: -velocity);
+    widget.onFlick(far.x(double.infinity) / _scale, speed: -velocity / _scale);
   }
 
   @override
   Widget build(BuildContext context) {
     final scroll = widget.scroll.value;
     final atPage = widget.atPage;
-    return Listener(
-      onPointerSignal: _signal,
-      onPointerPanZoomUpdate: _pan,
-      onPointerPanZoomEnd: (event) => _taken.remove(event.pointer),
-      child: NotificationListener<TakenPan>(
-        onNotification: (taken) {
-          _taken.add(taken.pointer);
-          return true;
-        },
+    return ScrollMark(
+      taker: () => _BesidePage(this),
+      child: Listener(
+        onPointerDown: (_) => widget.onTouch(),
+        onPointerPanZoomStart: (_) => widget.onTouch(),
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -588,32 +560,31 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
               bottom: 0,
               child: widget.child,
             ),
-            if (widget.onScrollTo != null)
-              Positioned(
-                left: atPage ? 0 : null,
-                top: 0,
-                right: atPage ? null : 0,
-                bottom: 0,
-                width: _reach,
-                child: ScrollConfiguration(
-                  // Its one bar is the one below, on every platform.
-                  behavior: ScrollConfiguration.of(
-                    context,
-                  ).copyWith(scrollbars: false, overscroll: false),
-                  child: QuietScrollbar(
+            Positioned(
+              left: atPage ? 0 : null,
+              top: 0,
+              right: atPage ? null : 0,
+              bottom: 0,
+              width: _reach,
+              child: ScrollConfiguration(
+                // Its one bar is the one below, on every platform.
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false, overscroll: false),
+                child: QuietScrollbar(
+                  controller: _bar,
+                  follows: true,
+                  child: SingleChildScrollView(
                     controller: _bar,
-                    follows: true,
-                    child: SingleChildScrollView(
-                      controller: _bar,
-                      physics: const ClampingScrollPhysics(),
-                      child: SizedBox(
-                        width: _reach,
-                        height: scroll.height * _scale,
-                      ),
+                    physics: const ClampingScrollPhysics(),
+                    child: SizedBox(
+                      width: _reach,
+                      height: scroll.height * _scale,
                     ),
                   ),
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -625,41 +596,65 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
   static const _reach = QuietScrollbar.band;
 }
 
-/// The scrollbar's scroll beside the margin, whose wheel scrolls the page
-/// ([onWheel]) rather than itself: the bar follows as the page tells
-/// where it went.
-class _BarScroll extends ScrollController {
-  _BarScroll({required this.onWheel});
+/// The page beside the margin, as what scrolls round the margin's cards
+/// (A694): it takes what none of them did, and does it itself.
+class _BesidePage extends ScrollTaker {
+  const _BesidePage(this.margin);
 
-  final ValueChanged<double> onWheel;
+  final _PageMarginScrollState margin;
 
   @override
-  ScrollPosition createScrollPosition(
-    ScrollPhysics physics,
-    ScrollContext context,
-    ScrollPosition? oldPosition,
-  ) => _BarPosition(
-    onWheel: onWheel,
-    physics: physics,
-    context: context,
-    oldPosition: oldPosition,
-    debugLabel: debugLabel,
-  );
+  bool hears(PointerScrollEvent notch) => notch.scrollDelta.dy != 0;
+
+  @override
+  bool turns(PointerScrollEvent notch) => hears(notch);
+
+  /// The page's own wheel turns, level with the pointer, so that the page
+  /// moves as far and over the same time as under its own wheel (L371).
+  @override
+  void turn(PointerScrollEvent notch, Offset at) {
+    if (margin.mounted) margin.widget.onWheel(notch.scrollDelta.dy, y: at.dy);
+  }
+
+  @override
+  bool drags(Axis axis, PointerDeviceKind kind) =>
+      axis == Axis.vertical && kind != PointerDeviceKind.mouse;
+
+  @override
+  bool follows(double by) => by != 0;
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback onCancel) =>
+      _BesidePageDrag(margin, onCancel);
+
+  @override
+  bool operator ==(Object other) =>
+      other is _BesidePage && other.margin == margin;
+
+  @override
+  int get hashCode => margin.hashCode;
 }
 
-class _BarPosition extends ScrollPositionWithSingleContext {
-  _BarPosition({
-    required this.onWheel,
-    required super.physics,
-    required super.context,
-    super.oldPosition,
-    super.debugLabel,
-  }) : super(keepScrollOffset: false);
+/// A drag of the page beside the margin, which follows it while it lasts, and
+/// flies on as it's let go.
+class _BesidePageDrag implements Drag {
+  _BesidePageDrag(this._margin, this._onEnd);
 
-  final ValueChanged<double> onWheel;
+  final _PageMarginScrollState _margin;
+  final VoidCallback _onEnd;
 
   @override
-  void pointerScroll(double delta) => onWheel(delta);
+  void update(DragUpdateDetails details) =>
+      _margin._follows(details.primaryDelta ?? 0);
+
+  @override
+  void end(DragEndDetails details) {
+    _margin._fliesOn(details.primaryVelocity ?? 0);
+    _onEnd();
+  }
+
+  @override
+  void cancel() => _onEnd();
 }
 
 /// The margin's cards (design page 9, *At rest*; design page 14, v9's step

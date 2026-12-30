@@ -1,10 +1,12 @@
 import 'dart:async' show Completer;
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show Drag, DragStartDetails;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -861,6 +863,672 @@ class _Glide extends ScrollActivity {
   void dispose() {
     _ticker.dispose();
     super.dispose();
+  }
+}
+
+/// What a notch of the wheel, or a drag, can scroll, as a [ScrollMark] round
+/// it says: a scroll view ([ScrollTaker.view]), or what scrolls by a way of
+/// its own, as the page beside a margin does.
+abstract class ScrollTaker {
+  const ScrollTaker();
+
+  /// [scroll], as it takes the wheel and a drag itself.
+  const factory ScrollTaker.view(ScrollableState scroll) = _ScrollView;
+
+  /// Whether a notch the way [notch] goes is one of its at all, wherever it
+  /// stands now.
+  bool hears(PointerScrollEvent notch);
+
+  /// Whether [notch] moves it from where it stands.
+  bool turns(PointerScrollEvent notch);
+
+  /// Turns it by [notch], [at] where in its mark; at its end, nothing moves.
+  void turn(PointerScrollEvent notch, Offset at);
+
+  /// Whether a drag along [axis] by a pointer of [kind] is one of its at all,
+  /// wherever it stands now.
+  bool drags(Axis axis, PointerDeviceKind kind) => false;
+
+  /// Whether a drag that moved [by] down or to the right, or up or to the left
+  /// where that's less than 0, moves it from where it stands.
+  bool follows(double by) => false;
+
+  /// The drag that starts as [details] says, for what gave it to follow to its
+  /// end; [onCancel] once it ends, as a scroll view's does.
+  Drag drag(DragStartDetails details, VoidCallback onCancel) =>
+      throw UnsupportedError('Nothing drags $this');
+
+  /// How a drag of its let go flies on; Flutter's own for null.
+  ScrollPhysics? get physics => null;
+
+  /// Where it stands in the app, for what's round it to know it by; null for
+  /// what doesn't say.
+  BuildContext? get context => null;
+}
+
+/// A scroll whose drag moves more than what it scrolls, as a sheet's moves its
+/// sheet ([ScrollTaker.follows]).
+abstract interface class FollowsPulls {
+  /// Whether a drag that moved [by] on the screen moves it, or what it moves,
+  /// from where it stands.
+  bool followsPull(double by);
+}
+
+/// A scroll view of Flutter's, which takes what Flutter gives it.
+class _ScrollView extends ScrollTaker {
+  const _ScrollView(this.scroll);
+
+  final ScrollableState scroll;
+
+  ScrollPosition get _position => scroll.position;
+
+  ScrollBehavior get _behavior =>
+      scroll.widget.scrollBehavior ?? ScrollConfiguration.of(scroll.context);
+
+  bool get _moves =>
+      scroll.mounted &&
+      _position.hasContentDimensions &&
+      _position.physics.shouldAcceptUserOffset(_position);
+
+  /// How far [notch] scrolls it, as [Scrollable] reads one.
+  double _by(PointerScrollEvent notch) {
+    final across =
+        (_position.axis == Axis.horizontal) !=
+        (notch.kind == PointerDeviceKind.mouse &&
+            HardwareKeyboard.instance.logicalKeysPressed.any(
+              _behavior.pointerAxisModifiers.contains,
+            ));
+    final by = across ? notch.scrollDelta.dx : notch.scrollDelta.dy;
+    return axisDirectionIsReversed(_position.axisDirection) ? -by : by;
+  }
+
+  @override
+  bool hears(PointerScrollEvent notch) => _moves && _by(notch) != 0;
+
+  @override
+  bool turns(PointerScrollEvent notch) =>
+      _moves &&
+      clampDouble(
+            _position.pixels + _by(notch),
+            _position.minScrollExtent,
+            _position.maxScrollExtent,
+          ) !=
+          _position.pixels;
+
+  @override
+  void turn(PointerScrollEvent notch, Offset at) {
+    if (_moves) _position.pointerScroll(_by(notch));
+  }
+
+  @override
+  bool drags(Axis axis, PointerDeviceKind kind) =>
+      _moves && _position.axis == axis && _behavior.dragDevices.contains(kind);
+
+  @override
+  bool follows(double by) {
+    if (_position case final FollowsPulls pulled) return pulled.followsPull(by);
+    final back = axisDirectionIsReversed(_position.axisDirection)
+        ? by < 0
+        : by > 0;
+    return back
+        ? _position.pixels > _position.minScrollExtent
+        : _position.pixels < _position.maxScrollExtent;
+  }
+
+  @override
+  Drag drag(DragStartDetails details, VoidCallback onCancel) =>
+      _position.drag(details, onCancel);
+
+  @override
+  ScrollPhysics get physics => _position.physics;
+
+  @override
+  BuildContext? get context => scroll.mounted ? scroll.context : null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ScrollView && other.scroll == scroll;
+
+  @override
+  int get hashCode => scroll.hashCode;
+}
+
+/// What only the wheel turns, by a way of its own ([onTurn]), as a program in
+/// the terminal or the day in a state: known by [id], so that what's built
+/// again is still what a spin began on. It takes every notch it [hears], each
+/// that [turns] says moves it.
+class WheelTaker extends ScrollTaker {
+  const WheelTaker(this.id, {required this.onTurn, this._hears, this._turns});
+
+  final Object id;
+  final void Function(PointerScrollEvent notch, Offset at) onTurn;
+  final bool Function(PointerScrollEvent notch)? _hears;
+  final bool Function(PointerScrollEvent notch)? _turns;
+
+  @override
+  bool hears(PointerScrollEvent notch) => _hears?.call(notch) ?? true;
+
+  @override
+  bool turns(PointerScrollEvent notch) =>
+      hears(notch) && (_turns?.call(notch) ?? true);
+
+  @override
+  void turn(PointerScrollEvent notch, Offset at) => onTurn(notch, at);
+
+  @override
+  bool operator ==(Object other) => other is WheelTaker && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// Marks [child] as where [taker] takes the wheel and drags, for what holds
+/// each scroll to what it began on ([ScrollsHeld]). Every scroll view has one
+/// round it ([ScrollMark.round]); null marks nothing now.
+class ScrollMark extends SingleChildRenderObjectWidget {
+  const ScrollMark({
+    super.key,
+    required this.taker,
+    this.onScrolled,
+    this.behavior = HitTestBehavior.deferToChild,
+    required Widget super.child,
+  }) : _own = false;
+
+  const ScrollMark._own({required this.taker, required Widget super.child})
+    : _own = true,
+      onScrolled = null,
+      behavior = HitTestBehavior.deferToChild;
+
+  /// The scroll view whose [context] this is, as its [ScrollBehavior] is given
+  /// it, with its mark round [child], all it draws.
+  static Widget round(BuildContext context, Widget child) => switch (context) {
+    StatefulElement(:final ScrollableState state) => ScrollMark._own(
+      taker: () => ScrollTaker.view(state),
+      child: child,
+    ),
+    _ => child,
+  };
+
+  /// What takes a scroll here, as it stands when it's asked.
+  final ScrollTaker? Function() taker;
+
+  /// Told as a notch of the wheel or a drag that began over it goes to `by`,
+  /// this mark's or another's.
+  final void Function(ScrollTaker by)? onScrolled;
+
+  final HitTestBehavior behavior;
+
+  /// Whether it's a scroll view's own, whose drags Flutter gives it itself.
+  final bool _own;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderScrollMark(this);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderObject renderObject,
+  ) => (renderObject as _RenderScrollMark).widget = this;
+}
+
+class _RenderScrollMark extends RenderProxyBoxWithHitTestBehavior {
+  _RenderScrollMark(this._widget) : super(behavior: _widget.behavior);
+
+  ScrollMark get widget => _widget;
+  ScrollMark _widget;
+  set widget(ScrollMark to) {
+    _widget = to;
+    behavior = to.behavior;
+  }
+
+  ScrollTaker? get taker => _widget.taker();
+
+  /// With nothing over it that holds scrolls, as a piece drawn by itself, the
+  /// deepest that a notch moves takes it, as Flutter's own do.
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    if (event is! PointerScrollEvent || _widget._own) return;
+    final taker = this.taker;
+    if (taker == null || !taker.turns(event)) return;
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (_) => taker.turn(event, globalToLocal(event.position)),
+    );
+  }
+}
+
+/// Holds each scroll in the app, [child], to what it began on (A694): what
+/// stands in another never gives it a scroll halfway, nor takes one from it.
+///
+/// - A scroll is the innermost one's, of those under it, that could move that
+///   way as it began. At its end nothing more moves, and what comes under the
+///   pointer meanwhile takes none of it. One that began on a scroll at its end
+///   is the one's round it, whichever way it turns after.
+/// - The wheel's spin lasts while each notch comes within [_spin] of the one
+///   before, until the pointer moves to something else that scrolls. A
+///   trackpad's scroll, and a finger's, last from their touch to the end of
+///   their glide.
+///
+/// It hears each before anything under it does. A drag on the innermost
+/// scroll view that can move is left to Flutter, which gives it to that; any
+/// other, it follows itself to its end, so that it goes on though what it
+/// began over scrolls out of the view.
+class ScrollsHeld extends SingleChildRenderObjectWidget {
+  const ScrollsHeld({super.key, required Widget super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderScrollsHeld()..drawnIn(context);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant RenderObject renderObject,
+  ) => (renderObject as _RenderScrollsHeld).drawnIn(context);
+}
+
+/// How long after a notch of the wheel the next is still of the same spin, as
+/// browsers hold a wheel to one element.
+const _spin = Duration(milliseconds: 500);
+
+/// A wheel's spin: what took it, by its [mark], its latest [notch] and when it
+/// was [heard], and where the pointer has moved to since.
+typedef _Spin = ({
+  _RenderScrollMark mark,
+  ScrollTaker taker,
+  ({bool across, bool shift, bool control}) way,
+  PointerScrollEvent notch,
+  Offset at,
+  DateTime heard,
+});
+
+class _RenderScrollsHeld extends RenderProxyBox {
+  _Spin? _spun;
+
+  final _drags = [_HeldDrag(Axis.vertical), _HeldDrag(Axis.horizontal)];
+
+  /// Reads how [context]'s device tells a drag.
+  void drawnIn(BuildContext context) {
+    final behavior = ScrollConfiguration.of(context);
+    for (final _HeldDrag(:recognizer) in _drags) {
+      recognizer
+        ..supportedDevices = behavior.dragDevices
+        ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
+        ..velocityTrackerBuilder = behavior.velocityTrackerBuilder(context)
+        ..multitouchDragStrategy = behavior.getMultitouchDragStrategy(context);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final drag in _drags) {
+      drag.recognizer.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Before all that's under it, so that it hears each event first.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!size.contains(position)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    hitTestChildren(result, position: position);
+    return true;
+  }
+
+  /// The marks at [global], the innermost first, as they stand now.
+  List<_RenderScrollMark> _marksAt(Offset global) {
+    final under = BoxHitTestResult();
+    hitTestChildren(under, position: globalToLocal(global));
+    return [
+      for (final HitTestEntry(:target) in under.path)
+        if (target is _RenderScrollMark) target,
+    ];
+  }
+
+  @override
+  void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
+    switch (event) {
+      case PointerScrollEvent():
+        final marks = _marksAt(event.position);
+        final mark = _turnedBy(event, marks);
+        final taker = mark?.taker;
+        // One that no mark takes, as a turn sideways over a field's one line,
+        // is Flutter's to give.
+        if (mark == null || taker == null) return;
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          taker.turn(event, mark.globalToLocal(event.position));
+          _tell(marks, taker);
+        });
+      case PointerHoverEvent() ||
+          PointerMoveEvent(kind: PointerDeviceKind.mouse):
+        _moved(event.position);
+      case PointerDownEvent() || PointerPanZoomStartEvent():
+        final marks = _marksAt(event.position);
+        for (final drag in _drags) {
+          drag.hear(event, marks);
+        }
+    }
+  }
+
+  /// The mark of what takes [notch], over [marks]: what its spin began on, or
+  /// where it begins one, the innermost it moves; null for none.
+  _RenderScrollMark? _turnedBy(
+    PointerScrollEvent notch,
+    List<_RenderScrollMark> marks,
+  ) {
+    final now = clock.now();
+    final keys = HardwareKeyboard.instance;
+    final way = (
+      across: notch.scrollDelta.dx.abs() > notch.scrollDelta.dy.abs(),
+      shift: keys.isShiftPressed,
+      control: keys.isControlPressed || keys.isMetaPressed,
+    );
+    final spun = _spun;
+    final goesOn =
+        spun != null &&
+        spun.way == way &&
+        now.difference(spun.heard) <= _spin &&
+        _staysOn(spun, notch.position, marks);
+    final mark = goesOn
+        ? spun.mark
+        : marks.where((mark) => mark.taker?.turns(notch) ?? false).firstOrNull;
+    _spun = switch (mark?.taker) {
+      final taker? => (
+        mark: mark!,
+        taker: taker,
+        way: way,
+        notch: notch,
+        at: notch.position,
+        heard: now,
+      ),
+      null => null,
+    };
+    return mark;
+  }
+
+  /// The pointer moved to [at] with no notch: onto something else, it ends the
+  /// spin, though it comes back before the next.
+  void _moved(Offset at) {
+    final spun = _spun;
+    if (spun == null) return;
+    _spun =
+        clock.now().difference(spun.heard) <= _spin &&
+            _staysOn(spun, at, _marksAt(at))
+        ? (
+            mark: spun.mark,
+            taker: spun.taker,
+            way: spun.way,
+            notch: spun.notch,
+            at: at,
+            heard: spun.heard,
+          )
+        : null;
+  }
+
+  /// Whether what [spun] began on still stands, and the pointer, now [at] over
+  /// [marks], is over the same scroll as where [spun] had it: what a scroll
+  /// brings under a pointer that rests ends no spin, so it's where the pointer
+  /// was, as what's there stands now, that tells whether it moved to something
+  /// else.
+  bool _staysOn(_Spin spun, Offset at, List<_RenderScrollMark> marks) {
+    if (!spun.mark.attached || spun.mark.taker != spun.taker) return false;
+    if (at == spun.at) return true;
+    ScrollTaker? innermost(List<_RenderScrollMark> marks) => marks
+        .map((mark) => mark.taker)
+        .where((taker) => taker?.hears(spun.notch) ?? false)
+        .firstOrNull;
+    return marks.any((mark) => mark.taker == spun.taker) &&
+        innermost(marks) == innermost(_marksAt(spun.at));
+  }
+}
+
+/// Tells [marks] that a scroll over them goes to [taker].
+void _tell(List<_RenderScrollMark> marks, ScrollTaker taker) {
+  for (final mark in marks) {
+    if (mark.attached) mark.widget.onScrolled?.call(taker);
+  }
+}
+
+/// A drag along [axis] that Flutter would give to a scroll at its end, or to
+/// none, held by what's round it from its first move to the end of its glide.
+class _HeldDrag {
+  _HeldDrag(this.axis) {
+    recognizer
+      ..onlyAcceptDragOnThreshold = true
+      ..onStart = _starts
+      ..onUpdate = ((details) => _drag?.update(_updatedIn(details)))
+      ..onEnd = ((details) => _drag?.end(_endedIn(details)))
+      ..onCancel = (() => _drag?.cancel());
+  }
+
+  final Axis axis;
+
+  late final DragGestureRecognizer recognizer = switch (axis) {
+    Axis.vertical => _HeldDown(this),
+    Axis.horizontal => _HeldAcross(this),
+  };
+
+  /// The marks under a pointer that just came down, and those the drag began
+  /// over, the innermost first; null while there's none.
+  List<_RenderScrollMark> _under = const [];
+  List<_RenderScrollMark>? _marks;
+  late PointerDeviceKind _kind;
+
+  /// What it moves, by its mark, once it has moved far enough to be a drag;
+  /// null where that's Flutter's to give, or nothing's.
+  ({_RenderScrollMark mark, ScrollTaker taker})? _held;
+  var _read = false;
+
+  /// How many points of its own what it moves goes for each of the window's,
+  /// which a zoom between them sets: so that what's dragged stays under the
+  /// pointer.
+  double _scale = 1;
+
+  Drag? _drag;
+
+  /// Hears [event], a pointer coming down over [marks], where the drag it may
+  /// begin could be its own: with more than one scroll along its [axis] under
+  /// it, or one that only a mark drags. Another finger of a drag it hears is
+  /// always its.
+  void hear(PointerEvent event, List<_RenderScrollMark> marks) {
+    if (_marks == null) {
+      _under = marks;
+      final takers = _takersIn(_under, event.kind).toSet();
+      if (takers.isEmpty) return;
+      if (takers.length == 1 && _isFlutters(takers.first, _under)) return;
+    }
+    switch (event) {
+      case PointerDownEvent():
+        recognizer.addPointer(event);
+      case PointerPanZoomStartEvent():
+        recognizer.addPointerPanZoom(event);
+    }
+  }
+
+  /// A pointer of [kind] is one of its.
+  void _begins(PointerDeviceKind kind) {
+    if (_marks != null) return;
+    _marks = _under;
+    _kind = kind;
+    _held = null;
+    _read = false;
+    // A trackpad's fingers are followed from where they came down; a finger's
+    // drag starts where it became one, as Flutter's own do.
+    recognizer.dragStartBehavior = kind == PointerDeviceKind.trackpad
+        ? DragStartBehavior.down
+        : DragStartBehavior.start;
+  }
+
+  void _starts(DragStartDetails details) {
+    final held = _held;
+    final marks = _marks;
+    if (held == null || marks == null) return;
+    _drag = held.taker.drag(
+      DragStartDetails(
+        sourceTimeStamp: details.sourceTimeStamp,
+        globalPosition: details.globalPosition,
+        localPosition: _in(details.globalPosition),
+        kind: details.kind,
+      ),
+      () => _drag = null,
+    );
+    _tell(marks, held.taker);
+  }
+
+  /// [global] in the space of what it moves.
+  Offset _in(Offset global) => switch (_held) {
+    (:final mark, taker: _) when mark.attached => mark.globalToLocal(global),
+    _ => global,
+  };
+
+  /// [details] in the space of what it moves.
+  DragUpdateDetails _updatedIn(DragUpdateDetails details) => DragUpdateDetails(
+    sourceTimeStamp: details.sourceTimeStamp,
+    delta: details.delta * _scale,
+    primaryDelta: details.primaryDelta! * _scale,
+    globalPosition: details.globalPosition,
+    localPosition: _in(details.globalPosition),
+    kind: details.kind,
+  );
+
+  /// [details] in the space of what it moves, with the speed it flies on at.
+  DragEndDetails _endedIn(DragEndDetails details) => DragEndDetails(
+    velocity: Velocity(
+      pixelsPerSecond: details.velocity.pixelsPerSecond * _scale,
+    ),
+    primaryVelocity: (details.primaryVelocity ?? 0) * _scale,
+    globalPosition: details.globalPosition,
+    localPosition: _in(details.globalPosition),
+  );
+
+  /// Its last pointer went.
+  void _ended() {
+    _marks = null;
+    _held = null;
+  }
+
+  /// Those [marks] have that a drag of its by a pointer of [kind] can be of,
+  /// the innermost first.
+  Iterable<ScrollTaker> _takersIn(
+    List<_RenderScrollMark> marks,
+    PointerDeviceKind kind,
+  ) => marks
+      .map((mark) => mark.attached ? mark.taker : null)
+      .nonNulls
+      .where((taker) => taker.drags(axis, kind));
+
+  /// Whether [taker] is a scroll view that [marks] stand in, whose own drags
+  /// Flutter gives it.
+  static bool _isFlutters(ScrollTaker taker, List<_RenderScrollMark> marks) =>
+      marks.any((mark) => mark.widget._own && mark.taker == taker);
+
+  /// What a drag that moved [by] is of: the innermost that moves that way;
+  /// null for none, and where that's the innermost of all, which Flutter
+  /// gives it.
+  ({_RenderScrollMark mark, ScrollTaker taker})? _holds(double by) {
+    final marks = _marks!;
+    final takers = _takersIn(marks, _kind).toList();
+    final taker = takers.where((taker) => taker.follows(by)).firstOrNull;
+    if (taker == null) return null;
+    if (taker == takers.first && _isFlutters(taker, marks)) return null;
+    return (
+      mark: marks.firstWhere((mark) => mark.attached && mark.taker == taker),
+      taker: taker,
+    );
+  }
+
+  /// Whether it's its own, having moved [by], as far as a drag takes.
+  bool _isIts(double by) {
+    if (!_read) {
+      _read = true;
+      final held = _held = _holds(by);
+      if (held == null) return false;
+      const far = 100.0;
+      final (:mark, :taker) = held;
+      final own =
+          mark.globalToLocal(const Offset(far, far)) -
+          mark.globalToLocal(Offset.zero);
+      _scale = (axis == Axis.vertical ? own.dy : own.dx) / far;
+      // Its limits are its own points', the drag's the window's.
+      double? inWindow(double? own) => own == null ? null : own / _scale;
+      recognizer
+        ..minFlingDistance = inWindow(taker.physics?.minFlingDistance)
+        ..minFlingVelocity = inWindow(taker.physics?.minFlingVelocity)
+        ..maxFlingVelocity = inWindow(taker.physics?.maxFlingVelocity);
+    }
+    return _held != null;
+  }
+}
+
+class _HeldDown extends VerticalDragGestureRecognizer {
+  _HeldDown(this.drag) : super(debugOwner: drag);
+
+  final _HeldDrag drag;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    drag._begins(event.kind);
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
+    drag._begins(event.kind);
+    super.addAllowedPointerPanZoom(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      ) &&
+      drag._isIts(globalDistanceMoved);
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    super.didStopTrackingLastPointer(pointer);
+    drag._ended();
+  }
+}
+
+class _HeldAcross extends HorizontalDragGestureRecognizer {
+  _HeldAcross(this.drag) : super(debugOwner: drag);
+
+  final _HeldDrag drag;
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    drag._begins(event.kind);
+    super.addAllowedPointer(event);
+  }
+
+  @override
+  void addAllowedPointerPanZoom(PointerPanZoomStartEvent event) {
+    drag._begins(event.kind);
+    super.addAllowedPointerPanZoom(event);
+  }
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      ) &&
+      drag._isIts(globalDistanceMoved);
+
+  @override
+  void didStopTrackingLastPointer(int pointer) {
+    super.didStopTrackingLastPointer(pointer);
+    drag._ended();
   }
 }
 

@@ -36,8 +36,9 @@ import 'thread_fold_test.dart' show longN4Reply, n4Head;
 // page to its element, gliding but under reduced motion, and a rest never
 // does; its link to its element shows as it peeks; cards keep their
 // elements' order as one opens; the wheel, or a touchpad, over a thread
-// taller than its room scrolls it alone, over its head too, never the
-// page; Resolved is a filter at the margin's head, and choosing one that
+// taller than its room scrolls it alone, over its head too, and the page
+// only where the scroll began with the thread at that end (A694);
+// Resolved is a filter at the margin's head, and choosing one that
 // doesn't show the thread open folds it; and a reply that comes in grows
 // its card whole, as a click opens it, never moving the card the pointer
 // rests on, nor the one you clicked (L310).
@@ -484,6 +485,87 @@ void main() {
             ),
             (atStart: true, pageScrolls: 0),
           );
+        },
+      );
+
+      testWidgets(
+        'when the wheel turns its thread back up to its start, and turns a notch more a second after, '
+        'then the page is asked to scroll that notch (A694).',
+        (tester) async {
+          await show(tester);
+          final asked = web.shown.wheels.length;
+
+          for (var notch = 0; notch < 12; notch++) {
+            await turnWheel(tester, tester.getCenter(n4Card), -200);
+          }
+          await tester.pump(const Duration(seconds: 1));
+          await turnWheel(tester, tester.getCenter(n4Card), -120);
+          await settle(tester);
+
+          expect(
+            [for (final turn in web.shown.wheels.skip(asked)) turn.scrollDelta],
+            [const Offset(0, -120)],
+          );
+        },
+      );
+
+      testWidgets(
+        'when two fingers on a touchpad move 40 px up over its thread, at its foot, '
+        'then the page follows them, and its thread stays at its foot (A694).',
+        (tester) async {
+          await show(tester);
+          final asked = web.shown.scrolledDown.length;
+          final thread = n4Thread(tester).position;
+          final fingers = await tester.createGesture(
+            kind: PointerDeviceKind.trackpad,
+          );
+          final at = tester.getCenter(n4Card);
+
+          await fingers.panZoomStart(at);
+          await fingers.panZoomUpdate(at, pan: const Offset(0, -40));
+          await fingers.panZoomEnd();
+          await settle(tester);
+
+          expect(
+            (
+              pageDown: web.shown.scrolledDown
+                  .skip(asked)
+                  .every((turn) => turn.by > 0),
+              pageMoved: web.shown.scrolledDown.length > asked,
+              atFoot: thread.pixels == thread.maxScrollExtent,
+            ),
+            (pageDown: true, pageMoved: true, atFoot: true),
+          );
+        },
+      );
+
+      testWidgets('when a finger flicks up over its thread, at its foot, '
+          'then the page flies on down (A694).', (tester) async {
+        await show(tester);
+
+        await tester.flingFrom(
+          tester.getCenter(n4Card),
+          const Offset(0, -120),
+          1500,
+        );
+
+        expect(web.shown.flying, greaterThan(0));
+      });
+
+      testWidgets(
+        'when a finger flicks up over its thread, at its foot, and comes down on it again, '
+        'then the page is told to stand (A694).',
+        (tester) async {
+          await show(tester);
+          final at = tester.getCenter(n4Card);
+
+          await tester.flingFrom(at, const Offset(0, -120), 1500);
+          final flew = web.shown.flying;
+          final finger = await tester.startGesture(at);
+          final flies = web.shown.flying;
+          await finger.up();
+
+          expect((flew: flew != null, flies: flies), (flew: true, flies: null));
         },
       );
 

@@ -622,13 +622,14 @@ class IssueThreads extends HookConsumerWidget {
                     bottom: 0,
                     width: width,
                     right: -width * (1 - sliding),
-                    // The wheel over it scrolls the talk, once a card's own
-                    // scroll can't move, as a page's margin's does (L95).
-                    child: PageMarginScroll.besideTalk(
-                      onScrollDown: (by, {required glides}) =>
-                          scroll.value?.pointerScroll(by),
-                      onWheel: (by, {required y}) =>
-                          scroll.value?.pointerScroll(by),
+                    // The talk is what scrolls round its cards, as a page is
+                    // round its margin's (L95; A694).
+                    child: ScrollMark(
+                      taker: () => switch (scroll.value?.context) {
+                        final ScrollableState talk when talk.mounted =>
+                          ScrollTaker.view(talk),
+                        _ => null,
+                      },
                       child: ReadSelection(
                         child: PageMargin(
                           page: page.id,

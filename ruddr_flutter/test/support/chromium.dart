@@ -422,6 +422,18 @@ class ChromiumPage {
     params: {'type': 'mouseMoved', 'x': at.dx, 'y': at.dy},
   );
 
+  /// Turns the mouse's wheel [by] CSS pixels down at [at].
+  Future<void> turnWheel(Offset at, double by) => _send(
+    'Input.dispatchMouseEvent',
+    params: {
+      'type': 'mouseWheel',
+      'x': at.dx,
+      'y': at.dy,
+      'deltaX': 0,
+      'deltaY': by,
+    },
+  );
+
   /// Clicks the mouse's main button at [at], in CSS pixels, with Ctrl held
   /// when [ctrl], ⌘ when [command], Alt when [alt] and Shift when [shift].
   Future<void> click(

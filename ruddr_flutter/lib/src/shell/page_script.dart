@@ -86,8 +86,9 @@ import '../widgets/primary_key.dart';
 ///   fingers by their move at once, as Edge does (L45): WebView2 eases in
 ///   each wheel event the app could send it instead.
 /// - **Beside the margin** (L95): `scrollDown(by, glides)` scrolls the page
-///   itself, as a wheel or a touchpad over the app's margin moves it, and
-///   `bar(shows)` hides the page's own scrollbar while the app draws one
+///   itself, as a wheel or a touchpad over the app's margin moves it;
+///   `flyOn(by, speed)` flies it on after a flick there, until `land()` or
+///   the page's own next touch, wheel or key (A694); and `bar(shows)` hides the page's own scrollbar while the app draws one
 ///   at the margin's end; `ruddrPlaces` tells how tall the page is too.
 /// - **Its images** load as the page does, never lazily as you scroll near
 ///   them (L177), so that one with no size given moves nothing mid-scroll.
@@ -1667,6 +1668,22 @@ const _script = r'''
   let wheelTo = null;
   addEventListener('scrollend', () => { wheelTo = null; }, { passive: true });
 
+  // The frame that takes the page on after a flick over the app's margin
+  // (A694); 0 once it stands. A touch, the wheel or a key on the page ends
+  // it, as does each scroll the app asks for. While it goes, a notch of the
+  // wheel waits for it to end: for a passive listener the browser scrolls at
+  // once, beside the script, and the flight's next frame took that back.
+  let flight = 0;
+  const wheelWaits = { capture: true, passive: false };
+  const lands = () => {
+    cancelAnimationFrame(flight);
+    flight = 0;
+    removeEventListener('wheel', lands, wheelWaits);
+  };
+  for (const own of ['pointerdown', 'touchstart', 'keydown']) {
+    addEventListener(own, lands, { capture: true, passive: true });
+  }
+
   let scalableText = false;
   function textScale(page, scale) {
     if (location.href.split('#')[0] !== page) return;
@@ -1772,6 +1789,7 @@ const _script = r'''
     // scrolls around them, the innermost first, and across the window,
     // whose whole width the sheet leaves them.
     async go(address, path, text, covered, words, lines) {
+      lands();
       if (address && address !== location.hash) {
         location.hash = address;
         await new Promise((r) => setTimeout(r, 0));
@@ -1805,6 +1823,7 @@ const _script = r'''
     },
     // The first change, brought to the window's middle.
     firstChange() {
+      lands();
       fresh();
       const c = layer.changes.find((item) => shows(item.el));
       if (c) c.el.scrollIntoView({ block: 'center' });
@@ -1825,7 +1844,7 @@ const _script = r'''
       return out;
     },
     scrollY() { return scrollY; },
-    scrollTo(y) { scrollTo(0, y); return scrollY; },
+    scrollTo(y) { lands(); scrollTo(0, y); return scrollY; },
     // The block of a file's lines you read (A625): the first in sight that
     // holds no other, its lines, and how far down the window it stands; null
     // for none, and at the page's very top, where what comes first is read.
@@ -1841,6 +1860,7 @@ const _script = r'''
     // Scrolls the page so that the block of [lines], or the nearest before
     // them, stands [at] down the window; how far down the page is then.
     standBlock(lines, at) {
+      lands();
       const el = landingOn(lines);
       if (el) scrollBy({ top: el.getBoundingClientRect().top - at, left: 0, behavior: 'instant' });
       return scrollY;
@@ -1852,6 +1872,7 @@ const _script = r'''
     // one takes the page, as Edge's do, not from where the page stands on
     // its way (L113).
     scrollDown(by, glides) {
+      lands();
       const root = document.scrollingElement;
       if (!glides) {
         wheelTo = null;
@@ -1863,6 +1884,29 @@ const _script = r'''
       root.scrollTo({ top: wheelTo, behavior: 'smooth' });
       return true;
     },
+    // Flies the page on [by] down, [speed] pixels a second as it begins,
+    // slowing as the app's own scrolls do (Flutter's
+    // ClampingScrollSimulation), after a flick over the app's margin (A694).
+    flyOn(by, speed) {
+      lands();
+      wheelTo = null;
+      const root = document.scrollingElement;
+      const from = root.scrollTop;
+      const slows = Math.log(0.78) / Math.log(0.9);
+      const takes = 1000 * slows * by / speed;
+      const began = performance.now();
+      const frame = (now) => {
+        const t = Math.min(1, Math.max(0, now - began) / takes);
+        root.scrollTo({ top: from + by * (1 - Math.pow(1 - t, slows)), behavior: 'instant' });
+        if (t < 1) flight = requestAnimationFrame(frame);
+        else lands();
+      };
+      addEventListener('wheel', lands, wheelWaits);
+      flight = requestAnimationFrame(frame);
+      return true;
+    },
+    // Stands the page where a flick has flown it to.
+    land() { lands(); return true; },
     // The page's own scrollbar, which hides while the app draws one beside
     // its margin (L95).
     bar(shows) {
@@ -1876,6 +1920,7 @@ const _script = r'''
     // at once, as Edge follows the fingers. Where it lands on a whole
     // pixel short of or past the move, the difference goes with the next.
     pan(x, y, dx, dy) {
+      lands();
       const by = (el, left, top) => {
         const rest = panRests.get(el) || { left: 0, top: 0 };
         const want = { left: el.scrollLeft + left + rest.left, top: el.scrollTop + top + rest.top };

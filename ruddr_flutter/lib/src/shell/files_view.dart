@@ -3036,6 +3036,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
             'while scrolling a page from its margin',
           ),
         ),
+        onFlick: (by, {required speed}) => unawaited(
+          quietly(
+            page.life.surface.flyOn(by, speed: speed),
+            'while flying a page on from its margin',
+          ),
+        ),
+        onTouch: () => unawaited(
+          quietly(
+            page.life.surface.land(),
+            'while standing a page from its margin',
+          ),
+        ),
         onWheel: (by, {required y}) => unawaited(
           quietly(
             page.life.surface.wheel(

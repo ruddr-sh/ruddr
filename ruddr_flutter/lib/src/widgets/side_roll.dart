@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show clampDouble;
-import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -67,24 +66,28 @@ class SideRoll extends HookWidget {
     // The wheel's turn rolls it sideways, gliding as a notch does, while it
     // has somewhere to roll; a turn sideways, or one Shift turns, is its
     // scroll's own, which hears it first.
-    void wheel(PointerSignalEvent event) {
-      if (event is! PointerScrollEvent || !scroll.hasClients) return;
-      final turn = event.scrollDelta;
-      if (turn.dy == 0 || turn.dx != 0) return;
+    WheelTaker? rolled() {
+      if (!scroll.hasClients) return null;
       final position = scroll.position;
-      final to = clampDouble(
-        position.pixels + turn.dy,
-        position.minScrollExtent,
-        position.maxScrollExtent,
+      return WheelTaker(
+        scroll,
+        hears: (notch) =>
+            notch.scrollDelta.dy != 0 &&
+            notch.scrollDelta.dx == 0 &&
+            position.maxScrollExtent > position.minScrollExtent,
+        turns: (notch) =>
+            clampDouble(
+              position.pixels + notch.scrollDelta.dy,
+              position.minScrollExtent,
+              position.maxScrollExtent,
+            ) !=
+            position.pixels,
+        onTurn: (notch, _) => position.pointerScroll(notch.scrollDelta.dy),
       );
-      if (to == position.pixels) return;
-      GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-        if (scroll.hasClients) scroll.position.pointerScroll(turn.dy);
-      });
     }
 
-    return Listener(
-      onPointerSignal: wheel,
+    return ScrollMark(
+      taker: rolled,
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) =>
             heard(notification.metrics, notification.depth),
