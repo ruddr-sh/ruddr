@@ -32,8 +32,13 @@ typedef ThreadChat = ({
 /// went in with no line of their own (S752), and in a chat's live stream.
 /// Stopped after the test or group that started it.
 final class ThreadWorld {
-  ThreadWorld._(this.chats, this.threads, this.directory, this.told)
-    : streams = ChatStreams(
+  ThreadWorld._(
+    this.chats,
+    this.threads,
+    this.directory,
+    this.told,
+    this.logLines,
+  ) : streams = ChatStreams(
         agents: chats.agents,
         transcripts: chats.transcripts,
         list: chats.list,
@@ -43,6 +48,9 @@ final class ThreadWorld {
   final ChatWorld chats;
   final ThreadService threads;
   final ChatStreams streams;
+
+  /// What its threads logged.
+  final List<String> logLines;
 
   /// The server's data directory, where its threads' files are.
   final Directory directory;
@@ -80,6 +88,7 @@ final class ThreadWorld {
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
+    final logLines = <String>[];
     ThreadService? threads;
     ChatWorld? its;
     final chats = await ChatWorld.start(
@@ -109,11 +118,12 @@ final class ThreadWorld {
           team: world.team,
           list: world.list,
           now: now,
+          log: logLines.add,
         );
         await threads!.start();
       },
     );
-    final world = ThreadWorld._(chats, threads!, folder, told);
+    final world = ThreadWorld._(chats, threads!, folder, told, logLines);
     addTearDown(world.close);
     return world;
   }

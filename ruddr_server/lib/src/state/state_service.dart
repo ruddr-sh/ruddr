@@ -11,11 +11,11 @@ import 'package:serverpod/serverpod.dart'
 
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../agents/message_chips.dart';
-import '../chats/box_drafts.dart' show BoxSend;
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
 import '../decisions/owed_lines.dart';
+import '../decisions/thread_file.dart';
 import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../projects/project_service.dart';
@@ -202,8 +202,9 @@ final class StateService implements OwedQuestions {
   /// first write.
   final _rows = <int, StateBlock>{};
 
-  /// The threads, by their row's id, in the order the server took them.
-  final _threads = <int, List<StateEntry>>{};
+  /// The threads, by their files' paths, as the decisions' are held (S527;
+  /// S903): read as the server starts, and changed by each write.
+  late final _threads = HeldThreads<StateEntry>(_entriesIn, log: _log);
 
   /// Each chat's headline, its `now` block's latest line, by chat.
   final _headlines = <int, StateLine>{};
@@ -291,7 +292,7 @@ final class StateService implements OwedQuestions {
         _log('could not read which versions from before S331 to mark: $error');
       }
       for (final row in _rows.values) {
-        _threads[row.id!] = await _readThread(row);
+        await _threads.read(_threadPathOf(row));
         _toldWaits[row.id!] = _waitOf(row);
         if (row.block == headline) {
           _headlines[row.chatId] = StateLine(
@@ -1349,7 +1350,7 @@ final class StateService implements OwedQuestions {
             "no block $block in chat $chatId's state",
             says: 'This is no longer in its state.',
           ));
-      final thread = _threads[row.id] ?? const <StateEntry>[];
+      final thread = _threadOf(row);
       if (sentIn(thread, sendId, (entry) => entry.sendId) case final sent?) {
         return sent;
       }
@@ -1403,7 +1404,7 @@ final class StateService implements OwedQuestions {
       final row =
           _rowOf(caller.chat.id!, block) ??
           (throw _notFound("no block $block in your chat's state"));
-      final asked = (_threads[row.id] ?? const <StateEntry>[]).any(
+      final asked = _threadOf(row).any(
         (entry) =>
             entry.id == question && entry.kind == StateEntryKind.question,
       );
@@ -2263,7 +2264,7 @@ final class StateService implements OwedQuestions {
 
       for (final row in rows) {
         _rows.remove(row.id);
-        _threads.remove(row.id);
+        _threads.forget('$directory/${row.folder}');
         _toldWaits.remove(row.id);
         _held.remove(row.id);
         _neverGiven.removeWhere((question) => question.$1 == row.id);
@@ -2447,7 +2448,6 @@ final class StateService implements OwedQuestions {
       // Kept whatever its view's read did, as its row is: the next write
       // of its block takes it.
       _rows[saved.id!] = saved;
-      _threads[saved.id!] ??= const [];
     }
     _tellChanged(shown, view);
     if (block == headline) {
@@ -2464,10 +2464,9 @@ final class StateService implements OwedQuestions {
   /// Adds an entry of [kind], [text], answering [question] for an answer,
   /// to [row]'s thread, numbered next and stamped with the time, with its
   /// [chips] (S757), its [images] kept with its chat's first (S192) and the
-  /// app's [sendId] for it (S497): the file written whole, through a part
-  /// file, then the
-  /// watchers told of the block, unless not [told]; none of the images
-  /// stays when the file wasn't written. Returns the entry.
+  /// app's [sendId] for it (S497), then the watchers told of the block,
+  /// unless not [told]; none of the images stays when the file wasn't
+  /// written. Returns the entry.
   Future<StateEntry> _addToThread(
     StateBlock row, {
     required StateEntryKind kind,
@@ -2478,107 +2477,78 @@ final class StateService implements OwedQuestions {
     bool told = true,
     String? sendId,
   }) async {
-    final thread = _threads[row.id!] ?? const <StateEntry>[];
-    final number = _lastQuestionOf(row);
     final kept = this.images?.keep(row.chatId, images) ?? const <String>[];
-    final entry = StateEntry(
-      id: 'q${number + 1}',
-      kind: kind,
-      question: question,
-      text: text,
-      chips: chips.isEmpty ? null : chips,
-      images: kept.isEmpty ? null : kept,
-      at: _toMillisecond(_now()),
-      sendId: sendId,
-    );
-    final path = '$directory/${row.folder}/thread.jsonl';
+    final path = _threadPathOf(row);
     try {
-      if (BoxSend.keeping(sendId, path: path) case final marked?) await marked;
-      final file = File(path);
-      final before = await file.exists() ? await file.readAsString() : '';
-      await _writeWhole(
-        path,
-        '$before${jsonEncode({
-          'id': entry.id,
-          'kind': entry.kind.name,
-          'question': ?entry.question,
-          'text': entry.text,
-          'chips': ?MessageChips.kept(chips),
-          'images': ?entry.images,
-          'at': entry.at.toIso8601String(),
-          'sendId': ?entry.sendId,
-        })}\n',
-      );
+      await ThreadFile(path, held: _threads).add({
+        'id': 'q${_lastQuestionOf(row) + 1}',
+        'kind': kind.name,
+        'question': ?question,
+        'text': text,
+        'chips': ?MessageChips.kept(chips),
+        if (kept.isNotEmpty) 'images': kept,
+        'sendId': ?sendId,
+      }, _toMillisecond(_now()));
     } on Object {
       this.images?.dropIds(row.chatId, kept);
       rethrow;
     }
-    // Its view read first, so the entry's kept and told in one step (S349);
-    // kept whatever the read did, as its file is.
+    final entry = _threadOf(row).last;
     final shown = _shownOf(row);
-    final StateBlockView view;
-    try {
-      view = await _viewOf(shown);
-    } finally {
-      _threads[row.id!] = [...thread, entry];
-    }
+    final view = await _viewOf(shown);
     if (told) _tellChanged(shown, view);
     return entry;
   }
 
-  /// The number of the last entry of [row]'s thread, as 3 for q3; 0 for
-  /// none.
-  int _lastQuestionOf(StateBlock row) =>
-      (_threads[row.id!] ?? const <StateEntry>[]).fold(0, (last, entry) {
-        final number = _numberOf(entry.id);
-        return number > last ? number : last;
-      });
+  /// [row]'s thread, as held ([_threads]); none before its first.
+  ThreadView<StateEntry> _threadOf(StateBlock row) =>
+      _threads.now(_threadPathOf(row));
 
-  /// [row]'s thread, from its folder, in the order the server took it:
-  /// none without one; a line that isn't an entry is skipped.
-  Future<List<StateEntry>> _readThread(StateBlock row) async {
-    final file = File('$directory/${row.folder}/thread.jsonl');
-    if (!await file.exists()) return const [];
-    return [for (final line in await file.readAsLines()) ?_entryOf(line)];
+  /// The path of [row]'s thread's file.
+  String _threadPathOf(StateBlock row) =>
+      '$directory/${row.folder}/thread.jsonl';
+
+  /// The number of the last entry of [row]'s thread, as 3 for q3, past the
+  /// lines after it that can't be read; 0 for none.
+  int _lastQuestionOf(StateBlock row) {
+    final thread = _threadOf(row);
+    return thread.fold(0, (last, entry) {
+          final number = _numberOf(entry.id);
+          return number > last ? number : last;
+        }) +
+        thread.lostLast;
   }
 
-  /// The entry a line of a thread holds, or null.
-  static StateEntry? _entryOf(String line) {
-    if (line.trim().isEmpty) return null;
-    try {
-      return switch (jsonDecode(line)) {
-        {
-              'id': final String id,
-              'kind': final String kind,
-              'text': final String text,
-              'at': final String at,
-            } &&
-            final record =>
-          StateEntry(
-            id: id,
-            kind: StateEntryKind.fromJson(kind),
-            question: record['question'] as String?,
-            text: text,
-            chips: MessageChips.of(record),
-            images: switch (record['images']) {
-              final List<Object?> ids => ids.whereType<String>().toList(),
-              _ => null,
-            },
-            at: DateTime.parse(at).toUtc(),
-            sendId: record['sendId'] as String?,
-          ),
-        _ => null,
-      };
-    } on FormatException {
-      return null;
-    }
-  }
+  /// The questions and answers of [lines], a thread's, in the order the
+  /// server took them.
+  static List<StateEntry> _entriesIn(List<Map<String, Object?>> lines) => [
+    for (final line in lines)
+      if (line case {
+        'id': final String id,
+        'kind': final String kind,
+        'text': final String text,
+        'at': final String at,
+      } when DateTime.tryParse(at) != null)
+        StateEntry(
+          id: id,
+          kind: StateEntryKind.fromJson(kind),
+          question: line['question'] as String?,
+          text: text,
+          chips: MessageChips.of(line),
+          images: switch (line['images']) {
+            final List<Object?> ids => ids.whereType<String>().toList(),
+            _ => null,
+          },
+          at: DateTime.parse(at).toUtc(),
+          sendId: line['sendId'] as String?,
+        ),
+  ];
 
   @override
   bool owes(int chatId) => _rows.values.any(
     (row) =>
         row.chatId == chatId &&
-        (_threads[row.id] ?? const <StateEntry>[]).any(
+        _threadOf(row).any(
           (entry) =>
               entry.kind == StateEntryKind.question &&
               _numberOf(entry.id) > row.typedUpTo,
@@ -2591,7 +2561,7 @@ final class StateService implements OwedQuestions {
     final upTo = <int, int>{};
     for (final row in _rowsOf(chatId)) {
       var last = row.typedUpTo;
-      for (final entry in _threads[row.id] ?? const <StateEntry>[]) {
+      for (final entry in _threadOf(row)) {
         final number = _numberOf(entry.id);
         if (entry.kind != StateEntryKind.question || number <= row.typedUpTo) {
           continue;
@@ -2891,14 +2861,14 @@ final class StateService implements OwedQuestions {
   /// ([_clearRetired]).
   Future<void> _clear(StateBlock row) async {
     final unsent = [
-      for (final entry in _threads[row.id] ?? const <StateEntry>[])
+      for (final entry in _threadOf(row))
         if (entry.kind == StateEntryKind.question &&
             _neverGiven.remove((row.id!, _numberOf(entry.id))))
           ...?entry.images,
     ];
     await withSession((session) => StateBlock.db.deleteRow(session, row));
     _rows.remove(row.id);
-    _threads.remove(row.id);
+    _threads.forget('$directory/${row.folder}');
     _toldWaits.remove(row.id);
     _held.remove(row.id);
     _tell(row.chatId, StateEvent(kind: StateEventKind.gone, gone: row.block));
@@ -3002,7 +2972,7 @@ final class StateService implements OwedQuestions {
     row: row,
     wait: _waitOf(row),
     mark: mark,
-    thread: _threads[row.id] ?? const [],
+    thread: _threadOf(row),
   );
 
   /// What views of [rows] read outside the writes show besides their
@@ -3014,7 +2984,7 @@ final class StateService implements OwedQuestions {
         row: row,
         wait: _toldWaits[row.id],
         mark: _seen[row.chatId]?.seenAt,
-        thread: _threads[row.id] ?? const [],
+        thread: _threadOf(row),
       ),
   ];
 

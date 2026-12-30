@@ -3385,6 +3385,7 @@ final class PageService {
         final number = _numberOf(entry['id']);
         return number > last ? number : last;
       }) +
+      ThreadView.lostAfter(thread) +
       1;
 
   /// The number of the latest of your notes and writes in [thread], those
