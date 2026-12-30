@@ -6,18 +6,19 @@ import 'package:ruddr_flutter/src/shell/page_markdown.dart';
 import '../support/captures.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/system.dart' show setSystemBrightness;
 import 'page_edit_test.dart'
-    show changeFirstItem, markedLines, savedToast, yourItem;
+    show changeFirstItem, markedLines, savedToast, yourItem, yourItemReads;
 
 // Captures of a Markdown page edited where you read it (A268), for the
 // coordinator to hold beside design page 73's #doc-b, #doc-c and #doc-d,
 // as its As built stands beside one-card.page-latest: the page given the
 // window, its threads beside it; a block open in Edit with a change
 // counted, the whole Markdown with a changed line, and the page saved as
-// v2 with its toast. The page itself is the stand-in's, which draws none
-// of it: fidelity/page_edit_body_test captures its body, the block open
-// and v2's outline, as the page's own script draws them.
+// v2 with its toast, which the app draws itself (A756). The page in Edit is
+// the stand-in's, which draws none of it: fidelity/page_edit_body_test
+// captures its body and the block open, as the page's own script draws them.
 
 /// Design pages' Markdown page with your note, given the window with its
 /// threads, on [web].
@@ -32,21 +33,11 @@ Future<FakeBackend> openWithThreads(
   return backend;
 }
 
-/// The page web of [openWithThreads], your note's element where it shows,
-/// and v2 drawn with the words you write in the list's first item.
-FakePageWeb noteWeb() =>
-    FakePageWeb(
-        rendered: {
-          (PagesPage.id, 1, MarkdownPage.drawn): MarkdownPage.renderedWith(
-            MarkdownPage.v1FirstItem,
-          ),
-          (PagesPage.id, 2, MarkdownPage.drawn): MarkdownPage.renderedWith(
-            MarkdownPage.v2FirstItem,
-          ),
-        },
-      )
-      ..notePlaces['n1'] = MarkdownPage.notePlace
-      ..blocks[5] = (first: 5, last: 5);
+/// The page web of [openWithThreads], your note's element where it shows as
+/// you edit.
+FakePageWeb noteWeb() => FakePageWeb()
+  ..notePlaces['n1'] = MarkdownPage.notePlace
+  ..blocks[5] = (first: 5, last: 5);
 
 /// The list's first item changed in Edit and open again.
 Future<void> changedAndOpen(WidgetTester tester, FakePageWeb web) async {
@@ -157,7 +148,7 @@ void main() {
       final size = await captureWindow(tester, 'page-edit.doc-d.light');
 
       expect(size, desktopDrawing);
-      expect(web.shown.layers.last.changes, ['html>body:2>main:1>ul:3>li:1']);
+      expect(changedOnRead(tester), yourItemReads);
       expect(savedToast, findsOneWidget);
     },
   );
@@ -179,7 +170,7 @@ void main() {
       final size = await captureWindow(tester, 'page-edit.doc-d.dark');
 
       expect(size, desktopDrawing);
-      expect(web.shown.layers.last.changes, ['html>body:2>main:1>ul:3>li:1']);
+      expect(changedOnRead(tester), yourItemReads);
       expect(savedToast, findsOneWidget);
     },
   );

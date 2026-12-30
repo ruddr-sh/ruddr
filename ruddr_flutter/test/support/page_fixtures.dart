@@ -1129,31 +1129,13 @@ abstract final class MarkdownPage {
     thread: [note],
   );
 
-  /// The page as the server draws a version, its list's first item's words
-  /// after its bold ones [firstItem].
-  static List<RenderedElement> renderedWith(String firstItem) => renderedOf([
-    (0, 'html', ''),
-    (1, 'head', ''),
-    (2, 'title', 'Decisions'),
-    (1, 'body', ''),
-    (2, 'main', ''),
-    (3, 'h1', 'Decisions'),
-    (3, 'p', "A decision opens from its chat's card."),
-    (3, 'ul', ''),
-    (4, 'li', firstItem),
-    (4, 'li', 'waiting decisions sit there.'),
-  ]);
-
-  /// The words of the list's first item, as drawn, in v1 and as you wrote
-  /// them in v2.
-  static const v1FirstItem = ": a decision opens from its chat's card.";
-  static const v2FirstItem =
-      ": a decision opens from its chat's card, or from its row in Needs you.";
-
   /// Design pages, its Markdown page at v1, as [view] shows it, and v1's
-  /// file.
-  static FakeBackend backend({AgentPageView view = v1}) => PagesPage.backend(
-    row: page,
-    view: view,
-  )..setPageFile(PagesPage.id, 1, file, utf8.encode('${v1Lines.join('\n')}\n'));
+  /// file, telling the time by [clock].
+  static FakeBackend backend({AgentPageView view = v1, Clock? clock}) =>
+      PagesPage.backend(row: page, view: view, clock: clock)..setPageFile(
+        PagesPage.id,
+        1,
+        file,
+        utf8.encode('${v1Lines.join('\n')}\n'),
+      );
 }

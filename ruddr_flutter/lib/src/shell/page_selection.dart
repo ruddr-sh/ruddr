@@ -23,6 +23,9 @@ import 'review_code.dart';
 /// Words of a review's page, by the lines of the blocks they're in.
 typedef PageQuoted = ({CodeLines lines, QuotedWords words});
 
+/// Words of one block of a page that are selected, as the file reads them.
+typedef PageWordsHeld = ({PageRowDrawn row, QuotedWords words});
+
 /// A block of a page as it's drawn now, and what of it is selected.
 class PageBlockHeld {
   PageBlockHeld(this.row, this.drawn);
@@ -72,13 +75,11 @@ class PageSelection {
   /// with one that stands around it. Where neither has them all, as in a
   /// paragraph and the one it was rewritten as, those at the head; and as
   /// they're drawn where neither has any, as a link's address.
-  ({CodeSide side, List<({CodeBlock row, QuotedWords words})> blocks})?
-  _read() {
+  ({CodeSide side, List<PageWordsHeld> blocks})? _read() {
     final blocks = [
       for (final block in _blocks)
-        if (block.row case final CodeBlock row)
-          if (_placeOf(row.id) case final place?)
-            (place: place, row: row, block: block, held: block._stretches),
+        if (_placeOf(block.row.id) case final place?)
+          (place: place, row: block.row, block: block, held: block._stretches),
     ]..sort((a, b) => a.place.compareTo(b.place));
     final read = [
       for (final (place: _, :row, :block, :held) in blocks)
@@ -117,6 +118,9 @@ class PageSelection {
   static QuotedWords? _some(QuotedWords? words) =>
       words == null || words.text.trim().isEmpty ? null : words;
 
+  /// The words selected of each block, down the page; null while nothing is.
+  List<PageWordsHeld>? get blocks => _read()?.blocks;
+
   /// What Copy copies of it, a line for each block; null while nothing is.
   String? get copied => switch (_read()) {
     (side: _, :final blocks) => [
@@ -125,14 +129,19 @@ class PageSelection {
     null => null,
   };
 
-  /// What a note on it is on: the words, and the lines of all the blocks they're
-  /// in; null while nothing is selected, and for words in two files, which no
-  /// note is on.
+  /// What a review's note on it is on: the words, and the lines of all the blocks
+  /// they're in; null while nothing is selected, and for words in two files, which
+  /// no note is on.
   PageQuoted? get quoted {
     final read = _read();
     if (read == null) return null;
-    final (:side, :blocks) = read;
-    final first = blocks.first;
+    final (:side, blocks: held) = read;
+    final blocks = [
+      for (final (:row, :words) in held)
+        if (row is CodeBlock) (row: row, words: words),
+    ];
+    final first = blocks.firstOrNull;
+    if (first == null) return null;
     final file = pathAt(first.row.file, side);
     int? low, high;
     for (final (:row, words: _) in blocks) {
@@ -207,17 +216,18 @@ class PageQuotes {
   }
 }
 
-/// [child], a review's code, whose pages' words are selected ([selection]):
-/// from a press [onWords], and no other, which stays the code's, but one in a
-/// thread's card ([inCard]), whose words are its own. [onNote] starts a note on
-/// what's selected, none where the code takes none; [keys] hold the keys as it's
-/// selected.
-class PageWordsSelected extends StatelessWidget {
+/// [child], a page's rows, or a review's code, whose pages' words are selected
+/// ([selection]): from a press [onWords], and no other, which stays the code's,
+/// but one in a thread's card ([inCard]), whose words are its own. [onNote] starts
+/// a note on what's selected, as [quoted] has it, none for null and none where the
+/// code takes none; [keys] hold the keys as it's selected.
+class PageWordsSelected<Q extends Object> extends StatelessWidget {
   const PageWordsSelected({
     super.key,
     required this.selection,
     required this.onWords,
     this.inCard,
+    required this.quoted,
     required this.onNote,
     this.keys,
     required this.child,
@@ -226,7 +236,8 @@ class PageWordsSelected extends StatelessWidget {
   final PageSelection selection;
   final bool Function(PointerDownEvent event) onWords;
   final bool Function(PointerDownEvent event)? inCard;
-  final ValueChanged<PageQuoted>? onNote;
+  final Q? Function() quoted;
+  final ValueChanged<Q>? onNote;
   final FocusNode? keys;
   final Widget child;
 
@@ -234,8 +245,9 @@ class PageWordsSelected extends StatelessWidget {
   Widget build(BuildContext context) => ReadSelection(
     keys: keys,
     whole: false,
-    child: _Noted(
+    child: _Noted<Q>(
       selection: selection,
+      quoted: quoted,
       onNote: onNote,
       child: Builder(
         builder: (context) => RawGestureDetector(
@@ -302,33 +314,36 @@ class PagesAmongOthers extends StatelessWidget {
 }
 
 /// [child], whose selection's bar offers a note on it ([onNote]).
-class _Noted extends HookWidget {
+class _Noted<Q extends Object> extends HookWidget {
   const _Noted({
     required this.selection,
+    required this.quoted,
     required this.onNote,
     required this.child,
   });
 
   final PageSelection selection;
-  final ValueChanged<PageQuoted>? onNote;
+  final Q? Function() quoted;
+  final ValueChanged<Q>? onNote;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final quotables = ReadSelection.quotablesOf(context);
-    final note = useRef(onNote);
-    note.value = onNote;
+    final note = useRef((quoted: quoted, onNote: onNote));
+    note.value = (quoted: quoted, onNote: onNote);
     useEffect(() {
       // What it was as the bar opened: the selection goes before its act runs.
-      PageQuoted? on;
+      Q? on;
       final quotable = Quotable(
         held: selection.held,
         label: noteWordsLabel,
         onPhone: noteWordsOnPhoneLabel,
         glyph: Glyphs.quote,
-        offered: () => note.value != null && (on = selection.quoted) != null,
+        offered: () =>
+            note.value.onNote != null && (on = note.value.quoted()) != null,
         onQuote: (_) {
-          if (on case final on?) note.value?.call(on);
+          if (on case final on?) note.value.onNote?.call(on);
         },
       );
       quotables?.add(quotable);

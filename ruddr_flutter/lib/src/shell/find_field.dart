@@ -41,6 +41,19 @@ abstract final class FindKeys {
   static final _shown =
       <({FocusNode focus, ActedIn Function() side, PhoneRoute? screen})>[];
   static final _brings = <bool Function()>[];
+  static final _opens = <bool Function()>[];
+
+  /// Joins [open], which opens the Find of what has the keys, as a page you last
+  /// clicked in, and says whether it did: before any other. What it returns
+  /// leaves.
+  static VoidCallback opens(bool Function() open) {
+    _opens.add(open);
+    return () => _opens.remove(open);
+  }
+
+  /// Opens the Find of what has the keys, where that has one of its own; whether
+  /// it did.
+  static bool opened() => _opens.reversed.any((open) => open());
 
   /// Joins [bring], which shows the Find of what's in front of you where that
   /// covers it, and says whether it did: the cursor goes in it as it shows.

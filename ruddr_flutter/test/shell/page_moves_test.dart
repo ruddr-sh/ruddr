@@ -65,12 +65,13 @@ Future<Shown> showDecisions(
 }) => showPageAt(tester, decisionsUrl, web: web, size: size);
 
 /// Shows the page the app's server has at [url], as [showDecisions] shows the
-/// decisions page.
+/// decisions page; or that file in the place of the page [beside] which it's kept.
 Future<Shown> showPageAt(
   WidgetTester tester,
   Uri url, {
   required WebPageWeb web,
   Size size = const Size(800, 600),
+  Uri? beside,
 }) async {
   addTearDown(web.dispose);
   final told = <PageEvent>[];
@@ -83,13 +84,70 @@ Future<Shown> showPageAt(
     onPage: told.add,
     onSurface: (made) => surface = made as PageSurface,
   );
-  unawaited(surface.load(url).catchError((Object _) {}));
+  unawaited(surface.load(url, beside: beside).catchError((Object _) {}));
   await tester.pump();
   await tester.pump();
   return Shown(told);
 }
 
+/// Whether each page its view said is ready was another file than its page, in turn.
+List<bool> readyAsides(Shown page) => [
+  for (final event in page.told)
+    if (event case PageReady(:final aside)) aside,
+];
+
 void main() {
+  group(
+    'Given a drawing that the decisions page keeps, shown in the place of that page, which the app draws, in a view on WebView2,',
+    () {
+      late WebViewChannels view;
+
+      setUp(() => view = WebViewChannels(wheelLines: 3));
+
+      Future<Shown> show(WidgetTester tester) {
+        view.answer(tester);
+        return showPageAt(
+          tester,
+          Uri.parse(drawing),
+          beside: decisionsUrl,
+          web: WebPageWeb(withDrawing(), windows: true),
+        );
+      }
+
+      Future<void> isReadyAt(WidgetTester tester, Uri url) async {
+        await view.pageCalls(tester, 'ruddrReady', {
+          'address': '',
+          'path': url.path,
+        });
+        await tester.pump();
+      }
+
+      testWidgets('when its script is ready, '
+          "then the app hears that it's off the page.", (tester) async {
+        final page = await show(tester);
+
+        await isReadyAt(tester, Uri.parse(drawing));
+
+        expect(readyAsides(page), [true]);
+      });
+
+      testWidgets(
+        'when its link back to the decisions page is clicked and that page is ready, '
+        "then the app hears that it's on the page.",
+        (tester) async {
+          final page = await show(tester);
+          await isReadyAt(tester, Uri.parse(drawing));
+
+          await view.clicksLink(tester, '$decisionsUrl');
+          await isReadyAt(tester, decisionsUrl);
+
+          expect(view.loadsAsked.last, '$decisionsUrl');
+          expect(readyAsides(page), [true, false]);
+        },
+      );
+    },
+  );
+
   group("Given the decisions page's view on WebView2,", () {
     late WebViewChannels view;
 

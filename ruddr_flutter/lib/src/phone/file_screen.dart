@@ -705,7 +705,7 @@ class _FileAsPage extends HookConsumerWidget {
     }, [page]);
     final file = shown?.file;
     useEffect(() {
-      if (file != null) unawaited(page.read(file));
+      if (file != null) page.read(file);
       return null;
     }, [page, file]);
     final noting = useRef(onNote)..value = onNote;

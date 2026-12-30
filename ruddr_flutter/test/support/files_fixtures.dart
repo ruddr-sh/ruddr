@@ -330,8 +330,12 @@ Finder inFilesCode(Finder finder) =>
 Finder get filesMargin => find.bySemanticsLabel("The file's margin");
 
 /// The text of Files' code's line reading [text]: its first row's, as it
-/// wraps ([lineTextReading]).
-Finder filesLineText(String text) => inFilesCode(lineTextReading(text));
+/// wraps ([lineTextReading]); none of the page of a Markdown file, which stands
+/// under its lines and can read the same.
+Finder filesLineText(String text) => descendant(
+  of: inFilesCode(find.byType(ReviewCode)),
+  matching: lineTextReading(text),
+);
 
 /// Each row of Files' column, in its order: its line's number, if a found
 /// line's, its name and its folder, as they read.

@@ -1,3 +1,5 @@
+import 'dart:convert' show utf8;
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,10 +19,13 @@ import '../support/fixtures.dart' show Projects;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
-import 'files_markdown_test.dart' show filesBackend, threadsDoc;
+import 'files_markdown_test.dart' show filesBackend;
+import 'markdown_page_changes_test.dart'
+    show markdownFile, markdownPage, pageOf;
 import 'head_beside_page_test.dart'
     show clickPageTitle, headButtonPiece, pageTitle, siteOnScreen;
 import 'new_page_test.dart' show drift, livePagesOf, testing, transactions;
@@ -53,10 +58,26 @@ Future<FakePageWeb> openPageScrolled(WidgetTester tester) async {
   return web;
 }
 
+/// threads.md as it links drift, in a paragraph of its own.
+final _driftDoc = CodeFiles.markdown(
+  CodeFiles.threadsDoc,
+  '${CodeFiles.threadsDocText}\nIts messages are kept in [drift]($drift).\n',
+);
+const _inDrift = 'Its messages are kept in drift.';
+
+/// A paragraph that links the plan of the berths beside its page, at a part of it.
+const _toPlan = 'The [plan](plan.html?tide=low#north) has them all.';
+const _planned = 'The plan has them all.';
+final _berths = pageOf(markdownFile, topic: 'threads');
+
+/// Shift+clicks that link on the page on screen, and waits out what that moves.
+Future<void> glanceDrift(WidgetTester tester) =>
+    clickRead(tester, _inDrift, 'drift', held: LogicalKeyboardKey.shiftLeft);
+
 /// Starts on kestrel's Files with threads.md open in it, read as its page.
 Future<FakePageWeb> startOnThreadsDoc(WidgetTester tester) async {
   final web = siteWeb();
-  await showFilesOn(tester, filesBackend([threadsDoc]), web);
+  await showFilesOn(tester, filesBackend([_driftDoc]), web);
   await openFileInFiles(tester, CodeFiles.threadsDoc);
   return web;
 }
@@ -357,21 +378,21 @@ void main() {
     },
   );
 
-  testWidgets("Given kestrel's Files on threads.md, read as its page, "
-      'when its link to drift is clicked, '
-      'then drift opens in a tab in front, its page keeping its view.', (
-    tester,
-  ) async {
-    final web = await startOnThreadsDoc(tester);
+  testWidgets(
+    "Given kestrel's Files on threads.md, read as its page, "
+    'when its link to drift is clicked, '
+    'then drift opens in a tab in front, threads.md still on screen beside it.',
+    (tester) async {
+      await startOnThreadsDoc(tester);
 
-    web.shown.asks(SiteLink(drift, LinkWay.front));
-    await letPageSettle(tester);
+      await clickRead(tester, _inDrift, 'drift');
 
-    expect(
-      {'on screen': siteOnScreen(tester), 'views': web.surfaces.length},
-      {'on screen': drift, 'views': 1},
-    );
-  });
+      expect(
+        {'on screen': siteOnScreen(tester), 'doc': docOnScreen(tester)},
+        {'on screen': drift, 'doc': 'threads.md'},
+      );
+    },
+  );
 
   testWidgets(
     "Given kestrel's Files on threads.md, read as its page, "
@@ -380,15 +401,14 @@ void main() {
     (tester) async {
       final web = await startOnThreadsDoc(tester);
 
-      web.shown.asks(SiteLink(drift, LinkWay.glance));
-      await letPageSettle(tester);
+      await glanceDrift(tester);
 
       expect(
         {
           'glance': glanceBox.hitTestable().evaluate().length,
           'loads': web.shownSite.loads,
           'tabs': livePagesOf(tester),
-          'page': viewOf(web.shown).evaluate().length,
+          'page': readBlock(_inDrift).evaluate().length,
         },
         {
           'glance': 1,
@@ -408,8 +428,7 @@ void main() {
         'then the Glance closes, its view let go, threads.md still on screen.',
         (tester) async {
           final web = await startOnThreadsDoc(tester);
-          web.shown.asks(SiteLink(drift, LinkWay.glance));
-          await letPageSettle(tester);
+          await glanceDrift(tester);
 
           await pressEscape(tester);
 
@@ -429,8 +448,7 @@ void main() {
         "then drift is a tab in front in the Glance's own view, never loaded again, threads.md still on screen beside it.",
         (tester) async {
           final web = await startOnThreadsDoc(tester);
-          web.shown.asks(SiteLink(drift, LinkWay.glance));
-          await letPageSettle(tester);
+          await glanceDrift(tester);
           await restOnGlanceEdge(tester);
 
           await tester.tap(glanceButton('Open as a tab'));
@@ -458,8 +476,7 @@ void main() {
       testWidgets("when Code's Work is shown in Files' place, "
           'then the Glance goes with them, its view let go.', (tester) async {
         final web = await startOnThreadsDoc(tester);
-        web.shown.asks(SiteLink(drift, LinkWay.glance));
-        await letPageSettle(tester);
+        await glanceDrift(tester);
 
         containerOf(tester)
             .read(codeShowsProvider(Projects.kestrel.id).notifier)
@@ -482,12 +499,11 @@ void main() {
     () {
       Future<FakePageWeb> glanceInDoor(WidgetTester tester) async {
         final web = siteWeb();
-        await startOnKestrel(tester, linkedDocs(files: [threadsDoc]), web: web);
+        await startOnKestrel(tester, linkedDocs(files: [_driftDoc]), web: web);
         await openCodeDoor(tester, CodeWork.brief.id);
         await showDoorsFiles(tester);
         await openInTree(tester, ['docs', 'features', 'threads.md']);
-        web.shown.asks(SiteLink(drift, LinkWay.glance));
-        await letPageSettle(tester);
+        await glanceDrift(tester);
         return web;
       }
 
@@ -692,6 +708,67 @@ void main() {
         await letPageSettle(tester);
 
         expect(find.byType(NewNoteCard), findsNothing);
+      });
+    },
+  );
+
+  group(
+    'Given a Markdown page of berths docked beside Design pages, read down to berth 30, whose link leads to the plan its version keeps beside it,',
+    () {
+      Future<FakePageWeb> openBerths(WidgetTester tester) async {
+        final web = siteWeb();
+        final backend =
+            markdownPage(v1: '${berthsTo(30)}\n\n$_toPlan\n\n${berthsTo(30)}\n')
+              ..setPageFile(
+                PagesPage.id,
+                1,
+                'docs/features/plan.html',
+                utf8.encode('<!doctype html><title>The plan</title>'),
+              );
+        await startWithPage(tester, backend, web);
+        await openPageIn(tester);
+        await readDownTo(tester, endOfRead(tester) / 2);
+        return web;
+      }
+
+      testWidgets(
+        'when the link is clicked, '
+        'then the plan stands in the page\'s place, at the part the link names.',
+        (tester) async {
+          final web = await openBerths(tester);
+
+          await clickRead(tester, _planned, 'plan');
+
+          expect(
+            {
+              'at': web.shown.loads.map((url) => '$url'.split('/v1/').last),
+              'back': headButtonPiece(
+                'Back to ${_berths.titleLabel}',
+              ).evaluate().length,
+              'page': drawnPage.evaluate().length,
+            },
+            {
+              'at': ['docs/features/plan.html?tide=low#north'],
+              'back': 1,
+              'page': 0,
+            },
+          );
+        },
+      );
+
+      testWidgets('when the link is clicked and Escape is pressed, '
+          'then the page is back, as far down as it was.', (tester) async {
+        await openBerths(tester);
+        final stood = depthOfRead(tester);
+
+        await clickRead(tester, _planned, 'plan');
+        await pressEscape(tester);
+        await letPageSettle(tester);
+
+        expect(
+          (page: drawnPage.evaluate().length, down: depthOfRead(tester)),
+          (page: 1, down: stood),
+        );
       });
     },
   );

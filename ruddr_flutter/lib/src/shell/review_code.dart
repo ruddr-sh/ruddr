@@ -5638,6 +5638,7 @@ class _ReviewCodeState extends State<ReviewCode>
             selection: _selection,
             onWords: _onWords,
             inCard: _inCard,
+            quoted: () => _selection.quoted,
             onNote: widget.onNoteWords,
             keys: widget.focus,
             child: code,
@@ -7943,6 +7944,18 @@ class CodeGutter {
     this.barWide = 2,
     this.barPast = 0,
   });
+
+  /// None at all, its words from the row's edge, as a page's where you read it or
+  /// type in it (`PageRows`).
+  static const none = CodeGutter._(
+    boxFrom: 0,
+    box: 0,
+    number: 0,
+    numberPad: 0,
+    sign: 0,
+    row: codeLinePixels,
+    end: 0,
+  );
 
   /// A Markdown file's page's on the desktop (design page 143's `.bk`): the
   /// code's box, the sign in the numbers' place, with no number, and its words
@@ -11282,6 +11295,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         ? PageWordsSelected(
             selection: _selection,
             onWords: _onWords,
+            quoted: () => _selection.quoted,
             onNote: widget.onNoteWords,
             child: code,
           )

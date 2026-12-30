@@ -35,6 +35,7 @@ import 'code_layout.dart';
 import 'code_peek.dart' show CodePopups;
 import 'composer.dart' show composerDraftsProvider;
 import 'find_field.dart';
+import 'find_through.dart';
 import 'keys_place.dart' show KeysCode;
 import 'last_acted.dart';
 import 'list_groups.dart' show FoldChevron, ListButton;
@@ -883,7 +884,7 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
   }
 
   /// What stands in the log's place, or its rows.
-  Widget _bodyOf(BuildContext context, CheckFinding finding) {
+  Widget _bodyOf(BuildContext context, Finding finding) {
     final read = _book.read;
     final now = ref.read(clockProvider).now();
     final wait = switch (read) {
@@ -947,7 +948,7 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
   );
 
   /// Its steps and their lines.
-  Widget _code(BuildContext context, CheckFinding finding) {
+  Widget _code(BuildContext context, Finding finding) {
     final phone = _phone;
     final palette = Palette.of(context);
     _layOut();
@@ -1141,7 +1142,7 @@ class _CheckLogViewState extends ConsumerState<CheckLogView>
   /// How tall a line of its name stands.
   static const _nameLine = 20.0;
 
-  Widget _head(BuildContext context, CheckFinding finding) {
+  Widget _head(BuildContext context, Finding finding) {
     final palette = Palette.of(context);
     final (:kind, :which) = checkNameOf(widget.row.name);
     final onGitHub = _onGitHub;
@@ -1417,10 +1418,7 @@ class _Now extends HookConsumerWidget {
   );
 }
 
-/// The Find of a check's log ([CheckFind]): its field, which says which line
-/// you're on, of how many. ↑ and ↓ in it go to the one before and the one after,
-/// Enter leaves you there, the keys in the log, and Escape goes back to where you
-/// were reading.
+/// The Find of a check's log ([CheckFind]), its field.
 class CheckLogFind extends ConsumerWidget {
   const CheckLogFind({super.key, required this.of});
 
@@ -1429,38 +1427,11 @@ class CheckLogFind extends ConsumerWidget {
   static const hint = 'Find in this log';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final finding = ref.watch(checkFindProvider(of));
-    final finds = ref.read(checkFindProvider(of).notifier);
-    return Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onKeyEvent: (_, event) {
-        if (event is KeyUpEvent) return KeyEventResult.ignored;
-        switch (event.logicalKey) {
-          case LogicalKeyboardKey.arrowDown:
-            finds.step(1);
-          case LogicalKeyboardKey.arrowUp:
-            finds.step(-1);
-          case LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter:
-            finds.close(stays: true);
-          default:
-            return KeyEventResult.ignored;
-        }
-        return KeyEventResult.handled;
-      },
-      child: FindField(
-        hint: hint,
-        text: finding.typed,
-        onChanged: finds.look,
-        says: finding.says,
-        maxWidth: double.infinity,
-        asks: finding.asks,
-        onClose: finds.close,
-        onEscape: finds.close,
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => FindThroughField(
+    hint: hint,
+    finding: ref.watch(checkFindProvider(of)),
+    finds: ref.read(checkFindProvider(of).notifier),
+  );
 }
 
 /// A row of a log that opens what's under it, as its look over a step's name:

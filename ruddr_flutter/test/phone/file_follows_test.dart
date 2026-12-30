@@ -5,14 +5,15 @@ import 'package:ruddr_flutter/src/shell/file_threads.dart' show NewFileNote;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 
 import '../shell/files_markdown_test.dart'
-    show draftDoc, filesBackend, secondDrawn, writtenDraftDoc;
+    show berthsDoc, filesBackend, writtenBerthsDoc;
 import '../support/app.dart' show deliver;
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/code_read.dart';
 import '../support/decision_read.dart' show allAt, topsOf;
 import '../support/files_fixtures.dart';
 import '../support/noted_lines.dart';
-import '../support/pages.dart' show FakePageWeb, letPageSettle;
+import '../support/pages.dart' show letPageSettle;
+import '../support/read_page.dart';
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import 'file_note_lines_test.dart' show beginNote, openMooring100, tapSend;
@@ -215,24 +216,25 @@ void main() {
   });
 
   testWidgets(
-    "Given threads.md's page on the phone's Files, scrolled into its First paragraph, on line 3, "
-    'when its agent writes a New one above, '
-    'then its page shows what it wrote, the First paragraph where it stood.',
+    "Given threads.md's page of 120 berths on the phone's Files, scrolled into the 3rd, "
+    'when its agent writes a New paragraph over the first, '
+    'then the 3rd stands where it stood, the page that much further down.',
     (tester) async {
-      final backend = filesBackend([draftDoc]);
-      final FakePageWeb web = draftPages();
-      await showFilesOnPhone(tester, backend, web: web);
+      final backend = filesBackend([berthsDoc]);
+      await showFilesOnPhone(tester, backend);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      web.shown.scrollBy(firstBlock.top + 10);
+      await readDownTo(tester, 100);
+      final stood = tester.getTopLeft(textOfRead(berth(3))).dy;
 
-      backend.tellFile(writtenDraftDoc);
+      backend.tellFile(writtenBerthsDoc);
       await deliver(tester);
       await letPageSettle(tester);
 
       expect(
-        (loaded: web.shown.loads.single, stands: web.shown.stoodBy.single),
-        (loaded: secondDrawn, stands: (lines: (first: 5, last: 5), at: -10.0)),
+        tester.getTopLeft(textOfRead(berth(3))).dy,
+        moreOrLessEquals(stood, epsilon: 1),
       );
+      expect(depthOfRead(tester), greaterThan(100));
     },
   );
 }

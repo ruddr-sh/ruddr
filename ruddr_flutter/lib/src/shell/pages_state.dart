@@ -16,6 +16,7 @@ import '../model/count_label.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/page_elements.dart' show renderedMarkdownOf;
 import '../model/project.dart' show ProjectId;
 import '../model/review.dart' show notesInGitHub, reviewDraftsOf;
 import '../model/shortcuts.dart' show MessageChip;
@@ -26,6 +27,7 @@ import 'kept_follow.dart';
 import 'left_kept.dart';
 import 'list_groups.dart';
 import 'on_its_way.dart' show ViewWait, readingOf, waitOf;
+import 'page_texts.dart';
 import 'page_web.dart';
 import 'review_state.dart' show reviewShownProvider;
 import 'review_threads.dart'
@@ -1184,12 +1186,19 @@ List<Decision> questionsInPageOrder(
 /// (pages.md, *K4's results*): read once, off the window, and kept as long as
 /// a page that compared it shows, then among those you left
 /// ([pageChangesProvider]). It renders [key].$3, the file the version opens
-/// with ([AgentPageView.file]), as the window shows it: a Markdown page's is
-/// the page the server draws of it, never the Markdown itself, so that its
-/// changes are its blocks' (L245).
+/// with ([AgentPageView.file]), as the window shows it: a Markdown page's as
+/// the app draws it (A756), by its blocks, so that its changes are theirs
+/// (L245).
 final renderedPageProvider = FutureProvider.autoDispose
     .family<List<RenderedElement>, (PageId, int, String)>((ref, key) async {
       final (id, version, file) = key;
+      if (markdownDrawnAs(file) case final markdown?) {
+        final texts = AgentPageTexts(ref.watch(backendProvider), id);
+        return renderedMarkdownOf(
+          await texts.read((version: version, file: file)),
+          mdx: isMdx(markdown),
+        );
+      }
       final web = ref.watch(pageWebProvider);
       final root = web.pageRoot(id);
       try {

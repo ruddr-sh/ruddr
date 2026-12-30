@@ -1,0 +1,291 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent, kMiddleMouseButton;
+import 'package:flutter/material.dart' show MaterialApp;
+import 'package:flutter/rendering.dart' show RenderCustomPaint;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_flutter/src/model/page_change.dart';
+import 'package:ruddr_flutter/src/shell/page_blocks.dart';
+import 'package:ruddr_flutter/src/shell/page_drawn.dart';
+import 'package:ruddr_flutter/src/shell/page_rows.dart' show PageRows;
+import 'package:ruddr_flutter/src/shell/page_web.dart';
+import 'package:ruddr_flutter/src/theme/form_factor.dart' show onPhoneProvider;
+import 'package:ruddr_flutter/src/theme/palette.dart';
+import 'package:ruddr_flutter/src/theme/theme.dart';
+
+import 'app.dart' show startsOnPhone;
+import 'descendant.dart';
+import 'pages.dart' show letPageSettle;
+import 'selection.dart' show clickAt, wordsLinesIn, wordsRectIn;
+
+// A Markdown page as you read it, which the app draws ([DrawnSurface]; docs.md,
+// *You type into the page*; A756).
+
+/// The [n]th berth's paragraph.
+String berth(int n) => 'Berth $n takes a boat of ten meters at high water.';
+
+/// A page of the first [count] berths, each a paragraph: the nth stands on line
+/// 2n − 1 of it.
+String berthsTo(int count) =>
+    [for (var n = 1; n <= count; n++) berth(n)].join('\n\n');
+
+/// A page shown to you, and all it told since it did.
+typedef ReadPage = ({DrawnSurface surface, List<PageEvent> told});
+
+/// Shows the page that [text] is, read from its top, in a window [width] by
+/// [height]; [onLines], a file's of Files', whose notes are on its lines.
+Future<ReadPage> readPage(
+  WidgetTester tester,
+  String text, {
+  double width = 1000,
+  double height = 700,
+  bool onLines = false,
+}) async {
+  tester.view
+    ..physicalSize = Size(width, height)
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final surface = DrawnSurface();
+  addTearDown(surface.dispose);
+  final told = <PageEvent>[];
+  final hears = surface.events.listen(told.add);
+  addTearDown(hears.cancel);
+  final shows = surface.shows(text);
+  await surface.onLines(onLines);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [onPhoneProvider.overrideWithValue(startsOnPhone(tester))],
+      child: MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(builder: surface.build),
+      ),
+    ),
+  );
+  await letPageSettle(tester);
+  await shows;
+  told.clear();
+  return (surface: surface, told: told);
+}
+
+/// The page the app draws where you look.
+Finder get drawnPage => find.byType(PageRows);
+
+/// How far down that page is, in whole pixels.
+int depthOfRead(WidgetTester tester) => _scrollOf(tester).offset.round();
+
+/// How far under the first line of the block reading [words] the top of [card]
+/// stands, in whole pixels.
+int underRead(WidgetTester tester, Finder card, String words) =>
+    (tester.getTopLeft(card).dy - tester.getTopLeft(textOfRead(words)).dy)
+        .round();
+
+/// The words of the first of its blocks whose middle is in sight.
+String firstRead(WidgetTester tester) {
+  final page = tester.getRect(drawnPage);
+  final blocks = [
+    for (final block in _blocksOfRead.evaluate())
+      (block: block.widget as PageBody, at: _middleOf(tester, block).dy),
+  ]..sort((a, b) => a.at.compareTo(b.at));
+  return _wordsOf(
+    blocks.firstWhere((each) => each.at >= page.top).block.row.part,
+  );
+}
+
+Finder get _blocksOfRead =>
+    find.descendant(of: drawnPage, matching: find.byType(PageBody));
+
+Offset _middleOf(WidgetTester tester, Element block) =>
+    tester.getCenter(find.byElementPredicate((each) => each == block));
+
+/// How far down that page goes.
+double endOfRead(WidgetTester tester) =>
+    _scrollOf(tester).position.maxScrollExtent;
+
+/// Reads that page on to [y] down it, and waits out what that moves.
+Future<void> readDownTo(WidgetTester tester, double y) async {
+  _scrollOf(tester).jumpTo(y);
+  await letPageSettle(tester);
+}
+
+/// Whether the first line of the block reading [words] is in sight on that page.
+bool isReadInSight(WidgetTester tester, String words) {
+  final block = textOfRead(words);
+  if (block.evaluate().isEmpty) return false;
+  final page = tester.getRect(drawnPage);
+  return page.contains(tester.getTopLeft(block)) &&
+      page.contains(tester.getRect(block).topRight);
+}
+
+/// How tall the block reading [words] is drawn in the window.
+double tallOfRead(WidgetTester tester, String words) =>
+    tester.getRect(textOfRead(words)).height;
+
+/// Turns the wheel [by] over that page, down for more than none, with [held] held
+/// if any, and waits out what that moves.
+Future<void> wheelRead(
+  WidgetTester tester,
+  double by, {
+  LogicalKeyboardKey? held,
+}) async {
+  if (held != null) await tester.sendKeyDownEvent(held);
+  tester.binding.handlePointerEvent(
+    PointerScrollEvent(
+      position: tester.getCenter(drawnPage),
+      scrollDelta: Offset(0, by),
+    ),
+  );
+  await letPageSettle(tester);
+  if (held != null) await tester.sendKeyUpEvent(held);
+  await tester.pump();
+}
+
+/// Has two fingers on that page, [from] apart, part or meet until they're [to]
+/// apart, lifts them, and waits out what that moves.
+Future<void> pinchRead(
+  WidgetTester tester, {
+  required Offset from,
+  required Offset to,
+}) async {
+  final middle = tester.getCenter(drawnPage);
+  final one = await tester.startGesture(middle - from / 2);
+  final other = await tester.startGesture(middle + from / 2);
+  await tester.pump();
+  const steps = 8;
+  final by = (to - from) / (2.0 * steps);
+  for (var step = 0; step < steps; step++) {
+    await one.moveBy(-by);
+    await other.moveBy(by);
+    await tester.pump();
+  }
+  await one.up();
+  await other.up();
+  await letPageSettle(tester);
+}
+
+/// Scrolls that page [by], as the next frame shows it.
+void scrollRead(WidgetTester tester, double by) {
+  final scroll = _scrollOf(tester);
+  scroll.jumpTo(scroll.offset + by);
+}
+
+ScrollController _scrollOf(WidgetTester tester) =>
+    tester.widget<PageRows>(drawnPage).scroll;
+
+/// What stands in the ring of what you have open on that page, and in the outline
+/// of what a click would note: the words of its blocks, one after another; none
+/// where nothing is outlined so.
+String ringedOnRead(WidgetTester tester) =>
+    _outlinedOnRead(tester, (palette) => palette.ink3);
+String notableOnRead(WidgetTester tester) =>
+    _outlinedOnRead(tester, (palette) => palette.ink3.withValues(alpha: .5));
+
+/// The same of the outlines round what changed since you last looked.
+String changedOnRead(WidgetTester tester) =>
+    _outlinedOnRead(tester, (palette) => palette.accent);
+
+String _outlinedOnRead(WidgetTester tester, Color Function(Palette) ink) {
+  final outlines = find.ancestor(
+    of: drawnPage,
+    matching: find.byWidgetPredicate(
+      (widget) => widget is CustomPaint && widget.foregroundPainter != null,
+    ),
+  );
+  final layer = tester.renderObject<RenderCustomPaint>(outlines.first);
+  final color = ink(Palette.of(tester.element(drawnPage)));
+  final canvas = TestRecordingCanvas();
+  layer.foregroundPainter!.paint(canvas, layer.size);
+  final outlined = [
+    for (final RecordedInvocation(:invocation) in canvas.invocations)
+      if (invocation.memberName == #drawRRect)
+        if (invocation.positionalArguments case [
+          final RRect box,
+          final Paint paint,
+        ] when paint.color.toARGB32() == color.toARGB32())
+          MatrixUtils.transformRect(layer.getTransformTo(null), box.outerRect),
+  ];
+  return [
+    for (final block in _blocksOfRead.evaluate())
+      if (outlined.any((box) => box.contains(_middleOf(tester, block))))
+        _wordsOf((block.widget as PageBody).row.part),
+  ].join(' ');
+}
+
+/// The one block of the page that reads [words], a table's row's cells apart by a
+/// space.
+Finder readBlock(String words) => find.byWidgetPredicate(
+  (widget) => widget is PageBody && _wordsOf(widget.row.part) == words,
+  description: 'the block that reads "$words"',
+);
+
+String _wordsOf(PagePart part) =>
+    [for (final each in part.block.words) each.text].join(' ');
+
+/// The words of that block, as they're drawn.
+Finder textOfRead(String words) => descendant(
+  of: readBlock(words),
+  matching: find.byWidgetPredicate((widget) {
+    if (widget is! RichText) return false;
+    final drawn = widget.text.toPlainText();
+    return drawn.isNotEmpty && words.startsWith(drawn);
+  }),
+).first;
+
+/// The middle of [words] in the block reading [block], in the window.
+Offset middleOfRead(WidgetTester tester, String block, String words) =>
+    wordsRectIn(tester, textOfRead(block), words).center;
+
+/// Clicks [words] in the block reading [block], once, with [held] held if any, and
+/// waits out what that moves.
+Future<void> clickRead(
+  WidgetTester tester,
+  String block,
+  String words, {
+  LogicalKeyboardKey? held,
+}) async {
+  final at = middleOfRead(tester, block, words);
+  if (held != null) await tester.sendKeyDownEvent(held);
+  await clickAt(tester, at, times: 1);
+  if (held != null) await tester.sendKeyUpEvent(held);
+  await letPageSettle(tester);
+}
+
+/// Clicks [words] in the block reading [block] with the wheel, and waits out what
+/// that moves.
+Future<void> middleClickRead(
+  WidgetTester tester,
+  String block,
+  String words,
+) async {
+  await tester.tapAt(
+    middleOfRead(tester, block, words),
+    buttons: kMiddleMouseButton,
+    kind: PointerDeviceKind.mouse,
+  );
+  await letPageSettle(tester);
+}
+
+/// Drags the mouse from the start of [from], in the block reading [block], to the
+/// end of [to], in that block or in the one reading [toBlock] under it, lets go,
+/// and waits out what that moves.
+Future<void> dragRead(
+  WidgetTester tester, {
+  required String block,
+  required String from,
+  String? toBlock,
+  required String to,
+}) async {
+  final start = wordsLinesIn(tester, textOfRead(block), from).first;
+  final end = wordsLinesIn(tester, textOfRead(toBlock ?? block), to).last;
+  const inside = Offset(1, 0);
+  final mouse = await tester.startGesture(
+    start.centerLeft + inside,
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await mouse.moveTo(end.centerRight - inside);
+  await tester.pump();
+  await mouse.up();
+  await letPageSettle(tester);
+}

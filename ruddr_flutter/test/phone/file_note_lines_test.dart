@@ -1,5 +1,3 @@
-import 'dart:async' show Completer;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +17,7 @@ import '../support/noted_lines.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
 import '../support/phone.dart' show phoneDrawing, setWindowSize;
+import '../support/read_page.dart' show textOfRead;
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -299,21 +298,23 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md's page on the phone's Files with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, and your note on the Second, which had Files read it again, its page not drawn anew yet, "
+    "Given threads.md's page on the phone's Files with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, which the app isn't told of yet, "
     'when a note is sent on the First paragraph as its page still shows it, '
     'then it goes on the First paragraph, on line 5 now, which its card says.',
     (tester) async {
-      final backend = filesBackend([draftDoc]);
-      final web = draftPages();
-      await showFilesOnPhone(tester, backend, web: web);
+      final backend = filesBackend([draftDoc])..filesToldAfter = notToldYet;
+      await showFilesOnPhone(tester, backend);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      backend
-        ..tellFile(writtenDraftDoc)
-        ..filesPagesHeld[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =
-            Completer<void>().future;
-      await noteBlock(tester, web, 5, 'And this one?', at: secondBlock);
+      backend.tellFile(writtenDraftDoc);
 
-      await noteBlock(tester, web, 3, words, at: firstBlock);
+      await tester.longPress(textOfRead('First paragraph.'));
+      await letPageSettle(tester);
+      await tester.enterText(
+        inFileSheet(find.byType(EditableText)).last,
+        words,
+      );
+      await tester.pump();
+      await tapSend(tester);
 
       expect(
         (

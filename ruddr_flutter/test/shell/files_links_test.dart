@@ -16,6 +16,7 @@ import '../support/file_links.dart';
 import '../support/files_fixtures.dart';
 import '../support/named_files.dart' show NamedFilesPage;
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
@@ -33,7 +34,7 @@ void main() {
   readsSemantics();
 
   group(
-    "Given docs/guide.md read as its page in kestrel's Files, 640 px down, linking docs/concepts/models.md's heading Sizes, on its line 5,",
+    "Given docs/guide.md read as its page in kestrel's Files, 40 px down, linking docs/concepts/models.md's heading Sizes,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -46,68 +47,63 @@ void main() {
       Future<void> readGuide(WidgetTester tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, guide);
-        await readPageTo(tester, web, 640);
+        await readDownTo(tester, 40);
       }
 
       testWidgets(
         'when the link is clicked, '
-        'then models.md is in its place, read as its page, gone to that heading, its folder open in the tree.',
+        'then models.md is in its place, read as its page from that heading, with nothing ringed, its folder open in the tree.',
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes);
 
           expect(
             (
               doc: docOnScreen(tester),
-              wentTo: web.shown.wentToLines.lastOrNull,
-              ringed: web.shown.layers.lastOrNull?.ringLines,
+              from: firstRead(tester),
+              ringed: ringedOnRead(tester),
               inTree: find
                   .widgetWithText(FilesRow, 'models.md')
                   .evaluate()
                   .length,
             ),
-            (
-              doc: 'models.md',
-              wentTo: (first: 5, last: 5),
-              ringed: null,
-              inTree: 1,
-            ),
+            (doc: 'models.md', from: 'Sizes', ringed: '', inTree: 1),
           );
         },
       );
 
       testWidgets(
         'when the link is clicked and then Back to guide.md, '
-        'then guide.md is back, 640 px down, with nothing more to go back to.',
+        'then guide.md is back, 40 px down, with nothing more to go back to.',
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes);
           await tester.tap(backTo('guide.md'));
           await letPageSettle(tester);
 
           expect(
             (
               doc: docOnScreen(tester),
-              down: web.shown.scrolledTo.lastOrNull,
+              down: depthOfRead(tester),
               backs: backsOnScreen(tester).join(', '),
             ),
-            (doc: 'guide.md', down: 640, backs: ''),
+            (doc: 'guide.md', down: 40, backs: ''),
           );
         },
       );
 
       testWidgets('when the link is clicked and Escape is pressed, '
-          'then guide.md is back, 640 px down.', (tester) async {
+          'then guide.md is back, 40 px down.', (tester) async {
         await readGuide(tester);
 
-        await clickFileLink(tester, web, toSizes);
+        await clickFileLink(tester, toSizes);
         await pressEscape(tester);
 
         expect(
-          (doc: docOnScreen(tester), down: web.shown.scrolledTo.lastOrNull),
-          (doc: 'guide.md', down: 640),
+          (doc: docOnScreen(tester), down: depthOfRead(tester)),
+          (doc: 'guide.md', down: 40),
         );
       });
 
@@ -118,9 +114,9 @@ void main() {
           await readGuide(tester);
           final shown = <String?>[];
 
-          await clickFileLink(tester, web, toSizes);
-          await clickFileLink(tester, web, toGuide);
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes);
+          await clickFileLink(tester, toGuide);
+          await clickFileLink(tester, toSizes);
           while (backsOnScreen(tester).isNotEmpty && shown.length < 5) {
             await pressEscape(tester);
             shown.add(docOnScreen(tester));
@@ -136,8 +132,8 @@ void main() {
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
-          await clickFileLink(tester, web, toGuide);
+          await clickFileLink(tester, toSizes);
+          await clickFileLink(tester, toGuide);
           final there = (docOnScreen(tester), backsOnScreen(tester).join(', '));
           await pressEscape(tester);
           final back = (docOnScreen(tester), backsOnScreen(tester).join(', '));
@@ -160,7 +156,7 @@ void main() {
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes);
           await openFileInFilesAt(tester, CodeFiles.socketPath, 4);
 
           expect(
@@ -184,7 +180,7 @@ void main() {
           backend.filesLinksHeld[toSizes] = answer.future;
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes);
           await openFileInFiles(tester, ropes);
           answer.complete();
           await letPageSettle(tester);
@@ -203,8 +199,8 @@ void main() {
           backend.filesLinksHeld[toRopes] = ofRopes.future;
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
-          await clickFileLink(tester, web, toRopes);
+          await clickFileLink(tester, toSizes);
+          await clickFileLink(tester, toRopes);
           ofRopes.complete();
           await letPageSettle(tester);
           ofModels.complete();
@@ -241,7 +237,7 @@ void main() {
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toPlan);
+          await clickFileLink(tester, toPlan);
 
           expect(
             (
@@ -262,7 +258,7 @@ void main() {
         backend.filesLinksFail = const Refused('Git is busy. Try again.');
         await readGuide(tester);
 
-        await clickFileLink(tester, web, toPlan);
+        await clickFileLink(tester, toPlan);
 
         expect(
           (
@@ -280,7 +276,7 @@ void main() {
   );
 
   testWidgets(
-    "Given docs/guide.md read as its page in kestrel's Files, linking its own heading Steps, on its line 7, "
+    "Given docs/guide.md read as its page in kestrel's Files, linking its own heading Steps, "
     'when the link is clicked, '
     'then its page goes to that heading, the server asked of no link.',
     (tester) async {
@@ -289,16 +285,16 @@ void main() {
       await showFilesOn(tester, backend, web);
       await openFileInFiles(tester, guide);
 
-      await clickFileLink(tester, web, toSteps);
+      await clickFileLink(tester, toSteps);
 
       expect(
         (
           doc: docOnScreen(tester),
-          wentTo: web.shown.wentToLines.lastOrNull,
+          from: firstRead(tester),
           asked: backend.filesLinksAsked.join(', '),
           backs: backsOnScreen(tester).join(', '),
         ),
-        (doc: 'guide.md', wentTo: (first: 7, last: 7), asked: '', backs: ''),
+        (doc: 'guide.md', from: 'Steps', asked: '', backs: ''),
       );
     },
   );
@@ -313,7 +309,7 @@ void main() {
       await openCodeDoor(tester, CodeWork.brief.id);
       await showDoorsFiles(tester);
       await openInTree(tester, ['docs', 'guide.md']);
-      await clickFileLink(tester, web, toSizes);
+      await clickFileLink(tester, toSizes);
       if (docOnScreen(tester) != 'models.md') {
         throw StateError('models.md is not in the door');
       }
@@ -351,8 +347,8 @@ void main() {
       await showChat(tester, chat);
       await letPageSettle(tester);
       await openNamed(tester, 'guide.md');
-      await clickFileLink(tester, web, toSizes);
-      await clickFileLink(tester, web, toGuide);
+      await clickFileLink(tester, toSizes);
+      await clickFileLink(tester, toGuide);
 
       await pressEscape(tester);
       final back = (docOnScreen(tester), backsOnScreen(tester).join(', '));
@@ -383,7 +379,7 @@ void main() {
       await openCode(tester);
       await showFiles(tester);
       await openFileInFiles(tester, guide);
-      await clickFileLink(tester, web, toSizes);
+      await clickFileLink(tester, toSizes);
 
       final args = await clickReopen(tester, install);
       await startReopened(

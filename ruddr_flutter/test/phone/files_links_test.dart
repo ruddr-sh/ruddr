@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
-import 'package:ruddr_flutter/src/shell/page_web.dart' show PageFileLink;
 
 import '../support/chat_menu.dart' show inMenuToast;
 import '../support/file_links.dart';
@@ -9,6 +8,7 @@ import '../support/files_fixtures.dart';
 import '../support/motion.dart' show midMotion;
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
+import '../support/read_page.dart';
 import '../support/semantics.dart';
 import 'code_door_test.dart' show openBriefsCode, showCodesFiles;
 import 'files_test.dart' show fileScreen, showFilesOnPhone;
@@ -29,7 +29,7 @@ void main() {
   readsSemantics();
 
   group(
-    "Given docs/guide.md read as its page in kestrel's Files on the phone, 340 px down, linking docs/concepts/models.md's heading Sizes, on its line 5,",
+    "Given docs/guide.md read as its page in kestrel's Files on the phone, 40 px down, linking docs/concepts/models.md's heading Sizes,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -42,24 +42,24 @@ void main() {
       Future<void> readGuide(WidgetTester tester) async {
         await showFilesOnPhone(tester, backend, web: web);
         await openInTree(tester, ['docs', 'guide.md']);
-        await readPageTo(tester, web, 340);
+        await readDownTo(tester, 40);
       }
 
       testWidgets(
         'when the link is tapped, '
-        'then models.md is on screen, read as its page, gone to that heading, with nothing ringed.',
+        'then models.md is on screen, read as its page from that heading, with nothing ringed.',
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
+          await clickFileLink(tester, toSizes, tapped: true);
 
           expect(
             (
               doc: docOnScreen(tester),
-              wentTo: web.shown.wentToLines.lastOrNull,
-              ringed: web.shown.layers.lastOrNull?.ringLines,
+              from: firstRead(tester),
+              ringed: ringedOnRead(tester),
             ),
-            (doc: 'models.md', wentTo: (first: 5, last: 5), ringed: null),
+            (doc: 'models.md', from: 'Sizes', ringed: ''),
           );
         },
       );
@@ -70,7 +70,7 @@ void main() {
       ) async {
         await readGuide(tester);
 
-        web.shown.tell(const PageFileLink(toSizes));
+        await pressFileLink(tester, toSizes, tapped: true);
         await tester.pump();
         await tester.pump();
         await tester.pump(midMotion);
@@ -82,22 +82,15 @@ void main() {
       });
 
       testWidgets('when the link is tapped and you go back, '
-          'then guide.md is on screen in the view you left, 340 px down.', (
-        tester,
-      ) async {
+          'then guide.md is on screen, 40 px down.', (tester) async {
         await readGuide(tester);
-        final left = web.shown;
 
-        await clickFileLink(tester, web, toSizes);
+        await clickFileLink(tester, toSizes, tapped: true);
         await _goBack(tester);
 
         expect(
-          (
-            doc: docOnScreen(tester),
-            sameView: !left.disposed && viewOf(left).evaluate().length == 1,
-            down: left.y,
-          ),
-          (doc: 'guide.md', sameView: true, down: 340),
+          (doc: docOnScreen(tester), down: depthOfRead(tester)),
+          (doc: 'guide.md', down: 40),
         );
       });
 
@@ -105,7 +98,7 @@ void main() {
           'then the tree is on screen.', (tester) async {
         await readGuide(tester);
 
-        await clickFileLink(tester, web, toSizes);
+        await clickFileLink(tester, toSizes, tapped: true);
         await _goBack(tester);
         await _goBack(tester);
 
@@ -128,8 +121,8 @@ void main() {
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toSizes);
-          await clickFileLink(tester, web, toGuide);
+          await clickFileLink(tester, toSizes, tapped: true);
+          await clickFileLink(tester, toGuide, tapped: true);
           final there = docOnScreen(tester);
           await _goBack(tester);
           final back = docOnScreen(tester);
@@ -157,7 +150,7 @@ void main() {
         (tester) async {
           await readGuide(tester);
 
-          await clickFileLink(tester, web, toPlan);
+          await clickFileLink(tester, toPlan, tapped: true);
 
           expect(
             (
@@ -171,24 +164,23 @@ void main() {
         },
       );
 
-      testWidgets(
-        'when its link to its own heading Steps, on its line 7, is tapped, '
-        'then its page goes to that heading, on the same screen.',
-        (tester) async {
-          await readGuide(tester);
-          final left = web.shown;
+      testWidgets('when its link to its own heading Steps is tapped, '
+          'then its page goes to that heading, on the same screen.', (
+        tester,
+      ) async {
+        await readGuide(tester);
 
-          await clickFileLink(tester, web, toSteps);
+        await clickFileLink(tester, toSteps, tapped: true);
 
-          expect(
-            (
-              same: identical(web.shown, left),
-              wentTo: left.wentToLines.lastOrNull,
-            ),
-            (same: true, wentTo: (first: 7, last: 7)),
-          );
-        },
-      );
+        expect(
+          (
+            doc: docOnScreen(tester),
+            screens: fileScreen.evaluate().length,
+            from: firstRead(tester),
+          ),
+          (doc: 'guide.md', screens: 1, from: 'Steps'),
+        );
+      });
     },
   );
 
@@ -201,7 +193,7 @@ void main() {
       await openBriefsCode(tester, linkedDocs(), web: web);
       await showCodesFiles(tester);
       await openInTree(tester, ['docs', 'guide.md']);
-      await clickFileLink(tester, web, toSizes);
+      await clickFileLink(tester, toSizes, tapped: true);
       if (docOnScreen(tester) != 'models.md') {
         throw StateError('models.md is not on screen');
       }

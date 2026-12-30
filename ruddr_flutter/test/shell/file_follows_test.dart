@@ -1,7 +1,7 @@
 import 'dart:async' show Completer;
-import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText, FocusManager;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -15,17 +15,18 @@ import '../support/decision_read.dart' show allAt, topsOf;
 import '../support/files_fixtures.dart';
 import '../support/noted_lines.dart';
 import '../support/pages.dart' show FakePageWeb, letPageSettle;
+import '../support/read_page.dart';
 import '../support/reviews.dart' show wordIn;
 import '../support/semantics.dart';
 import 'files_markdown_test.dart'
     show
+        berthsDoc,
         changeBlock,
         draftDoc,
         filesBackend,
         firstDrawn,
         inHead,
-        pageTopIn,
-        secondDrawn,
+        writtenBerthsDoc,
         writtenDraftDoc;
 import 'files_test.dart' show ctrlClickLine, showKestrelFiles;
 
@@ -389,6 +390,29 @@ void main() {
     );
   });
 
+  testWidgets(
+    "Given threads.md's page of 120 berths in kestrel's Files, scrolled into the 3rd, "
+    'when its agent writes a New paragraph over the first, '
+    'then the 3rd stands where it stood, the page that much further down.',
+    (tester) async {
+      final backend = filesBackend([berthsDoc]);
+      await showFilesOn(tester, backend, FakePageWeb());
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await readDownTo(tester, 100);
+      final stood = tester.getTopLeft(textOfRead(berth(3))).dy;
+
+      backend.tellFile(writtenBerthsDoc);
+      await deliver(tester);
+      await letPageSettle(tester);
+
+      expect(
+        tester.getTopLeft(textOfRead(berth(3))).dy,
+        moreOrLessEquals(stood, epsilon: 1),
+      );
+      expect(depthOfRead(tester), greaterThan(100));
+    },
+  );
+
   group(
     "Given threads.md's page in kestrel's Files, its First and Second paragraphs on lines 3 and 5,",
     () {
@@ -401,27 +425,6 @@ void main() {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
       }
-
-      testWidgets(
-        'when it is scrolled into its First paragraph, and its agent writes a New one above, '
-        'then its page shows what it wrote, the First paragraph where it stood.',
-        (tester) async {
-          await given(tester);
-          web.shown.scrollBy(firstBlock.top + 10);
-
-          backend.tellFile(writtenDraftDoc);
-          await deliver(tester);
-          await letPageSettle(tester);
-
-          expect(
-            (loaded: web.shown.loads.single, stands: web.shown.stoodBy.single),
-            (
-              loaded: secondDrawn,
-              stands: (lines: (first: 5, last: 5), at: -10.0),
-            ),
-          );
-        },
-      );
 
       testWidgets(
         'when a change of yours to its Second waits for Save, and its agent writes a New one above, '
@@ -449,10 +452,12 @@ void main() {
         "then the note's card stands level with the First, on line 5 of the page now.",
         (tester) async {
           await given(tester);
-          const fifth = Rect.fromLTWH(28, 180, 704, 23);
-          web.linePlaces[(first: 5, last: 5)] = fifth;
-          web.shown.noteOnLines(3, 3, at: firstBlock);
-          await letPageSettle(tester);
+          await clickRead(
+            tester,
+            'First paragraph.',
+            'First',
+            held: LogicalKeyboardKey.controlLeft,
+          );
           await tester.enterText(newNoteBox, 'Is this one still so?');
           await letPageSettle(tester);
           await tester.tap(
@@ -470,12 +475,13 @@ void main() {
           expect(
             (
               says: onIn(tester, filesMargin).single,
-              under: tester.getTopLeft(find.byType(ThreadCard)).dy.round(),
+              under: underRead(
+                tester,
+                find.byType(ThreadCard),
+                'First paragraph.',
+              ),
             ),
-            (
-              says: 'threads.md 5',
-              under: (pageTopIn(tester) + fifth.top).round(),
-            ),
+            (says: 'threads.md 5', under: 0),
           );
         },
       );

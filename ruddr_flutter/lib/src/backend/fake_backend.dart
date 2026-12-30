@@ -8812,9 +8812,9 @@ class FakeBackend implements Backend {
   /// What a save throws, as the server refusing it.
   Object? saveRefusal;
 
-  /// What each save's answer waits for, once its page's next version is
-  /// published, as the server tells that version before it answers; none
-  /// for none.
+  /// What each save's answer waits for, one that saves nothing's too, once its
+  /// page's next version is published, if any, as the server tells that version
+  /// before it answers; none for none.
   Future<void>? saveAnswers;
 
   /// Saves your [changes] as the server does: but for those it
@@ -8841,6 +8841,7 @@ class FakeBackend implements Backend {
     final row = _pages.firstWhere((page) => page.id == id);
     final view = _pageViews[id];
     if (saved.isEmpty || view == null) {
+      await saveAnswers;
       return (
         version: null,
         saved: const <({int from, int to})>[],

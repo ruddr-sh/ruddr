@@ -315,7 +315,7 @@ class FakePageSurface implements PageSurface {
   Stream<PageEvent> get events => _events.stream;
 
   @override
-  Future<void> load(Uri url) async {
+  Future<void> load(Uri url, {Uri? beside}) async {
     loads.add(url);
     drawnAt = 0;
     // The page loaded anew follows nothing till it's asked.
@@ -328,7 +328,13 @@ class FakePageSurface implements PageSurface {
     final address = url.hasFragment ? '#${url.fragment}' : '';
     _drawings.clear();
     _goesTo(address);
-    tell(PageReady(address: address, name: stateNames[address]));
+    tell(
+      PageReady(
+        address: address,
+        name: stateNames[address],
+        aside: beside != null,
+      ),
+    );
     if (titled?.call(url) case final title?) tellsTitle(title);
   }
 

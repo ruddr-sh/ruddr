@@ -2,18 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:ruddr_client/counts.dart' show withThousands;
-import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_client/server_lacks.dart';
 
 import '../backend/backend.dart';
-import '../backend/keyed_reads.dart';
 import '../model/check_log.dart';
 import '../model/highlight.dart';
 import '../model/log_text.dart';
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
-import 'files_view.dart' show filesFindPause;
+import 'find_through.dart';
 import 'review_code.dart' show CodeLanguage;
 
 // What a check's log holds of it as you read it (A750; design page 149): what
@@ -375,164 +372,17 @@ class CheckLogBook extends ChangeNotifier {
   }
 }
 
-/// What a log's Find holds (A750; shell.md, *One Find*): your words, the lines
-/// that hold them, and the one you're on.
-@immutable
-class CheckFinding {
-  const CheckFinding({
-    this.open = false,
-    this.typed = '',
-    this.found,
-    this.on,
-    this.failed,
-    this.asks = 0,
-  });
-
-  /// Whether its field stands in the log's head.
-  final bool open;
-  final String typed;
-
-  /// What it found, none until it did; those before, while it looks for other
-  /// words.
-  final CheckFound? found;
-
-  /// The one of [found]'s lines you're on; null for none.
-  final int? on;
-
-  /// Why it couldn't look; null while it could.
-  final Object? failed;
-
-  /// How many times you asked for it, each putting the cursor in it again.
-  final int asks;
-
-  /// The number of the line you're on.
-  int? get line => switch ((found, on)) {
-    (final found?, final on?) => found.lines.elementAtOrNull(on),
-    _ => null,
-  };
-
-  /// What its field says at its end: which you're on, of how many.
-  String? get says => switch ((found, on)) {
-    (null, _) => failed == null ? null : "Couldn't look",
-    ((lines: [], all: _), _) => 'No results',
-    // The server gives the first of very many.
-    ((:final lines, :final all), final on?) when all > lines.length =>
-      '${withThousands(on + 1)} of the first ${withThousands(lines.length)}',
-    ((lines: _, :final all), final on?) =>
-      '${withThousands(on + 1)} of ${withThousands(all)}',
-    ((lines: _, :final all), null) => '${withThousands(all)} found',
-  };
-
-  CheckFinding _with({
-    bool? open,
-    String? typed,
-    required CheckFound? found,
-    required int? on,
-    Object? failed,
-    int? asks,
-  }) => CheckFinding(
-    open: open ?? this.open,
-    typed: typed ?? this.typed,
-    found: found,
-    on: on,
-    failed: failed,
-    asks: asks ?? this.asks,
-  );
-}
-
-/// The Find of a check's log, while something shows the log.
+/// The Find of a check's log, while something shows the log: it looks in all of it
+/// at the server ([FindThrough]; A750).
 final checkFindProvider = NotifierProvider.autoDispose
-    .family<CheckFind, CheckFinding, CheckOf>(CheckFind.new);
+    .family<CheckFind, Finding, CheckOf>(CheckFind.new);
 
-class CheckFind extends Notifier<CheckFinding> {
+class CheckFind extends FindThrough {
   CheckFind(this.of);
 
   final CheckOf of;
 
-  /// The line you read from: the first in sight, which what it finds first is
-  /// at or after; told by the view.
-  int Function()? readsFrom;
-
-  final _reads = KeyedReads<CheckOf>();
-  Timer? _pause;
-
   @override
-  CheckFinding build() {
-    ref.onDispose(() => _pause?.cancel());
-    return const CheckFinding();
-  }
-
-  /// Opens it, or puts the cursor in it again, your words selected.
-  void ask() => state = state._with(
-    open: true,
-    found: state.found,
-    on: state.on,
-    failed: state.failed,
-    asks: state.asks + 1,
-  );
-
-  /// Whether it closed for you to stay at what it found.
-  bool get stayed => _stayed;
-  var _stayed = false;
-
-  /// It goes, and what it lit with it; its words stay for the next. You go back
-  /// to where you read, unless it [stays] at what it found.
-  void close({bool stays = false}) {
-    _stayed = stays;
-    _pause?.cancel();
-    _reads.drop(of);
-    state = CheckFinding(typed: state.typed, asks: state.asks);
-  }
-
-  /// You typed [words]: it looks for them once you pause.
-  void look(String words) {
-    _pause?.cancel();
-    _reads.drop(of);
-    if (FindWords.of(words).isEmpty) {
-      state = state._with(typed: words, found: null, on: null);
-      return;
-    }
-    state = state._with(
-      typed: words,
-      found: state.found,
-      on: state.on,
-      failed: state.failed,
-    );
-    _pause = Timer(filesFindPause, () => unawaited(_looks()));
-  }
-
-  Future<void> _looks() async {
-    final read = _reads.begin(of);
-    try {
-      final found = await ref
-          .read(backendProvider)
-          .findInReviewCheck(of.page, of.check, state.typed);
-      if (!ref.mounted || !read.lands) return;
-      state = state._with(found: found, on: _nearest(found.lines));
-    } on Object catch (error) {
-      if (!ref.mounted || !read.lands) return;
-      state = state._with(found: null, on: null, failed: error);
-    }
-  }
-
-  /// The first of [lines] at the line you read from or after it, else the last
-  /// before it.
-  int? _nearest(List<int> lines) {
-    if (lines.isEmpty) return null;
-    final from = readsFrom?.call() ?? 0;
-    final at = lines.indexWhere((line) => line >= from);
-    return at < 0 ? lines.length - 1 : at;
-  }
-
-  /// Goes to the one [by] after the one you're on, as far as the last, or before
-  /// it, as far as the first.
-  void step(int by) {
-    final found = state.found;
-    final on = state.on;
-    if (found == null || on == null) return;
-    state = state._with(
-      found: found,
-      on: (on + by).clamp(0, found.lines.length - 1),
-    );
-  }
+  Future<FoundLines> finds(String words) =>
+      ref.read(backendProvider).findInReviewCheck(of.page, of.check, words);
 }

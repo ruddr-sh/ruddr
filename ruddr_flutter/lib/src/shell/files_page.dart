@@ -12,6 +12,7 @@ import '../model/review.dart' show CodeSide;
 import '../widgets/reported.dart';
 import 'files_state.dart';
 import 'page_life.dart';
+import 'page_texts.dart';
 import 'page_web.dart';
 import 'review_state.dart' show linesMoved;
 
@@ -26,20 +27,24 @@ bool filesReadsAsPage(String path) => isMarkdownFile(path);
 
 /// A Markdown file of Files' read as its page (A269): its view's life
 /// ([AgentPageLife]), whose versions are the texts Files reads of the file,
-/// each drawn by the server (S433), and the texts your edit can be of.
+/// each drawn by the app itself (A756), and the texts your edit can be of.
 ///
-/// A version is its text and that text's drawing, which its address serves
-/// the same at each load ([PageWeb.fileRoot]), so that Edit's lines are
-/// those it shows. The server draws the file as it stands, naming no text:
-/// once drawn, the file is read again, and a text that moved meanwhile is
-/// drawn in its place.
+/// Where a web view shows one, as while you edit it or in your browser, a
+/// version is its text and that text's drawing by the server (S433), which its
+/// address serves the same at each load ([PageWeb.fileRoot]), so that Edit's
+/// lines are those it shows. The server draws the file as it stands, naming no
+/// text: once drawn, the file is read again, and a text that moved meanwhile is
+/// the next version.
 class FilesPage extends ChangeNotifier {
   FilesPage(this.at, PageWeb web, this._backend) {
-    _root = web.fileRoot(
-      at.project,
-      at.worktree,
-      at.path,
-      drawn: (version) => _versions[version]?.drawn,
+    _root = _DrawnFirst(
+      web.fileRoot(
+        at.project,
+        at.worktree,
+        at.path,
+        drawn: (version) => _versions[version]?.drawn,
+      ),
+      _draw,
     );
     life = AgentPageLife.at(
       web,
@@ -47,7 +52,9 @@ class FilesPage extends ChangeNotifier {
       // Files' notes are on lines (A301).
       onLines: true,
       stands: _standIn,
-    )..markdown = true;
+      texts: FilesPageTexts(_backend, at, textOf),
+      markdown: true,
+    );
   }
 
   /// The file it reads.
@@ -206,79 +213,60 @@ class FilesPage extends ChangeNotifier {
   int? get version => _version;
   int? _version;
 
-  /// The text it read last, drawn or on its way, by its hash, and the
-  /// file it read it as.
+  /// The text it read last, by its hash.
   String? _hash;
-  FilesFile? _read;
 
   /// What it tells once the text it read moved as the server drew it,
-  /// which it draws in its place: Files, to read it again too, its
+  /// which it shows in its place: Files, to read it again too, its
   /// Markdown showing the same text; none while Files doesn't show it.
   void Function()? onMoved;
 
-  /// How many texts it has read, the last one's drawing the one taken.
-  var _reads = 0;
   var _gone = false;
 
-  /// Why the last text it read couldn't be drawn, as the server said; null
-  /// once one is.
-  Object? get failure => _failure;
-  Object? _failure;
-
-  /// Each version's file, as it read, and drawing, while the view shows it or
-  /// your edit is of it.
-  final _versions = <int, ({FilesFile file, String drawn})>{};
+  /// Each version's file, as it read, and drawing by the server, once it has
+  /// one, while the view shows it or your edit is of it.
+  final _versions = <int, ({FilesFile file, String? drawn})>{};
 
   /// Version [version]'s text; null for one it no longer keeps.
   String? textOf(int version) => _versions[version]?.file.text;
 
-  /// Files read [file] as it stands: a text it hadn't is its next version
-  /// once drawn, which its view shows, beside the one shown, as a page's
-  /// newer version is, and which waits there while your changes hold the
-  /// one shown.
-  Future<void> read(FilesFile file) async {
-    if (file.text == null || file.hash == _hash) return;
+  /// Files read [file] as it stands: a text it hadn't is its next version,
+  /// which its view shows, beside the one shown, as a page's newer version is,
+  /// and which waits there while your changes hold the one shown.
+  void read(FilesFile file) {
+    if (_gone || file.text == null || file.hash == _hash) return;
     _hash = file.hash;
-    _read = file;
-    final reading = ++_reads;
-    final String drawn;
-    final FilesFile now;
-    try {
-      drawn = await _backend.filesPage(at.project, at.worktree, at.path);
-      now = await _backend.filesFile(at.project, at.worktree, at.path);
-    } catch (error) {
-      if (reading != _reads || _gone) return;
-      _hash = null;
-      _failure = error;
-      notifyListeners();
-      return;
-    }
-    if (reading != _reads || _gone) return;
-    // Drawn as it stood after another write: that text is the version.
-    if (now.hash != file.hash) {
-      onMoved?.call();
-      return read(now);
-    }
-    _failure = null;
     final version = (_version ?? 0) + 1;
     _version = version;
-    _versions[version] = (file: file, drawn: drawn);
+    _versions[version] = (file: file, drawn: null);
     final kept = {version, ?life.shown, ?life.editing.edits?.version};
     _versions.removeWhere((each, _) => !kept.contains(each));
     life.show((version: version, file: '${at.path}.html'));
     notifyListeners();
   }
 
-  /// Where its page is served, the last text it drew; null before any.
+  /// Has the server draw version [version], before a web view loads it. Where the
+  /// file has moved on since, what it reads now is the next version, and this one
+  /// has no drawing any more.
+  Future<void> _draw(int version) async {
+    if (_versions[version] case (:final file, drawn: null)?) {
+      final drawn = await _backend.filesPage(at.project, at.worktree, at.path);
+      final now = await _backend.filesFile(at.project, at.worktree, at.path);
+      if (_gone || !_versions.containsKey(version)) return;
+      if (now.hash != file.hash) {
+        onMoved?.call();
+        read(now);
+        throw StateError('${at.path} was written as it was drawn');
+      }
+      _versions[version] = (file: file, drawn: drawn);
+    }
+  }
+
+  /// Where its page is served, the last text it read; null before any.
   Future<Uri?> get address async => switch (_version) {
     final version? => _root.urlOf(version, '${at.path}.html', address: ''),
     null => null,
   };
-
-  /// Draws the text it last read again, once it couldn't.
-  void again() {
-    if (_read case final file? when _failure != null) unawaited(read(file));
-  }
 
   @override
   void dispose() {
@@ -286,6 +274,23 @@ class FilesPage extends ChangeNotifier {
     life.dispose();
     super.dispose();
   }
+}
+
+/// A root whose versions are each drawn before a web view asks for them.
+class _DrawnFirst implements PageRoot {
+  const _DrawnFirst(this._root, this._draw);
+
+  final PageRoot _root;
+  final Future<void> Function(int version) _draw;
+
+  @override
+  Future<Uri> urlOf(int version, String file, {String address = ''}) async {
+    await _draw(version);
+    return _root.urlOf(version, file, address: address);
+  }
+
+  @override
+  Future<void> drop() => _root.drop();
 }
 
 /// The Markdown files Files reads as pages: each made as Files opens it,

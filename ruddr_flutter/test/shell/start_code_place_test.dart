@@ -12,6 +12,7 @@ import '../support/fixtures.dart' show Projects;
 import '../support/handed_view.dart';
 import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart';
+import '../support/read_page.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_quay.dart';
 import '../support/reviews.dart';
@@ -514,21 +515,16 @@ void main() {
     (tester) async {
       final backend = _filesOf(manual: 180);
       final kept = FakeHandedView();
-      final web = FakePageWeb();
-      final started = FakePageWeb();
-      await startRuddr(tester, backend, kept: kept, web: web);
+      await startRuddr(tester, backend, kept: kept);
       await showProject(tester, Projects.kestrel.id, page: ProjectPage.code);
       await showFiles(tester);
       await openInTree(tester, ['GUIDE.md']);
-      web.shown
-        ..y = 340
-        ..tellPlaces();
-      await letPageSettle(tester);
+      await readDownTo(tester, 340);
 
       await closeRuddr(tester);
-      await startRuddr(tester, backend, kept: kept, web: started);
+      await startRuddr(tester, backend, kept: kept);
 
-      expect(started.shown.scrolledTo, [340]);
+      expect(depthOfRead(tester), 340);
     },
   );
 }
@@ -546,7 +542,7 @@ FilesFile _manual(List<String> lines) => CodeFiles.inLanguage(
 
 /// kestrel's work and worktrees, kestrel-optimizer holding
 /// notes/manual.txt, [manual] lines long, and docs/OPTIMIZER.txt, and
-/// kestrel a GUIDE.md at its top.
+/// kestrel a GUIDE.md at its top, longer than a window shows.
 FakeBackend _filesOf({required int manual}) => CodeWork.backend(
   worktrees: CodeFiles.worktrees,
   files: [
@@ -558,6 +554,6 @@ FakeBackend _filesOf({required int manual}) => CodeWork.backend(
       'Optimizer\n',
       worktree: CodeFiles.optimizer,
     ),
-    CodeFiles.inLanguage('', 'GUIDE.md', '# Guide\n\nRead this first.\n'),
+    CodeFiles.inLanguage('', 'GUIDE.md', '# Guide\n\n${berthsTo(60)}\n'),
   ],
 );

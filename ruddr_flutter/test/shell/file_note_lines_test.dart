@@ -12,6 +12,7 @@ import '../support/code_read.dart';
 import '../support/files_fixtures.dart';
 import '../support/noted_lines.dart';
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
+import '../support/read_page.dart' show clickRead;
 import '../support/reviews.dart' show wordIn;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -311,8 +312,12 @@ void main() {
         web = draftPages();
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        web.shown.noteOnLines(3, 3, at: firstBlock);
-        await letPageSettle(tester);
+        await clickRead(
+          tester,
+          'First paragraph.',
+          'First',
+          held: LogicalKeyboardKey.controlLeft,
+        );
         await send(tester, words);
         await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
         await openFileInFiles(tester, CodeFiles.socketPath);
@@ -407,7 +412,7 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md's page in kestrel's Files with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, and your note on the Second, which had Files read it again, its page not drawn anew yet, "
+    "Given threads.md's page in kestrel's Files, in Edit with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, and your note on the Second, which had Files read it again, its page not drawn anew yet, "
     'when a note is sent on the First paragraph as its page still shows it, '
     'then it goes on the First paragraph, on line 5 now, the Second on line 7.',
     (tester) async {
@@ -415,6 +420,7 @@ void main() {
       final web = draftPages();
       await showFilesOn(tester, backend, web);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await chooseMode(tester, 'Edit');
       backend
         ..tellFile(writtenDraftDoc)
         ..filesPagesHeld[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =

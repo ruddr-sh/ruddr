@@ -165,7 +165,7 @@ void main() {
 
       testWidgets(
         "when its doors row's Code, Files, and the tree's way to SPEC.md are tapped, "
-        "then SPEC.md comes over the tree on its own screen, as it reads, its page loaded as the server draws its text, as SPEC.md.html (A302).",
+        'then SPEC.md comes over the tree on its own screen, as it reads, drawn by the app with no web view (A302; A756).',
         (tester) async {
           final web = FakePageWeb();
           await openBriefsCode(tester, backend, web: web);
@@ -177,13 +177,9 @@ void main() {
             [
               inFileScreen(find.text('SPEC.md')).evaluate().length,
               inFileScreen(find.byType(FilesPageView)).evaluate().length,
-              web.shown.loads,
+              web.surfaces.length,
             ],
-            [
-              1,
-              1,
-              [Uri.parse('http://page.test/f0/v1/docs/SPEC.md.html')],
-            ],
+            [1, 1, 0],
           );
         },
       );

@@ -24,9 +24,11 @@ import '../support/linux_web_kit.dart';
 import '../support/motion.dart' show opacityOf;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/side_lines.dart' show dragMouse, panelLineOf;
 import '../support/webview.dart';
-import 'files_markdown_test.dart' show filesBackend, firstDrawn, threadsDoc;
+import 'files_markdown_test.dart'
+    show filesBackend, firstDrawn, paragraph, threadsDoc;
 import 'head_beside_page_test.dart' show clickPageTitle;
 import 'waits_for_test.dart' show faceSays;
 
@@ -529,6 +531,32 @@ void main() {
     expect(links.opened, isEmpty);
   });
 
+  testWidgets('Given an Ubuntu that refuses Ruddr a sandbox, '
+      "when you open Design pages' page, a Markdown one, "
+      'then the app draws it, and nothing opens in your browser.', (
+    tester,
+  ) async {
+    await startWithPage(
+      tester,
+      MarkdownPage.backend(),
+      FakePageWeb(),
+      overrides: [
+        linuxWebKitProvider.overrideWithValue(
+          FakeLinuxWebKit(refuses: ubuntu)..tried().ignore(),
+        ),
+        links.override,
+      ],
+    );
+
+    await openPageIn(tester);
+
+    expect(
+      readBlock("A decision opens from its chat's card.").hitTestable(),
+      findsOneWidget,
+    );
+    expect(links.opened, isEmpty);
+  });
+
   group('Given an Ubuntu that refuses Ruddr a sandbox, '
       "and kestrel's Files,", () {
     Future<void> start(WidgetTester tester) => showFilesOn(
@@ -552,15 +580,29 @@ void main() {
       expect(links.opened, isEmpty);
     });
 
-    testWidgets('when you open a Markdown file and click its place, '
-        'then its page opens in your browser.', (tester) async {
+    testWidgets('when you open a Markdown file, '
+        'then the app draws its page.', (tester) async {
       await start(tester);
 
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await tester.tap(faceSays('Open in your browser'));
-      await letPageSettle(tester);
 
-      expect(links.opened, [(firstDrawn, LaunchMode.externalApplication)]);
+      expect(readBlock(paragraph).hitTestable(), findsOneWidget);
+      expect(faceSays('Open in your browser'), findsNothing);
     });
+
+    testWidgets(
+      'when you open a Markdown file, choose Edit and click its place, '
+      'then its page opens in your browser.',
+      (tester) async {
+        await start(tester);
+
+        await openFileInFiles(tester, CodeFiles.threadsDoc);
+        await chooseMode(tester, 'Edit');
+        await tester.tap(faceSays('Open in your browser'));
+        await letPageSettle(tester);
+
+        expect(links.opened, [(firstDrawn, LaunchMode.externalApplication)]);
+      },
+    );
   });
 }

@@ -84,6 +84,9 @@ final class PageWords {
 
   LineMarks _marksAt(int offset) => _runAt(offset)?.marks ?? const LineMarks();
 
+  /// Where the link that the letter at [offset] is of goes; null for none.
+  String? linkAt(int offset) => _marksAt(offset).link;
+
   /// The words of the run that [offset] is in.
   String? _wordsAt(int offset) => _runAt(offset)?.words;
 
@@ -519,6 +522,40 @@ final class PageChange {
       now: now == null ? 0 : fileLinesOf(now).length,
       changes: changes,
     );
+    return _of(reading);
+  }
+
+  /// The page of a file that reads [text], where it's read by itself, with nothing
+  /// changed: each line of what a page can't draw is its own text there. Null for a
+  /// file with nothing on its page.
+  static PageChange? whole(String text, {bool mdx = false}) {
+    final lines = fileLinesOf(text);
+    final blocks = [
+      for (final block in pageBlocksOf(text, mdx: mdx))
+        block.written
+            ? PageBlock(
+                block.block,
+                block.lines,
+                block.reach,
+                words: [
+                  PageWords([LineRun(lines[block.lines.first - 1])]),
+                ],
+              )
+            : block,
+    ];
+    return _of(
+      _Reading(
+        blocks,
+        blocks,
+        was: lines.length,
+        now: lines.length,
+        changes: const [],
+      ),
+    );
+  }
+
+  static PageChange? _of(_Reading reading) {
+    final changes = reading.changes;
     final parts = reading.parts();
     if (parts.isEmpty) return null;
     final cards = <int, List<PagePart>>{};

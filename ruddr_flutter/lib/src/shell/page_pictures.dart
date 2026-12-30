@@ -15,8 +15,9 @@ import 'page_row.dart';
 // The pictures of a review's Markdown pages (A706; review.md, *A Markdown file
 // reads as its page*): one alone in its paragraph is drawn, as the repository has
 // it at the end it's from, the old over the new where it changed. One the web
-// has stands as its address, and nothing is fetched; one that can't be drawn, as
-// an SVG, one too large or one that isn't there, says its name.
+// has stands as its address, and nothing is fetched, but where you read a page of
+// your own, which shows it (A756); one that can't be drawn, as an SVG, one too
+// large or one that isn't there, says its name.
 
 /// Where a page's words at one end are read: its file, by its path there, and
 /// that commit.
@@ -64,6 +65,7 @@ class PagePictures extends ChangeNotifier {
     required this._ask,
     required this._endOf,
     this._follows = false,
+    this._ofWeb = false,
   });
 
   final PictureAsk _ask;
@@ -76,6 +78,10 @@ class PagePictures extends ChangeNotifier {
   /// are: a block's pictures stand while those of a commit since are on their
   /// way. History's are each commit's own.
   final bool _follows;
+
+  /// Whether it asks for those the web has too, and those written whole in their
+  /// address: not on a review's page, whose words are anybody's.
+  final bool _ofWeb;
 
   /// The bytes of those shown last, by their blobs, in memory alone: a
   /// repository's picture rests on no disk but the server's.
@@ -315,11 +321,19 @@ class PagePictures extends ChangeNotifier {
       };
 
   /// Whether the picture at [address] is asked for: none the web has, nor one
-  /// written whole in its address, nor an SVG, which the app doesn't draw.
-  static bool _isAsked(String address) =>
+  /// written whole in its address, but where it shows those ([_ofWeb]); and no
+  /// SVG, which the app doesn't draw.
+  bool _isAsked(String address) =>
       address.trim().isNotEmpty &&
-      !address.startsWith('//') &&
-      Uri.tryParse(address)?.hasScheme == false &&
+      switch (Uri.tryParse(address)) {
+        // One of the web's that leaves out how it's fetched, as `//site/pier.png`.
+        Uri(scheme: '', hasAuthority: true) => _ofWeb,
+        Uri(scheme: '') => true,
+        final at => switch (at?.scheme) {
+          'http' || 'https' || 'data' => _ofWeb,
+          _ => false,
+        },
+      } &&
       !address.split(RegExp('[?#]')).first.toLowerCase().endsWith('.svg');
 }
 

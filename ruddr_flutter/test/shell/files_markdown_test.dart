@@ -19,17 +19,24 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show ThreadsToggle, marginHead;
 import 'package:ruddr_flutter/src/shell/rail_state.dart'
     show ProjectPage, openPageProvider;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show noteWordsLabel;
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuItem;
+import 'package:ruddr_flutter/src/widgets/quiet_scrollbar.dart'
+    show QuietScrollbar;
 
 import '../support/app.dart' show FakeFrame, deliver, mouseIn, showChat;
 import '../support/calls.dart' show containerOf;
+import '../support/descendant.dart';
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/noted_lines.dart' show notToldYet;
 import '../support/pages.dart';
+import '../support/read_page.dart';
 import '../support/phone.dart' show setWindowSize;
+import '../support/selection.dart' show inBar;
 import '../support/semantics.dart';
 import '../support/thread_on_file.dart' show onFileOf;
 import '../support/threads.dart' show iconNamed;
@@ -41,8 +48,8 @@ import 'page_one_margin_test.dart' show turnWheelOver;
 // A Markdown file in Files (docs.md, *A Markdown file in Files*; design
 // page 73's #files-b to #files-d; A269): it opens as its page draws it, its
 // lines in Markdown, edited and saved as a page is, written in the folder
-// picked; and code shows no switch (BRIEF §3). The page itself is the
-// stand-in's, as A268's tests have it.
+// picked; and code shows no switch (BRIEF §3). The app draws it as it reads
+// (A756); the page it's edited in is the stand-in's, as A268's tests have it.
 
 /// Where Files shows threads.md's first and second texts, as the server
 /// draws them.
@@ -173,15 +180,42 @@ final longNamedSecondDrawn = Uri.parse(
   'http://page.test/f0/v2/${longNamedDoc.path}.html',
 );
 
-/// Where threads.md's paragraph and its list's two items stand in its
-/// page's window, as the page tells it.
-const paragraphBlock = Rect.fromLTWH(28, 96, 704, 23);
-const firstItemBlock = Rect.fromLTWH(48, 185, 684, 23);
+/// Its list's two items, as its page reads them.
+const firstItemReads = 'The chat shows its line alone.';
+const secondItemReads = "The agent's answer lands in the thread.";
+
+/// threads.md as a page of 120 berths, far more than a window shows, and as its
+/// agent writes a New paragraph over the first of them.
+final berthsDoc = CodeFiles.markdown(CodeFiles.threadsDoc, berthsTo(120));
+final writtenBerthsDoc = CodeFiles.markdown(
+  CodeFiles.threadsDoc,
+  'New paragraph.\n\n${berthsTo(120)}',
+);
+
+/// Your note on the [n]th berth of it, a thread of Design pages'.
+ChatThread berthNote(int n) => ChatThread(
+  id: ChatThreadId(600 + n),
+  chat: CodeWork.designPages.id,
+  number: n,
+  topic: 'Say when berth $n is free',
+  openedAt: DateTime(2026, 11, 19, 15, 41),
+  lastAt: DateTime(2026, 11, 19, 15, 41),
+  yoursIn: true,
+  lines: (
+    folder: CodeFiles.kestrel,
+    path: CodeFiles.threadsDoc,
+    first: 2 * n - 1,
+    last: 2 * n - 1,
+  ),
+);
+
+/// Where threads.md's list's second item stands in the window of the page it's
+/// edited in, as that page tells it.
 const itemBlock = Rect.fromLTWH(48, 214, 684, 23);
 
-/// Where Files' page stands in the window, under its file's head: its top,
-/// in the window's points, whatever the app's zoom, as the page draws at
-/// 100% outside it.
+/// Where the page Files' file is edited in stands in the window, under its file's
+/// head: its top, in the window's points, whatever the app's zoom, as the page
+/// draws at 100% outside it.
 double pageTopIn(WidgetTester tester) => tester
     .renderObject<RenderBox>(inFilesCode(find.bySemanticsLabel('The page')))
     .localToGlobal(Offset.zero)
@@ -355,13 +389,19 @@ void main() {
 
     testWidgets(
       'when it opens, '
-      'then its view loads its page as the server draws its text, as threads.md.html (A269; #files-b).',
+      'then the app draws its page from its text, with no web view (A269; #files-b; A756).',
       (tester) async {
         await showFilesOn(tester, backend, web);
 
         await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-        expect(web.shown.loads, [firstDrawn]);
+        expect(
+          (
+            paragraph: readBlock(paragraph).evaluate().length,
+            webViews: web.surfaces.length,
+          ),
+          (paragraph: 1, webViews: 0),
+        );
       },
     );
 
@@ -1123,8 +1163,15 @@ void main() {
       web = FakePageWeb();
     });
 
+    /// Its door wide enough for its file's switch.
     Future<void> openThreadsDoc(WidgetTester tester) async {
-      await startOnKestrel(tester, backend, web: web);
+      await startOnKestrel(
+        tester,
+        backend,
+        web: web,
+        frame: FakeFrame(sideWidths: const SideWidths(panel: 640)),
+      );
+      setWindowSize(tester, const Size(1440, 840));
       await openCodeDoor(tester, CodeWork.brief.id);
       await showDoorsFiles(tester);
       containerOf(
@@ -1133,22 +1180,33 @@ void main() {
       await letPageSettle(tester);
     }
 
-    testWidgets('when Ctrl is held and let go, '
-        'then its page is told both, as a page is.', (tester) async {
-      await openThreadsDoc(tester);
+    testWidgets(
+      'when Ctrl is held and let go as the mouse rests on its paragraph, '
+      'then the paragraph is outlined for as long as it is held, as a page is.',
+      (tester) async {
+        await openThreadsDoc(tester);
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(tester.getCenter(textOfRead(paragraph)));
 
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pump();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await letPageSettle(tester);
+        final held = notableOnRead(tester);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await letPageSettle(tester);
 
-      expect(web.shown.ctrls, [true, false]);
-    });
+        expect(
+          (held: held, letGo: notableOnRead(tester)),
+          (held: paragraph, letGo: ''),
+        );
+      },
+    );
 
     testWidgets(
-      "when Ctrl is held and the panel goes to Brief's Find, "
+      "when Edit is chosen, Ctrl held and the panel taken to Brief's Find, "
       'then its page is told that Ctrl was let go as it hides, as a page is (A672).',
       (tester) async {
         await openThreadsDoc(tester);
+        await chooseMode(tester, 'Edit');
 
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         containerOf(
@@ -1162,7 +1220,7 @@ void main() {
   });
 
   group(
-    "Given threads.md in Brief's Code door's Files, as it reads, your note on its line 3 focused in its margin,",
+    "Given threads.md, a page of 120 berths, in Brief's Code door's Files, as it reads, your note on the 60th focused in its margin,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
@@ -1172,8 +1230,8 @@ void main() {
         backend = CodeFiles.backend(
           chats: CodeWork.chats,
           worktrees: CodeFiles.worktrees,
-          files: [...CodeFiles.files, threadsDoc],
-          notes: [docNote],
+          files: [...CodeFiles.files, berthsDoc],
+          notes: [berthNote(60)],
           work: CodeWork.rows,
         );
         web = FakePageWeb();
@@ -1181,14 +1239,14 @@ void main() {
 
       testWidgets(
         "when the panel's Expand is clicked, "
-        "then kestrel's Code's Files reads it, its page taken to the block of lines 3 to 3, the thread's card focused (A301's answer 2).",
+        "then kestrel's Code's Files reads it, its page taken to the 60th berth, ringed, the thread's card focused (A301's answer 2).",
         (tester) async {
           await startOnKestrel(tester, backend, web: web);
           await openCodeDoor(tester, CodeWork.brief.id);
           await showDoorsFiles(tester);
           containerOf(tester).read(doorsFilesPlace.notifier)
             ..openFile(CodeFiles.threadsDoc)
-            ..focus(docNote.id);
+            ..focus(berthNote(60).id);
           await letPageSettle(tester);
 
           await tester.tap(find.bySemanticsLabel('Expand'));
@@ -1198,13 +1256,13 @@ void main() {
             (
               view: containerOf(tester).read(openPageProvider)?.$2,
               mode: raisedMode(tester),
-              went: web.shown.wentToLines.lastOrNull,
+              ringed: ringedOnRead(tester),
               focused: tester.widget<ThreadCard>(noteCard).focused,
             ),
             (
               view: ProjectPage.code,
               mode: PageMode.read,
-              went: (first: 3, last: 3),
+              ringed: berth(60),
               focused: true,
             ),
           );
@@ -1213,37 +1271,22 @@ void main() {
     },
   );
 
-  group(
-    "Given threads.md in kestrel's Files, as it reads, its paragraph's block on line 3 at the page's top,",
-    () {
-      late FakeBackend backend;
-      late FakePageWeb web;
+  testWidgets(
+    "Given threads.md in kestrel's Files, as it reads, "
+    'when its paragraph is Ctrl-clicked, '
+    "then a new note's card opens in the margin beside its page, level with the paragraph (A301).",
+    (tester) async {
+      await showFilesOn(tester, filesBackend([threadsDoc]), FakePageWeb());
+      await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-      setUp(() {
-        backend = filesBackend([threadsDoc]);
-        web = FakePageWeb()..linePlaces[(first: 3, last: 3)] = paragraphBlock;
-      });
-
-      testWidgets(
-        'when its paragraph is Ctrl-clicked, '
-        "then a new note's card opens in the margin beside its page, level with the paragraph (A301).",
-        (tester) async {
-          await showFilesOn(tester, backend, web);
-          await openFileInFiles(tester, CodeFiles.threadsDoc);
-
-          web.shown.noteOnLines(3, 3, at: paragraphBlock);
-          await letPageSettle(tester);
-
-          expect(
-            (tester.getTopLeft(newNoteCard).dy -
-                    pageTopIn(tester) -
-                    paragraphBlock.top)
-                .abs()
-                .round(),
-            0,
-          );
-        },
+      await clickRead(
+        tester,
+        paragraph,
+        'thread',
+        held: LogicalKeyboardKey.controlLeft,
       );
+
+      expect(underRead(tester, newNoteCard, paragraph), 0);
     },
   );
 
@@ -1255,7 +1298,7 @@ void main() {
 
       setUp(() {
         backend = filesBackend([threadsDoc]);
-        web = FakePageWeb()..linePlaces[(first: 5, last: 5)] = firstItemBlock;
+        web = FakePageWeb();
       });
 
       testWidgets(
@@ -1265,8 +1308,12 @@ void main() {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          web.shown.noteOnLines(5, 5, at: firstItemBlock);
-          await letPageSettle(tester);
+          await clickRead(
+            tester,
+            firstItemReads,
+            'chat',
+            held: LogicalKeyboardKey.controlLeft,
+          );
           await sendNote(tester, 'Say the title is optional.');
           await chooseMode(tester, 'Markdown');
 
@@ -1293,7 +1340,14 @@ void main() {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          web.shown.noteOnLines(5, 6, at: firstItemBlock);
+          await dragRead(
+            tester,
+            block: firstItemReads,
+            from: 'line',
+            toBlock: secondItemReads,
+            to: 'answer',
+          );
+          await tester.tap(inBar(noteWordsLabel));
           await letPageSettle(tester);
           await sendNote(tester, 'Both say where a thread starts.');
           await chooseMode(tester, 'Markdown');
@@ -1317,36 +1371,28 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, as it reads, its paragraph, line 3, at the page's top, Ctrl-clicked for a new note,",
+    "Given threads.md, a page of 120 berths, in kestrel's Files, as it reads, its 4th Ctrl-clicked for a new note,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
-      setUp(() {
-        backend = filesBackend([threadsDoc]);
-        web = FakePageWeb()..linePlaces[(first: 3, last: 3)] = paragraphBlock;
-      });
+      setUp(() => backend = filesBackend([berthsDoc]));
 
       testWidgets(
-        'when the page scrolls 36 points down, the paragraph still in sight, '
-        "then the new note's card stays level with the paragraph (A301's round 1).",
+        'when the page scrolls 36 points down, the 4th still in sight, '
+        "then the new note's card stays level with it (A301's round 1).",
         (tester) async {
-          await showFilesOn(tester, backend, web);
+          await showFilesOn(tester, backend, FakePageWeb());
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          web.shown.noteOnLines(3, 3, at: paragraphBlock);
-          await letPageSettle(tester);
-
-          web.shown.scrollBy(36);
-          await letPageSettle(tester);
-
-          expect(
-            (tester.getTopLeft(newNoteCard).dy -
-                    pageTopIn(tester) -
-                    web.shown.linePlaces[(first: 3, last: 3)]!.top)
-                .abs()
-                .round(),
-            0,
+          await clickRead(
+            tester,
+            berth(4),
+            'boat',
+            held: LogicalKeyboardKey.controlLeft,
           );
+
+          await readDownTo(tester, 36);
+
+          expect(underRead(tester, newNoteCard, berth(4)), 0);
         },
       );
     },
@@ -1462,46 +1508,40 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, as it reads, your note on its line 3 holding Design pages' answer, longer than its card, and its paragraph by the foot of the page's window,",
+    "Given threads.md, a page of 120 berths, in kestrel's Files, as it reads, your note on the 14th, by the foot of the page's window, holding Design pages' answer, longer than its card,",
     () {
-      const paragraphLines = (first: 3, last: 3);
+      final note = berthNote(14);
       late FakeBackend backend;
-      late FakePageWeb web;
 
-      setUp(() {
-        backend = filesBackend([threadsDoc], notes: [docNote])
-          ..writeToThread(docNote.id, [longDocAnswer]);
-        web = FakePageWeb()
-          ..linePlaces[paragraphLines] = const Rect.fromLTWH(28, 500, 704, 23);
-      });
+      setUp(
+        () =>
+            backend = filesBackend([berthsDoc], notes: [note])
+              ..writeToThread(note.id, [longDocAnswer]),
+      );
 
       testWidgets(
-        "when its card is clicked as the pointer comes on it, the page scrolls as it's asked, and Design pages' next answer comes in, "
-        'then its card stays level with its paragraph, as tall as it stood (A337).',
+        "when its card is clicked as the pointer comes on it, and Design pages' next answer comes in, "
+        'then its card stays level with its berth, as tall as it stood (A337).',
         (tester) async {
-          await showFilesOn(tester, backend, web);
+          await showFilesOn(tester, backend, FakePageWeb());
           await openFileInFiles(tester, CodeFiles.threadsDoc);
           final mouse = await mouseIn(tester);
-          await clickAt(tester, mouse, tester.getCenter(cardOf(docNote)));
-          for (final (:by, glides: _) in [...web.shown.scrolledDown]) {
-            web.shown.scrollBy(by);
-          }
+          await clickAt(tester, mouse, tester.getCenter(cardOf(note)));
           await letPageSettle(tester);
-          final stood = tester.getSize(cardOf(docNote)).height;
+          final stood = tester.getSize(cardOf(note)).height;
 
-          backend.writeToThread(docNote.id, [docAnswer]);
+          backend.writeToThread(note.id, [docAnswer]);
           await deliver(tester);
           await letPageSettle(tester);
 
-          final card = tester.getRect(cardOf(docNote));
           expect(
-            card.top,
-            closeTo(
-              pageTopIn(tester) + web.shown.linePlaces[paragraphLines]!.top,
-              1,
-            ),
+            underRead(tester, cardOf(note), berth(14)),
+            moreOrLessEquals(0, epsilon: 1),
           );
-          expect(card.height, greaterThanOrEqualTo(stood));
+          expect(
+            tester.getSize(cardOf(note)).height,
+            greaterThanOrEqualTo(stood),
+          );
         },
       );
     },
@@ -1545,102 +1585,88 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, in the desktop's window at its zoom, as it reads, with your notes on its paragraph, line 3, and its list's second item, line 6, the item's card pushed down under the paragraph's,",
+    "Given threads.md, a page of 120 berths, in kestrel's Files, in the desktop's window at its zoom, read 400 points down, with your notes on the 20th and the 21st, its card pushed down under the 20th's,",
     () {
+      final second = berthNote(21);
       late FakeBackend backend;
-      late FakePageWeb web;
 
-      setUp(() {
-        backend = filesBackend([threadsDoc], notes: [docNote, itemNote]);
-        web = FakePageWeb()
-          ..linePlaces[(first: 3, last: 3)] = paragraphBlock
-          ..linePlaces[(first: 6, last: 6)] = itemBlock;
-      });
+      setUp(
+        () =>
+            backend = filesBackend([berthsDoc], notes: [berthNote(20), second]),
+      );
+
+      Future<void> readBerths(WidgetTester tester) async {
+        await showFilesOn(tester, backend, FakePageWeb(), frame: FakeFrame());
+        await openFileInFiles(tester, CodeFiles.threadsDoc);
+        await readDownTo(tester, 400);
+      }
 
       testWidgets(
-        "when the item's card is clicked and the page scrolls as it's asked, "
-        "then the item's block stands level with its card, which stayed where it opened (threads.md; A301's rounds 1 and 2).",
+        "when the 21st's card is clicked, "
+        "then the 21st stands level with its card, which stayed where it stood (threads.md; A301's rounds 1 and 2).",
         (tester) async {
-          await showFilesOn(tester, backend, web, frame: FakeFrame());
-          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await readBerths(tester);
+          final stood = tester.getTopLeft(cardOf(second)).dy;
           final mouse = await mouseIn(tester);
-          await clickAt(tester, mouse, tester.getCenter(cardOf(itemNote)));
-          final opened = tester.getTopLeft(cardOf(itemNote)).dy;
 
-          web.shown.scrollBy(web.shown.scrolledDown.single.by);
+          await clickAt(tester, mouse, tester.getCenter(cardOf(second)));
           await letPageSettle(tester);
 
           expect(
-            (
-              card: tester.getTopLeft(cardOf(itemNote)).dy,
-              block:
-                  pageTopIn(tester) +
-                  web.shown.linePlaces[(first: 6, last: 6)]!.top,
-            ),
-            (card: opened, block: opened),
+            tester.getTopLeft(cardOf(second)).dy,
+            moreOrLessEquals(stood, epsilon: 1),
+          );
+          expect(
+            underRead(tester, cardOf(second), berth(21)),
+            moreOrLessEquals(0, epsilon: 1),
           );
         },
       );
 
       testWidgets(
-        "when the wheel turns a notch up over the item's card, "
-        "then the page is asked to turn its own wheel up, as beside a page (threads.md; A301's round 1).",
+        "when the wheel turns a notch up over the 21st's card, "
+        "then the page scrolls up, as beside a page (threads.md; A301's round 1).",
         (tester) async {
-          await showFilesOn(tester, backend, web, frame: FakeFrame());
-          await openFileInFiles(tester, CodeFiles.threadsDoc);
+          await readBerths(tester);
 
-          await turnWheelOver(tester, cardOf(itemNote), -40);
+          await turnWheelOver(tester, cardOf(second), -40);
           await letPageSettle(tester);
 
-          expect(
-            (
-              asked: web.shown.wheels.length,
-              up: web.shown.wheels.lastOrNull?.scrollDelta.dy.isNegative,
-            ),
-            (asked: 1, up: true),
-          );
+          expect(depthOfRead(tester), lessThan(400));
         },
       );
 
       testWidgets(
         'when it opens, '
-        "then its page's own scrollbar is hidden, the app's standing at the margin's end, as beside a page (L95; A301's round 1).",
+        "then its page shows no scrollbar of its own, the app's standing at the margin's end, as beside a page (L95; A301's round 1).",
         (tester) async {
-          await showFilesOn(tester, backend, web, frame: FakeFrame());
+          await readBerths(tester);
 
-          await openFileInFiles(tester, CodeFiles.threadsDoc);
-
-          expect(web.shown.ownBars.lastOrNull, false);
+          expect(
+            descendant(of: drawnPage, matching: find.byType(QuietScrollbar)),
+            findsNothing,
+          );
         },
       );
     },
   );
 
   group(
-    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item, as made in Markdown, that item's block down its page,",
+    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item, as made in Markdown,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
-      setUp(() {
-        backend = filesBackend([threadsDoc], notes: [itemNote]);
-        web = FakePageWeb()..linePlaces[(first: 6, last: 6)] = itemBlock;
-      });
+      setUp(() => backend = filesBackend([threadsDoc], notes: [itemNote]));
 
       testWidgets(
         'when it opens, as it reads, '
         "then the thread's card stands in the margin level with that item (A301).",
         (tester) async {
-          await showFilesOn(tester, backend, web);
+          await showFilesOn(tester, backend, FakePageWeb());
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          expect(
-            (tester.getTopLeft(noteCard).dy - pageTopIn(tester) - itemBlock.top)
-                .abs()
-                .round(),
-            0,
-          );
+          expect(underRead(tester, noteCard, secondItemReads), 0);
         },
       );
     },
@@ -1718,7 +1744,7 @@ void main() {
 
   testWidgets(
     "Given threads.md in kestrel's Files, its First and Second paragraphs at lines 3 and 5, its agent writing a New paragraph before its First as the server draws it, "
-    'when it opens and Markdown is chosen, '
+    'when it opens, Edit is chosen, and then Markdown, '
     "then the code view shows the New paragraph, the text its page draws (round 2's flag).",
     (tester) async {
       final web = FakePageWeb();
@@ -1728,6 +1754,7 @@ void main() {
       await showFilesOn(tester, backend, web);
 
       await openFileInFiles(tester, CodeFiles.threadsDoc);
+      await chooseMode(tester, 'Edit');
       await chooseMode(tester, 'Markdown');
 
       expect(filesLineText('New paragraph.'), findsOneWidget);

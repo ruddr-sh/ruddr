@@ -1308,19 +1308,14 @@ class FilesPageView extends ConsumerWidget {
     builder: (context, _) {
       final palette = Palette.of(context);
       final life = page.life;
-      // Its text not drawn, or its drawing not shown.
-      final failure = page.failure ?? life.failure;
-      final elsewhere = ref.watch(pagesRefusedProvider) != null;
+      final failure = life.failure;
+      final elsewhere = !life.byApp && ref.watch(pagesRefusedProvider) != null;
       final wait = switch (failure) {
         final failure? => ViewFailed(
           "Couldn't read $name",
           why:
               whyOf(failure) ?? (failure is LoadFailed ? failure.reason : null),
-          again: failure is Refused && !failure.passes
-              ? null
-              : page.failure != null
-              ? page.again
-              : life.again,
+          again: failure is Refused && !failure.passes ? null : life.again,
         ),
         null =>
           page.version == null || life.opening && !elsewhere
@@ -1342,7 +1337,7 @@ class FilesPageView extends ConsumerWidget {
                 ),
               ),
             ),
-            if (wait == null)
+            if (wait == null && !life.byApp)
               Positioned.fill(
                 child: PagesElsewhere(
                   open: () => openElsewhere(ref.read, () => page.address),
@@ -1711,7 +1706,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         shows: () => !_inCode && _shows(),
       )..scroll.addListener(_moves.moved);
       ref.listenManual(filesShownProvider(_at), (_, shown) {
-        if (shown.value case final shown?) unawaited(page.read(shown.file));
+        if (shown.value case final shown?) page.read(shown.file);
       }, fireImmediately: true);
     } else {
       _comeBack(place);
@@ -2591,8 +2586,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       if (follows && !host.follows) _cardsStay = stood;
       host
         ..comes =
-            (_page!.failure ?? host.life.failure) == null &&
-            ref.watch(pagesRefusedProvider) == null
+            host.life.failure == null &&
+            (host.life.byApp || ref.watch(pagesRefusedProvider) == null)
         ..follow(on: follows);
     }
     final waits = !_inCode && (_host?.waits ?? false);

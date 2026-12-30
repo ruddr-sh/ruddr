@@ -252,10 +252,15 @@ final class MarkdownQuote extends MarkdownHolder {
 final class MarkdownItem extends MarkdownHolder {
   const MarkdownItem(
     super.lines, {
+    required this.list,
     required this.number,
     required this.checked,
     required this.isLoose,
   });
+
+  /// The list it's of, a `ul` or an `ol`: another than that of an item beside it
+  /// where the two are written apart, as one with `-` and one with `*`.
+  final md.Element list;
 
   /// The number it's drawn with, its list's first and its place there; null
   /// for a disc.
@@ -484,6 +489,7 @@ final class _Blocks {
     for (final (at, item) in items.indexed) {
       final holder = MarkdownItem(
         _lines[item]!,
+        list: list,
         number: start == null ? null : start + at,
         checked: switch (_boxIn(item.children ?? const [])) {
           null => null,
