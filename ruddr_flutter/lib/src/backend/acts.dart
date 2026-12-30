@@ -21,10 +21,16 @@ import 'backend.dart' show Refused;
 /// A kind of what the server tells whose things an act can change, each
 /// known by a key of its own: a decision by its id, a chat's thread by its.
 final class ActsOn<T extends Object> {
-  const ActsOn(this.name);
+  const ActsOn(this.name, {this.goesAgain = false});
 
   /// What it is, as a failure names it.
   final String name;
+
+  /// Whether an act on it goes again once the server is heard after a drop,
+  /// as `sendOnce` has it: what the server lists all again then can come
+  /// before it takes the act, so it has no word on one it hasn't answered,
+  /// which stands until the server tells it (A663).
+  final bool goesAgain;
 
   @override
   String toString() => 'ActsOn($name)';
@@ -433,7 +439,8 @@ class Acts extends Notifier<List<Act>> {
   /// act's; and once the server [relisted] everything of [on] again, as it
   /// does after a dropped connection, what it lists has the last word on
   /// every act it answered or lost, and on one still on its way once its
-  /// answer comes (A426).
+  /// answer comes (A426), but where such an act goes again after the drop
+  /// ([ActsOn.goesAgain]).
   ///
   /// Where [held] is one of the places that show a thing, and a place that
   /// doesn't hold it has nothing to bring, [absentBrings]: a touch on a
@@ -470,7 +477,7 @@ class Acts extends Notifier<List<Act>> {
       );
       if ((relisted && heard.answered) || ((relisted || whole) && heard.lost)) {
         heard = heard._broughtOn(on);
-      } else if (relisted && !heard.relisted.contains(on)) {
+      } else if (relisted && !on.goesAgain && !heard.relisted.contains(on)) {
         heard = heard._with(relisted: {...heard.relisted, on});
       }
       // What a touch that adds found as its own, told as the hearing ends.

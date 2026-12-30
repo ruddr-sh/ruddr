@@ -382,7 +382,7 @@ void main() {
 
     testWidgets(
       "when you press #5602's row long, "
-      'then a sheet named after it holds Ask an agent, Pin and Open on GitHub.',
+      'then a sheet named after it holds Ask an agent, Pin, Ignore and Open on GitHub (prs-open/p2 A).',
       (tester) async {
         await startOnHarborPhone(tester, backend);
 
@@ -400,6 +400,7 @@ void main() {
             'fix: Parse tide tables the same way in every reader',
             'Ask an agent',
             'Pin',
+            'Ignore',
             'Open on GitHub',
           ],
         );

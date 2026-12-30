@@ -17,15 +17,16 @@ import 'server_backend_test.dart' show backendOver;
 /// harbor's id on the server.
 const harbor = 3;
 
-/// Open PR [number], [title] by [author], in [lane], tagged [move], as the
-/// server sends it, its load, CI and the rest a row's that none of these
-/// cases reads.
+/// Open PR [number], [title] by [author], in [lane], tagged [move], whether
+/// you [ignored] it, as the server sends it, none from one before Ignore, its
+/// load, CI and the rest a row's that none of these cases reads.
 wire.PullRequestRow pullRow(
   int number, {
   required String title,
   required String author,
   required wire.PullRequestLane lane,
   required String move,
+  bool? ignored,
 }) => wire.PullRequestRow(
   number: number,
   title: title,
@@ -47,6 +48,7 @@ wire.PullRequestRow pullRow(
   runningChecks: 0,
   failedChecks: 0,
   openedAt: DateTime.utc(2026, 12, 9, 9),
+  ignored: ignored,
   reviewPending: false,
 );
 
@@ -402,6 +404,97 @@ void main() {
       await pumpEventQueue();
 
       expect(pulls.said.map(tagsOf), [<(int, String, PullRequestLane)>[], []]);
+    });
+
+    test(
+      'when its snapshot comes with #11 that you ignored, #12 that you did not, and #13 from a server before Ignore, '
+      'then the app has each as the server tells it, #13 with no word of it (S876).',
+      () async {
+        api.pullRequestStreams[harbor]!.last.add(
+          wire.PullRequestEvent(
+            kind: wire.PullRequestEventKind.snapshot,
+            rows: [
+              pullRow(
+                11,
+                title: 'Moor the ferries',
+                author: 'mira',
+                lane: wire.PullRequestLane.collaborators,
+                move: 'Waiting on mira',
+                ignored: true,
+              ),
+              pullRow(
+                12,
+                title: 'Light the pier',
+                author: 'tove',
+                lane: wire.PullRequestLane.community,
+                move: 'No reviewer',
+                ignored: false,
+              ),
+              pullRow(
+                13,
+                title: 'Dredge the channel',
+                author: 'tove',
+                lane: wire.PullRequestLane.community,
+                move: 'No reviewer',
+              ),
+            ],
+          ),
+        );
+        final read = await pulls.next;
+
+        expect(
+          [for (final pull in read.rows) (pull.number, pull.ignored)],
+          [(11, true), (12, false), (13, null)],
+        );
+      },
+    );
+
+    test(
+      'when its snapshot comes with #11, #11 changes, and the snapshot comes again, as after a drop, '
+      'then the app has the two snapshots, and not the change, as all of them listed again.',
+      () async {
+        wire.PullRequestRow ferries(String move) => pullRow(
+          11,
+          title: 'Moor the ferries',
+          author: 'mira',
+          lane: wire.PullRequestLane.collaborators,
+          move: move,
+        );
+        api.pullRequestStreams[harbor]!.last
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [ferries('Waiting on mira')],
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.changed,
+              row: ferries('Approved'),
+            ),
+          )
+          ..add(
+            wire.PullRequestEvent(
+              kind: wire.PullRequestEventKind.snapshot,
+              rows: [ferries('Approved')],
+            ),
+          );
+        await pumpEventQueue();
+
+        expect(
+          [for (final told in pulls.said) told.relisted],
+          [true, false, true],
+        );
+      },
+    );
+
+    test('when you ignore #12, '
+        'then the server is asked to put it aside in harbor (S876).', () async {
+      await backendOver(
+        api,
+      ).ignorePullRequest(const ProjectId(harbor), 12, ignored: true);
+
+      expect(api.calls.last, ['ignorePullRequest', harbor, 12, true]);
     });
 
     test('when you pin #12, '

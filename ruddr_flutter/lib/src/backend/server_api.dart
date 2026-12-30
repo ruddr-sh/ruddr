@@ -719,6 +719,9 @@ abstract interface class ServerApi {
   /// `pullRequests.pin(projectId, number, pinned)` (S556).
   Future<void> pinPullRequest(int projectId, int number, bool pinned);
 
+  /// `pullRequests.ignore(projectId, number, ignored)` (S876).
+  Future<void> ignorePullRequest(int projectId, int number, bool ignored);
+
   /// `reviews.openPull(projectId, number)` (S567).
   Future<wire.Page> openPull(int projectId, int number);
 
@@ -3301,6 +3304,10 @@ class ClientApi implements ServerApi {
   @override
   Future<void> pinPullRequest(int projectId, int number, bool pinned) =>
       client.pullRequests.pin(projectId, number, pinned);
+
+  @override
+  Future<void> ignorePullRequest(int projectId, int number, bool ignored) =>
+      client.pullRequests.ignore(projectId, number, ignored);
 
   @override
   Future<wire.Page> openPull(int projectId, int number) =>

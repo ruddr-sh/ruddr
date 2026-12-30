@@ -71,7 +71,7 @@ class PullRequestIssue {
 /// An open pull request as its row draws it: its number, title and author,
 /// you for yours, the issues it closes, its lane, whether it's a draft or
 /// dependabot's, its tag, its review load, its CI, when it was opened, its
-/// pin, and whether your review of it is pending.
+/// pin, whether you ignored it, and whether your review of it is pending.
 @immutable
 class PullRequest implements CheckCounts {
   const PullRequest({
@@ -97,6 +97,7 @@ class PullRequest implements CheckCounts {
     this.failingCheck,
     required this.openedAt,
     this.pin,
+    this.ignored,
     this.reviewPending = false,
   });
 
@@ -152,6 +153,12 @@ class PullRequest implements CheckCounts {
   /// while it's not pinned.
   final int? pin;
 
+  /// Whether you ignored it (github.md, *Ignore puts aside a PR you don't
+  /// follow*): it waits in the fold at its lane's foot, out of its tab's
+  /// count, until you bring it back or your review is asked for again. Null
+  /// from a server older than Ignore, whose rows offer none (S876).
+  final bool? ignored;
+
   /// Whether your review of it is pending, not yet submitted.
   final bool reviewPending;
 
@@ -159,39 +166,53 @@ class PullRequest implements CheckCounts {
   /// until it's marked ready (github.md, *Whose move*), as its fold says.
   bool get yourMove => onYou && !draft;
 
-  /// It pinned at [pin], or unpinned with null.
-  PullRequest pinned(int? pin) => _with(lane: lane, pin: pin);
+  /// It pinned at [pin], or unpinned with null. A pin brings an ignored one
+  /// back, as the server does.
+  PullRequest pinned(int? pin) => _with(
+    lane: lane,
+    pin: pin,
+    ignored: pin != null && ignored != null ? false : ignored,
+  );
+
+  /// It [ignored], which takes its pin away, or brought back.
+  PullRequest ignoring(bool ignored) =>
+      _with(lane: lane, pin: ignored ? null : pin, ignored: ignored);
 
   /// It in [lane], as a change of the Collaborators list moves its
   /// author's (the GitHub page's Collaborators, rule 2).
-  PullRequest inLane(PullRequestLane lane) => _with(lane: lane, pin: pin);
+  PullRequest inLane(PullRequestLane lane) =>
+      _with(lane: lane, pin: pin, ignored: ignored);
 
-  PullRequest _with({required PullRequestLane lane, required int? pin}) =>
-      PullRequest(
-        number: number,
-        title: title,
-        author: author,
-        avatarUrl: avatarUrl,
-        byYou: byYou,
-        closes: closes,
-        lane: lane,
-        draft: draft,
-        dependabot: dependabot,
-        move: move,
-        onYou: onYou,
-        requestedAgain: requestedAgain,
-        lines: lines,
-        files: files,
-        generatedLines: generatedLines,
-        uncounted: uncounted,
-        checks: checks,
-        runningChecks: runningChecks,
-        failedChecks: failedChecks,
-        failingCheck: failingCheck,
-        openedAt: openedAt,
-        pin: pin,
-        reviewPending: reviewPending,
-      );
+  PullRequest _with({
+    required PullRequestLane lane,
+    required int? pin,
+    required bool? ignored,
+  }) => PullRequest(
+    number: number,
+    title: title,
+    author: author,
+    avatarUrl: avatarUrl,
+    byYou: byYou,
+    closes: closes,
+    lane: lane,
+    draft: draft,
+    dependabot: dependabot,
+    move: move,
+    onYou: onYou,
+    requestedAgain: requestedAgain,
+    lines: lines,
+    files: files,
+    generatedLines: generatedLines,
+    uncounted: uncounted,
+    checks: checks,
+    runningChecks: runningChecks,
+    failedChecks: failedChecks,
+    failingCheck: failingCheck,
+    openedAt: openedAt,
+    pin: pin,
+    ignored: ignored,
+    reviewPending: reviewPending,
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -218,6 +239,7 @@ class PullRequest implements CheckCounts {
       other.failingCheck == failingCheck &&
       other.openedAt == openedAt &&
       other.pin == pin &&
+      other.ignored == ignored &&
       other.reviewPending == reviewPending;
 
   @override
@@ -244,6 +266,7 @@ class PullRequest implements CheckCounts {
     failingCheck,
     openedAt,
     pin,
+    ignored,
     reviewPending,
   ]);
 }
@@ -254,7 +277,8 @@ class PullRequest implements CheckCounts {
 /// the [repository] they were read from, `owner/name`, since a project's
 /// moves apart from them, as your pick of its other one does (S673); and
 /// when the server's copy of them last matched GitHub ([readAt]), which
-/// stands while GitHub can't be reached ([reached] false; S672).
+/// stands while GitHub can't be reached ([reached] false; S672); and whether
+/// the server told them all again ([relisted]).
 @immutable
 class PullRequests with GitHubCopy {
   const PullRequests(
@@ -263,6 +287,7 @@ class PullRequests with GitHubCopy {
     this.repository,
     this.readAt,
     this.reached = true,
+    this.relisted = false,
   });
 
   @override
@@ -278,8 +303,26 @@ class PullRequests with GitHubCopy {
   /// the project's then, whichever it reads.
   final String? repository;
 
+  /// Whether the server told them all as they are, as it does when its watch
+  /// opens and once it's reached again after a dropped connection, rather
+  /// than telling one change: what it tells then has the last word on what
+  /// you pressed and it answered meanwhile (A663). It says how they came,
+  /// not what they are, so [==] leaves it out.
+  final bool relisted;
+
   /// Whether they are those of a project that reads [gitHub].
   bool areOf(String? gitHub) => repository == null || repository == gitHub;
+
+  /// Them with their rows as [rows] has them, as what you press on one makes
+  /// them until the server tells it.
+  PullRequests withRows(List<PullRequest> rows) => PullRequests(
+    rows,
+    read: read,
+    repository: repository,
+    readAt: readAt,
+    reached: reached,
+    relisted: relisted,
+  );
 
   @override
   bool operator ==(Object other) =>

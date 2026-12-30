@@ -3799,17 +3799,20 @@ final class ServerBackend implements Backend {
   /// By their numbers, as [_keyedRows] holds them (S556); a row of a lane
   /// the app doesn't know changes nothing. The copy's reach of GitHub
   /// ([_CopyReach]) comes beside them, as the snapshot and each reach tell
-  /// it (S672). The server's refusal, as with no gh login, comes as the
-  /// stream's error.
+  /// it (S672). Each snapshot, the first and one after a drop, says it lists
+  /// them all ([PullRequests.relisted]). The server's refusal, as with no gh
+  /// login, comes as the stream's error.
   @override
   Stream<PullRequests> watchPullRequests(ProjectId project) => Stream.multi((
     listener,
   ) {
     final reach = _CopyReach();
+    var relisted = false;
     final pulls = _keyedRows(
       _watched(() => _api.watchPullRequests(project.value)),
       keyOf: (PullRequest row) => row.number,
       moveOf: (event) {
+        relisted = event.kind == wire.PullRequestEventKind.snapshot;
         switch (event) {
           case wire.PullRequestEvent(kind: wire.PullRequestEventKind.snapshot):
             reach.told(readAt: event.readAt, reached: event.reached);
@@ -3849,6 +3852,7 @@ final class ServerBackend implements Backend {
         repository: repository,
         readAt: reach.readAt,
         reached: reach.reached,
+        relisted: relisted,
       ),
     ).listen(listener.add, onError: listener.addError, onDone: listener.close);
     listener.onCancel = pulls.cancel;
@@ -3875,6 +3879,14 @@ final class ServerBackend implements Backend {
     int number, {
     required bool pinned,
   }) => _refusedIn(() => _api.pinPullRequest(project.value, number, pinned));
+
+  @override
+  Future<void> ignorePullRequest(
+    ProjectId project,
+    int number, {
+    required bool ignored,
+  }) =>
+      _refusedIn(() => _api.ignorePullRequest(project.value, number, ignored));
 
   @override
   Future<AgentPage> openPull(ProjectId project, int number) => _refusedIn(

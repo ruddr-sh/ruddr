@@ -4890,6 +4890,7 @@ PullRequest? pullRequestOf(wire.PullRequestRow row) {
     failingCheck: row.failingCheck,
     openedAt: row.openedAt,
     pin: row.pin,
+    ignored: row.ignored,
     reviewPending: row.reviewPending,
   );
 }

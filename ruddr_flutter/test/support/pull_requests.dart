@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' show TextField;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -16,7 +17,8 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart' show TalkCard;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/buttons.dart'
+    show Button, IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/github_face.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 import 'package:ruddr_flutter/src/widgets/popover.dart' show MenuPanel;
@@ -581,6 +583,51 @@ abstract final class HarborPulls {
   );
 }
 
+/// A pull request in [lane] opened [days] days before page 98's evening,
+/// numbered [number], by [author], closing [closes], whose tag reads
+/// [move], none of it yours unless said, pinned at [pin] or [ignored] where
+/// said, its [checks] done unless [runningChecks] still run, and
+/// [failedChecks] of them failed, the first [failingCheck], Unit tests unless
+/// named.
+PullRequest pr(
+  int number, {
+  required int days,
+  String author = 'tolsen',
+  List<PullRequestIssue> closes = const [],
+  PullRequestLane lane = PullRequestLane.collaborators,
+  String move = 'No reviewer',
+  bool onYou = false,
+  bool requestedAgain = false,
+  int? pin,
+  bool? ignored,
+  bool dependabot = false,
+  bool draft = false,
+  int checks = 20,
+  int runningChecks = 0,
+  int failedChecks = 0,
+  String? failingCheck,
+}) => PullRequest(
+  number: number,
+  title: 'Pull request $number',
+  author: author,
+  closes: closes,
+  lane: lane,
+  move: move,
+  onYou: onYou,
+  requestedAgain: requestedAgain,
+  pin: pin,
+  ignored: ignored,
+  dependabot: dependabot,
+  draft: draft,
+  lines: 10,
+  files: 1,
+  checks: checks,
+  runningChecks: runningChecks,
+  failedChecks: failedChecks,
+  failingCheck: failingCheck ?? (failedChecks > 0 ? 'Unit tests' : null),
+  openedAt: HarborPulls.daysAgo(days),
+);
+
 /// Your reply to #3410 as it waits for Post, by page 98's evening.
 final yourReply = IssueReply(
   words: 'A first cut is in #5690: `default_schema` under `database`.',
@@ -970,14 +1017,15 @@ bool tagIsAmber(WidgetTester tester, int number) {
       grounds.contains(palette.accent);
 }
 
-/// The lanes' tabs in the PRs view's head, as they read: "Collaborators
-/// 27". Each tab holds its words in both its inks, read once.
-List<String> lanesRead(WidgetTester tester) {
+/// The lanes' tabs in the PRs view's head, or [within] what's given, as over
+/// the phone's lane, as they read: "Collaborators 27". Each tab holds its
+/// words in both its inks, read once.
+List<String> lanesRead(WidgetTester tester, {Finder? within}) {
   final read = <String>[];
   for (final text in tester.widgetList<Text>(
     find.descendant(
       of: find.descendant(
-        of: find.byType(ProjectPageView),
+        of: within ?? find.byType(ProjectPageView),
         matching: find.byType(PullRequestLaneSwitch),
       ),
       matching: find.byType(Text),
@@ -1001,6 +1049,14 @@ Future<void> showLane(WidgetTester tester, PullRequestLane lane) async {
   );
 }
 
+/// The action [label] in pull request [number]'s row's hover, as Pin.
+Finder prAct(int number, String label) => find.descendant(
+  of: prRow(number),
+  matching: find.byWidgetPredicate(
+    (widget) => widget is IconButtonGhost && widget.label == label,
+  ),
+);
+
 /// The Pin, or Unpin, in pull request [number]'s row's hover.
 Finder pinOf(int number) => find.descendant(
   of: prRow(number),
@@ -1010,6 +1066,23 @@ Finder pinOf(int number) => find.descendant(
         (widget.label == 'Pin' || widget.label == 'Unpin'),
   ),
 );
+
+/// What pull request [number]'s row's hover holds, by their names, in their
+/// order, Ask an agent by its words or its icon; none while it's hidden.
+List<String> prActsRead(WidgetTester tester, int number) => [
+  for (final widget in tester.widgetList(
+    find.descendant(
+      of: prRow(number),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is IconButtonGhost || widget is Button,
+      ),
+    ),
+  ))
+    switch (widget) {
+      IconButtonGhost(:final label) || Button(:final label) => label,
+      _ => '',
+    },
+];
 
 /// Rests a mouse on pull request [number]'s row, which shows its hover's
 /// Pin, and leaves it there; the mouse.
@@ -1030,6 +1103,21 @@ Future<void> clickPin(WidgetTester tester, int number) async {
   await mouse.moveTo(pin);
   await mouse.down(pin);
   await mouse.up();
+}
+
+/// Rests a mouse on pull request [number]'s row, clicks its hover's [label],
+/// as Ignore or Bring back, and takes the mouse away.
+Future<void> clickPrAct(WidgetTester tester, int number, String label) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  await mouse.moveTo(tester.getCenter(prRow(number)));
+  await tester.pump();
+  await tester.pump(motionLimit);
+  final act = tester.getCenter(prAct(number, label));
+  await mouse.moveTo(act);
+  await mouse.down(act);
+  await mouse.up();
+  await mouse.removePointer();
 }
 
 /// The Collaborators list's sheet on show (A385).

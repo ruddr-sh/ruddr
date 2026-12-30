@@ -6,6 +6,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
+import '../backend/acts.dart' show heldWithActs;
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
@@ -43,6 +44,7 @@ import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
+import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
 import 'phone_line.dart' show PanelHereOf;
 import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
@@ -54,7 +56,7 @@ import 'unposted_state.dart';
 // the GitHub page's Collaborators and Community; design page 98): its
 // repository's open pull requests in two lanes, each in the GitHub page's
 // columns, its pinned first, then your move, then the rest, and its
-// upgrades and drafts folded at its end.
+// upgrades, its drafts and those you ignored folded at its end.
 
 /// What project [ProjectId]'s pull requests last told, for the window's
 /// life, which its PRs view opens on ([KeptFollow]).
@@ -118,12 +120,27 @@ class ProjectPullRequestsFollow extends KeptFollow<ProjectId, PullRequests> {
   @override
   Map<ProjectId, PullRequests> get kept => ref.read(pullRequestsKeptProvider);
 
-  /// Opened again as the project reads another repository: the server ends
-  /// its watch where GitHub refuses the one it read (S673).
+  /// What the server tells of them, as your acts on their way make them
+  /// ([pullActsProvider]; A663). Opened again as the project reads another
+  /// repository: the server ends its watch where GitHub refuses the one it
+  /// read (S673). Those told of another than the one it reads are none of its
+  /// acts' ([PullRequests.areOf]).
   @override
   Stream<PullRequests> follow() {
-    ref.watch(projectGitHubProvider(key));
-    return ref.watch(backendProvider).watchPullRequests(key);
+    final gitHub = ref.watch(projectGitHubProvider(key));
+    return heldWithActs(
+      ref,
+      ref.watch(pullActsProvider((key, gitHub))),
+      ref.watch(backendProvider).watchPullRequests(key),
+      (pulls) => pulls.areOf(gitHub) ? pulls.rows : const [],
+      (row) => row.number,
+      withList: (pulls, made, {required heard}) =>
+          pulls.areOf(gitHub) ? pulls.withRows(made) : pulls,
+      // Listed all again, as its watch opens or is heard after a drop, they
+      // have the last word on what you pressed and the server answered while
+      // nothing told it, but not on what it has yet to answer.
+      relists: (pulls) => pulls.relisted && pulls.areOf(gitHub),
+    );
   }
 
   /// Its reading ends once the server says it's read, but one that knows
@@ -153,20 +170,28 @@ class PullRequestLaneShown extends Notifier<PullRequestLane> {
 
 /// [lane]'s pull requests among [all], in the order its view lists them
 /// (the GitHub page's Collaborators, rules 2 and 7): its [rows], then
-/// dependabot's [upgrades] and its [drafts], each folded at its end. Each
-/// part lists its pinned first, in the order they were pinned, then those
-/// that are your move, Review requested again first, then the rest; within
-/// each, the oldest first. A pinned upgrade or draft stands among the
-/// pinned at the top, out of its fold, since a pin keeps one in view
-/// (A381's round 2 answer).
-({List<PullRequest> rows, List<PullRequest> upgrades, List<PullRequest> drafts})
+/// dependabot's [upgrades], its [drafts] and those you [ignored], whatever
+/// else they are (A663), each folded at its end. Each part lists its pinned
+/// first, in the order they were pinned, then those that are your move,
+/// Review requested again first, then the rest; within each, the oldest
+/// first. A pinned upgrade or draft stands among the pinned at the top, out
+/// of its fold, since a pin keeps one in view (A381's round 2 answer).
+({
+  List<PullRequest> rows,
+  List<PullRequest> upgrades,
+  List<PullRequest> drafts,
+  List<PullRequest> ignored,
+})
 laneRows(List<PullRequest> all, PullRequestLane lane) {
   final rows = <PullRequest>[];
   final upgrades = <PullRequest>[];
   final drafts = <PullRequest>[];
+  final ignored = <PullRequest>[];
   for (final row in all) {
     if (row.lane != lane) continue;
-    if (row.pin != null) {
+    if (row.ignored ?? false) {
+      ignored.add(row);
+    } else if (row.pin != null) {
       rows.add(row);
     } else if (row.dependabot) {
       upgrades.add(row);
@@ -180,6 +205,7 @@ laneRows(List<PullRequest> all, PullRequestLane lane) {
     rows: rows..sort(_inOrder),
     upgrades: upgrades..sort(_inOrder),
     drafts: drafts..sort(_inOrder),
+    ignored: ignored..sort(_inOrder),
   );
 }
 
@@ -248,10 +274,10 @@ int ageOf(PullRequest row, DateTime now) => now.difference(row.openedAt).inDays;
 /// Project [project]'s PRs view's switch, beside its heading, or in a band
 /// of its own over its lane where its head can't hold it (A385): its lanes,
 /// Collaborators then Community, each with how many it holds, its folds'
-/// included (design page 98), the rail's tabs (look.md, *Tabs*); on the
-/// phone across the whole width ([fill]; design page 116). Then Unposted,
-/// with how many wait there, while something does ([unposted]; page 122;
-/// A398).
+/// included (design page 98) but for those you ignored (A663), the rail's
+/// tabs (look.md, *Tabs*); on the phone across the whole width ([fill];
+/// design page 116). Then Unposted, with how many wait there, while something
+/// does ([unposted]; page 122; A398).
 class PullRequestLaneSwitch extends ConsumerWidget {
   const PullRequestLaneSwitch({
     super.key,
@@ -293,9 +319,9 @@ class PullRequestLaneSwitch extends ConsumerWidget {
     );
   }
 
-  /// How many pull requests each of project [project]'s lanes holds, as
-  /// [ref] watches them: a record, equal while its counts are, so that a
-  /// row's pin or CI changing leaves the switch be.
+  /// How many pull requests each of project [project]'s lanes holds, those
+  /// you ignored left out, as [ref] watches them: a record, equal while its
+  /// counts are, so that a row's pin or CI changing leaves the switch be.
   static ({int collaborators, int community}) _sizesIn(
     WidgetRef ref,
     ProjectId project,
@@ -304,6 +330,7 @@ class PullRequestLaneSwitch extends ConsumerWidget {
       var collaborators = 0;
       var community = 0;
       for (final row in read.value?.rows ?? const <PullRequest>[]) {
+        if (row.ignored ?? false) continue;
         switch (row.lane) {
           case PullRequestLane.collaborators:
             collaborators++;
@@ -567,9 +594,10 @@ class _PinnedEnd extends StatelessWidget {
 }
 
 /// One lane of [project]'s pull requests ([laneRows]): the columns' names,
-/// its rows, then its upgrades' fold and its drafts', each opening its rows
-/// downward from it and folding them back (motion.md, *Lists*). A row
-/// pinned or unpinned glides to its place, and a hairline parts the pinned
+/// its rows, then its upgrades' fold, its drafts' and that of those you
+/// ignored (A663), each while it holds one, opening its rows downward from it
+/// and folding them back (motion.md, *Lists*). A row pinned or unpinned
+/// glides to its place, and a hairline parts the pinned
 /// rows from what follows them, none when every row or none is pinned
 /// (page 98's n11), opening in and folding away as pins come and go. Once its
 /// reading ended with none in the lane, the face that waited rests over No
@@ -600,9 +628,10 @@ class _Lane extends HookConsumerWidget {
     final read = ref.watch(projectPullRequestsProvider(project.id));
     final pulls = read.value;
     final all = pulls?.rows ?? const <PullRequest>[];
-    final (:rows, :upgrades, :drafts) = laneRows(all, lane);
+    final (:rows, :upgrades, :drafts, :ignored) = laneRows(all, lane);
     final upgradesOpen = useState(false);
     final draftsOpen = useState(false);
+    final ignoredOpen = useState(false);
     final phone = FormFactor.of(context) == FormFactor.phone;
     // Its widest review load, folded rows' too, so that opening a fold
     // leaves the columns be.
@@ -614,6 +643,7 @@ class _Lane extends HookConsumerWidget {
               ...rows,
               ...upgrades,
               ...drafts,
+              ...ignored,
             ]),
       [all, lane, scaler, phone],
     );
@@ -625,7 +655,7 @@ class _Lane extends HookConsumerWidget {
       }
       return soonest;
     });
-    final held = rows.length + upgrades.length + drafts.length;
+    final held = rows.length + upgrades.length + drafts.length + ignored.length;
     // Whether a reading ended with none in the lane. One read again, as when
     // the view opens again, says so still until a pull request comes or the
     // reading fails (loading.md: a view opened before shows what it had).
@@ -676,6 +706,16 @@ class _Lane extends HookConsumerWidget {
       onPin: (ref) => ref
           .read(backendProvider)
           .pinPullRequest(project.id, row.number, pinned: row.pin == null),
+      // A server older than Ignore tells no row's, and has none (A663).
+      onIgnore: switch (row.ignored) {
+        final ignored? => (ref) {
+          final acts = ref.read(pageActionsProvider);
+          ignored
+              ? acts.bringPullBack(project, row.number)
+              : acts.ignorePull(project, row.number);
+        },
+        null => null,
+      },
       // Its page on GitHub, in the browser, as a posted note's opens.
       onGitHub: switch (project.gitHub) {
         final repository? => (ref) => unawaited(
@@ -783,6 +823,16 @@ class _Lane extends HookConsumerWidget {
                       if (draftsOpen.value)
                         for (final row in drafts) tile(row, columns),
                     ],
+                    if (ignored.isNotEmpty) ...[
+                      fold(
+                        'ignored',
+                        label: '${ignored.length} ignored',
+                        info: ', until your review is asked again',
+                        open: ignoredOpen,
+                      ),
+                      if (ignoredOpen.value)
+                        for (final row in ignored) tile(row, columns),
+                    ],
                   ],
                 ),
               ],
@@ -847,10 +897,13 @@ class ColumnName extends StatelessWidget {
 /// lines apart; its CI, Passed with its checks, the first that failed with
 /// how many of how many, or No checks; and how many days it's been open,
 /// in its lane's [columns]. Its hover shows Ask an agent, [ask], then Pin,
-/// or Unpin once pinned, then GitHub's door, [onGitHub], over its title's end
-/// ([EndActions]; p1 A; github.md, *The row's hover holds Ask an agent*;
-/// L712), standing while Ask an agent's sheet is open. A
-/// click on it opens its review, [onOpen] (github-prs/p3 A).
+/// or Unpin once pinned, then Ignore, [onIgnore], then GitHub's door,
+/// [onGitHub], over its title's end ([EndActions]; p1 A; github.md, *The
+/// row's hover holds Ask an agent*; L712), standing while Ask an agent's
+/// sheet is open. A click on it opens its review, [onOpen] (github-prs/p3
+/// A). One you ignored, in its lane's fold, holds Bring back in Pin's place
+/// and Ignore's, its title lighter as a draft's, and its tag [MoveTag.quiet]
+/// (A663).
 ///
 /// On the phone, with no [columns], it says the same in three lines (design
 /// page 116; github.md, *Pull requests on the phone*): its title and its
@@ -867,6 +920,7 @@ class PullRequestTile extends HookConsumerWidget {
     this.selected,
     required this.now,
     required this.onPin,
+    this.onIgnore,
     this.onGitHub,
     this.onOpen,
     this.ask,
@@ -881,6 +935,10 @@ class PullRequestTile extends HookConsumerWidget {
   final bool? selected;
   final DateTime now;
   final void Function(WidgetRef ref) onPin;
+
+  /// Ignores it, or brings it back once it's ignored; null where the server
+  /// has no Ignore.
+  final void Function(WidgetRef ref)? onIgnore;
   final VoidCallback? onOpen;
 
   /// Opens it on GitHub; null where its project names no repository.
@@ -895,6 +953,29 @@ class PullRequestTile extends HookConsumerWidget {
     Widget Function(VoidCallback toggle)? button,
   })?
   ask;
+
+  /// Whether it stands in its lane's fold of those you ignored.
+  bool get _ignored => row.ignored ?? false;
+
+  /// What pins and ignores it, given to [ref], as its hover and the phone's
+  /// menu hold them alike, after Ask an agent: Pin, or Unpin, then Ignore,
+  /// and once it's ignored, Bring back alone.
+  List<({GlyphData glyph, String label, VoidCallback onTap})> _putsBy(
+    WidgetRef ref,
+  ) => [
+    if (!_ignored)
+      (
+        glyph: Glyphs.pin,
+        label: row.pin == null ? 'Pin' : 'Unpin',
+        onTap: () => onPin(ref),
+      ),
+    if (onIgnore case final ignore?)
+      (
+        glyph: _ignored ? Glyphs.bringBack : Glyphs.eyeOff,
+        label: _ignored ? bringBackLabel : ignoreLabel,
+        onTap: () => ignore(ref),
+      ),
+  ];
 
   /// How big its author's face is on the phone (page 116's `.ppr .gav`).
   static const phoneFace = 28.0;
@@ -955,13 +1036,7 @@ class PullRequestTile extends HookConsumerWidget {
             fontSize: SheetTitle.underSize,
           ),
         ),
-        items: [
-          (
-            glyph: Glyphs.pin,
-            label: row.pin == null ? 'Pin' : 'Unpin',
-            onTap: () => onPin(ref),
-          ),
-        ],
+        items: _putsBy(ref),
         onGitHub: switch (onGitHub) {
           final open? => () => open(ref),
           null => null,
@@ -1022,6 +1097,7 @@ class PullRequestTile extends HookConsumerWidget {
                       MoveTag(
                         words: row.move,
                         yours: row.yourMove,
+                        quiet: _ignored,
                         flush: true,
                       ),
                       Text(
@@ -1060,8 +1136,8 @@ class PullRequestTile extends HookConsumerWidget {
   static const _actionsGap = 4.0;
 
   /// How wide its hover's actions stand under [context], Ask an agent in its
-  /// words, with GitHub's door as [door] says.
-  static double _actionsWidth(BuildContext context, {required bool door}) =>
+  /// words, then [icons] of them its icon alone.
+  static double _actionsWidth(BuildContext context, {required int icons}) =>
       EndActions.room +
       Button.widthOf(
         context,
@@ -1069,16 +1145,17 @@ class PullRequestTile extends HookConsumerWidget {
         small: true,
         glyph: Glyphs.agent,
       ) +
-      (door ? 2 : 1) * (_actionsGap + IconButtonGhost.sideOf(small: false));
+      icons * (_actionsGap + IconButtonGhost.sideOf(small: false));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final asking = useState(false);
-    final pinned = row.pin != null;
     final columns = this.columns;
     if (columns == null) return _inLines(context);
+    final putsBy = _putsBy(ref);
+    final icons = putsBy.length + (onGitHub == null ? 0 : 1);
     return ListRowGround(
       padding: const EdgeInsets.symmetric(
         horizontal: LaneColumns.side,
@@ -1108,8 +1185,7 @@ class PullRequestTile extends HookConsumerWidget {
             actions: [
               ?ask?.call(
                 onOpen: (open) => asking.value = open,
-                button:
-                    width >= 2 * _actionsWidth(context, door: onGitHub != null)
+                button: width >= 2 * _actionsWidth(context, icons: icons)
                     ? null
                     : (toggle) => IconButtonGhost(
                         glyph: Glyphs.agent,
@@ -1117,11 +1193,8 @@ class PullRequestTile extends HookConsumerWidget {
                         onPressed: toggle,
                       ),
               ),
-              IconButtonGhost(
-                glyph: Glyphs.pin,
-                label: pinned ? 'Unpin' : 'Pin',
-                onPressed: () => onPin(ref),
-              ),
+              for (final (:glyph, :label, :onTap) in putsBy)
+                IconButtonGhost(glyph: glyph, label: label, onPressed: onTap),
               if (onGitHub case final open?)
                 IconButtonGhost(
                   glyph: Glyphs.external,
@@ -1133,7 +1206,7 @@ class PullRequestTile extends HookConsumerWidget {
         ),
         move: Align(
           alignment: Alignment.centerLeft,
-          child: MoveTag(words: row.move, yours: row.yourMove),
+          child: MoveTag(words: row.move, yours: row.yourMove, quiet: _ignored),
         ),
         load: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1176,8 +1249,8 @@ class _Age extends StatelessWidget {
   );
 }
 
-/// A row's title, a draft's in the lighter weight and ink
-/// (the GitHub page's `.pr-t`).
+/// A row's title, a draft's in the lighter weight and ink (the GitHub page's
+/// `.pr-t`), and that of one you ignored (page 138's `.pl.ig`).
 class _Title extends StatelessWidget {
   const _Title(this.row);
 
@@ -1187,6 +1260,7 @@ class _Title extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final size = Sizes.of(context).rowName;
+    final lighter = row.draft || (row.ignored ?? false);
     return Text.rich(
       TextSpan(
         children: gitHubTitleSpans(row.title, palette: palette, fontSize: size),
@@ -1196,8 +1270,8 @@ class _Title extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: TextStyle(
         fontSize: size,
-        fontWeight: row.draft ? FontWeight.w400 : FontWeight.w500,
-        color: row.draft ? palette.ink2 : palette.ink,
+        fontWeight: lighter ? FontWeight.w400 : FontWeight.w500,
+        color: lighter ? palette.ink2 : palette.ink,
       ),
     );
   }
@@ -1613,11 +1687,17 @@ class MoveTag extends StatelessWidget {
     super.key,
     required this.words,
     required this.yours,
+    this.quiet = false,
     this.flush = false,
   });
 
   final String words;
   final bool yours;
+
+  /// Whether your move asks nothing of you now, as on a pull request you
+  /// ignored (page 138's `.pl.ig .mv.you`): it has no ground, and its dot is
+  /// in the fourth ink.
+  final bool quiet;
 
   /// Whether its words start at its own start while it has no ground, as in
   /// the phone's row, where they stand under its byline's.
@@ -1637,10 +1717,11 @@ class MoveTag extends StatelessWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final tall = TextSize.box(context, phone ? 22 : 20);
+    final asks = yours && !quiet;
     return Container(
       height: tall,
-      padding: EdgeInsets.symmetric(horizontal: flush && !yours ? 0 : _side),
-      decoration: ControlDecoration(color: yours ? palette.accentSoft : null),
+      padding: EdgeInsets.symmetric(horizontal: flush && !asks ? 0 : _side),
+      decoration: ControlDecoration(color: asks ? palette.accentSoft : null),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1649,7 +1730,7 @@ class MoveTag extends StatelessWidget {
               width: _dot,
               height: _dot,
               decoration: BoxDecoration(
-                color: palette.accent,
+                color: asks ? palette.accent : palette.ink4,
                 shape: BoxShape.circle,
               ),
             ),
@@ -1665,7 +1746,7 @@ class MoveTag extends StatelessWidget {
                 fontSize: phone ? 12.5 : 11.5,
                 fontWeight: FontWeight.w500,
                 height: 1,
-                color: yours ? palette.ink : palette.ink3,
+                color: asks ? palette.ink : palette.ink3,
               ),
             ),
           ),

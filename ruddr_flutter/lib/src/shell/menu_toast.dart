@@ -88,6 +88,10 @@ class MenuToast extends Notifier<MenuToastSaid?> {
     return teamNameOf(chatOf, coordinator);
   }
 
+  /// Which toast shows, or showed last ([MenuToastSaid.shown]), for what
+  /// takes its own down before its time.
+  int get showing => _shown;
+
   /// Takes the toast down once its time is up.
   void gone(int shown) {
     if (state?.shown == shown) state = null;

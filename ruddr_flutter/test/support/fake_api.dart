@@ -2551,6 +2551,15 @@ class FakeApi implements ServerApi {
     calls.add(['pinPullRequest', projectId, number, pinned]);
   }
 
+  @override
+  Future<void> ignorePullRequest(
+    int projectId,
+    int number,
+    bool ignored,
+  ) async {
+    calls.add(['ignorePullRequest', projectId, number, ignored]);
+  }
+
   /// What each of a PR's review's calls answers with (S567): the page as
   /// the server tells it, which the test sets, none refusing it.
   wire.Page? pullPage;

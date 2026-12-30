@@ -263,6 +263,7 @@ const asTheFakeDoes = {
   'watchPullRequests',
   'openPulls',
   'pinPullRequest',
+  'ignorePullRequest',
   'watchIssuePages',
   'watchIssues',
   'lookedAtIssues',

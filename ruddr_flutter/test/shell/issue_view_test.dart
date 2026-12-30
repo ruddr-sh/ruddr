@@ -26,7 +26,6 @@ import '../support/motion.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
 import '../support/wait_faces.dart' show agentFacesIn;
-import 'project_prs_test.dart' show pr;
 
 // An issue opened in its list's place (A432; github.md, *An issue,
 // opened*; design page 106's `#issue`): ⤢ on its glance gives it the PRs'

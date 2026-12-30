@@ -36,48 +36,6 @@ String _asRead(String ago) => GitHubOutOfReach.labelOf(ago);
 Finder get _outOfReach =>
     find.descendant(of: prsLane, matching: find.byType(GitHubOutOfReach));
 
-/// A pull request in [lane] opened [days] days before page 98's evening,
-/// numbered [number], by [author], closing [closes], whose tag reads
-/// [move], none of it yours unless said, its [checks] done unless
-/// [runningChecks] still run, and [failedChecks] of them failed, the first
-/// [failingCheck], Unit tests unless named.
-PullRequest pr(
-  int number, {
-  required int days,
-  String author = 'tolsen',
-  List<PullRequestIssue> closes = const [],
-  PullRequestLane lane = PullRequestLane.collaborators,
-  String move = 'No reviewer',
-  bool onYou = false,
-  bool requestedAgain = false,
-  int? pin,
-  bool dependabot = false,
-  bool draft = false,
-  int checks = 20,
-  int runningChecks = 0,
-  int failedChecks = 0,
-  String? failingCheck,
-}) => PullRequest(
-  number: number,
-  title: 'Pull request $number',
-  author: author,
-  closes: closes,
-  lane: lane,
-  move: move,
-  onYou: onYou,
-  requestedAgain: requestedAgain,
-  pin: pin,
-  dependabot: dependabot,
-  draft: draft,
-  lines: 10,
-  files: 1,
-  checks: checks,
-  runningChecks: runningChecks,
-  failedChecks: failedChecks,
-  failingCheck: failingCheck ?? (failedChecks > 0 ? 'Unit tests' : null),
-  openedAt: HarborPulls.daysAgo(days),
-);
-
 /// How far what [finder] finds has faded in, from 0 to 1.
 double shownOf(WidgetTester tester, Finder finder) => tester
     .widget<FadeTransition>(
