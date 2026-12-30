@@ -1433,6 +1433,7 @@ class FootLineView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final startup = ref.read(startupProvider.notifier);
     Widget says(FootWords words) => wraps ? words : FootSays(line: words);
     void pairHere() => unawaited(ref.read(pairHereProvider.notifier).pair());
@@ -1506,7 +1507,7 @@ class FootLineView extends ConsumerWidget {
             ref.watch(clockProvider),
             (now) => diskTroubleChanges(trouble, now),
           );
-          final detail = diskTroubleDetail(trouble, now);
+          final detail = diskTroubleDetail(trouble, now, hours);
           return says(
             trouble.keepsNothing
                 ? FootWords(words: line.words, detail: detail, wraps: wraps)

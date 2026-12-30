@@ -124,32 +124,44 @@ String terminalsSummary(String project, List<ChatTerminal> terminals) {
 /// .stp`): Ended at its end, Printing while it prints, Printed at its last
 /// print while you haven't looked at it since, else Quiet since then, or
 /// since it started when it never printed.
-String terminalStep(ChatTerminal terminal, DateTime now) => switch (terminal) {
-  ChatTerminal(running: false, :final endedAt) => endedWords(endedAt, now),
+String terminalStep(
+  ChatTerminal terminal,
+  DateTime now,
+  Hours hours,
+) => switch (terminal) {
+  ChatTerminal(running: false, :final endedAt) => endedWords(
+    endedAt,
+    now,
+    hours,
+  ),
   ChatTerminal(printing: true) => 'Printing',
   ChatTerminal(unseen: true, :final printedAt?) =>
-    'Printed ${_atWhen(printedAt, now)}',
+    'Printed ${_atWhen(printedAt, now, hours)}',
   _ =>
-    'Quiet since ${sinceWhen(terminal.printedAt ?? terminal.startedAt, now)}',
+    'Quiet since ${sinceWhen(terminal.printedAt ?? terminal.startedAt, now, hours)}',
 };
 
 /// That a terminal ended, and when, as its row and its own view say it:
 /// `Ended at 14:20`, or `Ended` alone with no time told of it.
-String endedWords(DateTime? at, DateTime now) =>
-    at == null ? 'Ended' : 'Ended ${_atWhen(at, now)}';
+String endedWords(DateTime? at, DateTime now, Hours hours) =>
+    at == null ? 'Ended' : 'Ended ${_atWhen(at, now, hours)}';
 
 /// Since when a terminal's row says it runs (design page 38's `.pt-r.t
 /// .cch`): since its start while it runs, then from its start to its end.
-String terminalSince(ChatTerminal terminal, DateTime now) => switch (terminal) {
+String terminalSince(
+  ChatTerminal terminal,
+  DateTime now,
+  Hours hours,
+) => switch (terminal) {
   ChatTerminal(running: false, :final endedAt?) =>
-    '${sinceWhen(terminal.startedAt, now)} to ${sinceWhen(endedAt, now)}',
-  _ => 'since ${sinceWhen(terminal.startedAt, now)}',
+    '${sinceWhen(terminal.startedAt, now, hours)} to ${sinceWhen(endedAt, now, hours)}',
+  _ => 'since ${sinceWhen(terminal.startedAt, now, hours)}',
 };
 
 /// When [at] was, after a word: at its time that day, else as a since says
 /// it, yesterday or its date ([sinceWhen]).
-String _atWhen(DateTime at, DateTime now) {
-  final when = sinceWhen(at, now);
+String _atWhen(DateTime at, DateTime now, Hours hours) {
+  final when = sinceWhen(at, now, hours);
   final day = at.toLocal();
   final today = now.toLocal();
   return day.year == today.year &&
@@ -288,9 +300,10 @@ class _TerminalColumns {
     required this.narrower,
   });
 
-  /// The columns of rows [width] wide.
-  factory _TerminalColumns.at(double width) {
-    final room = width - _least - _printedLeast;
+  /// The columns of rows [width] wide, whose hours are wider by [widens] than
+  /// the drawing's ([hourWidens]).
+  factory _TerminalColumns.at(double width, {required double widens}) {
+    final room = width - _least - _printedLeast - widens;
     final held = columnsIn(room, const [_word, _apart, _since]);
     return _TerminalColumns._(
       word: held > 0,
@@ -338,6 +351,7 @@ class TerminalTreeRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => _labelsChange(terminal, now),
@@ -345,9 +359,12 @@ class TerminalTreeRow extends HookConsumerWidget {
     final muted = TextStyle(color: palette.ink3);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = _TerminalColumns.at(constraints.maxWidth);
+        final columns = _TerminalColumns.at(
+          constraints.maxWidth,
+          widens: hourWidens(context, muted),
+        );
         final running = terminal.running ? 'running' : 'ended';
-        final since = terminalSince(terminal, now);
+        final since = terminalSince(terminal, now, hours);
         // What its columns have no room for, under its name.
         final under = [if (!columns.word) running, if (!columns.since) since];
         final name = Text(
@@ -370,7 +387,10 @@ class TerminalTreeRow extends HookConsumerWidget {
               children: [
                 Flexible(
                   child: WholeLine(
-                    child: Text(terminalStep(terminal, now), style: muted),
+                    child: Text(
+                      terminalStep(terminal, now, hours),
+                      style: muted,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),

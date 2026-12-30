@@ -37,8 +37,8 @@ import 'time.dart';
 
 /// What [pause]'s line says (the shell page, pauseone): Paused or Resumed
 /// and when, at its time today, then yesterday, then on its date.
-String pauseLabel(Pause pause, DateTime now) =>
-    whenLabelOf(pause.resumed ? 'Resumed' : 'Paused', pause.at, now);
+String pauseLabel(Pause pause, DateTime now, Hours hours) =>
+    whenLabelOf(pause.resumed ? 'Resumed' : 'Paused', pause.at, now, hours);
 
 /// What a chat whose agent is starting says it does, once its start shows
 /// ([Chat.starting]; A487), in its live line, its row, its team's strip and
@@ -50,9 +50,9 @@ const startingLabel = 'Starting';
 /// `Starting fresh…` while your Start fresh is on its way (A426);
 /// its coordinator's shows the call that started it (S178; the owner's n6 on
 /// page 27).
-String freshLabel(Pause fresh, DateTime now) => fresh.starting
+String freshLabel(Pause fresh, DateTime now, Hours hours) => fresh.starting
     ? 'Starting fresh…'
-    : '${whenLabelOf('Started fresh', fresh.at, now)} · a new session';
+    : '${whenLabelOf('Started fresh', fresh.at, now, hours)} · a new session';
 
 /// What [pause]'s line says after its words: after a restart's, what
 /// stopped it (S233; design page 41, section 4): `Paused at 14:33 · WSL

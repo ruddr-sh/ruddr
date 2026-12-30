@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/disk_trouble.dart';
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
@@ -291,7 +292,11 @@ void main() {
 
     test('when its line is read on the day it ended, '
         'then it says yesterday for the night before.', () {
-      final says = diskOutageLabel(outage, DateTime(2026, 11, 5, 9));
+      final says = diskOutageLabel(
+        outage,
+        DateTime(2026, 11, 5, 9),
+        Hours.twentyFour,
+      );
 
       expect(
         says,
@@ -301,7 +306,11 @@ void main() {
 
     test('when its line is read a week later, '
         'then it names both days.', () {
-      final says = diskOutageLabel(outage, DateTime(2026, 11, 12, 9));
+      final says = diskOutageLabel(
+        outage,
+        DateTime(2026, 11, 12, 9),
+        Hours.twentyFour,
+      );
 
       expect(
         says,

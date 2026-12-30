@@ -90,6 +90,7 @@ class DecisionCardView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final id = card.decision;
     final held = ref.watch(chatDecisionProvider((chat, id)));
     if (held == null) {
@@ -251,7 +252,7 @@ class DecisionCardView extends ConsumerWidget {
             Decision(state: DecisionState.notBlocking, :final goesOnWith?)
                 when !check =>
               'Not blocking · goes on with $goesOnWith',
-            _ => stampLabel(card.at, now),
+            _ => stampLabel(card.at, now, hours),
           }, style: meta),
         ],
       ),

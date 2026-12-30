@@ -20,6 +20,7 @@ add_executable(${BINARY_NAME} WIN32
   "sign_in_start.cpp"
   "stale_win.cpp"
   "store_updates.cpp"
+  "system_hours.cpp"
   "system_motion.cpp"
   "utils.cpp"
   "win32_window.cpp"

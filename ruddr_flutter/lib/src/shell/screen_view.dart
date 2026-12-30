@@ -466,7 +466,7 @@ class TerminalNotes extends HookConsumerWidget {
     );
     final ended = (ran || end != null) && terminal is! SignInTerminal
         ? [
-            endedWords(at, now),
+            endedWords(at, now, Hours.of(context)),
             if (end?.restarted ?? false) 'as your PC restarted',
           ].join(', ')
         : null;

@@ -707,20 +707,25 @@ final class Routines implements OwedRuns {
     for (final line in _lines[chatId] ?? const <RoutineMove>[]) _itemOf(line),
   ];
 
-  static ChatItem _itemOf(RoutineMove line) => ChatItem(
-    id: 'routine:${line.id}',
-    kind: ChatItemKind.routine,
-    truncated: false,
-    running: false,
-    queued: false,
-    at: line.at,
-    routine: RoutineLine(
-      name: line.name,
-      step: line.step,
-      by: line.by,
-      runs: line.runs,
-    ),
-  );
+  static ChatItem _itemOf(RoutineMove line) {
+    final named = timesIn(line.runs);
+    return ChatItem(
+      id: 'routine:${line.id}',
+      kind: ChatItemKind.routine,
+      truncated: false,
+      running: false,
+      queued: false,
+      at: line.at,
+      routine: RoutineLine(
+        name: line.name,
+        step: line.step,
+        by: line.by,
+        runs: line.runs,
+        days: named?.days,
+        times: named?.times,
+      ),
+    );
+  }
 
   /// Keeps [row]'s [step], done [by] its agent or you, now, and shows it in
   /// its chat's thread. One the database refuses is logged, and the change
@@ -811,8 +816,12 @@ final class Routines implements OwedRuns {
   /// doesn't hold.
   Routine _keep(Routine row) {
     final cron = Cron.parse(row.cron ?? '');
+    final words = cron == null ? null : wordsOfCron(cron);
+    final named = timesIn(words);
     return _rows[row.id!] = row.copyWith(
-      runs: cron == null ? null : wordsOfCron(cron),
+      runs: words,
+      days: named?.days,
+      times: named?.times,
       clockOffset: cron != null && namesTimesOfDay(cron)
           ? offsetAt(row.nextAt ?? _now()).inMinutes
           : null,

@@ -195,6 +195,7 @@ class _Node extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final clock = ref.watch(clockProvider);
     final at = node.at;
     final now = useTime(
@@ -209,7 +210,7 @@ class _Node extends HookConsumerWidget {
         ? null
         : node.release
         ? dayLabel(at, now)
-        : buildLabel(at, now);
+        : buildLabel(at, now, hours);
     final dot = node.running
         ? Container(
             width: 15,

@@ -144,6 +144,7 @@ class UnreachedButton extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => tryingAgainChanges(reach, now),
@@ -152,7 +153,7 @@ class UnreachedButton extends HookConsumerWidget {
     return FootButton(
       words: unreachedWords,
       detail: [
-        if (since != null) 'since ${stampLabel(since, now)}',
+        if (since != null) 'since ${stampLabel(since, now, hours)}',
         tryingAgain(reach, now),
       ].join(' · '),
       tip: 'Try again now',
@@ -483,6 +484,7 @@ class UnreachedLine extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final now = ref.watch(serverReachProvider);
     final last = useRef(now);
     if (now.lost) last.value = now;
@@ -495,7 +497,7 @@ class UnreachedLine extends HookConsumerWidget {
       },
     );
     final detail = switch (reach.since) {
-      final at? when since => 'since ${stampLabel(at, time)}',
+      final at? when since => 'since ${stampLabel(at, time, hours)}',
       _ when onTailscale(ref.watch(serverAddressProvider)) => _tailscaleWords,
       _ => tryingAgain(reach, time),
     };

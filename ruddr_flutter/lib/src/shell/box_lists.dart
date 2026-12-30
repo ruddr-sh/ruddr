@@ -884,6 +884,7 @@ List<Listed> _mentionRows(BuildContext context, _See see, String query) {
     },
     chats,
     see(clockProvider).now(),
+    Hours.of(context),
     agents: see(agentsProvider).value ?? Agents.none,
     note: MentionsFor.noteAt(context),
   );

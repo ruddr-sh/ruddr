@@ -197,6 +197,47 @@ void main() {
     },
   );
 
+  test(
+    'Given a routine\'s words, "Mondays and Thursdays at 09:00, 14:30 and 20:00", '
+    'when their days and their times are read apart, '
+    'then they are its two days, and three times in minutes after midnight.',
+    () {
+      final named = timesIn('Mondays and Thursdays at 09:00, 14:30 and 20:00')!;
+
+      expect(
+        (named.days, named.times.join(' ')),
+        ('Mondays and Thursdays', '540 870 1200'),
+      );
+    },
+  );
+
+  test('Given a routine\'s words, "The 1st of each month at 00:05", '
+      'when their days and their time are read apart, '
+      'then they are the 1st of each month, and 5 minutes after midnight.', () {
+    final named = timesIn('The 1st of each month at 00:05')!;
+
+    expect(
+      (named.days, named.times.join(' ')),
+      ('The 1st of each month', '5'),
+    );
+  });
+
+  test('Given a routine\'s words, "Every 2 hours at :15", '
+      'when their days and their times are read apart, '
+      'then they name none.', () {
+    final named = timesIn('Every 2 hours at :15');
+
+    expect(named, isNull);
+  });
+
+  test('Given a routine whose cron has no words, '
+      'when its days and its times are read apart, '
+      'then they name none.', () {
+    final named = timesIn(null);
+
+    expect(named, isNull);
+  });
+
   test('Given a routine set for 8:00 every day, '
       'when whether its words name a time of day is asked, '
       'then they do, on the PC\'s clock (L700).', () {

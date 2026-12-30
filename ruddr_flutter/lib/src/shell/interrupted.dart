@@ -113,35 +113,41 @@ DateTime? _resumeChange(DateTime? at, DateTime now) {
 
 /// When a chat a usage limit holds resumes (A165), as its row in Chats says
 /// it in its time's place: "resumes 11:01", "resumes Mon 11:01"; a wait for
-/// room its time alone, "Sun 01:01", as the page draws it; "Resuming…" once
-/// that minute is over. Null for none known.
-String? limitWaitTime(Interruption wait, DateTime now) =>
-    switch ((wait.waitsFor, wait.resumesAt)) {
-      (_, null) => null,
-      (_, final at?) when minuteOver(at, now) => resumingLabel,
-      (LimitWait.room, final at?) => tryLabel(at, now),
-      (_, final at?) => 'resumes ${tryLabel(at, now)}',
-    };
+/// room its time alone, "Sun 01:01", as the page draws it, and so does any
+/// wait said [alone], for want of room; "Resuming…" once that minute is over.
+/// Null for none known.
+String? limitWaitTime(
+  Interruption wait,
+  DateTime now,
+  Hours hours, {
+  bool alone = false,
+}) => switch ((wait.waitsFor, wait.resumesAt)) {
+  (_, null) => null,
+  (_, final at?) when minuteOver(at, now) => resumingLabel,
+  (final waitsFor, final at?) when alone || waitsFor == LimitWait.room =>
+    tryLabel(at, now, hours),
+  (_, final at?) => 'resumes ${tryLabel(at, now, hours)}',
+};
 
 /// When a chat a usage limit holds resumes (A165), as its row in
 /// Interrupted says it: "resumes 11:01", or for room "waits until Sun
 /// 01:01"; "Resuming…" once that minute is over. Null for none known.
-String? limitWaitWhen(Interruption wait, DateTime now) =>
+String? limitWaitWhen(Interruption wait, DateTime now, Hours hours) =>
     switch ((wait.waitsFor, wait.resumesAt)) {
       (_, null) => null,
       (_, final at?) when minuteOver(at, now) => resumingLabel,
-      (LimitWait.room, final at?) => 'waits until ${tryLabel(at, now)}',
-      (_, final at?) => 'resumes ${tryLabel(at, now)}',
+      (LimitWait.room, final at?) => 'waits until ${tryLabel(at, now, hours)}',
+      (_, final at?) => 'resumes ${tryLabel(at, now, hours)}',
     };
 
 /// The word a chat a usage limit holds reads in its team's strip (A165; the
 /// limits page's `#wait`, pin 1): "waits · 11:01", or "waits" with no time
 /// known, and "resuming…" once that minute is over; never hc's "error".
-String limitWaitWord(Interruption wait, DateTime now) =>
+String limitWaitWord(Interruption wait, DateTime now, Hours hours) =>
     switch (wait.resumesAt) {
       null => 'waits',
       final at when minuteOver(at, now) => resumingLabel.toLowerCase(),
-      final at => 'waits · ${tryLabel(at, now)}',
+      final at => 'waits · ${tryLabel(at, now, hours)}',
     };
 
 /// When the words of a chat a usage limit holds next change after [now]
@@ -195,7 +201,7 @@ String? limitWindowWords(UsageWindowKind? window, {String? model}) =>
 /// out, which no try gets past, "pick another model" while it waits for
 /// you, and once you picked another, its try on it, "trying again at
 /// 16:11" (S506, A348). Null with no next try known.
-String? nextTryWords(Interruption interruption, DateTime now) {
+String? nextTryWords(Interruption interruption, DateTime now, Hours hours) {
   if (interruption.waitsForYouSince case final gaveUp?) {
     return switch (interruption.cause) {
       InterruptionCause.notInPlan => pickAnotherModel,
@@ -208,11 +214,11 @@ String? nextTryWords(Interruption interruption, DateTime now) {
     (_, null) => null,
     (_, final next?) when minuteOver(next, now) => resumingLabel,
     (InterruptionCause.usageLimit || InterruptionCause.login, final next?) =>
-      'resumes ${tryLabel(next, now)}',
+      'resumes ${tryLabel(next, now, hours)}',
     (InterruptionCause.restart, final next?) =>
-      'resumes at ${tryLabel(next, now)}',
+      'resumes at ${tryLabel(next, now, hours)}',
     (_, final next?) => [
-      'trying again at ${tryLabel(next, now)}',
+      'trying again at ${tryLabel(next, now, hours)}',
       if (interruption.attempt >= 1) '(${ordinal(interruption.attempt + 1)})',
     ].join(' '),
   };
@@ -227,8 +233,9 @@ String interruptionWords(
   Interruption interruption,
   AgentDescriptor agent,
   DateTime now,
+  Hours hours,
 ) {
-  final (:why, :next) = interruptionSays(interruption, agent, now);
+  final (:why, :next) = interruptionSays(interruption, agent, now, hours);
   return [?why, ?next].join(' · ');
 }
 
@@ -238,7 +245,8 @@ String interruptionWords(
   Interruption interruption,
   AgentDescriptor agent,
   DateTime now,
-) => switch ((interruption.cause, nextTryWords(interruption, now))) {
+  Hours hours,
+) => switch ((interruption.cause, nextTryWords(interruption, now, hours))) {
   (InterruptionCause.restart, final next?) when !interruption.waitsForYou => (
     why: null,
     next: '${next[0].toUpperCase()}${next.substring(1)}',
@@ -278,12 +286,18 @@ class InterruptionText extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => interruptionWordsChange(interruption, now),
     );
     return Text(
-      interruptionWords(interruption, ref.watch(agentProvider(kind)), now),
+      interruptionWords(
+        interruption,
+        ref.watch(agentProvider(kind)),
+        now,
+        hours,
+      ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: style,
@@ -312,6 +326,7 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
 ({String what, String? detail}) lostConnectionWords(
   LostConnection line,
   AgentDescriptor agent,
+  Hours hours,
 ) {
   final since = line.since ?? line.at;
   final until = line.backAt ?? line.endedAt;
@@ -321,7 +336,7 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
   };
   if (until == null) {
     return (
-      what: '${_causeThen(line.cause, agent)} at ${_clock(since)}',
+      what: '${_causeThen(line.cause, agent)} at ${hourLabel(since, hours)}',
       detail: tries,
     );
   }
@@ -330,7 +345,8 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
     final cause => _causeThen(cause, agent),
   };
   return (
-    what: '$cause from ${_clock(since)} to ${_clock(until)}',
+    what:
+        '$cause from ${hourLabel(since, hours)} to ${hourLabel(until, hours)}',
     detail: switch ((line.endedFor, line.backOn)) {
       (LostConnectionEnd.back, final on?) => '· back on the ${ordinal(on)} try',
       (LostConnectionEnd.back, null) => '· back',
@@ -343,7 +359,11 @@ DateTime? interruptionWordsChange(Interruption? interruption, DateTime now) =>
 /// latest failure, whole, after who said them and when, "Claude, at 04:04:
 /// …"; for a run that ended other than back, why first, as "Paused.". Null
 /// with neither.
-String? lostConnectionTip(LostConnection line, AgentDescriptor agent) {
+String? lostConnectionTip(
+  LostConnection line,
+  AgentDescriptor agent,
+  Hours hours,
+) {
   final why = switch (line.endedFor) {
     null || LostConnectionEnd.back => null,
     LostConnectionEnd.paused => 'Paused.',
@@ -359,20 +379,12 @@ String? lostConnectionTip(LostConnection line, AgentDescriptor agent) {
   };
   final said = switch ((line.words?.trim(), line.wordsAt)) {
     (final words?, final at?) when words.isNotEmpty =>
-      '${agent.name}, at ${_clock(at)}: $words',
+      '${agent.name}, at ${hourLabel(at, hours)}: $words',
     (final words?, null) when words.isNotEmpty => '${agent.name}: $words',
     _ => null,
   };
   final parts = [?why, ?said];
   return parts.isEmpty ? null : parts.join('\n');
-}
-
-/// [at]'s time of day, as a line where a chat's turn stopped says it:
-/// "03:31".
-String _clock(DateTime at) {
-  final local = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}';
 }
 
 /// [n] as an ordinal: 2nd, 3rd, 4th, 11th, 21st.
@@ -434,7 +446,7 @@ DateTime? interruptedWordsChange(List<Chat> chats, DateTime now) => chats
 /// itself, when the first does, "1 resumes at 14:36", "2 resume at 14:36"
 /// (A180; design page 41, section 4). Once the last of their minutes is
 /// over, "1 interrupted · Resuming…" (L619). Null for none.
-String? interruptedWords(List<Chat> chats, DateTime now) {
+String? interruptedWords(List<Chat> chats, DateTime now, Hours hours) {
   if (chats.isEmpty) return null;
   final next = nextTryOf(chats, now);
   if (next != null &&
@@ -442,12 +454,12 @@ String? interruptedWords(List<Chat> chats, DateTime now) {
         (chat) => chat.interrupted?.cause == InterruptionCause.restart,
       )) {
     final resume = chats.length == 1 ? 'resumes' : 'resume';
-    return '${chats.length} $resume at ${tryLabel(next, now)}';
+    return '${chats.length} $resume at ${tryLabel(next, now, hours)}';
   }
   return [
     '${chats.length} interrupted',
     if (next != null)
-      'next try ${tryLabel(next, now)}'
+      'next try ${tryLabel(next, now, hours)}'
     else if (chats.any((chat) => chat.interrupted?.resumesAt != null))
       resumingLabel,
   ].join(' · ');

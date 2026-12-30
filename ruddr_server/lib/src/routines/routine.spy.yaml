@@ -18,6 +18,14 @@ fields:
   ### from its cron each time it's read; null for a cron Ruddr has no words
   ### for, whose next run alone says it.
   runs: String?, !persist
+  ### The days its words name, "Sundays", where they name times of day too:
+  ### the app says them with [times], written as its own device writes the
+  ### hour, in its words' place. Null where they name none, and from a server
+  ### before it, whose words stand as they come.
+  days: String?, !persist
+  ### Those times of day, each in minutes after midnight on the PC's clock;
+  ### null with [days].
+  times: List<int>?, !persist
   ### How many minutes the PC's clock, which its words' time of day is on,
   ### stands from UTC at its next run, so that a phone in another zone says
   ### whose time it is. Null where its words name no time of day, and from a

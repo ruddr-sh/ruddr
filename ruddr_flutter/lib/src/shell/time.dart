@@ -10,6 +10,7 @@ import '../backend/clock.dart';
 import '../model/count_label.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/middle_cut.dart' show lineWidthOf;
 
 export '../backend/clock.dart' show clockProvider;
 
@@ -52,11 +53,27 @@ DateTime useTime(Clock clock, DateTime? Function(DateTime now) next) {
   return now;
 }
 
+/// How this device writes the time of day, by its own system's choice: 2:31 PM
+/// or 14:31. What draws an hour reads it here, so that it's drawn again as you
+/// change it there with Ruddr open (`system_hours.dart`).
+enum Hours {
+  twelve,
+  twentyFour;
+
+  /// The system's, as what's over [context] has it.
+  static Hours of(BuildContext context) =>
+      where(twentyFour: MediaQuery.alwaysUse24HourFormatOf(context));
+
+  /// The one a system that says [twentyFour] writes.
+  static Hours where({required bool twentyFour}) =>
+      twentyFour ? Hours.twentyFour : Hours.twelve;
+}
+
 /// When [at] was, as the rail's rows say it: now within the minute, then as
 /// [stampLabel] says it.
-String whenLabel(DateTime at, DateTime now) {
+String whenLabel(DateTime at, DateTime now, Hours hours) {
   if (now.difference(at) < const Duration(minutes: 1)) return 'now';
-  return stampLabel(at, now);
+  return stampLabel(at, now, hours);
 }
 
 /// How a message's time over its bubble is drawn (the chat page's `.who`),
@@ -66,10 +83,10 @@ TextStyle stampStyle(BuildContext context) =>
 
 /// When [at] was, as a message's label says it: the time that day, Yesterday,
 /// and the date before that.
-String stampLabel(DateTime at, DateTime now) {
+String stampLabel(DateTime at, DateTime now, Hours hours) {
   final day = at.toLocal();
   final today = now.toLocal();
-  if (_sameDay(day, today)) return hourLabel(day);
+  if (_sameDay(day, today)) return hourLabel(day, hours);
   if (_sameDay(day, DateTime(today.year, today.month, today.day - 1))) {
     return 'Yesterday';
   }
@@ -80,8 +97,8 @@ String stampLabel(DateTime at, DateTime now) {
 /// [what] and when it was, at [at], as a line in words says it: at its time
 /// today, then yesterday, then on its date, as "Paused at 18:42", "Resolved by
 /// you yesterday". It changes as [stampLabel] does.
-String whenLabelOf(String what, DateTime at, DateTime now) {
-  final when = stampLabel(at, now);
+String whenLabelOf(String what, DateTime at, DateTime now, Hours hours) {
+  final when = stampLabel(at, now, hours);
   if (_sameDay(at.toLocal(), now.toLocal())) return '$what at $when';
   return '$what ${when == 'Yesterday' ? 'yesterday' : 'on $when'}';
 }
@@ -99,7 +116,7 @@ class Stamp extends HookConsumerWidget {
   });
 
   final DateTime at;
-  final String Function(DateTime at, DateTime now) says;
+  final String Function(DateTime at, DateTime now, Hours hours) says;
   final TextStyle? style;
 
   /// How many lines it takes at the most, cut at its end.
@@ -112,7 +129,7 @@ class Stamp extends HookConsumerWidget {
       (now) => stampLabelChanges(at, now),
     );
     return Text(
-      says(at, now),
+      says(at, now, Hours.of(context)),
       maxLines: maxLines,
       overflow: maxLines == null ? null : TextOverflow.ellipsis,
       style: style,
@@ -120,24 +137,46 @@ class Stamp extends HookConsumerWidget {
   }
 }
 
-/// The time of day [at] is, as a message's label says it on its day:
-/// 14:45.
-String hourLabel(DateTime at) {
+/// The time of day [at] is, as a message's label says it on its day: 14:45, or
+/// 2:45 PM.
+String hourLabel(DateTime at, Hours hours) {
   final local = at.toLocal();
+  return hourOfDayLabel(local.hour, local.minute, hours);
+}
+
+/// The time of day [hour] and [minute] are on any clock, as every hour the app
+/// says is written: 14:45, or 2:45 PM, whose two parts no line breaks between.
+String hourOfDayLabel(int hour, int minute, Hours hours) {
   String two(int n) => n.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}';
+  return switch (hours) {
+    Hours.twentyFour => '${two(hour)}:${two(minute)}',
+    Hours.twelve =>
+      '${(hour + 11) % 12 + 1}:${two(minute)}'
+          '\u00A0${hour < 12 ? 'AM' : 'PM'}',
+  };
+}
+
+/// How much wider the widest hour is as this device writes it than 14:31, set
+/// in [style] under [context]: what a column drawn for 14:31 widens by, none
+/// where hours are written so.
+double hourWidens(BuildContext context, TextStyle style) {
+  double widest(Hours hours) => math.max(
+    lineWidthOf(context, hourOfDayLabel(10, 0, hours), style: style),
+    lineWidthOf(context, hourOfDayLabel(22, 0, hours), style: style),
+  );
+  final hours = Hours.of(context);
+  return hours == Hours.twentyFour
+      ? 0
+      : widest(hours) - widest(Hours.twentyFour);
 }
 
 /// When a build first ran at [at], as its node on the changes' timeline
 /// names it (design page 13): Today or Yesterday, else its date as
 /// [stampLabel] gives it, then its time.
-String buildLabel(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  final today = now.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final time = '${two(day.hour)}:${two(day.minute)}';
-  if (_sameDay(day, today)) return 'Today $time';
-  return '${stampLabel(at, now)} $time';
+String buildLabel(DateTime at, DateTime now, Hours hours) {
+  final time = hourLabel(at, hours);
+  if (sameDay(at, now)) return 'Today $time';
+  return '${stampLabel(at, now, hours)} $time';
 }
 
 /// When [at] was, as a since still running says it with its time, as a
@@ -145,12 +184,10 @@ String buildLabel(DateTime at, DateTime now) {
 /// Next*): its time today, then yesterday or its date, as the team's strip
 /// says a since (`sinceWhen`), followed by its time, so that one begun
 /// before midnight still says when.
-String sinceTimeLabel(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final time = '${two(day.hour)}:${two(day.minute)}';
-  if (_sameDay(day, now.toLocal())) return time;
-  final when = stampLabel(at, now);
+String sinceTimeLabel(DateTime at, DateTime now, Hours hours) {
+  final time = hourLabel(at, hours);
+  if (sameDay(at, now)) return time;
+  final when = stampLabel(at, now, hours);
   return '${when == 'Yesterday' ? 'yesterday' : when} $time';
 }
 
@@ -167,14 +204,8 @@ DateTime? buildLabelChanges(DateTime at, DateTime now) =>
 /// When [at] was, as a line of a chat's state says it on its timeline
 /// (quiet.md, *A block is its title over a timeline*): the time that day,
 /// and the date before that, as [dayLabel] gives it.
-String lineTimeLabel(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  if (_sameDay(day, now.toLocal())) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(day.hour)}:${two(day.minute)}';
-  }
-  return dayLabel(at, now);
-}
+String lineTimeLabel(DateTime at, DateTime now, Hours hours) =>
+    sameDay(at, now) ? hourLabel(at, hours) : dayLabel(at, now);
 
 /// When [lineTimeLabel] of [at] next changes after [now]: at midnight while
 /// it gives the time, then as [dayLabelChanges] says.
@@ -231,42 +262,43 @@ String wholeDateLabel(DateTime at, DateTime now) {
 /// The day a routine's next run, [at], is on at [now], as its row says it
 /// (design page 117): "today at 14:00", "tomorrow", and the date after that,
 /// "on 3 January".
-String nextRunLabel(DateTime at, DateTime now) => switch (daysUntil(at, now)) {
-  <= 0 => 'today at ${hourLabel(at)}',
-  1 => 'tomorrow',
-  _ => 'on ${wholeDateLabel(at, now)}',
-};
+String nextRunLabel(DateTime at, DateTime now, Hours hours) =>
+    switch (daysUntil(at, now)) {
+      <= 0 => 'today at ${hourLabel(at, hours)}',
+      1 => 'tomorrow',
+      _ => 'on ${wholeDateLabel(at, now)}',
+    };
 
 /// A routine's next run, [at], at [now], as the routine opened says it
 /// (design page 117): "Today, 14:00", "Tomorrow, 08:00", and the date after
 /// that, "3 January, 10:00".
-String nextRunTimeLabel(DateTime at, DateTime now) {
+String nextRunTimeLabel(DateTime at, DateTime now, Hours hours) {
   final day = switch (daysUntil(at, now)) {
     <= 0 => 'Today',
     1 => 'Tomorrow',
     _ => wholeDateLabel(at, now),
   };
-  return '$day, ${hourLabel(at)}';
+  return '$day, ${hourLabel(at, hours)}';
 }
 
 /// A routine's next run, [at], at [now], in the phone's Overview's short
 /// words (design page 117's `#phone-project`): its day of the week within a
 /// week, "Mon, 02:00", and its date after that, "10 January, 09:00".
-String nextRunShortLabel(DateTime at, DateTime now) {
+String nextRunShortLabel(DateTime at, DateTime now, Hours hours) {
   final day = daysUntil(at, now) < 7
       ? _weekdays[at.toLocal().weekday - 1]
       : wholeDateLabel(at, now);
-  return '$day, ${hourLabel(at)}';
+  return '$day, ${hourLabel(at, hours)}';
 }
 
 /// When a routine ran, [at], as its line in the thread opens with it at
 /// [now] (design page 117): its day of the week within a week, "Sunday
 /// 10:00", and its date before that, "3 January 10:00".
-String ranAtLabel(DateTime at, DateTime now) {
+String ranAtLabel(DateTime at, DateTime now, Hours hours) {
   final day = daysUntil(at, now) > -7
       ? _wholeWeekdays[at.toLocal().weekday - 1]
       : wholeDateLabel(at, now);
-  return '$day ${hourLabel(at)}';
+  return '$day ${hourLabel(at, hours)}';
 }
 
 /// The day [at] was, as the label beside a thread's thumb names it on the
@@ -547,13 +579,11 @@ int daysUntil(DateTime at, DateTime now) {
 /// When [at], a time to come, is at [now], as an interruption's next try
 /// and a window's run-out say it: its time on its day, "17:42"; within the
 /// week, its weekday too, "Fri 00:10"; and later, its date, "Nov 28 00:10".
-String tryLabel(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  final time = '${two(day.hour)}:${two(day.minute)}';
+String tryLabel(DateTime at, DateTime now, Hours hours) {
+  final time = hourLabel(at, hours);
   final days = daysUntil(at, now);
   if (days <= 0) return time;
-  if (days < 7) return '${_weekdays[day.weekday - 1]} $time';
+  if (days < 7) return '${_weekdays[at.toLocal().weekday - 1]} $time';
   return '${dayLabel(at, now)} $time';
 }
 

@@ -516,17 +516,19 @@ class _NewSince extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final tall = TextSize.box(context, 34);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final since = this.since;
     final words = switch (since) {
       null => '$count new',
-      _ when phone => '$count new since ${lineTimeLabel(since, now)}',
+      _ when phone => '$count new since ${lineTimeLabel(since, now, hours)}',
       _
           when lineTimeLabelChanges(since, now) != null &&
-              lineTimeLabel(since, now).contains(':') =>
-        '$count new since you read it at ${lineTimeLabel(since, now)}',
-      _ => '$count new since you read it on ${lineTimeLabel(since, now)}',
+              lineTimeLabel(since, now, hours).contains(':') =>
+        '$count new since you read it at ${lineTimeLabel(since, now, hours)}',
+      _ =>
+        '$count new since you read it on ${lineTimeLabel(since, now, hours)}',
     };
     final full = this.full;
     return Container(
@@ -838,6 +840,7 @@ class StateRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final hovered = useState(false);
     final rest = useRef<Timer?>(null);
@@ -904,15 +907,16 @@ class StateRow extends HookConsumerWidget {
       ),
       onRead: onRead,
     );
+    final stamp = TextStyle(
+      fontSize: FontSizes.xs,
+      color: palette.ink3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final time = Text(
-      stand == Stand.next ? '' : lineTimeLabel(block.changedAt, now),
+      stand == Stand.next ? '' : lineTimeLabel(block.changedAt, now, hours),
       maxLines: 1,
       softWrap: false,
-      style: TextStyle(
-        fontSize: FontSizes.xs,
-        color: palette.ink3,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+      style: stamp,
     );
     final ack = SizedBox.square(
       dimension: 22,
@@ -962,7 +966,7 @@ class StateRow extends HookConsumerWidget {
         SizedBox(width: 40, child: _Members(members: block.members)),
         _gap,
         SizedBox(
-          width: 40,
+          width: 40 + hourWidens(context, stamp),
           child: Align(alignment: Alignment.centerRight, child: time),
         ),
         _gap,
@@ -1352,7 +1356,12 @@ class StateHistory extends StatelessWidget {
 
   /// Where its words start, from the list's left: the thread and the field
   /// under it start there too.
-  static const wordsAt = _rowTitle + _after + _Step.time + _Step.gap;
+  static double wordsAt(BuildContext context) =>
+      _rowTitle +
+      _after +
+      _Step.time +
+      hourWidens(context, _Step.stamp) +
+      _Step.gap;
 
   /// Where a row's title starts, from the list's left (the page's `.r`).
   static const _rowTitle = 36.0;
@@ -1413,8 +1422,12 @@ class _Step extends StatelessWidget {
   final DateTime now;
   final bool latest;
 
-  /// How wide its time is.
+  /// How wide its time is, at 24 hours ([hourWidens]), and its type.
   static const time = 34.0;
+  static const stamp = TextStyle(
+    fontSize: FontSizes.xs,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
 
   /// The room between its time and its words.
   static const gap = 10.0;
@@ -1425,6 +1438,7 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final ink = latest ? palette.ink2 : palette.ink3;
     return DefaultTextStyle.merge(
       style: TextStyle(fontSize: FontSizes.xs, height: 1.6, color: ink),
@@ -1436,14 +1450,14 @@ class _Step extends StatelessWidget {
             children: [
               SizedBox(
                 // As wide as its time grows with the phone's text.
-                width: time * TextSize.times(context, FontSizes.xs),
+                width:
+                    time * TextSize.times(context, FontSizes.xs) +
+                    hourWidens(context, stamp),
                 child: Text(
-                  lineTimeLabel(line.at, now),
+                  lineTimeLabel(line.at, now, hours),
                   maxLines: 1,
                   softWrap: false,
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+                  style: stamp,
                 ),
               ),
               const SizedBox(width: gap),
@@ -1559,7 +1573,7 @@ class _Thread extends HookConsumerWidget {
           : Padding(
               // At the history's words, which it follows.
               padding: EdgeInsets.fromLTRB(
-                StateHistory.wordsAt,
+                StateHistory.wordsAt(context),
                 0,
                 phone ? 12 : 10,
                 8,
@@ -1598,7 +1612,12 @@ class _Ask extends ConsumerWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     return Padding(
       // At the history's words, which it follows.
-      padding: EdgeInsets.fromLTRB(StateHistory.wordsAt, 0, phone ? 12 : 10, 8),
+      padding: EdgeInsets.fromLTRB(
+        StateHistory.wordsAt(context),
+        0,
+        phone ? 12 : 10,
+        8,
+      ),
       child: MessageBox(
         draft: _askBoxOf(chat, block.id),
         look: BoxLook.card.at(FontSizes.s),

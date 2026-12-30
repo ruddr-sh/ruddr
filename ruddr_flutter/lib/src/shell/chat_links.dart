@@ -157,13 +157,14 @@ class ArtifactRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final ArtifactLink(:url, :title, :path, :version, :at) = artifact;
     return ListedRow(
       leading: Glyph(Glyphs.web, size: 14, color: palette.ink3),
       title: title ?? addressShownOf(url),
       meta: version == null ? null : 'v$version',
       end: Text(
-        stampLabel(at, now),
+        stampLabel(at, now, hours),
         style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
       ),
       under: path ?? addressShownOf(url),
@@ -200,6 +201,7 @@ class LinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final ChatLink(:url, :title, :from, :local, :at) = link;
     final shown = linkShownOf(url);
     final said = [?title, if (from != null) 'from $from'].join(', ');
@@ -213,7 +215,7 @@ class LinkRow extends StatelessWidget {
       title: named ? title ?? shown : shown,
       meta: local && !named ? 'local' : null,
       end: Text(
-        stampLabel(at, now),
+        stampLabel(at, now, hours),
         style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
       ),
       cover: switch (onRemove) {

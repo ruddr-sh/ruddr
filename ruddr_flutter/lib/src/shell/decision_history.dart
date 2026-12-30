@@ -551,8 +551,9 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final at = this.at;
-    final stamp = at == null ? null : stampLabel(at, now);
+    final stamp = at == null ? null : stampLabel(at, now, hours);
     final stamped = TextStyle(
       fontFamily: Fonts.mono,
       fontSize: 11,

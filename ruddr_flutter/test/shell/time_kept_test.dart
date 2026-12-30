@@ -20,7 +20,10 @@ class WhenItCame extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final now = useTime(clock, (now) => whenLabelChanges(at, now));
-    return Text(whenLabel(at, now), textDirection: TextDirection.ltr);
+    return Text(
+      whenLabel(at, now, Hours.twentyFour),
+      textDirection: TextDirection.ltr,
+    );
   }
 }
 

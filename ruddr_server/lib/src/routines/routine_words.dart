@@ -20,7 +20,7 @@ String? wordsOfCron(Cron cron) {
     ].join();
   }
   if (hours.length > _listed) return null;
-  return '$days at '
+  return '$days$_at'
       '${_listOf([for (final hour in hours) '${_two(hour)}:${_two(minute)}'])}';
 }
 
@@ -28,6 +28,28 @@ String? wordsOfCron(Cron cron) {
 /// many hours apart it runs; false for one with no words.
 bool namesTimesOfDay(Cron cron) =>
     wordsOfCron(cron) != null && _hoursApart(cron) == null;
+
+/// The days that [words], as [wordsOfCron] made them, name, and each time of
+/// day, in minutes after midnight, for the app to write the hour as its own
+/// device does (A676): "Weekdays" and 540 of "Weekdays at 09:00". Read from
+/// the words, as a line in the thread keeps those of its time alone. Null
+/// where they name no time of day.
+({String days, List<int> times})? timesIn(String? words) {
+  final at = words?.lastIndexOf(_at) ?? -1;
+  if (words == null || at < 0) return null;
+  final times = [
+    for (final time in words.substring(at + _at.length).split(_apart))
+      if (_time.firstMatch(time) case final read?)
+        int.parse(read[1]!) * 60 + int.parse(read[2]!),
+  ];
+  // Every few hours, at a minute of each, is at no time of day.
+  return times.isEmpty ? null : (days: words.substring(0, at), times: times);
+}
+
+/// What stands between the days and the times, and between two times.
+const _at = ' at ';
+final _apart = RegExp(', | and ');
+final _time = RegExp(r'^(\d\d):(\d\d)$');
 
 /// How many hours apart [cron] runs, every day from its first; null for one
 /// that runs at times of its own.

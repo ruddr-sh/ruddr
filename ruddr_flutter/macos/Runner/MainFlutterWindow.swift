@@ -7,6 +7,7 @@ import window_manager
 class MainFlutterWindow: NSWindow {
   private var head: WindowHead?
   private var motion: SystemMotion?
+  private var hours: SystemHours?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -18,6 +19,7 @@ class MainFlutterWindow: NSWindow {
     hearApp(on: flutterViewController.engine.binaryMessenger)
     head = WindowHead(of: self, messenger: flutterViewController.engine.binaryMessenger)
     motion = SystemMotion(messenger: flutterViewController.engine.binaryMessenger)
+    hours = SystemHours(messenger: flutterViewController.engine.binaryMessenger)
     NextVersionChannel.start(on: flutterViewController.engine.binaryMessenger)
     CopiedPicture.start(on: flutterViewController.engine.binaryMessenger)
 

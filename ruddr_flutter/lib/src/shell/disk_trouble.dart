@@ -44,7 +44,7 @@ String diskTroubleWords(DiskTrouble trouble) =>
 /// What the foot says after [diskTroubleWords] at [now]: since when and
 /// what it means for what you send, or, nearly full, what comes once it's
 /// full.
-String diskTroubleDetail(DiskTrouble trouble, DateTime now) {
+String diskTroubleDetail(DiskTrouble trouble, DateTime now, Hours hours) {
   final means = switch (trouble.kind) {
     DiskTroubleKind.refuses => 'nothing you send is kept',
     DiskTroubleKind.full => 'Ruddr continues once it has room',
@@ -54,7 +54,7 @@ String diskTroubleDetail(DiskTrouble trouble, DateTime now) {
   };
   return switch (trouble.since) {
     final since? when trouble.keepsNothing =>
-      'since ${sinceTimeLabel(since, now)} · $means',
+      'since ${sinceTimeLabel(since, now, hours)} · $means',
     _ => means,
   };
 }
@@ -73,13 +73,13 @@ DateTime? diskTroubleChanges(DiskTrouble trouble, DateTime now) =>
 /// What an outage's line says in its chat at [now]: from when to when the
 /// disk took no writes, by the hours alone within one day; or, while it
 /// lasts, the server's own words of what it cost.
-String diskOutageLabel(DiskOutage outage, DateTime now) {
+String diskOutageLabel(DiskOutage outage, DateTime now, Hours hours) {
   const took = "Your PC's disk took no writes";
   final DiskOutage(:since, :until, :words) = outage;
   if (since == null || until == null) return words ?? took;
   final (from, to) = sameDay(since, until)
-      ? (hourLabel(since), hourLabel(until))
-      : (sinceTimeLabel(since, now), sinceTimeLabel(until, now));
+      ? (hourLabel(since, hours), hourLabel(until, hours))
+      : (sinceTimeLabel(since, now, hours), sinceTimeLabel(until, now, hours));
   return '$took from $from to $to';
 }
 
@@ -92,6 +92,7 @@ class DiskLine extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final now = ref.watch(phoneDiskTroubleProvider);
     final last = useRef(now);
     if (now?.keepsNothing ?? false) last.value = now;
@@ -104,7 +105,7 @@ class DiskLine extends HookConsumerWidget {
     return PhoneHeadWords(
       words: diskTroubleWords(trouble),
       detail: switch (trouble.since) {
-        final since? => 'since ${sinceTimeLabel(since, time)}',
+        final since? => 'since ${sinceTimeLabel(since, time, hours)}',
         null => null,
       },
     );

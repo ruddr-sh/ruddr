@@ -836,7 +836,7 @@ class _TopicRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GroupRow(
     label: topicLabelOf(topic),
-    info: _groupInfo(settled, now),
+    info: _groupInfo(settled, now, Hours.of(context)),
     open: open,
     onTap: onTap,
   );
@@ -845,7 +845,7 @@ class _TopicRow extends StatelessWidget {
 /// How a topic's row of Settled counts [rows], newest first, and says
 /// when they settled: their time when they settled together, as a
 /// design page's round settles its questions, else the newest's.
-String _groupInfo(List<Decision> rows, DateTime now) {
+String _groupInfo(List<Decision> rows, DateTime now, Hours hours) {
   final newest = rows.first.standsSince;
   if (newest == null) return '${rows.length}';
   final together = rows.every(
@@ -854,7 +854,7 @@ String _groupInfo(List<Decision> rows, DateTime now) {
       null => false,
     },
   );
-  final stamp = _rowStamp(newest, now);
+  final stamp = _rowStamp(newest, now, hours);
   if (together) return '${rows.length} · $stamp';
   final when = daysUntil(newest, now) == 0 ? 'at $stamp' : 'on $stamp';
   return '${rows.length} · the newest $when';
@@ -863,8 +863,8 @@ String _groupInfo(List<Decision> rows, DateTime now) {
 /// When [at] was, as a row of the Decisions view stamps it (the decisions
 /// page's `.dv-r .w`): the time on its day, and its date before that, with
 /// its year once it isn't this year's.
-String _rowStamp(DateTime at, DateTime now) =>
-    daysUntil(at, now) == 0 ? stampLabel(at, now) : dayLabel(at, now);
+String _rowStamp(DateTime at, DateTime now, Hours hours) =>
+    daysUntil(at, now) == 0 ? stampLabel(at, now, hours) : dayLabel(at, now);
 
 /// What Find found (the decisions page's find state), in the list's three
 /// groups as the list without Find has them ([_grouped]), but whole: what
@@ -1158,6 +1158,7 @@ class _DecisionRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final tall = TextSize.box(context, 20);
     final hovered = useState(false);
     final selected = look.selected == decision.id;
@@ -1213,17 +1214,19 @@ class _DecisionRow extends HookConsumerWidget {
         ],
       ],
     );
+    final stamp = TextStyle(
+      fontFamily: Fonts.mono,
+      fontSize: 11,
+      color: palette.ink3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final time = Text(
-      at == null ? '' : _rowStamp(at, look.now),
+      at == null ? '' : _rowStamp(at, look.now, hours),
       maxLines: 1,
       textAlign: TextAlign.end,
-      style: TextStyle(
-        fontFamily: Fonts.mono,
-        fontSize: 11,
-        color: palette.ink3,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
+      style: stamp,
     );
+    final widens = hourWidens(context, stamp);
     final where = switch (match) {
       final match? => _whereOf(match),
       null => null,
@@ -1300,7 +1303,7 @@ class _DecisionRow extends HookConsumerWidget {
                   children: [
                     Expanded(child: asked),
                     const SizedBox(width: 10),
-                    SizedBox(width: 44, child: time),
+                    SizedBox(width: 44 + widens, child: time),
                   ],
                 ),
                 if (answer != null) goesWith,
@@ -1332,7 +1335,7 @@ class _DecisionRow extends HookConsumerWidget {
             ),
           ),
           const SizedBox(width: 10),
-          SizedBox(width: 40, child: time),
+          SizedBox(width: 40 + widens, child: time),
         ],
       );
       content = found == null

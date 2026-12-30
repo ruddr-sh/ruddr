@@ -113,6 +113,7 @@ class PauseSteps extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final phone = Popover.inSheet(context);
     final stands = ref.watch(pauseAllProvider);
     final takes = ref.watch(pauseTakesProvider);
@@ -217,18 +218,18 @@ class PauseSteps extends HookConsumerWidget {
       PauseAllStep.paused => 'Every session is kept, and nothing is running.',
       PauseAllStep.resuming => [
         if (all.restartedAt case final at?)
-          '$machine restarted at ${hourLabel(at)}.',
+          '$machine restarted at ${hourLabel(at, hours)}.',
         'Each resumes where it stopped.',
       ].join(' '),
       _ => switch (said.stopsBy) {
         // Pause now cut what it compacted.
         final by? when compacting =>
-          'Each stops by ${hourLabel(by)} at the latest.',
+          'Each stops by ${hourLabel(by, hours)} at the latest.',
         null when compacting =>
           'Each finishes its current step. Those over '
               '${AgentContext.rule ~/ 1000}k compact, then stop.',
         final by? =>
-          'Each finishes its current step, by ${hourLabel(by)} at the latest.',
+          'Each finishes its current step, by ${hourLabel(by, hours)} at the latest.',
         null => 'Each finishes its current step.',
       },
     };

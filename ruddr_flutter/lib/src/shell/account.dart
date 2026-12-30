@@ -578,6 +578,7 @@ class _SignIn extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final ended = this.ended;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -589,7 +590,7 @@ class _SignIn extends ConsumerWidget {
                 warns: refused != null,
               )
             : _Head(
-                'The link ended at ${hourLabel(ended)}',
+                'The link ended at ${hourLabel(ended, hours)}',
                 line: "You weren't signed in, and nothing changed",
               ),
         ..._pairItem(context, onPair),
@@ -636,6 +637,7 @@ class _Waits extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -654,7 +656,7 @@ class _Waits extends ConsumerWidget {
             children: [
               TurningRing(size: 12, ring: palette.line2, lead: palette.ink2),
               Text(
-                'The link works until ${hourLabel(endsAt)}',
+                'The link works until ${hourLabel(endsAt, hours)}',
                 style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
               ),
             ],

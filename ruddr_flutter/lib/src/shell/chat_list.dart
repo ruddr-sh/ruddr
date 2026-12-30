@@ -41,6 +41,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tail_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/width_builder.dart';
 import 'agent_card.dart' show agentTip;
 import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
@@ -1008,6 +1009,7 @@ Widget latestOf(
   ChatNames chats = ChatNames.none,
   bool dotted = false,
   DateTime? now,
+  required Hours hours,
   String? answeredName,
   String find = '',
 }) =>
@@ -1020,6 +1022,7 @@ Widget latestOf(
       chats: chats,
       dotted: dotted,
       now: now,
+      hours: hours,
       answeredName: answeredName,
       find: find,
     ) ??
@@ -1039,7 +1042,14 @@ bool saysLatest(
   required AgentDescriptor agent,
   bool dotted = false,
 }) =>
-    _insteadOfLatest(chat, const TextStyle(), agent: agent, dotted: dotted) ==
+    _insteadOfLatest(
+      chat,
+      const TextStyle(),
+      agent: agent,
+      dotted: dotted,
+      // Whichever way it writes the hour.
+      hours: Hours.twentyFour,
+    ) ==
     null;
 
 /// What [chat]'s row says in its latest message's place ([latestOf]); null
@@ -1053,6 +1063,7 @@ Widget? _insteadOfLatest(
   ChatNames chats = ChatNames.none,
   bool dotted = false,
   DateTime? now,
+  required Hours hours,
   String? answeredName,
   String find = '',
 }) => switch (chat) {
@@ -1087,7 +1098,7 @@ Widget? _insteadOfLatest(
   Chat(starting: true, startsFresh: false, :final startingSince?) => EndCut(
     underWay(startingLabel),
     kept: switch (now) {
-      final now? => ' · since ${sinceWhen(startingSince, now)}',
+      final now? => ' · since ${sinceWhen(startingSince, now, hours)}',
       null => '',
     },
     style: style,
@@ -1130,14 +1141,15 @@ Widget? _insteadOfLatest(
     EndCut(
       command,
       kept: switch ((commandSince, now)) {
-        (final since?, final now?) => ' · since ${sinceWhen(since, now)}',
+        (final since?, final now?) =>
+          ' · since ${sinceWhen(since, now, hours)}',
         _ => '',
       },
       style: style,
     ),
   // Your Start fresh on its way, as its thread's foot says it (A426).
   Chat(line: final Pause starting) when starting.starting => Text(
-    freshLabel(starting, now ?? starting.at),
+    freshLabel(starting, now ?? starting.at, hours),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: style,
@@ -1158,6 +1170,7 @@ Widget? _insteadOfLatest(
       ?subscriptionDetail(
         change,
         now ?? change.at,
+        hours,
         coordinator: coordinator,
         wait: chat.atWork ? null : chat.limitWait,
       ),
@@ -1169,7 +1182,7 @@ Widget? _insteadOfLatest(
     find: find,
   ),
   Chat(line: final LostConnection run) => MessageLine(
-    switch (lostConnectionWords(run, agent)) {
+    switch (lostConnectionWords(run, agent, hours)) {
       (:final what, :final detail) => [what, ?detail].join(' '),
     },
     maxLines: 1,
@@ -1581,6 +1594,7 @@ class ChatRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
     final hovered = useState(false);
@@ -1631,7 +1645,7 @@ class ChatRow extends HookConsumerWidget {
                 soonest == null || at.isBefore(soonest) ? at : soonest,
           ),
     );
-    final resumes = wait == null ? null : limitWaitTime(wait, now);
+    final resumes = wait == null ? null : limitWaitTime(wait, now, hours);
     // A new chat whose start has been on its way past its wait says so in
     // its time's place (A425's answer 2), as does a chat with an act of
     // yours on it as long (A426's answer 1).
@@ -1646,7 +1660,7 @@ class ChatRow extends HookConsumerWidget {
         waited == null ? '' : waitLabel(waited, now),
       (final archived?, _) => archivedLabel(archived, now),
       _ when resumes != null => resumes,
-      (null, final at?) => whenLabel(at, now),
+      (null, final at?) => whenLabel(at, now, hours),
       (null, null) => '',
     };
     // A right-click, or a long press on the phone, asks for its menu where
@@ -1654,6 +1668,10 @@ class ChatRow extends HookConsumerWidget {
     // the row keeps its ground while the menu, or the sheet it opens, shows.
     final menuShows = useState(false);
     final muted = TextStyle(color: palette.ink3);
+    final timeStyle = muted.copyWith(
+      fontSize: FontSizes.xs,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     // What a Find over it looks for, marked where it stands in the row.
     final find = FoundWords.of(context);
     // Coming in, where it was found, and the chat it waits for (S100).
@@ -1865,258 +1883,269 @@ class ChatRow extends HookConsumerWidget {
           Expanded(
             // The page's grid: the time takes the room it needs at the
             // end of the first line, and the message ends under the name.
-            child: LayoutTable(
-              columnWidths: const {
-                0: FlexColumnWidth(),
-                1: IntrinsicColumnWidth(),
-              },
-              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-              children: [
-                TableRow(
-                  children: [
-                    // Its project fades out of the row as the rail
-                    // goes to Projects, and in as it comes back
-                    // ([ProjectNames]): only this name builds as
-                    // it does, the row staying as it was.
-                    _ProjectFade(
-                      builder: ({required named, required shown}) {
-                        // A new chat with no folder yet has none.
-                        final project = named && chat.project.isNotEmpty;
-                        final name = project ? '${chat.name} ' : chat.name;
-                        return Semantics(
-                          // Its project where the row shows it, then its
-                          // state, which its avatar shows.
-                          label: [
-                            chat.name,
-                            if (project) chat.project,
-                            ?state,
-                          ].join(', '),
-                          excludeSemantics: true,
-                          child: LineBox(
-                            fontSize: sizes.rowName,
-                            child: TailFade(
-                              shown: shown,
-                              from: name.length,
-                              child: Text.rich(
-                                TextSpan(
-                                  style: TextStyle(
-                                    fontSize: sizes.rowName,
-                                    fontWeight: marked
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    // Muted until its agent titles it.
-                                    color: chat.titled ? null : palette.ink3,
-                                  ),
-                                  children: [
-                                    ...foundMarked(
-                                      [TextSpan(text: name)],
-                                      find,
-                                      palette,
+            child: _BesideItsTime(
+              time: time,
+              alone: time.isNotEmpty && time == resumes
+                  ? limitWaitTime(wait!, now, hours, alone: true)
+                  : null,
+              style: timeStyle,
+              // At the least, the room its counts take before it.
+              counts: [
+                waits.gold,
+                waits.ring,
+              ].where((count) => count > 0).length,
+              builder: (said) => LayoutTable(
+                columnWidths: const {
+                  0: FlexColumnWidth(),
+                  1: IntrinsicColumnWidth(),
+                },
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  TableRow(
+                    children: [
+                      // Its project fades out of the row as the rail
+                      // goes to Projects, and in as it comes back
+                      // ([ProjectNames]): only this name builds as
+                      // it does, the row staying as it was.
+                      _ProjectFade(
+                        builder: ({required named, required shown}) {
+                          // A new chat with no folder yet has none.
+                          final project = named && chat.project.isNotEmpty;
+                          final name = project ? '${chat.name} ' : chat.name;
+                          return Semantics(
+                            // Its project where the row shows it, then its
+                            // state, which its avatar shows.
+                            label: [
+                              chat.name,
+                              if (project) chat.project,
+                              ?state,
+                            ].join(', '),
+                            excludeSemantics: true,
+                            child: LineBox(
+                              fontSize: sizes.rowName,
+                              child: TailFade(
+                                shown: shown,
+                                from: name.length,
+                                child: Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: sizes.rowName,
+                                      fontWeight: marked
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      // Muted until its agent titles it.
+                                      color: chat.titled ? null : palette.ink3,
                                     ),
-                                    if (project)
-                                      TextSpan(
-                                        style: muted.copyWith(
-                                          fontWeight: FontWeight.w400,
+                                    children: [
+                                      ...foundMarked(
+                                        [TextSpan(text: name)],
+                                        find,
+                                        palette,
+                                      ),
+                                      if (project)
+                                        TextSpan(
+                                          style: muted.copyWith(
+                                            fontWeight: FontWeight.w400,
+                                          ),
+                                          children: [
+                                            const TextSpan(text: '· '),
+                                            ...foundMarked(
+                                              [TextSpan(text: chat.project)],
+                                              find,
+                                              palette,
+                                            ),
+                                          ],
                                         ),
-                                        children: [
-                                          const TextSpan(text: '· '),
-                                          ...foundMarked(
-                                            [TextSpan(text: chat.project)],
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      // Its counts before its time, gold first,
+                      // each opening in across as it comes. They end at
+                      // the column's right, where the faces under them
+                      // end, however wide those make it (L453).
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Padding(
+                          padding: EdgeInsets.only(left: sizes.rowSpacing),
+                          child: Semantics(
+                            // What its counts are of, after its time.
+                            label: [
+                              if (time.isNotEmpty) time,
+                              ...waits.told,
+                            ].join(', '),
+                            excludeSemantics: true,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Fold(
+                                  axis: Axis.horizontal,
+                                  child: waits.gold == 0
+                                      ? null
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 4,
+                                          ),
+                                          child: CountBadge(
+                                            waits.gold,
+                                            gold: true,
+                                          ),
+                                        ),
+                                ),
+                                Fold(
+                                  axis: Axis.horizontal,
+                                  child: waits.ring == 0
+                                      ? null
+                                      : Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: 4,
+                                          ),
+                                          child: CountBadge(waits.ring),
+                                        ),
+                                ),
+                                Text(
+                                  said,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: timeStyle,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: LineBox(
+                          fontSize: sizes.rowText,
+                          // Its chat's own line, whatever else
+                          // waits (the owner, 2026-12-01): a stop
+                          // or an Allow? holding its team's turn,
+                          // the newest (L280), else its latest; what
+                          // its agent runs on while Ctrl is held,
+                          // the two crossing as it's held and let go.
+                          child: CrossFade(
+                            alignment: AlignmentDirectional.centerStart.resolve(
+                              Directionality.of(context),
+                            ),
+                            child: runsOnShown
+                                ? Text(
+                                    chat.runsOn?.label ?? agent.name,
+                                    key: const ValueKey(#runsOn),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: lineStyle.copyWith(
+                                      color: palette.ink2,
+                                    ),
+                                  )
+                                : KeyedSubtree(
+                                    key: const ValueKey(#line),
+                                    child: switch (waits.turn) {
+                                      _ when found != null => _FoundLine(
+                                        found!,
+                                        style: lineStyle,
+                                      ),
+                                      // A new chat's draft: Draft:, then
+                                      // its words or its pictures, while its
+                                      // box holds any (A206).
+                                      _ when draftWords.isNotEmpty =>
+                                        MessageLine(
+                                          draftWords,
+                                          lead: 'Draft: ',
+                                          leadStyle: TextStyle(
+                                            color: palette.ink,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: lineStyle,
+                                          chats: named,
+                                        ),
+                                      final need? => Text.rich(
+                                        TextSpan(
+                                          children: foundMarked(
+                                            [
+                                              TextSpan(
+                                                text: askWords(
+                                                  need,
+                                                  chat,
+                                                  ref.watch(
+                                                    agentProvider(
+                                                      need.chat.kind,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                             find,
                                             palette,
                                           ),
-                                        ],
-                                      ),
-                                  ],
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                    // Its counts before its time, gold first,
-                    // each opening in across as it comes. They end at
-                    // the column's right, where the faces under them
-                    // end, however wide those make it (L453).
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: Padding(
-                        padding: EdgeInsets.only(left: sizes.rowSpacing),
-                        child: Semantics(
-                          // What its counts are of, after its time.
-                          label: [
-                            if (time.isNotEmpty) time,
-                            ...waits.told,
-                          ].join(', '),
-                          excludeSemantics: true,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Fold(
-                                axis: Axis.horizontal,
-                                child: waits.gold == 0
-                                    ? null
-                                    : Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
                                         ),
-                                        child: CountBadge(
-                                          waits.gold,
-                                          gold: true,
-                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: lineStyle,
                                       ),
-                              ),
-                              Fold(
-                                axis: Axis.horizontal,
-                                child: waits.ring == 0
-                                    ? null
-                                    : Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 4,
+                                      null => latestOf(
+                                        chat,
+                                        lineStyle,
+                                        agent: ref.watch(
+                                          agentProvider(chat.kind),
                                         ),
-                                        child: CountBadge(waits.ring),
+                                        from: from,
+                                        coordinator: coordinatorName,
+                                        chats: named,
+                                        dotted: mark != null,
+                                        now: now,
+                                        hours: hours,
+                                        find: find,
+                                        answeredName: switch (chat
+                                            .answeredThreads
+                                            .firstOrNull) {
+                                          final answered? => answeredNameOf(
+                                            ref,
+                                            answered,
+                                          ),
+                                          null => null,
+                                        },
                                       ),
-                              ),
-                              Text(
-                                time,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: muted.copyWith(
-                                  fontSize: FontSizes.xs,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                TableRow(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: LineBox(
-                        fontSize: sizes.rowText,
-                        // Its chat's own line, whatever else
-                        // waits (the owner, 2026-12-01): a stop
-                        // or an Allow? holding its team's turn,
-                        // the newest (L280), else its latest; what
-                        // its agent runs on while Ctrl is held,
-                        // the two crossing as it's held and let go.
-                        child: CrossFade(
-                          alignment: AlignmentDirectional.centerStart.resolve(
-                            Directionality.of(context),
-                          ),
-                          child: runsOnShown
-                              ? Text(
-                                  chat.runsOn?.label ?? agent.name,
-                                  key: const ValueKey(#runsOn),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: lineStyle.copyWith(
-                                    color: palette.ink2,
+                                    },
                                   ),
-                                )
-                              : KeyedSubtree(
-                                  key: const ValueKey(#line),
-                                  child: switch (waits.turn) {
-                                    _ when found != null => _FoundLine(
-                                      found!,
-                                      style: lineStyle,
-                                    ),
-                                    // A new chat's draft: Draft:, then
-                                    // its words or its pictures, while its
-                                    // box holds any (A206).
-                                    _ when draftWords.isNotEmpty => MessageLine(
-                                      draftWords,
-                                      lead: 'Draft: ',
-                                      leadStyle: TextStyle(
-                                        color: palette.ink,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lineStyle,
-                                      chats: named,
-                                    ),
-                                    final need? => Text.rich(
-                                      TextSpan(
-                                        children: foundMarked(
-                                          [
-                                            TextSpan(
-                                              text: askWords(
-                                                need,
-                                                chat,
-                                                ref.watch(
-                                                  agentProvider(need.chat.kind),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                          find,
-                                          palette,
-                                        ),
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: lineStyle,
-                                    ),
-                                    null => latestOf(
-                                      chat,
-                                      lineStyle,
-                                      agent: ref.watch(
-                                        agentProvider(chat.kind),
-                                      ),
-                                      from: from,
-                                      coordinator: coordinatorName,
-                                      chats: named,
-                                      dotted: mark != null,
-                                      now: now,
-                                      find: find,
-                                      answeredName: switch (chat
-                                          .answeredThreads
-                                          .firstOrNull) {
-                                        final answered? => answeredNameOf(
-                                          ref,
-                                          answered,
-                                        ),
-                                        null => null,
-                                      },
-                                    ),
-                                  },
-                                ),
+                          ),
                         ),
                       ),
-                    ),
-                    // Its working members; or how many of its messages say
-                    // what Find looks for, where it's more than one.
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: switch (found) {
-                        (said: MessagesIn(:final count), words: _)
-                            when count > 1 =>
-                          Semantics(
-                            label: '$count messages',
-                            excludeSemantics: true,
-                            child: CountBadge(count),
+                      // Its working members; or how many of its messages say
+                      // what Find looks for, where it's more than one.
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: switch (found) {
+                          (said: MessagesIn(:final count), words: _)
+                              when count > 1 =>
+                            Semantics(
+                              label: '$count messages',
+                              excludeSemantics: true,
+                              child: CountBadge(count),
+                            ),
+                          _? => const SizedBox.shrink(),
+                          null => _FacesRing(
+                            ring: ring,
+                            child: faces ?? const SizedBox.shrink(),
                           ),
-                        _? => const SizedBox.shrink(),
-                        null => _FacesRing(
-                          ring: ring,
-                          child: faces ?? const SizedBox.shrink(),
-                        ),
-                      },
-                    ),
-                  ],
-                ),
-              ],
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -2145,6 +2174,55 @@ class ChatRow extends HookConsumerWidget {
         child: NeedCard(chat: chat, waits: waits, onOpen: hideCard),
       ),
       child: menu,
+    );
+  }
+}
+
+/// A chat's row beside its avatar, as [builder] lays it out given what it says
+/// in its time's place: [time], but, of a chat a usage limit holds, when it
+/// goes on [alone], as one that waits for room reads, where "resumes" before
+/// it would leave its name no room, as on a phone 320 wide with its largest
+/// text (A676). Screen readers hear all of it either way.
+class _BesideItsTime extends StatelessWidget {
+  const _BesideItsTime({
+    required this.time,
+    required this.alone,
+    required this.style,
+    required this.counts,
+    required this.builder,
+  });
+
+  final String time;
+
+  /// None for a time that says itself the same in any room.
+  final String? alone;
+
+  /// What its time is set in.
+  final TextStyle style;
+
+  /// How many counts stand before its time.
+  final int counts;
+
+  final Widget Function(String said) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final alone = this.alone;
+    if (alone == null || alone == time) return builder(time);
+    return WidthBuilder(
+      builder: (context, width) {
+        final sizes = Sizes.of(context);
+        final scaler = MediaQuery.textScalerOf(context);
+        // A count's own room, at the least, and what parts it from the time.
+        final before = counts * (scaler.scale(16) + 4);
+        final name =
+            width -
+            sizes.rowSpacing -
+            before -
+            lineWidthOf(context, time, style: style);
+        // Two letters of it and its ….
+        return builder(name < 2 * scaler.scale(sizes.rowName) ? alone : time);
+      },
     );
   }
 }

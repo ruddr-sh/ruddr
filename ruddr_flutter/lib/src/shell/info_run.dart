@@ -59,6 +59,7 @@ import 'on_its_way.dart';
 import 'open_chat.dart';
 import 'time.dart'
     show
+        Hours,
         hourLabel,
         spanLabel,
         stampLabel,
@@ -486,7 +487,8 @@ GlyphData subscriptionGlyph(SubscriptionChange change, AgentDescriptor agent) =>
 /// known.
 String? subscriptionDetail(
   SubscriptionChange change,
-  DateTime now, {
+  DateTime now,
+  Hours hours, {
   String? coordinator,
   Interruption? wait,
 }) {
@@ -496,7 +498,7 @@ String? subscriptionDetail(
       'coordinator' => coordinator ?? 'its coordinator',
       final name => name,
     };
-    final stamp = switch (stampLabel(change.at, now)) {
+    final stamp = switch (stampLabel(change.at, now, hours)) {
       'Yesterday' => 'yesterday',
       final stamp => stamp,
     };
@@ -507,8 +509,8 @@ String? subscriptionDetail(
       final at? when _holds(change, wait) && minuteOver(at, now) =>
         '· $resumingLabel',
       final at? when waitsFor == LimitWait.room =>
-        '· waits until ${tryLabel(at, change.at)}',
-      final at? => '· resumes at ${tryLabel(at, change.at)}',
+        '· waits until ${tryLabel(at, change.at, hours)}',
+      final at? => '· resumes at ${tryLabel(at, change.at, hours)}',
       null => null,
     };
   }
@@ -519,7 +521,7 @@ String? subscriptionDetail(
         null => null,
       },
       ?switch (change.resetsAt) {
-        final at? => 'resets ${tryLabel(at, now)}',
+        final at? => 'resets ${tryLabel(at, now, hours)}',
         null => null,
       },
     ];
@@ -571,10 +573,10 @@ String newVersionLabel(NewVersion item) => item.failure == null
 /// What follows [item]'s words on its line (S147): why it couldn't come
 /// back, as `· it ended before it was ready`; else when it came back, as a
 /// pick's line has it.
-String newVersionDetail(NewVersion item, DateTime now) =>
+String newVersionDetail(NewVersion item, DateTime now, Hours hours) =>
     switch (item.failure) {
       final failure? => '· $failure',
-      null => stampLabel(item.at, now),
+      null => stampLabel(item.at, now, hours),
     };
 
 /// The line down an open run's side (app.css's `.info-run`).
@@ -1499,7 +1501,7 @@ class _InfoLineState extends ConsumerState<InfoLine> {
         },
       ),
       GoalStep.fired => (
-        hourLabel(notice.at),
+        hourLabel(notice.at, Hours.of(context)),
         notice.text.trim().isEmpty ? null : '· ${notice.text.trim()}',
       ),
       GoalStep.setAgain => (

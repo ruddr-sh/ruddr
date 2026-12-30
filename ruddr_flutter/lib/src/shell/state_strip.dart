@@ -397,6 +397,7 @@ class StateStrip extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final state = ref.watch(stateViewProvider(chat));
     final open = ref.watch(openStateProvider) == chat;
     final reads = ref.watch(stateReadsProvider(chat));
@@ -447,7 +448,7 @@ class StateStrip extends HookConsumerWidget {
     if (shows && said.value != null) {
       line = _Line(
         headline: said.value?.words ?? '',
-        written: written == null ? null : lineTimeLabel(written, now),
+        written: written == null ? null : lineTimeLabel(written, now, hours),
         since: said.value?.since ?? const [],
         count: unread.length,
         open: open,

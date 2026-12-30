@@ -246,6 +246,7 @@ class TodayAndNext extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final motion = Motion.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final drawn = switch (FormFactor.wideOf(context)) {
@@ -256,7 +257,13 @@ class TodayAndNext extends HookConsumerWidget {
     // Its lanes grow with the phone's text, and all that stands on them, so
     // that each bar holds its title and each line its words (A496).
     final grown = TextSize.times(context, _type);
-    final look = useMemoized(() => drawn.grownBy(grown), [drawn, grown]);
+    // Over Next, now's time as this device writes the hour.
+    final widens = hourWidens(context, _NextHead.typeOf(drawn)) / grown;
+    final look = useMemoized(() => drawn.grownBy(grown, widens: widens), [
+      drawn,
+      grown,
+      widens,
+    ]);
     // The day's right edge is now, which moves on each minute and as what
     // the day draws changes, the team's units, its facts or when you last
     // read it, and stays where it is in between, while the day glides, a
@@ -660,9 +667,9 @@ class TodayAndNext extends HookConsumerWidget {
                   value: (
                     _Listed([
                       for (final tick in reachedTicks)
-                        (tick, _tickLabel(tick, now)),
+                        (tick, _tickLabel(tick, now, hours)),
                     ]),
-                    closed == null ? null : lineTimeLabel(closed, now),
+                    closed == null ? null : lineTimeLabel(closed, now, hours),
                     axisStyle,
                     palette,
                     look,
@@ -680,9 +687,9 @@ class TodayAndNext extends HookConsumerWidget {
                             from: tick,
                             top: look.axisTop,
                             child: _Keeps(
-                              value: (_tickLabel(tick, now), axisStyle),
+                              value: (_tickLabel(tick, now, hours), axisStyle),
                               builder: (_) => Text(
-                                _tickLabel(tick, now),
+                                _tickLabel(tick, now, hours),
                                 maxLines: 1,
                                 softWrap: false,
                                 style: axisStyle,
@@ -695,7 +702,7 @@ class TodayAndNext extends HookConsumerWidget {
                             role: _Role.readLabel,
                             top: look.axisTop,
                             child: Text(
-                              lineTimeLabel(closed, now),
+                              lineTimeLabel(closed, now, hours),
                               maxLines: 1,
                               softWrap: false,
                               style: axisStyle.copyWith(
@@ -847,7 +854,7 @@ class TodayAndNext extends HookConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _Keeps(
-                        value: (stampLabel(now, now), look),
+                        value: (stampLabel(now, now, hours), look),
                         builder: (_) => _NextHead(
                           now: now,
                           look: look,
@@ -1077,9 +1084,10 @@ class _Look {
   static const _widens = 1.4;
 
   /// This, its axis, its lanes and its blocks [times] as tall, as the words
-  /// in them are, and Next of its own width as much wider, up to [_widens].
-  _Look grownBy(double times) {
-    if (times == 1) return this;
+  /// in them are, and Next of its own width as much wider, up to [_widens],
+  /// with the room its head's hour takes past 14:31, [widens].
+  _Look grownBy(double times, {double widens = 0}) {
+    if (times == 1 && widens == 0) return this;
     final wider = math.min(times, _widens);
     return _Look(
       padding: padding,
@@ -1089,10 +1097,10 @@ class _Look {
       type: type,
       axisTop: axisTop,
       next: switch (next) {
-        final next? => next * wider,
+        final next? => (next + widens) * wider,
         null => null,
       },
-      nextLeast: nextLeast,
+      nextLeast: nextLeast + widens,
       dayLeast: dayLeast,
       dayMost: dayMost,
       nextInset: nextInset,
@@ -1332,10 +1340,10 @@ List<DateTime> _ticksAt(DateTime start, DateTime end, int step) {
 }
 
 /// [tick]'s name on the axis: its time, and its day at midnight.
-String _tickLabel(DateTime tick, DateTime now) =>
+String _tickLabel(DateTime tick, DateTime now, Hours hours) =>
     tick.hour == 0 && tick.minute == 0
     ? dayLabel(tick, now)
-    : stampLabel(tick, tick);
+    : hourLabel(tick, hours);
 
 /// Where a unit stands in [member]'s order, at [at], after [before] (state
 /// page 8's rest card): `Second in the implementer's order, after Batch
@@ -2150,14 +2158,14 @@ Stand _standOf(StateUnit unit) => switch (unit) {
 /// way since 18:12`, `In review`, `Fixing round 2's findings`, `Passed, to
 /// land`, `Parked, waits on you`, `Held`, `Landed at 17:30`, or `Reported at
 /// 17:30` for one whose result is a report (S794), `Dropped`.
-String unitStatusWords(StateUnit unit, DateTime now) {
+String unitStatusWords(StateUnit unit, DateTime now, Hours hours) {
   UnitStep? last(UnitStepKind kind) =>
       unit.steps.where((step) => step.kind == kind).lastOrNull;
   final findings = last(UnitStepKind.findings);
   return switch (unit.status) {
     UnitStatus.queued => 'Up next',
     UnitStatus.working => switch (unit.startedAt) {
-      final at? => 'Under way since ${lineTimeLabel(at, now)}',
+      final at? => 'Under way since ${lineTimeLabel(at, now, hours)}',
       null => 'Under way',
     },
     UnitStatus.review => 'In review',
@@ -2171,7 +2179,7 @@ String unitStatusWords(StateUnit unit, DateTime now) {
     UnitStatus.landed => [
       unit.reports ? 'Reported' : 'Landed',
       if (last(UnitStepKind.landed) case final step?)
-        'at ${lineTimeLabel(step.at, now)}',
+        'at ${lineTimeLabel(step.at, now, hours)}',
     ].join(' '),
     UnitStatus.dropped => 'Dropped',
     UnitStatus.other => '',
@@ -2222,8 +2230,9 @@ class UnitCard extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final sheet = Popover.inSheet(context);
-    final stands = unitStatusWords(unit, now);
+    final stands = unitStatusWords(unit, now, hours);
     final history = this.history;
     final kind = unit.kind == StateKind.feature ? 'a feature' : 'a fix';
     final itemOpen = useState(false);
@@ -3122,10 +3131,14 @@ class _NextHead extends StatelessWidget {
   /// Opens the queues alone, as Next on the selector does.
   final VoidCallback onAlone;
 
+  /// Its words' type in [look].
+  static TextStyle typeOf(_Look look) =>
+      TextStyle(fontSize: look.type, fontWeight: FontWeight.w600);
+
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final style = TextStyle(fontSize: look.type, fontWeight: FontWeight.w600);
+    final style = typeOf(look);
     return Container(
       height: look.axis,
       padding: EdgeInsets.only(left: look.nextInset),
@@ -3147,7 +3160,7 @@ class _NextHead extends StatelessWidget {
     BoxConstraints room,
   ) {
     final time = Text(
-      'now ${stampLabel(now, now)}',
+      'now ${hourLabel(now, Hours.of(context))}',
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.ellipsis,
@@ -3706,6 +3719,7 @@ class _Queues extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     // Each head and row built again only as what it says changes (A244;
     // L387): a step builds its own member's alone.
     Widget row(
@@ -3788,9 +3802,9 @@ class _Queues extends StatelessWidget {
                 switch (land) {
                   ToLand(checking: true, quietSince: final since?) =>
                     'Nothing new from its check since '
-                        '${sinceTimeLabel(since, now)}',
+                        '${sinceTimeLabel(since, now, hours)}',
                   ToLand(checking: true, checkingAt: final at?) =>
-                    'checked since ${sinceTimeLabel(at, now)}',
+                    'checked since ${sinceTimeLabel(at, now, hours)}',
                   _ => 'waits ${spanLabel(now.difference(land.queuedAt))}',
                 },
                 on: land.checking,
@@ -4636,12 +4650,16 @@ class _RenderOnDay extends RenderBox
         case _Role.tick:
           child.layout(free, parentUsesSize: true);
           final x = xOf(data.from!);
+          // At either end of the day, its words stand 4 px past it at the
+          // most, as 2:30 PM would further than 14:30.
+          final half = child.size.width / 2;
+          final least = math.max(14 * _grown, half - 4);
           data
-            ..offset = Offset(x - child.size.width / 2, data.top * _grown)
+            ..offset = Offset(x - half, data.top * _grown)
             ..shows =
                 ticks.contains(data.from) &&
-                x >= 14 * _grown &&
-                x <= width - 14 * _grown &&
+                x >= least &&
+                x <= width - least &&
                 (read == null || (x - read).abs() >= 52 * _grown);
         case _Role.readLabel:
           child.layout(free, parentUsesSize: true);

@@ -21,8 +21,9 @@ import io.flutter.plugin.common.MethodChannel
  * lists it by on the PC (S574); whether Android asks you again for the
  * permission to notify, which you refused once; and opens Ruddr's page in the
  * phone's settings (A599). A third answers whether you copied a picture, for a
- * box's menu to offer Paste (A644). And the channel that tells the app each
- * change of the phone's network (A435, [NetworkChanges]).
+ * box's menu to offer Paste (A644). And the channels that tell the app each
+ * change of the phone's network (A435, [NetworkChanges]) and of how it writes
+ * the time of day (A676, [SystemHours]).
  */
 class MainActivity : FlutterActivity() {
     /** The ask Android is answering now, one at a time. */
@@ -30,10 +31,12 @@ class MainActivity : FlutterActivity() {
 
     private var network: NetworkChanges? = null
     private var scanCamera: ScanCamera? = null
+    private var hours: SystemHours? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         scanCamera = ScanCamera(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        hours = SystemHours(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         val network = NetworkChanges(applicationContext)
         this.network = network
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, NetworkChanges.CHANNEL)
@@ -106,6 +109,8 @@ class MainActivity : FlutterActivity() {
         network = null
         scanCamera?.close()
         scanCamera = null
+        hours?.close()
+        hours = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

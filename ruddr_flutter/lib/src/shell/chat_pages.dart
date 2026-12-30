@@ -1865,6 +1865,7 @@ class _PageRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final ListedPage(:page, :at) = listed;
     return ListedRow(
       leading: Glyph(pageGlyph(page), size: 14, color: palette.ink3),
@@ -1873,7 +1874,7 @@ class _PageRow extends StatelessWidget {
       end: at == null
           ? null
           : Text(
-              stampLabel(at, now),
+              stampLabel(at, now, hours),
               style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
             ),
       under: page.file,
@@ -2047,6 +2048,7 @@ class _PictureRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final at = this.at;
     return ListRowGround(
       padding: look.pictureRow,
@@ -2073,7 +2075,7 @@ class _PictureRow extends StatelessWidget {
                     ),
                     if (at != null)
                       Text(
-                        stampLabel(at, now),
+                        stampLabel(at, now, hours),
                         style: TextStyle(
                           fontSize: FontSizes.xs,
                           color: palette.ink3,
@@ -2122,6 +2124,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final at = this.at;
     final muted = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     // Its time under its title with the phone's text larger, which leaves
@@ -2161,11 +2164,15 @@ class _Tile extends StatelessWidget {
                           ),
                         ),
                         if (at != null && !under)
-                          Text(stampLabel(at, now), style: muted),
+                          Text(stampLabel(at, now, hours), style: muted),
                       ],
                     ),
                     if (at != null && under)
-                      Text(stampLabel(at, now), maxLines: 1, style: muted),
+                      Text(
+                        stampLabel(at, now, hours),
+                        maxLines: 1,
+                        style: muted,
+                      ),
                     if (file case final file?)
                       _fileLine(context, file, middle: true),
                     Text(

@@ -9,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/on_its_way.dart'
     show WaitFace, onItsWayAfter;
 import 'package:ruddr_flutter/src/shell/project_terminals.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 import 'package:ruddr_flutter/src/widgets/key_layout.dart';
 
 import '../support/app.dart' show deliver;
@@ -514,6 +515,7 @@ void main() {
         startedAt: at(14, 2),
       ),
       at(14, 31),
+      Hours.twentyFour,
     );
 
     expect(step, 'Quiet since 14:02');
@@ -534,8 +536,8 @@ void main() {
 
     expect(
       (
-        step: terminalStep(terminal, at(14, 31)),
-        since: terminalSince(terminal, at(14, 31)),
+        step: terminalStep(terminal, at(14, 31), Hours.twentyFour),
+        since: terminalSince(terminal, at(14, 31), Hours.twentyFour),
       ),
       (step: 'Ended yesterday', since: 'yesterday to yesterday'),
     );

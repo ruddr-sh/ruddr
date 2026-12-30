@@ -17,6 +17,7 @@ class Routine {
     required this.name,
     required this.instructions,
     this.runs = '',
+    this.times,
     this.clockOffset,
     this.nextAt,
     this.active = true,
@@ -33,6 +34,11 @@ class Routine {
   /// When it runs, in Ruddr's words, on this PC's time: "Sundays at 10:00".
   /// Empty for times it has no words for, which say their next run alone.
   final String runs;
+
+  /// The days and the times of day [runs] name, apart, which the app says in
+  /// their place, as this device writes the hour; null where they name none,
+  /// and from a server before it.
+  final RoutineTimes? times;
 
   /// How far from UTC the PC's clock stands, which the time of day in [runs]
   /// is on; null where they name none, and from a server before it.
@@ -58,6 +64,7 @@ class Routine {
           name: name,
           instructions: instructions,
           runs: runs,
+          times: times,
           clockOffset: clockOffset,
           active: active,
           startsFresh: startsFresh,
@@ -71,6 +78,7 @@ class Routine {
       other.name == name &&
       other.instructions == instructions &&
       other.runs == runs &&
+      other.times == times &&
       other.clockOffset == clockOffset &&
       other.nextAt == nextAt &&
       other.active == active &&
@@ -83,6 +91,7 @@ class Routine {
     name,
     instructions,
     runs,
+    times,
     clockOffset,
     nextAt,
     active,
@@ -91,6 +100,25 @@ class Routine {
 
   @override
   String toString() => 'Routine($id, $name)';
+}
+
+/// The [days] a routine runs on, in Ruddr's words, "Sundays", and its times on
+/// them, each in [minutes] after midnight on the PC's clock.
+@immutable
+class RoutineTimes {
+  const RoutineTimes(this.days, this.minutes);
+
+  final String days;
+  final List<int> minutes;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RoutineTimes &&
+      other.days == days &&
+      listEquals(other.minutes, minutes);
+
+  @override
+  int get hashCode => Object.hash(days, Object.hashAll(minutes));
 }
 
 /// What happened to a routine, as its line in the thread says it

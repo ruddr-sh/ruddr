@@ -235,13 +235,14 @@ class _DiskSays extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final now = useTime(
       ref.watch(clockProvider),
       (now) => diskTroubleChanges(trouble, now),
     );
     return PhoneFootWords(
       words: diskTroubleWords(trouble),
-      detail: diskTroubleDetail(trouble, now),
+      detail: diskTroubleDetail(trouble, now, hours),
       glyph: trouble.keepsNothing ? Glyphs.offline : Glyphs.disk,
     );
   }
@@ -805,6 +806,7 @@ class _PauseAllFoot extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final all = ref.watch(pauseAllProvider);
     final interrupted = ref.watch(interruptedProvider);
     final pausedAt = all.pausedAt;
@@ -814,13 +816,13 @@ class _PauseAllFoot extends HookConsumerWidget {
           ? stampLabelChanges(pausedAt, now)
           : interruptedWordsChange(interrupted, now),
     );
-    final words = pauseAllWords(all, now);
+    final words = pauseAllWords(all, now, hours);
     final stays = ref.watch(
       pauseAllToldProvider.select((told) => told.value != null),
     );
     // How many agents are interrupted, and the next try, on a line of its
     // own, a tap on which opens Pause all's panel at them (S146).
-    final interruptedLine = switch (interruptedWords(interrupted, now)) {
+    final interruptedLine = switch (interruptedWords(interrupted, now, hours)) {
       final words? => TouchTarget(
         child: Semantics(
           button: true,

@@ -96,7 +96,7 @@ class ResolvedBy extends ConsumerWidget {
     return switch (at) {
       final at? => Stamp(
         at,
-        says: (at, now) => '${whenLabelOf(who, at, now)}$after',
+        says: (at, now, hours) => '${whenLabelOf(who, at, now, hours)}$after',
         style: style,
         maxLines: maxLines,
       ),

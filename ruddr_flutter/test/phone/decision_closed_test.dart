@@ -1520,6 +1520,7 @@ void main() {
           data: const MediaQueryData(
             size: Size(360, 1600),
             textScaler: TextScaler.linear(2),
+            alwaysUse24HourFormat: true,
           ),
           child: DecisionPane(id: PhoneDecisionPage.p13.id, bar: false),
         ),

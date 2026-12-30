@@ -1198,11 +1198,13 @@ class TreeColumns {
 
   /// The columns of rows [width] wide whose widest name takes [name]
   /// ([widestName]): at least as drawn on the desktop, and on the [phone]
-  /// no wider than it is.
+  /// no wider than it is; where hours are wider by [widens] than the
+  /// drawing's ([hourWidens]).
   factory TreeColumns.at(
     double width, {
     required double name,
     required bool phone,
+    double widens = 0,
   }) {
     final names = phone ? name : math.max(name, _name);
     final faces = phone ? TreeFaces.phone : TreeFaces.drawn;
@@ -1213,7 +1215,7 @@ class TreeColumns {
       name: left < _onLeast ? math.max(0, names + left - _onLeast) : names,
       word: held > 0,
       time: held > 1,
-      runsOn: !phone && columnsIn(left - _onWhole, columns) > 2,
+      runsOn: !phone && columnsIn(left - _onWhole - widens, columns) > 2,
       wide: held > 2,
     );
   }
@@ -1397,6 +1399,7 @@ class TreeRow extends HookConsumerWidget {
                   constraints.maxWidth,
                   name: name,
                   phone: false,
+                  widens: hourWidens(context, muted),
                 );
                 return TreeRowFrame(
                   chat: chat,
@@ -1585,6 +1588,7 @@ class _OnWords extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final wait = chat.atWork ? null : chat.limitWait;
     final interruption = chat.atWork ? null : chat.interrupted;
     final now = useTime(
@@ -1616,10 +1620,10 @@ class _OnWords extends HookConsumerWidget {
       Chat(starting: true) => Text(underWay(startingLabel)),
       _ when wait != null => stopped(
         limitWaitWords(wait, code: false),
-        limitWaitWhen(wait, now),
+        limitWaitWhen(wait, now, hours),
       ),
       _ when interruption != null && !interruption.waitsForYou =>
-        switch (interruptionSays(interruption, agent, now)) {
+        switch (interruptionSays(interruption, agent, now, hours)) {
           (:final why, :final next) => stopped(why, next),
         },
       Chat(:final unit?) => Text.rich(

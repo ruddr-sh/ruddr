@@ -571,6 +571,7 @@ class _SleptBand extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final live = ref.read(livePagesProvider.notifier);
     final now = ref.watch(clockProvider).now();
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
@@ -596,7 +597,7 @@ class _SleptBand extends ConsumerWidget {
                 TextSpan(
                   text:
                       'Reloaded, as it was asleep since '
-                      '${stampLabel(since, now)}. ',
+                      '${stampLabel(since, now, hours)}. ',
                   children: [
                     AmongWords(
                       alignment: PlaceholderAlignment.baseline,

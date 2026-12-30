@@ -947,7 +947,8 @@ class _VendorItem extends HookConsumerWidget {
     ];
     final leading = kept.firstOrNull;
     final item = _Item(
-      tip: '${vendorTip(machine, vendor, now, read: read)} · $allProvidersTip',
+      tip:
+          '${vendorTip(machine, vendor, now, Hours.of(context), read: read)} · $allProvidersTip',
       on: on,
       onTap: onTap,
       children: [
@@ -1151,6 +1152,7 @@ class _PauseAllEnd extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final all = ref.watch(pauseAllProvider);
     final interrupted = ref.watch(interruptedProvider);
     final pausedAt = all.pausedAt;
@@ -1160,11 +1162,11 @@ class _PauseAllEnd extends HookConsumerWidget {
           ? stampLabelChanges(pausedAt, now)
           : interruptedWordsChange(interrupted, now),
     );
-    final words = pauseAllWords(all, now);
+    final words = pauseAllWords(all, now, hours);
     final stays = ref.watch(
       pauseAllToldProvider.select((told) => told.value != null),
     );
-    final interruptedLine = interruptedWords(interrupted, now);
+    final interruptedLine = interruptedWords(interrupted, now, hours);
     final style = TextStyle(
       fontSize: FontSizes.s,
       height: 1,

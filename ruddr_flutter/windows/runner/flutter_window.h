@@ -13,6 +13,7 @@
 #include "copied_picture.h"
 #include "one_ruddr.h"
 #include "store_updates.h"
+#include "system_hours.h"
 #include "system_motion.h"
 #include "win32_window.h"
 #include "window_place.h"
@@ -81,6 +82,9 @@ class FlutterWindow : public Win32Window {
 
   // Whether Windows asks for less motion (system_motion.h).
   std::unique_ptr<SystemMotion> system_motion_;
+
+  // How Windows writes the time of day (system_hours.h).
+  std::unique_ptr<SystemHours> system_hours_;
 
   // Whether you copied a picture (copied_picture.h).
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>

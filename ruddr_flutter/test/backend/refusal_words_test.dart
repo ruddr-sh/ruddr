@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
+
+import '../support/system.dart' show setHours;
 
 /// A refusal of the server's says it to you in your words, beside the text it
 /// has for an agent (S839).
@@ -116,6 +119,32 @@ void main() {
       );
 
       expect((item as YourMessage?)?.notSent, 'Its agent ended.');
+    },
+  );
+
+  test(
+    'Given the server\'s refusal for GitHub\'s limit, which ends at 14:00 by your own clock, on a system set to 12 hours, '
+    'when the app reads why at 13:40 that day, '
+    'then your words have that time as 2:00 PM.',
+    () {
+      setHours(Hours.twelve);
+
+      final refused = withClock(
+        Clock.fixed(DateTime(2026, 12, 28, 13, 40)),
+        () => refusedOf(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.failed,
+            message: "GitHub can't be read now",
+            says: "GitHub's limit is reached. Ruddr reads it again at {at}.",
+            at: DateTime(2026, 12, 28, 14).toUtc(),
+          ),
+        ),
+      );
+
+      expect(
+        refused.reason,
+        "GitHub's limit is reached. Ruddr reads it again at 2:00\u00A0PM.",
+      );
     },
   );
 }

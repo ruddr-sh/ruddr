@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/agents.dart' show Agents;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/shell/machine_state.dart';
+import 'package:ruddr_flutter/src/shell/time.dart' show Hours;
 
 import '../support/machine_fixtures.dart';
 
@@ -275,7 +276,12 @@ void main() {
       "then it reads Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left.",
       () {
         expect(
-          vendorTip(MachinePage.drawn, FakeAgents.claude, now),
+          vendorTip(
+            MachinePage.drawn,
+            FakeAgents.claude,
+            now,
+            Hours.twentyFour,
+          ),
           "Claude: 39% of the week left, resets in 2 days 18 hours; Fable's own limit has 71% left",
         );
       },
@@ -286,7 +292,7 @@ void main() {
       'then it reads Codex: 28% of the week left, resets in 2 days 16 hours.',
       () {
         expect(
-          vendorTip(MachinePage.drawn, FakeAgents.codex, now),
+          vendorTip(MachinePage.drawn, FakeAgents.codex, now, Hours.twentyFour),
           'Codex: 28% of the week left, resets in 2 days 16 hours',
         );
       },
@@ -564,7 +570,12 @@ void main() {
     test("when Claude's tip is read, "
         'then it reads Claude: no reading yet.', () {
       expect(
-        vendorTip(machine, FakeAgents.claude, MachinePage.readAt),
+        vendorTip(
+          machine,
+          FakeAgents.claude,
+          MachinePage.readAt,
+          Hours.twentyFour,
+        ),
         'Claude: no reading yet',
       );
     });
@@ -671,7 +682,9 @@ void main() {
       );
 
       expect(
-        folded.firstWhere((window) => window.name == '5 h').resetsTipAt(now),
+        folded
+            .firstWhere((window) => window.name == '5 h')
+            .resetsTipAt(now, Hours.twentyFour),
         "Main's 5 h resets 15:31 · Second's 19:04",
       );
     },
@@ -712,7 +725,7 @@ void main() {
       expect(
         folded
             .firstWhere((window) => window.name == 'Fable · week')
-            .resetsTipAt(PlansDrawn.now),
+            .resetsTipAt(PlansDrawn.now, Hours.twentyFour),
         "Second's Fable week resets Sun 02:31 · Main's Mon 12:31",
       );
     },
@@ -734,7 +747,7 @@ void main() {
       );
 
       expect(
-        paceTip(window, now),
+        paceTip(window, now, Hours.twentyFour),
         'At this pace it lasts past its reset, with room for 10× this pace',
       );
     },
@@ -836,7 +849,12 @@ void main() {
     "then it reads Antigravity: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left.",
     () {
       expect(
-        vendorTip(UsageDrawn.machine, FakeAgents.antigravity, UsageDrawn.now),
+        vendorTip(
+          UsageDrawn.machine,
+          FakeAgents.antigravity,
+          UsageDrawn.now,
+          Hours.twentyFour,
+        ),
         "Antigravity: 38% of Auto's month left, resets in 24 days 9 hours; API's own limit has 90% left",
       );
     },

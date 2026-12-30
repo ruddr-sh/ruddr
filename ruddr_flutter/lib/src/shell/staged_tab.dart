@@ -291,6 +291,7 @@ class _StagedRow extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final phone = Popover.inSheet(context);
     final hovered = useState(false);
     final notifier = ref.read(stagedProvider.notifier);
@@ -331,7 +332,7 @@ class _StagedRow extends HookConsumerWidget {
       child: Text(
         late
             ? 'On its way'
-            : stampLabel(staged.at, ref.read(clockProvider).now()),
+            : stampLabel(staged.at, ref.read(clockProvider).now(), hours),
         style: stamp,
       ),
     );

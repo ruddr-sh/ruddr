@@ -22,6 +22,7 @@ import 'message_text.dart' show MessageText;
 import 'named_files.dart' show saidIn;
 import 'open_chat.dart' show openChatIdProvider;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
+import 'review_state.dart' show namesLabel;
 import 'routines_state.dart';
 import 'time.dart';
 import 'trail.dart';
@@ -36,13 +37,13 @@ import 'trail.dart';
 /// words, then its next run, or "off" where that stood: "Sundays at 10:00,
 /// next on 3 January". Times Ruddr has no words for say their next run
 /// alone.
-String routineWhen(Routine routine, DateTime now) {
+String routineWhen(Routine routine, DateTime now, Hours hours) {
   final next = switch (routine) {
     Routine(active: false) => 'off',
-    Routine(:final nextAt?) => 'next ${nextRunLabel(nextAt, now)}',
+    Routine(:final nextAt?) => 'next ${nextRunLabel(nextAt, now, hours)}',
     _ => '',
   };
-  final runs = _onWhoseClock(routine, now);
+  final runs = _onWhoseClock(routine, now, hours);
   if (runs.isEmpty) {
     return next.isEmpty ? '' : next[0].toUpperCase() + next.substring(1);
   }
@@ -52,20 +53,34 @@ String routineWhen(Routine routine, DateTime now) {
 /// [routine]'s times in Ruddr's words, which are on the PC's clock, saying so
 /// where this device's differs at its next run, whose time is this one's:
 /// "Every day at 08:00, your PC's time".
-String _onWhoseClock(Routine routine, DateTime now) {
+String _onWhoseClock(Routine routine, DateTime now, Hours hours) {
   final here = (routine.nextAt ?? now).toLocal().timeZoneOffset;
+  final runs = _runsLabel(routine.runs, routine.times, hours);
   return switch (routine.clockOffset) {
-    final there? when there != here => "${routine.runs}, your PC's time",
-    _ => routine.runs,
+    final there? when there != here => "$runs, your PC's time",
+    _ => runs,
   };
 }
+
+/// When a routine runs, its days and its [times] as this device writes the
+/// hour: "Every day at 08:00 and 20:00". With none, as from a server that
+/// tells them in words alone, [runs], those words as they come.
+String _runsLabel(
+  String runs,
+  RoutineTimes? times,
+  Hours hours,
+) => switch (times) {
+  RoutineTimes(:final days, :final minutes) =>
+    '$days at ${namesLabel([for (final each in minutes) hourOfDayLabel(each ~/ 60, each % 60, hours)])}',
+  null => runs,
+};
 
 /// When [routine] runs, as it says it opened: its times in Ruddr's words,
 /// and that each run starts its chat fresh where its agent set it so
 /// (L580; schedules/p2 A): "Sundays at 10:00, starts fresh". Empty for one
 /// that goes on from its last run, at times Ruddr has no words for.
-String routineRuns(Routine routine, DateTime now) =>
-    switch ((_onWhoseClock(routine, now), routine.startsFresh)) {
+String routineRuns(Routine routine, DateTime now, Hours hours) =>
+    switch ((_onWhoseClock(routine, now, hours), routine.startsFresh)) {
       (final runs, false) => runs,
       ('', true) => 'Starts fresh',
       (final runs, true) => '$runs, starts fresh',
@@ -73,7 +88,7 @@ String routineRuns(Routine routine, DateTime now) =>
 
 /// What a routine's step, [line], says in the thread: whose it was where it
 /// was yours, its name, and when it runs where the step says it.
-String routineStepLabel(RoutineLine line) {
+String routineStepLabel(RoutineLine line, Hours hours) {
   final step = switch ((line.step, line.yours)) {
     (RoutineStep.set, false) => 'Set a routine',
     (RoutineStep.set, true) => 'You set a routine',
@@ -90,10 +105,8 @@ String routineStepLabel(RoutineLine line) {
     RoutineStep.set || RoutineStep.changed || RoutineStep.on => true,
     RoutineStep.off || RoutineStep.deleted => false,
   };
-  return [
-    '$step · ${line.name}',
-    if (says && line.runs.isNotEmpty) line.runs,
-  ].join(', ');
+  final runs = _runsLabel(line.runs, line.times, hours);
+  return ['$step · ${line.name}', if (says && runs.isNotEmpty) runs].join(', ');
 }
 
 /// Opens chat [chat] with its clock's panel on the routine named [name], as
@@ -106,11 +119,13 @@ void showChatRoutine(WidgetRef ref, ChatId chat, String name) {
 
 /// When a routine's run [run] was due at [now], where that's another moment,
 /// as its line ends with it: its time on the day it ran, else its day too.
-String? routineDueLabel(RoutineRun run, DateTime now) => switch (run.dueAt) {
-  final due? when daysUntil(due, run.at) == 0 => 'due at ${hourLabel(due)}',
-  final due? => 'due ${ranAtLabel(due, now)}',
-  null => null,
-};
+String? routineDueLabel(RoutineRun run, DateTime now, Hours hours) =>
+    switch (run.dueAt) {
+      final due? when daysUntil(due, run.at) == 0 =>
+        'due at ${hourLabel(due, hours)}',
+      final due? => 'due ${ranAtLabel(due, now, hours)}',
+      null => null,
+    };
 
 /// A routine's line in chat [chat]'s thread, [item], a step of one or a run
 /// (design page 117's `.rt-l`): the clock, then its words, its name in ink,
@@ -130,15 +145,20 @@ class RoutineLineView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final (name, what, inInk) = switch (item) {
-      final RoutineLine line => (line.name, routineStepLabel(line), line.name),
+      final RoutineLine line => (
+        line.name,
+        routineStepLabel(line, hours),
+        line.name,
+      ),
       final RoutineRun run => (
         run.name,
         [
-          '${ranAtLabel(run.at, now)} · ${run.name}',
-          ?routineDueLabel(run, now),
+          '${ranAtLabel(run.at, now, hours)} · ${run.name}',
+          ?routineDueLabel(run, now, hours),
         ].join(', '),
-        ranAtLabel(run.at, now),
+        ranAtLabel(run.at, now, hours),
       ),
       _ => ('', '', ''),
     };
@@ -398,6 +418,7 @@ class _RoutineRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final row = Row(
       children: [
         Glyph(
@@ -424,7 +445,7 @@ class _RoutineRow extends ConsumerWidget {
               ),
               WholeLine(
                 child: Text(
-                  routineWhen(routine, now),
+                  routineWhen(routine, now, hours),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -518,6 +539,7 @@ class RoutineOpened extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final phone = Popover.inSheet(context);
     final now = useTime(ref.watch(clockProvider), nextMidnight);
     final words = phone ? SheetSizes.words : FontSizes.s;
@@ -574,7 +596,7 @@ class RoutineOpened extends HookConsumerWidget {
           : row(label, Padding(padding: room, child: value));
     }
 
-    final runs = routineRuns(routine, now);
+    final runs = routineRuns(routine, now, hours);
     final actions = ref.read(chatActionsProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -588,7 +610,7 @@ class RoutineOpened extends HookConsumerWidget {
               if (runs.isNotEmpty) said('Runs', runs),
               said('Next run', switch (routine) {
                 Routine(active: false) => 'off',
-                Routine(:final nextAt?) => nextRunTimeLabel(nextAt, now),
+                Routine(:final nextAt?) => nextRunTimeLabel(nextAt, now, hours),
                 _ => '',
               }),
             ],

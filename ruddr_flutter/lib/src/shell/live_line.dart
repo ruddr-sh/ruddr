@@ -223,6 +223,7 @@ class LiveLine extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final told = useDrawn(ref, drawnOf(chat, _drawsOf));
     final stood = useRef(told);
     if (!leaving) stood.value = told;
@@ -332,6 +333,7 @@ class LiveLine extends HookConsumerWidget {
                   interruption,
                   ref.watch(agentProvider(draws.kind)),
                   now,
+                  hours,
                 ),
               ),
               (final underway?, _) => words(

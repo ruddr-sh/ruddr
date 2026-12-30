@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		BE19BB6FF73E2E99A66AAA61 /* KeyboardPull.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE19BB6FF73E2E99A66AAA62 /* KeyboardPull.swift */; };
 		A6445C0A2F1B00010000F001 /* CopiedPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6445C0A2F1B00010000F002 /* CopiedPicture.swift */; };
+		A6765C0A2F1B000100010001 /* SystemHours.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6765C0A2F1B000100010002 /* SystemHours.swift */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		159190EAAD44E326AA6AA59E /* RuddrPush.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BFC8B25F513909417EDFDDB6 /* RuddrPush.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
@@ -66,6 +67,7 @@
 /* Begin PBXFileReference section */
 		BE19BB6FF73E2E99A66AAA62 /* KeyboardPull.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardPull.swift; sourceTree = "<group>"; };
 		A6445C0A2F1B00010000F002 /* CopiedPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopiedPicture.swift; sourceTree = "<group>"; };
+		A6765C0A2F1B000100010002 /* SystemHours.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemHours.swift; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		1B2AB9E550A17363652E5876 /* LocalhostProxy.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LocalhostProxy.swift; sourceTree = "<group>"; };
@@ -195,6 +197,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				BE19BB6FF73E2E99A66AAA62 /* KeyboardPull.swift */,
 				A6445C0A2F1B00010000F002 /* CopiedPicture.swift */,
+				A6765C0A2F1B000100010002 /* SystemHours.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				F7CB75BDF8D406D86F0D074C /* Runner.entitlements */,
@@ -433,6 +436,7 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				BE19BB6FF73E2E99A66AAA61 /* KeyboardPull.swift in Sources */,
 				A6445C0A2F1B00010000F001 /* CopiedPicture.swift in Sources */,
+				A6765C0A2F1B000100010001 /* SystemHours.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				58D45B5A844512CB8B8C313B /* LocalNetworkAsk.swift in Sources */,

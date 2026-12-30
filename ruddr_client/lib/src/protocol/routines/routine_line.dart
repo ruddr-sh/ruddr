@@ -10,6 +10,7 @@
 // ignore_for_file: invalid_use_of_internal_member
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../routines/routine_step.dart' as _ifi82znp;
 import '../transcripts/goal_actor.dart' as _igggh86p;
@@ -25,6 +26,8 @@ abstract class RoutineLine
     this.step,
     this.by,
     this.runs,
+    this.days,
+    this.times,
     this.dueAt,
   });
 
@@ -33,6 +36,8 @@ abstract class RoutineLine
     _ifi82znp.RoutineStep? step,
     _igggh86p.GoalActor? by,
     String? runs,
+    String? days,
+    List<int>? times,
     DateTime? dueAt,
   }) = _RoutineLineImpl;
 
@@ -48,6 +53,12 @@ abstract class RoutineLine
           ? null
           : _igggh86p.GoalActor.fromJson((jsonSerialization['by'] as String)),
       runs: jsonSerialization['runs'] as String?,
+      days: jsonSerialization['days'] as String?,
+      times: jsonSerialization['times'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['times'],
+            ),
       dueAt: jsonSerialization['dueAt'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['dueAt']),
@@ -68,6 +79,13 @@ abstract class RoutineLine
   /// words, and for a run's line.
   String? runs;
 
+  /// The days those words name, and each time of day, in minutes after
+  /// midnight on the PC's clock, as a routine has them ([Routine.days]);
+  /// null where they name none.
+  String? days;
+
+  List<int>? times;
+
   /// A run's: when it was due, in UTC, for one that ran at another moment,
   /// as after your PC was off or your pause; null for one on its time.
   DateTime? dueAt;
@@ -80,6 +98,8 @@ abstract class RoutineLine
     _ifi82znp.RoutineStep? step,
     _igggh86p.GoalActor? by,
     String? runs,
+    String? days,
+    List<int>? times = const _isc.$UndefinedList<int>(),
     DateTime? dueAt = const _isc.$UndefinedDateTime(),
   });
   @override
@@ -90,6 +110,8 @@ abstract class RoutineLine
       if (step != null) 'step': step?.toJson(),
       if (by != null) 'by': by?.toJson(),
       if (runs != null) 'runs': runs,
+      if (days != null) 'days': days,
+      if (times != null) 'times': times?.toJson(),
       if (dueAt != null) 'dueAt': dueAt?.toJson(),
     };
   }
@@ -102,6 +124,8 @@ abstract class RoutineLine
       if (step != null) 'step': step?.toJson(),
       if (by != null) 'by': by?.toJson(),
       if (runs != null) 'runs': runs,
+      if (days != null) 'days': days,
+      if (times != null) 'times': times?.toJson(),
       if (dueAt != null) 'dueAt': dueAt?.toJson(),
     };
   }
@@ -120,12 +144,16 @@ class _RoutineLineImpl extends RoutineLine {
     _ifi82znp.RoutineStep? step,
     _igggh86p.GoalActor? by,
     String? runs,
+    String? days,
+    List<int>? times,
     DateTime? dueAt,
   }) : super._(
          name: name,
          step: step,
          by: by,
          runs: runs,
+         days: days,
+         times: times,
          dueAt: dueAt,
        );
 
@@ -138,6 +166,8 @@ class _RoutineLineImpl extends RoutineLine {
     Object? step = _Undefined,
     Object? by = _Undefined,
     Object? runs = _Undefined,
+    Object? days = _Undefined,
+    List<int>? times = const _isc.$UndefinedList<int>(),
     DateTime? dueAt = const _isc.$UndefinedDateTime(),
   }) {
     return RoutineLine(
@@ -145,6 +175,10 @@ class _RoutineLineImpl extends RoutineLine {
       step: step is _ifi82znp.RoutineStep? ? step : this.step,
       by: by is _igggh86p.GoalActor? ? by : this.by,
       runs: runs is String? ? runs : this.runs,
+      days: days is String? ? days : this.days,
+      times: times is _isc.UndefinedSentinel
+          ? this.times?.map((e0) => e0).toList()
+          : times,
       dueAt: dueAt is _isc.UndefinedSentinel ? this.dueAt : dueAt,
     );
   }

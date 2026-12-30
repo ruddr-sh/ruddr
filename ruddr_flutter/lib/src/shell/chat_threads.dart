@@ -527,6 +527,7 @@ class _LinePill extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final motion = Motion.of(context);
     final done = !thread.open;
     final muted = done ? palette.ink4 : palette.ink3;
@@ -581,7 +582,7 @@ class _LinePill extends ConsumerWidget {
                         child: Text(
                           ref.watch(threadLateProvider(thread.id))
                               ? 'On its way'
-                              : stampLabel(thread.lastAt!, now),
+                              : stampLabel(thread.lastAt!, now, hours),
                         ),
                       ),
                     ),
@@ -2012,7 +2013,7 @@ class _CardHead extends ConsumerWidget {
           else
             Stamp(
               thread.lastAt ?? thread.openedAt,
-              says: (at, now) => '$before${stampLabel(at, now)}',
+              says: (at, now, hours) => '$before${stampLabel(at, now, hours)}',
               style: small,
             ),
         ],
@@ -3540,9 +3541,9 @@ class ThreadWhole extends HookConsumerWidget {
                                           Stamp(
                                             thread.fromAt ?? thread.openedAt,
                                             key: const ValueKey('from'),
-                                            says: (at, now) =>
+                                            says: (at, now, hours) =>
                                                 '$from · '
-                                                '${stampLabel(at, now)}',
+                                                '${stampLabel(at, now, hours)}',
                                             style: small,
                                           ),
                                         ...risenIn(notes, face),

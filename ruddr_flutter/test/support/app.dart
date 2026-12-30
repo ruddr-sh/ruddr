@@ -38,6 +38,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart';
 import 'package:ruddr_flutter/src/theme/reduced_motion.dart';
 import 'package:ruddr_flutter/src/shell/time.dart';
+import 'package:ruddr_flutter/src/shell/system_hours.dart';
 import 'package:ruddr_flutter/src/shell/trail.dart' show startTrailProvider;
 import 'package:ruddr_flutter/src/shell/view_keeper.dart'
     show startArgsProvider;
@@ -66,7 +67,8 @@ import 'motion.dart';
 /// first frame, or a part a frame, as the app opens it, [inTurn]
 /// ([turnsProvider]). [motion] is what the
 /// system's runner says of motion, where it's one that says it
-/// ([SystemMotion]).
+/// ([SystemMotion]), and [hours] what the system says of its own, as the app
+/// follows them ([SystemHours]); without it they're those it draws first.
 Future<void> pumpApp(
   WidgetTester tester, {
   Backend? backend,
@@ -77,25 +79,27 @@ Future<void> pumpApp(
   bool asItsPlatform = false,
   bool inTurn = false,
   ValueListenable<bool>? motion,
+  ValueListenable<bool>? hours,
   List<Override> overrides = const [],
 }) async {
-  await tester.pumpWidget(
-    ReducedMotion(
-      system: motion,
-      child: ProviderScope(
-        overrides: [
-          backendProvider.overrideWithValue(backend ?? FakeBackend()),
-          if (!inTurn) turnsProvider.overrideWithValue(null),
-          windowFrameProvider.overrideWithValue(frame),
-          clockProvider.overrideWithValue(clock ?? drawingClock()),
-          if (seeds != null) seedProvider.overrideWithValue(seeds),
-          if (!asItsPlatform)
-            onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
-          ...overrides,
-        ],
-        child: const RuddrApp(),
-      ),
+  final app = ReducedMotion(
+    system: motion,
+    child: ProviderScope(
+      overrides: [
+        backendProvider.overrideWithValue(backend ?? FakeBackend()),
+        if (!inTurn) turnsProvider.overrideWithValue(null),
+        windowFrameProvider.overrideWithValue(frame),
+        clockProvider.overrideWithValue(clock ?? drawingClock()),
+        if (seeds != null) seedProvider.overrideWithValue(seeds),
+        if (!asItsPlatform)
+          onPhoneProvider.overrideWithValue(onPhone ?? startsOnPhone(tester)),
+        ...overrides,
+      ],
+      child: const RuddrApp(),
     ),
+  );
+  await tester.pumpWidget(
+    hours == null ? app : FollowsHours(system: hours, child: app),
   );
   // The backend's first list arrives after the first frame.
   await tester.pump();

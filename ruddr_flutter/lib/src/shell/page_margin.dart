@@ -1463,6 +1463,7 @@ class _NoteHead extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final hours = Hours.of(context);
     final at = note.first.at;
     final now = useTime(
       ref.watch(clockProvider),
@@ -1479,7 +1480,7 @@ class _NoteHead extends HookConsumerWidget {
             if (ref.watch(pageThreadLateProvider((page, note.id))))
               ThreadEnd.lateLabel
             else
-              stampLabel(at, now),
+              stampLabel(at, now, hours),
           ].join(' · '),
         ),
       },
@@ -1783,6 +1784,7 @@ List<Widget> _usePageEntries(
                   ),
                   entry.at,
                   now,
+                  Hours.of(context),
                 ),
               },
             ),

@@ -97,7 +97,7 @@ String timeNow(WidgetTester tester) {
   final now = ProviderScope.containerOf(
     tester.element(find.byType(RuddrApp)),
   ).read(clockProvider).now();
-  return stampLabel(now, now);
+  return stampLabel(now, now, Hours.twentyFour);
 }
 
 void main() {

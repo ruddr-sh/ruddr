@@ -62,7 +62,7 @@ StripSays? goalSays(ChatGoal goal) => switch (goal.state) {
 /// Where [loop] stands, as its strip says it (design page 96, rule 8):
 /// how often it runs, or "When it sees fit", or its agent's own words for
 /// a schedule with no interval, and its next firing.
-StripSays loopSays(ChatLoop loop) {
+StripSays loopSays(ChatLoop loop, Hours hours) {
   final every = switch ((loop.everySeconds, loop.schedule)) {
     (final seconds?, _) => everyLabel(seconds),
     (null, final schedule?) when schedule.trim().isNotEmpty => schedule.trim(),
@@ -71,7 +71,7 @@ StripSays loopSays(ChatLoop loop) {
   return switch (loop.nextAt) {
     final next? => (
       lead: '$every, ',
-      strong: 'next at ${hourLabel(next)}',
+      strong: 'next at ${hourLabel(next, hours)}',
       bad: false,
     ),
     null => (lead: every, strong: '', bad: false),
@@ -161,6 +161,7 @@ class GoalStrip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
+    final hours = Hours.of(context);
     final goal = this.goal;
     final loop = this.loop;
     // Each goes straight to its agent, leaving what you write in the box as
@@ -187,7 +188,7 @@ class GoalStrip extends ConsumerWidget {
       (_, final loop?) => (
         Glyphs.loop,
         loop.prompt,
-        loopSays(loop),
+        loopSays(loop, hours),
         [
           (
             label: 'Stop',
