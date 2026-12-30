@@ -1,3 +1,5 @@
+// What a typed text is read again by, which Shiki keeps to itself.
+// ignore_for_file: invalid_use_of_internal_member
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
@@ -6,6 +8,11 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:shiki_flutter/engine.dart' as shiki;
 import 'package:shiki_flutter/langs.dart' as shiki;
+// How a text is read again from a line on, which Shiki's own field goes by.
+// ignore: implementation_imports
+import 'package:shiki_flutter/src/core/highlighter.dart'
+    as shiki
+    show TokenizeSnapshot;
 // Shiki's list names every grammar but this one, C++'s for its macros.
 // ignore: implementation_imports
 import 'package:shiki_flutter/src/langs/cpp_macro.dart' as shiki show cppMacro;
@@ -218,6 +225,13 @@ String? grammarOfFence(String info) {
   return null;
 }
 
+/// The languages a code block can be coloured in, in the order of their names, each
+/// by what its fence says for it.
+final codeLanguages = [
+  for (final language in _grammars.values)
+    (id: language.id, name: language.displayName),
+]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
 /// Reads code with the app's grammars: each line's tokens, by kind.
 class CodeGrammar {
   CodeGrammar._();
@@ -426,9 +440,19 @@ class CodeGrammar {
 
   /// Each line's tokens of [lines], by kind, those of no kind left out, a
   /// kind's run as one.
-  static CodeTokens _tokensOf(List<List<shiki.ThemedToken>> lines) {
+  /// The tokens of [lines] by kind; those of a line that [last] has too, read no
+  /// more since, are the very ones [had] has for it.
+  static CodeTokens _tokensOf(
+    List<List<shiki.ThemedToken>> lines, {
+    List<List<shiki.ThemedToken>> last = const [],
+    CodeTokens had = const {},
+  }) {
     final tokens = <int, List<CodeToken>>{};
     for (final (at, line) in lines.indexed) {
+      if (at < last.length && identical(line, last[at])) {
+        if (had[at + 1] case final kept?) tokens[at + 1] = kept;
+        continue;
+      }
       final kinds = <CodeToken>[];
       var start = 0;
       for (final token in line) {
@@ -447,6 +471,44 @@ class CodeGrammar {
       if (kinds.isNotEmpty) tokens[at + 1] = kinds;
     }
     return tokens;
+  }
+}
+
+/// The colours of a code block you type in, which has its own for as long as it
+/// stands: each reading goes on from the one before, from the first line that
+/// changed until a line leaves the next as it did.
+class TypedColours {
+  shiki.TokenizeSnapshot? _last;
+  CodeTokens _tokens = const {};
+
+  /// Whether it was read yet, as it is once the block is drawn.
+  bool get isRead => _isRead;
+  var _isRead = false;
+
+  /// [text]'s tokens, as [CodeGrammar.read] gives them for [grammar]. The first
+  /// reading is of the whole of it, even where the app has its tokens already: only
+  /// a reading tells how the grammar stood at each line's end.
+  CodeTokens read(String text, String? grammar) {
+    _isRead = true;
+    final language = _grammars[grammar];
+    if (language == null || text.isEmpty) {
+      _last = null;
+      return _tokens = const {};
+    }
+    final shared = CodeGrammar.shared;
+    final last = _last;
+    final now = shared._shiki.codeToTokensIncremental(
+      text,
+      shared._loaded(language),
+      previous: last,
+    );
+    if (identical(now, last)) return _tokens;
+    _last = now;
+    return _tokens = CodeGrammar._tokensOf(
+      now.tokens,
+      last: last?.tokens ?? const [],
+      had: _tokens,
+    );
   }
 }
 

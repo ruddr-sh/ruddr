@@ -1333,6 +1333,10 @@ final class CodeBlock extends CodeRow implements PageRowDrawn {
   final PagePart part;
 
   @override
+  Null get colours => null;
+  @override
+  Null get held => null;
+  @override
   List<PagePart> get cardParts => page.cards[part.card] ?? [part];
 
   /// The changes it's in, or around, of those the code shows: none for one

@@ -535,4 +535,50 @@ void main() {
       );
     },
   );
+
+  test(
+    'Given a code block that names its language and more, the caret in it, '
+    'when it is coloured as another, '
+    'then its fence names that one, the rest as it was, and the caret stays.',
+    () {
+      final typing = typingIn('```dart title="One"\none¦\n```');
+
+      typing.colourAs(typing.rows.first, 'yaml');
+
+      expect(written(typing), '```yaml title="One"\none¦\n```');
+    },
+  );
+
+  test('Given a code block with no language in an item of a list, '
+      'when it is coloured as one, '
+      'then its fence names it.', () {
+    final typing = typingIn('¦one\n\n- ```\n  two\n  ```');
+
+    typing.colourAs(typing.rows.last, 'dart');
+
+    expect(written(typing), '¦one\n\n- ```dart\n  two\n  ```');
+  });
+
+  test('Given a code block by its depth alone, '
+      'when it is coloured as a language, '
+      'then the file stays as it is.', () {
+    final typing = typingIn('¦one\n\n    two');
+
+    typing.colourAs(typing.rows.last, 'dart');
+
+    expect(written(typing), '¦one\n\n    two');
+  });
+
+  test(
+    "Given what's selected from a paragraph's end to the end of the one under it, "
+    'when Backspace is pressed, '
+    'then the first is as it was, and the other is gone.',
+    () {
+      final typing = typingIn('one¦\n\ntwo¦\n\nthree');
+
+      typing.erase();
+
+      expect(written(typing), 'one¦\n\nthree');
+    },
+  );
 }

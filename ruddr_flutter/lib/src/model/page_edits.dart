@@ -408,6 +408,27 @@ Typed _moved(TypedCaret caret, MarkdownItem item, {required bool isBack}) {
   );
 }
 
+/// The first line of a fence: its marks, and the language after them.
+final _opens = RegExp(r'(?:`{3,}|~{3,})[ \t]*([^\s`]*)');
+
+/// Where [row]'s code block says its language, from and up to; null for one by
+/// its depth alone, which has nowhere to say it.
+({int from, int to})? languageAt(PageText page, TypedRow row) {
+  if (row.card case MarkdownCode(:final lines)) {
+    final first = lines.first + row.lineBy;
+    // Its first line of code stands under its fence.
+    if (row.fields.isNotEmpty &&
+        row.cardParts.first.block.lines.first == lines.first) {
+      return null;
+    }
+    if (_opens.firstMatch(page.lineAt(first)) case final fence?) {
+      final to = page.starts[first - 1] + fence.end;
+      return (from: to - fence[1]!.length, to: to);
+    }
+  }
+  return null;
+}
+
 /// Backspace, with nothing selected; null for a caret at the page's start.
 Typed? erasedBefore(TypedCaret caret) {
   final TypedCaret(:page, :rows, :at, :each, :row, :field, :letter, :text) =

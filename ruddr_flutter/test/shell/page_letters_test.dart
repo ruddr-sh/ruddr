@@ -197,6 +197,21 @@ void main() {
     ]);
   });
 
+  test('Given a code block of a line in plain letters and one with an accent, '
+      'when their rows are measured, '
+      'then a line of the one is as tall as a line of the other.', () {
+    final look = PageLook(
+      palette: Palette.light,
+      scaler: TextScaler.noScaling,
+      zoom: 1,
+    );
+    final rows = _rowsOf('```\nfirst\ntide\nmaré\nlast\n```');
+
+    final talls = [for (final row in rows) look.heightOf(row, 1000)];
+
+    expect(talls[1], talls[2]);
+  });
+
   test('Given a page with a line across, '
       'when its letters are asked for, '
       'then it has none, and a caret stands level with that line.', () {

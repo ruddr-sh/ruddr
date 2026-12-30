@@ -208,6 +208,16 @@ final class PageBlock {
     (sum, each) => sum + each._words.length,
   );
 
+  /// The picture it is, by where that is and where a click on it leads; none for
+  /// any other.
+  (String, String?)? get _picture => switch (block) {
+    MarkdownParagraph(:final picture?) => (picture.address, picture.link),
+    _ => null,
+  };
+
+  /// Its item's number in its list, which it's drawn after; none for any other.
+  int? get _number => block.within.whereType<MarkdownItem>().lastOrNull?.number;
+
   /// What it looks like but for its words: two blocks of different looks are
   /// never one block edited.
   late final Object _look = (
@@ -346,12 +356,14 @@ final class PagePart {
   /// Whether it's drawn as [other] is, letter for letter, but for its number in
   /// a list: both as they stand.
   bool drawnAs(PagePart other) {
+    if (identical(measured, other.measured)) return true;
     if (stands != PageStands.same || other.stands != PageStands.same) {
       return false;
     }
     if (joins != other.joins || joined != other.joined) return false;
     if (block._look != other.block._look ||
         block.begins != other.block.begins ||
+        block._picture != other.block._picture ||
         block.words.length != other.block.words.length) {
       return false;
     }
@@ -360,6 +372,13 @@ final class PagePart {
     }
     return true;
   }
+
+  /// Whether it's drawn as [other] is, one it takes the place of ([like]) or that
+  /// took its place, its number in a list too.
+  bool isStill(PagePart other) =>
+      identical(this, other) ||
+      identical(measured, other.measured) &&
+          block._number == other.block._number;
 
   /// The one it's drawn as.
   PageBlock get block => now ?? was!;
@@ -1344,12 +1363,18 @@ final class _Reading {
   }
 }
 
-/// [parts], each told what it goes on with ([PagePart.joins]).
-List<PagePart> joinedParts(List<PagePart> parts) => [
+/// [parts], each told what it goes on with ([PagePart.joins]): of some read apart
+/// from the others, the first and the last by what they're told, [joins] and
+/// [joined].
+List<PagePart> joinedParts(
+  List<PagePart> parts, {
+  bool joins = false,
+  bool joined = false,
+}) => [
   for (final (at, part) in parts.indexed)
     part._with(
-      joins: at > 0 && parts[at - 1]._goesOnIn(part),
-      joined: at + 1 < parts.length && part._goesOnIn(parts[at + 1]),
+      joins: at == 0 ? joins : parts[at - 1]._goesOnIn(part),
+      joined: at + 1 == parts.length ? joined : part._goesOnIn(parts[at + 1]),
     ),
 ];
 

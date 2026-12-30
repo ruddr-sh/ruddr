@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show immutable;
 
+import '../model/code_grammar.dart' show TypedColours;
 import '../model/page_change.dart';
+import '../model/page_text.dart' show CodeHeld;
 import '../model/review.dart' show CodeSide;
 
 // A Markdown page's rows as one thing draws them, wherever they stand: in a
@@ -18,6 +20,14 @@ abstract interface class PageRowDrawn {
   /// All the parts of the code block or the table it's one of ([PagePart.card]),
   /// the same list for each; it alone for any other.
   List<PagePart> get cardParts;
+
+  /// The colours of the code block it's a line of, where you type in it: they're
+  /// read from the line you changed on. Null for any other.
+  TypedColours? get colours;
+
+  /// What the ground of the code block it's a line of holds by, as you type in it;
+  /// null where it's as wide as its longest line.
+  CodeHeld? get held;
 
   /// The end its words lead from, as a link's.
   CodeSide get side;
@@ -45,7 +55,13 @@ abstract interface class PageRowDrawn {
 /// its end; one changed as its diff.
 @immutable
 final class PageRowRead implements PageRowDrawn {
-  const PageRowRead(this.part, {required this.id, required this.cardParts});
+  const PageRowRead(
+    this.part, {
+    required this.id,
+    required this.cardParts,
+    this.colours,
+    this.held,
+  });
 
   @override
   final Object id;
@@ -53,6 +69,10 @@ final class PageRowRead implements PageRowDrawn {
   final PagePart part;
   @override
   final List<PagePart> cardParts;
+  @override
+  final TypedColours? colours;
+  @override
+  final CodeHeld? held;
 
   @override
   CodeSide get side => part.now == null ? CodeSide.base : CodeSide.head;

@@ -509,6 +509,52 @@ void main() {
     },
   );
 
+  test('Given Dart you type in, read once, '
+      'when a word of its second line becomes another, '
+      'then its colours are those of the text read whole.', () {
+    const was = 'final day = 1;\nint tide() => day;\nfinal low = tide();';
+    const now = 'final day = 1;\nvar tide() => day;\nfinal low = tide();';
+    final typed = TypedColours()..read(was, 'dart');
+
+    final tokens = typed.read(now, 'dart');
+
+    expect(
+      kindsIn(now, tokens),
+      kindsIn(now, CodeGrammar.shared.read(now, 'dart')),
+    );
+  });
+
+  test('Given Dart you type in, read once, '
+      'when a comment is opened on its first line, '
+      'then every line under it is coloured as one.', () {
+    const was = 'final day = 1;\nint tide() => day;';
+    final typed = TypedColours()..read(was, 'dart');
+
+    final tokens = typed.read('/* $was', 'dart');
+
+    expect(
+      [
+        for (final MapEntry(:key, :value) in tokens.entries)
+          (key, value.single.kind),
+      ],
+      [(1, CodeKind.comment), (2, CodeKind.comment)],
+    );
+  });
+
+  test('Given Dart you type in, read once, whose colours the app had already, '
+      'when a letter is typed on its last line, '
+      'then the lines over it are read no more.', () {
+    const was = 'final day = 1;\nint tide() => day;\nfinal low = tide();';
+    CodeGrammar.shared.read(was, 'dart');
+    final typed = TypedColours();
+    final before = typed.read(was, 'dart');
+
+    final after = typed.read('$was;', 'dart');
+
+    // A reading makes each line's anew.
+    expect([after[1], after[2]], [same(before[1]), same(before[2])]);
+  });
+
   test('Given room for 250 KB of colours, '
       'when two files of 40,000 characters are read, each a comment a line, '
       'then the first is still at hand (A729).', () {
