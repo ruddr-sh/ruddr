@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -53,6 +52,7 @@ class FilesPage extends ChangeNotifier {
       // Files' notes are on lines (A301).
       onLines: true,
       stands: _standIn,
+      versionOf: _versionOf,
       texts: FilesPageTexts(_backend, at, textOf),
       kept: _kept,
       markdown: true,
@@ -211,6 +211,9 @@ class FilesPage extends ChangeNotifier {
   int? get version => _version;
   int? _version;
 
+  /// How many versions it has had, each numbered by the next.
+  var _count = 0;
+
   /// The text it read last, by its hash.
   String? _hash;
 
@@ -233,35 +236,36 @@ class FilesPage extends ChangeNotifier {
   /// and which waits there while your changes hold the one shown.
   void read(FilesFile file) {
     if (_gone || file.text == null || file.hash == _hash) return;
-    if (_version == null) _takesKept(file);
     _hash = file.hash;
-    final version = (_version ?? 0) + 1;
-    _version = version;
-    _versions[version] = (file: file, drawn: null);
-    final kept = {
-      version,
-      life.shown ?? _firstText,
-      ?life.editing.edits?.version,
-    };
-    _versions.removeWhere((each, _) => !kept.contains(each));
+    final version = _version = _next(file);
+    if (life.shown case final shown?) {
+      final kept = {
+        version,
+        shown,
+        ?life.editing.edits?.version,
+        if (_kept?.edit case final edit?) _versionOf(edit),
+      };
+      _versions.removeWhere((each, _) => !kept.contains(each));
+    }
     life.show((version: version, file: '${at.path}.html'));
     notifyListeners();
   }
 
-  /// Your changes that waited as Ruddr ended are to its first text here: [file]'s,
-  /// or, where that has changed since, the one they were made on, which it shows
-  /// before it.
-  void _takesKept(FilesFile file) {
-    final kept = _kept?.edit;
-    if (kept == null) return;
-    final (:edits, :text) = kept;
-    _kept!.edit = (edits: edits.asOf(_firstText), text: text);
-    if (text == file.text) return;
-    _version = _firstText;
-    _versions[_firstText] = (file: _reading(file, text), drawn: null);
+  int _next(FilesFile file) {
+    _versions[++_count] = (file: file, drawn: null);
+    return _count;
   }
 
-  static const _firstText = 1;
+  /// The version whose text your changes [kept] are to, those that waited as Ruddr
+  /// ended or that you typed on another device: where the file has changed since, one
+  /// that reads as it did.
+  int _versionOf(KeptEdit kept) {
+    for (final MapEntry(key: version, value: (:file, drawn: _))
+        in _versions.entries) {
+      if (file.text == kept.text) return version;
+    }
+    return _next(_reading(_versions.values.last.file, kept.text!));
+  }
 
   /// [file] where it reads [text].
   static FilesFile _reading(FilesFile file, String text) => FilesFile(
@@ -337,14 +341,7 @@ class FilesPages {
   FilesPage take(FilesAt at) {
     final kept = _kept.remove(at);
     if (kept == null) {
-      return FilesPage(
-        at,
-        _web,
-        _backend,
-        kept: _edits.of(
-          'file ${jsonEncode([at.project.value, at.worktree, at.path])}',
-        ),
-      );
+      return FilesPage(at, _web, _backend, kept: _edits.ofFile(at));
     }
     kept.life.resume();
     return kept;

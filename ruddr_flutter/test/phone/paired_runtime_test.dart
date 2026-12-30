@@ -580,12 +580,12 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       final file = File('${folder.path}/page_edits.json');
       await PageEditsFile(file).write({
-        'page 7': (
-          edits: MarkdownEdits.of(
+        'page 7': KeptEdit.of(
+          MarkdownEdits.of(
             1,
             'High at ten.\n',
           ).replaced(1, 1, ['High at nine.']),
-          text: 'High at ten.\n',
+          'High at ten.\n',
         ),
       });
       standPhone(TargetPlatform.android, messenger);
@@ -601,7 +601,7 @@ void main() {
       addTearDown(root.dispose);
       final kept = root.read(pageEditsAtStartProvider)['page 7'];
 
-      expect(kept?.edits.changes, const [
+      expect(kept?.changes, const [
         MarkdownEdit(from: 1, to: 1, lines: ['High at nine.']),
       ]);
     },

@@ -108,7 +108,7 @@ class PageViews {
             page,
             _ref.read(pageWebProvider),
             texts: AgentPageTexts(_ref.read(backendProvider), page),
-            kept: _ref.read(pageEditsKeptProvider).of('page ${page.value}'),
+            kept: _ref.read(pageEditsKeptProvider).ofPage(page),
             markdown: _ref.read(agentPageProvider(page))?.markdown ?? false,
           ),
           null,

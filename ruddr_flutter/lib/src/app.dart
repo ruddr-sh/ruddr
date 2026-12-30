@@ -8,6 +8,7 @@ import 'shell.dart';
 import 'shell/account.dart' show accountAtFrontProvider;
 import 'shell/app_rests.dart';
 import 'shell/draft_sync.dart' show boxDraftsProvider;
+import 'shell/page_edits_kept.dart' show pageEditsKeptProvider;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
 import 'shell/frame_change.dart';
@@ -105,6 +106,8 @@ class _Frame extends HookConsumerWidget {
     if (reads) ref.listen(sendsGoOnProvider, (_, _) {});
     // What you've begun writing, on any device, stands in its boxes (A533).
     if (reads) ref.listen(boxDraftsProvider, (_, _) {});
+    // So does what you've changed in a page (A772).
+    if (reads) ref.listen(pageEditsKeptProvider, (_, _) {});
     // The computer stays awake while your agents work (A667).
     if (reads) ref.listen(staysAwakeProvider, (_, _) {});
     // What you may have finished in your browser is asked of as you come

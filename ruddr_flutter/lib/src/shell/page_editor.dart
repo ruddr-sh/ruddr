@@ -61,13 +61,7 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
   }
 
   @override
-  void discard() {
-    if (_editing.typing case final typing?) {
-      typing.edits = typing.edits.dropped();
-    }
-    _editing.failed = false;
-    if (onPhone) choose(PageMode.read);
-  }
+  void discard() => _editing.drops();
 
   @override
   void save() => unawaited(quietly(_save(), 'while saving your changes'));
@@ -101,6 +95,8 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
       }
       // A page's save writes its next version, a file's none.
       if (done.saved.isNotEmpty) editing.wrote(done.version);
+      // What came from another device meanwhile was typed last, and stands (A772).
+      if (!identical(editing.edits, sent)) return;
       if (done.refused.isEmpty) {
         // Saved, the page reads what was written (design page 73's #doc-d
         // and #files-d).
