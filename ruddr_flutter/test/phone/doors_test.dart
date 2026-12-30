@@ -175,6 +175,25 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when its Decisions under the app bar is tapped, then ←, and then Decisions again, '
+        "then the chat's decisions take the whole screen again (A793).",
+        (tester) async {
+          await show(tester);
+          await goThrough(tester, PanelKind.decisions);
+          await tester.tap(onDecisionsScreen(find.bySemanticsLabel('Back')));
+          await letPageSettle(tester);
+
+          await goThrough(tester, PanelKind.decisions);
+
+          expect(
+            tester.getRect(find.byType(DecisionsScreen)),
+            Offset.zero & phoneDrawing,
+          );
+          expect(inDecisions(find.text('P8')), findsOneWidget);
+        },
+      );
+
       testWidgets("when its Decisions under the app bar is tapped and then ←, "
           'then the chat shows again, the list gone.', (tester) async {
         await show(tester);

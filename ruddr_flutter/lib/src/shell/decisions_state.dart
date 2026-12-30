@@ -288,8 +288,8 @@ enum PanelKind {
   /// Its name, as its door and the panel's head say it.
   final String label;
 
-  /// Which of its widths the panel takes as it shows (shell.md, *The panel
-  /// keeps two widths*). A list takes that of what it opens.
+  /// Which of its widths the panel takes as it shows, with Threads' lane beside
+  /// it (shell.md, *One side panel*). A list takes that of what it opens.
   final PanelSize size;
 }
 
@@ -2516,12 +2516,18 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// you were in it, unless that has ended, as a decision that settled, a
   /// page that went, or a page's question that settled or note that was
   /// resolved, else to its list; within it, or with the panel closed, to
-  /// its list.
+  /// its list; and with that in front already ([_atHome]), it closes the panel
+  /// as ✕ does, or Threads' lane alone (A793).
   void door(ChatId chat, PanelKind kind) {
     final shown = state;
     final within = kind == PanelKind.threads
         ? shown.threadsShown == chat
         : shown.open && !shown._laneCovers && shown.shows == kind;
+    if (within && _atHome(chat, kind)) {
+      return kind == PanelKind.threads && shown.laneOpen
+          ? closeLane()
+          : close();
+    }
     final kept =
         !within &&
         switch (kind) {
@@ -2565,6 +2571,24 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         openFind(chat);
     }
   }
+
+  /// Whether what [kind], which shows, has in front is what its door opens on in
+  /// [chat], beside the chat: its list, whichever card is open in it, its
+  /// terminals, or its only routine. Never on the phone, where a door opens its
+  /// screen or its sheet each time, whatever the panel holds from before.
+  bool _atHome(ChatId chat, PanelKind kind) =>
+      !ref.read(phoneFrameProvider).stands &&
+      !state.fillsWindow &&
+      switch (kind) {
+        PanelKind.threads => switch (state.threadShows) {
+          ThreadFocus(:final panel) => !panel,
+          ThreadList() || ThreadReply() => true,
+        },
+        PanelKind.routines when state.thingShown != null => !listsRoutines(
+          ref.read(chatRoutinesProvider(chat)).value,
+        ),
+        _ => state.thingShown == null,
+      };
 
   /// Shows [chat]'s routines under Routines, docked beside the chat, the one
   /// named [name] opened when given, as its line in the thread opens it;

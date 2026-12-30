@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/composer.dart' show MessageBox;
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:ruddr_flutter/src/widgets/glide_size.dart';
 import 'package:ruddr_flutter/src/widgets/popover.dart';
@@ -37,14 +38,40 @@ void main() {
 
     setUp(() => backend = DecisionsPage.backend());
 
-    testWidgets('when it shows, '
+    testWidgets('when it shows in a panel 400 points wide, '
         'then its field asks for a note, for Design pages (L732).', (
       tester,
     ) async {
-      await showDecision(tester, backend, DecisionsPage.p8.id);
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.p8.id,
+        frame: FakeFrame(sideWidths: const SideWidths(panel: 400)),
+      );
 
       expect(
         inFoot(find.text('Write a note for Design pages')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when it shows in a panel 530 points wide, '
+        'then its field asks for a note, for Design pages, or a pick (L732).', (
+      tester,
+    ) async {
+      await showDecision(
+        tester,
+        backend,
+        DecisionsPage.p8.id,
+        frame: FakeFrame(sideWidths: const SideWidths(panel: 530)),
+      );
+
+      expect(
+        inFoot(
+          find.text(
+            'Write a note for Design pages, or pick an option to answer',
+          ),
+        ),
         findsOneWidget,
       );
     });

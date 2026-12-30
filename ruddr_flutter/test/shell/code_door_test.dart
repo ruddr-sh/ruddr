@@ -188,6 +188,30 @@ void main() {
         ]);
       });
 
+      testWidgets("when Optimizer's Code door is clicked twice, "
+          'then the side panel closes (A793).', (tester) async {
+        await startOnKestrel(tester, backend);
+
+        await openCodeDoor(tester, CodeWork.optimizer.id);
+        await goThrough(tester, PanelKind.code);
+
+        expect(find.byType(SidePanelView), findsNothing);
+      });
+
+      testWidgets(
+        "when Optimizer's Code door and Files are clicked and then the door again, "
+        'then the side panel closes (A793).',
+        (tester) async {
+          await startOnKestrel(tester, backend);
+          await openCodeDoor(tester, CodeWork.optimizer.id);
+          await showDoorsFiles(tester);
+
+          await goThrough(tester, PanelKind.code);
+
+          expect(find.byType(SidePanelView), findsNothing);
+        },
+      );
+
       testWidgets('when Brief shows and Ctrl 4 is pressed, '
           "then the side panel's Code lists Brief's work alone.", (
         tester,

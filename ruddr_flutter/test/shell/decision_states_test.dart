@@ -298,6 +298,9 @@ void main() {
         await clickFoot(tester, 'Send');
         await settle(tester);
 
+        // The note sent shows at the foot, A over what's in sight.
+        await tester.ensureVisible(inPanel(find.text('Docked, with Pop out')));
+        await settle(tester);
         await tester.tap(inPanel(find.text('Docked, with Pop out')));
         await settle(tester);
 

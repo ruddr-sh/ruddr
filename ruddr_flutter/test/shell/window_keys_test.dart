@@ -22,6 +22,7 @@ import '../support/list_find.dart' as list_find show findHasKeys;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneStack, setWindowSize;
+import '../support/routines.dart' show panelButton;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 import 'new_page_test.dart' show drift, livePagesOf, testing;
@@ -315,6 +316,36 @@ void main() {
 
         expect(panelShows(tester), (open: true, shows: PanelKind.decisions));
       });
+
+      testWidgets('when Ctrl+2 is pressed twice in its composer, '
+          'then the panel closes (A793).', (tester) async {
+        await openDesignPages(tester, withAllDoors());
+        await clickComposer(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.digit2, ctrl: true);
+        await letPageSettle(tester);
+        await pressKey(tester, LogicalKeyboardKey.digit2, ctrl: true);
+        await letPageSettle(tester);
+
+        expect(panelOf(tester).open, isFalse);
+      });
+
+      testWidgets(
+        'when its Decisions is given the window and Ctrl+2 is pressed, '
+        'then its Decisions keeps the window.',
+        (tester) async {
+          await openDesignPages(tester, withAllDoors());
+          await goThrough(tester, PanelKind.decisions);
+          await tester.tap(panelButton('Expand'));
+          await letPageSettle(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.digit2, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(panelShows(tester), (open: true, shows: PanelKind.decisions));
+          expect(panelOf(tester).fillsWindow, isTrue);
+        },
+      );
 
       testWidgets('when Ctrl+3 is pressed in its composer, '
           'then the panel opens on its Threads.', (tester) async {

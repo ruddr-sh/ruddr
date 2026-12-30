@@ -31,7 +31,8 @@ import '../support/system.dart';
 // one, each counting what waits on you, a door opening its list in the side
 // panel, whose head names what it holds, with no tabs; coming from the
 // other door, back to where you were in it unless that ended; the door you
-// are in, back to its list; and each door its icon at every width, its name
+// are in, back to its list, and at its list already, closing the panel
+// (A793); and each door its icon at every width, its name
 // in its tip and its count a badge on its corner, as on the phone
 // (newchat/p1 A; design page 70, section 2).
 
@@ -106,6 +107,16 @@ double groundOf(WidgetTester tester, PanelKind kind) {
 Future<void> pickP8(WidgetTester tester) async {
   await goThrough(tester, PanelKind.decisions);
   await tester.tap(inDecisions(find.text('P8')));
+  await letPageSettle(tester);
+}
+
+/// Opens Where things stand from its row in the chat's pages, and waits out
+/// what that moves.
+Future<void> openWhereThingsStand(WidgetTester tester) async {
+  await openPages(tester);
+  await tester.tap(
+    find.text('Where things stand · v2 · 2 threads wait on Design pages'),
+  );
   await letPageSettle(tester);
 }
 
@@ -266,6 +277,105 @@ void main() {
         },
       );
 
+      testWidgets('when Decisions is clicked twice, '
+          'then the panel closes (A793).', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+
+        await goThrough(tester, PanelKind.decisions);
+        await goThrough(tester, PanelKind.decisions);
+
+        expect(find.byType(SidePanelView), findsNothing);
+        expect(
+          doorRead(tester, PanelKind.decisions),
+          isSemantics(isSelected: false),
+        );
+      });
+
+      testWidgets(
+        'when P8 opens from Decisions and Decisions is clicked twice, '
+        'then the panel closes (A793).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await pickP8(tester);
+
+          await goThrough(tester, PanelKind.decisions);
+          await goThrough(tester, PanelKind.decisions);
+
+          expect(find.byType(SidePanelView), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when P8 opens from Decisions and Decisions is clicked three times, '
+        'then the panel opens again on the list (A793).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await pickP8(tester);
+
+          await goThrough(tester, PanelKind.decisions);
+          await goThrough(tester, PanelKind.decisions);
+          await goThrough(tester, PanelKind.decisions);
+
+          expect(find.byType(ChatDecisions).hitTestable(), findsOneWidget);
+          expect(decisionShown(tester), isNull);
+        },
+      );
+
+      testWidgets(
+        'when Where things stand is picked from Pages and Pages is clicked again, '
+        "then the chat's pages list takes its place.",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openWhereThingsStand(tester);
+
+          await openPages(tester);
+
+          expect(pagesList, findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when Where things stand is picked from Pages and Pages is clicked twice, '
+        'then the panel closes (A793).',
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openWhereThingsStand(tester);
+
+          await openPages(tester);
+          await openPages(tester);
+
+          expect(find.byType(SidePanelView), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'when Where things stand is picked from Pages and Pages is clicked three times, '
+        "then the panel opens again on the chat's pages list (A793).",
+        (tester) async {
+          await startWithPage(tester, backend, FakePageWeb());
+          await openWhereThingsStand(tester);
+
+          await openPages(tester);
+          await openPages(tester);
+          await openPages(tester);
+
+          expect(pagesList.hitTestable(), findsOneWidget);
+          expect(find.byType(PagePane), findsNothing);
+        },
+      );
+
+      testWidgets('when Pages is clicked and then Decisions twice, '
+          'then the panel closes, Pages with it (A793).', (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPages(tester);
+
+        await goThrough(tester, PanelKind.decisions);
+        await goThrough(tester, PanelKind.decisions);
+
+        expect(find.byType(SidePanelView), findsNothing);
+      });
+
       group('when P8 opens from Decisions and then Pages is clicked,', () {
         testWidgets(
           "then the panel lists the chat's pages, its head naming Pages.",
@@ -342,13 +452,7 @@ void main() {
         'then Where things stand shows again, where you were.',
         (tester) async {
           await startWithPage(tester, backend, FakePageWeb());
-          await openPages(tester);
-          await tester.tap(
-            find.text(
-              'Where things stand · v2 · 2 threads wait on Design pages',
-            ),
-          );
-          await letPageSettle(tester);
+          await openWhereThingsStand(tester);
           await goThrough(tester, PanelKind.decisions);
 
           await openPages(tester);

@@ -161,6 +161,16 @@ void main() {
       },
     );
 
+    testWidgets('when you click its clock twice, '
+        'then the side panel closes (A793).', (tester) async {
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+
+      await openRoutines(tester);
+      await openRoutines(tester);
+
+      expect(find.byType(SidePanelView), findsNothing);
+    });
+
     testWidgets('when its agent sets another while it shows, '
         'then it goes on showing, and ‹ stands before its name.', (
       tester,
@@ -517,6 +527,31 @@ void main() {
         'Next run',
         'off',
       ]);
+    });
+
+    testWidgets('when you click one, then its clock, '
+        'then the list shows again.', (tester) async {
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+      await openRoutines(tester);
+      await clickRoutines(tester, routineNamed('Stars and visits'));
+
+      await openRoutines(tester);
+
+      expect(headNamed('Routines'), findsOneWidget);
+      expect(routinesList, findsOneWidget);
+      expect(routineOpened, findsNothing);
+    });
+
+    testWidgets('when you click one, then its clock twice, '
+        'then the side panel closes (A793).', (tester) async {
+      await startOnRoutines(tester, backend, chat: ChatState.search.id);
+      await openRoutines(tester);
+      await clickRoutines(tester, routineNamed('Stars and visits'));
+
+      await openRoutines(tester);
+      await openRoutines(tester);
+
+      expect(find.byType(SidePanelView), findsNothing);
     });
 
     testWidgets('when you click one, then ‹, '

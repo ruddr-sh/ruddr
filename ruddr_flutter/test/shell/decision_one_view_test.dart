@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
+import 'package:ruddr_flutter/src/shell/code_lines.dart';
 import 'package:ruddr_flutter/src/shell/decision_field.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
@@ -102,6 +103,19 @@ Set<String> _headOf(WidgetTester tester, Finder head, {String? chat}) => {
       if (part != chat) part.toLowerCase(),
 };
 
+/// The words [finder] finds, but for quoted code's, which stand together: a line
+/// goes on in rows by the room it has, each row a text of its own.
+List<String> _wordsOf(WidgetTester tester, Finder finder) {
+  final words = wordsIn(tester, finder);
+  final code = descendant(of: finder, matching: find.byType(CodeLines));
+  for (var at = 0; at < code.evaluate().length; at++) {
+    final rows = wordsIn(tester, code.at(at));
+    rows.forEach(words.remove);
+    words.add(rows.join());
+  }
+  return words;
+}
+
 /// The words of [within] but for those of [without], each of a line's parts
 /// apart, whatever their case.
 Set<String> _shown(
@@ -109,11 +123,11 @@ Set<String> _shown(
   Finder within, {
   required List<Finder> without,
 }) {
-  final words = wordsIn(tester, within);
+  final words = _wordsOf(tester, within);
   for (final part in without) {
     final inside = descendant(of: within, matching: part);
     if (inside.evaluate().isEmpty) continue;
-    wordsIn(tester, inside).forEach(words.remove);
+    _wordsOf(tester, inside).forEach(words.remove);
   }
   return {
     for (final each in words)

@@ -128,7 +128,7 @@ void main() {
     );
 
     testWidgets('when you write "The rules are still there" and click Send, '
-        'then its field asks for a note again, for Design pages.', (
+        'then its field asks for a note again, for Design pages, or a pick.', (
       tester,
     ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
@@ -138,7 +138,11 @@ void main() {
       await settle(tester);
 
       expect(
-        inFoot(find.text('Write a note for Design pages')),
+        inFoot(
+          find.text(
+            'Write a note for Design pages, or pick an option to answer',
+          ),
+        ),
         findsOneWidget,
       );
     });

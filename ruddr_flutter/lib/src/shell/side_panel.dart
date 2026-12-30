@@ -148,10 +148,11 @@ class SideWidthsNotifier extends Notifier<SideWidths> {
 /// the panel's edge, or from the window's end with none open. As room runs
 /// short, the chat gives first, then the panel, each to its least.
 ///
-/// It is as wide as what it shows takes ([PanelKind.size]; shell.md, *The
-/// panel keeps two widths*), and glides from one width to the other as what
-/// it shows changes, each kind laid out at the width it rests at, which the
-/// motion uncovers ([PanelWidths]).
+/// Alone beside the chat, it keeps one width, whatever it shows. With the lane
+/// beside it, it's as wide as what it shows takes ([PanelKind.size]; shell.md,
+/// *One side panel*), and glides from one width to the other as what it shows
+/// changes, or the lane comes or goes, each kind laid out at the width it rests
+/// at, which the motion uncovers ([PanelWidths]).
 ///
 /// On a desktop's window, the line between the rail and the chat, and the
 /// one between the chat and the panel docked beside it, take a drag, which
@@ -394,6 +395,7 @@ class WindowBody extends HookConsumerWidget {
     final lines =
         frame != null && side.growing.isDismissed && lane.growing.isDismissed;
     final kept = ref.read(sideWidthsProvider.notifier);
+    final leaves = SideWidths.sizeIn(size, lane: lane.showing);
     final overhang = useValueNotifier(0.0);
     final laneOverhang = useValueNotifier(0.0);
     final wholeWidth = useValueNotifier(0.0);
@@ -694,8 +696,8 @@ class WindowBody extends HookConsumerWidget {
                   room: room,
                   lane: lane.showing ? laneWidth.value : 0,
                 ),
-                onLeft: (width) => kept.leavePanel(size, width),
-                onDrawn: () => kept.leavePanel(size, null),
+                onLeft: (width) => kept.leavePanel(leaves, width),
+                onDrawn: () => kept.leavePanel(leaves, null),
               ),
             ),
           // Over all of it, they keep their place as views come and go,

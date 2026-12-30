@@ -189,7 +189,7 @@ Future<void> showPictured(
   await pumpApp(
     tester,
     backend: backend,
-    frame: FakeFrame(sideWidths: SideWidths(decision: panel ?? size.width)),
+    frame: FakeFrame(sideWidths: SideWidths(panel: panel ?? size.width)),
   );
   await readDecisions(tester);
   openDecision(tester, pictured().id, expanded: expanded);

@@ -221,19 +221,23 @@ void main() {
   group('Given Design pages in a window of 1745 points,', () {
     testWidgets(
       "when P8 opens and then the chat's Threads, "
-      'then the chat alone gives Threads its 400, P8 as wide as a decision is drawn.',
+      'then P8 stands as wide as a decision is drawn, Threads at its 400, and the chat has the rest (A793).',
       (tester) async {
         await _start(tester, points: 1745);
 
         await _openP8(tester);
-        final before = tester.getSize(find.byType(ChatArea)).width;
         await goThrough(tester, PanelKind.threads);
 
         final (:chat, :lane, :panel) = _widths(tester);
         expect(
           [chat, lane, panel],
           [
-            _about(before - SideWidths.laneLeast),
+            _about(
+              1745 -
+                  SideWidths.drawnRail -
+                  SideWidths.laneLeast -
+                  SideWidths.drawnPanel,
+            ),
             _about(SideWidths.laneLeast),
             _about(SideWidths.drawnPanel),
           ],
@@ -415,16 +419,97 @@ void main() {
       await goThrough(tester, PanelKind.threads);
     }
 
-    testWidgets("when Threads' × is clicked, "
-        'then its lane alone closes, P8 staying as it is.', (tester) async {
-      await threadsBesideP8(tester);
-      final p8 = tester.getRect(sidePanel);
+    testWidgets(
+      "when Threads' × is clicked, "
+      "then its lane alone closes, P8 staying at the window's end, as wide as a page would alone (A793).",
+      (tester) async {
+        await threadsBesideP8(tester);
+        final p8 = tester.getRect(sidePanel);
 
-      await _click(tester, _close, threadsLane);
+        await _click(tester, _close, threadsLane);
+
+        expect(threadsLane, findsNothing);
+        expect(tester.getRect(sidePanel).right, p8.right);
+        expect(tester.getSize(sidePanel).width, _about(drawnWideIn(1745)));
+        expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+      },
+    );
+
+    testWidgets("when the chat's Threads is clicked again, "
+        'then its lane alone closes, P8 staying (A793).', (tester) async {
+      await threadsBesideP8(tester);
+
+      await goThrough(tester, PanelKind.threads);
 
       expect(threadsLane, findsNothing);
-      expect(tester.getRect(sidePanel), p8);
       expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets("when the chat's Threads is clicked twice, "
+        'then Threads is back in its lane, beside P8 (A793).', (tester) async {
+      await threadsBesideP8(tester);
+
+      await goThrough(tester, PanelKind.threads);
+      await goThrough(tester, PanelKind.threads);
+
+      expect(_threadsIn(threadsLane), findsOneWidget);
+      expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('when Ctrl+3 is pressed, '
+        'then its lane alone closes, P8 staying (A793).', (tester) async {
+      await threadsBesideP8(tester);
+
+      await pressKey(tester, LogicalKeyboardKey.digit3, ctrl: true);
+      await letPageSettle(tester);
+
+      expect(threadsLane, findsNothing);
+      expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets(
+      "when a thread's card is opened and the chat's Threads is clicked, "
+      'then its lane alone closes, P8 staying (A793).',
+      (tester) async {
+        await threadsBesideP8(tester);
+        await tester.tap(headOfCard(Threaded.pause));
+        await letPageSettle(tester);
+        final opened = lookOf(tester, Threaded.pause);
+
+        await goThrough(tester, PanelKind.threads);
+
+        expect(opened, ThreadCardLook.whole);
+        expect(threadsLane, findsNothing);
+        expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      "when a thread is given Threads' place and the chat's Threads is clicked, "
+      'then the list is back in its lane, beside P8.',
+      (tester) async {
+        await threadsBesideP8(tester);
+        await _giveThreads(tester, Threaded.pause);
+
+        await goThrough(tester, PanelKind.threads);
+
+        expect(_threadsIn(threadsLane), findsOneWidget);
+        expect(cardOf(Threaded.pause), findsOneWidget);
+        expect(find.byType(DecisionPane).hitTestable(), findsOneWidget);
+      },
+    );
+
+    testWidgets("when P8's Decisions is clicked twice, "
+        'then the panel closes, Threads staying in its lane (A793).', (
+      tester,
+    ) async {
+      await threadsBesideP8(tester);
+
+      await goThrough(tester, PanelKind.decisions);
+      await goThrough(tester, PanelKind.decisions);
+
+      expect(sidePanel, findsNothing);
+      expect(_threadsIn(threadsLane), findsOneWidget);
     });
 
     testWidgets("when the panel's × is clicked, "
@@ -1044,6 +1129,37 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given Threads in the panel of Design pages in a window of 1543 points, '
+    "when the chat's Threads is clicked again, "
+    'then the panel closes (A793).',
+    (tester) async {
+      await _start(tester, points: 1543);
+      await goThrough(tester, PanelKind.threads);
+
+      await goThrough(tester, PanelKind.threads);
+
+      expect(sidePanel, findsNothing);
+      expect(threadsLane, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Given Threads in its lane beside the decisions page at Design pages, in a window of 1745 points, '
+    "when the chat's Threads is clicked again, "
+    'then its lane alone closes, the page staying (A793).',
+    (tester) async {
+      await _start(tester, points: 1745);
+      await openPageIn(tester);
+      await goThrough(tester, PanelKind.threads);
+
+      await goThrough(tester, PanelKind.threads);
+
+      expect(threadsLane, findsNothing);
+      expect(find.byType(PagePane).hitTestable(), findsOneWidget);
+    },
+  );
+
   group('Given P8 beside Design pages in a window of 1745 points,', () {
     /// Where the chat ends and Threads' lane stands, now.
     ({double chat, double left, double right}) laneNow(WidgetTester tester) {
@@ -1057,14 +1173,13 @@ void main() {
       (tester) async {
         await _start(tester, points: 1745);
         await _openP8(tester);
-        final p8 = tester.getRect(sidePanel);
 
         await tester.tap(doorTo(PanelKind.threads));
         await tester.pump();
         await tester.pump(midMotion);
 
         final (:chat, :left, :right) = laneNow(tester);
-        expect(tester.getRect(sidePanel), p8);
+        final p8 = tester.getRect(sidePanel);
         expect(left, inExclusiveRange(p8.left - SideWidths.laneLeast, p8.left));
         expect(right, greaterThan(p8.left));
         expect(chat, _about(left));
