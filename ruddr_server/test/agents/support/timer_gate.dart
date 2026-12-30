@@ -2,14 +2,18 @@ import 'dart:async';
 
 /// Holds one chosen deadline while real sockets and database operations run.
 /// With [periodic], a timer that fires each [delay] is held too, and each
-/// [fire] gives it one turn, which leaves it running (S257).
+/// [fire] gives it one turn, which leaves it running (S257). With [orLonger],
+/// one that fires after more than [delay] is held as well (S996).
 final class TimerGate {
-  TimerGate(this.delay, {this.periodic = false});
+  TimerGate(this.delay, {this.periodic = false, this.orLonger = false});
 
   final Duration delay;
 
   /// Whether a periodic timer of [delay] is held as well.
   final bool periodic;
+
+  /// Whether a timer longer than [delay] is held as well.
+  final bool orLonger;
 
   final _timers = <_HeldTimer>[];
 
@@ -19,7 +23,7 @@ final class TimerGate {
     body,
     zoneSpecification: ZoneSpecification(
       createTimer: (self, parent, zone, duration, callback) {
-        if (duration != delay) {
+        if (duration != delay && !(orLonger && duration > delay)) {
           return parent.createTimer(zone, duration, callback);
         }
         final timer = _HeldTimer(callback);

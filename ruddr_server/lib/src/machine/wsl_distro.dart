@@ -211,17 +211,26 @@ abstract final class WslDistro {
   );
 
   /// The distro the server runs in, as [find] reads it, WSL asked for its
-  /// root only where [environment] doesn't name it.
-  static Future<String?> here(Map<String, String> environment) async {
+  /// root, by [wslpath], only where [environment] doesn't name it.
+  static Future<String?> here(
+    Map<String, String> environment, {
+    String wslpath = 'wslpath',
+  }) async {
     if (find(environment) case final named?) return named;
-    final root = await _windowsRoot();
+    final root = await _windowsRoot(wslpath);
     return find(environment, windowsRoot: () => root);
   }
 
   /// `wslpath -w /`: WSL's root as Windows names it; null without it.
-  static Future<String?> _windowsRoot() async {
+  ///
+  /// With no limit, unlike what else is asked of WSL (S902): it's asked once,
+  /// as the server starts, and a computer that has just started is slow. With
+  /// none in time, the server would take itself for a plain Linux until its
+  /// next start: nothing would hold WSL up, and its backups would go on WSL's
+  /// own disk (S996).
+  static Future<String?> _windowsRoot(String wslpath) async {
     try {
-      final result = await Starts.here.run('wslpath', ['-w', '/']);
+      final result = await Starts.here.run(wslpath, ['-w', '/'], within: null);
       return result.exitCode == 0 ? '${result.stdout}' : null;
     } on ProcessException {
       return null;
