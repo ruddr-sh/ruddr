@@ -119,6 +119,45 @@ void main() {
     },
   );
 
+  test(
+    'Given a Grok turn whose shell ran `git status; ruddr wake at 11:00`, which printed the branch and `w5 · wakes you at 11:00`, '
+    'when Grok\'s reader reads it, '
+    'then the call\'s line names the wake w5, and nothing else of what it printed (S966).',
+    () async {
+      final read = await grokLinesOfTurns([
+        {
+          'agentConversationTurn': {
+            'userMessage': {'text': 'Look again at 11:00.', 'messageId': 'm1'},
+            'steps': [
+              {
+                'toolCall': {
+                  'toolCallId': 'call-wake',
+                  'shellToolCall': {
+                    'args': {'command': 'git status; ruddr wake at 11:00'},
+                    'result': {
+                      'success': {
+                        'stdout': 'On branch harbor\nw5 · wakes you at 11:00\n',
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ]);
+
+      final call = read.singleWhere((line) => line['type'] == 'toolCall');
+      expect(
+        [call['wakes'], jsonEncode(call).contains('On branch')],
+        [
+          ['w5'],
+          false,
+        ],
+      );
+    },
+  );
+
   group(
     'Given the lines of S541\'s probe session (loop-again.jsonl), where your /loop 1m set a loop every minute, its command task 26025, and the session was resumed,',
     () {

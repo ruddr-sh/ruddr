@@ -100,7 +100,7 @@ void main() {
   test(
     'Given the server\'s typed note of your answer with the note of a move ahead of it, '
     'when Claude\'s line of it is read, '
-    'then it draws no message, as the typed note alone draws none.',
+    'then it draws nothing, as the typed note alone draws nothing.',
     () {
       final entry = claude.parse(
         claudePrompt(
@@ -110,7 +110,8 @@ void main() {
         ),
       );
 
-      expect(entry, isA<Skipped>());
+      final item = (entry as ItemEntry).item;
+      expect([item.kind, item.text], [ChatItemKind.quietStart, null]);
     },
   );
 

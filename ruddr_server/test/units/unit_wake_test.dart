@@ -2,11 +2,21 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show wakesEndedIn, wakesSetIn;
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart'
+    show
+        claudeCommandCall,
+        claudeCommandEnded,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import '../transcripts/support/turn_chats.dart' show itemsToldBy;
 import 'support/unit_world.dart';
 
 /// An agent's asks to be woken (S157; protocol/p1 A): no agent holds a call
@@ -902,6 +912,21 @@ $projects''');
                 },
               );
 
+              test(
+                'then that line reads as the end of the wake its ask printed (S966).',
+                () {
+                  final wake = asked.split(' · ').first;
+
+                  expect(
+                    [wakesSetIn(asked), wakesEndedIn(lines)],
+                    [
+                      [wake],
+                      [wake],
+                    ],
+                  );
+                },
+              );
+
               test('then no wake of the coordinator\'s waits.', () {
                 expect(listed, 'no wakes asked');
               });
@@ -984,6 +1009,70 @@ $projects''');
         },
       );
       group(
+        'Given a coordinator at work on the wake it asked for in the turn your "Tell me once the implementer rests." began, none left to come,',
+        () {
+          late UnitWorld world;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            coordinator = await world.coordinator();
+            await world.firstTurnEnds(coordinator);
+            final implementer = await world.member(
+              coordinator,
+              'implementer',
+              name: 'server-implementer',
+            );
+            await world.status(implementer, 'working');
+            final asked = await world.wakes.rest(
+              coordinator.token,
+              'server-implementer',
+            );
+            final now = DateTime.now();
+            await world.recordedLines(coordinator, [
+              claudePrompt('p1', 'Tell me once the implementer rests.', now),
+              claudeCommandCall(
+                'c1',
+                'ruddr wake rest server-implementer',
+                now,
+              ),
+              claudeCommandEnded('c1', asked, now),
+              claudeTurnEnd('e1', now),
+            ]);
+            await world.status(implementer, 'idle');
+            await world.endTurn(implementer);
+            await world.watchWith(coordinator, 'wake w');
+            await world.takeTyped(coordinator);
+            await world.status(coordinator, 'working');
+            await until(
+              () => !world.wakes.waitsFor(coordinator.chatId),
+              what: 'the wake given',
+            );
+          });
+
+          test(
+            'when the server starts again, and then the coordinator says "It rests.", '
+            'then those words are a message to you (S966).',
+            () async {
+              await world.restartServer();
+              final tail = (await world.chats.transcripts.follow(
+                coordinator.chatId,
+              ))!;
+              final told = await itemsToldBy(tail);
+              final now = DateTime.now();
+              await world.recordedLines(coordinator, [
+                claudeReply('r1', 'It rests.', now, tokens: 3000),
+                claudeTurnEnd('e2', now),
+              ]);
+              await tail.caughtUp();
+
+              expect(told['r1']?.toYou, isTrue);
+            },
+          );
+        },
+      );
+
+      group(
         'Given a team, its member server-implementer, and the units\' clock held at 10:00 on 2 December 2026,',
         () {
           late UnitWorld world;
@@ -1012,6 +1101,19 @@ $projects''');
               expect(
                 printed,
                 matches(r'^w\d+ · wakes you at 2026-12-03 09:30$'),
+              );
+            },
+          );
+
+          test(
+            'when it asks to be woken at 11:00, '
+            'then it waits for a wake since 10:00 (S966).',
+            () async {
+              await world.wakes.at(implementer.token, '11:00');
+
+              expect(
+                world.wakes.askedSince(implementer.chatId),
+                DateTime.utc(2026, 12, 2, 10),
               );
             },
           );

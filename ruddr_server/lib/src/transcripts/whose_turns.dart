@@ -4,7 +4,7 @@ import 'entry.dart';
 import 'packed_transcript.dart' show transcriptAt;
 import 'pager.dart' show ReadBudget, linesBefore;
 import 'thread_routing.dart' show isOfThread;
-import 'words_to_you.dart' show holdsYourNote;
+import 'words_to_you.dart' show WordsToYou, holdsYourNote;
 
 // Whose a turn is that the end of a job began (S69, S941; quiet.md, *Whose turn
 // it is*): a job its agent left running in a turn of yours answers you, so the
@@ -14,8 +14,10 @@ import 'words_to_you.dart' show holdsYourNote;
 //
 // A job goes by one name: the id of the call that left it running, which its
 // notice names, or the one its agent gave it, where its end names no call
-// ([ItemEntry.leaves], [Skipped.job]). One left in a side thread's turn is no one's:
-// its end begins a turn of the chat's, where you asked nothing.
+// ([ItemEntry.leaves], [ItemEntry.ends]). A wake its agent asked Ruddr for is such a
+// job, by its own name (S966): several may end on one line, and one of yours among
+// them makes the turn yours. One left in a side thread's turn is no one's: its end
+// begins a turn of the chat's, where you asked nothing.
 
 /// The names of the jobs [entry]'s line may leave running past its turn: its
 /// calls', whichever of them does, and the one it says runs on.
@@ -23,20 +25,27 @@ Iterable<String> jobsIn(TranscriptEntry entry) => switch (entry) {
   ItemEntry(:final item, :final after, :final leaves) => [
     for (final each in [item, ...after])
       if (each.kind == ChatItemKind.toolCall) ?each.toolCallId,
-    ?leaves,
+    ...leaves,
   ],
   _ => const [],
 };
 
-/// The name of the job whose end began the turn that [entry]'s line starts; null
-/// for any other line.
-String? jobEndedIn(TranscriptEntry entry) => switch (entry) {
-  Skipped(:final job) => job,
-  ItemEntry(:final item, startsTurn: true)
-      when item.kind == ChatItemKind.notice =>
-    item.toolCallId,
-  _ => null,
+/// The names of the jobs whose ends began the turn that [entry]'s line starts;
+/// none for any other line.
+List<String> jobsEndedIn(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item, :final startsTurn, :final ends) => [
+    ...ends,
+    if (startsTurn && item.kind == ChatItemKind.notice) ?item.toolCallId,
+  ],
+  _ => const [],
 };
+
+/// Whether [item] makes its turn yours as the thread draws it, by what you asked:
+/// your message or your ask ([isYours]), or a run of a routine, which you asked
+/// for as you had it set (S682).
+bool asksForYou(ChatItem item) =>
+    isYours(item) ||
+    item.kind == ChatItemKind.routineRun && item.routine != null;
 
 /// The jobs left in turns of yours, by their names: the newest [_kept], which
 /// outlast any job.
@@ -48,8 +57,9 @@ final class YourJobs {
   /// Their names, oldest first.
   Iterable<String> get names => _names;
 
-  /// Whether [job] is one; false for none.
-  bool holds(String? job) => job != null && _names.contains(job);
+  /// Whether [job] is one, or any of [jobs].
+  bool holds(String job) => _names.contains(job);
+  bool holdsAny(Iterable<String> jobs) => jobs.any(holds);
 
   /// Takes [jobs], newer than those it holds.
   void addAll(Iterable<String> jobs) {
@@ -88,8 +98,9 @@ enum Whose {
 final class WhoseTurns {
   /// Only your notes tell it with [notesAlone], as if your messages weren't
   /// there; but with [hiddenJobs], the turn that a job's end began which draws no
-  /// line ([Skipped.job]) is told to be a note's by a message too, as nothing else
-  /// says there that it's yours. With [collects], it keeps the [jobs] left in the
+  /// line ([ItemEntry.ends]) is told to be a note's by a message too, or by a
+  /// routine's run ([asksForYou]), as nothing else says there that it's yours. With
+  /// [collects], it keeps the [jobs] left in the
   /// turns so told.
   WhoseTurns({
     this.notesAlone = false,
@@ -119,10 +130,10 @@ final class WhoseTurns {
   /// What waits on the turn each job was left in, by the job.
   final _after = <String, _Waits>{};
 
-  /// Whether the lines taken hold what began the turn it's in, the job whose end
-  /// that is, and whether that end draws no line.
+  /// Whether the lines taken hold what began the turn it's in, the jobs whose ends
+  /// that is, and whether those draw no line.
   var _began = false;
-  String? _job;
+  var _jobs = const <String>[];
   var _isHidden = false;
 
   /// What was told by the turn a job was left in.
@@ -160,13 +171,14 @@ final class WhoseTurns {
       _after.values.any((waits) => waits.names.isNotEmpty);
 
   /// Claims [name] in the turn it's in: whose it is as the lines from here back
-  /// tell, or whose a job left here is, with [job]. A name told already is asked
-  /// anew.
-  void claim(String name, {bool job = false}) {
+  /// tell, or whose a job left here is, with [job], [hidden] where its end draws no
+  /// line. A name told already is asked anew.
+  void claim(String name, {bool job = false, bool hidden = false}) {
     _told.remove(name);
     _waiting.add(name);
     _here.names.add(name);
     if (job) _here.ofJobs.add(name);
+    if (hidden) _here.hidden.add(name);
   }
 
   /// Takes [entry], its line older than every one taken so far, a thread's unless
@@ -192,7 +204,11 @@ final class WhoseTurns {
         if (isInterrupt(item)) _over();
         resumes = item.ruddrResume == true;
         if (resumes) _resumed = true;
-        if (drawn && isYours(item)) _takeMessage(ofThread: isOfThread(item));
+        // A routine's run asks for you where only a mark can say so: what you
+        // wrote in the chat tells the rest.
+        if (drawn && (notesAlone ? asksForYou(item) : isYours(item))) {
+          _takeMessage(ofThread: isOfThread(item));
+        }
       default:
     }
     for (final job in jobsIn(entry)) {
@@ -207,15 +223,15 @@ final class WhoseTurns {
       }
       if (collects) _here.jobs.add(job);
     }
-    if (entry case ItemEntry(leaves: final job?) when collects && drawn) {
-      _here.hidden.add(job);
+    if (entry case ItemEntry(:final leaves) when collects && drawn) {
+      _here.hidden.addAll(leaves);
     }
     if (drawn && holdsYourNote(entry)) _tell(_here, Whose.noted);
     // The oldest message of a turn began it.
     if (turnStartOf(entry) != null && !resumes) {
       _began = true;
-      _job = jobEndedIn(entry);
-      _isHidden = entry is Skipped;
+      _jobs = jobsEndedIn(entry);
+      _isHidden = entry is ItemEntry && entry.ends.isNotEmpty;
     }
     // An earlier turn's, read late, stands right above the message it comes
     // before.
@@ -271,27 +287,41 @@ final class WhoseTurns {
 
   /// The turn it's in began here.
   void _over() {
-    final (waits, job) = (_here, _job);
+    final (waits, jobs) = (_here, _jobs);
     if (_isHidden) waits.hide();
     _here = _Waits();
     _began = false;
-    _job = null;
+    _jobs = const [];
     _isHidden = false;
     _resumed = false;
     _turns++;
     if (waits.isEmpty) return;
-    if (job == null) return _tell(waits, Whose.another);
+    if (jobs.isEmpty) return _tell(waits, Whose.another);
     _byJobs.addAll(waits.names);
     if (_known case final isNoted?) {
-      return _tell(waits, isNoted(job) ? Whose.noted : Whose.another);
+      return _tell(waits, jobs.any(isNoted) ? Whose.noted : Whose.another);
     }
-    (_after[job] ??= _Waits()).addAll(waits);
+    for (final job in jobs) {
+      (_after[job] ??= _Waits()).addAll(waits);
+    }
   }
 
-  /// Tells [waits] that their turn is [whose], and what waits on the jobs left in
-  /// it.
+  /// Tells what [waits] to be [whose], and has the jobs left there be your notes'
+  /// where that's [Whose.noted]. Where the ends of several jobs began its
+  /// turn, it's yours by any of them, and another's only once each is told to be.
   void _tell(_Waits waits, Whose whose) {
+    final beside = [
+      for (final other in [_here, ..._after.values])
+        if (!identical(other, waits)) other,
+    ];
     for (final name in waits.names) {
+      final still = beside.where((other) => other.names.contains(name));
+      if (whose == Whose.another && still.isNotEmpty) continue;
+      for (final other in [...still]) {
+        other.names.remove(name);
+        other.ofJobs.remove(name);
+        other.hidden.remove(name);
+      }
       _told[name] = whose;
       _waiting.remove(name);
     }
@@ -353,29 +383,38 @@ final class _Waits {
 }
 
 /// The jobs an agent left running in turns of yours, by their names (S941): those
-/// left after a message of yours, [yours], and those left after a note, [noted],
-/// with those of [yours] whose ends draw no line ([ItemEntry.leaves]).
-typedef JobsLeft = ({Iterable<String> yours, Iterable<String> noted});
+/// left after a message of yours, [yours], those left after a note, [noted], and
+/// those whose ends begin turns that only the words' own mark can tell to be yours,
+/// [marked] ([WordsToYou.marked]).
+typedef JobsLeft = ({
+  Iterable<String> yours,
+  Iterable<String> noted,
+  Iterable<String> marked,
+});
 
-const noJobsLeft = (yours: <String>[], noted: <String>[]);
+const noJobsLeft = (yours: <String>[], noted: <String>[], marked: <String>[]);
 
 /// The jobs left in turns of yours before the line at [start] in the transcript
-/// at [path], which [adapter] reads: every one left [since] then, read back to the
-/// start of the turn under way there, and to where whose each is is told, at most
-/// [maxScan] bytes.
+/// at [path], which [adapter] reads: every one left [since] then, or in the turn
+/// under way there, and those of [ended], whose ends began that turn (S966). Read
+/// back to where each was left, and to where whose it is is told, at most [maxScan]
+/// bytes.
 Future<JobsLeft> jobsLeftAt(
   String path,
   int start,
   TranscriptAdapter adapter, {
-  required DateTime since,
+  required DateTime? since,
+  List<String> ended = const [],
   int maxScan = 4 * 1024 * 1024,
 }) async {
   final whose = WhoseTurns();
+  final marks = WhoseTurns(notesAlone: true, hiddenJobs: true);
   final names = <String>{};
-  final hidden = <String>{};
   final raf = await transcriptAt(path).open();
+  // Those of [ended] whose lines weren't read yet.
+  final sought = {...ended};
   // Whether it's back past [since], and past that turn's start.
-  var (passed, all) = (false, false);
+  var (passed, all) = (since == null, false);
   try {
     await for (final line in linesBefore(
       raf,
@@ -386,28 +425,33 @@ Future<JobsLeft> jobsLeftAt(
       if (text == null) continue;
       final entry = adapter.parse(text);
       final over = whose.take(entry);
+      marks.take(entry);
       all = all || passed && over;
-      if (all && !whose.pending) break;
-      if (!all) {
-        for (final job in jobsIn(entry)) {
-          names.add(job);
-          whose.claim(job, job: true);
-        }
-        if (entry case ItemEntry(leaves: final job?)) hidden.add(job);
+      if (all && sought.isEmpty && !whose.pending && !marks.pending) break;
+      for (final job in jobsIn(entry)) {
+        if (!sought.remove(job) && all) continue;
+        names.add(job);
+        whose.claim(job, job: true);
+        marks.claim(
+          job,
+          job: true,
+          hidden: entry is ItemEntry && entry.leaves.contains(job),
+        );
       }
-      passed = passed || entry is ItemEntry && entry.item.at.isBefore(since);
+      passed = passed || entry is ItemEntry && entry.item.at.isBefore(since!);
     }
     whose.transcriptStarts();
+    marks.transcriptStarts();
   } finally {
     await raf.close();
   }
-  Iterable<String> of(Whose told) => [
+  Iterable<String> of(WhoseTurns turns, Whose told) => [
     for (final name in names)
-      if (whose.of(name) == told) name,
+      if (turns.of(name) == told) name,
   ];
-  final yours = of(Whose.yours);
   return (
-    yours: yours,
-    noted: [...of(Whose.noted), ...yours.where(hidden.contains)],
+    yours: of(whose, Whose.yours),
+    noted: of(whose, Whose.noted),
+    marked: of(marks, Whose.noted),
   );
 }

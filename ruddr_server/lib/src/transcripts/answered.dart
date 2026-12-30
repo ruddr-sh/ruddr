@@ -89,16 +89,15 @@ final class TurnAnswers {
 
   /// Takes [item], the turn's next.
   void take(ChatItem item) {
-    if (item.queued) return;
+    if (item.queued || item.kind == ChatItemKind.quietStart) return;
     final cut = _cut.any((part) => part.yours);
-    final job = _jobOf(_cut);
+    final jobs = _jobsOf(_cut);
     _cut = const [];
     if (isInterrupt(item)) return reset();
     final part = _parts.last;
     if (item.ruddrResume == true) {
-      part
-        ..yours = part.yours || cut
-        ..job ??= job;
+      part.yours = part.yours || cut;
+      if (part.jobs.isEmpty) part.jobs = jobs;
       return;
     }
     switch (item.kind) {
@@ -112,31 +111,31 @@ final class TurnAnswers {
     }
   }
 
-  /// Takes that the turn may leave [job] running, which none of its items names
+  /// Takes that the turn may leave [jobs] running, which none of its items names
   /// ([ItemEntry.leaves]).
-  void leaves(String job) => _parts.last.left.add(job);
+  void leaves(Iterable<String> jobs) => _parts.last.left.addAll(jobs);
 
   /// Takes the agent's lone `·` ([TranscriptEntry.saysNothing]): what it wrote with no
   /// message of yours before it, as at a job's end, is none to you.
   void saysNothing() => _parts.last.words = false;
 
-  /// A message that starts a turn ([turnStartOf]), or the end of [job], comes on
+  /// A message that starts a turn ([turnStartOf]), or the ends of [jobs], come on
   /// the line at [offset], before it's taken: this one's, or, where no end was
   /// read yet, the next one's.
-  void begins(int offset, {String? job}) =>
-      _parts.add(_Part(offset, begun: true, job: job));
+  void begins(int offset, {List<String> jobs = const []}) =>
+      _parts.add(_Part(offset, begun: true, jobs: jobs));
 
   /// Takes [entry], the turn's next line: its item, Codex's interrupt, or
   /// a failed turn's end, as a turn's read back takes them; a line that
   /// ends its turn as it draws its item, the item first (S259).
   void takeEntry(TranscriptEntry entry) {
     switch (entry) {
-      case ItemEntry(:final item, :final after, leaves: final job):
-        take(item);
-        after.forEach(take);
-        if (job != null) leaves(job);
       case TranscriptEntry(saysNothing: true):
         saysNothing();
+      case ItemEntry(:final item, :final after, leaves: final left):
+        take(item);
+        after.forEach(take);
+        leaves(left);
       case TurnAborted():
         reset();
       default:
@@ -172,11 +171,11 @@ final class TurnAnswers {
   }
 
   /// Whether the end of one of your [jobs] began [parts], a turn's.
-  bool _begunByJob(List<_Part> parts) => jobs.holds(_jobOf(parts));
+  bool _begunByJob(List<_Part> parts) => jobs.holdsAny(_jobsOf(parts));
 
-  /// The job whose end began [parts], a turn's; null for none.
-  static String? _jobOf(List<_Part> parts) =>
-      parts.where((part) => !part.isBlank).firstOrNull?.job;
+  /// The jobs whose ends began [parts], a turn's.
+  static List<String> _jobsOf(List<_Part> parts) =>
+      parts.where((part) => !part.isBlank).firstOrNull?.jobs ?? const [];
 
   /// Keeps the [jobs] left in [parts], a turn's, once it was yours in the chat
   /// itself: what a side thread's turn left running answers no one there.
@@ -214,14 +213,14 @@ final class TurnAnswers {
 
 /// What one message holds of its turn, to the next ([TurnAnswers]).
 final class _Part {
-  _Part(this.at, {this.begun = false, this.job});
+  _Part(this.at, {this.begun = false, this.jobs = const []});
 
   /// Where the message's line starts.
   final int at;
 
-  /// Whether a message began it, or the end of a job, [job] by its name.
+  /// Whether a message began it, or the ends of [jobs], by their names.
   final bool begun;
-  String? job;
+  List<String> jobs;
 
   /// The jobs that may have been left in it: before your message, and after it,
   /// or in all of it where it holds none.
@@ -352,12 +351,12 @@ final class AnsweredReader {
       // What comes before it is a turn it ended, unanswered.
       case TurnAborted():
         _takeNoEnd();
-      case ItemEntry(:final item) when !item.queued:
-        // What comes before it is a turn it ended, unanswered.
-        isInterrupt(item) ? _takeNoEnd() : _takeItem(item);
       case TranscriptEntry(saysNothing: true):
         _endsInWords ??= false;
         _quiet = !_replied;
+      case ItemEntry(:final item) when !item.queued:
+        // What comes before it is a turn it ended, unanswered.
+        isInterrupt(item) ? _takeNoEnd() : _takeItem(item);
       default:
     }
     // What came before your note answered no word of it.

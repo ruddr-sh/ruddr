@@ -37,7 +37,8 @@
 //   [backgroundOf]): the task it left running in the background
 //   (`background`), and the tasks an await saw end (`ends`); an await
 //   that saw a loop's standing task end, its stop (S541), marked
-//   `stopsLoop`.
+//   `stopsLoop`; and the wakes a command asked Ruddr for (`wakes`; S966,
+//   [wakesIn]).
 // - `turnEnded`: a turn that a later one follows, with a place for its
 //   model and its tokens: null here.
 // - `goal`: the session's goal as its store's root holds it, after its
@@ -64,7 +65,8 @@
 // did, and its output: the contract asks for words, notes and calls
 // (other-agents.md, Grok's transcript), and a result can hold whatever the
 // call read. Only the ids its own labelled fields give of work left
-// running go in, as `background` and `ends`.
+// running go in, as `background` and `ends`, and the names of its wakes, as
+// `wakes`.
 
 // The line of [held], a [reader]'s, by [id], whose one name none here reads.
 function unread(id, reader, held) {
@@ -249,6 +251,7 @@ function agentTurn(turn, index, last, calls, loops, standing) {
         args: value.args ?? {},
         ...left,
         ...stops,
+        ...wakesIn(tool, value.result),
       });
     } else {
       lines.push(unread(id, 'turn step', step));
@@ -295,6 +298,17 @@ function backgroundOf(tool, result) {
     default:
       return {};
   }
+}
+
+// The wakes that [result], a [tool]'s call's, says its agent asked Ruddr for
+// (S966), by the names their lines come back with, and nothing else it printed
+// (adapter.dart's wakesSetIn): `w5` of `w5 · wakes you at 11:00`, and `try 12`
+// of `try 12 · on GitHub · wakes you once it ends`. None for any other.
+function wakesIn(tool, result) {
+  const printed = tool === 'shellToolCall' ? result?.success?.stdout : undefined;
+  if (typeof printed !== 'string') return {};
+  const wakes = [...printed.matchAll(/^(w\d+|try \d+) · (?:.* · )?wakes you /gm)];
+  return wakes.length > 0 ? { wakes: wakes.map((each) => each[1]) } : {};
 }
 
 // The loop skill's pattern of a wake at its own pace (S530).

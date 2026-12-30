@@ -102,6 +102,61 @@ void main() {
   );
 
   test(
+    'Given your message, a call and a lone `·`, then another agent\'s mail, a call and the agent\'s answer to it, '
+    'when they are folded, '
+    'then your message is the only bubble, and all the rest one run (S966).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'publish'),
+        item(ChatItemKind.quietEnd, 'q1', 2),
+        item(ChatItemKind.fromAgent, 'm1', 3),
+        item(ChatItemKind.toolCall, 'c2', 4, toolCallId: 'look'),
+        item(ChatItemKind.assistantText, 'r1', 5, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (1, 1, 0));
+    },
+  );
+
+  test(
+    'Given your message, a call that left a job running and a lone `·`, another agent\'s mail and a lone `·`, then the job\'s notice and the agent\'s words, '
+    'when they are folded, '
+    'then the notice starts a turn of yours, its words a bubble (S966).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'job'),
+        item(ChatItemKind.quietEnd, 'q1', 2),
+        item(ChatItemKind.fromAgent, 'm1', 3),
+        item(ChatItemKind.quietEnd, 'q2', 4),
+        item(ChatItemKind.notice, 'n1', 5, toolCallId: 'job'),
+        item(ChatItemKind.assistantText, 'r1', 6, messageId: 'msg_1'),
+      ]);
+
+      expect(counts, (2, 1, 0));
+    },
+  );
+
+  test(
+    'Given your message, a call and the agent\'s answer, then a unit\'s step that Ruddr typed in, a call and the agent\'s words on it, '
+    'when they are folded, '
+    'then your message and its answer are the only bubbles, and the words on the step are in its run (S966).',
+    () {
+      final counts = countsOf([
+        item(ChatItemKind.userText, 'p1', 0),
+        item(ChatItemKind.toolCall, 'c1', 1, toolCallId: 'publish'),
+        item(ChatItemKind.assistantText, 'r1', 2, messageId: 'msg_1'),
+        item(ChatItemKind.quietStart, 'w1', 3),
+        item(ChatItemKind.toolCall, 'c2', 4, toolCallId: 'look'),
+        item(ChatItemKind.assistantText, 'r2', 5, messageId: 'msg_2'),
+      ]);
+
+      expect(counts, (2, 2, 0));
+    },
+  );
+
+  test(
     'Given another agent\'s mail and the agent\'s words, then an ask you sent as its box came, a call and the agent\'s reply, '
     'when they are folded, '
     'then the ask draws nothing and opens a turn of yours: the mail\'s run, the call\'s, and the reply a bubble (S900).',

@@ -242,7 +242,7 @@ void main() {
       });
 
       test('when its line is read, then it draws nothing.', () {
-        expect(drawnBy(entry), isEmpty);
+        expect(drawnBy(entry), [(ChatItemKind.quietStart, null, null)]);
       });
 
       test(

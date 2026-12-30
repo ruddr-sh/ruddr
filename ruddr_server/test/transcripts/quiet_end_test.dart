@@ -1,15 +1,17 @@
 import 'dart:convert';
 
-import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/grok/grok_adapter.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show endsTurn;
 import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:test/test.dart';
 
 import '../antigravity/support/antigravity_steps.dart' show antigravityReply;
 import '../chats/support/compaction_world.dart' show claudeReply;
+import '../chats/support/relaunch_fixtures.dart' show antigravityStep;
 import '../grok/support/grok_lines.dart' show grokReply;
 
 /// The words of the agent's message that [entry] is, null for no message.
@@ -19,11 +21,11 @@ String? _wordsOf(TranscriptEntry entry) => switch (entry) {
   _ => null,
 };
 
-/// A turn the owner didn't start ends with `·` alone, which Ruddr drops
-/// (quiet.md, The lone `·`; S53): every adapter reads an agent's message
-/// whose whole text, trimmed, is `·` as no chat item, and one with words
-/// beside such a line as the words alone (L751). Anything else stays the
-/// agent's words.
+/// A turn the owner didn't start ends with `·` alone, which draws nothing
+/// (quiet.md, The lone `·`; S53): each adapter reads an agent's message whose
+/// whole text, trimmed, is `·` as its turn's quiet end, none of its words
+/// (S966), and one with words beside such a line as the words alone (L751).
+/// Anything else stays the agent's words.
 void main() {
   group('Given single Claude lines,', () {
     const adapter = ClaudeAdapter();
@@ -31,16 +33,23 @@ void main() {
 
     test(
       'when Claude\'s reply of `·` alone between line breaks is read, '
-      'then it is no item, only its request\'s context.',
+      'then it is its turn\'s quiet end, with its request\'s context.',
       () {
         final entry = adapter.parse(
           claudeReply('dot-1', '\n·\n', at, tokens: 40000),
         );
 
-        expect(switch (entry) {
-          ContextEntry(:final reading) => reading.tokens,
-          _ => null,
-        }, 40000);
+        expect(
+          switch (entry) {
+            ItemEntry(:final item, :final context) => (
+              item.kind,
+              item.text,
+              context?.tokens,
+            ),
+            _ => null,
+          },
+          (ChatItemKind.quietEnd, null, 40000),
+        );
       },
     );
 
@@ -189,9 +198,12 @@ void main() {
 
     test(
       'when an agent message of `·` alone is read, '
-      'then it is skipped.',
+      'then it is its turn\'s quiet end.',
       () {
-        expect(adapter.parse(agentMessage('·')), isA<Skipped>());
+        expect(_drawnBy(adapter.parse(agentMessage('·'))), (
+          ChatItemKind.quietEnd,
+          null,
+        ));
       },
     );
 
@@ -241,4 +253,46 @@ void main() {
 
     expect(_wordsOf(entry), 'Tests pass.');
   });
+
+  test(
+    'Given a line of Grok\'s, '
+    'when its reply of `·` alone is read, '
+    'then it is its turn\'s quiet end.',
+    () {
+      final entry = const GrokAdapter().parse(
+        grokReply('s-1', 2, '·', DateTime.utc(2026, 12, 29, 10)),
+      );
+
+      expect(_drawnBy(entry), (ChatItemKind.quietEnd, null));
+    },
+  );
+
+  test(
+    'Given a step of Antigravity\'s model with no call, '
+    'when its reply of `·` alone is read, '
+    'then it is its turn\'s quiet end, which ends the turn.',
+    () {
+      final entry = const AntigravityAdapter().parse(
+        antigravityStep(
+          3,
+          'PLANNER_RESPONSE',
+          DateTime.utc(2026, 12, 29, 10),
+          content: '·',
+          model: 'gemini-4-hydrogen-low',
+        ),
+      );
+
+      expect(
+        (_drawnBy(entry), endsTurn(entry)),
+        ((ChatItemKind.quietEnd, null), true),
+      );
+    },
+  );
 }
+
+/// What [entry]'s line draws, by its item's kind and words; null for none
+/// (mechanics only).
+(ChatItemKind, String?)? _drawnBy(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item) => (item.kind, item.text),
+  _ => null,
+};

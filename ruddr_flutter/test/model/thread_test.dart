@@ -285,6 +285,79 @@ void main() {
   );
 
   test(
+    "Given your message, a call and the agent's lone `·`, then a member's mail, a call and the agent's answer to it, "
+    'when the thread is drawn, '
+    'then your message is the only bubble, and the rest one run, which the `·` neither ends nor is a line of (S966).',
+    () {
+      final at = DateTime(2026, 12, 29, 10);
+
+      final entries = entriesOf([
+        YourMessage(id: 'ask', at: at, text: 'Publish the plan.'),
+        ToolCall(id: 'publish', at: at, name: 'Bash', summary: 'ruddr page'),
+        QuietEnd(id: 'dot', at: at),
+        FromAgent(id: 'mail', at: at, text: 'S1 is ready.', terminal: 't12'),
+        ToolCall(id: 'look', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'S1 lands.'),
+      ], fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'run: publish mail look words',
+      ]);
+    },
+  );
+
+  test(
+    "Given your message, a call and the agent's answer, then a unit's step that Ruddr typed in, a call and the agent's words on it, "
+    'when the thread is drawn, '
+    'then your message and its answer are the only bubbles, and the words on the step are in its run (S966).',
+    () {
+      final at = DateTime(2026, 12, 29, 10);
+
+      final entries = entriesOf([
+        YourMessage(id: 'ask', at: at, text: 'Publish the plan.'),
+        ToolCall(id: 'publish', at: at, name: 'Bash', summary: 'ruddr page'),
+        AgentMessage(id: 'answer', at: at, text: 'The plan is up.'),
+        QuietStart(id: 'step', at: at),
+        ToolCall(id: 'look', at: at, name: 'Bash', summary: 'git log -1'),
+        AgentMessage(id: 'words', at: at, text: 'S1 lands.'),
+      ], fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'yours: ask',
+        'run: publish',
+        'agent: answer',
+        'run: look words',
+      ]);
+    },
+  );
+
+  test(
+    "Given a chat whose first page leaves out the unit's step it began with, says the turn isn't yours, and holds the agent's words on it, then your message and its answer, "
+    'when the thread is drawn, '
+    'then the words on the step are a line of a run, and your message and its answer bubbles (S966).',
+    () {
+      final at = DateTime(2026, 12, 29, 10);
+
+      final entries = entriesOf(
+        [
+          AgentMessage(id: 'words', at: at, text: 'S1 lands.'),
+          YourMessage(id: 'ask', at: at, text: 'Publish the plan.'),
+          AgentMessage(id: 'answer', at: at, text: 'The plan is up.'),
+        ],
+        fromStart: true,
+        lead: const PageLead(yours: false, turnEnded: false),
+      );
+
+      expect(entries.map(shapeOf), [
+        'run: words',
+        'yours: ask',
+        'agent: answer',
+      ]);
+    },
+  );
+
+  test(
     "Given a chat that begins with a member's mail, a call and the agent's words, then an ask you sent as its box came, a call and the agent's plan, "
     'when the thread is drawn, '
     'then the ask draws nothing, the call after it is a run of its own, and the plan a bubble (S900).',

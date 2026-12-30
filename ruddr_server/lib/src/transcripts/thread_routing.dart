@@ -89,8 +89,9 @@ ChatItem markedWithThread(
 /// [threadId]'s run, as [ThreadRouting] routes it live and the pages read
 /// it: a queued item its own thread's, or the chat's (null); your message
 /// its own thread's, which a run holds tagged alone, so the run's when an
-/// adapter that marks none read it; another agent's message the chat's;
-/// and the rest the run's.
+/// adapter that marks none read it; another agent's message the chat's, as is
+/// what went in with no line of its own ([ChatItemKind.quietStart]); and the
+/// rest the run's.
 int? inRunOf(ChatItem item, int threadId) => item.queued
     ? item.threadId
     // An ask goes to the chat alone (S900).
@@ -98,7 +99,8 @@ int? inRunOf(ChatItem item, int threadId) => item.queued
     ? null
     : item.kind == ChatItemKind.userText
     ? item.threadId ?? threadId
-    : item.kind == ChatItemKind.fromAgent
+    : item.kind == ChatItemKind.fromAgent ||
+          item.kind == ChatItemKind.quietStart
     ? null
     : threadId;
 
@@ -208,6 +210,9 @@ final class ThreadRouting {
     if (item.kind == ChatItemKind.compaction) {
       return ThreadStep(threadId: _run?.threadId);
     }
+    // What went in with no line of its own: the turn is its agent's next
+    // step's, or your message's (S966).
+    if (item.kind == ChatItemKind.quietStart) return ThreadStep.chat;
     final over = startsTurn ? endTurn() : null;
     final starts = !_turnGoesOn;
     _turnGoesOn = true;

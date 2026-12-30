@@ -185,7 +185,7 @@ void main() {
         claudeImagePrompt('u1', '[Image #1] $changed\n$note', at, images: 1),
       );
 
-      expect(drawnIn(entry), <(ChatItemKind, String?)>[]);
+      expect(drawnIn(entry), [(ChatItemKind.quietStart, null)]);
     },
   );
 

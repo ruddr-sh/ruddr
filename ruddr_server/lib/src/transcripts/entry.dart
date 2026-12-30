@@ -14,8 +14,8 @@ sealed class TranscriptEntry {
   /// Null for any other.
   ImagedLine? get imaged => null;
 
-  /// Whether it's its agent's lone `·` ([agentWords]), by which it says that it
-  /// has nothing more for you (S941), whatever else its line tells.
+  /// Whether it's its agent's lone `·` ([ChatItemKind.quietEnd]), by which it says
+  /// that it has nothing more for you (S941), whatever else its line tells.
   bool get saysNothing => false;
 
   /// What its line tells came to a subagent of its agent's, whatever it draws,
@@ -56,18 +56,12 @@ typedef ImagedLine = ({
   bool midTurn,
 });
 
-/// A line with nothing for the chat. The server's typed note is one, with
-/// [typedAt]: a message that went in, which starts its agent's turn
-/// ([turnStartOf]).
+/// A line with nothing for the chat, which starts no turn.
 final class Skipped extends TranscriptEntry {
   const Skipped({
-    this.typedAt,
-    this.sentAs,
     this.takenIn,
     this.ran,
     this.imaged,
-    this.saysNothing = false,
-    this.job,
     this.subagent,
   });
 
@@ -77,27 +71,11 @@ final class Skipped extends TranscriptEntry {
   @override
   final ImagedLine? imaged;
 
-  @override
-  final bool saysNothing;
-
-  /// The job whose end it tells, by the name [ItemEntry.leaves] gave it, for an
-  /// agent that draws none (S941): Antigravity's task.
-  final String? job;
-
-  /// When the server's typed note it is went in (S211), a watch line, a
-  /// mail's or a unit's step; null for any other line.
-  final DateTime? typedAt;
-
-  /// The message it is, as its agent recorded it, when it is one that went
-  /// in (S220): the server's typed note, for every agent (S296), which
-  /// proves the turn ask that typed it ([noteLineOf]).
-  final SentAs? sentAs;
-
   /// The server's typed note it is, taken into the turn under way, as
   /// Claude's queued command's line records it (S296): its text as sent,
-  /// and when the line was written. It starts no turn ([typedAt]), and
-  /// takes nothing out of the queue ([sentAs]), which its `remove` did: it
-  /// proves the turn ask that typed it ([noteLineOf]).
+  /// and when the line was written. It starts no turn, and takes nothing out
+  /// of the queue, which its `remove` did: it proves the turn ask that typed it
+  /// ([noteLineOf]).
   final ({String text, DateTime at})? takenIn;
 
   /// The command it is, which its agent ran itself, beginning no turn, as it
@@ -112,10 +90,11 @@ final class Skipped extends TranscriptEntry {
 /// as a drawn message's line proves one; null for any other line.
 ({String text, DateTime at})? noteLineOf(TranscriptEntry entry) =>
     switch (entry) {
-      Skipped(:final typedAt?, :final sentAs?) => (
-        text: sentAs.text,
-        at: typedAt,
-      ),
+      ItemEntry(
+        item: ChatItem(kind: ChatItemKind.quietStart, :final at),
+        :final sentAs?,
+      ) =>
+        (text: sentAs.text, at: at),
       Skipped(:final takenIn?) => takenIn,
       _ => null,
     };
@@ -139,7 +118,7 @@ final class SentAs {
 /// The message [entry]'s line is in its agent's own queue (S220), when it
 /// is one that went in.
 SentAs? sentAsOf(TranscriptEntry entry) => switch (entry) {
-  ItemEntry(:final sentAs) || Skipped(:final sentAs) => sentAs,
+  ItemEntry(:final sentAs) => sentAs,
   _ => null,
 };
 
@@ -167,7 +146,8 @@ final class ItemEntry extends TranscriptEntry {
     this.parentLine,
     this.endsCall,
     this.imaged,
-    this.leaves,
+    this.leaves = const [],
+    this.ends = const [],
     this.subagent,
   });
 
@@ -176,10 +156,18 @@ final class ItemEntry extends TranscriptEntry {
   @override
   final SubagentActivity? subagent;
 
-  /// The job its line says runs on past its call, by the name its end gives it
-  /// ([Skipped.job]), for an agent whose end names no call (S941): Antigravity's
-  /// task.
-  final String? leaves;
+  @override
+  bool get saysNothing => item.kind == ChatItemKind.quietEnd;
+
+  /// What its line says goes on past its call, each by the name its end gives it
+  /// ([ends]), as that end names no call: Antigravity's task (S941), and a wake
+  /// its agent asked Ruddr for ([wakesSetIn]; S966).
+  final List<String> leaves;
+
+  /// What came to its end on the line, by the names [leaves] gave it, where that
+  /// end draws no line of its own: Antigravity's task (S941), and each wake in the
+  /// server's typed notes ([wakesEndedIn]; S966).
+  final List<String> ends;
 
   @override
   final ImagedLine? imaged;
@@ -301,6 +289,7 @@ final class ItemEntry extends TranscriptEntry {
     imaged: imaged,
     leaves: leaves,
     subagent: subagent,
+    ends: ends,
   );
 
   /// This entry, drawing [after] after its item.
@@ -328,6 +317,7 @@ final class ItemEntry extends TranscriptEntry {
     imaged: imaged,
     leaves: leaves,
     subagent: subagent,
+    ends: ends,
   );
 
   /// This entry, its line's message, whose images it doesn't name, [imaged].
@@ -355,6 +345,7 @@ final class ItemEntry extends TranscriptEntry {
     imaged: imaged,
     leaves: leaves,
     subagent: subagent,
+    ends: ends,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -383,6 +374,7 @@ final class ItemEntry extends TranscriptEntry {
     imaged: imaged,
     leaves: leaves,
     subagent: subagent,
+    ends: ends,
   );
 
   /// The other Claude session a message from it, or a message to it,
@@ -499,14 +491,11 @@ final class ContextReading {
 }
 
 /// A line that draws nothing and tells the agent's context: Codex's
-/// `token_count`, or a reply of Claude's that is no item, as its lone `·`.
+/// `token_count`, or a reply of Claude's that is no item.
 final class ContextEntry extends TranscriptEntry {
-  const ContextEntry(this.reading, {this.saysNothing = false});
+  const ContextEntry(this.reading);
 
   final ContextReading reading;
-
-  @override
-  final bool saysNothing;
 }
 
 /// A call's output that draws nothing itself: it ends the transient item of

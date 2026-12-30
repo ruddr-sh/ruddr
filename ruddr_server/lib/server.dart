@@ -1649,6 +1649,7 @@ Future<Serverpod> _start(
   transcripts.keepsNewest = warming.isKept;
   // The names its lines hold that no reader knows, as its hooks' (S848).
   transcripts.onUnread = agents.metUnread;
+  transcripts.wakesSince = wakes.askedSince;
   // A listed chat's turn keeps the history above it that fills the
   // devices' largest view, but a member's (A170), each form's last view
   // kept while none of it is connected (S614) and across a restart. A view

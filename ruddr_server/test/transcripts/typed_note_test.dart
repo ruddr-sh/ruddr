@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/transcripts/adapter.dart'
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/entry.dart';
+import 'package:ruddr_server/src/transcripts/thread_routing.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -15,10 +16,10 @@ import 'support/fixtures.dart';
 /// The server types your notes and answers into an agent no watch of whose
 /// waits for them as one message, `<ruddr-watch>`, the lines a watch
 /// prints, then `</ruddr-watch>` (SPEC §25; decisions.md): a message that
-/// is one whole such block draws no bubble of yours and no item, since the
-/// decision's lines in the chat stand for it, but its line holds it, which
-/// proves the turn ask that typed it (S296). Text that only quotes one
-/// stays yours.
+/// is one whole such block draws nothing, since the decision's lines in the
+/// chat stand for it, but begins a turn that isn't yours (S966), and its line
+/// holds it, which proves the turn ask that typed it (S296). Text that only
+/// quotes one stays yours.
 void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
@@ -63,18 +64,18 @@ void main() {
   test(
     'Given the server\'s typed note of a note and an answer on shell/p1, '
     'when Claude\'s user line for it is read, '
-    'then it draws nothing.',
+    'then it draws nothing, and may begin a turn (S966).',
     () {
       final entry = claude.parse(claudePrompt(lineId, typed, at));
 
-      expect(entry, isA<Skipped>());
+      expect(_itemOf(entry), (ChatItemKind.quietStart, null));
     },
   );
 
   test(
     'Given the server\'s typed note in a text block of Claude\'s user line, '
     'when the line is read, '
-    'then it draws nothing.',
+    'then it draws nothing, and may begin a turn (S966).',
     () {
       final entry = claude.parse(
         jsonEncode({
@@ -89,14 +90,14 @@ void main() {
         }),
       );
 
-      expect(entry, isA<Skipped>());
+      expect(_itemOf(entry), (ChatItemKind.quietStart, null));
     },
   );
 
   test(
     'Given the server\'s typed note that Claude recorded as a paste, as it records hc\'s sends, '
     'when its user line is read, '
-    'then it draws nothing.',
+    'then it draws nothing, and may begin a turn (S966).',
     () {
       const pasted =
           '\n\n<pasted_content id="7a1e">\n'
@@ -105,7 +106,7 @@ void main() {
 
       final entry = claude.parse(claudePrompt(lineId, pasted, at));
 
-      expect(entry, isA<Skipped>());
+      expect(_itemOf(entry), (ChatItemKind.quietStart, null));
     },
   );
 
@@ -122,10 +123,9 @@ void main() {
       final entry = claude.parse(line);
 
       expect(
-        entry,
-        isA<Skipped>().having(
-          turnStartOf,
-          'its turn\'s start',
+        (_itemOf(entry), turnStartOf(entry)),
+        (
+          (ChatItemKind.quietStart, null),
           DateTime.utc(2026, 12, 1, 21, 39, 45, 999),
         ),
       );
@@ -159,7 +159,7 @@ void main() {
   test(
     'Given the server\'s typed note of a member\'s question that quotes hc\'s `<hc from="t7 review">` and `</hc>`, '
     'when Claude\'s user line for it is read, '
-    'then it draws nothing.',
+    'then it draws nothing, and may begin a turn (S966).',
     () {
       final quoting = typedNote([
         'unit S79 question from server-implementer · ruddr unit answer S79',
@@ -168,18 +168,18 @@ void main() {
 
       final entry = claude.parse(claudePrompt(lineId, quoting, at));
 
-      expect(entry, isA<Skipped>());
+      expect(_itemOf(entry), (ChatItemKind.quietStart, null));
     },
   );
 
   test(
     'Given the server\'s typed note in a Codex chat, '
     'when Codex\'s line for the message is read, '
-    'then it draws nothing.',
+    'then it draws nothing, and may begin a turn (S966).',
     () {
       final entry = codex.parse(codexLine(typed));
 
-      expect(entry, isA<Skipped>());
+      expect(_itemOf(entry), (ChatItemKind.quietStart, null));
     },
   );
 
@@ -218,6 +218,30 @@ void main() {
         (noteLineOf(entry), turnStartOf(entry), sentAsOf(entry)),
         ((text: typed, at: at), null, null),
       );
+    },
+  );
+
+  test(
+    'Given an agent at work on your message in a thread, '
+    'when the server\'s typed note goes in meanwhile, '
+    'then the note is the chat\'s, and what the agent says next the thread\'s still (S966).',
+    () {
+      ChatItem item(ChatItemKind kind, String id, {int? threadId}) => ChatItem(
+        id: id,
+        kind: kind,
+        threadId: threadId,
+        truncated: false,
+        running: false,
+        queued: false,
+        at: at,
+      );
+      final routing = ThreadRouting()
+        ..take(item(ChatItemKind.userText, 'p1', threadId: 4), 0);
+
+      final note = routing.take(item(ChatItemKind.quietStart, 'w1'), 100);
+      final said = routing.take(item(ChatItemKind.assistantText, 'r1'), 200);
+
+      expect((note.threadId, said.threadId), (null, 4));
     },
   );
 
@@ -270,3 +294,9 @@ void main() {
     },
   );
 }
+
+/// The kind and the words of the item [entry]'s line has; null for none.
+(ChatItemKind, String?)? _itemOf(TranscriptEntry entry) => switch (entry) {
+  ItemEntry(:final item) => (item.kind, item.text),
+  _ => null,
+};

@@ -137,16 +137,19 @@ final class AntigravityAdapter implements TranscriptAdapter {
         ),
         callsInTranscript: true,
         callCut: _cut(json),
-        leaves: json['status'] == 'RUNNING'
-            ? antigravityTaskLeft(stringOf(json['content']) ?? '')?.task
-            : null,
+        leaves: [
+          if (json['status'] == 'RUNNING')
+            ?antigravityTaskLeft(stringOf(json['content']) ?? '')?.task,
+          ...wakesSetIn(stringOf(json['content']) ?? ''),
+        ],
       ),
       'SYSTEM_MESSAGE' => switch (antigravityTaskEnds(
         stringOf(json['content']) ?? '',
       ).where((end) => end.finished).firstOrNull) {
-        (:final task, finished: _, exitCode: _) => Skipped(
-          typedAt: at,
-          job: task,
+        (:final task, finished: _, exitCode: _) => ItemEntry(
+          chatItem(id: id, kind: ChatItemKind.quietStart, at: at),
+          typedIn: true,
+          ends: [task],
         ),
         null => passedOver(
           unread,
@@ -216,14 +219,20 @@ final class AntigravityAdapter implements TranscriptAdapter {
       for (final (:index, :tool, :args) in callsOf(json))
         _call(tool, args, '$id:call:$index', callIdOf(step + 1 + index), at),
     ];
-    final words = switch (agentWords(stringOf(json['content']) ?? '')) {
-      final text? when text.trim().isNotEmpty => text,
-      _ => null,
-    };
+    final said = agentWords(stringOf(json['content']) ?? '');
+    final words = said == null || said.trim().isEmpty ? null : said;
     final context = _contextOf(json, at);
     if (calls.isEmpty) {
       if (words == null) {
-        return _cut(json) ? const Skipped() : TurnFinished(at: at);
+        if (_cut(json)) return const Skipped();
+        // Its lone `·`, which ends its turn with nothing to you (S966).
+        return said == null
+            ? ItemEntry(
+                chatItem(id: id, kind: ChatItemKind.quietEnd, at: at),
+                context: context,
+                endsTurn: true,
+              )
+            : TurnFinished(at: at);
       }
       return ItemEntry(
         chatItem(

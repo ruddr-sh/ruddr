@@ -82,13 +82,15 @@ String grokCall(
   int item,
   String tool,
   Map<String, Object?> args,
-  DateTime at,
-) => jsonEncode({
+  DateTime at, {
+  List<String> wakes = const [],
+}) => jsonEncode({
   'type': 'toolCall',
   'id': '$session:$item',
   'at': at.toUtc().toIso8601String(),
   'tool': tool,
   'args': args,
+  if (wakes.isNotEmpty) 'wakes': wakes,
 });
 
 /// Its await of task [task], at [at], that saw it end, a loop's command,

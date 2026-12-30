@@ -122,7 +122,9 @@ final class GrokAdapter implements TranscriptAdapter {
       'goalStep' => _goalStep(id, at, json),
       'assistantText' when text.trim().isEmpty => const Skipped(),
       'assistantText' => switch (agentWords(text)) {
-        null => const Skipped(saysNothing: true),
+        null => ItemEntry(
+          chatItem(id: id, kind: ChatItemKind.quietEnd, at: at),
+        ),
         final words when json['note'] == true => ItemEntry(
           chatItem(
             id: id,
@@ -147,7 +149,13 @@ final class GrokAdapter implements TranscriptAdapter {
       'toolCall' when json['stopsLoop'] == true => ItemEntry(
         grokStopLine(id: id, at: at),
       ),
-      'toolCall' => ItemEntry(_call(id, json, at)),
+      'toolCall' => ItemEntry(
+        _call(id, json, at),
+        leaves: [
+          if (json['wakes'] case final List<Object?> wakes)
+            for (final wake in wakes) ?stringOf(wake),
+        ],
+      ),
       'runsOn' => WindowEntry(_windowOf(json['context'])),
       'unread' => passedOver(
         unread,
