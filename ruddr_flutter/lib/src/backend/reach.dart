@@ -71,12 +71,15 @@ class ServerReach {
 ///
 /// It's reached again as soon as any stream hears the server, and every
 /// stream still waiting to open again opens at once, as after a drop too
-/// short to lose it. [tryNow] cuts every stream's wait short, as you ask,
-/// and says so first ([asked]); [tryAnew] does as the phone is back, their
-/// waits beginning anew. A stop the server said it makes, as it restarts, is
-/// no loss for [restartWithin] ([restarting]). Its computer's word that it
-/// goes to sleep loses nothing by itself: it says why the server is lost, once
-/// it is ([sleeps]), until it's heard again ([awake]).
+/// short to lose it: once, at the first heard on a connection that opened
+/// after the one before it went. While one stands, each keeps its own wait,
+/// so that one that fails by itself pulls no other along (A778). [tryNow]
+/// cuts every stream's wait short, as you ask, and says so first ([asked]);
+/// [tryAnew] does as the phone is back, their waits beginning anew. A stop the
+/// server said it makes, as it restarts, is no loss for [restartWithin]
+/// ([restarting]). Its computer's word that it goes to sleep loses nothing by
+/// itself: it says why the server is lost, once it is ([sleeps]), until it's
+/// heard again ([awake]).
 ///
 /// It tells what makes the app's calls of the connections they go on too
 /// (A638), as a call that a quiet one left behind hears nothing by itself: that
@@ -133,8 +136,9 @@ class Reach extends ValueNotifier<ServerReach> {
   final _dropped = <Object, DateTime>{};
 
   /// The streams waiting to open again, by what each is known by: when they
-  /// try, and what opens them now.
-  final _waiting = <Object, ({DateTime next, VoidCallback now})>{};
+  /// try, what opens them now, and whether each failed by itself.
+  final _waiting =
+      <Object, ({DateTime next, VoidCallback now, bool byItself})>{};
 
   /// When a stream last heard the server.
   DateTime? _heard;
@@ -263,12 +267,19 @@ class Reach extends ValueNotifier<ServerReach> {
   /// Nothing came for [lostAfter]: the server is lost since the last that
   /// did, unless it's restarting. The streams that were open end, to open
   /// again; a connection that has yet to bring anything has a time of its
-  /// own ([opens]).
+  /// own ([opens]). With none open, those that failed by themselves, whose
+  /// waits may be a minute long, look for it from now on, as often as one
+  /// that dropped (A778).
   void _fallsSilent() {
     if (_quiet) return _listen();
     _silentSince = _from;
     _tell();
-    if (_hearing.isEmpty) return;
+    if (_hearing.isEmpty) {
+      for (final waiting in [..._waiting.values]) {
+        if (waiting.byItself) waiting.now();
+      }
+      return;
+    }
     _endWord();
     cuts?.call();
   }
@@ -278,19 +289,20 @@ class Reach extends ValueNotifier<ServerReach> {
   /// server isn't there, [gone], is lost by it: a drop alone may be the
   /// server's own end of a watch, and a try that ran out of its time tells
   /// no more than the silence does, as one that a phone's sleep cut through
-  /// (A597).
+  /// (A597). One that failed [byItself] did with its server there (A778).
   void waits(
     Object stream, {
     required Duration after,
     required bool gone,
     required VoidCallback now,
+    bool byItself = false,
   }) {
     _hearing.remove(stream);
     if (_hearing.isEmpty) leaves?.call();
     final at = _now;
     if (!_dropped.containsKey(stream)) _gap = true;
     final since = _dropped[stream] ??= at;
-    _waiting[stream] = (next: at.add(after), now: now);
+    _waiting[stream] = (next: at.add(after), now: now, byItself: byItself);
     if (_streams.every(_waiting.containsKey)) _endWord();
     // Heard by another stream since it dropped, the server answers: this
     // one fails alone.
@@ -396,13 +408,12 @@ class Reach extends ValueNotifier<ServerReach> {
       _restarting != null && _now.difference(_restarting!) < restartWithin;
 
   /// [stream] heard the server: it is reached. Where it was lost, or this is
-  /// the first to hear it since [stream] dropped, every stream still waiting
-  /// opens again at once. One that dropped, hearing it again, ends the
-  /// restart it said it made.
+  /// the first heard on a connection ([opens]), the one before it gone, every
+  /// stream still waiting opens again at once. One that dropped, hearing it
+  /// again, ends the restart it said it made.
   void answered(Object stream) {
-    final since = _dropped.remove(stream);
-    final dropped = since != null;
-    final back = dropped && !(_heard?.isAfter(since) ?? false);
+    final dropped = _dropped.remove(stream) != null;
+    final first = _wordless;
     _heard = _now;
     _silentSince = null;
     final heardAll = !_hearing.add(stream);
@@ -425,7 +436,7 @@ class Reach extends ValueNotifier<ServerReach> {
       if (!heardAll) returns?.call();
       gaps.value++;
     }
-    if (lost || back) _openWaiting();
+    if (lost || first) _openWaiting();
     _listen();
     if (dropped) heardAgain.value++;
   }
@@ -519,8 +530,16 @@ class Reach extends ValueNotifier<ServerReach> {
   /// none while each tries, or while a restart it said it makes is in its
   /// time.
   void _tell() {
-    final gone = [..._dropped.values, ?_silentSince];
-    if (gone.isEmpty || _quiet) return;
+    if (_quiet) return;
+    // One the server was heard since failed alone, however long it waits (A778).
+    final heard = _heard;
+    final gone = [
+      for (final at in _dropped.values)
+        if (heard == null || !at.isBefore(heard)) at,
+      ?_silentSince,
+      ?value.since,
+    ];
+    if (gone.isEmpty) return;
     // The streams' own tries say the rest.
     _silence?.cancel();
     _silence = null;
@@ -530,11 +549,6 @@ class Reach extends ValueNotifier<ServerReach> {
         : _waiting.values
               .map((waiting) => waiting.next)
               .reduce((a, b) => a.isBefore(b) ? a : b);
-    final was = value.since;
-    value = ServerReach.lost(
-      since: was != null && was.isBefore(since) ? was : since,
-      nextTry: next,
-      asleep: _asleep,
-    );
+    value = ServerReach.lost(since: since, nextTry: next, asleep: _asleep);
   }
 }

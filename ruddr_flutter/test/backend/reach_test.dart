@@ -12,7 +12,7 @@ import 'package:ruddr_flutter/src/shell/out_of_reach.dart'
     show serverReachProvider;
 import 'package:ruddr_flutter/src/shell/sent_once.dart' show sendOnce;
 
-import 'reconnecting_test.dart' show Server;
+import 'reconnecting_test.dart' show Failing, Server;
 
 // The app's one reach of its server (A132; loading.md, *Out of reach*), as
 // the streams [reconnecting] opens tell it: lost once a stream that dropped
@@ -547,4 +547,249 @@ void main() {
       },
     );
   });
+
+  group(
+    "Given two of the app's streams, one on a server that tells it something every 5 s, and one that fails by itself each time it brought its events, both for a little over a minute (A778),",
+    () {
+      late Server server;
+      late Failing failing;
+      late Reach reach;
+      late List<StreamSubscription<int>> listening;
+
+      Future<void> forAMinute(WidgetTester tester) async {
+        server = Server(tester.binding.clock);
+        failing = Failing(tester.binding.clock, brings: 10);
+        reach = Reach(clock: tester.binding.clock);
+        listening = [
+          reconnecting(server.open, reach: reach).listen((_) {}),
+          reconnecting(failing.open, reach: reach).listen((_) {}),
+        ];
+        await _tellsFor(
+          tester,
+          server,
+          every: const Duration(seconds: 5),
+          within: const Duration(seconds: 65),
+        );
+      }
+
+      Future<void> close(WidgetTester tester) async {
+        for (final each in listening) {
+          unawaited(each.cancel());
+        }
+        await tester.pump();
+      }
+
+      testWidgets(
+        'when five more minutes pass, '
+        'then the first stands open all along, and the other opens once a minute at the most.',
+        (tester) async {
+          await forAMinute(tester);
+          final before = failing.opened.length;
+
+          await _tellsFor(
+            tester,
+            server,
+            every: const Duration(seconds: 5),
+            within: const Duration(minutes: 5),
+          );
+          final opened = (
+            first: server.opened,
+            other: failing.opened.length - before,
+          );
+          await close(tester);
+
+          expect(opened.first, 1);
+          expect(opened.other, inInclusiveRange(1, 5));
+        },
+      );
+
+      testWidgets(
+        'when a third stream fails by itself, and is back half a second later, the first standing open, '
+        'then the one that fails goes on with its own wait.',
+        (tester) async {
+          await forAMinute(tester);
+          final before = failing.opened.length;
+          final third = Server(tester.binding.clock);
+          listening.add(reconnecting(third.open, reach: reach).listen((_) {}));
+
+          third
+            ..say(1)
+            ..fail();
+          await tester.pump(const Duration(milliseconds: 500));
+          third.say(2);
+          await tester.pump(Duration.zero);
+          final opened = (
+            third: third.opened,
+            failing: failing.opened.length - before,
+          );
+          await close(tester);
+
+          expect(opened, (third: 2, failing: 0));
+        },
+      );
+
+      testWidgets(
+        'when the server restarts, '
+        'then the one that fails opens again with the other, its own wait cut short.',
+        (tester) async {
+          await forAMinute(tester);
+          final before = failing.opened.length;
+
+          server.goAway();
+          await tester.pump(const Duration(seconds: 1));
+          server.listening = true;
+          await tester.pump(const Duration(seconds: 4));
+          server.say(1);
+          await tester.pump(Duration.zero);
+          final opened = failing.opened.length - before;
+          await close(tester);
+
+          expect(opened, 1);
+        },
+      );
+
+      testWidgets('when the phone comes back in sight, '
+          'then the one that fails opens again at once.', (tester) async {
+        await forAMinute(tester);
+        final before = failing.opened.length;
+
+        reach.tryAnew();
+        final opened = failing.opened.length - before;
+        await tester.pump(Duration.zero);
+        await close(tester);
+
+        expect(opened, 1);
+      });
+
+      testWidgets('when the server goes away, '
+          "then it's lost since it went, not since the other failed.", (
+        tester,
+      ) async {
+        await forAMinute(tester);
+        await tester.pump(const Duration(seconds: 1));
+        final went = tester.binding.clock.now();
+
+        server.goAway();
+        await tester.pump(const Duration(seconds: 1));
+        final since = reach.value.since;
+        await close(tester);
+
+        expect(since, went);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given the app's one stream, which has failed by itself for a little over a minute, and waits for as long (A778), "
+    'when another opens, and hears the server for half a minute, '
+    'then the first opens again once, as the other first hears it.',
+    (tester) async {
+      final failing = Failing(tester.binding.clock, brings: 10);
+      final reach = Reach(clock: tester.binding.clock);
+      final waits = reconnecting(failing.open, reach: reach).listen((_) {});
+      await tester.pump(const Duration(seconds: 65));
+      final before = failing.opened.length;
+
+      final server = Server(tester.binding.clock);
+      final opens = tester.binding.clock.now();
+      final streams = Streams([server], reach);
+      server.say(1);
+      await _tellsFor(
+        tester,
+        server,
+        every: const Duration(seconds: 5),
+        within: const Duration(seconds: 30),
+      );
+      final opened = failing.opened.sublist(before);
+      unawaited(waits.cancel());
+      await streams.close(tester);
+
+      expect(opened, [opens]);
+    },
+  );
+
+  testWidgets(
+    "Given the app's two streams, each failing by itself each time it opens, the second first opened 10 s after the first, both for five minutes (A778), "
+    'when five more minutes pass, '
+    'then each opens once a minute.',
+    (tester) async {
+      final first = Failing(tester.binding.clock, brings: 10);
+      final second = Failing(tester.binding.clock, brings: 10);
+      final reach = Reach(clock: tester.binding.clock);
+      final listening = [reconnecting(first.open, reach: reach).listen((_) {})];
+      await tester.pump(const Duration(seconds: 10));
+      listening.add(reconnecting(second.open, reach: reach).listen((_) {}));
+      await tester.pump(const Duration(minutes: 5));
+      final (firsts, seconds) = (first.opened.length, second.opened.length);
+
+      await tester.pump(const Duration(minutes: 5));
+      final opened = (
+        first: first.opened.length - firsts,
+        second: second.opened.length - seconds,
+      );
+      for (final each in listening) {
+        unawaited(each.cancel());
+      }
+      await tester.pump();
+
+      expect(opened, (first: 5, second: 5));
+    },
+  );
+
+  testWidgets(
+    "Given Ruddr in front, and the app's two streams, each failing by itself for a little over a minute, none of them open as their server goes away for 20 s (A778), "
+    'when it listens again and 4 s pass, '
+    'then both opened again, and the server stands reached.',
+    (tester) async {
+      final failing = [
+        Failing(tester.binding.clock, brings: 10),
+        Failing(tester.binding.clock, brings: 10),
+      ];
+      final reach = Reach(
+        clock: tester.binding.clock,
+        asks: (_) async => failing.first.listening,
+      )..inFront = true;
+      final watches = [
+        for (final each in failing)
+          reconnecting(each.open, reach: reach).listen((_) {}),
+      ];
+      await tester.pump(const Duration(seconds: 65));
+      for (final each in failing) {
+        each.listening = false;
+      }
+      await tester.pump(const Duration(seconds: 20));
+      final back = tester.binding.clock.now();
+
+      for (final each in failing) {
+        each.listening = true;
+      }
+      await tester.pump(const Duration(seconds: 4));
+      final opened = [
+        for (final each in failing) each.opened.any((at) => at.isAfter(back)),
+      ];
+      final lost = reach.value.lost;
+      for (final watch in watches) {
+        unawaited(watch.cancel());
+      }
+      reach.dispose();
+      await tester.pump();
+
+      expect(opened, [true, true]);
+      expect(lost, false);
+    },
+  );
+}
+
+/// Lets [within] pass, [server] telling its stream something [every] so long.
+Future<void> _tellsFor(
+  WidgetTester tester,
+  Server server, {
+  required Duration every,
+  required Duration within,
+}) async {
+  for (var passed = Duration.zero; passed < within; passed += every) {
+    await tester.pump(every);
+    server.say(1);
+    await tester.pump(Duration.zero);
+  }
 }

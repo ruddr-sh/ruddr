@@ -55,6 +55,35 @@ typedef OpenedStream = ({String endpoint, String method, String? key});
 /// `/pairing/claimWithKeys`, and the `Authorization` it carried: none for none.
 typedef MadeCall = ({String path, String? key});
 
+/// An event of a class that the app doesn't know, as a later server's, for a
+/// [fakeRuddr] to tell.
+final class LaterEvent implements wire.SerializableModel {
+  const LaterEvent();
+
+  @override
+  Map<String, Object?> toJson() => const {};
+}
+
+/// A refusal of a class that the app doesn't know, as a later server's, for a
+/// [fakeRuddr] to end a stream with.
+final class LaterRefusal implements wire.SerializableException {
+  const LaterRefusal();
+
+  @override
+  Map<String, Object?> toJson() => const {};
+}
+
+/// What a [fakeRuddr] writes its streams with: Ruddr's own, and a later server's
+/// two.
+final class _Writes extends wire.SerializationManager {
+  @override
+  String? getClassNameForObject(Object? data) => switch (data) {
+    LaterEvent() => 'LaterEvent',
+    LaterRefusal() => 'LaterRefusal',
+    _ => wire.Protocol().getClassNameForObject(data),
+  };
+}
+
 /// A server on [port], or with 0 on one the system gives it as it binds,
 /// that answers as Ruddr's: each call whose path
 /// [calls] holds, as `/pairing/claimWithKeys`, with what it gives for the call's
@@ -81,8 +110,9 @@ typedef MadeCall = ({String path, String? key});
 /// given; each WebSocket's end is told to [ended]; and it answers a stream
 /// [tells] holds, by its endpoint and method, as
 /// `machine.signInSubscription`, with the event it holds, or each of a list
-/// of them, in order. A call or a stream it answers with a
-/// [wire.AgentException], it refuses with that, as Serverpod sends one. With [readsEvery],
+/// of them, in order. A call it answers with a [wire.AgentException], and a stream
+/// with any exception of the wire's, it refuses with that, as Serverpod sends one.
+/// With [readsEvery],
 /// its `machine.watch` tells a reading again each so long, as the owner's PC
 /// does every 5 s; and it takes each stream of [mute], and brings nothing on
 /// it. It keeps the pictures that come up in [pictures], when given. Its stop, which
@@ -421,14 +451,14 @@ Future<void> _answerStreams(
         ),
       );
       if (first == null || mute.contains('$endpoint.$method')) return;
-      if (first is wire.AgentException) {
+      if (first is wire.SerializableException) {
         socket.add(
           wire.MethodStreamSerializableException.buildMessage(
             endpoint: endpoint,
             method: method,
             connectionId: message.connectionId,
             object: first,
-            serializationManager: wire.Protocol(),
+            serializationManager: _Writes(),
           ),
         );
         return;
@@ -441,7 +471,7 @@ Future<void> _answerStreams(
               endpoint: endpoint,
               method: method,
               object: event,
-              serializationManager: wire.Protocol(),
+              serializationManager: _Writes(),
             ),
           );
         }

@@ -67,7 +67,7 @@ final class PhoneNetwork {
   /// each way in one line: it takes [bytesPerSecond] of it in all, whatever
   /// connection they're of, in the order they came, and brings each [later]. It
   /// takes no more of a connection than it carries in [_holds], as TCP has the
-  /// one that sends wait.
+  /// one that sends wait: the rest stays with that one ([_holdsLittle]).
   void goesSlow({required int bytesPerSecond, required Duration later}) =>
       _slow = (bytesPerSecond: bytesPerSecond, later: later);
 
@@ -80,20 +80,29 @@ final class PhoneNetwork {
   /// [sends], each packet of it once it's through the line of its [way].
   Stream<List<int>> _inLine(Stream<List<int>> sends, _Way way) {
     late final StreamSubscription<List<int>> coming;
+    var over = false;
     final line = StreamController<Future<List<int>>>(
-      onCancel: () => coming.cancel(),
-    );
-    coming = sends.listen(
-      (bytes) {
-        final size = _slow == null ? bytes.length : _packet;
-        for (var at = 0; at < bytes.length; at += size) {
-          final packet = bytes.sublist(at, min(at + size, bytes.length));
-          line.add(_carried(way, packet.length).then((_) => packet));
-        }
-        if (_waitsFor(way) case final wait? when wait > _holds) {
-          coming.pause(Future<void>.delayed(wait - _holds));
-        }
+      onCancel: () {
+        over = true;
+        return coming.cancel();
       },
+    );
+    // A socket gives all it holds at once, which may be far more than the line
+    // does.
+    Future<void> takes(List<int> bytes) async {
+      final size = _slow == null ? bytes.length : _packet;
+      for (var at = 0; at < bytes.length; at += size) {
+        if (_waitsFor(way) case final wait? when wait > _holds) {
+          await Future<void>.delayed(wait - _holds);
+          if (over) return;
+        }
+        final packet = bytes.sublist(at, min(at + size, bytes.length));
+        line.add(_carried(way, packet.length).then((_) => packet));
+      }
+    }
+
+    coming = sends.listen(
+      (bytes) => coming.pause(takes(bytes)),
       onError: line.addError,
       onDone: line.close,
     );
@@ -149,6 +158,14 @@ final class PhoneNetwork {
     if (which != _which) await Completer<void>().future;
   }
 
+  /// Has the system hold little of what waits to be read on [socket]: left to
+  /// itself, it has room for tens of MB, and a phone would be rid of a whole
+  /// picture in a second. The rest waits at the phone, whose own system has
+  /// little room too ([PhoneSockets]).
+  static void _holdsLittle(Socket socket) =>
+      // SO_RCVBUF, which Dart has no name for.
+      _systemHolds(socket, 64 * 1024, option: Platform.isLinux ? 8 : 0x1002);
+
   Future<ServerSocket> _opens(int port) async {
     if (_ways.isEmpty) addTearDown(_breaks);
     final way = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -158,8 +175,10 @@ final class PhoneNetwork {
       final which = _which;
       _open.add(phones);
       try {
+        _holdsLittle(phones);
         await _passes(which, _Way.up);
         final there = await Socket.connect(InternetAddress.loopbackIPv4, port);
+        _holdsLittle(there);
         await passBetween(
           _over(phones, which, _Way.up),
           _over(there, which, _Way.down),
@@ -189,6 +208,42 @@ final class PhoneNetwork {
     );
   }
 }
+
+/// The sockets a phone's isolate opens, on a system that holds a megabyte or two of
+/// what waits to go on each, as a phone's does. This machine's took over 7 MB of a
+/// picture at once: a slow network carries those for half a minute, in which the app
+/// sees none of its bytes go, and gives its call up 20 s in.
+final class PhoneSockets extends IOOverrides {
+  @override
+  Future<ConnectionTask<Socket>> socketStartConnect(
+    dynamic host,
+    int port, {
+    dynamic sourceAddress,
+    int sourcePort = 0,
+  }) async {
+    final connecting = await super.socketStartConnect(
+      host,
+      port,
+      sourceAddress: sourceAddress,
+      sourcePort: sourcePort,
+    );
+    return ConnectionTask.fromSocket(
+      connecting.socket.then((socket) {
+        // SO_SNDBUF, which Dart has no name for.
+        _systemHolds(socket, 512 * 1024, option: Platform.isLinux ? 7 : 0x1001);
+        return socket;
+      }),
+      connecting.cancel,
+    );
+  }
+}
+
+/// Has the system hold [bytes] of what waits on [socket], twice as many on Linux,
+/// going the way that [option] says.
+void _systemHolds(Socket socket, int bytes, {required int option}) =>
+    socket.setRawOption(
+      RawSocketOption.fromInt(RawSocketOption.levelSocket, option, bytes),
+    );
 
 /// The two ways a phone's network goes: from the phone, and to it.
 enum _Way { up, down }

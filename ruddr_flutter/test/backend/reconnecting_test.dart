@@ -7,7 +7,7 @@ import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart'
-    show ServerGone, ServerMoved;
+    show ServerGone, ServerMoved, UnreadEvent;
 import 'package:flutter_test/flutter_test.dart';
 
 /// A server stream the test drives, opened anew each time it is asked for.
@@ -28,11 +28,55 @@ class Openings {
     return Duration.zero;
   }
 
+  /// Has the stream open now end with [error], and opens it again after its wait,
+  /// none here, on the test's fake time.
+  Future<void> ends(WidgetTester tester, Object error) async {
+    opened.last.addError(error);
+    unawaited(opened.last.close());
+    await tester.pump(Duration.zero);
+  }
+
   /// Drops the stream open now, as a closed WebSocket does.
   Future<void> drop() async {
     opened.last.addError(const wire.WebSocketClosedException());
     await opened.last.close();
     await pumpEventQueue();
+  }
+}
+
+/// A stream which fails by itself each time it opens, once it brought [brings]
+/// events, while its server is there.
+class Failing {
+  Failing(this.clock, {required this.brings});
+
+  /// The test's fake time.
+  final Clock clock;
+
+  final int brings;
+
+  /// Whether its server listens: while it doesn't, each opening is refused.
+  var listening = true;
+
+  /// When each opening came, whether the server listened or not.
+  final opened = <DateTime>[];
+
+  /// How many seconds each opening came after the one before it.
+  List<double> get secondsApart => [
+    for (var each = 1; each < opened.length; each++)
+      opened[each].difference(opened[each - 1]).inMilliseconds / 1000,
+  ];
+
+  Stream<int> open() {
+    opened.add(clock.now());
+    if (!listening) return Stream.error(const ServerGone());
+    return Stream.multi((listener) {
+      for (var event = 1; event <= brings; event++) {
+        listener.add(event);
+      }
+      listener
+        ..addError(const UnreadEvent('chats.watchModels'))
+        ..close();
+    });
   }
 }
 
@@ -64,6 +108,13 @@ class Server {
 
   /// Sends [event] on the stream open now, as the server's answer.
   void say(int event) => _open?.add(event);
+
+  /// Fails the stream open now by itself, the server there, as at an event the
+  /// app can't read.
+  void fail() {
+    _open?.addError(const UnreadEvent('chats.watchModels'));
+    unawaited(_open?.close());
+  }
 
   /// Goes away: the stream open now drops, as a closed WebSocket does, and
   /// each opening fails until it listens again.
@@ -148,6 +199,124 @@ void main() {
       expect(opened, 2);
     },
   );
+
+  testWidgets(
+    'Given a stream that brings ten events and then fails, each time it opens (A778), '
+    'when five minutes pass, '
+    'then each wait is twice the one before it, from half a second up to a minute.',
+    (tester) async {
+      final failing = Failing(tester.binding.clock, brings: 10);
+      final listening = reconnecting(failing.open).listen((_) {});
+
+      await tester.pump(const Duration(minutes: 5));
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect(failing.secondsApart, [0.5, 1, 2, 4, 8, 16, 32, 60, 60, 60]);
+    },
+  );
+
+  testWidgets(
+    'Given a stream that fails as it opens, each time, having brought nothing (A778), '
+    'when five minutes pass, '
+    'then each wait is twice the one before it, from half a second up to a minute.',
+    (tester) async {
+      final failing = Failing(tester.binding.clock, brings: 0);
+      final listening = reconnecting(failing.open).listen((_) {});
+
+      await tester.pump(const Duration(minutes: 5));
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect(failing.secondsApart, [0.5, 1, 2, 4, 8, 16, 32, 60, 60, 60]);
+    },
+  );
+
+  testWidgets('Given a stream that has failed for an hour, each time it opens, '
+      'when ten more minutes pass, '
+      'then it opens once a minute.', (tester) async {
+    final failing = Failing(tester.binding.clock, brings: 10);
+    final listening = reconnecting(failing.open).listen((_) {});
+    await tester.pump(const Duration(hours: 1));
+    failing.opened.clear();
+
+    await tester.pump(const Duration(minutes: 10));
+    unawaited(listening.cancel());
+    await tester.pump();
+
+    expect(failing.secondsApart, List.filled(9, 60));
+  });
+
+  group('Given a stream that failed by itself three times in a row,', () {
+    late Openings openings;
+    late StreamSubscription<int> listening;
+
+    Future<void> failsThreeTimes(WidgetTester tester) async {
+      openings = Openings();
+      listening = reconnecting(
+        openings.open,
+        wait: openings.wait,
+      ).listen((_) {});
+      for (var failure = 1; failure <= 3; failure++) {
+        openings.opened.last.add(failure);
+        await openings.ends(tester, const UnreadEvent('chats.watchModels'));
+      }
+    }
+
+    testWidgets('when it stands for a minute and fails again, '
+        'then the wait is for a first try again.', (tester) async {
+      await failsThreeTimes(tester);
+
+      await tester.pump(const Duration(minutes: 1));
+      await openings.ends(tester, const UnreadEvent('chats.watchModels'));
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect(openings.waits, [0, 1, 2, 0]);
+    });
+
+    testWidgets(
+      'when it brings an event every 5 s for a minute and then fails, '
+      'then the wait is for a first try again.',
+      (tester) async {
+        await failsThreeTimes(tester);
+
+        for (var event = 1; event <= 12; event++) {
+          await tester.pump(const Duration(seconds: 5));
+          openings.opened.last.add(event);
+        }
+        await openings.ends(tester, const UnreadEvent('chats.watchModels'));
+        unawaited(listening.cancel());
+        await tester.pump();
+
+        expect(openings.waits, [0, 1, 2, 0]);
+      },
+    );
+
+    testWidgets('when it stands for ten seconds and fails again, '
+        'then the wait is for a fourth try.', (tester) async {
+      await failsThreeTimes(tester);
+
+      await tester.pump(const Duration(seconds: 10));
+      await openings.ends(tester, const UnreadEvent('chats.watchModels'));
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect(openings.waits, [0, 1, 2, 3]);
+    });
+
+    testWidgets('when its connection drops, '
+        'then the wait is for a first try, as after any drop.', (tester) async {
+      await failsThreeTimes(tester);
+
+      openings.opened.last.add(4);
+      await openings.ends(tester, const wire.WebSocketClosedException());
+      unawaited(listening.cancel());
+      await tester.pump();
+
+      expect(openings.waits, [0, 1, 2, 0]);
+    });
+  });
 
   group('Given a stream that reconnects,', () {
     late Openings openings;

@@ -281,6 +281,40 @@ void main() {
       );
 
       group(
+        "when it joins its Wi-Fi, where the PC, of a later version, refuses the machine's watch in a way this app can't read (A778),",
+        () {
+          late String answered;
+          late PhoneStands stands;
+
+          setUp(() async {
+            // The look's own opening, then the app's watch, once it moved.
+            final twice = Completer<void>();
+            var openings = 0;
+            final opened = StreamController<OpenedStream>(sync: true)
+              ..stream.listen((_) {
+                if (++openings == 2) twice.complete();
+              });
+            await fakeRuddr(
+              port,
+              build: 'wifi',
+              address: InternetAddress('127.0.0.2'),
+              secure: testPcSecurity(),
+              opened: opened,
+              tells: {'machine.watch': const LaterRefusal()},
+            );
+            await phone.networkChanges();
+            await twice.future.timeout(const Duration(seconds: 20));
+            answered = await phone.answeredBy();
+            stands = await phone.stands();
+          });
+
+          test("then its calls and its streams go to the Wi-Fi's.", () {
+            expect((stands.host, answered), ('127.0.0.2', 'wifi'));
+          });
+        },
+      );
+
+      group(
         "when it joins its Wi-Fi, where the PC answers its calls and never takes its streams' connection, and its network changes again,",
         () {
           late String answered;
