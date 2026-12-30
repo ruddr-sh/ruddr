@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
-import '../model/chat.dart' show ChatDraft;
+import '../model/chat.dart' show ChatDraft, ChatId;
 import '../model/count_label.dart';
 import '../model/page.dart' show AgentPage;
 import '../model/project.dart';
@@ -29,9 +29,11 @@ import '../widgets/control.dart' show Control, ControlSays;
 import '../widgets/escape_order.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glance.dart';
+import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_link.dart';
 import '../widgets/in_view.dart';
 import '../widgets/keys_ask.dart';
 import '../widgets/pending_dim.dart';
@@ -263,6 +265,10 @@ class IssueGlanceOver extends ConsumerStatefulWidget {
   static const placeLabel = 'Open the issue';
   static const gitHubLabel = 'Open on GitHub';
 
+  /// Where a note its box sent went, to [agent], and what opens it there.
+  static String noteWith(String agent) => 'Your note is with $agent';
+  static const openNoteLabel = 'Open';
+
   /// How wide its box is at the most, and how far it stands in from the
   /// lane's start and top, its foot and its end (page 98's `.glance`).
   static const width = 604.0;
@@ -326,13 +332,15 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
   }
 
   /// ⤢: the issue at a glance, [shown], takes its list's place, opened,
-  /// the Issues view's or the PRs' lanes', as it stands over either.
-  void _inPlace(IssueAtGlance shown) => ref
+  /// the Issues view's or the PRs' lanes', as it stands over either; on the
+  /// thread of your [note] where Open, by the box that sent it, asks for it.
+  void _inPlace(IssueAtGlance shown, {String? note}) => ref
       .read(issueOpenedProvider(widget.project).notifier)
       .open(
         shown.issue,
         from: shown.fromIssues ? ProjectPage.issues : ProjectPage.pullRequests,
         pull: shown.pull,
+        note: note,
       );
 
   @override
@@ -418,6 +426,9 @@ class _IssueGlanceOverState extends ConsumerState<IssueGlanceOver>
           _first = note;
           _asksWho = Object();
         }),
+        onOpenNote: (note) {
+          if (!shown.leaves) _inPlace(shown, note: note);
+        },
       ),
     );
     // Its row's Start stands beside it while no chat works on the issue,
@@ -618,10 +629,11 @@ class _GlanceSide extends ConsumerWidget {
 /// ([pullClosingProvider]); its post and comments as a PR's
 /// Conversation draws its items, and your reply waiting for Post under
 /// them, on the card your review waits on ([IssueTalk]); and the review's
-/// box, On “the issue”, whose Comment keeps your words as that reply,
-/// beside Post reply, which opens Post's sheet ([IssueBox]). Until its
-/// read first comes, the wait's face stands in its thread's place
-/// ([WaitsFor]).
+/// box, On “the issue”, whose Comment keeps your words as that reply and
+/// opens Post's sheet ([IssueBox]). It has no margin, so where the last note
+/// its box sent went is told in a line under it, whose Open opens the issue on
+/// its thread ([_NoteWith]). Until its read first comes, the wait's face
+/// stands in its thread's place ([WaitsFor]).
 class IssueGlanceView extends HookConsumerWidget {
   const IssueGlanceView({
     super.key,
@@ -629,6 +641,7 @@ class IssueGlanceView extends HookConsumerWidget {
     required this.number,
     required this.pull,
     required this.onFirstNote,
+    required this.onOpenNote,
   });
 
   final ProjectId project;
@@ -637,6 +650,9 @@ class IssueGlanceView extends HookConsumerWidget {
 
   /// Your first note from its box ([IssueBox.onFirstNote]).
   final ValueChanged<FirstNoteOn> onFirstNote;
+
+  /// Opens the issue on the thread of a note its box sent.
+  final ValueChanged<String> onOpenNote;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -651,6 +667,22 @@ class IssueGlanceView extends HookConsumerWidget {
       ], now),
     );
     final editing = useIssueReplyEdit(ref, project, issue);
+    // Watched here, so that it stays while the box is away.
+    final box = issueReplyBoxOf(
+      project,
+      ref.watch(projectGitHubProvider(project)),
+      number,
+    );
+    final noteWith = switch ((
+      ref.watch(issueNoteSentProvider(box)),
+      issue?.chat,
+    )) {
+      (final note?, final chat?) => _NoteWith(
+        chat: chat,
+        onOpen: () => onOpenNote(note),
+      ),
+      _ => null,
+    };
     final wait = issue != null
         ? null
         : waitOf(
@@ -687,15 +719,116 @@ class IssueGlanceView extends HookConsumerWidget {
               chat: issue?.chat,
               note: true,
               project: project,
-              child: IssueBox(
-                project: project,
-                number: number,
-                issue: issue,
-                onFirstNote: onFirstNote,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IssueBox(
+                    project: project,
+                    number: number,
+                    issue: issue,
+                    onFirstNote: onFirstNote,
+                    onNoting: ref
+                        .read(issueNoteSentProvider(box).notifier)
+                        .goes,
+                  ),
+                  // Opens in under the box, as why what came back to one
+                  // didn't go does, and folds away.
+                  Fold(child: noteWith),
+                ],
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The last note an issue's box, [KeptBox], sent at a glance, once the server
+/// has it, until you write in the box again (A701); null for none. It's the
+/// glance's, which watches it: it stays while the box is away, as you edit
+/// your reply where it waits, and goes with the glance.
+final issueNoteSentProvider = NotifierProvider.autoDispose
+    .family<IssueNoteSent, String?, KeptBox>(IssueNoteSent.new);
+
+class IssueNoteSent extends Notifier<String?> {
+  IssueNoteSent(this.box);
+
+  final KeptBox box;
+
+  /// How many times you began to write in it.
+  var _begun = 0;
+
+  @override
+  String? build() {
+    ref.listen(
+      composerDraftsProvider.select((all) => (all[box] ?? '').isNotEmpty),
+      (_, writes) {
+        if (!writes) return;
+        _begun++;
+        state = null;
+      },
+    );
+    return null;
+  }
+
+  /// A note goes from the box now: what takes it once the server has it, but
+  /// not once you began another, erased since or not.
+  ValueChanged<String> goes() {
+    final begun = _begun;
+    return (note) {
+      if (ref.mounted && _begun == begun) state = note;
+    };
+  }
+}
+
+/// Where the note an issue's box sent at a glance went, under that box
+/// (A701): "Your note is with ⟨chat⟩ · Open", a long name cut, Open whole.
+class _NoteWith extends ConsumerWidget {
+  const _NoteWith({required this.chat, required this.onOpen});
+
+  final ChatId chat;
+
+  /// Opens the issue on the note's thread.
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final palette = Palette.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 4, right: 4),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          fontSize: FontSizes.s,
+          height: 1.35,
+          color: palette.ink3,
+        ),
+        child: Row(
+          children: [
+            Flexible(
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text(
+                  IssueGlanceOver.noteWith(ref.watch(agentNameProvider(chat))),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            const Text(' · '),
+            HeadLink(
+              label: IssueGlanceOver.openNoteLabel,
+              onPressed: onOpen,
+              child: Text(
+                IssueGlanceOver.openNoteLabel,
+                style: TextStyle(color: palette.ink),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -1434,9 +1567,9 @@ class IssueLabel extends StatelessWidget {
 /// Post reply (design page 106's `.ry-b` and `.rx-b`): in ink, as Post
 /// review is. It opens Post's sheet for your reply over the window
 /// ([PostReplySheet]): on the card the reply waits on, for that reply; in
-/// the box, once [keep] has kept the box's words as your reply, through
-/// the box's one send, and only while they're [written], the box opening
-/// it, since the button goes with the words.
+/// the box, [keep] keeps the box's words as your reply, through the box's
+/// one send, as Enter does, and only while they're [written], the box
+/// opening the sheet, since the button goes with the words.
 class PostReplyButton extends StatelessWidget {
   const PostReplyButton({
     super.key,
@@ -1449,9 +1582,9 @@ class PostReplyButton extends StatelessWidget {
   final ProjectId project;
   final int number;
 
-  /// Keeps what the box holds as your reply, as its send does
-  /// ([BoxTools.send]), then opens the sheet; none for the reply that
-  /// waits, whose sheet opens at once, here.
+  /// Keeps what the box holds as your reply and opens the sheet, as its send
+  /// does ([BoxTools.send]); none for the reply that waits, whose sheet opens
+  /// at once, here.
   final VoidCallback? keep;
   final bool written;
 
@@ -1502,8 +1635,8 @@ class IssueBoxSide extends Notifier<ReviewBox?> {
   /// whatever moves the box's own meanwhile.
   void typed() => state ??= shown;
 
-  /// Its words went, or were cancelled: the side is the box's own again,
-  /// unless you wrote more since.
+  /// Its words went, or you cancelled: the side is the box's own again,
+  /// unless it holds words, kept or written since.
   void went() {
     if ((ref.read(composerDraftsProvider)[box] ?? '').trim().isEmpty) reset();
   }
@@ -1548,10 +1681,11 @@ void useIssueDraft(WidgetRef ref, IssueReplyBox box, ChatDraft? draft) {
 /// its head On “the issue”, with the eye, which shows your words as
 /// GitHub will ([PreviewToggle]); then the one message box, on Comment, in
 /// GitHub's colour, writing your reply on GitHub, its foot at rest. It
-/// holds Cancel, which empties it, and Post reply, which keeps your words
-/// as your reply through the box's one send and opens Post's sheet; Enter
-/// keeps them alone, the reply waiting on its card, under one that waits
-/// already (A620). GitHub takes words alone: a picture put in on Note refuses
+/// holds Cancel, which folds it and keeps your words, as a review's does,
+/// and Post reply, which keeps them as your reply through the box's one send
+/// and opens Post's sheet, as Enter does (A701): the reply waits on its card,
+/// under one that waits already, and GitHub gets nothing until you press Post
+/// reply on the sheet. GitHub takes words alone: a picture put in on Note refuses
 /// them, and all stays in the box. It isn't drawn while you edit that reply,
 /// where it waits ([DraftInPlace]; L727).
 ///
@@ -1573,6 +1707,7 @@ class IssueBox extends HookConsumerWidget {
     required this.onFirstNote,
     this.typeIn,
     this.onNoted,
+    this.onNoting,
     this.page,
     this.onDone,
     this.onPost,
@@ -1586,7 +1721,7 @@ class IssueBox extends HookConsumerWidget {
   /// that holds it opens.
   final KeysAsk? typeIn;
 
-  /// Told once it's done with: Cancel, or its words sent or kept. The phone's
+  /// Told once it's done with: Cancel, its words kept, or they went. The phone's
   /// sheet that holds it goes then (A473), its foot there from the start, as
   /// in any card you opened to write; none for a box that stays.
   final VoidCallback? onDone;
@@ -1597,8 +1732,13 @@ class IssueBox extends HookConsumerWidget {
   final VoidCallback? onPost;
 
   /// Its words went as note [note]: the issue opened shows its thread, as
-  /// one on words shows its own; none at a glance, which has no margin.
+  /// one on words shows its own; none at a glance ([onNoting]).
   final ValueChanged<String>? onNoted;
+
+  /// Asked as a note goes from it at a glance, which says where its last one
+  /// went ([IssueNoteSent.goes]): what it gives is told the note once the
+  /// server has it. None where the note's thread shows beside it.
+  final ValueChanged<String> Function()? onNoting;
 
   /// The issue's page, in the issue opened, once it opened; none at a
   /// glance, whose note opens it as it goes.
@@ -1658,13 +1798,25 @@ class IssueBox extends HookConsumerWidget {
       return null;
     }, [sides, side]);
     final noting = side == ReviewBox.note;
-    // The words went, or were cancelled: the side is the box's own again,
-    // and Preview gives way to its field.
+    // The words went, or you cancelled: the side is the box's own again once
+    // it holds none, and Preview gives way to its field.
     final previews = ref.read(boxPreviewsProvider.notifier);
     void gone() {
       sides.went();
       previews.done(box);
     }
+
+    // Cancel folded its buttons away over the words it keeps, until you're in
+    // it again (A701).
+    final folded = useState(false);
+    useEffect(() {
+      void moved() {
+        if (focus.hasFocus) folded.value = false;
+      }
+
+      focus.addListener(moved);
+      return () => focus.removeListener(moved);
+    }, [focus]);
 
     final chat = issue?.chat;
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
@@ -1679,6 +1831,7 @@ class IssueBox extends HookConsumerWidget {
     }) async {
       final kept = trimmedWithChips(text, chips);
       final goings = ref.read(goingProvider.notifier);
+      final sent = onNoting?.call();
       // Through the app's one sender (A338): an answer lost on the way goes
       // again under its id, so that the server never holds it twice.
       final entry = await goings.send(
@@ -1703,6 +1856,8 @@ class IssueBox extends HookConsumerWidget {
       if (entry.note case final note? when context.mounted) {
         onNoted?.call(note);
       }
+      // Whether or not the box stands then, as while you edit your reply.
+      if (entry.note case final note?) sent?.call(note);
       onDone?.call();
     }
 
@@ -1719,7 +1874,8 @@ class IssueBox extends HookConsumerWidget {
       onDone?.call();
     }
 
-    // Your words kept as your reply, under any that waits.
+    // Your words kept as your reply, under any that waits, and Post's sheet
+    // on it: GitHub gets nothing until you press Post reply there.
     Future<void> reply(
       String text,
       List<YourImage> images,
@@ -1740,6 +1896,8 @@ class IssueBox extends HookConsumerWidget {
       // the box's until then, keeps what the box holds since (S591).
       sync.typed(box);
       onDone?.call();
+      if (onPost case final asks?) return asks();
+      if (context.mounted) posts.value = Object();
     }
 
     final switcher = BoxSwitch(
@@ -1757,10 +1915,11 @@ class IssueBox extends HookConsumerWidget {
       look: ButtonLook.ghost,
       small: true,
       onPressed: () {
-        ref.read(composerDraftsProvider.notifier).write(box, '');
         gone();
         focus.unfocus();
-        onDone?.call();
+        // The phone's sheet goes as it stands.
+        if (onDone case final done?) return done();
+        folded.value = true;
       },
     );
     // Post's sheet hangs where Post reply stands, on the box itself: once its
@@ -1816,6 +1975,7 @@ class IssueBox extends HookConsumerWidget {
           preview: previewing ? BoxPreview(box: box) : null,
           typeIn: typeIn,
           footAtRest: onDone != null,
+          footGone: folded.value,
           foot: (tools) => CardFoot(
             tools: tools,
             buttons: [
@@ -1873,6 +2033,7 @@ class IssueBox extends HookConsumerWidget {
         takesImages: false,
         typeIn: typeIn,
         footAtRest: onDone != null,
+        footGone: folded.value,
         foot: (tools) => CardFoot(
           tools: tools,
           // GitHub takes a comment's words alone (S516).
@@ -1882,11 +2043,7 @@ class IssueBox extends HookConsumerWidget {
             PostReplyButton(
               project: project,
               number: number,
-              keep: () => tools.send((text, images, chips) async {
-                await reply(text, images, chips);
-                if (onPost case final asks?) return asks();
-                if (context.mounted) posts.value = Object();
-              }),
+              keep: () => tools.send(reply),
               written: tools.written,
             ),
           ],

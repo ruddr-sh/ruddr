@@ -830,27 +830,29 @@ void main() {
         backend = backendWith([HarborPulls.glances[3410]!]);
       });
 
-      testWidgets('when you write in its box and press Enter, '
-          'then your words wait as Your reply, nothing reaching GitHub.', (
-        tester,
-      ) async {
-        await startOnHarbor(tester, backend, window: tallWindow);
-        await clickBadge(tester, 3410);
-        await clickInPlace(tester);
+      testWidgets(
+        'when you write in its box and press Enter, '
+        "then Post's sheet opens on your words, which wait as Your reply, nothing reaching GitHub (A701).",
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+          await clickInPlace(tester);
 
-        await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
-        await tester.pump();
-        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-        await waitOutMotion(tester);
+          await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
+          await tester.pump();
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await waitOutMotion(tester);
 
-        expect(
-          (
-            waiting: waitingWords(tester),
-            posted: backend.issueRepliesPosted.length,
-          ),
-          (waiting: 'A first cut is in #5690.', posted: 0),
-        );
-      });
+          expect(
+            (
+              sheet: find.byType(PostReplySheet).evaluate().length,
+              waiting: waitingWords(tester),
+              posted: backend.issueRepliesPosted.length,
+            ),
+            (sheet: 1, waiting: 'A first cut is in #5690.', posted: 0),
+          );
+        },
+      );
 
       testWidgets(
         'when you write in its box and click Post reply, '

@@ -25,7 +25,7 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
-import '../support/app.dart' show deliver, showChat;
+import '../support/app.dart' show ctrlEnter, deliver, showChat;
 import '../support/calls.dart' show containerOf;
 import '../support/cut_off.dart' show SendsOnDevice, cutOffStart;
 import '../support/drafts_in_place.dart';
@@ -306,7 +306,9 @@ void main() {
     );
 
     testWidgets('when you write a comment and tap Cancel, '
-        'then the sheet goes, the box at rest empty.', (tester) async {
+        'then the sheet goes, your words in the box at rest (A701).', (
+      tester,
+    ) async {
       await openLocalDatabaseOnPhone(tester, backend);
       await openBox(tester);
       await tester.enterText(boxWords, 'A fix is on its way.');
@@ -316,9 +318,109 @@ void main() {
 
       expect(
         (sheet: boxSheet.evaluate().length, reads: boxAtRestReads(tester)),
-        (sheet: 0, reads: 'Write a comment for GitHub'),
+        (sheet: 0, reads: 'A fix is on its way.'),
       );
     });
+
+    testWidgets(
+      'when you write a comment, tap Cancel, Release notes drafts your reply, and you tap the box again, '
+      'then your words stand in its sheet, on Comment (A701).',
+      (tester) async {
+        await openLocalDatabaseOnPhone(tester, backend);
+        await openBox(tester);
+        await tester.enterText(boxWords, 'A fix is on its way.');
+        await tester.pump();
+        await tapInBox(tester, IssueBox.cancelLabel);
+        backend.draftIssueReply(
+          MadeUp.harbor.id,
+          number,
+          'Fixed in the next release.',
+          by: HarborAsk.releaseNotes.id,
+        );
+        await waitOutMotion(tester);
+
+        await openBox(tester);
+
+        expect(
+          (
+            on: tester.widget<BoxSwitch>(find.byType(BoxSwitch)).chosen,
+            words: tester.widget<EditableText>(boxWords).controller.text,
+          ),
+          (on: ReviewBox.comment, words: 'A fix is on its way.'),
+        );
+      },
+    );
+
+    testWidgets('when you turn the box to Note, write in it and tap Cancel, '
+        'then the sheet goes, your words in the box at rest (A701).', (
+      tester,
+    ) async {
+      await openLocalDatabaseOnPhone(tester, backend);
+      await openBox(tester);
+      await tapInBox(tester, BoxSwitch.noteLabel);
+      await tester.enterText(boxWords, 'Say it needs a test of its own.');
+      await tester.pump();
+
+      await tapInBox(tester, IssueBox.cancelLabel);
+
+      expect(
+        (sheet: boxSheet.evaluate().length, reads: boxAtRestReads(tester)),
+        (sheet: 0, reads: 'Say it needs a test of its own.'),
+      );
+    });
+
+    testWidgets(
+      'when you write a comment and press Ctrl+Enter, '
+      "then Post's sheet takes the box's place, nothing on GitHub yet (A701).",
+      (tester) async {
+        await openLocalDatabaseOnPhone(tester, backend);
+        await openBox(tester);
+        await tester.enterText(boxWords, 'A fix is on its way.');
+        await tester.pump();
+
+        await ctrlEnter(tester);
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            box: boxSheet.evaluate().length,
+            sheet: find.byType(PostReplySheet).evaluate().length,
+            posted: backend.issueRepliesPosted.length,
+          ),
+          (box: 0, sheet: 1, posted: 0),
+        );
+      },
+    );
+
+    testWidgets(
+      "when you write a comment, press Ctrl+Enter and tap Cancel on Post's sheet, "
+      'then it waits on its card, nothing on GitHub (A701).',
+      (tester) async {
+        await openLocalDatabaseOnPhone(tester, backend);
+        await openBox(tester);
+        await tester.enterText(boxWords, 'A fix is on its way.');
+        await tester.pump();
+        await ctrlEnter(tester);
+        await waitOutMotion(tester);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(PostReplySheet),
+            matching: find.text('Cancel'),
+          ),
+        );
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            sheet: find.byType(PostReplySheet).evaluate().length,
+            waits: repliesWaiting(tester).join('|'),
+            posted: backend.issueRepliesPosted.length,
+          ),
+          (sheet: 0, waits: 'A fix is on its way.', posted: 0),
+        );
+      },
+    );
 
     testWidgets(
       'when you write a comment and tap Post reply, '
