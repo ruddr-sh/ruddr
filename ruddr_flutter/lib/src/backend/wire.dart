@@ -1551,6 +1551,11 @@ ReviewPostComment reviewPostCommentOf(wire.ReviewPostComment comment) =>
       body: comment.body,
       touched: comment.touched ?? false,
       moved: comment.moved ?? false,
+      outside: comment.outside ?? false,
+      shown: switch ((comment.shownFirst, comment.shownLast)) {
+        (final first?, final last?) => (first: first, last: last),
+        _ => null,
+      },
     );
 
 /// Post's sheet as the app draws it (S258).

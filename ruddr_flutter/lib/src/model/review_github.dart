@@ -291,6 +291,8 @@ class ReviewPostComment {
     this.startLine,
     this.touched = false,
     this.moved = false,
+    this.outside = false,
+    this.shown,
   });
 
   /// One of your review begun on GitHub: its id there; none for a draft
@@ -320,6 +322,12 @@ class ReviewPostComment {
   /// written, which stops Post until it's written again.
   final bool moved;
 
+  /// On Post's sheet, a draft's: whether GitHub's diff shows none of its
+  /// lines, or only those [shown] of a suggestion's, so that it stays a draft
+  /// as the rest goes (A723).
+  final bool outside;
+  final ({int first, int last})? shown;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewPostComment &&
@@ -332,7 +340,9 @@ class ReviewPostComment {
       other.side == side &&
       other.body == body &&
       other.touched == touched &&
-      other.moved == moved;
+      other.moved == moved &&
+      other.outside == outside &&
+      other.shown == shown;
 
   @override
   int get hashCode => Object.hash(
@@ -346,6 +356,8 @@ class ReviewPostComment {
     body,
     touched,
     moved,
+    outside,
+    shown,
   );
 }
 
@@ -753,8 +765,13 @@ class ReviewPostSheet {
   /// again.
   bool get moved => review.comments.any((comment) => comment.moved);
 
+  /// The comments on lines it sends: all but those GitHub shows no line of
+  /// ([ReviewPostComment.outside]).
+  Iterable<ReviewPostComment> get going =>
+      review.comments.where((comment) => !comment.outside);
+
   /// How many comments on lines and replies it sends.
-  int get count => review.comments.length + replies.length;
+  int get count => going.length + replies.length;
 
   @override
   bool operator ==(Object other) =>

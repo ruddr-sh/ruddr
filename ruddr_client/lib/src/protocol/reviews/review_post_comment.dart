@@ -29,6 +29,9 @@ abstract class ReviewPostComment
     required this.body,
     this.touched,
     this.moved,
+    this.outside,
+    this.shownFirst,
+    this.shownLast,
   });
 
   factory ReviewPostComment({
@@ -42,6 +45,9 @@ abstract class ReviewPostComment
     required String body,
     bool? touched,
     bool? moved,
+    bool? outside,
+    int? shownFirst,
+    int? shownLast,
   }) = _ReviewPostCommentImpl;
 
   factory ReviewPostComment.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -62,6 +68,11 @@ abstract class ReviewPostComment
       moved: jsonSerialization['moved'] == null
           ? null
           : _isc.BoolJsonExtension.fromJson(jsonSerialization['moved']),
+      outside: jsonSerialization['outside'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['outside']),
+      shownFirst: jsonSerialization['shownFirst'] as int?,
+      shownLast: jsonSerialization['shownLast'] as int?,
     );
   }
 
@@ -99,6 +110,19 @@ abstract class ReviewPostComment
   /// which stops Post until it's written again.
   bool? moved;
 
+  /// On Post's sheet, a draft's: whether it can't go, as GitHub's diff
+  /// shows none of its lines where its review lands, or only some of a
+  /// suggestion's, which would change what the code says (A723). GitHub
+  /// would refuse the first with the rest. Post leaves it a draft and sends
+  /// the rest.
+  bool? outside;
+
+  /// An [outside] suggestion's (A723): the lines GitHub shows of its own,
+  /// its first and its last; null where it shows none.
+  int? shownFirst;
+
+  int? shownLast;
+
   /// Returns a shallow copy of this [ReviewPostComment]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -113,6 +137,9 @@ abstract class ReviewPostComment
     String? body,
     bool? touched,
     bool? moved,
+    bool? outside,
+    int? shownFirst,
+    int? shownLast,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -128,6 +155,9 @@ abstract class ReviewPostComment
       'body': body,
       if (touched != null) 'touched': touched,
       if (moved != null) 'moved': moved,
+      if (outside != null) 'outside': outside,
+      if (shownFirst != null) 'shownFirst': shownFirst,
+      if (shownLast != null) 'shownLast': shownLast,
     };
   }
 
@@ -145,6 +175,9 @@ abstract class ReviewPostComment
       'body': body,
       if (touched != null) 'touched': touched,
       if (moved != null) 'moved': moved,
+      if (outside != null) 'outside': outside,
+      if (shownFirst != null) 'shownFirst': shownFirst,
+      if (shownLast != null) 'shownLast': shownLast,
     };
   }
 
@@ -168,6 +201,9 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
     required String body,
     bool? touched,
     bool? moved,
+    bool? outside,
+    int? shownFirst,
+    int? shownLast,
   }) : super._(
          id: id,
          note: note,
@@ -179,6 +215,9 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
          body: body,
          touched: touched,
          moved: moved,
+         outside: outside,
+         shownFirst: shownFirst,
+         shownLast: shownLast,
        );
 
   /// Returns a shallow copy of this [ReviewPostComment]
@@ -196,6 +235,9 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
     String? body,
     Object? touched = _Undefined,
     Object? moved = _Undefined,
+    Object? outside = _Undefined,
+    Object? shownFirst = _Undefined,
+    Object? shownLast = _Undefined,
   }) {
     return ReviewPostComment(
       id: id is int? ? id : this.id,
@@ -208,6 +250,9 @@ class _ReviewPostCommentImpl extends ReviewPostComment {
       body: body ?? this.body,
       touched: touched is bool? ? touched : this.touched,
       moved: moved is bool? ? moved : this.moved,
+      outside: outside is bool? ? outside : this.outside,
+      shownFirst: shownFirst is int? ? shownFirst : this.shownFirst,
+      shownLast: shownLast is int? ? shownLast : this.shownLast,
     );
   }
 }

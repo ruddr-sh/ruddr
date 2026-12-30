@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
+import 'package:ruddr_client/github_lines.dart' show suggestionsIn;
 import 'package:ruddr_client/message_words.dart' show titleRunsOf;
 import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart' show wordsAloneOnGitHub;
@@ -47,6 +49,7 @@ import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/wheel_glide.dart' show GlideScrollView;
+import 'box_history.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
 import 'file_stands.dart';
@@ -73,7 +76,8 @@ import 'note_on.dart';
 import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
-import 'composer.dart' show boxHolds, composerNotSentProvider;
+import 'composer.dart'
+    show boxHolds, composerDraftsProvider, composerNotSentProvider;
 import 'composer_images.dart' show noImagesOnGitHub;
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -1221,7 +1225,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (why != null) _keepBoxInSight();
       },
     );
-    // Its card goes as another of your devices sends the note.
+    ref.listenManual(
+      composerDraftsProvider.select(
+        (all) => all[newNoteDraft(widget.page)] ?? '',
+      ),
+      _wordsChanged,
+    );
+    // Its card goes as another of your devices sends the note, on the words of
+    // a page's it was begun on, or as a comment, on their lines alone.
     hearNewNoteSent(
       ref,
       widget.page,
@@ -1234,14 +1245,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ReviewNoteBox(:final lines?, :final at?, :final on) => (
           path: reviewPathOf(lines.file, lines.first, lines.last),
           address: at,
-          words:
-              ref.read(reviewBoxProvider(widget.page)) == ReviewBox.comment &&
-                  _commentsOn(
-                    ref.read(reviewScopedProvider(widget.page)).value,
-                    closed: ref.read(reviewClosedProvider(widget.page)) != null,
-                  )
-              ? null
-              : on?.words,
+          words: on?.words,
+        ),
+        _ => null,
+      },
+      asComment: () => switch ((
+        _card,
+        _commentOn(ref.read(reviewShownProvider(widget.page)).value, ref.read),
+      )) {
+        (ReviewNoteBox(onItself: false, :final at?), final lines?) => (
+          path: reviewPathOf(lines.file, lines.first, lines.last),
+          address: at,
+          words: null,
         ),
         _ => null,
       },
@@ -1599,9 +1614,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// gh-reply/p1 A), else a note.
   ReviewBox _kindOf(Review? review) =>
       _commentsOn(
-        review,
-        closed: ref.watch(reviewClosedProvider(widget.page)) != null,
-      )
+            review,
+            closed: ref.watch(reviewClosedProvider(widget.page)) != null,
+          ) &&
+          _newOnGitHub(ref.watch(reviewShownProvider(widget.page)).value) !=
+              null
       ? ref.watch(reviewBoxProvider(widget.page))
       : ReviewBox.note;
 
@@ -1609,6 +1626,96 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// GitHub, which is on their lines.
   QuotedWords? _newWords(ReviewBox kind) =>
       kind == ReviewBox.note ? _newOn?.words : null;
+
+  /// Of the new note's lines, as you read them, those GitHub takes a comment
+  /// on in [review], shown whole ([linesOnGitHub]; A723); null for none. The
+  /// lines themselves before it's read, and for those of a commit that is
+  /// neither of its ends, as in History: the server looks as you post.
+  CodeLines? _newOnGitHub(Review? review) {
+    final lines = _newOn?.lines ?? _new;
+    if (review == null || lines == null || _newAt != _endOf(lines, review)) {
+      return lines;
+    }
+    return linesOnGitHub(lines, review);
+  }
+
+  /// The lines the words in the new note's box go to GitHub on as a comment, of
+  /// those it took in [review] (A723): its suggestion's own, those it was put in
+  /// on ([suggestedOn]), whatever the review reads since; else the ones GitHub
+  /// shows ([_newOnGitHub]). The server says where GitHub can't take a suggestion
+  /// whole. [of] reads what it goes by, or watches it.
+  CodeLines? _commentOn(
+    Review? review,
+    T Function<T>(ProviderListenable<T> provider) of,
+  ) {
+    final shown = _newOnGitHub(review);
+    final lines = _newOn?.lines ?? _new;
+    if (shown == null || lines == null) return shown;
+    final box = newNoteDraft(widget.page);
+    final put = NoteOn.ofKept(
+      of(boxBesideProvider.select((all) => all[box]?[suggestedOn])),
+    );
+    if (put == null) return shown;
+    final own = put.lines;
+    final isHere =
+        put.at == _newAt &&
+        own.file == lines.file &&
+        own.side == lines.side &&
+        own.first >= lines.first &&
+        own.last <= lines.last;
+    // Begun again since on other lines, or at another commit, it's whole.
+    return isHere || own == shown ? own : lines;
+  }
+
+  /// What the new note's box said, with the lines it kept ([suggestedOn]).
+  final _boxHistory = BoxHistory();
+
+  /// Whether its field is taking an undo or a redo ([_stepped]).
+  var _stepping = false;
+
+  /// Its suggestion's button put one in the new note's box, of [lines]: those
+  /// are the ones it's on. Nothing else says so (A723): what you type, paste or
+  /// undo there doesn't, and one it didn't put in is on the lines the box's
+  /// head says as it's sent.
+  void _suggested(CodeLines lines) {
+    final box = newNoteDraft(widget.page);
+    final on = NoteOn(lines, at: _newAt).toKept();
+    _boxHistory.says(ref.read(composerDraftsProvider)[box] ?? '', on);
+    ref.read(boxBesideProvider.notifier).put(box, suggestedOn, on);
+  }
+
+  /// The new note's box says [now], and said [was]: the lines its suggestion was
+  /// on go once it holds none.
+  void _wordsChanged(String? was, String now) {
+    if (_stepping) return;
+    final box = newNoteDraft(widget.page);
+    final beside = ref.read(boxBesideProvider.notifier);
+    final kept = beside.of(box, suggestedOn);
+    final keeps = suggestionsIn(now) == 0 ? null : kept;
+    _boxHistory
+      ..says(was ?? '', kept)
+      ..says(now, keeps);
+    if (keeps != kept) beside.put(box, suggestedOn, keeps);
+  }
+
+  /// The new note's field takes an undo, or a redo where it isn't [back], by
+  /// [own]: the lines its suggestion was on come back with the words.
+  void _stepped(VoidCallback own, {required bool back}) {
+    final box = newNoteDraft(widget.page);
+    String words() => ref.read(composerDraftsProvider)[box] ?? '';
+    final was = words();
+    _stepping = true;
+    try {
+      own();
+    } finally {
+      _stepping = false;
+    }
+    final now = words();
+    if (now == was) return;
+    ref
+        .read(boxBesideProvider.notifier)
+        .put(box, suggestedOn, _boxHistory.broughtBack(now, back: back));
+  }
 
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
@@ -2422,7 +2529,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final review = ref.watch(reviewScopedProvider(page)).value;
         final closed = ref.watch(reviewClosedProvider(page)) != null;
         final comments = _commentsOn(review, closed: closed);
-        final kind = comments
+        final onGitHub = _newOnGitHub(
+          ref.watch(reviewShownProvider(page)).value,
+        );
+        final kind = comments && onGitHub != null
             ? ref.watch(reviewBoxProvider(page))
             : ReviewBox.note;
         final pull =
@@ -2432,7 +2542,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final previewing = ref.watch(
           boxPreviewsProvider.select((all) => all.contains(box)),
         );
-        final lines = review == null ? null : _newLinesText(ref, review);
         // The phone's alone, which has no keys to copy with.
         final copied = review == null || boxed ? null : _takenText(ref, review);
         final grammar = switch (_new) {
@@ -2440,6 +2549,31 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           null => null,
         };
         final comment = kind == ReviewBox.comment;
+        // A comment on fewer lines than you selected says which (A723).
+        final goesOn = !comment
+            ? null
+            : _commentOn(ref.watch(reviewShownProvider(page)).value, ref.watch);
+        final whole = _newOn?.lines ?? _new;
+        final fewer = goesOn == whole ? null : goesOn;
+        // The text of the lines it took, as you read them, or of [fewer].
+        final taken = review == null ? null : _newLinesText(ref, review);
+        String? textOn(CodeLines? fewer) => switch ((taken, whole, fewer)) {
+          (final taken?, final whole?, final fewer?) =>
+            taken
+                .split('\n')
+                .sublist(
+                  fewer.first - whole.first,
+                  fewer.last - whole.first + 1,
+                )
+                .join('\n'),
+          _ => taken,
+        };
+        // What a suggestion in it replaces: the lines it goes on.
+        final lines = textOn(fewer);
+        // What its button puts in, and says it's on: a note's lines, or a
+        // comment's, those GitHub shows, whatever the box holds already.
+        final suggests = comment ? onGitHub : whole;
+        final puts = textOn(suggests == whole ? null : suggests);
         Future<void> Function(String, List<YourImage>, List<MessageChip>) via(
           NewNoteVia via,
         ) =>
@@ -2453,74 +2587,105 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           grammar: grammar,
           child: WordsForGitHub(
             project: comment ? project : null,
-            child: NewNoteCard(
-              page: page,
-              // Its own card's, the box on the lines it opened on (A338).
-              going: newNoteGoing(page, _card ?? page as Object),
-              agent: agent,
-              element: _newWords(kind)?.text ?? element,
-              name: null,
-              focus: _focus,
-              ready: _canSend,
-              onSend: via(last),
-              onClose: _closeComposer,
-              boxed: boxed,
-              hint: comment ? 'Write a comment for GitHub' : null,
-              noImages: comment ? noImagesOnGitHub : null,
-              edge: kindColourOf(kind, palette),
-              actions: [
-                if (copied != null)
-                  CopyLines(
-                    text: copied,
-                    holds: () => boxHolds(ref, box),
-                    onClose: _closeComposer,
-                  ),
-                PreviewToggle(box: box),
-              ],
-              choice: comments ? BoxSwitch.choiceIn(context, page) : null,
-              preview: previewing ? BoxPreview(box: box) : null,
-              foot: (tools) => CardFoot(
-                tools: tools,
-                // GitHub takes a comment's words alone (S516).
-                pictures: !comment,
-                suggestion: switch (lines) {
-                  final lines? => suggestionOf(lines),
+            child: Actions(
+              actions: {
+                UndoTextIntent: HistoryStep<UndoTextIntent>(
+                  (own) => _stepped(own, back: true),
+                ),
+                RedoTextIntent: HistoryStep<RedoTextIntent>(
+                  (own) => _stepped(own, back: false),
+                ),
+              },
+              child: NewNoteCard(
+                page: page,
+                // Its own card's, the box on the lines it opened on (A338).
+                going: newNoteGoing(page, _card ?? page as Object),
+                agent: agent,
+                element: switch (fewer) {
+                  (:final first, :final last, file: _, side: _) =>
+                    first == last ? 'line $first' : 'lines $first–$last',
+                  null => _newWords(kind)?.text ?? element,
+                },
+                quoted: fewer == null,
+                name: switch (fewer) {
+                  (:final first, :final last, file: _, side: _) =>
+                    first == last
+                        ? 'the one GitHub shows'
+                        : 'the ones GitHub shows',
                   null => null,
                 },
-                buttons: [
-                  Button(
-                    label: cancelLabel,
-                    look: ButtonLook.ghost,
-                    small: true,
-                    onPressed: _closeComposer,
-                  ),
-                  if (!comment && pull)
-                    DraftCommentChip(
-                      drafted: false,
-                      onAsk: () =>
-                          tools.send(via(NewNoteVia.draft), blank: true),
+                focus: _focus,
+                ready: _canSend,
+                onSend: via(last),
+                onClose: _closeComposer,
+                boxed: boxed,
+                hint: comment ? 'Write a comment for GitHub' : null,
+                noImages: comment ? noImagesOnGitHub : null,
+                edge: kindColourOf(kind, palette),
+                actions: [
+                  if (copied != null)
+                    CopyLines(
+                      text: copied,
+                      holds: () => boxHolds(ref, box),
+                      onClose: _closeComposer,
                     ),
-                  if (comment && !waits)
+                  PreviewToggle(box: box),
+                ],
+                choice: comments
+                    ? BoxSwitch.choiceIn(
+                        context,
+                        page,
+                        outside: onGitHub == null,
+                      )
+                    : null,
+                preview: previewing ? BoxPreview(box: box) : null,
+                foot: (tools) => CardFoot(
+                  tools: tools,
+                  // GitHub takes a comment's words alone (S516).
+                  pictures: !comment,
+                  suggestion: switch (puts) {
+                    final lines? => suggestionOf(lines),
+                    null => null,
+                  },
+                  onSuggested: suggests == null
+                      ? null
+                      : () => _suggested(suggests),
+                  buttons: [
                     Button(
-                      label: singleLabel,
+                      label: cancelLabel,
+                      look: ButtonLook.ghost,
+                      small: true,
+                      onPressed: _closeComposer,
+                    ),
+                    if (!comment && pull)
+                      DraftCommentChip(
+                        drafted: false,
+                        outside: onGitHub == null,
+                        onAsk: () =>
+                            tools.send(via(NewNoteVia.draft), blank: true),
+                      ),
+                    if (comment && !waits)
+                      Button(
+                        label: singleLabel,
+                        small: true,
+                        onPressed: tools.written
+                            ? () => tools.send(via(NewNoteVia.single))
+                            : null,
+                      ),
+                    Button(
+                      label: switch ((comment, waits)) {
+                        (false, _) => CardFoot.addNoteLabel,
+                        (true, false) => CardFoot.startLabel,
+                        (true, true) => CardFoot.addLabel,
+                      },
+                      look: ButtonLook.ink,
                       small: true,
                       onPressed: tools.written
-                          ? () => tools.send(via(NewNoteVia.single))
+                          ? () => tools.send(via(last))
                           : null,
                     ),
-                  Button(
-                    label: switch ((comment, waits)) {
-                      (false, _) => CardFoot.addNoteLabel,
-                      (true, false) => CardFoot.startLabel,
-                      (true, true) => CardFoot.addLabel,
-                    },
-                    look: ButtonLook.ink,
-                    small: true,
-                    onPressed: tools.written
-                        ? () => tools.send(via(last))
-                        : null,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -3594,6 +3759,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Puts the new note's box away, its words kept for the next: the
   /// review's card closes (A213).
   void _closeComposer() {
+    _boxHistory.clear();
     if (_card case final ReviewNoteBox box) {
       ref.read(reviewCardProvider(widget.page).notifier).close(box);
     }
@@ -3682,14 +3848,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ) async {
     final box = _card;
     if (box is! ReviewNoteBox) return;
+    final comments = via == NewNoteVia.comment || via == NewNoteVia.single;
     // GitHub takes a comment's words alone (S516): what you attached comes
     // back to the box with them.
-    if ((via == NewNoteVia.comment || via == NewNoteVia.single) &&
-        images.isNotEmpty) {
+    if (comments && images.isNotEmpty) {
       throw const Refused(wordsAloneOnGitHub);
     }
+    // A comment goes on the lines GitHub shows of those you selected, whole
+    // where a suggestion needs them all, a note on all of them, and your ask
+    // for a draft with it (A723).
     final (:lines, :at, :onItself) = (
-      lines: box.lines,
+      lines: !comments
+          ? box.lines
+          : _commentOn(
+                  ref.read(reviewShownProvider(widget.page)).value,
+                  ref.read,
+                ) ??
+                box.lines,
       at: box.at,
       onItself: box.onItself,
     );

@@ -1172,6 +1172,13 @@ class _NoteBody extends HookConsumerWidget {
     );
     // A closed review's drafts stand, and it drafts no more (S291).
     final drafting = drafts && !_closedReview(ref, page);
+    final outside =
+        drafting &&
+        ref.watch(
+          reviewShownProvider(
+            page,
+          ).select((review) => offGitHub(note, review.value)),
+        );
     // A chip of a chat's answers brings its newest reply into sight (A236).
     final ask = footAskOf(ref, noteThread(page, note.id));
     final entries = _usePageEntries(
@@ -1235,6 +1242,7 @@ class _NoteBody extends HookConsumerWidget {
               note: note.id,
               reopens: !note.open,
               drafts: drafting,
+              outside: outside,
               draft: draft?.id,
             )
           : null,
@@ -1996,6 +2004,7 @@ class NewNoteCard extends StatelessWidget {
     required this.going,
     required this.agent,
     required this.element,
+    this.quoted = true,
     required this.name,
     required this.focus,
     required this.ready,
@@ -2093,8 +2102,10 @@ class NewNoteCard extends StatelessWidget {
   final String? agent;
 
   /// What it notes on, as `On “…”` says it: the element clicked, the
-  /// words you selected in it, or a review's file and lines (A101).
+  /// words you selected in it, or a review's file and lines (A101). Not
+  /// [quoted], it and [name] are the line's own words ([CardOn.quoted]).
   final String element;
+  final bool quoted;
 
   /// Whether it notes on words you selected (docs.md, *A note on words*),
   /// its box asking for your note on them (design page 73's #words-c).
@@ -2129,12 +2140,17 @@ class NewNoteCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = CardOn(element: element, rest: name);
+    final on = CardOn(element: element, rest: name, quoted: quoted);
     final heading = switch (choice) {
       final choice? => ChoiceHead(
         spacing: 6,
         title: on,
-        titleWhole: CardOn.widthIn(context, element: element, rest: name),
+        titleWhole: CardOn.widthIn(
+          context,
+          element: element,
+          rest: name,
+          quoted: quoted,
+        ),
         actions: actions,
         choice: choice,
       ),

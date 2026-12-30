@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/counts.dart';
+import 'package:ruddr_client/github_lines.dart' show linesGitHubTakes;
 import 'package:ruddr_client/markdown_file.dart' show FileLines;
 
 import '../shell.dart' show Shell;
@@ -2701,6 +2702,46 @@ CodeLines? codeLinesOf(PageNote note, Review? review) {
     side: base ? CodeSide.base : CodeSide.head,
   );
 }
+
+/// Of [lines], at an end of [review], those GitHub takes a comment on (A723):
+/// the ones its diff shows, in one hunk ([linesGitHubTakes]), as their file's
+/// changes have it, each with the lines around it; null for none, as in a file
+/// the review doesn't change. [lines] themselves where the review can't tell,
+/// as for a file shown folded, whose changes come as one: the server looks
+/// again as you post.
+CodeLines? linesOnGitHub(CodeLines lines, Review review) {
+  final file = review.files
+      .where((each) => pathAt(each, lines.side) == lines.file)
+      .firstOrNull;
+  if (file == null) return null;
+  if (file.folded || file.binary) return lines;
+  final shown = linesGitHubTakes(lines.first, lines.last, [
+    for (final change in file.changes)
+      switch (lines.side) {
+        CodeSide.base => (start: change.oldStart, count: change.oldCount),
+        CodeSide.head => (start: change.newStart, count: change.newCount),
+      },
+  ]);
+  return shown == null
+      ? null
+      : (
+          file: lines.file,
+          first: shown.first,
+          last: shown.last,
+          side: lines.side,
+        );
+}
+
+/// Whether GitHub takes a comment on none of the lines [note] is on now
+/// ([linesOnGitHub]; [codeLinesOf]): never before the review is read, nor for
+/// one outdated, whose lines Post says changed.
+bool offGitHub(PageNote note, Review? review) => switch (review) {
+  null => false,
+  final review => switch (codeLinesOf(note, review)) {
+    final lines? => linesOnGitHub(lines, review) == null,
+    null => false,
+  },
+};
 
 /// The file of [review] whose foot [note] piles at, outdated (S284;
 /// review.md, *A GitHub thread*: "A file's outdated threads pile at the

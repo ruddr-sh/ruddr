@@ -318,7 +318,7 @@ Touch<AgentPageView> postingDrafts(
   required DateTime at,
 }) {
   final goes = [
-    for (final comment in sheet.review.comments)
+    for (final comment in sheet.going)
       (note: comment.note, draft: comment.draft, words: comment.body),
     for (final reply in sheet.replies)
       (note: reply.note, draft: reply.draft, words: reply.body),

@@ -160,7 +160,8 @@ final class PullOnGitHub {
 /// of a commit are [teamUnits]', when given. The server's git is [git]
 /// when given, as one that holds or fails its fetch
 /// ([PullOnGitHub.fetch]), and with [wakes] the lines it writes for an
-/// agent are typed in, as [DecisionWorld.start]'s.
+/// agent are typed in, as [DecisionWorld.start]'s. The file is [long] lines
+/// before any commit's.
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -174,6 +175,7 @@ Future<PullOnGitHub> pullOnGitHub(
   TeamUnits? teamUnits,
   HeldGit? git,
   bool wakes = false,
+  int long = 5,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -181,7 +183,7 @@ Future<PullOnGitHub> pullOnGitHub(
     'chore: Lay the sled out',
     branch: 'main',
     at: '2026-11-29T08:00:00Z',
-    files: {'lib/sled.dart': numberedLines(5)},
+    files: {'lib/sled.dart': numberedLines(long)},
   );
   final lines = <int, String>{};
   final shas = <String>[];
@@ -194,7 +196,7 @@ Future<PullOnGitHub> pullOnGitHub(
         branch: 'brakes',
         at: gitHubTime(DateTime.utc(2026, 11, 29, 9 + index)),
         files: {
-          'lib/sled.dart': numberedLines(5, replaced: {...lines}),
+          'lib/sled.dart': numberedLines(long, replaced: {...lines}),
         },
       ),
     );
