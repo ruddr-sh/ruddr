@@ -7,6 +7,8 @@ import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
+import 'package:ruddr_server/src/transcripts/line_machine.dart'
+    show CommandLedger;
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
@@ -211,6 +213,39 @@ void main() {
           },
         );
       });
+
+      group(
+        'when a tail starts at its end, and the server stops before it has read back what runs there,',
+        () {
+          late List<TailEvent> events;
+          var wentOn = false;
+
+          setUp(() async {
+            final running = Completer<CommandLedger?>();
+            final tail = ChatTail(
+              adapter: claude,
+              key: 'mid',
+              path: path,
+              typedByRuddr: typedThroughHc,
+              ledgerOf: (_) => running.future,
+            );
+            events = collect(tail);
+            final waiting = tail.settled().then((_) => wentOn = true);
+            tail.stopReading();
+            await waiting;
+            running.complete(null);
+            await tail.close();
+          });
+
+          test('then who waits for it goes on (S828).', () {
+            expect(wentOn, isTrue);
+          });
+
+          test('then it tells nothing, the queued message neither.', () {
+            expect(events, isEmpty);
+          });
+        },
+      );
     },
   );
 

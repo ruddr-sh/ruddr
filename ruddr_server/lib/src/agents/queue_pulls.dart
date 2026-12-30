@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show ReadsOver;
 import '../refusals.dart';
 import '../transcripts/chat_tail.dart';
 import '../transcripts/transcript_service.dart';
@@ -107,6 +108,8 @@ final class QueuePulls {
     // was queued is never read back again for a pull.
     final tail = await transcripts.tailOf(chatId);
     if (tail == null) {
+      // Its agent runs on: the server stops.
+      if (transcripts.isStopping) throw ReadsOver();
       throw refusal(
         AgentErrorKind.stopped,
         'chat $chatId has no live agent',

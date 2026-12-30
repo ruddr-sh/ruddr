@@ -150,10 +150,12 @@ import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/last_words.dart';
+import 'src/transcripts/launch_reads.dart' show stopReadsApart;
 import 'src/transcripts/session_files.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/kept_words.dart';
 import 'src/transcripts/said_files.dart';
+import 'src/transcripts/transcript_readings.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
 import 'src/units/nightly.dart';
@@ -1338,24 +1340,28 @@ Future<Serverpod> _start(
     // (S103).
     links: ChatLinkReader(
       directory: '${pod.serverDirectory.path}/links',
+      keepAfter: TranscriptReadings.keptAfter,
       log: diskWrites.once((message) => stderr.writeln('links: $message')),
     ),
     // What each chat's transcripts told of its work, kept as its links
     // are (S130).
     work: ChatWorkReader(
       directory: '${pod.serverDirectory.path}/work',
+      keepAfter: TranscriptReadings.keptAfter,
       log: diskWrites.once((message) => stderr.writeln('work: $message')),
     ),
     // What each chat's transcripts told of its requests' tokens, kept as
     // its links are (S357).
     tokens: ChatTokensReader(
       directory: '${pod.serverDirectory.path}/tokens',
+      keepAfter: TranscriptReadings.keptAfter,
       log: diskWrites.once((message) => stderr.writeln('tokens: $message')),
     ),
     // What each chat's transcripts told of its goal and loop, kept as its
     // links are (S531).
     goals: ChatGoalReader(
       directory: '${pod.serverDirectory.path}/goals',
+      keepAfter: TranscriptReadings.keptAfter,
       log: diskWrites.once((message) => stderr.writeln('goals: $message')),
     ),
     // Each chat's map, kept across restarts as its links are (S119).
@@ -1367,6 +1373,9 @@ Future<Serverpod> _start(
     readAside: readsAside.run,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
+  // A stop keeps what they told and isn't kept yet, and lets go of whoever
+  // waits for a chat to be read (S828): the agents' own close is among them.
+  pod.experimental.shutdownTasks.addTask('Transcripts', transcripts.close);
   // The agents' last words, by their own hook's call, for a turn whose record
   // your PC's disk doesn't take (S749).
   final lastWords = RuddrServices.lastWords = LastWords(
@@ -1957,7 +1966,17 @@ Future<Serverpod> _start(
     ..sendOnce = agents.sendOnce;
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.
-  pod.beforeShutdown = machine.restarting;
+  // Then nothing more is read (S828): what waits for a read is told so at once,
+  // before Serverpod waits for the calls under way, some of them such reads.
+  pod.beforeShutdown = () async {
+    try {
+      await machine.restarting();
+    } finally {
+      transcripts.stopReading();
+      stopReadsApart();
+      await Future.wait([warming.close(), readsAside.close()]);
+    }
+  };
   // A Mac app newer than the server it carries asks it, once as it starts,
   // to restart from the app's binary (S309): a planned stop, then an end
   // its LaunchAgent starts again.

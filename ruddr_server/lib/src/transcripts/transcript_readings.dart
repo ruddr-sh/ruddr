@@ -47,6 +47,7 @@ final class TranscriptReadings<T extends TranscriptReading> {
     required this.takerOf,
     this.directory,
     this.keeps,
+    this.keepAfter,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
 
@@ -56,6 +57,15 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// its file's place to read on from then stands for it, as the lines
   /// after it tell nothing new.
   final bool Function(T reading)? keeps;
+
+  /// How long what a read added waits to be kept, so that who asked never
+  /// waits for the disk and a busy agent's reads are kept a few at a time
+  /// (S828): what a crash loses is read again. Null keeps it before the read
+  /// answers.
+  final Duration? keepAfter;
+
+  /// How long the server's own wait ([keepAfter]).
+  static const keptAfter = Duration(seconds: 2);
 
   /// What they read, as the log names it: `links`, `work`.
   final String what;
@@ -104,6 +114,10 @@ final class TranscriptReadings<T extends TranscriptReading> {
   /// Each chat's work, one at a time.
   final _turns = KeyedSerial<int>('transcript readings');
 
+  /// Each chat's file's writes and its removal, one at a time, in the order
+  /// its turns gave them: the disk's time, which no read waits for.
+  final _files = KeyedSerial<int>('transcript readings\' files');
+
   /// What [sum] makes of chat [chatId]'s readings of its transcripts at
   /// [paths], each once, in their order, once each was read on: each by the
   /// agent [agents] names for its path (S648), else by its chat's, of
@@ -132,24 +146,66 @@ final class TranscriptReadings<T extends TranscriptReading> {
               for (final path in each)
                 if (_readings[path] case final reading?) keeps(reading),
             ].contains(true))) {
-      await _keep(chatId, each);
+      if (keepAfter case final after? when directory != null && !_closed) {
+        (_owed[chatId] ??= {}).addAll(each);
+        _keeping ??= Timer(after, () => unawaited(_keepOwed()));
+      } else {
+        await _put(chatId, _textOf(each));
+      }
     }
     return sum([
       for (final path in each) ?_readings[path],
     ]);
   });
 
+  /// The chats whose readings wait to be kept ([keepAfter]), each with its
+  /// transcripts' paths.
+  final _owed = <int, Set<String>>{};
+  Timer? _keeping;
+  Future<void> _keeps = Future.value();
+  var _closed = false;
+
+  /// Keeps each chat's readings that wait, one chat after another, none of
+  /// one forgotten meanwhile: what they hold is taken in its turn, between
+  /// two reads, and written after it. Done once those kept before it are too.
+  Future<void> _keepOwed() {
+    _keeping?.cancel();
+    _keeping = null;
+    return _keeps = _keeps.then((_) async {
+      for (final chatId in _owed.keys.toList()) {
+        Future<void>? put;
+        await _turns.run(chatId, () async {
+          if (_owed.remove(chatId) case final paths?) {
+            put = _put(chatId, _textOf(paths));
+          }
+        });
+        await put;
+      }
+    });
+  }
+
+  /// Keeps what waits to be kept now: a stop's last. What's read after it is
+  /// kept before its read answers.
+  Future<void> close() {
+    _closed = true;
+    return _keepOwed();
+  }
+
   /// Forgets chat [chatId]'s readings, its file too (S101; Delete), once
   /// its reads under way ended.
   Future<void> forget(int chatId) => _turns.run(chatId, () async {
     _loaded.remove(chatId);
+    _owed.remove(chatId);
     for (final path in _pathsOf.remove(chatId) ?? const <String>{}) {
       _readings.remove(path);
       _kept.remove(path);
       _writings.remove(path);
     }
     final file = _fileOf(chatId);
-    if (file != null && await file.exists()) await file.delete();
+    if (file == null) return;
+    await _files.run(chatId, () async {
+      if (await file.exists()) await file.delete();
+    });
   });
 
   /// The file chat [chatId]'s readings are kept in, or null for none.
@@ -178,30 +234,30 @@ final class TranscriptReadings<T extends TranscriptReading> {
     }
   }
 
-  /// Keeps what chat [chatId]'s transcripts at [paths] told, written whole
-  /// to its file and then put in its place, so a stop midway leaves the
+  /// What the transcripts at [paths] told, as a chat's file keeps it.
+  String _textOf(Set<String> paths) => jsonEncode({
+    'transcripts': {
+      for (final path in paths)
+        if (_readings[path] case final reading?) path: reading.toJson(),
+    },
+  });
+
+  /// Keeps [text], what chat [chatId]'s transcripts told ([_textOf]), written
+  /// whole to its file and then put in its place, so a stop midway leaves the
   /// last whole one. One that fails is logged: memory keeps them.
-  Future<void> _keep(int chatId, Set<String> paths) async {
+  Future<void> _put(int chatId, String text) => _files.run(chatId, () async {
     final file = _fileOf(chatId);
     if (file == null) return;
     final written = File('${file.path}.new');
     try {
       await file.parent.create(recursive: true);
-      await written.writeAsString(
-        jsonEncode({
-          'transcripts': {
-            for (final path in paths)
-              if (_readings[path] case final reading?) path: reading.toJson(),
-          },
-        }),
-        flush: true,
-      );
+      await written.writeAsString(text, flush: true);
       await written.rename(file.path);
     } on Object catch (error) {
       DiskWrites.heard(error);
       _log('could not keep chat $chatId\'s $what: $error');
     }
-  }
+  });
 
   /// Reads what was added to chat [chatId]'s transcript at [path], of a
   /// [kind] agent, since it was last read, its whole lines alone, once its

@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import '../generated/protocol.dart';
 import '../agents/agent_programs.dart';
 import '../timing/call_timing.dart';
+import '../reads_aside.dart';
 import '../server_clock.dart';
 import 'file_tail.dart';
 import 'line_machine.dart';
@@ -363,22 +363,51 @@ const readsApart = 2;
 var _apart = 0;
 final _waiting = Queue<Completer<void>>();
 
+/// Those under way, and whether the server stops.
+final _reads = <ReadAlone<Object?>>{};
+var _over = false;
+
+/// Lets go of the reads apart, as the server stops (S828): those under way end
+/// where they stand, however long their transcript is, and they, those that
+/// wait and any asked later throw [ReadsOver].
+void stopReadsApart() {
+  _over = true;
+  for (final read in _reads) {
+    read.end();
+  }
+  while (_waiting.isNotEmpty) {
+    _waiting.removeFirst().completeError(ReadsOver());
+  }
+}
+
 /// What [read] gives, run in an isolate of its own after the reads apart
 /// before it, [readsApart] at once at most (S91): what it reads with goes
 /// there as a copy, and what it gives comes back. A transcript's background
 /// commands read so (S58), and its links and artifacts (S103, S113). Its
 /// wait for them counts for the call running now ([CallPart.longRead]).
+///
+/// Throws [ReadsOver] once [stopReadsApart] was called, in the middle of it
+/// too.
 Future<T> readApart<T>(FutureOr<T> Function() read) async {
+  if (_over) throw ReadsOver();
   if (_apart < readsApart) {
     _apart++;
   } else {
     final turn = Completer<void>();
     _waiting.add(turn);
     await CallTiming.timed(CallPart.longRead, () => turn.future);
+    // The server stopped as its turn came.
+    if (_over) {
+      _apart--;
+      throw ReadsOver();
+    }
   }
+  final alone = ReadAlone(read);
+  _reads.add(alone);
   try {
-    return await Isolate.run(read);
+    return await alone.answer;
   } finally {
+    _reads.remove(alone);
     if (_waiting.isEmpty) {
       _apart--;
     } else {
