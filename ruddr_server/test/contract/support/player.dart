@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/transcripts/session_starts.dart';
 
 import '../../agents/support/fake_terminals.dart';
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/held_programs.dart';
 import 'kit.dart';
 
 /// The one player every agent's recordings play through (S179;
@@ -27,17 +28,18 @@ import 'kit.dart';
 ///   the arguments it was given ([argsIn]), the environment it started in
 ///   ([environmentIn]) and what was typed into it ([typedIn]).
 final class Player {
-  /// [kit]'s player, whose programs [process] plays: [processScript], or
-  /// that script compiled ahead (kernelProgram), for a suite whose server
-  /// waits so long and no longer for what a program answers (L716).
-  Player(this.kit, {String? process}) : _process = process ?? processScript;
+  Player(this.kit);
 
   final Kit kit;
-  final String _process;
 
-  /// The program that plays a program's recording, play_process.dart.
-  static String get processScript =>
-      '${Directory.current.path}/test/contract/support/play_process.dart';
+  /// The program that plays a program's recording, play_process.dart, and the
+  /// one that plays a terminal's, play_terminal.dart, compiled ahead
+  /// ([heldProgramNow]): the server waits for a program's answer against a
+  /// clock, which its compiling would take from (L716, L717).
+  static String get processProgram =>
+      heldProgramNow('test/contract/support/play_process.dart');
+  static String get terminalProgram =>
+      heldProgramNow('test/contract/support/play_terminal.dart');
 
   /// The labels that tell which chat, agent and launch a terminal is
   /// Ruddr's: the replay's own, never the recording's.
@@ -231,7 +233,7 @@ final class Player {
   /// whole, though others write there at once (play_process.dart).
   List<String> program(String recording, {String? notes}) => [
     Platform.resolvedExecutable,
-    _process,
+    processProgram,
     kit.path(recording),
     ?notes,
   ];
@@ -292,7 +294,7 @@ final class Player {
       '$folder/$name',
       '#!/bin/sh\n'
           'exec \'${Platform.resolvedExecutable}\' '
-          '\'${Directory.current.path}/test/contract/support/play_terminal.dart\' '
+          '\'$terminalProgram\' '
           '\'${kit.path(recording)}\' "\$@"\n',
     ).path;
   }

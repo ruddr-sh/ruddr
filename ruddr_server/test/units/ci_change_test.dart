@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../projects/support/folders.dart';
 import '../support/executables.dart';
+import '../support/held_programs.dart';
 
 /// What of a pull request its checks on GitHub read as its change (S670;
 /// tool/ci/tests.sh --change, tool/ci/parts.sh --pull): one of Ruddr's own
@@ -277,10 +278,11 @@ final class _Pull {
   }) async {
     await _checkedOut();
     final server = Directory.current.path;
+    final touched = await heldProgram('tool/ci_touched.dart');
     writeExecutable('$_folder/bin/dart', '''
 #!/bin/sh
 shift 2
-exec '${Platform.resolvedExecutable}' --packages='$server/.dart_tool/package_config.json' '$server/tool/ci_touched.dart' "\$@"
+exec '${Platform.resolvedExecutable}' --packages='$server/.dart_tool/package_config.json' '$touched' "\$@"
 ''');
     writeExecutable('$_folder/bin/gh', '''
 #!/bin/sh

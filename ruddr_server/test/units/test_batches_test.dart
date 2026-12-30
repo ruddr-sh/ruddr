@@ -13,6 +13,7 @@ import '../../tool/test_batches.dart'
         testFilesTagged,
         writeTestBatches;
 import '../projects/support/folders.dart';
+import '../support/held_programs.dart';
 
 /// The server part's test files in batches (S457): each batch a test file
 /// of its own, which runs each of its files' tests under a group named by
@@ -499,7 +500,7 @@ void main() {
         () async {
           final ran = await Process.run(Platform.resolvedExecutable, [
             '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-            '${Directory.current.path}/tool/test_batches.dart',
+            await heldProgram('tool/test_batches.dart'),
             '--batches',
             '2',
             'test/a',
@@ -546,7 +547,7 @@ void main() {}
         () async {
           final ran = await Process.run(Platform.resolvedExecutable, [
             '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-            '${Directory.current.path}/tool/test_batches.dart',
+            await heldProgram('tool/test_batches.dart'),
             '--held',
             '--batches',
             '2',

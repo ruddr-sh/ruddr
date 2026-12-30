@@ -2,6 +2,7 @@ import 'dart:io';
 
 import '../../server_start_test.dart' show StartedServer;
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/held_programs.dart';
 import 'scratch_session.dart';
 
 /// The start of hc's core as it ships, `hooks/start-core.sh`.
@@ -50,14 +51,13 @@ Future<StartedServer> serverFor(
 /// test's but the app's token, as the app, on the client this package
 /// resolves.
 Future<bool?> appReadsCoreAnswers(StartedServer server, {bool? wanted}) async {
-  final script = File('${server.folder}/core_answers.dart');
-  if (!await script.exists()) await script.writeAsString(_coreAnswers);
+  final program = await heldSource(_coreAnswers, name: 'core_answers');
   final packages = '${Directory.current.path}/.dart_tool/package_config.json';
   final run = await Process.run(
     Platform.resolvedExecutable,
     [
       '--packages=$packages',
-      script.path,
+      program,
       'http://127.0.0.1:${server.port}/',
       '${wanted ?? 'any'}',
     ],

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/held_programs.dart';
 import '../../support/scratch_files.dart' show takeAway;
 
 /// The accounts' stand-in, which stays for the failures no live run can
@@ -35,13 +36,10 @@ final class FakeAccounts {
 
   String get _codex => '$folder/codex.json';
 
-  static String get _support =>
-      '${Directory.current.path}/test/machine/support';
-
   /// The command line of Codex's stand-in.
   List<String> get codex => [
     Platform.resolvedExecutable,
-    '$_support/fake_codex_app_server.dart',
+    heldProgramNow('test/machine/support/fake_codex_app_server.dart'),
     _codex,
   ];
 

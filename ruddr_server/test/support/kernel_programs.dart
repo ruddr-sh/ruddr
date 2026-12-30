@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:test/test.dart' show addTearDown;
 
+import 'held_programs.dart';
+
 /// The Dart program [script], on the packages of the package config
 /// [packages], compiled to kernel in [folder] once: what `dart <script>`
 /// runs, without compiling it again at each run (S447: a run from its
@@ -31,18 +33,17 @@ Future<String> kernelProgram(
 }
 
 /// The folder of this package's [tools], each a script by its path from its
-/// folder, compiled ([kernelProgram]) as `<name>.dill` side by side: once
-/// for a test file's setUpAll, whose stand-in dart runs them at each of its
+/// folder, compiled ([heldProgram]) as `<name>.dill` side by side, for a
+/// test file's setUpAll, whose stand-in dart runs them at each of its
 /// commands (S635, L548).
 Future<String> kernelTools(List<String> tools) async {
   final folder = await Directory.systemTemp.createTemp('atlas-tools.');
   addTearDown(() => folder.delete(recursive: true));
   await Future.wait([
     for (final tool in tools)
-      kernelProgram(
-        tool,
-        packages: '.dart_tool/package_config.json',
-        folder: folder.path,
+      heldProgram(tool).then(
+        (program) =>
+            Link('${folder.path}/${program.split('/').last}').create(program),
       ),
   ]);
   return folder.path;

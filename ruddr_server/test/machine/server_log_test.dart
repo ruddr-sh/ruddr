@@ -6,6 +6,7 @@ import 'package:ruddr_server/src/machine/server_log.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/fake_clock.dart';
+import '../support/held_programs.dart';
 
 /// The server's own log on macOS (S277; platform.md, What every machine
 /// needs: "a log file where there's no journal"): launchd writes the
@@ -220,7 +221,7 @@ void main() {
         'when the server starts, writing a line before its log starts and one after,',
         () {
           setUpAll(() async {
-            final script = await _serverStartBeside(path);
+            final program = await _serverStartProgram;
             // Its output and errors appended to the log, as launchd opens
             // it.
             await _runNaming(path, '/bin/sh', [
@@ -228,7 +229,7 @@ void main() {
               r'exec "$0" --packages="$1" "$2" >> "$3" 2>&1',
               Platform.resolvedExecutable,
               _packages,
-              script,
+              program,
               path,
             ]);
           });
@@ -273,10 +274,10 @@ void main() {
 
       group('when the server starts,', () {
         setUpAll(() async {
-          final script = await _serverStartBeside(path);
+          final program = await _serverStartProgram;
           await _runNaming(path, Platform.resolvedExecutable, [
             '--packages=$_packages',
-            script,
+            program,
           ]);
         });
 
@@ -302,14 +303,10 @@ Future<String> _scratch() async {
 String get _packages =>
     '${Directory.current.path}/.dart_tool/package_config.json';
 
-/// Writes, beside [log], a server's start as `run` begins it: it writes
-/// "before", starts its log as its environment names it, then writes
-/// "after" and an error. Its path.
-Future<String> _serverStartBeside(String log) async {
-  final script = File('${File(log).parent.path}/server_start.dart');
-  await script.writeAsString(_serverStart);
-  return script.path;
-}
+/// A server's start as `run` begins it: it writes "before", starts its log as
+/// its environment names it, then writes "after" and an error.
+Future<String> get _serverStartProgram =>
+    heldSource(_serverStart, name: 'server_start');
 
 /// Runs [program] with [arguments], RUDDR_LOG naming [log] alone in its
 /// environment, to its end; throws when it fails.

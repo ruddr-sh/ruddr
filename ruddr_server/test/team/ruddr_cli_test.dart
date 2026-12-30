@@ -14,6 +14,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../server_start_test.dart' show StartedServer;
 import '../support/executables.dart' show writeExecutable;
+import '../support/held_programs.dart';
 import '../support/kernel_programs.dart';
 import '../units/support/unit_world.dart' show quietTeam;
 import 'support/team_support.dart' show gitRepository;
@@ -173,7 +174,10 @@ void main() {
       appRowProgram,
       appAskProgram,
     ] = await Future.wait([
-      compiled('$client/bin/ruddr.dart'),
+      heldProgram(
+        '$client/bin/ruddr.dart',
+        packages: '$client/.dart_tool/package_config.json',
+      ),
       for (final name in scripts.keys) compiled('${folder.path}/$name.dart'),
     ]);
   });
