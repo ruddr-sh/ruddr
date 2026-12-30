@@ -11,6 +11,7 @@ import '../transcripts/state_calls.dart';
 import '../transcripts/team_calls.dart';
 import 'codex_failures.dart';
 import 'codex_goals.dart';
+import 'codex_subagents.dart';
 
 /// A Codex call's kind, by its call's name or its item's type, as Codex's
 /// cell of the contract's row names it (S424; other-agents.md, *A call's
@@ -18,8 +19,10 @@ import 'codex_goals.dart';
 /// the polls `write_stdin`, of a command, and `wait`, of an `exec` cell
 /// (S360); Read `ImageView`; Edit `FileChange` and `apply_patch`;
 /// Web `web_search`, its item `WebSearch`, or an extension's `web.search`
-/// (Codex 0.169's `TurnItem`, `ExtensionItem`); Plan `update_plan`. Any
-/// other is Other, by its name, an MCP server's `McpToolCall` among them.
+/// (Codex 0.169's `TurnItem`, `ExtensionItem`); Agent `spawn_agent`,
+/// `followup_task`, `send_message` and `interrupt_agent` (S975, Codex
+/// 0.180.0); Plan `update_plan`. Any other is Other, by its name, an MCP
+/// server's `McpToolCall` among them.
 /// It searches through its shell, a Run.
 ToolKind codexToolKind(String? name) => switch (name) {
   'CommandExecution' ||
@@ -31,6 +34,10 @@ ToolKind codexToolKind(String? name) => switch (name) {
   'ImageView' => ToolKind.read,
   'FileChange' || 'apply_patch' => ToolKind.edit,
   'web_search' || 'WebSearch' || 'web.search' => ToolKind.web,
+  'spawn_agent' ||
+  'followup_task' ||
+  'send_message' ||
+  'interrupt_agent' => ToolKind.agent,
   'update_plan' => ToolKind.plan,
   _ => ToolKind.other,
 };
@@ -71,6 +78,8 @@ final class CodexAdapter implements TranscriptAdapter {
   /// The lines it leaves out, whatever their payload's type, and why.
   static const _linesLeftOut = {
     'compacted': "the compaction's summary; its item draws the line",
+    'inter_agent_communication_metadata':
+        'its own mark ahead of what an agent and its subagents write each other',
     'session_meta': "its session's start, whose version [versionOf] reads",
     'token_usage_record': 'its own count; token_count tells it',
     'turn_context': 'what its turn runs on, read by codex_reads.dart',
@@ -139,10 +148,14 @@ final class CodexAdapter implements TranscriptAdapter {
       mayWrite(line);
 
   /// Its id, as its line writes it, or the time of a goal's line that
-  /// carries none ([_idOf]).
+  /// carries none ([_idOf]), or of a call to a subagent ([_toSubagent]).
   @override
-  String lineMarkOf(String itemId) =>
-      itemId.startsWith(_goalAt) ? itemId.substring(_goalAt.length) : itemId;
+  String lineMarkOf(String itemId) {
+    for (final prefix in const [_goalAt, _agentAt]) {
+      if (itemId.startsWith(prefix)) return itemId.substring(prefix.length);
+    }
+    return itemId;
+  }
 
   /// The id of the item a line of its goal's, [json], draws: its [payload]'s
   /// own, or for one with none, as Codex's events, its line's time.
@@ -152,6 +165,7 @@ final class CodexAdapter implements TranscriptAdapter {
   ) => stringOf(payload['id']) ?? '$_goalAt${json['timestamp']}';
 
   static const _goalAt = 'goal@';
+  static const _agentAt = 'agent@';
 
   /// Its session's `session_meta` `cli_version`, the only line that names
   /// it, which a resume doesn't write again (S147's probe).
@@ -186,9 +200,11 @@ final class CodexAdapter implements TranscriptAdapter {
     final at = entryTime(json['timestamp']);
     return switch ((json['type'], payload['type'])) {
       ('event_msg', 'item_completed') => switch (payload['item']) {
+        {'type': 'SubAgentActivity'} => _subagent(payload, at),
         final Map<dynamic, dynamic> item => _item(item, at),
         _ => passedOver(unread, UnreadIn.lineWithout, 'item'),
       },
+      ('event_msg', 'sub_agent_activity') => _subagent(payload, at),
       ('event_msg', 'token_count') => _context(payload['info'], at),
       ('event_msg', 'turn_aborted') => TurnAborted(at: at),
       ('event_msg', 'thread_goal_updated') =>
@@ -221,10 +237,9 @@ final class CodexAdapter implements TranscriptAdapter {
         // A turn that failed ends so too (S146), why in its error.
         failure: codexFailureOf(payload['error'], at),
       ),
-      ('response_item', 'custom_tool_call' || 'function_call') => _call(
-        payload,
-        at,
-      ),
+      ('response_item', 'custom_tool_call' || 'function_call') =>
+        _toSubagent(payload, stamp: json['timestamp'], at: at) ??
+            _call(payload, at),
       (
         'response_item',
         'custom_tool_call_output' || 'function_call_output',
@@ -576,6 +591,115 @@ final class CodexAdapter implements TranscriptAdapter {
     );
   }
 
+  /// What came to a subagent, as [payload] tells it (S975;
+  /// [codexSubagentActivity]): its start, the call that started it, by its
+  /// thread, as that call's own line goes with its output; and its turn's
+  /// end, no call of its agent's, a notice in the words of Grok's. A message
+  /// it was sent, or its interrupt, is its agent's own call, which draws it
+  /// ([_toSubagent]).
+  TranscriptEntry _subagent(Map<dynamic, dynamic> payload, DateTime at) {
+    final told = codexSubagentActivity(payload, at);
+    if (told == null) {
+      return passedOver(unread, UnreadIn.lineWithout, 'subagent activity');
+    }
+    return switch (told.step) {
+      SubagentStep.started => ItemEntry(
+        _subagentCall(
+          id: told.thread,
+          callId: told.id,
+          tool: 'spawn_agent',
+          name: told.name,
+          at: at,
+        ),
+        subagent: told,
+      ),
+      SubagentStep.completed => ItemEntry(
+        chatItem(
+          id: told.id,
+          kind: ChatItemKind.notice,
+          at: at,
+          text: 'Background agent "${told.name}" completed',
+        ),
+        subagent: told,
+      ),
+      SubagentStep.interacted ||
+      SubagentStep.interrupted => Skipped(subagent: told),
+    };
+  }
+
+  /// The call [payload] makes to a subagent it started (S975): a task or a
+  /// message it sends it, or its interrupt, by its short name, never the
+  /// message, which is encrypted. Its line stands, drawn ended: its output
+  /// comes at once and says nothing, and what it came to
+  /// (`SubAgentActivity`) doesn't tell a task from a message. Null for any
+  /// other call.
+  static TranscriptEntry? _toSubagent(
+    Map<dynamic, dynamic> payload, {
+    required Object? stamp,
+    required DateTime at,
+  }) {
+    final tool = stringOf(payload['name']);
+    final callId = stringOf(payload['call_id']);
+    if (callId == null ||
+        tool == null ||
+        !const {
+          'followup_task',
+          'send_message',
+          'interrupt_agent',
+        }.contains(tool)) {
+      return null;
+    }
+    final name = _taskNameOf(payload);
+    return name == null
+        ? null
+        : ItemEntry(
+            _subagentCall(
+              id: '$_agentAt$stamp',
+              callId: callId,
+              tool: tool,
+              name: name,
+              at: at,
+            ),
+          );
+  }
+
+  static ChatItem _subagentCall({
+    required String id,
+    required String callId,
+    required String tool,
+    required String name,
+    required DateTime at,
+  }) => chatItem(
+    id: id,
+    kind: ChatItemKind.toolCall,
+    at: at,
+    toolName: tool,
+    toolKind: codexToolKind(tool),
+    toolAsCalled: tool,
+    toolCallId: callId,
+    toolSummary: name,
+  );
+
+  /// The subagent [payload], a call of the agent's, starts or names, by its
+  /// short name; null for a call that names none.
+  static String? _taskNameOf(Map<dynamic, dynamic> payload) {
+    final arguments = payload['arguments'];
+    if (arguments is! String) return null;
+    try {
+      return switch (jsonDecode(arguments)) {
+        {'task_name': final String name} when name.isNotEmpty => codexTaskName(
+          name,
+        ),
+        {'target': final String name} when name.isNotEmpty => codexTaskName(
+          name,
+        ),
+        _ => null,
+      };
+    } on FormatException {
+      return null;
+    }
+  }
+
   /// The files a FileChange [item] changes, in the order Codex names
   /// them (L220, S130, S369): each by its path, its `changes` map's key,
   /// and where it moved it, its change's `move_path`, for one it moved.
@@ -673,9 +797,10 @@ final class CodexAdapter implements TranscriptAdapter {
   static final _polled = RegExp(r'''session_id["']?\s*:\s*["']?(\d+)''');
 
   /// What [payload], a call, shows: the command it runs ([_execCommand]),
-  /// else its input.
+  /// the short name of the subagent it starts (S975), else its input.
   static String callSummary(Map<dynamic, dynamic> payload) =>
       _execCommand(payload) ??
+      (payload['name'] == 'spawn_agent' ? _taskNameOf(payload) : null) ??
       switch (payload['input'] ?? payload['arguments']) {
         final String input => input,
         _ => '',

@@ -21,3 +21,9 @@ fields:
   ### its compaction's, or when it went to work, or wrote what it says. Null
   ### from a server before it.
   since: DateTime?
+  ### Which of what runs under its agent it is, by its [BackgroundRun.id] in its
+  ### chat's row, so it's said once, in the step or in that list: for
+  ### [ChatStepKind.waits], the command it waits on; for [ChatStepKind.call],
+  ### the subagent that call started. Null where that list doesn't have it, for
+  ### any other step, and from a server before it.
+  runId: String?

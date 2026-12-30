@@ -1,0 +1,23 @@
+{"isSidechain":true,"promptId":"8d547130-79c2-4d4a-a634-d8e7a3ec3415","type":"user","message":{"content":"Read one.txt and reply with its word."},"uuid":"25e3ecc2-c626-4837-9d91-87e8308a53a5","timestamp":"2026-12-29T18:06:35.667Z"}
+{"isSidechain":true,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"10b81e50-3c3f-4e53-89d2-3a494ffcd5b2","timestamp":"2026-12-29T18:06:35.682Z"}
+{"isSidechain":true,"attachment":{"type":"environment"},"type":"attachment","uuid":"b62e8fae-b146-41b8-b840-05b40f546cd0","timestamp":"2026-12-29T18:06:35.685Z"}
+{"isSidechain":true,"attachment":{"type":"model"},"type":"attachment","uuid":"3d0133aa-f780-4aed-aab5-640c0e07c4bc","timestamp":"2026-12-29T18:06:35.685Z"}
+{"isSidechain":true,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"2cb4c29b-97e3-44e8-a9fb-b99b2b9ea5a2","timestamp":"2026-12-29T18:06:35.692Z"}
+{"type":"data-flow-records"}
+{"isSidechain":true,"attachment":{"type":"session_context"},"type":"attachment","uuid":"fb1a5414-8a8c-4d58-9ebe-5cd2fb3f8ada","timestamp":"2026-12-29T18:06:35.751Z"}
+{"isSidechain":true,"attachment":{"type":"date"},"type":"attachment","uuid":"b4d33854-12fa-44d0-9aeb-f63d3e4cbe06","timestamp":"2026-12-29T18:06:35.752Z"}
+{"isSidechain":true,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"209c4fcf-2bdc-4f1b-9d2f-338f3c4dc6e3","timestamp":"2026-12-29T18:06:35.756Z"}
+{"isSidechain":true,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"b1f88cab-9333-4120-917e-7f42e6384e4e","timestamp":"2026-12-29T18:06:35.757Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"0219531b-52d1-4c74-aed9-148b09033e27","timestamp":"2026-12-29T18:06:35.759Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:06:35.794Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:06:35.794Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTjcCfUD8DgkskEJgJ6","content":[{"type":"tool_use","id":"toolu_0167VPDsjrhf8RidHzxzrVNQ","name":"Read","input":{"file_path":"/work/notes/one.txt"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":14044,"cache_read_input_tokens":0}},"type":"assistant","uuid":"644ac729-e22d-4634-a6ec-1e03749944cf","timestamp":"2026-12-29T18:06:36.798Z"}
+{"isSidechain":true,"promptId":"8d547130-79c2-4d4a-a634-d8e7a3ec3415","type":"user","message":{"content":[{"tool_use_id":"toolu_0167VPDsjrhf8RidHzxzrVNQ","type":"tool_result","content":"1\tone\n2\t"}]},"uuid":"fe35241e-b9a4-4496-8f3b-317fd9a6c615","timestamp":"2026-12-29T18:06:36.867Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"8f9225d1-05fd-4bbd-b2e0-9e9fd679be20","timestamp":"2026-12-29T18:06:36.874Z"}
+{"isSidechain":true,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"986d97ba-a7a1-4694-b470-b96de476ace7","timestamp":"2026-12-29T18:06:36.883Z"}
+{"isSidechain":true,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"32b672d8-1be6-4d0f-a4c5-23a00b7d7fdd","timestamp":"2026-12-29T18:06:36.886Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:06:36.929Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTjh19KiJ3EB962dH7D","content":[{"type":"text","text":"The word in one.txt is **one**."}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":1364,"cache_read_input_tokens":14044}},"type":"assistant","uuid":"2fb6af2b-30e1-45e3-9a14-f11e13751389","timestamp":"2026-12-29T18:06:37.606Z"}

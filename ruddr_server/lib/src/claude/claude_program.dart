@@ -18,6 +18,7 @@ import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
 import '../transcripts/launch_reads.dart';
+import '../transcripts/subagent_runs.dart' show SubagentRecords;
 import '../transcripts/typed_images.dart' show LineImages;
 import 'claude_adapter.dart';
 import 'claude_dialog.dart';
@@ -227,6 +228,10 @@ final class ClaudeProgram extends AgentProgram {
 
   @override
   BackgroundReader backgroundReaderOf(String path) => BackgroundTasks(path);
+
+  @override
+  SubagentRecords subagentRecordsOf(String transcript) =>
+      ClaudeSubagents(transcript);
 
   @override
   bool get commandsBringItBack => true;

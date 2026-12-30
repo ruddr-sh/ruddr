@@ -1,0 +1,19 @@
+{"isSidechain":true,"promptId":"53b4734b-8baa-44b4-8fdc-f153406392c7","type":"user","message":{"content":"Run `sleep 100` with the Bash tool, then reply done."},"uuid":"a7401cdc-523a-49d6-9b32-ce5ecb828bd3","timestamp":"2026-12-29T18:07:17.880Z"}
+{"isSidechain":true,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"bb67b9c0-caf7-4ba6-837b-ed45bcfe1e1a","timestamp":"2026-12-29T18:07:17.897Z"}
+{"isSidechain":true,"attachment":{"type":"environment"},"type":"attachment","uuid":"5ab51322-5df9-4a29-b372-015d7f892b7f","timestamp":"2026-12-29T18:07:17.901Z"}
+{"isSidechain":true,"attachment":{"type":"model"},"type":"attachment","uuid":"0c63dac2-2ec5-412c-8060-4c2a0fb2e1f7","timestamp":"2026-12-29T18:07:17.901Z"}
+{"isSidechain":true,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"fab39974-3916-46e6-8e65-7ed60d838cfd","timestamp":"2026-12-29T18:07:17.909Z"}
+{"type":"data-flow-records"}
+{"isSidechain":true,"attachment":{"type":"session_context"},"type":"attachment","uuid":"65f6876e-d68d-4f90-a112-e9e3ccfbc203","timestamp":"2026-12-29T18:07:18.017Z"}
+{"isSidechain":true,"attachment":{"type":"date"},"type":"attachment","uuid":"e502b325-3f77-4f32-b677-9df6ac60c981","timestamp":"2026-12-29T18:07:18.021Z"}
+{"isSidechain":true,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"12b5713b-1ca1-479c-ae55-d1314c4b60ef","timestamp":"2026-12-29T18:07:18.024Z"}
+{"isSidechain":true,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"9631c81c-0ae5-40af-82f1-67c2e7e5f18f","timestamp":"2026-12-29T18:07:18.025Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"c5186d66-a7ed-4335-8826-1a794c2a1b78","timestamp":"2026-12-29T18:07:18.027Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:07:18.083Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:07:18.083Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTnjP6phM5wD83zAYVN","content":[{"type":"tool_use","id":"toolu_01AAgBrCM9PyXaU8kv5pn4j3","name":"Bash","input":{"command":"sleep 100","description":"Sleep for 100 seconds"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":3861,"cache_read_input_tokens":8574}},"type":"assistant","uuid":"8a34c423-17c0-44ee-ad2d-5ed699ceb634","timestamp":"2026-12-29T18:07:19.215Z"}
+{"isSidechain":true,"promptId":"53b4734b-8baa-44b4-8fdc-f153406392c7","type":"user","message":{"content":[{"type":"tool_result","content":"[Tool call not completed: your task was stopped. The call may have run in part or in full. Run it again only if a later message tells you to continue.]","is_error":true,"tool_use_id":"toolu_01AAgBrCM9PyXaU8kv5pn4j3"}]},"uuid":"07a09795-465d-4ceb-91ea-d2769211479d","timestamp":"2026-12-29T18:07:20.774Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"9c7d0382-5758-48dd-9b02-88db592bfc1c","timestamp":"2026-12-29T18:07:20.780Z"}
+{"isSidechain":true,"promptId":"53b4734b-8baa-44b4-8fdc-f153406392c7","type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]},"uuid":"f27d2637-7a26-466d-839e-8a837d633a4d","timestamp":"2026-12-29T18:07:20.781Z"}

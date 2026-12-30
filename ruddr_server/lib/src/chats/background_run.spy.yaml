@@ -1,0 +1,28 @@
+### One thing that runs under a chat's agent (S975; design page 150, *What
+### runs under an agent*): a command left running past its call, or a
+### subagent at work, whether a turn waits for it or not. What its agent
+### doesn't tell of it is null, never guessed.
+class: BackgroundRun
+immutable: true
+fields:
+  ### What it goes by its whole life, a later start of the same subagent
+  ### included: its agent's own id for it, to compare, never to show.
+  id: String
+  kind: BackgroundRunKind
+  ### Its task, as its agent words it: a command's description or the
+  ### command itself, a subagent's description, or its short name
+  ### (`count_txt`) where its task isn't told, as Codex encrypts it. Null for
+  ### a command nothing names yet.
+  words: String?
+  ### Whether [words] are code, as ChatListRow.runningCommandCode is; null
+  ### with no words.
+  code: bool?
+  ### Since when: its call's time, or its latest start's.
+  since: DateTime
+  ### A subagent's kind, as its agent names it (`Explore`).
+  agentType: String?
+  ### A subagent's model, by the name a chat's card shows it by
+  ### (ModelLists.nameOf), or its id when no list names it.
+  model: String?
+  ### The [id] of the subagent that started it; null for the chat's agent.
+  startedBy: String?

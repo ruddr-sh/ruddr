@@ -8,6 +8,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
+import 'support/running_transcripts.dart' as running;
 
 /// A command an agent left running in the background shows on its row until
 /// it reports back (S58): Claude's background task until its notice or its
@@ -64,22 +65,18 @@ void main() {
       List<String> lines(String name, int from, int to) =>
           fixtureLines(name).sublist(from - 1, to);
 
-      /// A [kind] agent in [world] whose transcript holds [written], its
-      /// session labelled once they're written, as after a restart: its
-      /// terminal made before the probes' lines, on 2026-11-09, so its
-      /// process wrote them (S239; mechanics only).
+      /// A [kind] agent in [world] whose transcript holds [written], by a
+      /// process started before the probes' lines, on 2026-11-09.
       Future<(AgentView, String)> withTranscript(
         ChatWorld world,
         AgentKind kind,
         List<String> written,
-      ) async {
-        world.terminals.createdAt = DateTime.utc(2026, 11, 9);
-        final agent = await world.launch(kind: kind);
-        final path = '${(await scratchFolder()).path}/running.jsonl';
-        await writeLines(path, written);
-        await world.labelSession(agent.id, sessionId: 'running', path: path);
-        return (agent, path);
-      }
+      ) => running.withTranscript(
+        world,
+        kind,
+        written,
+        created: DateTime.utc(2026, 11, 9),
+      );
 
       const tasks = 'claude/background_tasks.jsonl';
       const stopped = 'claude/task_stop.jsonl';

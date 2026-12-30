@@ -12,6 +12,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart' show Enqueued, ImagedLine, TranscriptEntry;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
+import '../transcripts/subagent_runs.dart';
 import '../transcripts/transcript_mirror.dart';
 import '../transcripts/turn_failures.dart';
 import '../transcripts/typed_images.dart' show LineImages;
@@ -468,6 +469,12 @@ abstract base class AgentProgram {
   /// The reader of the commands it left running in the background, as its
   /// transcript at [path] tells (S58; BackgroundReader).
   BackgroundReader backgroundReaderOf(String path);
+
+  /// Where its program keeps a record of its own of each subagent of the
+  /// session whose transcript is [transcript] (S975; [SubagentRuns]), which
+  /// [backgroundReaderOf] reads as it reads that one. Null for an agent
+  /// whose subagents' records aren't known, as Grok's and Antigravity's.
+  SubagentRecords? subagentRecordsOf(String transcript) => null;
 
   /// Whether a command it left running brings it back as it ends, its end
   /// starting its next turn, as Claude's task notice does: its role's

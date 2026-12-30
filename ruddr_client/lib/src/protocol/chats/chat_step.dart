@@ -28,6 +28,7 @@ abstract class ChatStep
     this.item,
     this.threadId,
     this.since,
+    this.runId,
   });
 
   const factory ChatStep({
@@ -36,6 +37,7 @@ abstract class ChatStep
     _icynvqfu.ChatItem? item,
     int? threadId,
     DateTime? since,
+    String? runId,
   }) = _ChatStepImpl;
 
   factory ChatStep.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -53,6 +55,7 @@ abstract class ChatStep
       since: jsonSerialization['since'] == null
           ? null
           : _isc.DateTimeJsonExtension.fromJson(jsonSerialization['since']),
+      runId: jsonSerialization['runId'] as String?,
     );
   }
 
@@ -77,6 +80,13 @@ abstract class ChatStep
   /// from a server before it.
   final DateTime? since;
 
+  /// Which of what runs under its agent it is, by its [BackgroundRun.id] in its
+  /// chat's row, so it's said once, in the step or in that list: for
+  /// [ChatStepKind.waits], the command it waits on; for [ChatStepKind.call],
+  /// the subagent that call started. Null where that list doesn't have it, for
+  /// any other step, and from a server before it.
+  final String? runId;
+
   /// Returns a shallow copy of this [ChatStep]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -86,6 +96,7 @@ abstract class ChatStep
     _icynvqfu.ChatItem? item = const _UndefinedChatStep$item(),
     int? threadId,
     DateTime? since = const _isc.$UndefinedDateTime(),
+    String? runId,
   });
   @override
   bool operator ==(Object other) {
@@ -119,7 +130,12 @@ abstract class ChatStep
                   other.since,
                   since,
                 ) ||
-                other.since == since);
+                other.since == since) &&
+            (identical(
+                  other.runId,
+                  runId,
+                ) ||
+                other.runId == runId);
   }
 
   @override
@@ -131,6 +147,7 @@ abstract class ChatStep
       item,
       threadId,
       since,
+      runId,
     );
   }
 
@@ -143,6 +160,7 @@ abstract class ChatStep
       if (item != null) 'item': item?.toJson(),
       if (threadId != null) 'threadId': threadId,
       if (since != null) 'since': since?.toJson(),
+      if (runId != null) 'runId': runId,
     };
   }
 
@@ -155,6 +173,7 @@ abstract class ChatStep
       if (item != null) 'item': item?.toJsonForProtocol(),
       if (threadId != null) 'threadId': threadId,
       if (since != null) 'since': since?.toJson(),
+      if (runId != null) 'runId': runId,
     };
   }
 
@@ -178,12 +197,14 @@ class _ChatStepImpl extends ChatStep {
     _icynvqfu.ChatItem? item,
     int? threadId,
     DateTime? since,
+    String? runId,
   }) : super._(
          kind: kind,
          text: text,
          item: item,
          threadId: threadId,
          since: since,
+         runId: runId,
        );
 
   /// Returns a shallow copy of this [ChatStep]
@@ -196,6 +217,7 @@ class _ChatStepImpl extends ChatStep {
     _icynvqfu.ChatItem? item = const _UndefinedChatStep$item(),
     Object? threadId = _Undefined,
     DateTime? since = const _isc.$UndefinedDateTime(),
+    Object? runId = _Undefined,
   }) {
     return ChatStep(
       kind: kind ?? this.kind,
@@ -203,6 +225,7 @@ class _ChatStepImpl extends ChatStep {
       item: item is _isc.UndefinedSentinel ? this.item?.copyWith() : item,
       threadId: threadId is int? ? threadId : this.threadId,
       since: since is _isc.UndefinedSentinel ? this.since : since,
+      runId: runId is String? ? runId : this.runId,
     );
   }
 }

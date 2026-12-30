@@ -190,6 +190,14 @@ Future<String?> pluginSkillNameOf(String folder) async {
 /// task as a Bash task does, one that says its `<status>`: a Monitor's
 /// notice of each line its command prints says none, and ends nothing.
 ///
+/// A subagent is at work from its Agent call, whether the turn waits for it
+/// or not (S975): one it waits for until its call's result, which an
+/// interrupt writes too, one in the background as any task is. Its agent
+/// starts one that ended again by a message (S975's probe, on 2.1.358): a
+/// SendMessage's result names it, `resumedAgentId`, and its next end's notice
+/// says the same `<task-id>`. A subagent's own transcript tells what it
+/// started by the same lines.
+///
 /// The same read tells the skills its session holds (S289), as Claude Code
 /// 2.1.333 writes them: a skill it loads, by its Skill tool or a slash
 /// command, is a meta user line whose text is the skill's
@@ -217,12 +225,16 @@ final class BackgroundTasks extends BackgroundReader {
 /// What [BackgroundTasks] has read.
 final class _TaskScan extends TranscriptScan {
   /// The tasks that haven't ended, by task id, oldest first.
-  final _running = <String, BackgroundCommand>{};
+  final _running = <String, LeftRun>{};
 
   /// The agent's newest Bash, Monitor and Agent calls, by call id, at most
   /// [_keptCalls].
-  final _calls = <String, BackgroundCommand>{};
+  final _calls = <String, LeftRun>{};
   static const _keptCalls = 64;
+
+  /// The agent's Agent calls whose result hasn't come, by call id: the
+  /// subagents its turn waits for, and one being sent to the background.
+  final _waited = <String, LeftRun>{};
 
   /// The ids of the agent's TaskStop and CronDelete calls whose result
   /// hasn't come yet.
@@ -256,19 +268,19 @@ final class _TaskScan extends TranscriptScan {
   );
 
   /// Its second reads the wakes, the crons, and the Monitor and Agent
-  /// tasks too (S452): a scan the first kept holds none of them.
+  /// tasks too (S452): a scan the first kept holds none of them. Its third
+  /// reads which of them is a subagent, and those a turn waits for (S975): a
+  /// scan the second kept tells neither.
   @override
-  String get reading => 'claude 2';
+  String get reading => 'claude 3';
 
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
     commands: [
-      for (final MapEntry(key: call, value: (:command, :code, :since))
-          in _calls.entries)
-        ScannedCommand(call: call, command: command, code: code, since: since),
-      for (final MapEntry(key: task, value: (:command, :code, :since))
-          in _running.entries)
-        ScannedCommand(task: task, command: command, code: code, since: since),
+      for (final run in _calls.values) _scanned(run),
+      for (final MapEntry(key: task, value: run) in _running.entries)
+        _scanned(run, task: task),
+      for (final run in _waited.values) _scanned(run).copyWith(waited: true),
     ],
     stopping: [..._stops],
     wakes: [
@@ -287,8 +299,23 @@ final class _TaskScan extends TranscriptScan {
     place: _place,
   );
 
+  /// [run] as it's kept: by its [task] once it has one, else by its call; a
+  /// subagent by both, as its call names it in the thread
+  /// ([ChatStep.runId]).
+  static ScannedCommand _scanned(LeftRun run, {String? task}) => ScannedCommand(
+    call: task == null || run.isSubagent ? run.call : null,
+    task: task,
+    command: run.words,
+    code: run.code,
+    since: run.since,
+    subagent: run.isSubagent,
+    agentType: run.agentType,
+    model: run.model,
+    counted: run.counted ? null : false,
+  );
+
   /// Whether [row] keeps the mark of each task it holds running (S426): a
-  /// task kept before it, named by its call, reads its transcript whole.
+  /// task kept before it reads its transcript whole.
   @override
   bool marksKept(KeptScan row) => !row.commands.any(
     (command) =>
@@ -299,16 +326,25 @@ final class _TaskScan extends TranscriptScan {
   void restore(KeptScan row) {
     _running.clear();
     _calls.clear();
+    _waited.clear();
     for (final scanned in row.commands) {
-      final command = (
-        command: scanned.command,
+      final run = LeftRun(
+        id: scanned.task,
+        call: scanned.call,
+        kind: scanned.subagent ?? false
+            ? BackgroundRunKind.subagent
+            : BackgroundRunKind.command,
+        words: scanned.command,
         code: scanned.code,
         since: scanned.since,
+        agentType: scanned.agentType,
+        model: scanned.model,
+        counted: scanned.counted ?? true,
       );
       if (scanned.task case final task?) {
-        _running[task] = command;
+        _running[task] = run;
       } else if (scanned.call case final call?) {
-        _calls[call] = command;
+        (scanned.waited ?? false ? _waited : _calls)[call] = run;
       }
     }
     _stops
@@ -339,13 +375,14 @@ final class _TaskScan extends TranscriptScan {
     _place = row.place ?? 0;
   }
 
-  static final _needles = ScanNeedles([
+  static const _marks = [
     '"name":"Bash"',
     '"name":"Monitor"',
     '"name":"Agent"',
     'backgroundTaskId',
     '"toolUseResult":{"taskId":',
     '"async_launched"',
+    '"resumedAgentId"',
     '<task-notification>',
     '"TaskStop"',
     '"task_id"',
@@ -356,10 +393,14 @@ final class _TaskScan extends TranscriptScan {
     '"toolUseResult":{"id":',
     skillFolderMark,
     TaughtSkills.changedMark,
-  ]);
+  ];
+  static final _needles = ScanNeedles(_marks);
+
+  /// While a turn waits for a subagent: any call's result, which may be its.
+  static final _needlesWaiting = ScanNeedles([..._marks, '"tool_result"']);
 
   @override
-  Iterable<BackgroundCommand> get commands => _running.values;
+  Iterable<LeftRun> get runs => [..._running.values, ..._waited.values];
 
   @override
   Iterable<PendingWake> get wakes => [
@@ -372,7 +413,7 @@ final class _TaskScan extends TranscriptScan {
   SkillsHeld get skillsHeld => (held: _skills, told: _told);
 
   @override
-  ScanNeedles get needles => _needles;
+  ScanNeedles get needles => _waited.isEmpty ? _needles : _needlesWaiting;
 
   @override
   void read(String line) {
@@ -384,6 +425,8 @@ final class _TaskScan extends TranscriptScan {
         line.contains('backgroundTaskId') ||
         line.contains('"toolUseResult":{"taskId":') ||
         line.contains('"async_launched"');
+    final again = line.contains('"resumedAgentId"');
+    final waited = _waited.isNotEmpty && line.contains('"tool_result"');
     final ends = line.contains('<task-notification>');
     final stops =
         line.contains('"TaskStop"') || line.contains('"name":"CronDelete"');
@@ -397,6 +440,8 @@ final class _TaskScan extends TranscriptScan {
     final fires = line.contains('"scheduled_task_fire"');
     if (!calls &&
         !starts &&
+        !again &&
+        !waited &&
         !ends &&
         !stops &&
         !stopped &&
@@ -429,11 +474,19 @@ final class _TaskScan extends TranscriptScan {
             'input': final Object? input,
           }:
             final (:text, :code) = _summary(name, input);
-            _calls[id] = (
-              command: text,
+            final subagent = name == 'Agent';
+            final run = _calls[id] = LeftRun(
+              call: id,
+              kind: subagent
+                  ? BackgroundRunKind.subagent
+                  : BackgroundRunKind.command,
+              words: text,
               code: code,
               since: entryTime(json['timestamp']),
+              agentType: subagent ? _inputOf(input, 'subagent_type') : null,
+              model: subagent ? _inputOf(input, 'model') : null,
             );
+            if (subagent) _waited[id] = run.copyWith(counted: false);
             if (_calls.length > _keptCalls) _calls.remove(_calls.keys.first);
         }
       }
@@ -451,23 +504,42 @@ final class _TaskScan extends TranscriptScan {
           _ => (null, null),
         };
         if ((task, tool) case (final String id, final String tool)) {
-          final call = [
-            for (final block in _blocksOf(json))
-              if (block case {
-                'type': 'tool_result',
-                'tool_use_id': final String call,
-              })
-                call,
-          ].firstOrNull;
-          _running[id] =
+          final call = _resultsIn(json).firstOrNull;
+          final started =
               _calls.remove(call) ??
-              (
-                command: tool,
+              LeftRun(
+                call: call,
+                kind: tool == 'Agent'
+                    ? BackgroundRunKind.subagent
+                    : BackgroundRunKind.command,
+                words: tool,
                 code: false,
                 since: entryTime(json['timestamp']),
               );
+          _running[id] = started.copyWith(
+            id: id,
+            model: switch (json['toolUseResult']) {
+              {'resolvedModel': final String model} when started.isSubagent =>
+                model,
+              _ => null,
+            },
+          );
         }
       }
+      if (again) {
+        if (json['toolUseResult'] case {
+          'resumedAgentId': final String id,
+        } when id.isNotEmpty) {
+          _running[id] ??= LeftRun(
+            id: id,
+            call: _resultsIn(json).firstOrNull,
+            kind: BackgroundRunKind.subagent,
+            since: entryTime(json['timestamp']),
+            counted: false,
+          );
+        }
+      }
+      if (waited) _resultsIn(json).forEach(_waited.remove);
       if (stopped) {
         // A stop that failed names nothing in its result: what it stopped
         // runs on.
@@ -632,6 +704,25 @@ final class _TaskScan extends TranscriptScan {
         (text: '', code: _) => (text: name, code: false),
         final words => words,
       };
+
+  /// What [input], a call's, gives [field]; null for none.
+  static String? _inputOf(Object? input, String field) => switch (input) {
+    final Map<dynamic, dynamic> input => switch (stringOf(input[field])) {
+      final value? when value.isNotEmpty => value,
+      _ => null,
+    },
+    _ => null,
+  };
+
+  /// The calls whose results [json]'s message holds.
+  static List<String> _resultsIn(Map<String, Object?> json) => [
+    for (final block in _blocksOf(json))
+      if (block case {
+        'type': 'tool_result',
+        'tool_use_id': final String call,
+      })
+        call,
+  ];
 
   /// The content blocks of [json]'s message: none when its content is
   /// text.

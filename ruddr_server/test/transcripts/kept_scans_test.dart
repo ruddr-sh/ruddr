@@ -268,7 +268,7 @@ void main() {
             });
 
             test(
-              'then it holds where its scan stopped and its mark, the task\'s id, command, whether that is code (S426) and time, and the skill\'s folder, hash and place alone.',
+              'then it holds where its scan stopped and its mark, the task\'s id, command, whether that is code (S426) and a subagent (S975) and time, and the skill\'s folder, hash and place alone.',
               () {
                 expect(
                   [
@@ -293,7 +293,7 @@ void main() {
                       'place',
                       'at',
                     },
-                    {'task', 'command', 'code', 'since'},
+                    {'task', 'command', 'code', 'since', 'subagent'},
                     {'skill', 'hash', 'at'},
                   ],
                 );
@@ -546,6 +546,57 @@ void main() {
               final kept = (await keptOf(path))!;
 
               expect([kept.readTo, kept.open], [end, {}]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex rollout with count_txt still at work and a background command, whose scan was kept before subagents were recorded,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUp(() async {
+            chatId = await chatOf(AgentKind.codex);
+            path = '${(await scratchFolder()).path}/rollout.jsonl';
+            await writeLines(
+              path,
+              fixtureLines('codex/subagents.jsonl').take(27),
+            );
+            final keeping = keepingIn([]);
+            final before = CodexCommands(path)..keepIn(keeping, chatId);
+            await before.left();
+            final scan = before.kept()!;
+            await keeping.keepNow();
+            await DatabaseScanKeeps(withSession).keep([
+              scan.copyWith(
+                reading: 'codex 1',
+                commands: [
+                  for (final command in scan.commands)
+                    if (command.subagent != true) command,
+                ],
+              ),
+            ]);
+          });
+
+          test(
+            'when the upgraded server reads the rollout, '
+            'then count_txt and the background command are both listed.',
+            () async {
+              final reader = CodexCommands(path)..keepIn(keepingIn([]), chatId);
+              final running = (await reader.left()).runs;
+
+              expect(
+                running.map((run) => (run.kind, run.id)),
+                unorderedEquals([
+                  (
+                    BackgroundRunKind.subagent,
+                    '01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3',
+                  ),
+                  (BackgroundRunKind.command, '45693'),
+                ]),
+              );
             },
           );
         },
@@ -1557,6 +1608,194 @@ void main() {
               },
             );
           });
+        },
+      );
+
+      /// Each of [left]'s runs, by its id, its call and what it is, as one
+      /// value to compare.
+      List<(String?, String?, BackgroundRunKind, String?, String?, DateTime)>
+      runsIn(LeftRunning left) => [
+        for (final run in left.runs)
+          (run.id, run.words, run.kind, run.agentType, run.model, run.since),
+      ];
+
+      group(
+        'Given Claude\'s session with its subagent "Count the notes" and a command in the background, its turn waiting for "Read one note" (claude/subagents.jsonl, lines 1 to 53), scanned to its end and kept as the server stopped,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUp(() async {
+            chatId = await chatOf(AgentKind.claude);
+            path = '${(await scratchFolder()).path}/session.jsonl';
+            await writeLines(
+              path,
+              fixtureLines('claude/subagents.jsonl').take(53),
+            );
+            final keeping = keepingIn([]);
+            await (BackgroundTasks(path)..keepIn(keeping, chatId)).left();
+            await keeping.keepNow();
+          });
+
+          test(
+            'when the server starts again and reads what runs, '
+            'then it finds what a whole read finds, each subagent as it is (S975).',
+            () async {
+              final read = await (BackgroundTasks(
+                path,
+              )..keepIn(keepingIn([]), chatId)).left();
+
+              expect(
+                runsIn(read),
+                runsIn(await BackgroundTasks(path).left()),
+              );
+            },
+          );
+
+          test(
+            'when the result of "Read one note" is written while the server is down (line 59), and it starts again and reads what runs, '
+            'then that subagent runs no more (S975).',
+            () async {
+              await appendLines(
+                path,
+                fixtureLines('claude/subagents.jsonl').sublist(53, 59),
+              );
+
+              final read = await (BackgroundTasks(
+                path,
+              )..keepIn(keepingIn([]), chatId)).left();
+
+              expect(
+                [for (final run in read.runs) run.words],
+                ['Count the notes', 'Tick three times'],
+              );
+            },
+          );
+
+          test(
+            'when the version before kept that scan, with "Read one note" among its calls alone and none said to be a subagent, and the server starts again and reads what runs, '
+            'then it reads the transcript whole, and finds each subagent (S975).',
+            () async {
+              final keeps = DatabaseScanKeeps(withSession);
+              final kept = (await keeps.load(path))!;
+              await keeps.keep([
+                kept.copyWith(
+                  reading: 'claude 2',
+                  commands: [
+                    for (final command in kept.commands)
+                      if (command.waited != true)
+                        command.copyWith(subagent: null),
+                  ],
+                ),
+              ]);
+
+              final read = await (BackgroundTasks(
+                path,
+              )..keepIn(keepingIn([]), chatId)).left();
+
+              expect(
+                runsIn(read),
+                runsIn(await BackgroundTasks(path).left()),
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Codex\'s session that gives its subagent count_txt, at rest, another task (codex/subagent_again.jsonl, lines 1 to 31), scanned to its end and kept as the server stopped,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUp(() async {
+            chatId = await chatOf(AgentKind.codex);
+            path = '${(await scratchFolder()).path}/rollout.jsonl';
+            await writeLines(
+              path,
+              fixtureLines('codex/subagent_again.jsonl').take(31),
+            );
+            final keeping = keepingIn([]);
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
+            await keeping.keepNow();
+          });
+
+          test(
+            'when that the task reached it is written while the server is down (line 33), and it starts again and reads what runs, '
+            'then count_txt is at work, as a task starts its turn and a message doesn\'t (S975).',
+            () async {
+              await appendLines(
+                path,
+                fixtureLines('codex/subagent_again.jsonl').sublist(31, 33),
+              );
+
+              final read = await (CodexCommands(
+                path,
+              )..keepIn(keepingIn([]), chatId)).left();
+
+              expect([for (final run in read.runs) run.words], ['count_txt']);
+            },
+          );
+        },
+      );
+
+      test(
+        'Given Codex\'s session whose count_txt was given a task as it worked (codex/subagent_again.jsonl to line 33, its end at line 25 left out), scanned to its end and kept as the server stopped, '
+        'when the server starts again and reads what runs, '
+        'then count_txt is at work since its start, asked again since (S975).',
+        () async {
+          final chatId = await chatOf(AgentKind.codex);
+          final path = '${(await scratchFolder()).path}/rollout.jsonl';
+          final lines = fixtureLines('codex/subagent_again.jsonl');
+          await writeLines(path, [
+            ...lines.take(24),
+            ...lines.sublist(25, 33),
+          ]);
+          final keeping = keepingIn([]);
+          await (CodexCommands(path)..keepIn(keeping, chatId)).left();
+          await keeping.keepNow();
+
+          final read = await (CodexCommands(
+            path,
+          )..keepIn(keepingIn([]), chatId)).left();
+
+          final run = read.runs.single;
+          expect(
+            (run.words, run.askedAt, run.since.isBefore(run.askedAt!)),
+            ('count_txt', DateTime.utc(2026, 12, 29, 18, 29, 56, 672), true),
+          );
+        },
+      );
+
+      group(
+        'Given Codex\'s session with count_txt at work and a command left running (codex/subagents.jsonl, lines 1 to 27), scanned to its end and kept as the server stopped,',
+        () {
+          late int chatId;
+          late String path;
+
+          setUp(() async {
+            chatId = await chatOf(AgentKind.codex);
+            path = '${(await scratchFolder()).path}/rollout.jsonl';
+            await writeLines(
+              path,
+              fixtureLines('codex/subagents.jsonl').take(27),
+            );
+            final keeping = keepingIn([]);
+            await (CodexCommands(path)..keepIn(keeping, chatId)).left();
+            await keeping.keepNow();
+          });
+
+          test(
+            'when the server starts again and reads what runs, '
+            'then it finds what a whole read finds (S975).',
+            () async {
+              final read = await (CodexCommands(
+                path,
+              )..keepIn(keepingIn([]), chatId)).left();
+
+              expect(runsIn(read), runsIn(await CodexCommands(path).left()));
+            },
+          );
         },
       );
 

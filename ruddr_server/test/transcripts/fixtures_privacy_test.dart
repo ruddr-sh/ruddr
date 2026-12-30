@@ -9,22 +9,17 @@ import '../contract/support/kit.dart';
 /// The committed fixtures, every agent kit's recorded transcripts, hold
 /// probe sessions only, and only what the chat uses of them (AGENTS.md,
 /// Sensitive content; test/contract/kits/README.md): this fails when one
-/// holds what a session loaded or who ran it.
+/// holds what a session loaded or who ran it. A subagent's own transcript, in
+/// the folder of the session it's of, is one of them (S975).
 void main() {
   group('Given every committed transcript fixture,', () {
     late Map<String, List<Map<String, Object?>>> fixtures;
 
     setUpAll(() {
       fixtures = {
-        for (final file
-            in Directory(Kit.kits)
-                .listSync(recursive: true)
-                .whereType<File>()
-                .where(
-                  (file) =>
-                      file.parent.path.endsWith('/transcripts') &&
-                      file.path.endsWith('.jsonl'),
-                ))
+        for (final file in Directory(
+          Kit.kits,
+        ).listSync(recursive: true).whereType<File>().where(_isTranscript))
           file.path: [
             for (final line in file.readAsLinesSync())
               if (line.isNotEmpty) jsonDecode(line) as Map<String, Object?>,
@@ -40,8 +35,8 @@ void main() {
     ];
 
     test('when they are listed, '
-        'then there are one hundred and one of them.', () {
-      expect(fixtures.length, 101);
+        'then there are one hundred and fifteen of them.', () {
+      expect(fixtures.length, 115);
     });
 
     test(
@@ -104,7 +99,7 @@ void main() {
 
     test(
       'when every field in them is read, '
-      'then each is one the adapters read to classify or draw a line, or one that tells a background task, a command, a goal or a loop.',
+      'then each is one the adapters read to classify or draw a line, or one that tells a background task, a command, a subagent, a goal or a loop.',
       () {
         // Paths: `.` between keys, `[]` for a list's elements, `.*` for
         // anything below (a tool call's input, which its card reads).
@@ -151,6 +146,13 @@ void main() {
           'toolUseResult.message',
           'toolUseResult.backgroundTaskId',
           'toolUseResult.task_id',
+          // A subagent's start in the background, its id and its model, and
+          // one a message started again (S975).
+          'toolUseResult.isAsync',
+          'toolUseResult.status',
+          'toolUseResult.agentId',
+          'toolUseResult.resolvedModel',
+          'toolUseResult.resumedAgentId',
           'attachment.type',
           'attachment.commandMode',
           'attachment.delivery_id',
@@ -276,6 +278,19 @@ void main() {
           // line and the chat's work read (S369; codexWork).
           'payload.item.changes{}.move_path',
           'payload.item.status',
+          // What a subagent came to, by its thread and its path; and its own
+          // rollout's start, whose thread it is and where its own lines begin,
+          // each by its place there (S975).
+          'payload.item.kind',
+          'payload.item.agent_thread_id',
+          'payload.item.agent_path',
+          'payload.item.model',
+          'ordinal',
+          'payload.parent_thread_id',
+          'payload.thread_source',
+          'payload.agent_path',
+          'payload.agent_role',
+          'payload.subagent_history_start_ordinal',
         };
         // Antigravity's steps (S259): its words, its calls, what its
         // request read, and its own failed tries' words (S359); none of a
@@ -436,7 +451,7 @@ void main() {
 
     test(
       'when Codex\'s session, turn context and response messages are read, '
-      "then they hold their type only, but for the notes Codex keeps of its goal.",
+      "then they hold their type only, but for the notes Codex keeps of its goal and whose a subagent's session is.",
       () {
         /// Whether [payload] is a note Codex keeps of its goal, in its own
         /// words and the goal's (S534).
@@ -451,10 +466,29 @@ void main() {
           _ => false,
         };
 
+        /// Whether [payload] is a subagent's session's, its thread, its
+        /// agent's and where its own lines begin alone (S975).
+        bool startsSubagent(Map<Object?, Object?> payload) =>
+            payload['thread_source'] == 'subagent' &&
+            payload.keys.every(
+              const {
+                'id',
+                'parent_thread_id',
+                'thread_source',
+                'agent_path',
+                'agent_role',
+                'subagent_history_start_ordinal',
+              }.contains,
+            );
+
         expect(
           breaking((line) {
             final payload = line['payload'];
-            if (payload is! Map || notesGoal(payload)) return false;
+            if (payload is! Map ||
+                notesGoal(payload) ||
+                startsSubagent(payload)) {
+              return false;
+            }
             final cut =
                 const {
                   'session_meta',
@@ -488,7 +522,7 @@ void main() {
                   .whereType<File>()
                   .where(
                     (file) =>
-                        !file.parent.path.endsWith('/transcripts') &&
+                        !_isTranscript(file) &&
                         (file.path.endsWith('.jsonl') ||
                             file.path.endsWith('.json') ||
                             file.path.endsWith('.sqlite')),
@@ -674,3 +708,8 @@ String _readable(File file) {
     ...rest,
   ].join('\n');
 }
+
+/// Whether [file] is a transcript of a kit's: a session's, or a subagent's of
+/// one, in the folder named after it.
+bool _isTranscript(File file) =>
+    file.path.contains('/transcripts/') && file.path.endsWith('.jsonl');

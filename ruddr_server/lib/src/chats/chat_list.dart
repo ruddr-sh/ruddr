@@ -22,10 +22,11 @@ import '../transcripts/answered.dart' show isRowWords, rowTextOf;
 import '../transcripts/chat_links.dart' show tellsArtifact;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/last_words.dart';
-import '../transcripts/launch_reads.dart' show BackgroundCommand;
+import '../transcripts/launch_reads.dart' show LeftRun, RunsNow;
 import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart';
 import '../transcripts/session_titles.dart';
+import '../transcripts/subagent_runs.dart';
 import '../transcripts/summary.dart';
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
@@ -363,11 +364,15 @@ final class ChatList {
   /// headline does ([_lineOf]).
   final _words = <int, ChatItem>{};
 
-  /// The commands each chat's agent left running in the background that
-  /// haven't reported back (S58), oldest first, as its row shows them: its
-  /// record's tasks' latest read ([AgentService.readBackground]), never
-  /// what decides a task's end.
-  final _background = <int, List<BackgroundCommand>>{};
+  /// What runs under each chat's agent that hasn't reported back, the
+  /// commands it left running (S58) and its subagents at work (S975), oldest
+  /// first, as its transcript told: its record's tasks' latest read
+  /// ([AgentService.readBackground]), never what decides a task's end.
+  final _background = <int, RunsNow>{};
+
+  /// What each chat's subagents tell beside that, by their own transcripts,
+  /// for the one its agent writes now (S975).
+  final _subagents = <int, ({String transcript, SubagentRuns runs})>{};
 
   /// Each chat's read of its background commands under way, the next one
   /// after it, or after its drop (S274).
@@ -1006,6 +1011,7 @@ final class ChatList {
       await tail.close();
     }
     _tails.clear();
+    _subagents.keys.toList().forEach(_dropBackground);
     await _changes.close();
     await _tailEvents.close();
     await _tailMoves.close();
@@ -1763,7 +1769,7 @@ final class ChatList {
         _readLate(chatId);
       }
       _running.remove(chatId);
-      _background.remove(chatId);
+      _dropBackground(chatId);
       _setRunning(chatId, announce: announce);
     }
   }
@@ -1822,6 +1828,29 @@ final class ChatList {
             since: row.compactingSince ?? status.since,
           ),
   };
+
+  /// [row]'s step, one that waits on a command, or the call that started a
+  /// subagent, naming it as it stands in that row's own list ([ChatStep.runId];
+  /// S975): decided as each change passes, so no row says it twice, nor names
+  /// one it doesn't have.
+  ChatStep? _stepAmong(int chatId, ChatListRow row) {
+    final step = row.step;
+    if (step == null) return null;
+    final names = switch (step) {
+      ChatStep(kind: ChatStepKind.waits, item: final poll?) =>
+        _tails[chatId]?.runPolledBy(poll.id),
+      ChatStep(kind: ChatStepKind.call, item: ChatItem(:final toolCallId?)) =>
+        _runsOf(chatId)
+            .where((run) => run.isSubagent && run.call == toolCallId)
+            .firstOrNull
+            ?.id,
+      _ => null,
+    };
+    final runId = row.background?.any((run) => run.id == names) ?? false
+        ? names
+        : null;
+    return step.runId == runId ? step : step.copyWith(runId: runId);
+  }
 
   /// [approvals] of chat [chatId], each with its forward (S55).
   List<ApprovalRequest> _forwarded(
@@ -2569,7 +2598,7 @@ final class ChatList {
         // The last transcript's go with it, and so do its reads under way.
         _commandReads.drop(chatId);
         _sessionReads.drop(chatId);
-        _background.remove(chatId);
+        _dropBackground(chatId);
         _setRunning(chatId);
         _readBackground(chatId);
         // Another session: its own start (S95), and what its record held
@@ -2881,7 +2910,7 @@ final class ChatList {
   }
 
   /// [row], chat [chatId]'s, with the newest of what its agent runs
-  /// ([_runningOf]).
+  /// ([_runningOf]), and all that runs under it ([_backgroundOf]).
   ChatListRow _withRunning(int chatId, ChatListRow row) {
     // At its rest, an agent whose transcript leaves a call unended, as
     // Antigravity's leaves one you denied on its dialog, runs none of its
@@ -2892,7 +2921,72 @@ final class ChatList {
       runningCommand: newest?.command,
       runningSince: newest?.since,
       runningCommandCode: newest?.code,
+      background: _backgroundOf(chatId, row.agentKind),
     );
+  }
+
+  /// All that runs under [chatId]'s agent, of [kind], the oldest first (S975;
+  /// [ChatListRow.background]): what its transcript told, and what its
+  /// subagents' own did beside it.
+  List<BackgroundRun> _backgroundOf(int chatId, AgentKind kind) => [
+    for (final run in _runsOf(chatId))
+      if (run.id case final id?)
+        BackgroundRun(
+          id: id,
+          kind: run.kind,
+          words: run.words,
+          code: run.words == null ? null : run.code,
+          since: run.since,
+          agentType: run.agentType,
+          model: switch (run.model) {
+            final model? => agents.modelNameOf(kind, model),
+            null => null,
+          },
+          startedBy: run.startedBy,
+        ),
+  ];
+
+  List<LeftRun> _runsOf(int chatId) =>
+      _subagents[chatId]?.runs.all ?? _background[chatId]?.runs ?? const [];
+
+  /// Keeps [now], what runs under [chatId]'s agent, and has its subagents'
+  /// own transcripts read on for it (S975; [SubagentRuns]): a new one's for a
+  /// new transcript, or a new process on the same.
+  void _keepBackground(int chatId, RunsNow now) {
+    _background[chatId] = now;
+    final (:runs, :transcript, :since) = now;
+    final program = switch (_rows[chatId]) {
+      final row? => programOf(row.agentKind),
+      null => null,
+    };
+    final kept = _subagents[chatId];
+    if (transcript == null || program == null) {
+      _subagents.remove(chatId)?.runs.close();
+      return;
+    }
+    if (kept == null ||
+        kept.transcript != transcript ||
+        kept.runs.since != since) {
+      kept?.runs.close();
+      _subagents[chatId] = (
+        transcript: transcript,
+        runs: SubagentRuns(
+          records: program.subagentRecordsOf(transcript),
+          readerOf: program.backgroundReaderOf,
+          since: since,
+          changed: () => _setRunning(chatId),
+          log: _log,
+        ),
+      );
+    }
+    _subagents[chatId]!.runs.take(runs);
+  }
+
+  /// Forgets what ran under [chatId]'s agent: its process or its transcript
+  /// went, and what it ran with it.
+  void _dropBackground(int chatId) {
+    _background.remove(chatId);
+    _subagents.remove(chatId)?.runs.close();
   }
 
   /// The newest of what [chatId]'s agent runs, its calls' and what it left
@@ -2921,9 +3015,9 @@ final class ChatList {
       for (final call in _running[chatId]?.values ?? <ChatItem>[])
         if (_commandOf(call) case (:final command, :final code))
           (command: command, code: code, since: call.at),
-      for (final (:command, :code, :since)
-          in _background[chatId] ?? <BackgroundCommand>[])
-        if (command != null) (command: command, code: code, since: since),
+      for (final run in _background[chatId]?.runs ?? const <LeftRun>[])
+        if ((run.counted, run.words) case (true, final words?))
+          (command: words, code: run.code, since: run.since),
     ];
     running.sort((a, b) => a.since.compareTo(b.since));
     return running.lastOrNull;
@@ -2970,7 +3064,7 @@ final class ChatList {
             running == null) {
           return;
         }
-        _background[chatId] = running;
+        _keepBackground(chatId, running);
         _setRunning(chatId);
       } finally {
         read.end();
@@ -3528,6 +3622,7 @@ final class ChatList {
     // Its line, decided as each change passes, whatever changed (S380).
     next = next.copyWith(
       line: _lineOf(chatId, savedAt: next.latestMessageAt),
+      step: _stepAmong(chatId, next),
     );
     if (row == next) return;
     _rows[chatId] = next;
@@ -3600,6 +3695,7 @@ final class ChatList {
         runningCommand: running?.command,
         runningSince: running?.since,
         runningCommandCode: running?.code,
+        background: _backgroundOf(chat.id!, chat.agentKind),
         avatarSeed: chat.avatarSeed,
         cwd: chat.cwd,
         agentKind: chat.agentKind,
@@ -3690,7 +3786,7 @@ final class ChatList {
       final row = _rows.remove(chatId);
       _running.remove(chatId);
       _words.remove(chatId);
-      _background.remove(chatId);
+      _dropBackground(chatId);
       unawaited(_backgroundReads.remove(chatId));
       _pausesAsked.remove(chatId);
       _opening.remove(chatId);

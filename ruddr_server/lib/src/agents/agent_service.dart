@@ -5102,8 +5102,7 @@ final class AgentService {
 
   /// Each chat's newest read of its background commands begun: its
   /// number, and what it returns.
-  final _backgroundReads =
-      <int, ({int number, Future<List<BackgroundCommand>?> told})>{};
+  final _backgroundReads = <int, ({int number, Future<RunsNow?> told})>{};
 
   /// Reads what chat [chatId]'s live terminal's process runs in the
   /// background now, and tells its record all of it, every one (S239;
@@ -5125,13 +5124,21 @@ final class AgentService {
   /// returns what that one does; one a switch or a new terminal overtook
   /// tells nothing either.
   ///
-  /// Returns those, oldest first, as the row shows them, once its record
-  /// took them; none with no live terminal; null for a read a switch or a
-  /// new terminal overtook, or that failed.
-  Future<List<BackgroundCommand>?> readBackground(int chatId) {
+  /// Returns all that runs under that process now, its subagents at work
+  /// among them, which its record counts as before S975 ([LeftRun.counted]),
+  /// oldest first, as the row shows them, once its record took them; none
+  /// with no live terminal; null for a read a switch or a new terminal
+  /// overtook, or that failed.
+  Future<RunsNow?> readBackground(int chatId) {
     final read = leftRunning;
     final live = _moves.recordOf(chatId)?.liveTerminal;
-    if (read == null || live == null) return Future.value(const []);
+    if (read == null || live == null) {
+      return Future.value((
+        runs: const <LeftRun>[],
+        transcript: null,
+        since: _now(),
+      ));
+    }
     final number = (_backgroundReads[chatId]?.number ?? 0) + 1;
     final told = _readBackground(chatId, number, live.address, read);
     _backgroundReads[chatId] = (number: number, told: told);
@@ -5140,7 +5147,7 @@ final class AgentService {
 
   /// Read [number] of chat [chatId]'s background commands, on [terminal],
   /// by [read] ([readBackground]).
-  Future<List<BackgroundCommand>?> _readBackground(
+  Future<RunsNow?> _readBackground(
     int chatId,
     int number,
     String terminal,
@@ -5154,7 +5161,12 @@ final class AgentService {
       // One whose transcript hc names none yet runs none.
       left =
           await read(chatId, terminal) ??
-          (commands: const <BackgroundCommand>[], wakes: const <PendingWake>[]);
+          (
+            commands: const <BackgroundCommand>[],
+            wakes: const <PendingWake>[],
+            runs: const <LeftRun>[],
+            overAt: null,
+          );
     } on Object catch (error) {
       // A read that failed tells nothing: its record waits for the next.
       _log('chat $chatId\'s background commands weren\'t read: $error');
@@ -5166,7 +5178,7 @@ final class AgentService {
         transcript() != from) {
       return null;
     }
-    final (:running, :work) = _leftBy(chatId, terminal, left);
+    final work = _leftBy(chatId, terminal, left);
     final created = gateway.terminals[terminal]?.createdMs;
     try {
       await _moves.ask(
@@ -5184,48 +5196,51 @@ final class AgentService {
     } on Object catch (error) {
       _log('chat $chatId\'s backgroundRead wasn\'t kept: $error');
     }
-    return running;
+    final since = _createdOf(chatId, terminal);
+    return (
+      runs: [
+        for (final run in left.runs)
+          if (run.newestAt.millisecondsSinceEpoch >= since) run,
+      ],
+      transcript: from,
+      since: DateTime.fromMillisecondsSinceEpoch(since, isUtc: true),
+    );
   }
 
   /// What [left] shows chat [chatId]'s terminal [terminal]'s process left
   /// running ([readBackground]; S239, S452): of its commands and its
-  /// ScheduleWakeup's wakes, those the process started, from hc's creation
-  /// of the terminal on, as hc tells it, else as its record kept it from
-  /// its reads ([m.TerminalRec.createdAt]), as for one a restart lost; the
-  /// commands oldest first, as the row shows them; and its session's
-  /// crons, every one, which a resume brings back.
-  ({List<BackgroundCommand> running, m.WorkLeft work}) _leftBy(
-    int chatId,
-    String terminal,
-    LeftRunning left,
-  ) {
-    final created =
-        gateway.terminals[terminal]?.createdMs ??
-        _moves
-            .recordOf(chatId)
-            ?.terminalAt(terminal)
-            ?.createdAt
-            ?.millisecondsSinceEpoch ??
-        0;
-    final running = [
-      for (final command in left.commands)
-        if (command.since.millisecondsSinceEpoch >= created) command,
-    ];
+  /// ScheduleWakeup's wakes, those the process started ([_createdOf]); and
+  /// its session's crons, every one, which a resume brings back.
+  m.WorkLeft _leftBy(int chatId, String terminal, LeftRunning left) {
+    final created = _createdOf(chatId, terminal);
     return (
-      running: running,
-      work: (
-        running: {for (final command in running) taskOf(command)},
-        wakes: {
-          for (final (:cron, :due, :since) in left.wakes)
-            if (cron == null &&
-                due != null &&
-                since.millisecondsSinceEpoch >= created)
-              due.toUtc().toIso8601String(),
-        },
-        crons: {for (final (:cron, due: _, since: _) in left.wakes) ?cron},
-      ),
+      running: {
+        for (final command in left.commands)
+          if (command.since.millisecondsSinceEpoch >= created) taskOf(command),
+      },
+      wakes: {
+        for (final (:cron, :due, :since) in left.wakes)
+          if (cron == null &&
+              due != null &&
+              since.millisecondsSinceEpoch >= created)
+            due.toUtc().toIso8601String(),
+      },
+      crons: {for (final (:cron, due: _, since: _) in left.wakes) ?cron},
     );
   }
+
+  /// When hc created chat [chatId]'s terminal [terminal], as hc tells it,
+  /// else as its record kept it from its reads ([m.TerminalRec.createdAt]),
+  /// as for one a restart lost: what its process started comes after. 0 for
+  /// none known.
+  int _createdOf(int chatId, String terminal) =>
+      gateway.terminals[terminal]?.createdMs ??
+      _moves
+          .recordOf(chatId)
+          ?.terminalAt(terminal)
+          ?.createdAt
+          ?.millisecondsSinceEpoch ??
+      0;
 
   /// A background command's task, as its record counts it: when it
   /// started and what it runs, nothing for one nothing names yet (S336).
@@ -5277,7 +5292,7 @@ final class AgentService {
       try {
         final on = record?.latestTerminal?.transcripts.lastOrNull;
         if (await read(chatId, lost, on: on) case final found?) {
-          left = _leftBy(chatId, lost, found).work;
+          left = _leftBy(chatId, lost, found);
         }
       } on ReadsOver {
         rethrow;
@@ -13836,7 +13851,7 @@ final class AgentService {
               on: left.transcripts.lastOrNull,
             )
             case final read?) {
-          tasks = _leftBy(chatId, left.address, read).work.running;
+          tasks = _leftBy(chatId, left.address, read).running;
         }
       } on ReadsOver {
         rethrow;
@@ -14536,6 +14551,10 @@ final class AgentService {
   /// The name [id], a model of [kind]'s, goes by in its agent's list.
   String _modelName(AgentKind kind, String id) =>
       models?.nameOf(kind, id) ?? id;
+
+  /// The name [id], the model a subagent of a [kind] agent runs on, goes by
+  /// on its chat's row (S975), as its cards show it ([ModelLists.nameOf]).
+  String modelNameOf(AgentKind kind, String id) => _modelName(kind, id);
 
   /// The id of the model [model], one of [kind]'s by its id or its name,
   /// is in its agent's list ([ModelLists.modelIdOf]); [model] itself

@@ -1878,3 +1878,54 @@ name went in as a paste of its own, then the rest, as the server types it.
 - **Grok's** agent sets the goal in words of its own, the paths named in its last
   sentence, after your `/goal` as you typed it.
 - **Antigravity** takes both as your message, the paths in it, and keeps no goal.
+
+### claude/subagents.jsonl and claude/subagent_again.jsonl, with their subagents' own (Claude Code 2.1.358, `claude-haiku-5-5`, in a scratch folder, S974's and S975's probes, on 2026-12-29)
+
+Two sessions, the first in print mode, the second in a terminal, with what
+Claude keeps of each subagent beside it: `<session>/subagents/agent-<id>.jsonl`,
+its own transcript, and `agent-<id>.meta.json`, what it is.
+
+`subagents.jsonl`:
+
+1. **A subagent in the background,** "Count the notes" (line 34), which starts
+   one of its own, "List the notes", and waits for it; a command in the
+   background; and a subagent the turn waits for, "Read one note" (line 53). Its
+   result ends that one (line 59), and the first one's `<task-notification>`,
+   with its agent id as `<task-id>`, that one (line 71).
+2. **Two more in the background,** and a command. "Stop me" is stopped with
+   `TaskStop` (line 121). "Wait a long while" is cut as the process ends, and
+   told `stopped` only as the session is resumed (line 141).
+
+`subagent_again.jsonl`:
+
+1. **One that ended is started again** by a message (`SendMessage`, line 83):
+   its result names it, `resumedAgentId`, and its next end's notice has the same
+   `<task-id>` (line 97).
+2. **One the turn waits for, "Wait here", is interrupted** with Esc: its call gets
+   a result all the same (line 110).
+
+A subagent's own transcript tells what it started by the same lines, each with
+`isSidechain: true`. Its record's file holds its kind, its description, the call
+that started it, whose it is and its model; the rest is left out here. The one a
+turn waits for is named by that file alone until it ends.
+
+### codex/subagents.jsonl and codex/subagent_again.jsonl, with their subagents' own (Codex 0.180.0, `gpt-6-luna`, low effort, in a scratch folder with a home of its own, S974's and S975's probes, on 2026-12-29)
+
+Two runs of `codex exec`. A subagent is a thread of its own, its rollout beside
+its agent's in `sessions/<year>/<month>/<day>`, here in a folder by its agent's
+name, named by the time it began in UTC. What came to it is told by
+`SubAgentActivity` items, by its thread and its path, `/root/count_txt`. Its task
+and its messages are encrypted, and left out here.
+
+`subagents.jsonl`: count_txt is started (line 21), starts ls_count itself, and
+completes (line 33), beside a command left running past its call.
+
+`subagent_again.jsonl`: count_txt completes, is given a task again
+(`followup_task`, line 33, `interacted`), completes again (line 52), is sent a
+message alone (`send_message`, line 59, `interacted` too), which starts no turn,
+is given a task again and is interrupted (line 79).
+
+A subagent's rollout begins with a copy of its agent's history: its first line's
+`subagent_history_start_ordinal` says where its own lines begin, by each line's
+`ordinal`. The copy's last turn is cut short, by a `turn_aborted` that is none of
+the subagent's.

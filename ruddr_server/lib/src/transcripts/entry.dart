@@ -17,7 +17,31 @@ sealed class TranscriptEntry {
   /// Whether it's its agent's lone `·` ([agentWords]), by which it says that it
   /// has nothing more for you (S941), whatever else its line tells.
   bool get saysNothing => false;
+
+  /// What its line tells came to a subagent of its agent's, whatever it draws,
+  /// for an agent whose lines tell it beside its calls, as Codex's (S975). Null
+  /// for any other.
+  SubagentActivity? get subagent => null;
 }
+
+/// What an agent's record says a subagent came to: [started], [interacted] as
+/// its agent sent it a message or a task, [interrupted] as its agent stopped its
+/// turn, or [completed], each time a turn of its is over. One of Codex's that
+/// failed has none known.
+enum SubagentStep { started, interacted, interrupted, completed }
+
+/// One of them (S975; [TranscriptEntry.subagent]): the [id] of the call that
+/// made it, or of the subagent's turn that completed; the subagent's [thread],
+/// which it goes by; its [name], short, since its task is encrypted; its
+/// [model], told as it starts; and when, [at].
+typedef SubagentActivity = ({
+  String id,
+  SubagentStep step,
+  String thread,
+  String name,
+  String? model,
+  DateTime at,
+});
 
 /// A message with images as Claude's line [id] holds it, written [at] (S919):
 /// its [text], the placeholders of its images in it, and how many [images] it
@@ -44,7 +68,11 @@ final class Skipped extends TranscriptEntry {
     this.imaged,
     this.saysNothing = false,
     this.job,
+    this.subagent,
   });
+
+  @override
+  final SubagentActivity? subagent;
 
   @override
   final ImagedLine? imaged;
@@ -140,9 +168,13 @@ final class ItemEntry extends TranscriptEntry {
     this.endsCall,
     this.imaged,
     this.leaves,
+    this.subagent,
   });
 
   final ChatItem item;
+
+  @override
+  final SubagentActivity? subagent;
 
   /// The job its line says runs on past its call, by the name its end gives it
   /// ([Skipped.job]), for an agent whose end names no call (S941): Antigravity's
@@ -268,6 +300,7 @@ final class ItemEntry extends TranscriptEntry {
     endsCall: endsCall,
     imaged: imaged,
     leaves: leaves,
+    subagent: subagent,
   );
 
   /// This entry, drawing [after] after its item.
@@ -294,6 +327,7 @@ final class ItemEntry extends TranscriptEntry {
     endsCall: endsCall,
     imaged: imaged,
     leaves: leaves,
+    subagent: subagent,
   );
 
   /// This entry, its line's message, whose images it doesn't name, [imaged].
@@ -320,6 +354,7 @@ final class ItemEntry extends TranscriptEntry {
     endsCall: endsCall,
     imaged: imaged,
     leaves: leaves,
+    subagent: subagent,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -347,6 +382,7 @@ final class ItemEntry extends TranscriptEntry {
     endsCall: endsCall,
     imaged: imaged,
     leaves: leaves,
+    subagent: subagent,
   );
 
   /// The other Claude session a message from it, or a message to it,

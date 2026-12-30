@@ -1,0 +1,23 @@
+{"isSidechain":true,"promptId":"8d547130-79c2-4d4a-a634-d8e7a3ec3415","type":"user","message":{"content":"List the .txt files of this folder with Glob and reply with how many there are. The folder is /work/notes"},"uuid":"88c8a38f-5119-41e8-970b-5d9ca1a4723e","timestamp":"2026-12-29T18:06:36.184Z"}
+{"isSidechain":true,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"7f14c733-146c-4841-9fb5-5833ff42a759","timestamp":"2026-12-29T18:06:36.197Z"}
+{"isSidechain":true,"attachment":{"type":"environment"},"type":"attachment","uuid":"17c45965-ddbf-454d-837a-88ca18a5ac17","timestamp":"2026-12-29T18:06:36.200Z"}
+{"isSidechain":true,"attachment":{"type":"model"},"type":"attachment","uuid":"d42c8c4b-7715-4d8c-879b-8e9a8f2f3d26","timestamp":"2026-12-29T18:06:36.200Z"}
+{"isSidechain":true,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"afa556b3-0962-4fca-bbd4-e2eca896e259","timestamp":"2026-12-29T18:06:36.204Z"}
+{"type":"data-flow-records"}
+{"isSidechain":true,"attachment":{"type":"session_context"},"type":"attachment","uuid":"78e477cf-cd14-4d53-b654-379adaeb63d2","timestamp":"2026-12-29T18:06:36.210Z"}
+{"isSidechain":true,"attachment":{"type":"date"},"type":"attachment","uuid":"76444795-4837-43fd-a3be-9afa7285ef52","timestamp":"2026-12-29T18:06:36.212Z"}
+{"isSidechain":true,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"2aa50221-ee63-4723-b60b-020937ca39df","timestamp":"2026-12-29T18:06:36.230Z"}
+{"isSidechain":true,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"ec5c28c1-4330-4f0b-a9db-8ea8155462aa","timestamp":"2026-12-29T18:06:36.230Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"c205f406-7062-4fd1-b197-4d5e6e7afd9d","timestamp":"2026-12-29T18:06:36.232Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:06:36.263Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:06:36.263Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTjeEwzEE6trjpE8J6D","content":[{"type":"thinking","thinking":""}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":11838,"cache_read_input_tokens":0}},"type":"assistant","uuid":"fec4b36d-e5c0-4076-a54c-7418f34da4b3","timestamp":"2026-12-29T18:06:37.158Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTjeEwzEE6trjpE8J6D","content":[{"type":"tool_use","id":"toolu_01P6UsahW8xKDL9ujU7hE8Vq","name":"Glob","input":{"pattern":"*.txt","path":"/work/notes"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":11838,"cache_read_input_tokens":0}},"type":"assistant","uuid":"ecd7d42a-a492-4840-b7f0-5def9895eb80","timestamp":"2026-12-29T18:06:37.552Z"}
+{"isSidechain":true,"promptId":"8d547130-79c2-4d4a-a634-d8e7a3ec3415","type":"user","message":{"content":[{"tool_use_id":"toolu_01P6UsahW8xKDL9ujU7hE8Vq","type":"tool_result","content":"two.txt\none.txt\nthree.txt"}]},"uuid":"c1142899-6e53-4e5c-9f22-ad7c36c0cb60","timestamp":"2026-12-29T18:06:37.837Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"fae1594e-2ac5-415d-9ede-1e20a01c3e0a","timestamp":"2026-12-29T18:06:37.849Z"}
+{"isSidechain":true,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"7af1111e-5376-4607-a499-57eb55cf5461","timestamp":"2026-12-29T18:06:37.854Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:06:37.887Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTjmAv2zeXwRbcaRvwh","content":[{"type":"text","text":"There are 3 .txt files in `/work/notes`: `one.txt`, `two.txt`, and `three.txt`."}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":234,"cache_read_input_tokens":11838}},"type":"assistant","uuid":"389479ce-21a5-4c7f-86a3-6edd8bb6533c","timestamp":"2026-12-29T18:06:38.792Z"}

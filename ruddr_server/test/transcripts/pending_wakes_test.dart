@@ -46,7 +46,7 @@ void main() {
         'when it is read again with nothing after it, '
         'then its wake is pending, due at 14:10, and set at its result.',
         () async {
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, [(cron: null, due: dueAt, since: setAt)]);
         },
@@ -64,7 +64,7 @@ void main() {
             ),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, isEmpty);
         },
@@ -82,7 +82,7 @@ void main() {
             ),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, [(cron: null, due: dueAt, since: setAt)]);
         },
@@ -96,7 +96,7 @@ void main() {
             claudeLoopStopped('w2', DateTime.utc(2026, 12, 14, 14, 9)),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, isEmpty);
         },
@@ -128,7 +128,7 @@ void main() {
             ),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, [(cron: 'bf38a3fb', due: null, since: setAt)]);
         },
@@ -144,7 +144,7 @@ void main() {
             claudeCronDeleted('d1', 'bf38a3fb', deletedAt),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, isEmpty);
         },
@@ -178,7 +178,7 @@ void main() {
             ),
           ]);
 
-          final (:commands, :wakes) = await reader.left();
+          final wakes = (await reader.left()).wakes;
 
           expect(wakes, isEmpty);
         },
