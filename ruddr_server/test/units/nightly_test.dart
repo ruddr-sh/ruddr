@@ -403,6 +403,93 @@ void main() {
       );
 
       group(
+        'Given a team whose project app lands on main, its nightly at 02:00 whose tests pass, a file\'s report saying what an agent\'s new version changed on the first night alone, at 01:59 on the 15th,',
+        () {
+          late _Team team;
+
+          setUpAll(() async {
+            final met = File('${await scratchFolder('nightly')}/met');
+            team = await _teamOf(
+              sessionBuilder,
+              files: _ab,
+              tests:
+                  '$_passingAB; '
+                  '[ -e ${met.path} ] || changed test/a_test.dart "Claude 2.1.999: tide. CHANGED: ebb on 2.1.358"; '
+                  'touch ${met.path}',
+              rerun: 'exit 1',
+              at: DateTime(2026, 12, 15, 1, 59),
+            );
+          });
+
+          group('when 02:00 comes on the 15th and on the 16th,', () {
+            late List<List<String>> told;
+            late List<NightlyRun> nights;
+
+            setUpAll(() async {
+              await team.nightOf(15);
+              await team.nightOf(16);
+              told = [
+                for (final wake in await team.nightlyWakes()) wake.split('\n'),
+              ];
+              nights = await team.world.nightsOf('app');
+            });
+
+            test(
+              'then the 15th\'s wakes you with its line, clean, and what changed below it (S917).',
+              () {
+                expect(told[0], [
+                  'the nightly of app at ${team.before.substring(0, 9)} is '
+                      'clean, in 0s · its log ${nights[0].worktree}.log',
+                  'Claude 2.1.999: tide. CHANGED: ebb on 2.1.358',
+                ]);
+              },
+            );
+
+            test(
+              'then the 16th\'s wakes you with its line alone, as nothing changed (S917).',
+              () {
+                expect(told[1], [
+                  'the nightly of app at ${team.before.substring(0, 9)} is '
+                      'clean, in 0s · its log ${nights[1].worktree}.log',
+                ]);
+              },
+            );
+          });
+        },
+      );
+
+      test(
+        'Given a team whose project app lands on main, its nightly at 02:00 failing in test/a_test.dart, whose report says two things an agent\'s new version changed, and again as it fails alone, at 01:59, '
+        'when 02:00 comes, '
+        'then you are woken with what failed, and below it each change once (S917).',
+        () async {
+          const changes =
+              'changed test/a_test.dart "Codex 0.999.0: tide. CHANGED: ebb on 0.180.0"; '
+              'changed test/a_test.dart "Codex 0.999.0: ferry. CHANGED: none on 0.180.0"';
+          final team = await _teamOf(
+            sessionBuilder,
+            files: _ab,
+            tests: '$changes; $_failingA',
+            rerun: '$changes; $_failsAPassesB',
+            at: DateTime(2026, 12, 15, 1, 59),
+          );
+
+          await team.nightOf(15);
+
+          final night = (await team.world.nightsOf('app')).single;
+          expect((await team.nightlyWakes()).single.split('\n'), [
+            'the nightly of app at ${team.before.substring(0, 9)} failed, in '
+                '0s: 1 of 2 files didn\'t pass whole · its log '
+                '${night.worktree}.log',
+            '- test/a_test.dart: Given a, then it holds.',
+            'no night before it saw test/a_test.dart pass',
+            'Codex 0.999.0: tide. CHANGED: ebb on 0.180.0',
+            'Codex 0.999.0: ferry. CHANGED: none on 0.180.0',
+          ]);
+        },
+      );
+
+      group(
         'Given a team whose project app lands on main, its nightly at 02:00 whose tests run until a go file is there, and S80 passed, at 01:59,',
         () {
           late _Team team;
@@ -805,6 +892,9 @@ void main() {
               tests:
                   'for file in test/a_test.dart test/b_test.dart; do '
                   'unstarted "\$file" "\$(cat ${why.path})"; done; '
+                  // What an agent's new version changed, on a night that met it.
+                  '[ ! -e ${why.path}.changed ] || '
+                  'changed test/a_test.dart "Claude 2.1.999: tide. CHANGED: ebb on 2.1.358"; '
                   // A flake here, on a night that has one.
                   '[ ! -e ${why.path}.flake ] || '
                   'echo "00:01 +0 -1: test/a_test.dart: Given a, then it holds. [E]"; '
@@ -855,6 +945,26 @@ void main() {
                       '1 file failed, then passed alone · '
                       'its log ${night.worktree}.log\n'
                       'passed alone, each a flake: test/a_test.dart',
+                ],
+              );
+            },
+          );
+
+          test(
+            'when GitHub refuses the 16th\'s for the same reason, and test/a_test.dart\'s report says what an agent\'s new version changed, '
+            'then you are woken with that, the reason not said again (S917).',
+            () async {
+              File('${why.path}.changed').createSync();
+              await team.nightOf(16);
+
+              final night = (await team.world.nightsOf('app')).last;
+              expect(
+                (await team.nightlyWakes()).skip(1),
+                [
+                  'the nightly of app at ${team.before.substring(0, 9)} didn\'t '
+                      'run, for the reason said · its log '
+                      '${night.worktree}.log\n'
+                      'Claude 2.1.999: tide. CHANGED: ebb on 2.1.358',
                 ],
               );
             },
@@ -1450,12 +1560,16 @@ import 'support/notes.dart';
 final notes = File('test/notes.json').readAsStringSync();
 ''';
 
-/// Two shell functions: `pass`, that writes each file it's given into the
+/// Three shell functions: `pass`, that writes each file it's given into the
 /// json report at `RUDDR_TESTS_REPORT` as passing whole, its one test
 /// done, as dart test writes it; and `unstarted`, that writes there that
 /// the file it's given couldn't start, and why, as tool/github_night.dart
-/// does (mechanics only).
+/// does; and `changed`, that writes there what the file it's given says
+/// changed, as tool/ci/nightly.sh does (mechanics only).
 const _pass = r'''
+changed() {
+  echo "{\"type\":\"changed\",\"path\":\"$1\",\"what\":\"$2\"}" >> "$RUDDR_TESTS_REPORT"
+}
 unstarted() {
   echo "{\"type\":\"unstarted\",\"path\":\"$1\",\"why\":\"$2\"}" >> "$RUDDR_TESTS_REPORT"
 }

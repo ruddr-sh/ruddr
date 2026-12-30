@@ -155,8 +155,10 @@ named() {
 # Runs the test file given, tagged live, by itself. Where its test skipped
 # itself, the check's report says that it couldn't start and why, in the
 # words it skipped itself with, in place of a file that passed whole (S849).
+# Each line it printed of what an agent's new version changed joins the report
+# too, whether it passed or failed (S917).
 live_test() {
-  local report why ran
+  local report why what ran
   report=$(mktemp) || return 70
   (cd ruddr_server && dart --max-polymorphic-checks=1 test -j 1 -P live \
     --file-reporter "json:$report" "$1") | named "$1"
@@ -168,6 +170,10 @@ live_test() {
     else
       cat -- "$report" >> "$report_to"
     fi
+    sed -n 's/.*"messageType":"print","message":"changed: \(.*\)","type":"print".*/\1/p' "$report" |
+      while IFS= read -r what; do
+        printf '{"type":"changed","path":"%s","what":"%s"}\n' "$1" "$what"
+      done >> "$report_to"
   fi
   rm -f -- "$report"
   return "$ran"

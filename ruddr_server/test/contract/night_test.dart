@@ -76,6 +76,56 @@ void main() {
       );
 
       test(
+        'when the night meets it, and its live run passes, saying one thing as it was and one CHANGED, '
+        'then it met it, and names what changed, by the agent and its version (S917).',
+        () async {
+          final live = File('${kits.parent.path}/live.dart');
+          await live.writeAsString('''
+void main() {
+  const said = '2026-12-28T02:31:00.000 claude: a way in without typing:';
+  print('\$said a message at rest: taken, as on 2.1.358');
+  print('\$said a message after an Esc: taken. CHANGED: refused on 2.1.358');
+  print('\$said 1 CHANGED since 2.1.358: weigh it again');
+}
+''');
+
+          final end = await nights(runner: [live.path]).meet('claude');
+
+          expect((end as Met).changed, [
+            'Claude 2.1.999: a way in without typing: a message after an Esc: '
+                'taken. CHANGED: refused on 2.1.358',
+          ]);
+        },
+      );
+
+      test(
+        'when the night meets it, and its live run says one thing CHANGED and fails, '
+        'then it differs, and names what changed too, no difference (S917).',
+        () async {
+          final live = File('${kits.parent.path}/live.dart');
+          await live.writeAsString('''
+import 'dart:io';
+
+void main() {
+  print('2026-12-28T02:31:00.000 claude: tide: high. CHANGED: low on 2.1.358');
+  print('claude: launch.json: the run recorded none of it');
+  exitCode = 1;
+}
+''');
+
+          final end = await nights(runner: [live.path]).meet('claude');
+
+          expect(
+            [(end as Differs).differs, end.changed],
+            [
+              ['claude: launch.json: the run recorded none of it'],
+              ['Claude 2.1.999: tide: high. CHANGED: low on 2.1.358'],
+            ],
+          );
+        },
+      );
+
+      test(
         'when the night meets it from an agent\'s own session, '
         "then the live run has neither the agent's name nor its terminal's, and a copy of the kits.",
         () async {

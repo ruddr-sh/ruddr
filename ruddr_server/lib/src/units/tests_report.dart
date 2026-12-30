@@ -22,6 +22,10 @@
 ///   of our own, never dart test's, says couldn't start, a tab and why
 ///   (S807): `{"type":"unstarted","path":"<file>","why":"<one sentence>"}`,
 ///   as a run that GitHub's machines were to do and didn't.
+/// - `_reportChanged <folder> <report>` prints what each such line of ours
+///   says changed and fails nothing, its file, a tab and what (S917):
+///   `{"type":"changed","path":"<file>","what":"<one sentence>"}`, as an
+///   agent's new version that a live run met.
 ///
 /// None of them knows what runs them: they read the files they're given
 /// and print.
@@ -132,6 +136,18 @@ _reportUnstarted() {
       why = word("why")
       gsub(/[ \t\n]+/, " ", why)
       print rel(word("path")) "\t" why
+    }
+  ' "$2"
+}
+# What each line of ours in report $2 says changed, its file's path as from
+# folder $1, a tab and what, on one line each (S917).
+_reportChanged() {
+  [ -s "$2" ] || return 0
+  awk -v folder="$1" "$_reportAwk"'
+    /"type":"changed"/ {
+      what = word("what")
+      gsub(/[ \t\n]+/, " ", what)
+      print rel(word("path")) "\t" what
     }
   ' "$2"
 }

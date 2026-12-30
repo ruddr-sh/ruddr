@@ -61,7 +61,12 @@ typedef _Since = ({String tip, bool passed});
 /// A night whose files that didn't pass whole all couldn't start, as when
 /// GitHub refuses its machines, didn't run: it's no red one (S807). Its line
 /// says so, and why, and the nights after it whose files can't start for the
-/// same reason don't say it again: only what failed here, or passed alone.
+/// same reason don't say it again: only what failed here, passed alone or
+/// changed.
+///
+/// What a file's report says changed and fails nothing, as an agent's new
+/// version that its live run met, goes below all of it, a line each, on a clean
+/// night too (S917; [LandStepsRan.changed]).
 final class Nightlies {
   Nightlies({
     required this.withSession,
@@ -540,7 +545,8 @@ final class Nightlies {
 
   /// The line of [run], none of whose files that didn't pass whole could
   /// start, as its [steps] and its [log] say (S807): why, unless a night
-  /// [said] it before, with the files that passed alone; null for neither.
+  /// [said] it before, with the files that passed alone and what changed; null
+  /// for none of them.
   String? _unrun(
     NightlyRun run,
     LandStepsRan steps,
@@ -549,12 +555,12 @@ final class Nightlies {
   }) {
     final flakes = _alone(steps).length;
     final passed = steps.whole!.passed;
-    if (said && flakes == 0) return null;
+    if (said && flakes == 0 && steps.changed.isEmpty) return null;
     return [
       [
         if (said)
-          'the nightly of ${run.project} at ${_short(run.tip)}: '
-              '${_flaked(flakes)}'
+          'the nightly of ${run.project} at ${_short(run.tip)}'
+              '${flakes == 0 ? ' didn\'t run, for the reason said' : ': ${_flaked(flakes)}'}'
         else ...[
           'the nightly of ${run.project} didn\'t run: ${_whyUnstarted(steps)}',
           if (passed > 0)
@@ -564,6 +570,7 @@ final class Nightlies {
         'its log $log',
       ].join(' · '),
       ?_aloneLine(steps),
+      ..._changedLines(steps),
     ].join('\n');
   }
 
@@ -605,6 +612,11 @@ final class Nightlies {
     [] => null,
     final alone => 'passed alone, each a flake: ${alone.join(', ')}',
   };
+
+  /// What changed that fails nothing, as the reports of [steps] say it (S917).
+  static List<String> _changedLines(LandStepsRan steps) => [
+    for (final (file: _, :what) in steps.changed) what,
+  ];
 
   static List<String> _alone(LandStepsRan steps) => [
     for (final rerun in steps.reruns)
@@ -895,6 +907,7 @@ final class Nightlies {
             '${alone.isEmpty ? '' : ': ${_flaked(alone.length)}'}'
             ' · its log $log',
         ?aloneLine,
+        ..._changedLines(steps),
       ].join('\n');
     }
     final failed = _failedIn(steps);
@@ -920,6 +933,7 @@ final class Nightlies {
         '- and ${failed.length - mostNamed} more files, in its log',
       ?aloneLine,
       ...since,
+      ..._changedLines(steps),
     ].join('\n');
   }
 
