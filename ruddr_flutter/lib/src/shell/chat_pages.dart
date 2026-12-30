@@ -27,6 +27,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/reported.dart';
 import '../widgets/swipe_away.dart';
@@ -1942,8 +1943,9 @@ class ListedRow extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final hovered = useState(false);
-    final cover = hovered.value ? this.cover : null;
-    final end = switch (hovered.value ? onHover ?? this.end : this.end) {
+    final lit = MenuEntry.litOf(context, hovered: hovered.value);
+    final cover = lit ? this.cover : null;
+    final end = switch (lit ? onHover ?? this.end : this.end) {
       final end? when cover != null => Visibility.maintain(
         visible: false,
         child: end,

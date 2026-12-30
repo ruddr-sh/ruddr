@@ -24,6 +24,7 @@ import 'glyph.dart';
 import 'held_here.dart';
 import 'hover_rest.dart';
 import 'lent_keys.dart';
+import 'menu_keys.dart';
 import 'on_top.dart';
 import 'pointer_gate.dart';
 import 'state_fade.dart';
@@ -43,7 +44,7 @@ import 'zoom.dart' show inShortWindow;
 /// bar, rises from behind it and sinks back ([rises]), and a tap elsewhere
 /// or Escape closes it. It leaves the focus where it was, so the
 /// composer keeps it while a header chip's menu is open (the shell page,
-/// new).
+/// new), and its items take the keyboard all the same ([MenuKeys]).
 ///
 /// On the phone it is a sheet instead, a route of its own, so that a screen
 /// reader reads only it while it's open, not what is under its scrim. It
@@ -330,8 +331,11 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// The keys, lent to it while it's open by what had them as it opened.
   late final _lent = LentKeys(within: () => _keys);
 
-  /// Leaves [EscapeOrder] and [HeldHere], which it joins while it is open;
-  /// null while it isn't in them.
+  /// The keyboard in the menu it floats.
+  final _menu = MenuKeys();
+
+  /// Leaves [EscapeOrder], [HeldHere] and the menus open ([MenuKeys]), which
+  /// it joins while it is open; null while it isn't in them.
   VoidCallback? _leaveEscapes;
 
   /// Whether it shows as the phone's sheet.
@@ -706,7 +710,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   Widget _owned(Widget panel) => _inWithin(
     _Within(
       popovers: [..._within, this],
-      child: SelectionContainer.disabled(child: panel),
+      child: SelectionContainer.disabled(
+        child: MenuHeld(keys: _menu, child: panel),
+      ),
     ),
   );
 
@@ -726,19 +732,27 @@ class _PopoverState extends State<Popover> implements TickerProvider {
   /// first, wherever the focus is, and the phone's sheet once its control has
   /// gone too, but not while a screen opened from it stands over it (A660);
   /// and [HeldHere], but for one that only tells of what the pointer is on.
+  /// The keyboard goes through its items ([MenuKeys]), but for a hover's list,
+  /// which isn't a menu; in the phone's sheet, that is one too.
   void _joinEscapes() {
     _leaveEscapeOrder();
     final sheet = _asSheet ? _sheet : null;
+    final close = sheet?._close ?? _close;
     bool open() => sheet?.open ?? _open;
+    bool takes() => open() && (sheet?.isCurrent ?? true);
     final leaveOrder = EscapeOrder.join(() {
-      if (!open() || !(sheet?.isCurrent ?? true)) return false;
-      (sheet?._close ?? _close)();
+      if (!takes()) return false;
+      close();
       return true;
     });
     final leaveHeld = widget.hover ? null : HeldHere.join(open);
+    final leaveMenus = widget.hover && sheet == null
+        ? null
+        : _menu.open(takes: takes, close: close, dropsFromField: widget.floats);
     _leaveEscapes = () {
       leaveOrder();
       leaveHeld?.call();
+      leaveMenus?.call();
     };
   }
 
@@ -1251,7 +1265,11 @@ class _SheetRoute extends PopupRoute<void>
     required this._from,
     required this._motion,
     required this._toTop,
-  }) : super(requestFocus: false);
+  }) : _menu = _popover!._menu,
+       super(requestFocus: false);
+
+  /// The keyboard in the menu it holds, which outlives its control as it does.
+  final MenuKeys _menu;
 
   /// Where it rests and where it's pulled up to.
   late final SheetRests _rests;
@@ -1540,7 +1558,8 @@ class _SheetRoute extends PopupRoute<void>
   }
 
   /// The keys it gives back as it closes, and what takes it out of
-  /// [EscapeOrder] and [HeldHere], both its own once its control has gone ([outlive]).
+  /// [EscapeOrder], [HeldHere] and the menus open, both its own once its
+  /// control has gone ([outlive]).
   LentKeys? _lent;
   VoidCallback? _leaveEscapes;
 
@@ -1877,7 +1896,12 @@ class _SheetPageState extends State<_SheetPage>
                   key: route._sheet,
                   // It holds its rows' menus, as a screen does.
                   child: OnTop(
-                    child: RowMenus(child: route._buildPanel(context)),
+                    child: RowMenus(
+                      child: MenuHeld(
+                        keys: route._menu,
+                        child: route._buildPanel(context),
+                      ),
+                    ),
                   ),
                 );
                 final beside = Sizes.of(context).besideSheet(
@@ -2204,7 +2228,8 @@ class _SheetScrollPosition extends ScrollPositionWithSingleContext
 /// width, with its top corners rounded, and a pull past its items' top takes
 /// the sheet down. There it is at the phone's sizes (L128): its grab on top,
 /// [sheetTitle] under it, its items' words [SheetSizes.side] from its sides
-/// and its foot [SheetSizes.overBar] over the system's bar.
+/// and its foot [SheetSizes.overBar] over the system's bar. The keyboard goes
+/// through its items ([MenuKeys]).
 class MenuPanel extends StatelessWidget {
   const MenuPanel({
     super.key,
@@ -2288,6 +2313,9 @@ class MenuPanel extends StatelessWidget {
         ...children,
       ],
     );
+    items = MenuHeld.panel(context, items);
+    // Its rows' hovers go by its ground (L512).
+    if (outlined) items = StandingOn(raised: true, child: items);
     if (width == null) items = IntrinsicWidth(child: items);
     if (!outlined) {
       return Container(
@@ -2844,8 +2872,8 @@ class MenuItem extends StatefulWidget {
   /// the ink drawn on it.
   final bool gold;
 
-  /// Whether it is the choice made: checked, on the accent's tint, and
-  /// selected for a screen reader.
+  /// Whether it is the choice made: checked, on the accent's tint, which the
+  /// hover's ground comes in under, and selected for a screen reader.
   final bool chosen;
 
   /// What it does, drawn where a check goes, in the third ink.
@@ -2868,7 +2896,13 @@ class _MenuItemState extends State<MenuItem> {
   var _hovered = false;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => MenuEntry(
+    label: widget.label,
+    onPress: widget.onTap,
+    child: Builder(builder: _drawn),
+  );
+
+  Widget _drawn(BuildContext context) {
     final palette = Palette.of(context);
     final tappable = widget.onTap != null;
     final off = !tappable && widget.glyph != null;
@@ -2902,6 +2936,7 @@ class _MenuItemState extends State<MenuItem> {
       // what the item says of itself, as [Control]'s does.
       child: Semantics(
         button: tappable ? true : null,
+        focused: MenuEntry.focusedOf(context),
         onTap: widget.onTap,
         child: MouseRegion(
           cursor: tappable ? SystemMouseCursors.click : MouseCursor.defer,
@@ -2912,7 +2947,7 @@ class _MenuItemState extends State<MenuItem> {
             onTap: widget.onTap,
             excludeFromSemantics: true,
             child: StateFade(
-              on: _hovered && tappable,
+              on: tappable && MenuEntry.litOf(context, hovered: _hovered),
               builder: (context, t, row) => Container(
                 height: detail == null ? MenuItem.heightOf(context) : null,
                 // With a detail, in the phone's sheet, a sheet's row at the
@@ -2931,11 +2966,20 @@ class _MenuItemState extends State<MenuItem> {
                           Color.lerp(palette.accent, palette.ink, .12),
                           t,
                         )
-                      : widget.chosen && !widget.place
-                      ? palette.accentSoft
+                      // The choice made shows its light too: its tint over the
+                      // hover's ground, or, a place, whose ground that is, 12%
+                      // of the ink mixed in, as on gold.
+                      : widget.chosen && widget.place
+                      ? Color.lerp(palette.hoverRaised, palette.ink, .12 * t)
+                      : widget.chosen
+                      ? Color.alphaBlend(
+                          palette.accentSoft,
+                          palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * t,
+                          ),
+                        )
                       : palette.hoverRaised.withValues(
-                          alpha:
-                              palette.hoverRaised.a * (widget.chosen ? 1 : t),
+                          alpha: palette.hoverRaised.a * t,
                         ),
                   borderRadius: BorderRadius.circular(
                     MenuPanel.cornerOf(sheet: sheet),
@@ -3131,28 +3175,32 @@ class _MenuRowButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final sheet = Popover.inSheet(context);
-    return Control(
-      onTap: button.onTap,
+    return MenuEntry(
       label: button.label,
-      tip: button.label,
-      keys: button.keys,
-      tipOnPhone: true,
-      builder: (context, look, _) => Container(
-        width: size.width,
-        height: size.height,
-        decoration: BoxDecoration(
-          color: sheet
-              ? Color.lerp(palette.page, palette.hoverRaised, look.hover)
-              : palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * look.hover,
-                ),
-          borderRadius: BorderRadius.circular(Radii.control(size.height)),
-        ),
-        child: Center(
-          child: Glyph(
-            button.glyph,
-            size: sheet ? SheetSizes.glyph : 14,
-            color: Color.lerp(palette.ink2, palette.ink, look.hover),
+      onPress: button.onTap,
+      child: Control(
+        onTap: button.onTap,
+        label: button.label,
+        tip: button.label,
+        keys: button.keys,
+        tipOnPhone: true,
+        builder: (context, look, _) => Container(
+          width: size.width,
+          height: size.height,
+          decoration: BoxDecoration(
+            color: sheet
+                ? Color.lerp(palette.page, palette.hoverRaised, look.hover)
+                : palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * look.hover,
+                  ),
+            borderRadius: BorderRadius.circular(Radii.control(size.height)),
+          ),
+          child: Center(
+            child: Glyph(
+              button.glyph,
+              size: sheet ? SheetSizes.glyph : 14,
+              color: Color.lerp(palette.ink2, palette.ink, look.hover),
+            ),
           ),
         ),
       ),
@@ -3361,7 +3409,11 @@ class RightClickMenu extends HookConsumerWidget {
           ? (details) => ask(details.localPosition)
           : null,
       excludeFromSemantics: true,
-      child: buildRow == null ? child : buildRow(openMenu),
+      child: OwnMenu.at(
+        context,
+        onOpen: enabled ? () => ask(Offset.zero) : null,
+        child: buildRow == null ? child! : buildRow(openMenu),
+      ),
     );
     final before = answered.value;
     answered.value = asked.value;

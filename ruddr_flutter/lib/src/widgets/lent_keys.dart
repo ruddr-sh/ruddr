@@ -38,6 +38,10 @@ class LentKeys {
   static var _opened = 0;
   static var _openedByPress = 0;
 
+  /// What opened last and is open still, but by the pointer's rest; null for
+  /// nothing.
+  static LentKeys? get last => _open.where((each) => !each._rested).lastOrNull;
+
   /// Tells as something closes and what lent it the keys has gone.
   static final lenderGone = _LenderGone();
 

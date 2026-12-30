@@ -12,6 +12,7 @@ import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
 import '../widgets/turning.dart';
@@ -804,6 +805,7 @@ class OfferCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final thisPc = ref.watch(thisPcProvider);
+    final label = ended == null ? 'Start 7 days free' : 'Renew';
     final price = switch (ref.watch(anywherePriceProvider)) {
       (:final amount, :final currency) => switch (moneyLabel(
         amount,
@@ -868,13 +870,17 @@ class OfferCard extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Button(
-              label: ended == null ? 'Start 7 days free' : 'Renew',
-              after: Glyphs.external,
-              look: ButtonLook.primary,
-              small: true,
-              across: true,
-              onPressed: onStart,
+            child: MenuEntry(
+              label: label,
+              onPress: onStart,
+              child: Button(
+                label: label,
+                after: Glyphs.external,
+                look: ButtonLook.primary,
+                small: true,
+                across: true,
+                onPressed: onStart,
+              ),
             ),
           ),
         ],

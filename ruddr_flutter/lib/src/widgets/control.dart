@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import 'first_click.dart';
+import 'menu_keys.dart' show MenuEntry;
 import 'shown_fade.dart';
 import 'state_fade.dart';
 import 'tip.dart';
@@ -267,7 +268,10 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
 
   bool get _enabled => widget.onTap != null;
 
-  bool get _hoverLook => (_hovered || _reached) && _enabled;
+  /// Whether it looks as under the pointer: the pointer on it, or a keyboard,
+  /// its own or its menu's, whose item it is ([MenuEntry]).
+  bool get _hoverLook =>
+      MenuEntry.litOf(context, hovered: _hovered || _reached) && _enabled;
 
   bool get _lights => _hoverLook || widget.on;
 
@@ -318,6 +322,12 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _easeLook();
+  }
+
+  @override
   void didUpdateWidget(Control oldWidget) {
     super.didUpdateWidget(oldWidget);
     _easeLook();
@@ -363,6 +373,8 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
       face = SelectionContainer.disabled(child: face);
     }
     if (widget.around case final around?) face = around(face);
+    face = MenuEntry.apart(context, face);
+    final focused = MenuEntry.focusedOf(context);
     final settings = MediaQuery.maybeGestureSettingsOf(context);
     final move = widget.onMove;
     final restsOnMove = widget.restsOnMove;
@@ -452,6 +464,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           enabled: enabled,
           label: widget.label,
           value: widget.value,
+          focused: focused,
           selected: widget.selected,
           toggled: widget.toggled,
           expanded: widget.expanded,
@@ -463,6 +476,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           button: true,
           label: widget.label,
           value: widget.value,
+          focused: focused,
           selected: widget.selected,
           toggled: widget.toggled,
           expanded: widget.expanded,
@@ -477,6 +491,7 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
           button: enabled ? true : null,
           label: widget.label,
           value: widget.value,
+          focused: focused,
           selected: widget.selected,
           toggled: widget.toggled,
           expanded: widget.expanded,

@@ -27,6 +27,7 @@ import '../widgets/head_ground.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/own_layer.dart';
 import '../widgets/over_keyboard.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
@@ -415,11 +416,25 @@ class _TeamSheet extends HookConsumerWidget {
             // A layer of its own, so that one that changes paints alone.
             OwnLayer(
               key: ValueKey(member),
-              child: StripRow(
-                member: member,
-                coordinator: coordinator,
-                ground: palette.surface,
-                onOpened: onOpened,
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final row = StripRow(
+                    member: member,
+                    coordinator: coordinator,
+                    ground: palette.surface,
+                    onOpened: onOpened,
+                  );
+                  return MenuEntry(
+                    label: ref.watch(
+                      stripDrawsProvider((
+                        member: member,
+                        coordinator: coordinator,
+                      )).select((draws) => draws?.name ?? ''),
+                    ),
+                    onPress: () => row.open(ref),
+                    child: row,
+                  );
+                },
               ),
             ),
         ],

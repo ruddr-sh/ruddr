@@ -11,6 +11,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/state_fade.dart';
 import '../widgets/whole_line.dart';
 
@@ -375,9 +376,10 @@ class FoldingSection extends HookWidget {
 /// state, telling [onHover] as the pointer comes and goes, its rest
 /// beginning only as the pointer moves onto it, never as its list scrolls
 /// it under a still pointer ([Control.restsOnMove]; L431); a click on it
-/// opens what it lists. One given its [ground] keeps it at rest, as the page on
-/// screen in the phone's sheet. It's a control, its corners its height's
-/// (look.md, *Corners*).
+/// opens what it lists. One given its [ground] keeps it, as the page on screen
+/// in the phone's sheet, but while it's the item of a menu that is lit
+/// ([MenuEntry]). It lights by what it stands on ([StandingOn]). It's a
+/// control, its corners its height's (look.md, *Corners*).
 class ListRowGround extends StatelessWidget {
   const ListRowGround({
     super.key,
@@ -406,7 +408,7 @@ class ListRowGround extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
+    final hover = StandingOn.hoverOf(context);
     return Control(
       onTap: onTap,
       onHover: onHover,
@@ -422,9 +424,16 @@ class ListRowGround extends StatelessWidget {
         alignment: minHeight > 0 ? Alignment.centerLeft : null,
         padding: padding,
         decoration: ControlDecoration(
-          color:
-              ground ??
-              palette.hover.withValues(alpha: palette.hover.a * look.lit),
+          color: switch (ground) {
+            null => hover.withValues(alpha: hover.a * look.lit),
+            // A menu's item shows its light over a ground of its own too.
+            final ground when MenuEntry.holds(context) => Color.lerp(
+              ground,
+              hover,
+              look.lit,
+            ),
+            final ground => ground,
+          },
         ),
         child: row,
       ),

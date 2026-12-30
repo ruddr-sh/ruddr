@@ -22,6 +22,7 @@ import '../widgets/beam.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_items.dart';
 import '../widgets/leaving.dart';
+import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/middle_cut.dart';
 import '../widgets/own_layer.dart';
 import '../widgets/popover.dart';
@@ -1314,6 +1315,12 @@ class StripRow extends HookConsumerWidget {
   /// phone's sheet.
   final VoidCallback? onOpened;
 
+  /// Opens the member's chat, as its tap does.
+  void open(WidgetRef ref) {
+    ref.read(openChatIdProvider.notifier).open(member);
+    onOpened?.call();
+  }
+
   /// How wide its avatar is and the room after it, past which its name
   /// starts, and its step under it in the phone's sheet.
   static const _face = 16.0;
@@ -1390,12 +1397,9 @@ class StripRow extends HookConsumerWidget {
         onExit: (_) => hovered.value = false,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
-            ref.read(openChatIdProvider.notifier).open(member);
-            onOpened?.call();
-          },
+          onTap: () => open(ref),
           child: StateFade(
-            on: hovered.value,
+            on: MenuEntry.litOf(context, hovered: hovered.value),
             builder: (context, t, _) {
               final ring = Color.lerp(ground, palette.hoverRaised, t)!;
               final named = Row(
@@ -1414,12 +1418,15 @@ class StripRow extends HookConsumerWidget {
                       opacity: ended ? Avatar.faded : 1,
                       duration: Motion.of(context).short,
                       curve: Motion.curve,
-                      child: Text(
-                        name,
-                        style: TextStyle(
-                          fontSize: sheet ? SheetSizes.words : FontSizes.m,
-                          fontWeight: FontWeight.w500,
-                          color: palette.ink,
+                      child: Semantics(
+                        focused: MenuEntry.focusedOf(context),
+                        child: Text(
+                          name,
+                          style: TextStyle(
+                            fontSize: sheet ? SheetSizes.words : FontSizes.m,
+                            fontWeight: FontWeight.w500,
+                            color: palette.ink,
+                          ),
                         ),
                       ),
                     ),
