@@ -207,6 +207,9 @@ final class AntigravityProgram extends AgentProgram {
     int? ownFrom,
   }) => AntigravityAdapter(unread: unread);
 
+  @override
+  String get timeField => 'created_at';
+
   /// The files its calls wrote, as its steps' calls name them
   /// ([antigravityWork]).
   @override

@@ -291,7 +291,9 @@ void main() {
                   AgentErrorKind.invalid,
                   'no folder holds your work yet: a review opens once one you '
                   'started in, wrote in or ran commands in holds a change of '
-                  'yours, on a branch of your project\'s repository',
+                  'yours, on a branch of your project\'s repository; what stood '
+                  'there before your chat began is its branch\'s: '
+                  '`ruddr review open --branch <name>`',
                 ),
                 isEmpty,
               ],

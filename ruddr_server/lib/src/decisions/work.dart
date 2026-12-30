@@ -226,7 +226,7 @@ final class _WorkRows {
       return;
     }
     final work = await _decisions.chatWork?.call(chat.id!) ?? ChatWork.none();
-    if (await _reviews._workMovedSince(_seenWork[key], work)) {
+    if (await _reviews._workMovedSince(chat.id!, _seenWork[key], work)) {
       _queue(projectId, key);
     }
   }
@@ -699,13 +699,12 @@ final class _WorkRows {
       final leftOut = await _reviews._leftOutIn(
         chatId,
         chat.projectId,
-        folder.folder,
-        folder.base,
+        ReviewService._folderEndsOf(folder),
         work,
       );
       final at = folder.uncommitted ?? folder.head;
       final changed = [
-        for (final file in await _reviews._git.numstat(
+        for (final file in await _reviews._numstatOf(
           folder.folder,
           folder.base,
           at,

@@ -499,18 +499,32 @@ Future<DateTime?> sessionStart(
   int maxScan = 256 * 1024,
 }) async {
   if (files.isEmpty) return null;
-  final source = transcriptAt(files.last.path);
+  return firstTimeIn(files.last.path, maxScan: maxScan);
+}
+
+/// The first time the transcript at [path] tells: its first line's that
+/// holds one in [field], as its agent's lines name it (AgentProgram.timeField),
+/// read from its start, [window] bytes first, no more than [maxScan]; null for
+/// none, or a transcript that isn't there.
+Future<DateTime?> firstTimeIn(
+  String path, {
+  String field = 'timestamp',
+  int window = 256 * 1024,
+  int maxScan = 256 * 1024,
+}) async {
+  final source = transcriptAt(path);
   if (!await source.exists()) return null;
   final raf = await source.open();
   try {
     await for (final line in linesFrom(
       raf,
       0,
+      window: window,
       budget: ReadBudget(maxScan),
     )) {
       final text = line.text;
       if (text == null) continue;
-      if (jsonObject(text)?['timestamp'] case final String timestamp) {
+      if (jsonObject(text)?[field] case final String timestamp) {
         if (DateTime.tryParse(timestamp) case final at?) return at.toUtc();
       }
     }

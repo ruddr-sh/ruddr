@@ -202,6 +202,9 @@ typedef GitCommit = ({
 /// its message's first line.
 typedef GitBlamed = ({String author, DateTime at, String subject});
 
+/// Where a branch stood: the head it had, and since when.
+typedef GitStood = ({String head, DateTime at});
+
 /// How many of the objects a fetch brings git received, of all of them.
 typedef GitCount = ({int done, int all});
 
@@ -576,6 +579,106 @@ final class ReviewGit {
     final result = await _run(folder, ['merge-base', a, b]);
     final sha = '${result.stdout}'.trim();
     return result.exitCode == 0 && sha.isNotEmpty ? sha : null;
+  }
+
+  /// Where [branch] stood in [folder] (S1001), the newest first: at each head
+  /// its reflog tells; then, for before that begins, at each commit beyond
+  /// [base] that it held as it was made, or as far back as git kept its reflog,
+  /// since that commit was made. What came into it later isn't among those,
+  /// however old it is. With no reflog, those of [head], where it is now.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<List<GitStood>> stoodAs(
+    String folder,
+    String branch, {
+    required String base,
+    required String head,
+  }) async {
+    List<GitStood> stoodIn(String told, RegExp each) => [
+      for (final match in each.allMatches(told))
+        (
+          head: match[1]!,
+          at: DateTime.fromMillisecondsSinceEpoch(
+            int.parse(match[2]!) * 1000,
+            isUtc: true,
+          ),
+        ),
+    ];
+    final moves = stoodIn(
+      await _out(folder, [
+        'log',
+        '-g',
+        '--format=%H %gd',
+        '--date=unix',
+        'refs/heads/$branch',
+        '--',
+      ]),
+      _moveOf,
+    );
+    final first = moves.lastOrNull?.head ?? head;
+    return [
+      ...moves,
+      ...stoodIn(
+        await _out(folder, ['log', '--format=%H %ct', '$base..$first', '--']),
+        _madeAt,
+      ),
+    ];
+  }
+
+  /// What tells whether [branch]'s reflog moved in [folder]'s repository since
+  /// it was read ([stoodAs]), with no read of it: how the file git keeps it in
+  /// stands, or the list of its tables, where git keeps its refs in those.
+  Future<String> reflogOf(String folder, String branch) async {
+    final common = _commonOf[folder] ??= await commonDirOf(folder);
+    final files = await Future.wait([
+      FileStat.stat('$common/logs/refs/heads/$branch'),
+      FileStat.stat('$common/reftable/tables.list'),
+    ]);
+    return [
+      for (final file in files)
+        '${file.size} ${file.modified.microsecondsSinceEpoch}',
+    ].join(' ');
+  }
+
+  /// A move of a branch as its reflog tells it, `<head> <branch>@{<seconds>}`,
+  /// and a commit, `<sha> <seconds>`.
+  static final _moveOf = RegExp(
+    r'^([0-9a-f]+) .*@\{(\d+)\}$',
+    multiLine: true,
+  );
+  static final _madeAt = RegExp(r'^([0-9a-f]+) (\d+)$', multiLine: true);
+
+  /// What [head], a commit of [folder]'s repository, leaves once carried onto
+  /// [base], as a clean rebase or a merge does (S1001; [carriedTree]): what to
+  /// read it by, and the files that conflict there. As [base] is, where git
+  /// can't carry it at all, as with no commit of both. Its objects go in
+  /// [store]: nothing is written in the repository.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<({String tree, List<String> conflicts})> carriedOnto(
+    String folder,
+    String base,
+    String head, {
+    required String store,
+  }) async {
+    if (await mergeBase(folder, base, head) == base) {
+      return (tree: head, conflicts: const <String>[]);
+    }
+    final writing = await _writingIn(store, folder);
+    try {
+      final (:tree, :conflicts) = await carriedTree(
+        (args, {index}) => _run(
+          folder,
+          [..._whole, ...args],
+          adding: {...writing, 'GIT_INDEX_FILE': ?index},
+        ),
+        base,
+        head,
+      );
+      return (tree: tree, conflicts: conflicts ?? const []);
+    } on PatchConflict {
+      return (tree: base, conflicts: const <String>[]);
+    }
   }
 
   /// The commits [head] holds that [base] doesn't, parents before
@@ -1610,6 +1713,38 @@ final class ReviewGit {
     return '${sha256.convert(utf8.encode('$look'))}';
   }
 
+  /// When each of [paths] in [folder], a working tree's top, was last touched
+  /// there, by its path, as the disk tells (S1001): written, moved there, or
+  /// given another mode. One that's gone, or a link, by when the folder it was
+  /// in, or the nearest above it still there, last gained or lost anything.
+  /// Null for a folder, as a submodule is, whose own time tells nothing of
+  /// what it holds.
+  Future<Map<String, DateTime?>> touchedAt(String folder, Set<String> paths) =>
+      // Off the server's own isolate, as [lookAt]'s.
+      Isolate.run(
+        () => {for (final path in paths) path: _touchedAt('$folder/$path')},
+      );
+
+  static DateTime? _touchedAt(String path) {
+    switch (FileSystemEntity.typeSync(path, followLinks: false)) {
+      case FileSystemEntityType.directory:
+        return null;
+      case FileSystemEntityType.file:
+        final file = FileStat.statSync(path);
+        // Its status' time, which a file moved or copied with its old date
+        // has too; the later, for a disk that keeps none.
+        return file.changed.isAfter(file.modified)
+            ? file.changed
+            : file.modified;
+      default:
+        var folder = File(path).parent;
+        while (!folder.existsSync() && folder.path != folder.parent.path) {
+          folder = folder.parent;
+        }
+        return FileStat.statSync(folder.path).modified;
+    }
+  }
+
   /// Whether [folder]'s working tree ignores [path], a path in it (S130),
   /// as its `.gitignore` files and its repository's exclude say.
   Future<bool> ignores(String folder, String path) async =>
@@ -2262,22 +2397,12 @@ final class ReviewGit {
     required String message,
     required String author,
   }) async {
-    final objects = (await _out(folder, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-path',
-      'objects',
-    ])).trim();
-    for (final made in ['info', 'pack']) {
-      await Directory('$store/$made').create(recursive: true);
-    }
     final copy = File('$store/../indexes/$pid-${_copies++}');
     await copy.parent.create(recursive: true);
     try {
       final writing = {
+        ...await _writingIn(store, folder),
         'GIT_INDEX_FILE': copy.path,
-        'GIT_OBJECT_DIRECTORY': store,
-        'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
       };
       await _out(folder, [..._whole, 'read-tree', at], adding: writing);
       for (final patch in patches) {
@@ -2326,6 +2451,24 @@ final class ReviewGit {
     } finally {
       if (await copy.exists()) await copy.delete();
     }
+  }
+
+  /// What has git write its objects in [store], an object folder of the server's
+  /// own, made where it isn't, and read those of [folder]'s repository too.
+  Future<Map<String, String>> _writingIn(String store, String folder) async {
+    final objects = (await _out(folder, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-path',
+      'objects',
+    ])).trim();
+    for (final made in ['info', 'pack']) {
+      await Directory('$store/$made').create(recursive: true);
+    }
+    return {
+      'GIT_OBJECT_DIRECTORY': store,
+      'GIT_ALTERNATE_OBJECT_DIRECTORIES': objects,
+    };
   }
 
   /// The index copies [notCommitted] and [patched] made, numbered.

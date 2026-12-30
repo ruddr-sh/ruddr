@@ -1039,16 +1039,31 @@ Future<String?> _lastIn(PatchGit git, String registry) async {
 }
 
 /// The tree [head] squashed onto [onto] leaves, commits of [there]'s
-/// repository (S670), as GitHub squashes a pull request: its changes from
-/// where the two meet, merged by git's own line merge ([_asWritten]), as no
-/// driver of this machine's runs there; null when they conflict. It touches
-/// nothing in the folder [there] runs in (S812): git writes what it hands a
-/// driver in the folder it runs in, so it runs in one of its own, which holds
-/// the attributes files of [onto] alone, as this merge reads what they say of
-/// a file, such as `-merge`, from its work tree and never from its commits.
+/// repository (S670), as GitHub squashes a pull request ([carriedTree]); null
+/// when they conflict.
 ///
 /// Throws [PatchConflict] with git's words when it can't be read.
 Future<String?> squashedTree(PatchGit there, String onto, String head) async {
+  final (:tree, :conflicts) = await carriedTree(there, onto, head);
+  return conflicts == null ? tree : null;
+}
+
+/// The tree [head] leaves carried onto [onto], commits of [there]'s
+/// repository: its changes from where the two meet, merged by git's own line
+/// merge ([_asWritten]), as no driver of this machine's runs there; and the
+/// files they conflict in, which it holds with git's marks, null when they
+/// don't. It touches nothing in the folder [there] runs in (S812): git writes
+/// what it hands a driver in the folder it runs in, so it runs in one of its
+/// own, which holds the attributes files of [onto] alone, as this merge reads
+/// what they say of a file, such as `-merge`, from its work tree and never from
+/// its commits.
+///
+/// Throws [PatchConflict] with git's words when it can't be read.
+Future<({String tree, List<String>? conflicts})> carriedTree(
+  PatchGit there,
+  String onto,
+  String head,
+) async {
   final scratch = await Directory.systemTemp.createTemp('ruddr-squash.');
   try {
     final tree = '${scratch.path}/tree';
@@ -1074,13 +1089,25 @@ Future<String?> squashedTree(PatchGit there, String onto, String head) async {
       'merge-tree',
       '--write-tree',
       '--no-messages',
+      '--name-only',
+      '-z',
       onto,
       head,
     ]);
     // 1 is a merge that conflicts, its tree written with its markers.
-    if (merged.exitCode == 1) return null;
-    if (merged.exitCode != 0) throw PatchConflict.ofGit(gitWords(merged));
-    return '${merged.stdout}'.split('\n').first.trim();
+    if (merged.exitCode > 1 || merged.exitCode < 0) {
+      throw PatchConflict.ofGit(gitWords(merged));
+    }
+    final [written, ...conflicts] = '${merged.stdout}'.split('\x00');
+    return (
+      tree: written,
+      conflicts: merged.exitCode == 0
+          ? null
+          : [
+              for (final path in conflicts)
+                if (path.isNotEmpty) path,
+            ],
+    );
   } finally {
     await scratch.delete(recursive: true);
   }

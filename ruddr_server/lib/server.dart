@@ -1503,8 +1503,11 @@ Future<Serverpod> _start(
     newestOf: (chatId) async => (await transcripts.page(chatId)).items,
     log: (message) => stderr.writeln('disk: $message'),
   );
-  // A chat's review reads its folders from its work (S130).
-  decisions.chatWork = transcripts.work;
+  // A chat's review reads its folders from its work (S130), which began as
+  // the chat did (S1001).
+  decisions
+    ..chatWork = transcripts.work
+    ..chatBegan = transcripts.beganAt;
   // `ruddr team report` reads each member's requests (S357).
   units.tokensOf = transcripts.tokens;
   // The skills a session holds, as its transcript tells (S289).
