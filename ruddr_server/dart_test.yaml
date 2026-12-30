@@ -21,6 +21,11 @@ tags:
   # night runs them on the machine it's on (tool/ci/nightly.sh, L652).
   service:
     skip: 'builds the server for production; run with `dart test -P service`'
+  # An agent's live run on a version the nights haven't met (S849), which
+  # takes its login and its tokens: the night runs each such file by itself
+  # (tool/ci/nightly.sh), and no other run starts one.
+  live:
+    skip: 'runs an agent live; each night runs it (tool/ci/nightly.sh)'
   # Tests that need this machine, which a CI runner can't give them
   # (S399): WSL's and Windows' (S366 §3), and the parts of the server's own
   # team.yaml. They run here, in the lands' checks; the CI scripts
@@ -35,4 +40,8 @@ presets:
   service:
     tags:
       service:
+        skip: false
+  live:
+    tags:
+      live:
         skip: false

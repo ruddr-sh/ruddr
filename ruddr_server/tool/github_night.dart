@@ -507,8 +507,9 @@ List<String> suiteReport(String path, Map<String, bool?> tests) => [
 ];
 
 /// The tags of the server's tests that need this machine, those that
-/// install a real build among them, as nightly.sh runs them here.
-const serverTagsHere = ['here', 'service'];
+/// install a real build and the agents' live runs (S849) among them, as
+/// nightly.sh runs them here.
+const serverTagsHere = ['here', 'service', 'live'];
 
 /// The tags of the tests that the night of the repository at [root] runs of
 /// each package but the server's, by its folder: those on GitHub's machines

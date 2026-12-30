@@ -27,6 +27,47 @@ Future<Directory> kitsWith({required String version}) async {
   return Directory('${scratch.path}/kits');
 }
 
+/// Gives the claude beside [kits] an account: it answers for its login as its
+/// kit recorded it in `login/<login>.jsonl`, and for its limits as in
+/// `usage/<usage>.jsonl`, its week [used] percent used until 2100, where given.
+Future<void> accountOf(
+  Directory kits, {
+  required String login,
+  required String usage,
+  int? used,
+}) async {
+  final claude = Kit.read(Directory('${kits.path}/claude'));
+  final limits = File('${kits.parent.path}/usage.jsonl');
+  final recorded = await File(claude.path('usage/$usage.jsonl')).readAsString();
+  await limits.writeAsString(
+    used == null
+        ? recorded
+        : recorded.replaceFirstMapped(
+            RegExp(
+              r'(\\"seven_day\\":\{\\"utilization\\":)\d+(,\\"resets_at\\":\\")[^\\]*',
+            ),
+            (match) => '${match[1]}$used${match[2]}2100-01-01T00:00:00+00:00',
+          ),
+  );
+  final played =
+      "exec '${Platform.resolvedExecutable}' "
+      "'${File('test/contract/support/play_process.dart').absolute.path}'";
+  writeExecutable(
+    '${kits.parent.path}/bin/claude',
+    '#!/bin/sh\n'
+        'case "\$1" in\n'
+        '  --version) echo "${_versionOf(kits)} (Claude Code)" ;;\n'
+        "  auth) $played '${claude.path('login/$login.jsonl')}' --argv \"\$@\" ;;\n"
+        "  *) $played '${limits.path}' --argv \"\$@\" ;;\n"
+        'esac\n',
+  );
+}
+
+/// The version the claude beside [kits] says.
+String _versionOf(Directory kits) => Kit.versionIn(
+  '${Process.runSync('${kits.parent.path}/bin/claude', ['--version']).stdout}',
+)!;
+
 /// [folder] as a path relative to this test's own folder, the runner's.
 String _relative(String folder) {
   final here = Directory.current.absolute.uri.pathSegments
