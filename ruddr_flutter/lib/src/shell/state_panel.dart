@@ -37,6 +37,7 @@ import '../model/thread.dart'
 import 'message_text.dart';
 import 'named_files.dart' show saidIn;
 import 'news.dart' show ThreadCover;
+import 'on_its_way.dart' show waitOf;
 import 'on_show.dart' show OnShow, useSeen;
 import 'open_chat.dart';
 import 'open_item.dart' show openDecisionHere;
@@ -329,6 +330,17 @@ class StatePanel extends HookConsumerWidget {
       }
       return null;
     }, [open]);
+    // The week's older units, which its state left out (S924), are read as it
+    // opens, and again as its state leaves out others while it stands open.
+    useEffect(() {
+      if (!open || state.earlier == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        unawaited(ref.read(earlierUnitsProvider(chat).notifier).read());
+      });
+      return null;
+    }, [open, state.earlier]);
+    final older = ref.watch(earlierUnitsProvider(chat));
     final updated = state.updatedAt;
     final now = useTime(
       ref.watch(clockProvider),
@@ -355,9 +367,15 @@ class StatePanel extends HookConsumerWidget {
     // items aren't rows of the list under it: on the desktop a click on a
     // unit opens its item's row there, with its history, and on the phone
     // a tap opens its unit as a sheet.
-    final today = (draws?.leads ?? false) || state.units.isNotEmpty;
+    final today =
+        (draws?.leads ?? false) ||
+        state.units.isNotEmpty ||
+        state.earlier != null;
     final unitItems = today
-        ? {for (final unit in state.units) ?unit.item}
+        ? {
+            for (final unit in [...state.units, ...older.units]) ?unit.item,
+            ...?state.earlier?.items,
+          }
         : const <String>{};
     bool listed(StateBlock block) => !unitItems.contains(block.id);
     // The one that left the state while its history shows stands where it
@@ -393,9 +411,20 @@ class StatePanel extends HookConsumerWidget {
         key: const ValueKey(TodayAndNext),
         chat: chat,
         state: state,
+        olderUnits: older.units,
+        older: state.earlier == null
+            ? null
+            : waitOf(
+                older.reading,
+                reading: 'Reading the older units',
+                failed: "Couldn't read the older units",
+                again: () => unawaited(
+                  ref.read(earlierUnitsProvider(chat).notifier).read(),
+                ),
+              ),
         onOpen: (unit) => openUnit.value(unit),
       ),
-      [chat, state],
+      [chat, state, older],
     );
     // A team's chat's foot holds Installed alone, which the install scripts
     // write; its other facts stay out of its panel (state-r3/p1 A; A288).

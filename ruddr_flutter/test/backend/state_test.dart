@@ -75,10 +75,11 @@ wire.StateBlockView now() => wire.StateBlockView(
 );
 
 /// Round 2's state's snapshot: the headline and S24, seen up to 19:50,
-/// [units], its land queue [lands], and its panel last closed at
-/// [closedAt].
+/// [units], what it left out of them, [earlier], its land queue [lands], and
+/// its panel last closed at [closedAt].
 wire.StateEvent snapshot({
   List<wire.StateUnit>? units,
+  wire.EarlierUnits? earlier,
   List<wire.StateLand>? lands,
   DateTime? closedAt,
 }) => wire.StateEvent(
@@ -86,6 +87,7 @@ wire.StateEvent snapshot({
   blocks: [now(), s24()],
   seenAt: DateTime.utc(2026, 11, 6, 19, 50),
   units: units,
+  earlierUnits: earlier,
   closedAt: closedAt,
   lands: lands,
 );
@@ -588,6 +590,42 @@ void main() {
     );
 
     test(
+      'when its snapshot comes with units left out since 3 November, under the item s2, and S24, the 31st unit its team added, moves on, '
+      'then the state says so still, and S24 keeps its turn (S924).',
+      () async {
+        final since = DateTime.utc(2026, 11, 3, 9);
+        told.add(
+          snapshot(
+            units: [s24Unit(wire.UnitStatus.queued).copyWith(turn: 30)],
+            earlier: wire.EarlierUnits(
+              mark: 'one',
+              since: since,
+              items: ['s2'],
+            ),
+          ),
+        );
+        await states.next;
+        told.add(
+          wire.StateEvent(
+            kind: wire.StateEventKind.unit,
+            unit: s24Unit(wire.UnitStatus.working).copyWith(turn: 30),
+          ),
+        );
+        final state = await states.next;
+
+        expect(
+          (
+            since: state.earlier?.since,
+            items: state.earlier?.items.join(', '),
+            status: state.units.single.status,
+            turn: state.units.single.turn,
+          ),
+          (since: since, items: 's2', status: UnitStatus.working, turn: 30),
+        );
+      },
+    );
+
+    test(
       "when its snapshot comes with S24's unit fixing round 3's findings, "
       'then the state has S24 with its title, its kind, its member and reviewer, where it stands, its place, its item and its step.',
       () async {
@@ -919,6 +957,34 @@ void main() {
 
       expect([for (final block in state.blocks) block.id], ['now']);
     });
+  });
+
+  test("Given Round 2's state, which left S2 out, landed on 3 November, "
+      'when the app reads its earlier units, '
+      'then it has S2, with where it stood and its step (S924).', () async {
+    final at = DateTime.utc(2026, 11, 3, 9);
+    final api = FakeApi()
+      ..earlierUnitsOf[80] = [
+        s24Unit(
+          wire.UnitStatus.landed,
+          steps: [
+            wire.UnitStep(
+              unitId: 1,
+              at: at,
+              kind: wire.UnitStepKind.landed,
+              by: 'ruddr',
+              round: 1,
+            ),
+          ],
+        ).copyWith(name: 'S2'),
+      ];
+
+    final [unit] = await backendOver(api).earlierUnits(const ChatId(80));
+
+    expect(
+      (unit.name, unit.status, unit.steps.single.at),
+      ('S2', UnitStatus.landed, at),
+    );
   });
 
   group(

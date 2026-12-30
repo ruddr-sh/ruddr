@@ -549,6 +549,16 @@ class FakeApi implements ServerApi {
         (throw StateError('no block $block'));
   }
 
+  /// The units of the last week that a chat's state left out, by its chat,
+  /// which [earlierUnits] gives (S924).
+  final earlierUnitsOf = <int, List<wire.StateUnit>>{};
+
+  @override
+  Future<List<wire.StateUnit>> earlierUnits(int chatId) async {
+    calls.add(['earlierUnits', chatId]);
+    return earlierUnitsOf[chatId] ?? const [];
+  }
+
   @override
   Future<wire.ChatPage> page(int chatId, {String? before}) async {
     calls.add(['page', chatId, before]);

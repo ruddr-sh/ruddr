@@ -35,6 +35,88 @@ final stateViewProvider = Provider.autoDispose.family<StateView?, ChatId>(
       ref.watch(chatModelProvider(chat).select((model) => model?.state)),
 );
 
+/// The units of the last week that a chat's state left out, as its panel has
+/// them so far: [units], those read and those whose day passed since, and
+/// [reading], how the reading of all the state now leaves out goes. While
+/// that isn't in, more may be missing, whatever [units] holds.
+typedef EarlierUnitsHeld = ({List<StateUnit> units, AsyncValue<void> reading});
+
+/// The units of the last week that chat [ChatId]'s state left out
+/// ([StateView.earlier]; S924), read as its panel opens
+/// ([EarlierUnitsRead.read]) and kept for the window's life, so that they
+/// stand at once as it opens again.
+final earlierUnitsProvider =
+    NotifierProvider.family<EarlierUnitsRead, EarlierUnitsHeld, ChatId>(
+      EarlierUnitsRead.new,
+    );
+
+/// Reads the units a chat's state left out ([earlierUnitsProvider]).
+class EarlierUnitsRead extends Notifier<EarlierUnitsHeld> {
+  EarlierUnitsRead(this.chat);
+
+  final ChatId chat;
+
+  /// What the state said of those last read, and of those being read now, by
+  /// their marks.
+  EarlierUnits? _holds;
+  EarlierUnits? _reads;
+
+  @override
+  EarlierUnitsHeld build() {
+    ref.listen(stateViewProvider(chat), (was, now) {
+      if (was != null && now != null && was.earlier != now.earlier) {
+        _cameWhole(was, now);
+      }
+    });
+    return (units: const [], reading: const AsyncLoading());
+  }
+
+  /// The state came whole again, [now], as after the server's restart or over
+  /// the phone's kept copy: those over that it held till then, [was], and
+  /// leaves out now, their day past since, stay among these until all it
+  /// leaves out are read, whether any were before.
+  void _cameWhole(StateView was, StateView now) {
+    final names = {
+      for (final unit in [...state.units, ...now.units]) unit.name,
+    };
+    state = (
+      units: [
+        ...state.units,
+        for (final unit in was.units)
+          if (unit.over && !names.contains(unit.name)) unit,
+      ],
+      reading: now.earlier == _holds
+          ? const AsyncData(null)
+          : const AsyncLoading(),
+    );
+  }
+
+  /// Reads them, unless it holds them as the state last said they stand, or
+  /// is reading them: those held stay meanwhile, and where it fails.
+  Future<void> read() async {
+    final earlier = ref.read(stateViewProvider(chat))?.earlier;
+    if (earlier == null || earlier == _holds || earlier == _reads) return;
+    _reads = earlier;
+    state = (units: state.units, reading: const AsyncLoading());
+    final read = await AsyncValue.guard(
+      () => ref.read(backendProvider).earlierUnits(chat),
+    );
+    if (!ref.mounted || _reads != earlier) return;
+    _reads = null;
+    // The state came whole meanwhile and leaves out others: an answer of
+    // before lacks those whose day passed since.
+    if (ref.read(stateViewProvider(chat))?.earlier != earlier) return;
+    switch (read) {
+      case AsyncData(:final value):
+        _holds = earlier;
+        state = (units: value, reading: const AsyncData(null));
+      case AsyncError(:final error, :final stackTrace):
+        state = (units: state.units, reading: AsyncError(error, stackTrace));
+      case _:
+    }
+  }
+}
+
 /// [ChatId]'s state's block [String] whole, its lines and its thread, which
 /// its model leaves out (S154): read as its history opens, and again each
 /// time the server tells of it, whatever its model's block then says, as a

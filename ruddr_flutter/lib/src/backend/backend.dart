@@ -2209,6 +2209,11 @@ abstract interface class Backend {
   /// its thread, which its model leaves out, as its item opens (S154).
   Future<StateBlock> stateBlock(ChatId chat, String id);
 
+  /// The units of the last week that [chat]'s state left out
+  /// ([StateView.earlier]; S924), each with its steps, in the order they were
+  /// added.
+  Future<List<StateUnit>> earlierUnits(ChatId chat);
+
   /// Marks chat [chat]'s state (quiet.md, *The state*) seen up to [at], when
   /// the newest version the window showed you was written, as its model gave
   /// it ([watchModels]); the server never moves the mark back. [opened] as the state opens, or the chat's

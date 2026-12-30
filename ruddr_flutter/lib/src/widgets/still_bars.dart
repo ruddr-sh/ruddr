@@ -33,6 +33,9 @@ class StillBars extends StatelessWidget {
   /// Each bar's length, of the room past [start], in turn.
   static const _lengths = [.56, .74, .42, .68, .5, .8, .36, .62, .46, .7, .54];
 
+  /// How long the bar at [at] is, of its room.
+  static double lengthOf(int at) => _lengths[at % _lengths.length];
+
   @override
   Widget build(BuildContext context) {
     final color = Palette.of(context).line;
@@ -52,7 +55,7 @@ class StillBars extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsetsDirectional.only(start: start),
                       child: Container(
-                        width: across * _lengths[(from + at) % _lengths.length],
+                        width: across * lengthOf(from + at),
                         height: thickness,
                         decoration: BoxDecoration(
                           color: color,

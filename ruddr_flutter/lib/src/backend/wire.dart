@@ -2291,6 +2291,7 @@ StateUnit stateUnitOf(wire.StateUnit unit) => StateUnit(
   heldUntil: unit.heldUntil,
   reports: unit.reports ?? false,
   place: unit.place,
+  turn: unit.turn,
   item: unit.item,
   steps: List.unmodifiable([
     for (final step in unit.steps)
@@ -4434,8 +4435,8 @@ PageMove pageMoveOf(wire.ChatPageMove move) => PageMove(
 );
 
 /// [state], a chat's state as its model holds it: each block with its
-/// newest line, the mark, its team's units and its land queue, and when you
-/// last closed its panel.
+/// newest line, the mark, its team's units, what it left out of the week's,
+/// its land queue, and when you last closed its panel.
 StateView chatStateOf(wire.ChatState state) => StateView(
   blocks: List.unmodifiable([
     for (final block in state.blocks) stateBlockOf(block),
@@ -4444,7 +4445,18 @@ StateView chatStateOf(wire.ChatState state) => StateView(
   units: List.unmodifiable([for (final unit in state.units) stateUnitOf(unit)]),
   closedAt: state.closedAt,
   lands: stateLandsOf(state.lands),
+  earlier: earlierUnitsOf(state.earlierUnits),
 );
+
+/// What a state says of the units it left out, [earlier] (S924); null for
+/// none.
+EarlierUnits? earlierUnitsOf(wire.EarlierUnits? earlier) => earlier == null
+    ? null
+    : EarlierUnits(
+        mark: earlier.mark,
+        since: earlier.since,
+        items: {...earlier.items},
+      );
 
 /// [view] after [event], a change of a chat's state as its model's stream
 /// tells it: a snapshot whole; a block or a unit whole, in its place
@@ -4466,6 +4478,7 @@ StateView? stateAfter(StateView view, wire.StateEvent event) {
         ]),
         closedAt: event.closedAt,
         lands: stateLandsOf(event.lands),
+        earlier: earlierUnitsOf(event.earlierUnits),
       );
     // A unit stepped or moved.
     case wire.StateEventKind.unit:

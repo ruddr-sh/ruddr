@@ -16,6 +16,7 @@ class StateView {
     this.units = const [],
     this.closedAt,
     this.lands = const [],
+    this.earlier,
   });
 
   final List<StateBlock> blocks;
@@ -25,7 +26,9 @@ class StateView {
   final DateTime? seenAt;
 
   /// The units of the chat's team (S102): those open, and those landed or
-  /// dropped in the last 7 days; none for a chat with no team.
+  /// dropped in the last day, [earlier] saying what there is of the week's
+  /// others (S924), or, from a server before it, in the last 7 days; none for
+  /// a chat with no team.
   final List<StateUnit> units;
 
   /// When you last closed its panel, on either device (S367; state.md,
@@ -37,9 +40,32 @@ class StateView {
   /// with no team, or no land under way or queued.
   final List<StateLand> lands;
 
+  /// What there is of the week's units that [units] leaves out; null for
+  /// none left out.
+  final EarlierUnits? earlier;
+
+  /// It with [older], units of the week that it left out as they were read,
+  /// among its own, all in the order they were added: its own as they stand,
+  /// where one of them was read too. Itself while it left none out, or none
+  /// were read.
+  StateView withEarlier(List<StateUnit> older) {
+    if (earlier == null || older.isEmpty) return this;
+    final held = {for (final unit in units) unit.name};
+    final all = [
+      for (final unit in older)
+        if (!held.contains(unit.name)) unit,
+      ...units,
+    ];
+    return copyWith(
+      units: List.unmodifiable(
+        all..sort((a, b) => (a.turn ?? 0).compareTo(b.turn ?? 0)),
+      ),
+    );
+  }
+
   /// Whether it has no block: its chat shows no strip (quiet.md, *No state,
   /// no strip*).
-  bool get isEmpty => blocks.isEmpty && units.isEmpty;
+  bool get isEmpty => blocks.isEmpty && units.isEmpty && earlier == null;
 
   /// The headline, `now`'s latest line, if it has one.
   String? get headline => blockOf(StateBlock.now)?.latest?.text;
@@ -145,6 +171,7 @@ class StateView {
     units: units ?? this.units,
     closedAt: closedAt ?? this.closedAt,
     lands: lands ?? this.lands,
+    earlier: earlier,
   );
 
   @override
@@ -154,7 +181,8 @@ class StateView {
       other.seenAt == seenAt &&
       listEquals(other.units, units) &&
       other.closedAt == closedAt &&
-      listEquals(other.lands, lands);
+      listEquals(other.lands, lands) &&
+      other.earlier == earlier;
 
   @override
   int get hashCode => Object.hash(
@@ -163,7 +191,35 @@ class StateView {
     Object.hashAll(units),
     closedAt,
     Object.hashAll(lands),
+    earlier,
   );
+}
+
+/// What a coordinator's state that came whole says of the units of the week
+/// it left out (S924; state.md, *Today and Next*): those landed or dropped
+/// more than a day before. Two say the same while their [mark] is the same.
+@immutable
+class EarlierUnits {
+  const EarlierUnits({
+    required this.mark,
+    required this.since,
+    required this.items,
+  });
+
+  /// Told of all that those units hold: another once any of them is.
+  final String mark;
+
+  /// The earliest step among them: how far the day scrolls back.
+  final DateTime since;
+
+  /// The ids of the coordinator's items they're under.
+  final Set<String> items;
+
+  @override
+  bool operator ==(Object other) => other is EarlierUnits && other.mark == mark;
+
+  @override
+  int get hashCode => mark.hashCode;
 }
 
 /// A land of the team's units, as its coordinator's state draws it (S367;
@@ -264,6 +320,7 @@ class StateUnit {
     this.heldUntil,
     this.reports = false,
     required this.place,
+    this.turn,
     this.item,
     this.steps = const [],
   });
@@ -298,6 +355,11 @@ class StateUnit {
   /// Its place in its member's order: the lower first.
   final int place;
 
+  /// Its place among all the units its team ever added, from 0, the same for
+  /// its whole life, which gives it its colour (S924); null from a server
+  /// before it.
+  final int? turn;
+
   /// The id of the coordinator's item it's under; null for none.
   final String? item;
 
@@ -314,6 +376,9 @@ class StateUnit {
     UnitStatus.parked => true,
     _ => false,
   };
+
+  /// Whether it's over, landed or dropped.
+  bool get over => status == UnitStatus.landed || status == UnitStatus.dropped;
 
   /// Whether it waits its turn, queued or held.
   bool get waits => status == UnitStatus.queued || status == UnitStatus.held;
@@ -335,6 +400,7 @@ class StateUnit {
       other.heldUntil == heldUntil &&
       other.reports == reports &&
       other.place == place &&
+      other.turn == turn &&
       other.item == item &&
       listEquals(other.steps, steps);
 
@@ -350,6 +416,7 @@ class StateUnit {
     heldUntil,
     reports,
     place,
+    turn,
     item,
     Object.hashAll(steps),
   );

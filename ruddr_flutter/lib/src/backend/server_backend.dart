@@ -4761,6 +4761,11 @@ final class ServerBackend implements Backend {
       stateBlockOf(await _api.stateBlock(chat.value, id));
 
   @override
+  Future<List<StateUnit>> earlierUnits(ChatId chat) async => List.unmodifiable([
+    for (final unit in await _api.earlierUnits(chat.value)) stateUnitOf(unit),
+  ]);
+
+  @override
   Future<void> seeState(ChatId chat, DateTime at, {required bool opened}) =>
       _api.seenState(chat.value, at, opened: opened);
 

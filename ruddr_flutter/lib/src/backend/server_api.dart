@@ -33,7 +33,9 @@ abstract interface class ServerApi {
 
   /// `chats.watchModels(view, cards, holds)`: the chats listed, each one's
   /// model, then each change (S154), their fills filling [view] with the
-  /// other devices' (A170). With [cards], each decision and page comes as its
+  /// other devices' (A170). A coordinator's state holds its team's units open
+  /// or over in the last day alone, `state.earlierUnits` reading the week's
+  /// others (S924); a server from before sends them all. With [cards], each decision and page comes as its
   /// card reads it, then what moved of it (S527; chat-open/p2 A). With
   /// [holds], it takes marks and names the chats the app holds, none as it
   /// first opens, for the server to tell only what isn't as held (S643).
@@ -1356,6 +1358,11 @@ abstract interface class ServerApi {
   /// (S154).
   Future<wire.StateBlockView> stateBlock(int chatId, String block);
 
+  /// `state.earlierUnits(chatId)`: the units of the last week that the
+  /// chat's state left out (S924), asked only of a server that says there are
+  /// any.
+  Future<List<wire.StateUnit>> earlierUnits(int chatId);
+
   /// `state.seen(chatId, at, opened:)`.
   Future<void> seenState(int chatId, DateTime at, {required bool opened});
 
@@ -2644,6 +2651,7 @@ class ClientApi implements ServerApi {
       cards: cards,
       holdsNone: true,
       holds: holds,
+      recentUnits: true,
     ),
   );
 
@@ -2653,6 +2661,7 @@ class ClientApi implements ServerApi {
     cards: true,
     holdsNone: true,
     messagesFirst: true,
+    recentUnits: true,
   );
 
   @override
@@ -4343,6 +4352,10 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.StateBlockView> stateBlock(int chatId, String block) =>
       client.state.block(chatId, block);
+
+  @override
+  Future<List<wire.StateUnit>> earlierUnits(int chatId) =>
+      client.state.earlierUnits(chatId);
 
   @override
   Future<void> seenState(int chatId, DateTime at, {required bool opened}) =>
