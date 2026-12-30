@@ -155,10 +155,13 @@ final class Landing {
     List<String>? runner,
     Map<String, String>? serverEnvironment,
     Timer Function(Duration duration, void Function() callback)? timer,
+    Future<void> Function()? untilNextLook,
     Starts? starts,
   }) : runner = runner ?? runnerHere(),
        serverEnvironment = serverEnvironment ?? Platform.environment,
        _timer = timer ?? Timer.new,
+       _untilNextLook =
+           untilNextLook ?? (() => Future<void>.delayed(indexLook)),
        _starts = starts ?? Starts.here;
 
   /// The `ssh` that reaches a checker's host (S281).
@@ -297,6 +300,12 @@ final class Landing {
   /// How long a land waits for a lock on an index it didn't make to go
   /// (S164), as git's own writes wait for theirs.
   static const indexWait = Duration(seconds: 1);
+
+  /// How often it looks whether that lock went.
+  static const indexLook = Duration(milliseconds: 50);
+
+  /// How it waits between two looks: for [indexLook], unless a test holds it.
+  final Future<void> Function() _untilNextLook;
 
   /// The commit [branch] of [cwd]'s repository is at; null for none.
   Future<String?> tipOf(String cwd, String branch) async {
@@ -888,7 +897,7 @@ final class Landing {
     final moved = await _git(cwd, [
       'update-ref',
       '-m',
-      'ruddr: land',
+      _movedWithFiles,
       'refs/heads/$branch',
       to,
       from,
@@ -932,7 +941,7 @@ final class Landing {
         if (waited.elapsed > indexWait) {
           throw LandException(lockedWords(index));
         }
-        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await _untilNextLook();
       } on FileSystemException catch (error) {
         throw LandException('$error');
       }
@@ -964,7 +973,7 @@ final class Landing {
     final waited = Stopwatch()..start();
     while (await lock.exists()) {
       if (waited.elapsed > indexWait) return false;
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await _untilNextLook();
     }
     return true;
   }
@@ -978,22 +987,215 @@ final class Landing {
     }
   }
 
-  /// [tree]'s index, whose lock, the land's own, is held ([takeIndex]),
-  /// takes the files [from] to [to] changes, as git writes an index: each
-  /// path whose entry is still [from]'s takes [to]'s, one already [to]'s
-  /// stays, and any other, a change you staged, is kept; the index is
-  /// built from a copy, written into its lock, the paths kept handed to
-  /// [keeping], and the lock renamed over it (S164), its commit point.
-  /// Returns the paths kept.
+  /// [tree]'s files and its index, whose lock, the land's own, is held
+  /// ([takeIndex]), take what [from] to [to] changes (S883): each path whose
+  /// entry is still [from]'s takes [to]'s, one already [to]'s stays, and any
+  /// other, a change you staged, is kept, its file too. The files come first
+  /// ([_broughtTo]), all but those you changed in the tree, which stay as you
+  /// have them, [Brought.stay]: their entries are [to]'s, so each reads as your
+  /// change of it. Then the index, as git writes one: built from a copy,
+  /// written into its lock, the lock renamed over it (S164), its commit point,
+  /// so one cut short runs again whole, each file [from]'s or [to]'s.
   ///
-  /// Throws [LandException] with git's words, its lock left for the
-  /// caller; what [keeping] throws, the index not renamed.
-  Future<List<String>> syncIndex(
+  /// [first] is handed the paths kept before anything is written, and
+  /// [keeping] what came of all of them before the rename.
+  ///
+  /// Throws [LandException] with git's words, its lock left for the caller;
+  /// what [first] and [keeping] throw, the index not renamed.
+  Future<Brought> syncTree(
     String tree,
     String index, {
     required String from,
     required String to,
-    required Future<void> Function(List<String> kept) keeping,
+    Future<void> Function(List<String> kept)? first,
+    required Future<void> Function(Brought brought) keeping,
+  }) async {
+    final (:taken, :kept, already: _, changed: _) = await _sorted(
+      tree,
+      from: from,
+      to: to,
+    );
+    await first?.call(kept);
+    final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
+    try {
+      final copy = await _copyOf(index, scratch);
+      final (:stay, :behind) = await _broughtTo(
+        tree,
+        copy,
+        from: from,
+        to: to,
+        taken: taken,
+        kept: kept,
+      );
+      final lock = File('$index.lock');
+      await lock.writeAsBytes(await File(copy).readAsBytes(), flush: true);
+      final brought = (kept: kept, stay: stay, behind: behind);
+      await keeping(brought);
+      await lock.rename(index);
+      return brought;
+    } on FileSystemException catch (error) {
+      throw LandException('$error');
+    } finally {
+      await scratch.delete(recursive: true);
+    }
+  }
+
+  /// [tree]'s files and [copy], a copy of its index, given [to]'s of [taken],
+  /// by git's own fast-forward, which writes over nothing it doesn't know
+  /// (S883). Those changed in the tree, or in the way of a new one, stay as
+  /// they are, their entries in [copy] [to]'s: returned, but for one that holds
+  /// what [to] does. Those [kept] stay in both. A submodule that's checked out
+  /// goes to its new commit, where it has it, as `git submodule update` takes
+  /// it there; one that couldn't is [Brought.behind].
+  Future<({List<String> stay, List<String> behind})> _broughtTo(
+    String tree,
+    String copy, {
+    required String from,
+    required String to,
+    required List<_Taken> taken,
+    required List<String> kept,
+  }) async {
+    const none = (stay: <String>[], behind: <String>[]);
+    if (taken.isEmpty) return none;
+    final index = {'GIT_INDEX_FILE': copy};
+    final stay = await _yoursOf(tree, copy, taken);
+    final brought = await _git(tree, [
+      'read-tree',
+      '-m',
+      '-u',
+      from,
+      kept.isEmpty && stay.isEmpty
+          ? to
+          : await treeWith(tree, to, from, [
+              ...kept,
+              for (final each in stay) each.path,
+            ]),
+    ], index);
+    if (brought.exitCode != 0) throw LandException(_words(brought));
+    // Its folder is there with none of it, where it isn't checked out.
+    final links = [
+      for (final each in taken)
+        if (each.isLink &&
+            !stay.contains(each) &&
+            await FileSystemEntity.type('$tree/${each.path}/.git') !=
+                FileSystemEntityType.notFound)
+          each,
+    ];
+    if (stay.isEmpty && links.isEmpty) return none;
+    if (stay.isNotEmpty) await _enter(tree, copy, stay);
+    final moves = [
+      for (final each in links)
+        if (!each.isGone) each.path,
+    ];
+    if (moves.isNotEmpty) {
+      // What it couldn't take there reads as changed below.
+      await _git(tree, [
+        '--literal-pathspecs',
+        'submodule',
+        '--quiet',
+        'update',
+        '--no-fetch',
+        '--checkout',
+        '--',
+        ...moves,
+      ], index);
+    }
+    final differ = await _changedIn(tree, copy);
+    return (
+      stay: [
+        for (final each in stay)
+          // One that goes has no entry left to differ from.
+          if (each.isGone
+              ? await FileSystemEntity.type(
+                      '$tree/${each.path}',
+                      followLinks: false,
+                    ) !=
+                    FileSystemEntityType.notFound
+              : differ.contains(each.path))
+            each.path,
+      ],
+      behind: [
+        for (final each in links)
+          if (each.isGone || differ.contains(each.path)) each.path,
+      ],
+    );
+  }
+
+  /// The files of [tree] that differ from [copy], a copy of its index, their
+  /// times in it read again first.
+  Future<Set<String>> _changedIn(String tree, String copy) async {
+    final index = {'GIT_INDEX_FILE': copy};
+    // Its exit says only that some need an update.
+    await _git(tree, ['update-index', '-q', '--refresh'], index);
+    final differ = await _git(tree, ['diff-files', '--name-only', '-z'], index);
+    if (differ.exitCode != 0) throw LandException(_words(differ));
+    return {
+      for (final path in '${differ.stdout}'.split('\u0000'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
+  /// Those of [taken] that are yours in [tree], by [copy], a copy of its index:
+  /// changed there, or in the way of a new one.
+  Future<List<_Taken>> _yoursOf(
+    String tree,
+    String copy,
+    List<_Taken> taken,
+  ) async {
+    final changed = await _changedIn(tree, copy);
+    final gone = {
+      for (final each in taken)
+        if (each.isGone && !changed.contains(each.path)) each.path,
+    };
+    return [
+      for (final each in taken)
+        if (changed.contains(each.path) ||
+            each.isNew && await _isInTheWay(tree, each.path, gone))
+          each,
+    ];
+  }
+
+  /// Gives [copy], a copy of [tree]'s index, the entries of [taken].
+  Future<void> _enter(String tree, String copy, List<_Taken> taken) async {
+    final process = await _starts.start(
+      git,
+      ['-C', tree, 'update-index', '-z', '--index-info'],
+      environment: {...?environment, 'GIT_INDEX_FILE': copy},
+    );
+    process.stdin.write(taken.map((each) => '${each.entry}\u0000').join());
+    await process.stdin.close();
+    final (out, err) = await (
+      process.stdout.transform(utf8.decoder).join(),
+      process.stderr.transform(utf8.decoder).join(),
+    ).wait;
+    if (await process.exitCode != 0) {
+      throw LandException(err.trim().isEmpty ? out.trim() : err.trim());
+    }
+  }
+
+  /// A copy of [index] in [scratch], as git may read it: its path.
+  static Future<String> _copyOf(String index, Directory scratch) async {
+    final copy = '${scratch.path}/index';
+    final now = File(index);
+    if (await now.exists()) {
+      await now.copy(copy);
+      // git reads again each file as new as its index: the copy's no newer.
+      await File(copy).setLastModified(await now.lastModified());
+    }
+    return copy;
+  }
+
+  /// What a sync that didn't end leaves of the files [from] to [to] changes in
+  /// [tree], whose index is [index] (S883): those that stand as before, for you
+  /// to bring, and those you changed, in the tree or its index, which a file
+  /// brought would write over. One [to]'s already is neither.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<({List<String> before, List<String> yours})> unbroughtOf(
+    String tree,
+    String index, {
+    required String from,
+    required String to,
   }) async {
     final (:taken, :kept, already: _, changed: _) = await _sorted(
       tree,
@@ -1002,39 +1204,316 @@ final class Landing {
     );
     final scratch = await Directory.systemTemp.createTemp('ruddr-index.');
     try {
-      final copy = '${scratch.path}/index';
-      if (await File(index).exists()) await File(index).copy(copy);
-      if (taken.isNotEmpty) {
-        final process = await _starts.start(
-          git,
-          ['-C', tree, 'update-index', '-z', '--index-info'],
-          environment: {...?environment, 'GIT_INDEX_FILE': copy},
-        );
-        process.stdin.write(taken.map((line) => '$line\u0000').join());
-        await process.stdin.close();
-        final (out, err) = await (
-          process.stdout.transform(utf8.decoder).join(),
-          process.stderr.transform(utf8.decoder).join(),
-        ).wait;
-        if (await process.exitCode != 0) {
-          throw LandException(err.trim().isEmpty ? out.trim() : err.trim());
-        }
-      }
-      final lock = File('$index.lock');
-      await lock.writeAsBytes(await File(copy).readAsBytes(), flush: true);
-      await keeping(kept);
-      await lock.rename(index);
+      final yours = await _yoursOf(tree, await _copyOf(index, scratch), taken);
+      return (
+        before: [
+          for (final each in taken)
+            if (!yours.contains(each)) each.path,
+        ],
+        yours: [for (final each in yours) each.path, ...kept],
+      );
     } on FileSystemException catch (error) {
       throw LandException('$error');
     } finally {
       await scratch.delete(recursive: true);
     }
-    return kept;
+  }
+
+  /// Whether something in [tree] stands where new file [path] goes, that isn't
+  /// one of [gone], the files that go from it: a file there, or in place of a
+  /// folder it goes in. A folder there is git's to judge.
+  Future<bool> _isInTheWay(String tree, String path, Set<String> gone) async {
+    final names = path.split('/');
+    for (var depth = 1; depth <= names.length; depth++) {
+      final at = names.take(depth).join('/');
+      switch (await FileSystemEntity.type('$tree/$at', followLinks: false)) {
+        case FileSystemEntityType.notFound:
+          return false;
+        case FileSystemEntityType.directory:
+          continue;
+        default:
+          // One renamed by its case alone is the same file on a Mac.
+          return !gone.any((one) => one.toLowerCase() == at.toLowerCase());
+      }
+    }
+    return false;
+  }
+
+  /// Of the files [tree]'s index stages against [tip], those that stand as
+  /// they were before one of the last commits on it, in the tree as in the
+  /// index (S883): [before], untouched since, so nobody's change, but what a
+  /// folder shows that never got that commit's files; and [gone], each a file
+  /// that isn't there, in a folder touched since, so its times don't tell
+  /// whether you deleted it. Each comes with that commit: of one that's gone,
+  /// the last that added it. A file written, moved or put back since is newer
+  /// than the commit.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<
+    ({
+      List<({String path, String commit})> before,
+      List<({String path, String commit})> gone,
+    })
+  >
+  leftBefore(String tree, String tip) async {
+    final staged = <String, String>{};
+    final index = await _git(tree, [
+      'diff-index',
+      '--cached',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '-z',
+      tip,
+    ]);
+    if (index.exitCode != 0) throw LandException(_words(index));
+    for (final (:path, was: _, :now) in _rawIn('${index.stdout}')) {
+      staged[path] = now;
+    }
+    const none = <({String path, String commit})>[];
+    if (staged.isEmpty) return (before: none, gone: none);
+    final differ = await _git(
+      tree,
+      ['diff', '--name-only', '-z'],
+      const {'GIT_OPTIONAL_LOCKS': '0'},
+    );
+    if (differ.exitCode != 0) throw LandException(_words(differ));
+    final unstaged = '${differ.stdout}'.split('\u0000').toSet();
+    final touched = <String, DateTime>{
+      for (final MapEntry(key: path, value: now) in staged.entries)
+        if (!unstaged.contains(path))
+          path: ?await _touchedAt(tree, path, gone: now.startsWith('000000')),
+    };
+    if (touched.isEmpty) return (before: none, gone: none);
+    final since = touched.values.reduce((a, b) => a.isBefore(b) ? a : b);
+    final log = await _git(tree, [
+      '--literal-pathspecs',
+      'log',
+      '-m',
+      '--first-parent',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '-z',
+      '--format=%x01%H %ct%x02',
+      '--since=${since.millisecondsSinceEpoch ~/ 1000}',
+      tip,
+      '--',
+      ...touched.keys,
+    ]);
+    if (log.exitCode != 0) throw LandException(_words(log));
+    final found = <String, String>{};
+    for (final each in '${log.stdout}'.split('\u0001').skip(1)) {
+      final end = each.indexOf('\u0002');
+      final [commit, at] = each.substring(0, end).split(' ');
+      final made = DateTime.fromMillisecondsSinceEpoch(int.parse(at) * 1000);
+      for (final (:path, :was, now: _) in _rawIn(each.substring(end + 1))) {
+        if (was == staged[path] && (touched[path]?.isBefore(made) ?? false)) {
+          found[path] ??= commit;
+        }
+      }
+    }
+    final gone = [
+      for (final path in touched.keys)
+        if (!found.containsKey(path) && staged[path]!.startsWith('000000'))
+          path,
+    ];
+    final added = gone.isEmpty
+        ? const <String, String>{}
+        : await _addedBy(tree, tip, gone);
+    return (
+      before: [
+        for (final MapEntry(key: path, value: commit) in found.entries)
+          (path: path, commit: commit),
+      ],
+      gone: [
+        for (final MapEntry(key: path, value: commit) in added.entries)
+          (path: path, commit: commit),
+      ],
+    );
+  }
+
+  /// The last commit on [tip] that added each of [paths], by its path.
+  Future<Map<String, String>> _addedBy(
+    String tree,
+    String tip,
+    List<String> paths,
+  ) async {
+    final log = await _git(tree, [
+      '--literal-pathspecs',
+      'log',
+      '-m',
+      '--first-parent',
+      '--diff-filter=A',
+      '--raw',
+      '--no-abbrev',
+      '--no-renames',
+      '-z',
+      '--format=%x01%H%x02',
+      tip,
+      '--',
+      ...paths,
+    ]);
+    if (log.exitCode != 0) throw LandException(_words(log));
+    final by = <String, String>{};
+    for (final each in '${log.stdout}'.split('\u0001').skip(1)) {
+      final end = each.indexOf('\u0002');
+      for (final (:path, was: _, now: _) in _rawIn(each.substring(end + 1))) {
+        by[path] ??= each.substring(0, end);
+      }
+    }
+    return by;
+  }
+
+  /// What moved [branch] of [tree]'s repository to [commit], one of its own
+  /// (S883), by git's record of its moves: a land, with that commit's files or
+  /// before a land brought them ([move]); or git there, as your commit, your
+  /// pull or your merge, which brings them with it, as does a move from before
+  /// what the record still holds.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<BranchMove> movedTo(String tree, String branch, String commit) async {
+    final (line, moves) = await (
+      _git(tree, ['rev-list', '--first-parent', 'refs/heads/$branch']),
+      _git(tree, [
+        'reflog',
+        'show',
+        '--format=%H %gs',
+        'refs/heads/$branch',
+        '--',
+      ]),
+    ).wait;
+    if (line.exitCode != 0) throw LandException(_words(line));
+    if (moves.exitCode != 0) throw LandException(_words(moves));
+    var place = 0;
+    // Each commit's place on the branch, its tip's 0.
+    final places = {
+      for (final each in const LineSplitter().convert('${line.stdout}'))
+        each: place++,
+    };
+    final at = places[commit];
+    if (at == null) return BranchMove.byGit;
+    // The last time it came to it, or past it, from before it.
+    String? by;
+    for (final move in const LineSplitter().convert('${moves.stdout}')) {
+      final to = places[move.split(' ').first];
+      // One amended or reset away since tells nothing.
+      if (to == null) continue;
+      if (to > at) break;
+      by = move.substring(move.indexOf(' ') + 1);
+    }
+    return switch (by) {
+      _movedWithFiles => BranchMove.withFiles,
+      _movedAlone => BranchMove.alone,
+      _ => BranchMove.byGit,
+    };
+  }
+
+  /// What git's record of a branch says of a land's move ([move]): since S883,
+  /// and before it.
+  static const _movedWithFiles = 'ruddr: land, with its files';
+  static const _movedAlone = 'ruddr: land';
+
+  /// Whether [tree], whose branch is at [tip], shows any of [commit]'s files as
+  /// that commit or the tip has it, and not as before it (S883): it got them
+  /// then, by whatever brought them.
+  ///
+  /// Throws [LandException] with git's words.
+  Future<bool> showsAny(
+    String tree,
+    String commit, {
+    required String tip,
+  }) async {
+    final before = await parentOf(tree, commit);
+    if (before == null) return true;
+    final changed = await _namesIn(tree, ['diff-tree', '-r', before, commit]);
+    Future<Set<String>> differ(List<String> revisions) =>
+        _namesIn(tree, ['diff', ...revisions], paths: changed);
+    final (there, now, back) = await (
+      differ([commit]),
+      differ([tip]),
+      differ([before, tip]),
+    ).wait;
+    return changed.any(
+      (path) =>
+          !there.contains(path) || !now.contains(path) && back.contains(path),
+    );
+  }
+
+  /// The paths a [diff] of git's in [tree] names, of [paths] alone where
+  /// they're given.
+  Future<Set<String>> _namesIn(
+    String tree,
+    List<String> diff, {
+    Set<String>? paths,
+  }) async {
+    final [command, ...arguments] = diff;
+    final names = await _git(
+      tree,
+      [
+        '--literal-pathspecs',
+        command,
+        '--name-only',
+        '--no-renames',
+        '-z',
+        ...arguments,
+        '--',
+        ...?paths,
+      ],
+      const {'GIT_OPTIONAL_LOCKS': '0'},
+    );
+    if (names.exitCode != 0) throw LandException(_words(names));
+    return {
+      for (final path in '${names.stdout}'.split('\u0000'))
+        if (path.isNotEmpty) path,
+    };
+  }
+
+  /// When [path] in [tree] was last touched, its name or its rights included;
+  /// for one [gone], the folder it was in, or the nearest there. Null for one
+  /// that isn't as its index says, there or gone.
+  Future<DateTime?> _touchedAt(
+    String tree,
+    String path, {
+    required bool gone,
+  }) async {
+    final link = await FileSystemEntity.type('$tree/$path', followLinks: false);
+    if ((link == FileSystemEntityType.notFound) != gone) return null;
+    var at = '$tree/$path';
+    while (await FileSystemEntity.type(at) == FileSystemEntityType.notFound) {
+      if (at == tree) return null;
+      at = File(at).parent.path;
+    }
+    final stat = await FileStat.stat(at);
+    return stat.changed.isAfter(stat.modified) ? stat.changed : stat.modified;
+  }
+
+  /// The mode of a submodule's entry.
+  static const _link = '160000';
+
+  /// The changes in [raw], git's `--raw -z`: each path, with its mode and its
+  /// object before and after, a missing one's all zeros.
+  static Iterable<({String path, String was, String now})> _rawIn(
+    String raw,
+  ) sync* {
+    final fields = raw.split('\u0000');
+    for (var at = 0; at + 1 < fields.length; at++) {
+      final meta = fields[at].trimLeft();
+      if (!meta.startsWith(':')) continue;
+      final [wasMode, nowMode, wasSha, nowSha, ...] = meta
+          .substring(1)
+          .split(' ');
+      yield (
+        path: fields[++at],
+        was: '$wasMode $wasSha',
+        now: '$nowMode $nowSha',
+      );
+    }
   }
 
   /// The paths [from] to [to] changes, both sides of a rename, as
   /// [changed] lists them, and those of them whose entries in [tree]'s
-  /// index are [to]'s already, as a sync leaves them ([syncIndex]; S227):
+  /// index are [to]'s already, as a sync leaves them ([syncTree]; S227):
   /// your own commit's staged files, which a land's commit holds. Both
   /// come of one diff (S312).
   ///
@@ -1080,7 +1559,7 @@ final class Landing {
           };
     return (
       before: [
-        for (final line in taken) line.substring(line.indexOf('\t') + 1),
+        for (final each in taken) each.path,
       ],
       yours: kept.where(there.contains).toList(),
       gone: [
@@ -1194,13 +1673,12 @@ final class Landing {
   }
 
   /// The files [from] to [to] changes in [tree]'s index, sorted as a sync
-  /// takes them: each entry still [from]'s, as git's `--index-info` lines
-  /// giving it [to]'s, in [taken]; one already [to]'s in [already]; and
+  /// takes them: each entry still [from]'s, with [to]'s of it, in [taken]; one already [to]'s in [already]; and
   /// any other, a change you staged, in [kept]. [changed] holds them all,
   /// in the diff's order.
   Future<
     ({
-      List<String> taken,
+      List<_Taken> taken,
       List<String> kept,
       List<String> already,
       List<String> changed,
@@ -1230,7 +1708,7 @@ final class Landing {
         stage: stage,
       ));
     }
-    final taken = <String>[];
+    final taken = <_Taken>[];
     final kept = <String>[];
     final already = <String>[];
     final changed = <String>[];
@@ -1260,11 +1738,15 @@ final class Landing {
         kept.add(path);
         continue;
       }
-      taken.add(
-        newMode == '000000'
+      taken.add((
+        path: path,
+        entry: newMode == '000000'
             ? '0 ${'0' * newSha.length}\t$path'
             : '$newMode $newSha\t$path',
-      );
+        isNew: oldMode == '000000',
+        isGone: newMode == '000000',
+        isLink: oldMode == _link || newMode == _link,
+      ));
     }
     return (taken: taken, kept: kept, already: already, changed: changed);
   }
@@ -3012,3 +3494,28 @@ final class Landing {
     return words.isEmpty ? '${result.stdout}'.trim() : words;
   }
 }
+
+/// A file a sync gives an index: its new entry, as git's `--index-info` takes
+/// it, and whether the commits it brings add it or take it away.
+typedef _Taken = ({
+  String path,
+  String entry,
+  bool isNew,
+  bool isGone,
+  bool isLink,
+});
+
+/// What moved a branch to a commit ([Landing.movedTo]): a land, [withFiles],
+/// the commit's brought to the folder that has the branch, or [alone], as
+/// lands moved it before S883; or git there ([byGit]).
+enum BranchMove { withFiles, alone, byGit }
+
+/// What a sync did with the files a commit changes ([Landing.syncTree]): those
+/// whose staged changes the index keeps ([kept]), those that stay as you
+/// changed them in the tree ([stay]), and the submodules there still at the
+/// commit before ([behind]). Every other is the commit's.
+typedef Brought = ({
+  List<String> kept,
+  List<String> stay,
+  List<String> behind,
+});

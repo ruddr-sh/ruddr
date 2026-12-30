@@ -1069,8 +1069,10 @@ projects:
             writeExecutable(
               git,
               '#!/bin/sh\n'
-              'case " \$* " in *" update-index "*) '
-              'touch $scripts/held; read go < $scripts/gate;; esac\n'
+              // Its first alone: a change of yours has the sync enter the
+              // commit's file by another (S883).
+              'case " \$* " in *" update-index "*) [ -e $scripts/held ] || '
+              '{ touch $scripts/held; read go < $scripts/gate; };; esac\n'
               'exec git "\$@"\n',
             );
             world = await UnitWorld.start(
@@ -1234,6 +1236,7 @@ projects:
           group('when you land it, and the server starts again,', () {
             late bool lockedWhileDown;
             late String index;
+            late String file;
             late bool locked;
             late TeamUnit unit;
 
@@ -1248,6 +1251,9 @@ projects:
               await world.restart();
               await world.units.lands;
               index = await world.git(repository, ['show', ':notes.txt']);
+              file = (await File(
+                '$repository/notes.txt',
+              ).readAsString()).trim();
               locked = File('$repository/.git/index.lock').existsSync();
               unit = await world.unitOf(coordinator, 'S80');
             });
@@ -1263,6 +1269,13 @@ projects:
               'then your index holds the commit\'s notes.txt, its lock gone.',
               () {
                 expect((index, locked), ('first\nS80 round 1', false));
+              },
+            );
+
+            test(
+              'then your folder holds the commit\'s notes.txt too (S883).',
+              () {
+                expect(file, 'first\nS80 round 1');
               },
             );
 
@@ -1328,14 +1341,16 @@ projects:
               });
 
               test(
-                'then you are woken: S80 landed, but your index didn\'t take its files, with git\'s words.',
+                'then you are woken: S80 landed, but your index didn\'t take its files, with git\'s words and the files, and how to bring them (S883).',
                 () {
                   expect(wake, [
                     'unit S80 landed as ${tip.substring(0, 7)}, but '
-                        '$repository\'s index didn\'t take its files: git '
-                        'reset them there',
+                        '$repository\'s index didn\'t take its files: bring '
+                        'each there, git restore -SW --source '
+                        '${tip.substring(0, 7)} -- <file>',
                     'Unable to create \'$repository/.git/index.lock\': File '
                         'exists.',
+                    'notes.txt',
                   ]);
                 },
               );

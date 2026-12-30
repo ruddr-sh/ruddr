@@ -102,6 +102,7 @@ final class UnitWorld {
     this._remakes,
     this._nightly,
     this._held,
+    this._landLook,
   );
 
   /// Starts the services; [team] is the team's settings, team.yaml, when
@@ -117,7 +118,8 @@ final class UnitWorld {
   /// [landGit], as a script that holds one of its steps (S164), and
   /// reaches a checker's host with [landSsh], as a stand-in's (S281), and
   /// GitHub's pull requests with [landGh], as a stand-in's, none unless
-  /// given, each of its calls killed once [landGhWait] passed (S425); a
+  /// given, and waits by [landLook] between two looks for an index's lock, when
+  /// given, for a test to hold (S883), each of its calls killed once [landGhWait] passed (S425); a
   /// land's git and its worktrees' run with [tools] too, as `run` gives
   /// them the machine's (S303; ThisMachine .toolEnvironment), and its
   /// runner with [landTemp] as its TMPDIR, when given, the test's own
@@ -158,6 +160,7 @@ final class UnitWorld {
     bool nightly = false,
     UnitRows Function()? held,
     OutsideSessions? outside,
+    Future<void> Function()? landLook,
   }) async {
     // First, so the rows go once all else stopped writing them.
     await _rowsGoAfter(sessionBuilder);
@@ -282,6 +285,7 @@ final class UnitWorld {
       remakes,
       nightly,
       held,
+      landLook,
     );
     world.roles = roles.path;
     await world._startUnits();
@@ -388,6 +392,10 @@ final class UnitWorld {
   /// How long its gh may take (S425).
   final Duration _landGhWait;
 
+  /// How a land waits between two looks for an index's lock (S883); null for
+  /// as long as the units' own does.
+  final Future<void> Function()? _landLook;
+
   /// What a land's git and its worktrees' run with of the machine's
   /// (S303).
   final Map<String, String> _tools;
@@ -450,6 +458,7 @@ final class UnitWorld {
         runner: _landRunner,
         // Its gh calls' deadlines are the units' timers too (S451).
         timer: _timers?.create,
+        untilNextLook: _landLook,
       ),
       compactor: compactor,
       state: state,

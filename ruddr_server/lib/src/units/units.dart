@@ -112,6 +112,11 @@ typedef _Place = ({
   ({String name, String named, String branch, bool check})? team,
 });
 
+/// What stays as it was in [holder], the tree that has a land's branch, as the
+/// land's files came there (S883): the files you changed there ([yours]), and
+/// the submodules that couldn't go to their new commits ([links]).
+typedef _Behind = ({String holder, Set<String> yours, Set<String> links});
+
 /// A land of units whose files didn't all come to the tree that has its
 /// branch (S689), and those of them, from the repository's top, that your
 /// commit reads apart: [files], against what they were before it, as the
@@ -4543,7 +4548,8 @@ final class Units implements OwedLines, TeamUnits {
   /// team's settings have no land for, a team they put where it can't be,
   /// a branch no worktree has checked out or one that isn't the caller's
   /// folder's, nothing staged, what's staged not applying on the branch, or
-  /// lacking what a land that didn't end changed in it, or a land that
+  /// lacking what a land that didn't end changed in it, or standing as
+  /// before what landed ([_standsBefore]), or a land that
   /// still brings its files there past [bringsWait]; `unavailable` once
   /// the units close as it waits for one.
   Future<String> commit(
@@ -4580,17 +4586,37 @@ final class Units implements OwedLines, TeamUnits {
       land.branch,
     );
     if (staged.isEmpty) {
+      if (unbrought == null) {
+        throw _invalid(
+          'nothing is staged in $holder: git add what your commit takes, '
+          "then unit commit <<'MD'",
+        );
+      }
+      final (land: failed, :files, left: _, back: _) = unbrought;
+      final yours = await _changedBy(failed, holder);
+      final (:how, :names) = _howToBring(
+        tip,
+        before: [
+          for (final path in files)
+            if (!yours.contains(path)) path,
+        ],
+        yours: [
+          for (final path in files)
+            if (yours.contains(path)) path,
+        ],
+        each: 'bring each',
+      );
       throw _invalid(
-        unbrought == null
-            ? 'nothing is staged in $holder: git add what your commit takes, '
-                  "then unit commit <<'MD'"
-            : 'nothing is staged in $holder but files as they were before '
-                  '${_landAndCommit(unbrought.land)}, which failed as it '
-                  'brought them there: bring each, git restore -SW --source '
-                  '${tip.substring(0, 7)} -- <file>, or take it back by a '
-                  'unit:\n${unbrought.files.join('\n')}',
+        'nothing is staged in $holder but files as they were before '
+        '${_landAndCommit(failed)}, which failed as it brought them there: '
+        '${[...how, 'or take it back by a unit'].join(', ')}'
+        '${names.isEmpty ? '' : ':\n${names.join('\n')}'}',
       );
     }
+    await _standsBefore(holder, land.branch, tip, {
+      ...?unbrought?.files,
+      ...?unbrought?.left,
+    });
     // By pull request with [pr], or its place's `prs: true` (S425).
     final byPull = pr || land.prs;
     if (byPull) _mayPull(pr);
@@ -4673,6 +4699,131 @@ final class Units implements OwedLines, TeamUnits {
     ].join(' · ');
   }
 
+  /// Refuses your commit while [holder]'s index stages files that stand as
+  /// before one of the last commits on [branch], at [tip], that the folder never
+  /// got (S883): nobody changed them. One untouched since that commit is so
+  /// ([Landing.leftBefore]); one that isn't there, in a folder touched since, is
+  /// when that commit's files never came ([_cameTo]). Those [apart] are read
+  /// against the land that left them ([_stagedIn]).
+  ///
+  /// Throws [AgentException]: `invalid`, naming each and its commit, with how
+  /// to bring it, or take it back.
+  Future<void> _standsBefore(
+    String holder,
+    String branch,
+    String tip,
+    Set<String> apart,
+  ) async {
+    final left = <({String path, String commit})>[];
+    try {
+      final (:before, :gone) = await landing.leftBefore(holder, tip);
+      left.addAll(before.where((each) => !apart.contains(each.path)));
+      final came = <String, bool>{};
+      for (final each in gone) {
+        if (apart.contains(each.path)) continue;
+        final it = came[each.commit] ??= await _cameTo(
+          holder,
+          branch,
+          tip,
+          each.commit,
+        );
+        if (!it) left.add(each);
+      }
+    } on LandException catch (error) {
+      throw _invalid('your staged files can\'t be read: ${error.message}');
+    }
+    if (left.isEmpty) return;
+    left.sort((a, b) => a.path.compareTo(b.path));
+    final one = left.length == 1;
+    throw _invalid(
+      'your commit would take back what landed: '
+      '${one ? 'this file stands' : 'these files stand'} in $holder as before '
+      'the commit beside ${one ? 'it' : 'each'}, which never came there. Bring '
+      '${one ? 'it' : 'each'}, git restore -SW --source '
+      '${tip.substring(0, 7)} -- <file>, then unit commit again, or take it '
+      'back by a unit:\n'
+      '${[for (final (:path, :commit) in left) '$path · ${commit.substring(0, 7)}'].join('\n')}',
+    );
+  }
+
+  /// Whether [commit]'s files came to [holder], whose [branch] is at [tip]
+  /// (S883), for a file of it that isn't there, which says nothing itself: by
+  /// what moved the branch to it ([Landing.movedTo]). git there brought them
+  /// with it, as did a land since S883 but one whose index didn't take them, as
+  /// its row says; your own commit's were there before it. A land from before
+  /// moved the branch without them, and what brought them after it, if anything
+  /// did, wrote nothing down: they came if any of them shows there
+  /// ([Landing.showsAny]).
+  ///
+  /// Throws [LandException] with git's words.
+  Future<bool> _cameTo(
+    String holder,
+    String branch,
+    String tip,
+    String commit,
+  ) async {
+    final move = await landing.movedTo(holder, branch, commit);
+    if (move == BranchMove.byGit) return true;
+    final (entry, land) = await withSession((session) async {
+      final entry = await LandEntryIndex.db.findFirstRow(
+        session,
+        where: (t) => t.commit.equals(commit),
+      );
+      return (
+        entry,
+        entry == null
+            ? null
+            : await UnitLand.db.findById(session, entry.landId),
+      );
+    });
+    if (entry != null && entry.unit == null) return true;
+    if (move == BranchMove.withFiles &&
+        (land == null || land.syncedAt != null)) {
+      return true;
+    }
+    return landing.showsAny(holder, commit, tip: tip);
+  }
+
+  /// The files of [land] you changed in [holder], where they never came
+  /// (S883; [Landing.unbroughtOf]).
+  ///
+  /// Throws [AgentException], `invalid`, with git's words.
+  Future<Set<String>> _changedBy(UnitLand land, String holder) async {
+    try {
+      final (before: _, :yours) = await landing.unbroughtOf(
+        holder,
+        await landing.indexOf(holder),
+        from: land.tip!,
+        to: land.commit!,
+      );
+      return yours.toSet();
+    } on LandException catch (error) {
+      throw _invalid('your staged files can\'t be read: ${error.message}');
+    }
+  }
+
+  /// How to bring a commit's files that never came to a folder (S883), and the
+  /// [names] its first way is for: those that stand there as [before] it,
+  /// [each], by git, from [commit]; and [yours], changed there, by hand, as git
+  /// would write over your changes.
+  static ({List<String> how, List<String> names}) _howToBring(
+    String commit, {
+    required List<String> before,
+    required List<String> yours,
+    required String each,
+  }) {
+    final at = commit.substring(0, 7);
+    return (
+      how: [
+        if (before.isNotEmpty) '$each, git restore -SW --source $at -- <file>',
+        if (yours.isNotEmpty)
+          'put what landed in ${wordList(yours)}, changed there, into yours '
+              'by hand, git show $at -- <file>',
+      ],
+      names: before,
+    );
+  }
+
   /// How long your commit waits for a land that brings its files to the
   /// tree you staged in (S689; [_stagedIn]): less than its call waits for
   /// its line, so it's refused while its caller still reads it, never
@@ -4682,9 +4833,9 @@ final class Units implements OwedLines, TeamUnits {
   /// What you staged in [holder], the tree that has [branch], as the patch
   /// your commit lands, and the branch's tip it's a change of (S689).
   ///
-  /// A land moves the branch first, then gives the index of the tree that
-  /// has it its commit's files ([_landSynced]), and its after-land script
-  /// brings them to the tree itself. Read in between, each file it changed
+  /// A land moves the branch first, then gives the tree that has it its
+  /// commit's files, and its index after them ([_landSynced]); its after-land
+  /// script may bring more. Read in between, each file it changed
   /// reads as staged by you, back as it was, and so does one you stage by
   /// its folder before the script came to it. So a land of units that
   /// brings its files there is waited for till the index took them, and to
@@ -10307,11 +10458,41 @@ final class Units implements OwedLines, TeamUnits {
         _sameBranch(other, land),
   );
 
+  /// What stays behind in the tree that has its branch, as someone else's
+  /// commits came there for a land ([_followed]; S883), by the land's key, till
+  /// its own sync takes it ([_synced]), or it ends without one ([_landEnded]).
+  final _behind = <String, _Behind>{};
+
+  /// What of [brought] stays behind in [holder], with what did [before] it;
+  /// null for nothing.
+  static _Behind? _behindIn(String holder, Brought brought, _Behind? before) {
+    final yours = {...?before?.yours, ...brought.stay};
+    final links = {...?before?.links, ...brought.behind};
+    return yours.isEmpty && links.isEmpty
+        ? null
+        : (holder: holder, yours: yours, links: links);
+  }
+
+  /// What a land says of what stays [behind] (S883); null for nothing.
+  static String? _behindWords(_Behind? behind) => behind == null
+      ? null
+      : [
+          if (behind.yours.isNotEmpty)
+            'your changes to ${wordList([...behind.yours])} in '
+                '${behind.holder} stay, without what landed there',
+          if (behind.links.isNotEmpty)
+            '${behind.links.length > 1 ? 'submodules' : 'submodule'} '
+                '${wordList([...behind.links])} in ${behind.holder} '
+                '${behind.links.length > 1 ? 'stay' : 'stays'} as before what '
+                'landed: git submodule update there',
+        ].join(' · ');
+
   /// Moves [land]'s branch here from [from] to [to], where its remote is,
-  /// as someone else put commits there (S687), with the index of the tree
-  /// that has it, as a land's commit moves them ([_landCommitted],
-  /// [_synced]): both under the index's own lock, the branch first, as
-  /// nothing else is to be written between the two.
+  /// as someone else put commits there (S687), with the files and the index of
+  /// the tree that has it, as a land's commit moves them ([_landCommitted],
+  /// [_synced]): under the index's own lock, the branch first, as nothing else
+  /// is to be written between them. The files you changed in the tree stay as
+  /// you have them, told as [land] ends ([_behind]; S883).
   ///
   /// Throws [LandException] for a branch that moved, or an index that
   /// stages changes to the files that came, or that another holds; nothing
@@ -10341,13 +10522,14 @@ final class Units implements OwedLines, TeamUnits {
     } else {
       final index = await landing.indexOf(holder);
       await landing.takeIndex(index, _tokenOf(land.key));
+      var moved = false;
       try {
-        await landing.syncIndex(
+        final brought = await landing.syncTree(
           holder,
           index,
           from: from,
           to: to,
-          keeping: (kept) async {
+          first: (kept) async {
             if (kept.isNotEmpty) {
               throw LandException(
                 '$holder\'s index holds staged changes to '
@@ -10356,9 +10538,20 @@ final class Units implements OwedLines, TeamUnits {
               );
             }
             await move();
+            moved = true;
           },
+          keeping: (_) async {},
         );
+        final behind = _behindIn(holder, brought, _behind[land.key]);
+        if (behind != null) {
+          _behind[land.key] = behind;
+          _log(
+            'for the land of ${_namesOrCommit(land)}: ${_behindWords(behind)}',
+          );
+        }
       } on Object {
+        // The branch goes back to where its index still is.
+        if (moved) await landing.move(place.folder, place.branch, from, to);
         await landing.releaseIndex(index);
         rethrow;
       }
@@ -11811,11 +12004,14 @@ final class Units implements OwedLines, TeamUnits {
     return _saveLand(land.copyWith(commit: entries.last.commit));
   }
 
-  /// [land], on its branch, with the index of the tree that has the branch
-  /// taking its commit's files under the index's own lock, as git writes
-  /// it (S164): the lock taken with the land's token, written as taken,
-  /// the paths whose staged changes it keeps written, the lock renamed
-  /// over the index, its commit point, then the end written. A sync that
+  /// [land], on its branch, with the tree that has the branch taking its
+  /// commit's files, and its index after them, under the index's own lock, as
+  /// git writes it (S164; S883): the lock taken with the land's token, written
+  /// as taken, the files brought, the paths whose staged changes it keeps
+  /// written, the lock renamed over the index, its commit point, then the end
+  /// written. A file you changed in the tree without staging it stays as you
+  /// have it, and the land goes on: its words name it, told as it ends
+  /// ([_landEnded]). A sync that
   /// started and didn't end decides from the lock, never from an entry:
   /// the land's own still there runs it again under it; none, or
   /// another's that goes, means the rename happened, with the paths it
@@ -11842,8 +12038,8 @@ final class Units implements OwedLines, TeamUnits {
     return land;
   }
 
-  /// [land]'s sync of [holder]'s index, from where it stood, to its end
-  /// ([_landSynced]).
+  /// [land]'s sync of [holder]'s files and index, from where it stood, to its
+  /// end ([_landSynced]).
   ///
   /// Throws [_LandEnds] for an index that didn't take its files.
   Future<UnitLand> _synced(UnitLand land, String holder) async {
@@ -11854,7 +12050,7 @@ final class Units implements OwedLines, TeamUnits {
     try {
       index = await landing.indexOf(holder);
     } on LandException catch (error) {
-      throw _unsynced(land, holder, error.message);
+      throw await _unsynced(land, holder, error.message);
     }
     var own = false;
     if (land.syncLock case final token?) {
@@ -11867,7 +12063,7 @@ final class Units implements OwedLines, TeamUnits {
           if (await landing.indexFreed(index)) {
             return _saveLand(land.copyWith(syncedAt: _now().toUtc()));
           }
-          throw _unsynced(land, holder, Landing.lockedWords(index));
+          throw await _unsynced(land, holder, Landing.lockedWords(index));
       }
     }
     final token = own ? land.syncLock! : _tokenOf(land.key);
@@ -11876,25 +12072,34 @@ final class Units implements OwedLines, TeamUnits {
         try {
           await landing.takeIndex(index, token);
         } on LandException catch (error) {
-          throw _unsynced(land, holder, error.message);
+          throw await _unsynced(land, holder, error.message);
         }
         land = await _saveLand(land.copyWith(syncLock: token));
       }
       try {
-        await landing.syncIndex(
+        await landing.syncTree(
           holder,
           index,
           from: land.tip!,
           to: land.commit!,
-          keeping: (kept) async =>
-              land = await _saveLand(land.copyWith(syncKept: kept)),
+          keeping: (brought) async {
+            final behind = _behindIn(holder, brought, _behind.remove(land.key));
+            land = await _saveLand(
+              land.copyWith(
+                syncKept: brought.kept,
+                words: _behindWords(behind),
+              ),
+            );
+          },
         );
       } on LandException catch (error) {
         // Its release written before it lets the lock go, unrenamed.
-        land = await _saveLand(land.copyWith(syncLock: null, syncKept: null));
+        land = await _saveLand(
+          land.copyWith(syncLock: null, syncKept: null, words: null),
+        );
         await landing.releaseIndex(index);
         _log('$holder\'s index didn\'t take ${land.commit}\'s files: $error');
-        throw _unsynced(land, holder, error.message);
+        throw await _unsynced(land, holder, error.message);
       }
     } on _Forgotten {
       // No start takes it up again: the lock it holds, unrenamed, goes
@@ -11922,14 +12127,39 @@ final class Units implements OwedLines, TeamUnits {
     ].join();
   }
 
-  /// What a land on its branch whose [holder]'s index didn't take its
-  /// files says, with git's [words]: what didn't run, then what to do.
-  _LandEnds _unsynced(UnitLand land, String holder, String words) => _stoppedAt(
-    land,
-    '$holder\'s index didn\'t take its files',
-    const ['git reset them there'],
-    words,
-  );
+  /// What a land on its branch whose [holder]'s index didn't take its files
+  /// says, with git's [words] and those files, each a line (S883): what didn't
+  /// run, then what to do. Those you changed there are named apart, never among
+  /// what git is to bring, which writes over them ([_howToBring]).
+  Future<_LandEnds> _unsynced(
+    UnitLand land,
+    String holder,
+    String words,
+  ) async {
+    var unbrought = (before: const <String>[], yours: const <String>[]);
+    try {
+      unbrought = await landing.unbroughtOf(
+        holder,
+        await landing.indexOf(holder),
+        from: land.tip!,
+        to: land.commit!,
+      );
+    } on LandException catch (error) {
+      _log('could not name the files of ${land.commit}: $error');
+    }
+    final (:how, :names) = _howToBring(
+      land.commit!,
+      before: unbrought.before,
+      yours: unbrought.yours,
+      each: 'bring each there',
+    );
+    return _stoppedAt(
+      land,
+      '$holder\'s index didn\'t take its files',
+      how,
+      [words, ...names].join('\n'),
+    );
+  }
 
   /// A land on its branch, stopped at its index as [what] says, before its
   /// push and its after-land script, which don't run: [todo], then each
@@ -12180,14 +12410,23 @@ final class Units implements OwedLines, TeamUnits {
             if (_units[unit.id]?.status == UnitStatus.landed) unit,
         ]),
       );
-      final ended = await _saveLand(
-        land.copyWith(
-          phase: LandPhase.landed,
-          endedAt: _now().toUtc(),
-          steps: steps.isEmpty ? null : steps,
-          stepsRun: steps.isEmpty ? null : 0,
-        ),
+      final ended = land.copyWith(
+        phase: LandPhase.landed,
+        endedAt: _now().toUtc(),
+        steps: steps.isEmpty ? null : steps,
+        stepsRun: steps.isEmpty ? null : 0,
       );
+      // What stays as you changed it is yours to settle ([_synced]).
+      switch (land.words) {
+        case null:
+          await _saveLand(ended);
+        case final stays:
+          await _endedTelling(
+            units,
+            ended,
+            'landed as ${land.commit!.substring(0, 7)} · $stays',
+          );
+      }
       _open.remove(land.key);
       _uncount(land.key);
       if (steps.isNotEmpty) _stepping[ended.key] = ended;
@@ -12195,7 +12434,9 @@ final class Units implements OwedLines, TeamUnits {
       _runSteps();
       return;
     }
-    final (:words, :tail) = failed;
+    final stays = land.words ?? _behindWords(_behind.remove(land.key));
+    final words = [failed.words, ?stays].join(' · ');
+    final tail = failed.tail;
     final held = committed
         ? await _afterLandEnded(land.coordinatorChatId, units, hold: true)
         : const <String>[];
@@ -12207,16 +12448,12 @@ final class Units implements OwedLines, TeamUnits {
     );
     // Your own commit's alone: it wakes you on no unit's step (S227).
     if (_entriesOf(land).every((entry) => entry.unit == null)) {
-      await _endedWith(ended, [
-        (
-          chatId: land.coordinatorChatId,
-          line:
-              'your commit "${_entriesOf(land).first.message.split('\n').first}" $words'
-              '${committed ? '' : ' · its files stay staged'}'
-              '${tail.isEmpty ? '' : '\n$tail'}',
-          wakes: true,
-        ),
-      ]);
+      await _endedTelling(
+        units,
+        ended,
+        '$words${committed ? '' : ' · its files stay staged'}'
+        '${tail.isEmpty ? '' : '\n$tail'}',
+      );
       return;
     }
     await _landWake(
@@ -12830,6 +13067,24 @@ final class Units implements OwedLines, TeamUnits {
       wakes: false,
     );
   }
+
+  /// Ends a land's row as [ended], and tells its coordinator [words] in the
+  /// same write, so they go once: of its [units], or of your own commit, which
+  /// wakes you on no unit's step (S227).
+  Future<void> _endedTelling(
+    List<TeamUnit> units,
+    UnitLand ended,
+    String words,
+  ) => _entriesOf(ended).every((entry) => entry.unit == null)
+      ? _endedWith(ended, [
+          (
+            chatId: ended.coordinatorChatId,
+            line:
+                'your commit "${_entriesOf(ended).first.message.split('\n').first}" $words',
+            wakes: true,
+          ),
+        ])
+      : _landWake(units, ended, words, '');
 
   /// The role of a team's member who checks its rows (S372).
   static const navigatorRole = 'navigator';

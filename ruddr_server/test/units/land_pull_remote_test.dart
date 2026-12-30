@@ -242,6 +242,7 @@ fi''');
             late String onto;
             late List<String> landed;
             late List<String> stagedLast;
+            late List<String> brought;
 
             setUpAll(() async {
               await lands.land('S80');
@@ -254,6 +255,12 @@ fi''');
               await lands.aMinutePasses();
               landed = await lands.pool.landed();
               stagedLast = await _stagedIn(lands);
+              brought = [
+                for (final path in ['buoys.txt', 'server/s80.txt'])
+                  await File(
+                    '${lands.pool.repository}/$path',
+                  ).readAsString(),
+              ];
             });
 
             test(
@@ -273,6 +280,75 @@ fi''');
               () {
                 expect(stagedFirst, ['notes.txt']);
                 expect(stagedLast, ['notes.txt']);
+              },
+            );
+
+            test(
+              'then its checkout holds their buoys.txt, and S80\'s server/s80.txt (S883).',
+              () {
+                expect(brought, ['north\n', 'S80\n']);
+              },
+            );
+          });
+        },
+      );
+
+      group(
+        'Given a team whose project app lands on main, pushed to its remote, '
+        'and S80, writing server/s80.txt, passed, '
+        'and notes.txt changed in its checkout without being staged, '
+        'and someone else\'s commit "Names the buoys", which changes notes.txt too, on its remote\'s main,',
+        () {
+          late PullLands lands;
+
+          setUpAll(() async {
+            lands = await _started(sessionBuilder, _onMain, {
+              'S80': {'server/s80.txt': 'S80\n'},
+            });
+            await File(
+              '${lands.pool.repository}/notes.txt',
+            ).writeAsString('first\nmine\n');
+            await lands.theyPush(
+              await lands.theirCommit(
+                'Names the buoys',
+                path: 'notes.txt',
+                text: 'first\nnorth\n',
+              ),
+            );
+          });
+
+          group('when you land S80 by pull request, and its CI passes,', () {
+            late String notes;
+            late String wake;
+            late String short;
+
+            setUpAll(() async {
+              await lands.land('S80');
+              await lands.gh.checksOn(await lands.headOf('unit/S80'), {
+                'project': 'pass',
+              });
+              await lands.aMinutePasses();
+              notes = await File(
+                '${lands.pool.repository}/notes.txt',
+              ).readAsString();
+              wake = (await lands.pool.world.wakesButRestsOf(
+                lands.pool.coordinator,
+              )).last;
+              short = (await _mainHere(lands)).substring(0, 7);
+            });
+
+            test('then notes.txt stays as you have it (S883).', () {
+              expect(notes, 'first\nmine\n');
+            });
+
+            test(
+              'then you\'re told as S80 landed that notes.txt stayed yours (S883).',
+              () {
+                expect(
+                  wake,
+                  'unit S80 landed as $short · your changes to notes.txt in '
+                  '${lands.pool.repository} stay, without what landed there',
+                );
               },
             );
           });
