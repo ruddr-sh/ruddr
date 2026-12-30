@@ -2776,6 +2776,7 @@ final class ServerBackend implements Backend {
       case wire.DecisionViewEventKind.captures:
         return shown?.copyWith(
           captures: List.unmodifiable(event.captures ?? const <String>[]),
+          captureSizes: captureSizesOf(event.captureSizes),
           capturesRead: shown.capturesRead + 1,
         );
       case wire.DecisionViewEventKind.commits:

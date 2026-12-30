@@ -22,6 +22,7 @@ class Fold extends StatefulWidget {
     super.key,
     this.child,
     this.axis = Axis.vertical,
+    this.corner = false,
     this.slides = false,
     this.fades = false,
     this.cutsOpen = true,
@@ -34,6 +35,11 @@ class Fold extends StatefulWidget {
 
   /// The way it opens and folds: down, or across a row.
   final Axis axis;
+
+  /// Whether, across a row, it opens and folds down too, from its top corner:
+  /// a row as tall as what it shows then closes up as it folds, and not all
+  /// at once as it has gone. For one that [cutsOpen] not.
+  final bool corner;
 
   /// Whether what it shows slides down from under what's above it as it
   /// opens, its foot first, and slides back up under it as it folds, rather
@@ -171,12 +177,14 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
       // Its foot at the fold's, which brings what's above it down.
       Axis.vertical when widget.slides => Alignment.bottomLeft,
       Axis.vertical => RestsOnFoot.alignmentOf(context),
+      Axis.horizontal when widget.corner => AlignmentDirectional.topStart,
       Axis.horizontal => AlignmentDirectional.centerStart,
     };
     if (!widget.cutsOpen && !widget.slides) {
       return FoldTransition(
         sizeFactor: _size,
         axis: widget.axis,
+        corner: widget.corner,
         alignment: alignment,
         child: shown,
       );
@@ -197,16 +205,21 @@ class _FoldState extends State<Fold> with SingleTickerProviderStateMixin {
 ///
 /// With [fixedCrossAxisSizeFactor], it is that many times as wide as what it
 /// holds, as a block of a message opens at its own width; else as wide as
-/// it may be. Across a row, as [axis] has it, the same goes of its height.
+/// it may be. Across a row, as [axis] has it, the same goes of its height,
+/// unless it folds to its [corner], its height with its width.
 class FoldTransition extends SizeTransition {
   const FoldTransition({
     super.key,
     required super.sizeFactor,
+    this.corner = false,
     super.axis,
     super.alignment,
     super.fixedCrossAxisSizeFactor,
     super.child,
   });
+
+  /// Whether, across a row, it folds down too ([Fold.corner]).
+  final bool corner;
 
   @override
   Widget build(BuildContext context) {
@@ -220,7 +233,7 @@ class FoldTransition extends SizeTransition {
       child: Align(
         alignment: alignment ?? AlignmentDirectional.centerStart,
         widthFactor: across ? open : fixedCrossAxisSizeFactor,
-        heightFactor: across ? fixedCrossAxisSizeFactor : open,
+        heightFactor: across && !corner ? fixedCrossAxisSizeFactor : open,
         child: child,
       ),
     );

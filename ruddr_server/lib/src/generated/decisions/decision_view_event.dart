@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../decisions/capture_size.dart' as _it39x5yo;
 import '../decisions/decision_commit.dart' as _ilhdgqcx;
 import '../decisions/decision_entry.dart' as _i4s7w8oo;
 import '../decisions/decision_version.dart' as _irphz5lw;
@@ -29,6 +30,7 @@ abstract class DecisionViewEvent
     this.thread,
     this.entry,
     this.captures,
+    this.captureSizes,
     this.commits,
     this.seenVersion,
   });
@@ -39,6 +41,7 @@ abstract class DecisionViewEvent
     List<_i4s7w8oo.DecisionEntry>? thread,
     _i4s7w8oo.DecisionEntry? entry,
     List<String>? captures,
+    List<_it39x5yo.CaptureSize>? captureSizes,
     List<_ilhdgqcx.DecisionCommit>? commits,
     int? seenVersion,
   }) = _DecisionViewEventImpl;
@@ -68,6 +71,11 @@ abstract class DecisionViewEvent
           : _i9eg9cwp.Protocol().deserialize<List<String>>(
               jsonSerialization['captures'],
             ),
+      captureSizes: jsonSerialization['captureSizes'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<_it39x5yo.CaptureSize>>(
+              jsonSerialization['captureSizes'],
+            ),
       commits: jsonSerialization['commits'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_ilhdgqcx.DecisionCommit>>(
@@ -91,6 +99,10 @@ abstract class DecisionViewEvent
   /// captures: the decision's captures' names now, in name order.
   List<String>? captures;
 
+  /// captures: how large each of them is now, as the snapshot's version has
+  /// them.
+  List<_it39x5yo.CaptureSize>? captureSizes;
+
   /// commits: the commits linked to the decision now, as the snapshot's
   /// version has them.
   List<_ilhdgqcx.DecisionCommit>? commits;
@@ -110,6 +122,8 @@ abstract class DecisionViewEvent
         const _is.$UndefinedList<_i4s7w8oo.DecisionEntry>(),
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedDecisionViewEvent$entry(),
     List<String>? captures = const _is.$UndefinedList<String>(),
+    List<_it39x5yo.CaptureSize>? captureSizes =
+        const _is.$UndefinedList<_it39x5yo.CaptureSize>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
         const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
     int? seenVersion,
@@ -124,6 +138,8 @@ abstract class DecisionViewEvent
         'thread': thread?.toJson(valueToJson: (v) => v.toJson()),
       if (entry != null) 'entry': entry?.toJson(),
       if (captures != null) 'captures': captures?.toJson(),
+      if (captureSizes != null)
+        'captureSizes': captureSizes?.toJson(valueToJson: (v) => v.toJson()),
       if (commits != null)
         'commits': commits?.toJson(valueToJson: (v) => v.toJson()),
       if (seenVersion != null) 'seenVersion': seenVersion,
@@ -140,6 +156,10 @@ abstract class DecisionViewEvent
         'thread': thread?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (entry != null) 'entry': entry?.toJsonForProtocol(),
       if (captures != null) 'captures': captures?.toJson(),
+      if (captureSizes != null)
+        'captureSizes': captureSizes?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (commits != null)
         'commits': commits?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (seenVersion != null) 'seenVersion': seenVersion,
@@ -171,6 +191,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
     List<_i4s7w8oo.DecisionEntry>? thread,
     _i4s7w8oo.DecisionEntry? entry,
     List<String>? captures,
+    List<_it39x5yo.CaptureSize>? captureSizes,
     List<_ilhdgqcx.DecisionCommit>? commits,
     int? seenVersion,
   }) : super._(
@@ -179,6 +200,7 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
          thread: thread,
          entry: entry,
          captures: captures,
+         captureSizes: captureSizes,
          commits: commits,
          seenVersion: seenVersion,
        );
@@ -195,6 +217,8 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
         const _is.$UndefinedList<_i4s7w8oo.DecisionEntry>(),
     _i4s7w8oo.DecisionEntry? entry = const _UndefinedDecisionViewEvent$entry(),
     List<String>? captures = const _is.$UndefinedList<String>(),
+    List<_it39x5yo.CaptureSize>? captureSizes =
+        const _is.$UndefinedList<_it39x5yo.CaptureSize>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
         const _is.$UndefinedList<_ilhdgqcx.DecisionCommit>(),
     Object? seenVersion = _Undefined,
@@ -211,6 +235,9 @@ class _DecisionViewEventImpl extends DecisionViewEvent {
       captures: captures is _is.UndefinedSentinel
           ? this.captures?.map((e0) => e0).toList()
           : captures,
+      captureSizes: captureSizes is _is.UndefinedSentinel
+          ? this.captureSizes?.map((e0) => e0.copyWith()).toList()
+          : captureSizes,
       commits: commits is _is.UndefinedSentinel
           ? this.commits?.map((e0) => e0.copyWith()).toList()
           : commits,

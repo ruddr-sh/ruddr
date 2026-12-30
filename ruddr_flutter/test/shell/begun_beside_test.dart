@@ -22,7 +22,7 @@ import '../support/threads.dart';
 import 'agent_card_test.dart' show openRoles, roleValueOf;
 import 'begun_stays_test.dart' show newThreadHolds, ruleStands;
 import 'composer_test.dart' show written;
-import 'decision_foot_test.dart' show p8B, pinTo;
+import 'decision_foot_test.dart' show p8B, pick, pinTo;
 import 'new_chat_roles_test.dart' show choose, runsOn;
 import 'goal_box_test.dart' show click, openSearch;
 import 'not_sent_in_every_box_test.dart' show newThreadFields;
@@ -171,8 +171,7 @@ void main() {
       'then its foot offers Answer B, your words in its box.',
       (tester) async {
         await showP8(tester);
-        await tester.tap(optionOf('B. $p8B'));
-        await settle(tester);
+        await pick(tester, p8B);
         await type(tester, decisionWords, 'Beside it.');
 
         await closeRuddr(tester);

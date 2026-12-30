@@ -552,9 +552,9 @@ final class DecisionService {
   /// [_markdowns] are.
   final _codes = <String, ({int version, List<DecisionCode>? lines})>{};
 
-  /// Each decision's captures' names, by its folder (S527): as the start
-  /// lists them, and listed again as a capture or a settle moves them.
-  final _captures = <String, List<String>>{};
+  /// Each decision's captures, by its folder (S527): as the start lists
+  /// them, and listed again as a capture or a settle moves them.
+  final _captures = <String, _Captures>{};
 
   /// The commits linked to decisions, each read once for the server's
   /// life, by its sha as linked, those of each repository together (S352,
@@ -1291,7 +1291,7 @@ final class DecisionService {
       await _writeOnce('$directory/$folder/$_dayFile', jsonEncode(day));
     }
     // A new decision has no captures to list (S527).
-    _captures[folder] = const [];
+    _captures[folder] = _noCaptures;
     await _writeCode('$directory/$folder', 1, lines);
     await _writeVersion('$directory/$folder', 1, markdown);
     if (copied != null) {
@@ -1703,7 +1703,10 @@ final class DecisionService {
             await parts.remove(name)!.rename(target);
           }
           await _tellCaptures(row);
-          final gaps = _gapsOf(await _optionsOf(row), await _capturesOf(row));
+          final gaps = _gapsOf(
+            await _optionsOf(row),
+            (await _capturesOf(row)).names,
+          );
           final line = _capturedLine(added, replaced);
           return gaps.isEmpty ? line : '$line · $gaps';
         });
@@ -1824,7 +1827,7 @@ final class DecisionService {
     await _addToThread(row, {'kind': 'settle', 'options': chosen});
     var kept = 0;
     var deleted = 0;
-    for (final name in await _capturesOf(row)) {
+    for (final name in (await _capturesOf(row)).names) {
       final option = name.substring(0, name.indexOf('.'));
       if (chosen.any((id) => id.toLowerCase() == option)) {
         kept++;
@@ -2781,6 +2784,7 @@ final class DecisionService {
       final row = await _decisionOf(decisionId);
       if (!asked && (await _commitsOf(row)).isNotEmpty) return false;
       final number = version ?? row.latestVersion;
+      final captures = await _capturesOf(row);
       final snapshot = DecisionViewEvent(
         kind: DecisionViewEventKind.snapshot,
         version: DecisionVersion(
@@ -2788,7 +2792,8 @@ final class DecisionService {
           version: number,
           blocks: await _blocksOf(row, number),
           day: await _dayOf(row),
-          captures: await _capturesOf(row),
+          captures: captures.names,
+          captureSizes: captures.sizes,
           code: await _codeOf(row, number),
           commits: await _linkedCommitsOf(row),
         ),
@@ -2923,13 +2928,15 @@ final class DecisionService {
   _standingRead(Decision row) async {
     try {
       final thread = await _threadOf(row);
+      final captures = await _capturesOf(row);
       return (
         version: DecisionVersion(
           decisionId: row.id!,
           version: row.latestVersion,
           blocks: await _blocksOf(row, row.latestVersion),
           day: await _dayOf(row),
-          captures: await _capturesOf(row),
+          captures: captures.names,
+          captureSizes: captures.sizes,
           code: await _codeOf(row, row.latestVersion),
           commits: const [],
         ),
@@ -3054,7 +3061,7 @@ final class DecisionService {
       final pins = [
         'q',
         for (final block in (await _blocksOf(row, version)).skip(2)) block.id,
-        ...await _capturesOf(row),
+        ...(await _capturesOf(row)).names,
       ];
       if (!pins.contains(pin)) {
         throw _invalid(
@@ -3420,7 +3427,7 @@ final class DecisionService {
     await _read.future;
     final row = _rows[decisionId];
     if (row == null) throw _notFound('no decision $decisionId');
-    if (!(await _capturesOf(row)).contains(name)) {
+    if (!(await _capturesOf(row)).names.contains(name)) {
       throw _notFound('${_idOf(row)} has no capture $name');
     }
     final bytes = await File(
@@ -4197,7 +4204,7 @@ final class DecisionService {
     if (!_views.isClosed) _views.add((decisionId: row.id!, event: event));
   });
 
-  /// Tells [get]'s streams of [row] its captures' names now.
+  /// Tells [get]'s streams of [row] its captures now.
   Future<void> _tellCaptures(Decision row) async {
     // Held as its folder has them now (S527).
     final captures = _captures[row.folder] = await _capturesListed(row);
@@ -4205,7 +4212,8 @@ final class DecisionService {
       row,
       DecisionViewEvent(
         kind: DecisionViewEventKind.captures,
-        captures: captures,
+        captures: captures.names,
+        captureSizes: captures.sizes,
       ),
     );
   }
@@ -4747,12 +4755,12 @@ final class DecisionService {
       () => (version: held.version, lines: held.code),
     );
     _addressed.putIfAbsent(row.folder, () => held.addresses);
-    _captures.putIfAbsent(row.folder, () => List.unmodifiable(held.captures));
+    _captures.putIfAbsent(row.folder, () => held.captures);
     return true;
   }
 
   /// Holds [row]'s standing, read from its folder (S527): its thread, its
-  /// latest version and its code references, and its captures' names, as
+  /// latest version and its code references, and its captures, as
   /// the start reads each decision's once. One whose files can't be read
   /// is left to what reads it, which says so.
   Future<void> _hold(Decision row) async {
@@ -5344,26 +5352,42 @@ final class DecisionService {
       DecisionCode.fromJson(code as Map<String, dynamic>),
   ]);
 
-  /// The names of [row]'s captures, in name order, as held ([_captures]):
-  /// listed from its folder the first time, unless a write listed them
-  /// meanwhile, which holds what it wrote.
-  Future<List<String>> _capturesOf(Decision row) async {
+  /// [row]'s captures, as held ([_captures]): listed from its folder the
+  /// first time, unless a write listed them meanwhile, which holds what it
+  /// wrote.
+  Future<_Captures> _capturesOf(Decision row) async {
     if (_captures[row.folder] case final held?) return held;
     final listed = await _capturesListed(row);
     return _captures[row.folder] ??= listed;
   }
 
-  /// The names of [row]'s captures in its folder now, in name order.
-  Future<List<String>> _capturesListed(Decision row) async {
+  /// [row]'s captures in its folder now, each with its size.
+  Future<_Captures> _capturesListed(Decision row) async {
     final folder = Directory('$directory/${row.folder}/captures');
-    if (!await folder.exists()) return [];
-    final names = <String>[];
+    if (!await folder.exists()) return _noCaptures;
+    final sizes = <String, (int, int)?>{};
     await for (final entry in folder.list(followLinks: false)) {
       if (entry is File && entry.path.endsWith('.png')) {
-        names.add(_nameOf(entry));
+        sizes[_nameOf(entry)] = await PageService._pngSizeOf(entry.path);
       }
     }
-    return List.unmodifiable(names..sort());
+    return _capturesBy(sizes);
+  }
+
+  /// A decision's with none.
+  static const _Captures _noCaptures = (names: [], sizes: []);
+
+  /// The captures [sizes] names, in name order.
+  static _Captures _capturesBy(Map<String, (int, int)?> sizes) {
+    final names = List<String>.unmodifiable(sizes.keys.toList()..sort());
+    return (
+      names: names,
+      sizes: List.unmodifiable([
+        for (final name in names)
+          if (sizes[name] case (final width, final height))
+            CaptureSize(name: name, width: width, height: height),
+      ]),
+    );
   }
 
   static String _nameOf(FileSystemEntity entry) => _nameOfPath(entry.path);
@@ -5569,6 +5593,10 @@ typedef _Asked = ({
 /// of the repository that holds it, null for its project's own (S702), as
 /// one linked before it.
 typedef _LinkedCommit = ({String sha, String? gitDir});
+
+/// A decision's captures: their [names], in name order, and how large each
+/// one is whose header says it.
+typedef _Captures = ({List<String> names, List<CaptureSize> sizes});
 
 /// The repository a linked commit is of: its project's own, by the
 /// project's id, else another, by its git directory (S702).

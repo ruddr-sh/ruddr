@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
@@ -143,6 +144,13 @@ wire.DecisionViewEvent p8Snapshot({
       ),
     ],
     captures: ['a.phone.2560.light.png', 'b.phone.2560.light.png'],
+    captureSizes: [
+      wire.CaptureSize(
+        name: 'a.phone.2560.light.png',
+        width: 780,
+        height: 1976,
+      ),
+    ],
   ),
   thread: [p8Note()],
 );
@@ -348,7 +356,7 @@ void main() {
 
     test(
       'when its snapshot comes, '
-      'then its view has its question, its options, its captures and its thread.',
+      'then its view has its question, its options, its captures, with the size it tells, and its thread.',
       () async {
         api.decisionViews[8]!.last.add(p8Snapshot());
         final view = await views.next;
@@ -358,12 +366,14 @@ void main() {
             view.question,
             [for (final option in view.options) option.title],
             view.captures,
+            view.captureSizes,
             [for (final entry in view.thread) entry.text],
           ],
           [
             "Where does the live app's window go?",
             ['Docked, with Pop out', 'Always its own window'],
             ['a.phone.2560.light.png', 'b.phone.2560.light.png'],
+            {'a.phone.2560.light.png': const Size(780, 1976)},
             ['Pop-out or the expand button that we have already added'],
           ],
         );
@@ -501,26 +511,37 @@ void main() {
       );
     });
 
-    test('when its captures change after its snapshot, '
-        'then its view has their names now, to be read once more.', () async {
-      api.decisionViews[8]!.last.add(p8Snapshot());
-      final first = await views.next;
-      api.decisionViews[8]!.last.add(
-        wire.DecisionViewEvent(
-          kind: wire.DecisionViewEventKind.captures,
-          captures: ['a.phone.2560.light.png'],
-        ),
-      );
-      final view = await views.next;
+    test(
+      'when its captures change after its snapshot, '
+      'then its view has their names and sizes now, to be read once more.',
+      () async {
+        api.decisionViews[8]!.last.add(p8Snapshot());
+        final first = await views.next;
+        api.decisionViews[8]!.last.add(
+          wire.DecisionViewEvent(
+            kind: wire.DecisionViewEventKind.captures,
+            captures: ['a.phone.2560.light.png'],
+            captureSizes: [
+              wire.CaptureSize(
+                name: 'a.phone.2560.light.png',
+                width: 2160,
+                height: 1350,
+              ),
+            ],
+          ),
+        );
+        final view = await views.next;
 
-      expect(
-        [view.captures, view.capturesRead],
-        [
-          ['a.phone.2560.light.png'],
-          first.capturesRead + 1,
-        ],
-      );
-    });
+        expect(
+          [view.captures, view.captureSizes, view.capturesRead],
+          [
+            ['a.phone.2560.light.png'],
+            {'a.phone.2560.light.png': const Size(2160, 1350)},
+            first.capturesRead + 1,
+          ],
+        );
+      },
+    );
 
     test('when an event of a kind the app does not know comes before a note, '
         "then the next view is the note's.", () async {

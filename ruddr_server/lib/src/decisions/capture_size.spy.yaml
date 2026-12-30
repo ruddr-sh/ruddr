@@ -1,0 +1,8 @@
+### How large one of a decision's captures is, in pixels, as its header says
+### (A654).
+class: CaptureSize
+fields:
+  ### The capture's file name.
+  name: String
+  width: int
+  height: int

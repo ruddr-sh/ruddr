@@ -1,6 +1,6 @@
 import 'dart:collection' show UnmodifiableSetView;
 import 'dart:typed_data';
-import 'dart:ui' show Color;
+import 'dart:ui' show Color, Size;
 
 import 'package:clock/clock.dart' show clock;
 import 'package:flutter/foundation.dart' show TargetPlatform;
@@ -888,8 +888,18 @@ DecisionView decisionViewOf(
       ),
   ],
   captures: List.unmodifiable(version.captures),
+  captureSizes: captureSizesOf(version.captureSizes),
   commits: decisionCommitsOf(version.commits),
 ).gainedAll([for (final entry in thread) ?decisionEntryOf(entry)]);
+
+/// How large each of a decision's captures is, by its name, as [sizes] tells
+/// them: none from a server that doesn't.
+Map<String, Size> captureSizesOf(List<wire.CaptureSize>? sizes) =>
+    Map.unmodifiable({
+      for (final wire.CaptureSize(:name, :width, :height)
+          in sizes ?? const <wire.CaptureSize>[])
+        name: Size(width.toDouble(), height.toDouble()),
+    });
 
 /// [commits], linked to a decision, as its panel lists them: none from a
 /// server that doesn't carry them.

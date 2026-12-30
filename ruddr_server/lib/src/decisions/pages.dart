@@ -556,16 +556,26 @@ final class PageService {
   }
 
   /// The width and height in pixels of the PNG at [path], from its header;
-  /// null for a file that isn't there or is no PNG.
+  /// null for a file that can't be read or is no PNG.
   static Future<(int, int)?> _pngSizeOf(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return null;
     final head = <int>[];
-    await for (final chunk in file.openRead(0, 24)) {
-      head.addAll(chunk);
+    try {
+      await for (final chunk in File(path).openRead(0, _pngHead)) {
+        head.addAll(chunk);
+      }
+    } on FileSystemException {
+      return null;
     }
+    return _pngSizeIn(head);
+  }
+
+  /// How much of a PNG its size is read from.
+  static const _pngHead = 24;
+
+  /// The size a PNG says in its first bytes, [head]; null for no PNG's.
+  static (int, int)? _pngSizeIn(List<int> head) {
     const signature = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
-    if (head.length < 24) return null;
+    if (head.length < _pngHead) return null;
     for (var i = 0; i < signature.length; i++) {
       if (head[i] != signature[i]) return null;
     }
@@ -575,7 +585,8 @@ final class PageService {
         head[offset + 1] << 16 |
         head[offset + 2] << 8 |
         head[offset + 3];
-    return (at(16), at(20));
+    final (width, height) = (at(16), at(20));
+    return width == 0 || height == 0 ? null : (width, height);
   }
 
   /// [text] read as JSON; null for text that isn't.

@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../decisions/capture_size.dart' as _it39x5yo;
 import '../decisions/decision_block.dart' as _ifc3xkzw;
 import '../decisions/decision_code.dart' as _inzt7pq9;
 import '../decisions/decision_commit.dart' as _ilhdgqcx;
@@ -27,6 +28,7 @@ abstract class DecisionVersion
     required this.blocks,
     this.day,
     required this.captures,
+    this.captureSizes,
     this.code,
     this.commits,
   });
@@ -37,6 +39,7 @@ abstract class DecisionVersion
     required List<_ifc3xkzw.DecisionBlock> blocks,
     _ij6t9r5y.SaidDay? day,
     required List<String> captures,
+    List<_it39x5yo.CaptureSize>? captureSizes,
     List<_inzt7pq9.DecisionCode>? code,
     List<_ilhdgqcx.DecisionCommit>? commits,
   }) = _DecisionVersionImpl;
@@ -56,6 +59,11 @@ abstract class DecisionVersion
       captures: _iiuo4gst.Protocol().deserialize<List<String>>(
         jsonSerialization['captures'],
       ),
+      captureSizes: jsonSerialization['captureSizes'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_it39x5yo.CaptureSize>>(
+              jsonSerialization['captureSizes'],
+            ),
       code: jsonSerialization['code'] == null
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_inzt7pq9.DecisionCode>>(
@@ -85,6 +93,11 @@ abstract class DecisionVersion
   /// `<option>.<state>.<width>.<theme>.png`, in name order.
   List<String> captures;
 
+  /// How large each of them is, in their order, so that the app has each
+  /// one's place before its picture comes (A654); one whose header can't be
+  /// read isn't among them. Null from a server that didn't tell them yet.
+  List<_it39x5yo.CaptureSize>? captureSizes;
+
   /// The lines of its code references the server read, in its blocks'
   /// order, each block's in its order; null for a version written before
   /// the server kept them.
@@ -105,6 +118,8 @@ abstract class DecisionVersion
     List<_ifc3xkzw.DecisionBlock>? blocks,
     _ij6t9r5y.SaidDay? day = const _UndefinedDecisionVersion$day(),
     List<String>? captures,
+    List<_it39x5yo.CaptureSize>? captureSizes =
+        const _isc.$UndefinedList<_it39x5yo.CaptureSize>(),
     List<_inzt7pq9.DecisionCode>? code =
         const _isc.$UndefinedList<_inzt7pq9.DecisionCode>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
@@ -119,6 +134,8 @@ abstract class DecisionVersion
       'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
       if (day != null) 'day': day?.toJson(),
       'captures': captures.toJson(),
+      if (captureSizes != null)
+        'captureSizes': captureSizes?.toJson(valueToJson: (v) => v.toJson()),
       if (code != null) 'code': code?.toJson(valueToJson: (v) => v.toJson()),
       if (commits != null)
         'commits': commits?.toJson(valueToJson: (v) => v.toJson()),
@@ -134,6 +151,10 @@ abstract class DecisionVersion
       'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (day != null) 'day': day?.toJsonForProtocol(),
       'captures': captures.toJson(),
+      if (captureSizes != null)
+        'captureSizes': captureSizes?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (code != null)
         'code': code?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (commits != null)
@@ -159,6 +180,7 @@ class _DecisionVersionImpl extends DecisionVersion {
     required List<_ifc3xkzw.DecisionBlock> blocks,
     _ij6t9r5y.SaidDay? day,
     required List<String> captures,
+    List<_it39x5yo.CaptureSize>? captureSizes,
     List<_inzt7pq9.DecisionCode>? code,
     List<_ilhdgqcx.DecisionCommit>? commits,
   }) : super._(
@@ -167,6 +189,7 @@ class _DecisionVersionImpl extends DecisionVersion {
          blocks: blocks,
          day: day,
          captures: captures,
+         captureSizes: captureSizes,
          code: code,
          commits: commits,
        );
@@ -181,6 +204,8 @@ class _DecisionVersionImpl extends DecisionVersion {
     List<_ifc3xkzw.DecisionBlock>? blocks,
     _ij6t9r5y.SaidDay? day = const _UndefinedDecisionVersion$day(),
     List<String>? captures,
+    List<_it39x5yo.CaptureSize>? captureSizes =
+        const _isc.$UndefinedList<_it39x5yo.CaptureSize>(),
     List<_inzt7pq9.DecisionCode>? code =
         const _isc.$UndefinedList<_inzt7pq9.DecisionCode>(),
     List<_ilhdgqcx.DecisionCommit>? commits =
@@ -192,6 +217,9 @@ class _DecisionVersionImpl extends DecisionVersion {
       blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
       day: day is _isc.UndefinedSentinel ? this.day?.copyWith() : day,
       captures: captures ?? this.captures.map((e0) => e0).toList(),
+      captureSizes: captureSizes is _isc.UndefinedSentinel
+          ? this.captureSizes?.map((e0) => e0.copyWith()).toList()
+          : captureSizes,
       code: code is _isc.UndefinedSentinel
           ? this.code?.map((e0) => e0.copyWith()).toList()
           : code,

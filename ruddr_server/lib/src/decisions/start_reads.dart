@@ -3,14 +3,14 @@ part of 'decision_service.dart';
 /// What a decision's folder holds that the start holds of it (S527): its
 /// latest version [version], its Markdown as sent and in blocks, its code
 /// references' lines, whether its options name their states, and its
-/// captures' names.
+/// captures.
 typedef _DecisionRead = ({
   int version,
   String markdown,
   List<DecisionBlock> blocks,
   List<DecisionCode>? code,
   bool addresses,
-  List<String> captures,
+  _Captures captures,
 });
 
 /// What a page's folder holds that the start holds of it (S527, S600): its
@@ -126,14 +126,28 @@ final class _StartReads {
     }
   }
 
-  /// The names of the captures [folder] holds, in name order.
-  static List<String> _capturesIn(String folder) {
+  /// The captures [folder] holds, each with its size.
+  static _Captures _capturesIn(String folder) {
     final captures = Directory('$folder/captures');
-    if (!captures.existsSync()) return const [];
-    return [
+    if (!captures.existsSync()) return DecisionService._noCaptures;
+    return DecisionService._capturesBy({
       for (final entry in captures.listSync(followLinks: false))
         if (entry is File && entry.path.endsWith('.png'))
-          DecisionService._nameOf(entry),
-    ]..sort();
+          DecisionService._nameOf(entry): _sizeOf(entry),
+    });
+  }
+
+  /// The size of the PNG [file]; null for one that can't be read, or is none.
+  static (int, int)? _sizeOf(File file) {
+    try {
+      final open = file.openSync();
+      try {
+        return PageService._pngSizeIn(open.readSync(PageService._pngHead));
+      } finally {
+        open.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    }
   }
 }

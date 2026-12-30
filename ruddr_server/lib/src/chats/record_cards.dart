@@ -11,8 +11,9 @@ import '../generated/protocol.dart';
 abstract final class RecordCards {
   /// [whole] as its card reads it: its row; its latest version's question,
   /// each option's id, title and mark, a check's context and code lines,
-  /// and its captures' names, its options' words blank and its commits
-  /// left out; and each entry of its thread as [decisionEntry] has it.
+  /// and its captures' names, its options' words blank, its captures' sizes
+  /// and its commits left out; and each entry of its thread as
+  /// [decisionEntry] has it.
   static ChatDecision decision(ChatDecision whole) => ChatDecision(
     decision: whole.decision,
     version: version(whole.version, kind: whole.decision.kind),
@@ -32,6 +33,7 @@ abstract final class RecordCards {
             ? block
             : block.copyWith(text: ''),
     ],
+    captureSizes: null,
     commits: null,
   );
 

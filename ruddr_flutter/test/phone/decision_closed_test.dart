@@ -809,6 +809,17 @@ void main() {
           onDecision(find.byType(CaptureWell)),
         );
 
+        // B's comes drawn as A's was.
+        for (final MapEntry(key: name, value: bytes)
+            in PhoneDecisionPage.p13CaptureBytes.entries) {
+          if (name.startsWith('a.')) {
+            backend.setCapture(
+              PhoneDecisionPage.p13.id,
+              name.replaceFirst('a.', 'b.'),
+              bytes,
+            );
+          }
+        }
         backend.tellView(
           PhoneDecisionPage.p13.id,
           PhoneDecisionPage.p13View.copyWith(capturesRead: 7),
