@@ -33,6 +33,16 @@ const kitBaseId = 'ruddr-kit-base';
 bool isMarkdownFile(String path) =>
     RegExp(r'\.(md|markdown)$', caseSensitive: false).hasMatch(path);
 
+/// What a Markdown file's page lets its browser do (S959): run no script, as
+/// none it holds is Ruddr's, open no frame or object, send no form, and take no
+/// other place for the page's own. So what the server's drawing of it would miss
+/// of a script a file brings runs nothing. The script that takes your notes and
+/// your edits is the view's, which puts it on each page by itself, whatever the
+/// page's policy.
+const markdownPolicy =
+    "script-src 'none'; object-src 'none'; frame-src 'none'; "
+    "form-action 'none'; base-uri 'none'";
+
 /// Where a page finds the app's letters (A633), beside the kit, from the
 /// root of whatever serves it: Geist for its text, JetBrains Mono for code
 /// (chat.md, JetBrains Mono for code). The app's page view, on the desktop
