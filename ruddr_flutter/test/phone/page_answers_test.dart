@@ -97,12 +97,17 @@ Future<void> answerInSheet(
   await phone.tapAndSettle(tester, inSheet(find.text('Answer $option')));
 }
 
-/// Opens the page's sheet, taps n4's row and n4's words, which shows its
-/// Edit and Delete, and taps its Edit.
+/// Opens the page's sheet, taps n4's row, then n4's Edit ([tapEditOfN4]).
 Future<void> editN4(WidgetTester tester) async {
   await openPageSheet(tester);
   await tester.tap(n4Row);
   await letPageSettle(tester);
+  await tapEditOfN4(tester);
+}
+
+/// Taps n4's words in its thread, whole in the page's sheet, which shows its
+/// Edit and Delete, and taps its Edit.
+Future<void> tapEditOfN4(WidgetTester tester) async {
   final words = find.descendant(
     of: threadOn(PagesPage.n4.text!),
     matching: find.textContaining(PagesPage.n4.words!),

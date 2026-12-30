@@ -363,6 +363,16 @@ Touch<AgentPageView> postingDrafts(
   );
 }
 
+/// Whether what you pressed on [on], a page or a question of its, is on its way
+/// to the server, which can still refuse it: what it makes of it can go back.
+bool pressGoing(WidgetRef ref, Object? on) => ref.watch(
+  actsProvider.select(
+    (acts) => acts.any(
+      (act) => !act.answered && act.touches.any((touch) => touch.key == on),
+    ),
+  ),
+);
+
 /// The other way of [notes], which a page's switch turns them to.
 PageNotes turnedNotes(PageNotes notes) => switch (notes) {
   PageNotes.together => PageNotes.atOnce,

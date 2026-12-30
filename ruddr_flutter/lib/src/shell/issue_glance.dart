@@ -1373,6 +1373,7 @@ bool useIssueReplyEdit(WidgetRef ref, ProjectId project, IssueGlance? issue) {
     ref,
     box: number == null ? null : _issueDraftBox(project, repository, number),
     draft: reply == null ? null : _replyId(reply),
+    reads: reply?.words,
     into: into,
     // Your reply is GitHub's to have, whichever side the box stands on.
     onBack: () =>
@@ -1894,8 +1895,11 @@ class IssueBox extends HookConsumerWidget {
       );
       gone();
       // They're on its card now, waiting for Post: the server, which keeps
-      // the box's until then, keeps what the box holds since (S591).
-      sync.typed(box);
+      // the box's until then, keeps what the box holds since (S591), with no
+      // pause, for Ruddr to close on it.
+      sync
+        ..typed(box)
+        ..writesNow(box);
       onDone?.call();
       if (onPost case final asks?) return asks();
       if (context.mounted) posts.value = Object();
@@ -2094,7 +2098,7 @@ class PostReplySheet extends ConsumerWidget {
       post: (sheet) =>
           backend.postIssueReply(project, number, words: sheet.words),
       close: close,
-      body: (sheet, _) => [
+      body: (sheet, _, _) => [
         Text(
           postedAsLabel(sheet.login, sheet.repository, sheet.notifies),
           style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),

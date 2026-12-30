@@ -1641,6 +1641,7 @@ List<Widget> _usePageEntries(
                 review.value?.unitOf(note.path.split('/').first)?.status,
           ),
         );
+  final undecided = row == null || pressGoing(ref, page);
   bool queued(PageEntry entry) => row?.queued(entry) ?? false;
   bool waits(PageEntry entry) => row?.waitsToGo(entry) ?? false;
   // One that went to an agent that ended before it was given it waits for the
@@ -1686,6 +1687,7 @@ List<Widget> _usePageEntries(
             PageEntryKind.note || PageEntryKind.write => WaitingToSend(
               waits: waits(entry),
               waitsLine: waitsLine,
+              undecided: undecided,
               // Then Queued until its agent is given it (L96).
               queued: queued(entry) ? queuedLabel(away) : null,
               saysQueued: !sharing.contains(entry),
@@ -1699,6 +1701,8 @@ List<Widget> _usePageEntries(
               edit: switch (entry.id) {
                 final id? when !stays(entry) => (
                   draft: pageEditDraft(page, id),
+                  note: id,
+                  into: noteBoxOf(page, note),
                   words: entry.words ?? '',
                   chips: entry.chips,
                   images: () => keptImagesOf(
@@ -1855,14 +1859,14 @@ List<Widget> _usePageEntries(
         ),
   ];
   // Then your words on their way in it (A338).
-  final going = _goingIn(
+  final yours = _goingIn(
     ref,
     noteBoxOf(page, note),
     entries,
     chat: chat,
     now: now,
   );
-  if (onSeen == null) return [...shown, ...going];
+  if (onSeen == null) return [...shown, ...yours];
   final replies = [
     for (final entry in entries)
       if (_drawnIn(entry)) entry.id,
@@ -1876,7 +1880,7 @@ List<Widget> _usePageEntries(
         onSeen: onSeen,
         child: each,
       ),
-    ...going,
+    ...yours,
   ];
 }
 

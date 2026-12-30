@@ -396,6 +396,30 @@ void main() {
     );
 
     testWidgets(
+      'when your comment is written there and the server has it, it is kept as your reply, Ruddr closed on that and started again, '
+      'then its box holds nothing.',
+      (tester) async {
+        await opensIssue(tester);
+        await turnBoxTo(tester, BoxSwitch.commentLabel);
+        await writeInBox(tester, note);
+        await tester.pump(draftPause);
+        await tester.tap(inIssue(find.text(PostReplyButton.label)));
+        await deliver(tester);
+        await closeWindow(tester);
+
+        await opensIssue(tester);
+
+        expect(
+          (
+            words: boxShows(tester).words,
+            replies: repliesWaiting(tester).join(' / '),
+          ),
+          (words: '', replies: note),
+        );
+      },
+    );
+
+    testWidgets(
       'when Read only the socket path. is given to Release notes from its Start with the server out of reach, Ruddr closed and started again once it is back, and Release notes clicked in its Start once more, '
       'then it is given the issue once, under the id it had.',
       (tester) async {

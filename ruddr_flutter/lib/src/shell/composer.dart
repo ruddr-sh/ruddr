@@ -615,6 +615,20 @@ class BoxLook {
     wordsAtTop: true,
   );
 
+  /// The Text of Post as an issue (design page 25's `.postsh .in`): on the
+  /// well, as its Title is, room for four lines at the least, its words at its
+  /// top.
+  static const issueText = BoxLook(
+    padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+    radius: Radii.card,
+    least: 4 * 1.55 * FontSizes.s + 16,
+    fontSize: FontSizes.s,
+    lines: 10,
+    words: EdgeInsets.zero,
+    lineHeight: 1.55,
+    wordsAtTop: true,
+  );
+
   /// The line that goes after your notes, under an ask's words in its box
   /// (A675): a second field there, with no edge and no ground of its own.
   static const underAsk = BoxLook(
@@ -2078,6 +2092,7 @@ class MessageBox extends HookConsumerWidget {
     this.autofocus = false,
     this.typeIn,
     this.enterSends = true,
+    this.still = false,
     this.cursor,
     this.lists,
     this.onEdited,
@@ -2256,6 +2271,10 @@ class MessageBox extends HookConsumerWidget {
   /// doesn't, as in a note, Enter starts a new line there too, and Ctrl+Enter
   /// alone gives it.
   final bool enterSends;
+
+  /// Whether it takes no words, as what it holds is on its way from a place
+  /// that goes with it, and would keep nothing you'd add (A613).
+  final bool still;
 
   /// The pointer's look over its words; the text's when null.
   final MouseCursor? cursor;
@@ -2447,7 +2466,10 @@ class MessageBox extends HookConsumerWidget {
     // What you write is its place's, and what comes back to the place, such
     // as a message that didn't go, comes into the field.
     // A mark of no image of the box's, or one again, as a copy and a paste
-    // of its marker make, goes as it comes (A66).
+    // of its marker make, goes as it comes (A66). It's its place's words as
+    // they stand by then, which can take none for a while, as an issue on its
+    // way does.
+    final wordsNow = useRef(words)..value = words;
     useEffect(() {
       void wrote() {
         final value = controller.value;
@@ -2468,6 +2490,7 @@ class MessageBox extends HookConsumerWidget {
         clears();
         // What its place keeps comes into the field with its chips' edges
         // ([chipsApart]): those alone are no write of yours.
+        final words = wordsNow.value;
         if (chipsApartIn(marked(words.read(ref), comes: false)) ==
             controller.text) {
           return;
@@ -2679,7 +2702,7 @@ class MessageBox extends HookConsumerWidget {
           ),
         ),
       );
-      if (!cut) return;
+      if (!cut || still) return;
       controller.value = TextEditingValue(
         text:
             selection.textBefore(value.text) + selection.textAfter(value.text),
@@ -2693,6 +2716,7 @@ class MessageBox extends HookConsumerWidget {
     // markers aren't in the words, and in any box a mention written out its
     // chip; else the field pastes the text as it is. Whether it pasted.
     Future<bool> pasteTokens() async {
+      if (still) return true;
       final to = draft;
       final pasted = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       if (pasted == null || !context.mounted || to != draft) return false;
@@ -3061,6 +3085,7 @@ class MessageBox extends HookConsumerWidget {
                   textCapitalization: sentenceCapitalization,
                   controller: controller,
                   focusNode: focus,
+                  readOnly: still,
                   autofocus: autofocus,
                   // A key, a paste or a cut of yours, never a write of the
                   // app's to the controller.

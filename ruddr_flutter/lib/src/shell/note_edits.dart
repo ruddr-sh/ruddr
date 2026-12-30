@@ -16,6 +16,7 @@ import 'composer.dart' show composerDraftsProvider, whyNotSent;
 import 'composer_images.dart' show composerImagesProvider;
 import 'decisions_state.dart'
     show decisionEditDraft, decisionEntrySent, editingOnDecision;
+import 'draft_in_place.dart' show draftEditsProvider, editLeftIn;
 import 'draft_sync.dart' show draftSyncProvider;
 import 'kept_boxes.dart' show KeptBox;
 import 'kept_sends.dart' show keptSendsProvider;
@@ -160,12 +161,14 @@ typedef OpenEdit = ({
 
 /// What [note]'s box holds of it, on any of your devices, which goes in its
 /// place when it does ([NoteEdits.keepOpen]), as [read] finds it; null for the
-/// words it has already, or none, which leave it as it was.
+/// words it has already, or none, which leave it as it was, and for an edit
+/// you left, which waits for its next Edit (A702).
 OpenEdit? openEditOf(
   T Function<T>(ProviderListenable<T> provider) read,
   WaitingNote note,
 ) {
   final box = note.box;
+  if (read(editLeftIn(box))) return null;
   final sent = sentForm(
     read(composerDraftsProvider.select((words) => words[box])) ?? '',
     read(composerImagesProvider.select((images) => images[box])) ?? const [],
@@ -231,15 +234,19 @@ class NoteEdits {
 
   /// Keeps what each of [notes] is being edited to, as they're about to go, so
   /// that their agent gets your words as you've just edited them: what its box
-  /// holds, on any of your devices, and an edit still on its way. One the
-  /// server doesn't keep is back in its box, with why, and `kept` fails with
-  /// it, as [Refused], once each has its answer.
+  /// holds, on any of your devices, but for an edit you left (A702), and an
+  /// edit still on its way. One the server doesn't keep is back in its box,
+  /// with why, and `kept` fails with it, as [Refused], once each has its
+  /// answer.
   OpenEdits keepOpen(Iterable<WaitingNote> notes) {
     final touches = <Touch<Object>>[];
     final going = <Future<void>>[];
     for (final note in notes) {
       if (_going[note.box] case final before?) going.add(_answered(before));
-      if (!_ref.read(draftSyncProvider).holds(note.box).holds) continue;
+      if (!_ref.read(draftSyncProvider).holds(note.box).holds ||
+          _ref.read(draftEditsProvider.notifier).left(note.box)) {
+        continue;
+      }
       if (_take(note) case (:final touch, :final kept)) {
         // A server that may take one twice tells none by its id.
         if (_ref.read(sendsAgainProvider)) touches.add(touch);
@@ -258,10 +265,12 @@ class NoteEdits {
   ({Touch<Object> touch, Future<void> kept})? _take(WaitingNote note) {
     final box = note.box;
     final drafts = _ref.read(composerDraftsProvider.notifier);
+    final edits = _ref.read(draftEditsProvider.notifier);
     final open = openEditOf(_ref.read, note);
     _ref.read(composerImagesProvider.notifier).take(box, drafts.wordsIn(box));
     if (open == null) {
       drafts.sent(box);
+      edits.saved(box);
       return null;
     }
     final (:text, :images, :chips) = open;
@@ -279,12 +288,14 @@ class NoteEdits {
           chips: picks is List<MessageChip> ? picks : chips,
         );
     drafts.sent(box);
+    final begun = edits.saved(box);
     Future<void> goes() async {
       try {
         await _goes(note, edit, picks: picks);
       } catch (error) {
         if (_ref.mounted) {
           drafts.restore(box, text, images: images, why: whyNotSent(error));
+          edits.again(box, begun);
         }
         rethrow;
       }

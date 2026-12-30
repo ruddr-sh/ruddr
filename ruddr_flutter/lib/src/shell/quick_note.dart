@@ -37,6 +37,7 @@ import 'open_chat.dart';
 import 'project_choice_menu.dart';
 import 'rail_state.dart';
 import 'window_keys.dart' show Keys;
+import '../widgets/primary_enter.dart';
 import '../widgets/primary_key.dart';
 import 'draft_sync.dart';
 import 'kept_boxes.dart';
@@ -766,24 +767,6 @@ class _NoteDialog extends HookConsumerWidget {
         ),
       ],
     );
-    // Ctrl+Enter, ⌘Enter on macOS, in the title keeps the note, as the
-    // box's does, but not as it ends a word an input method is composing;
-    // the dialog's notifier reads the title as it is now, typed in the same
-    // frame too.
-    KeyEventResult keepFromTitle(FocusNode node, KeyEvent event) {
-      final keys = HardwareKeyboard.instance;
-      if (event is KeyUpEvent ||
-          (event.logicalKey != LogicalKeyboardKey.enter &&
-              event.logicalKey != LogicalKeyboardKey.numpadEnter) ||
-          !primaryHeld(keys) ||
-          keys.isShiftPressed ||
-          titled.value.composing.isValid) {
-        return KeyEventResult.ignored;
-      }
-      notes.keep();
-      return KeyEventResult.handled;
-    }
-
     const titleLabel = 'Title (optional)';
     final titleField = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -866,10 +849,11 @@ class _NoteDialog extends HookConsumerWidget {
             spacing: 8,
             children: [
               head,
-              Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onKeyEvent: keepFromTitle,
+              // The dialog's notifier reads the title as it is now, typed in
+              // the same frame too.
+              PrimaryEnter(
+                controller: titled,
+                onPress: notes.keep,
                 child: MergeSemantics(
                   child: Semantics(label: titleLabel, child: titleField),
                 ),

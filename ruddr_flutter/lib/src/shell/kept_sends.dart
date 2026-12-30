@@ -231,8 +231,9 @@ class KeepsSends {
 
   final _sends = <String, KeptSend>{};
 
-  /// The ids of those on their way from here now ([until]).
-  final _going = <String>{};
+  /// Those on their way from here now ([until]), by their ids, each with its
+  /// end.
+  final _going = <String, ({KeptSend send, Future<void> ends})>{};
 
   /// The ids of those you took back while they go ([drop]).
   final _dropped = <String>{};
@@ -349,20 +350,36 @@ class KeepsSends {
 
   /// What of [project]'s notes you posted as issues goes with each of them the
   /// server no longer holds, as [holds] says, as an issue made after all does.
-  void issuesIn(ProjectId project, bool Function(String note) holds) {
+  /// Those notes, by their ids.
+  Set<String> issuesIn(ProjectId project, bool Function(String note) holds) {
     final gone = [
       for (final KeptSend(:to, :sendId) in _sends.values)
         if (to case ToNewIssue(
           project: final its,
           :final note,
         ) when its == project && !holds(note))
-          sendId,
+          (sendId: sendId, note: note),
     ];
-    gone.forEach(letGo);
+    for (final (:sendId, note: _) in gone) {
+      letGo(sendId);
+    }
+    return {for (final (sendId: _, :note) in gone) note};
   }
 
   /// Whether the send [sendId] is on its way from here now.
-  bool isGoing(String sendId) => _going.contains(sendId);
+  bool isGoing(String sendId) => _going.containsKey(sendId);
+
+  /// The issue you posted of note [note] that's on its way from here now, as it
+  /// went, and its end, once GitHub has it, failing as its Post does (A702);
+  /// null for none.
+  ({String title, String text, Future<void> ends})? issueGoing(String note) => [
+    for (final (:send, :ends) in _going.values)
+      if (send.to case ToNewIssue(
+        note: final posted,
+        :final title,
+      ) when posted == note)
+        (title: title, text: send.words, ends: ends),
+  ].lastOrNull;
 
   /// Gives [send], by [call], told whether it waited before, to the server
   /// until it answers, and answers what it made (A515, A517): an answer
@@ -397,22 +414,32 @@ class KeepsSends {
     void Function()? waits,
   }) {
     final never = Completer<({T made})?>();
-    return _until(
-      send,
-      call,
-      from: from,
-      draft: draft,
-      ended: Future.any([?ended, _closed.future]),
-      waited: waited,
-      goesUp: goesUp,
-      kept: keeps,
-      stays: stays,
-      waits: waits,
-    ).then(
-      (sent) => _ref.mounted ? sent : never.future,
-      onError: (Object error, StackTrace stack) =>
-          _ref.mounted ? Error.throwWithStackTrace(error, stack) : never.future,
-    );
+    final sent =
+        _until<T>(
+          send,
+          call,
+          from: from,
+          draft: draft,
+          ended: Future.any([?ended, _closed.future]),
+          waited: waited,
+          goesUp: goesUp,
+          kept: keeps,
+          stays: stays,
+          waits: waits,
+        ).then<({T made})?>(
+          (sent) => _ref.mounted ? sent : never.future,
+          onError: (Object error, StackTrace stack) => _ref.mounted
+              ? Error.throwWithStackTrace(error, stack)
+              : never.future,
+        );
+    // Heard first, so that it goes no more by the time its sender hears it.
+    _going[send.sendId] = (send: send, ends: sent);
+    sent.whenComplete(() {
+      if (identical(_going[send.sendId]?.ends, sent)) {
+        _going.remove(send.sendId);
+      }
+    }).ignore();
+    return sent;
   }
 
   Future<({T made})?> _until<T>(
@@ -460,7 +487,6 @@ class KeepsSends {
       if (goesUp) waitsNow();
     });
     _soon.add(soon);
-    _going.add(send.sendId);
     try {
       final sent = await sendInTurn<T>(
         _ref.read(backendProvider).reach,
@@ -489,7 +515,6 @@ class KeepsSends {
     } finally {
       soon.cancel();
       _soon.remove(soon);
-      _going.remove(send.sendId);
     }
   }
 
