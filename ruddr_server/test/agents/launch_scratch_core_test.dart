@@ -10,6 +10,7 @@ import 'package:ruddr_server/src/agents/agent_machine.dart' show AgentMachine;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:test/test.dart';
 
 import '../contract/support/kit.dart';
@@ -437,7 +438,8 @@ void main() {
 /// A scratch core whose login shells find the agents [install] puts on
 /// their PATH, and the agent service on it; with [subscriptions], Claude's
 /// besides Main (S203), a chat on one launches with its token's file in
-/// [credentials], and a new one starts on the one [startsOn] names.
+/// [credentials], and a new one starts on the one [startsOn] names; with
+/// [projects], each chat joins its folder's (S837).
 Future<(ScratchCore, AgentService)> scratchAgents(
   TestSessionBuilder sessionBuilder,
   Future<void> Function(ScratchCore core) install, {
@@ -445,6 +447,7 @@ Future<(ScratchCore, AgentService)> scratchAgents(
   Subscriptions? subscriptions,
   String? credentials,
   Future<int?> Function()? startsOn,
+  ProjectService? projects,
 }) async {
   final core = await ScratchCore.start();
   addTearDown(core.stop);
@@ -455,6 +458,8 @@ Future<(ScratchCore, AgentService)> scratchAgents(
     withSession: <T>(action) => action(sessionBuilder.build()),
     startLimit: startLimit,
     credentials: credentials,
+    projectOf: projects?.projectFor,
+    projectHeld: projects?.projectHolding,
   );
   agents.subscriptions = subscriptions;
   if (startsOn != null) agents.startsOn = (_, {model}) => startsOn();

@@ -2,7 +2,8 @@ import 'arguments.dart';
 import 'command.dart';
 
 /// `ruddr project`: your housekeeping on your ask (S358; SPEC §20): a new
-/// project, and a project's rename, colour and note.
+/// project, and a project's rename, colour, note, archive, reopening and
+/// delete.
 final class ProjectCommand extends RuddrFamily {
   ProjectCommand(super.context) {
     action(
@@ -37,6 +38,21 @@ final class ProjectCommand extends RuddrFamily {
         args[0],
         await context.textOf(args),
       ),
+    );
+    action(
+      'archive',
+      const ArgumentShape(positional: ['project']),
+      (client, token, args) => client.projects.archiveByAgent(token, args[0]),
+    );
+    action(
+      'reopen',
+      const ArgumentShape(positional: ['project']),
+      (client, token, args) => client.projects.reopenByAgent(token, args[0]),
+    );
+    action(
+      'delete',
+      const ArgumentShape(positional: ['project']),
+      (client, token, args) => client.projects.deleteByAgent(token, args[0]),
     );
   }
 

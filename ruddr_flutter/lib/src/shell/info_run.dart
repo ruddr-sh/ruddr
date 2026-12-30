@@ -1419,8 +1419,10 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           : switch (item.kind) {
               HouseKind.renamedChat ||
               HouseKind.renamedProject => Glyphs.rename,
-              HouseKind.archivedChat => Glyphs.archive,
-              HouseKind.deletedChat => Glyphs.trash,
+              HouseKind.archivedChat ||
+              HouseKind.archivedProject ||
+              HouseKind.reopenedProject => Glyphs.archive,
+              HouseKind.deletedChat || HouseKind.deletedProject => Glyphs.trash,
               HouseKind.madeProject => Glyphs.plus,
               HouseKind.wroteNote => Glyphs.note,
               HouseKind.recolouredProject => null,
@@ -1437,6 +1439,9 @@ class _InfoLineState extends ConsumerState<InfoLine> {
           'Made project “${text.isEmpty ? projectOf(project) : text}”',
         HouseKind.renamedProject => 'Renamed project $project to “$text”',
         HouseKind.recolouredProject => 'Recoloured project $project',
+        HouseKind.archivedProject => 'Archived project $project',
+        HouseKind.reopenedProject => 'Reopened project $project',
+        HouseKind.deletedProject => 'Deleted project $project',
         HouseKind.wroteNote => 'Wrote “$text” in $project\'s notes',
       },
       detail: const InfoDetail.plain('· on your ask'),

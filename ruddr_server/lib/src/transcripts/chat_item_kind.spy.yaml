@@ -57,6 +57,11 @@ values:
   ### A project's colour: the project's name as a rename's, and its
   ### colour, `#rrggbb`, in text.
   - recolouredProject
+  ### A project's archive, its reopening and its delete (S837): the project's
+  ### name as a rename's, no text.
+  - archivedProject
+  - reopenedProject
+  - deletedProject
   ### A note written on a project: the project's name as a rename's, and
   ### the note's title, its first line, in text.
   - wroteNote

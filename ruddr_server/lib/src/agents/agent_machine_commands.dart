@@ -30,7 +30,7 @@ abstract final class _Commands {
     ),
     final CancelPause _ => _cancel(s),
     final Resume move => _resume(s, move),
-    final Archive _ => _archive(s),
+    final Archive move => _archive(s, move.at ?? s.now),
     final Rerun _ => _rerun(s),
     final Reopen _ => _reopen(s),
     final YourMessage move => _yourMessage(s, move),
@@ -1248,7 +1248,7 @@ abstract final class _Commands {
     }
   }
 
-  static Refused? _archive(_Step s) {
+  static Refused? _archive(_Step s, DateTime at) {
     final record = s.record;
     if (record.archived) {
       return const Refused('archived already', kind: Refusal.shares);
@@ -1260,18 +1260,18 @@ abstract final class _Commands {
           words: 'Its agent is starting. Archive it once it\'s ready.',
         );
       case Pausing():
-        s.record = record.copyWith(archivedAt: s.now);
+        s.record = record.copyWith(archivedAt: at);
         s.pause(record.openPause!.copyWith(goal: PauseGoal.archived));
         return null;
       case Paused() || Ended():
-        s.record = record.copyWith(archivedAt: s.now);
+        s.record = record.copyWith(archivedAt: at);
         // What a restart's pause kept goes with the archive (S233), and
         // what its terminal ended (S683).
         s.closeInterruption();
         _Rules.dropLeft(s);
         return null;
       default:
-        s.record = record.copyWith(archivedAt: s.now);
+        s.record = record.copyWith(archivedAt: at);
         return _pause(s, PauseCause.archive);
     }
   }

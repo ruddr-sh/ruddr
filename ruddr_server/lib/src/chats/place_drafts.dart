@@ -453,6 +453,27 @@ final class PlaceDrafts {
     }
   }
 
+  /// Empties the boxes of project [projectId], deleted (S837): its own, those
+  /// on its [decisions] and its [pages], and those of a chat to start in it.
+  /// Their pictures go with the rest nothing holds.
+  Future<void> forgetProject(
+    int projectId, {
+    required Set<int> decisions,
+    required Set<int> pages,
+  }) async {
+    await _read.future;
+    for (final MapEntry(key: at, value: row) in [..._rows.entries]) {
+      final its = switch (at.kind) {
+        DraftPlaceKind.project => at.id == projectId,
+        DraftPlaceKind.decision => decisions.contains(at.id),
+        DraftPlaceKind.page => pages.contains(at.id),
+        DraftPlaceKind.newChat => row.newChat?.projectId == projectId,
+        _ => false,
+      };
+      if (its) await _write(at, (_) => const BoxHeld.nothing());
+    }
+  }
+
   /// Removes the pictures that no draft and no staged message has held for a
   /// day ([unheldFor]), and those whose rest never came ([Pictures]).
   Future<void> clean() async {

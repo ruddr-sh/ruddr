@@ -376,8 +376,9 @@ final class LaunchRecipe {
   /// as 40's; 50 a round's states shot in one call, in that skill (S810),
   /// which changes neither kind's latest, as 40's; 51 the skills' words as
   /// the calls do now, each rule once (L702), which changes neither kind's
-  /// latest, as 40's.
-  static const version = 51;
+  /// latest, as 40's; 52 a project archived, reopened and deleted, in the
+  /// CLI's skill (S837), which changes neither kind's latest, as 40's.
+  static const version = 52;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

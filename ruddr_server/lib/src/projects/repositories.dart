@@ -65,6 +65,20 @@ interface class Repositories {
     );
   }
 
+  /// The first commit of [folder]'s repository, the oldest where several begin
+  /// it; null for one with none yet, or a folder git can't read.
+  Future<String?> firstCommitOf(String folder) async => (await _git(folder, [
+    'rev-list',
+    '--max-parents=0',
+    'HEAD',
+  ]))?.trim().split('\n').last;
+
+  /// Whether [commit] is in the history [folder]'s repository is on, and not
+  /// merely among what it fetched.
+  Future<bool> isOn(String folder, String commit) async =>
+      await _git(folder, ['merge-base', '--is-ancestor', commit, 'HEAD']) !=
+      null;
+
   /// The addresses of [folder]'s repository's remotes, each as
   /// [remoteKey] reads it: none for a folder in no repository, or a
   /// repository with no remote. Null when git couldn't read them, as for a

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/projects/project_deletes.dart';
 import 'package:ruddr_server/src/team/housekeeping.dart';
 
 import '../../hc/support/waits.dart';
@@ -30,19 +31,28 @@ final class HouseWorld {
       decisions: true,
     );
     final chats = world.chats;
+    final deletes = ChatDeletes(
+      agents: chats.agents,
+      list: chats.list,
+      transcripts: chats.transcripts,
+      decisions: chats.decisions!,
+    );
     final house = Housekeeping(
       team: chats.team,
       agents: chats.agents,
       pauses: chats.pauses,
-      deletes: ChatDeletes(
-        agents: chats.agents,
-        list: chats.list,
-        transcripts: chats.transcripts,
-        decisions: chats.decisions!,
-      ),
+      deletes: deletes,
       list: chats.list,
       projects: world.projects,
       renames: world.renames,
+      archives: world.archives,
+      projectDeletes: ProjectDeletes(
+        projects: world.projects,
+        agents: chats.agents,
+        chats: deletes,
+        decisions: chats.decisions!,
+        log: chats.logLines.add,
+      ),
       log: chats.logLines.add,
     );
     return HouseWorld._(world, house);
@@ -125,5 +135,8 @@ const houseKinds = {
   ChatItemKind.madeProject,
   ChatItemKind.renamedProject,
   ChatItemKind.recolouredProject,
+  ChatItemKind.archivedProject,
+  ChatItemKind.reopenedProject,
+  ChatItemKind.deletedProject,
   ChatItemKind.wroteNote,
 };

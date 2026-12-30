@@ -36,6 +36,9 @@ import 'machine/sign_ins.dart';
 import 'machine/subscriptions.dart';
 import 'pairing/pairing.dart';
 import 'pairing/wifi_listener.dart';
+import 'projects/project_archives.dart';
+import 'projects/project_deletes.dart';
+import 'projects/project_places.dart';
 import 'projects/project_renames.dart';
 import 'projects/project_service.dart';
 import 'projects/rail_numbers.dart';
@@ -371,6 +374,33 @@ abstract final class RuddrServices {
       _renames ?? (throw StateError('renames are not set up'));
 
   static set renames(ProjectRenames? renames) => _renames = renames;
+
+  static ProjectArchives? _archives;
+
+  /// A project's Archive and its Reopen (S837). Throws [StateError] before
+  /// `run` set it up.
+  static ProjectArchives get archives =>
+      _archives ?? (throw StateError('project archives are not set up'));
+
+  static set archives(ProjectArchives? archives) => _archives = archives;
+
+  static ProjectDeletes? _projectDeletes;
+
+  /// A project's Delete (S837). Throws [StateError] before `run` set it up.
+  static ProjectDeletes get projectDeletes =>
+      _projectDeletes ?? (throw StateError('project deletes are not set up'));
+
+  static set projectDeletes(ProjectDeletes? deletes) =>
+      _projectDeletes = deletes;
+
+  static ProjectPlaces? _places;
+
+  /// Where a project whose folder is gone could point (S837). Throws
+  /// [StateError] before `run` set it up.
+  static ProjectPlaces get places =>
+      _places ?? (throw StateError('project places are not set up'));
+
+  static set places(ProjectPlaces? places) => _places = places;
 
   static StatusLines? _statusLines;
 

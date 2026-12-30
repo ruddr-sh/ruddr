@@ -137,5 +137,11 @@ final class HeldRemotes implements Repositories {
   }
 
   @override
+  Future<String?> firstCommitOf(String folder) => _git.firstCommitOf(folder);
+
+  @override
+  Future<bool> isOn(String folder, String commit) => _git.isOn(folder, commit);
+
+  @override
   Future<String?> gitHubOf(String folder) => _git.gitHubOf(folder);
 }

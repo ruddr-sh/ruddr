@@ -8,9 +8,11 @@ import 'package:ruddr_server/src/claude/claude_keeps.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/github/github_client.dart';
 import 'package:ruddr_server/src/grok/grok_keeps.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/projects/folder_work.dart';
+import 'package:ruddr_server/src/projects/project_archives.dart';
 import 'package:ruddr_server/src/projects/project_renames.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -36,6 +38,8 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../team/support/team_support.dart' show tokenOf;
 import '../../transcripts/support/fixtures.dart' show appendLines, writeLines;
+import 'github_projects.dart' show addRemotes;
+import 'places_beside.dart';
 
 /// A project to rename, as `run` wires a rename (S129; agents.md,
 /// Rename): its folder a git repository with one commit, in a scratch
@@ -66,6 +70,7 @@ final class RenameWorld {
     this.teamSettings,
     this.events,
     this.threads,
+    this.archives,
   );
 
   /// Starts the services, with project [name] made of its folder, `name`
@@ -73,7 +78,11 @@ final class RenameWorld {
   /// roles a team starts members in, and [sessionWithin] how long after
   /// its terminal started an agent may report its session. With
   /// [decisions], the chats' world runs the decisions' service, which a
-  /// chat's delete needs (PauseWorld.start). The renames run [git].
+  /// chat's delete needs (PauseWorld.start). The renames run [git]. The
+  /// server reaches a folder as Windows names it where [fromWindows] says
+  /// (L697), and none without it. The projects ask [gitHub], when given, and the
+  /// folder has [remotes], each `owner/name` on GitHub by its name, as the project
+  /// is made of it.
   static Future<RenameWorld> start(
     TestSessionBuilder builder, {
     required String name,
@@ -81,6 +90,9 @@ final class RenameWorld {
     Duration sessionWithin = const Duration(minutes: 1),
     bool decisions = false,
     String git = 'git',
+    Future<String?> Function(String windows)? fromWindows,
+    GitHubClient? gitHub,
+    Map<String, String> remotes = const {},
   }) async {
     final scratch = await Directory('/dev/shm').createTemp('rename.');
     addTearDown(() => scratch.delete(recursive: true));
@@ -96,6 +108,7 @@ final class RenameWorld {
       '-m',
       'One',
     ]);
+    await addRemotes(folder, remotes);
     final claudeHome = '$root/claude';
     final claudeConfig = '$root/claude.json';
     final claudeTemp = '$root/tmp/claude-1000';
@@ -117,6 +130,8 @@ final class RenameWorld {
     final projects = ProjectService(
       withSession: withSession,
       environment: scratchGit,
+      gitHub: gitHub,
+      fromWindows: fromWindows ?? (_) async => null,
     );
     await projects.start();
     final made = await projects.make(folder, name: name);
@@ -149,7 +164,9 @@ final class RenameWorld {
     await threads.start();
     addTearDown(threads.close);
     final work = FolderWork();
+    final places = placesBeside(projects, parent);
     final renames = ProjectRenames(
+      places: places,
       projects: projects,
       agents: chats.agents,
       pauses: chats.pauses,
@@ -199,6 +216,12 @@ final class RenameWorld {
       teamSettings,
       events,
       threads,
+      ProjectArchives(
+        projects: projects,
+        agents: chats.agents,
+        pauses: chats.pauses,
+        log: chats.logLines.add,
+      ),
     );
   }
 
@@ -237,6 +260,18 @@ final class RenameWorld {
 
   /// The chats' threads (S94), Files' notes on lines among them (S132).
   final ThreadService threads;
+
+  /// The projects' Archive and Reopen (S837), following the chats once
+  /// started.
+  final ProjectArchives archives;
+
+  /// The project as the projects' stream last told it.
+  ProjectView get told => [
+    for (final event in events) ...[...?event.projects, ?event.project],
+  ].lastWhere((project) => project.id == projectId);
+
+  /// Whether chat [chatId] is archived.
+  bool isArchived(int chatId) => chats.agents.rowOf(chatId)?.archivedAt != null;
 
   /// Claude's folder for [path], under its home's `projects/`.
   String claudeFolderOf(String path) =>

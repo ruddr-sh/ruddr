@@ -599,7 +599,15 @@ final class CallService {
       _decisions[row.id!] = row;
     }
     final snapshot = event.kind == DecisionEventKind.snapshot;
+    final starts = snapshot && !_decided.isCompleted;
     final ids = {for (final row in rows) row.id!};
+    // One after the first says what's left as a project was deleted (S837):
+    // the calls of those gone go.
+    if (snapshot) {
+      final gone = _decisions.keys.toSet().difference(ids);
+      gone.forEach(_decisions.remove);
+      ids.addAll(gone);
+    }
     _queue(() async {
       _goneWhere(
         (call) => _standsFor(call).any(
@@ -611,13 +619,13 @@ final class CallService {
       await _callAll([
         for (final row in rows) ?_decisionDue(row.id!),
         // At each start, what a reply left that may not have called.
-        if (snapshot)
+        if (starts)
           for (final row in rows)
             for (final entry in await decisions.entriesOf(row.id!))
               ?_replyDue(row.id!, entry),
       ]);
     });
-    if (snapshot && !_decided.isCompleted) _decided.complete();
+    if (starts) _decided.complete();
   }
 
   void _onEntry(({int decisionId, DecisionEntry entry}) told) => _queue(

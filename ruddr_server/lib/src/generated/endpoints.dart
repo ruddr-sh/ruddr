@@ -7550,6 +7550,213 @@ class Endpoints extends _is.EndpointDispatch {
                     params['name'],
                   ),
         ),
+        'archive': _is.MethodConnector(
+          name: 'archive',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).archive(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'reopen': _is.MethodConnector(
+          name: 'reopen',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).reopen(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'deletion': _is.MethodConnector(
+          name: 'deletion',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .deletion(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'delete': _is.MethodConnector(
+          name: 'delete',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).delete(
+                    session,
+                    params['projectId'],
+                  ),
+        ),
+        'folderFits': _is.MethodConnector(
+          name: 'folderFits',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .folderFits(
+                    session,
+                    params['projectId'],
+                    params['folder'],
+                  ),
+        ),
+        'pointAt': _is.MethodConnector(
+          name: 'pointAt',
+          params: {
+            'projectId': _is.ParameterDescription(
+              name: 'projectId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'folder': _is.ParameterDescription(
+              name: 'folder',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'yes': _is.ParameterDescription(
+              name: 'yes',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint).pointAt(
+                    session,
+                    params['projectId'],
+                    params['folder'],
+                    yes: params['yes'],
+                  ),
+        ),
+        'archiveByAgent': _is.MethodConnector(
+          name: 'archiveByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .archiveByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                  ),
+        ),
+        'reopenByAgent': _is.MethodConnector(
+          name: 'reopenByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .reopenByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                  ),
+        ),
+        'deleteByAgent': _is.MethodConnector(
+          name: 'deleteByAgent',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'project': _is.ParameterDescription(
+              name: 'project',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async => (endpoints['projects'] as _ip2j6v1h.ProjectsEndpoint)
+                  .deleteByAgent(
+                    session,
+                    params['token'],
+                    params['project'],
+                  ),
+        ),
         'folders': _is.MethodConnector(
           name: 'folders',
           params: {},

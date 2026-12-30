@@ -18,6 +18,8 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
+import 'package:ruddr_server/src/projects/project_archives.dart';
+import 'package:ruddr_server/src/projects/project_deletes.dart';
 import 'package:ruddr_server/src/projects/project_renames.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
 import 'package:ruddr_server/src/reviews/review_git.dart';
@@ -1600,13 +1602,25 @@ final class UnitWorld {
   /// projects' renames keep no agent's files (mechanics only).
   Housekeeping house() {
     final pauses = pausesNow();
+    final deletes = _deletes();
     return Housekeeping(
       team: chats.team,
       agents: chats.agents,
       pauses: pauses,
-      deletes: _deletes(),
+      deletes: deletes,
       list: chats.list,
       projects: chats.projects!,
+      archives: ProjectArchives(
+        projects: chats.projects!,
+        agents: chats.agents,
+        pauses: pauses,
+      ),
+      projectDeletes: ProjectDeletes(
+        projects: chats.projects!,
+        agents: chats.agents,
+        chats: deletes,
+        decisions: decisions,
+      ),
       renames: ProjectRenames(
         projects: chats.projects!,
         agents: chats.agents,

@@ -1,0 +1,10 @@
+### A project whose folder is gone from where it was (S837), as you moved,
+### renamed or deleted it by hand.
+class: ProjectGone
+fields:
+  ### Where the same repository stands now, among the folders New project
+  ### offers; null for none found.
+  foundAt: String?
+  ### Whether a link to its new folder stays at its old place, as a rename
+  ### leaves one: false where something new stands there.
+  leavesLink: bool

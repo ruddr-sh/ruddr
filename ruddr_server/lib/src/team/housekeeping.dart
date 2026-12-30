@@ -7,6 +7,8 @@ import '../chats/chat_deletes.dart';
 import '../chats/chat_list.dart';
 import '../chats/pauses.dart';
 import '../generated/protocol.dart';
+import '../projects/project_archives.dart';
+import '../projects/project_deletes.dart';
 import '../projects/project_renames.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
@@ -17,10 +19,10 @@ import 'team_service.dart';
 /// Your housekeeping, done by an agent on your ask (S358; SPEC §20, Your
 /// housekeeping, when you ask; agents-cli/p2 A, design page 46, house a):
 /// `ruddr chat` renames, archives or deletes a chat, and lists the chats;
-/// `ruddr project` makes a project, renames or recolours one, and writes a
-/// note on one. Each does what the app's own Rename, Archive, Delete, New
-/// project, Colour and note do, through the same services, from the
-/// agent's token, and prints the CLI's one line. Each change that
+/// `ruddr project` makes a project, renames or recolours one, writes a note
+/// on one, and archives, reopens or deletes one (S837). Each does what the
+/// app's own Rename, Archive, Delete, New project, Colour and note do, through
+/// the same services, from the agent's token, and prints the CLI's one line. Each change that
 /// succeeded shows in the calling agent's chat as done on your ask, a line
 /// the server records as it records a pause ([AgentService.keepHouseLine]);
 /// one refused shows none. Your answers, an Allow and Post stay yours:
@@ -40,6 +42,8 @@ final class Housekeeping {
     required this.list,
     required this.projects,
     required this.renames,
+    required this.archives,
+    required this.projectDeletes,
     this.units,
     void Function(String message)? log,
   }) : _log = log ?? ((_) {});
@@ -53,6 +57,10 @@ final class Housekeeping {
   final ChatList list;
   final ProjectService projects;
   final ProjectRenames renames;
+
+  /// A project's Archive, its Reopen and its Delete (S837).
+  final ProjectArchives archives;
+  final ProjectDeletes projectDeletes;
 
   /// The teams' units, whose member and reviewer a member's rename renames
   /// (S525). Without them, its rename renames its chat's name in its team
@@ -338,6 +346,76 @@ final class Housekeeping {
       text: recoloured.color,
     );
     return 'project $projectId · recoloured';
+  }
+
+  /// `ruddr project archive <project>`: archives project [named] with its
+  /// chats, as the app's Archive does, each pausing at its turn's end, the
+  /// caller's own too. Prints `project 3 · archived`, or
+  /// `project 3 · unchanged` for one archived already, which no line tells.
+  ///
+  /// Throws [AgentException] as [colourProject]; `running` as
+  /// [ProjectArchives.archive].
+  Future<String> archiveProject(String token, String named) => _put(
+    token,
+    named,
+    ChatItemKind.archivedProject,
+    archives.archive,
+    'archived',
+  );
+
+  /// `ruddr project reopen <project>`: reopens project [named] with the chats
+  /// its archive put away, as the app's Reopen does. Answers once each is
+  /// back. Prints `project 3 · reopened`, or `project 3 · unchanged` for one
+  /// that isn't archived.
+  ///
+  /// Throws [AgentException] as [archiveProject].
+  Future<String> reopenProject(String token, String named) => _put(
+    token,
+    named,
+    ChatItemKind.reopenedProject,
+    archives.reopen,
+    'reopened',
+  );
+
+  Future<String> _put(
+    String token,
+    String named,
+    ChatItemKind kind,
+    Future<bool> Function(int projectId) move,
+    String moved,
+  ) async {
+    final caller = await team.callerOf(token);
+    final ProjectView(:id, :name) = await _projectOf(named);
+    if (!await move(id)) return 'project $id · unchanged';
+    _log('chat ${caller.id} $moved project $id on your ask');
+    await agents.keepHouseLine(caller.id!, kind, toName: name);
+    return 'project $id · $moved';
+  }
+
+  /// `ruddr project delete <project>`: deletes project [named], as the app's
+  /// Delete does: Ruddr forgets it with all it keeps of it, and touches no
+  /// file of yours. Prints `project 3 · deleted`.
+  ///
+  /// Throws [AgentException] as [colourProject]; `invalid` for the project the
+  /// caller's own chat is in, whose delete would end its agent in its call;
+  /// `running` as [ProjectDeletes.delete].
+  Future<String> deleteProject(String token, String named) async {
+    final caller = await team.callerOf(token);
+    final ProjectView(:id, :name) = await _projectOf(named);
+    if (caller.projectId == id) {
+      throw _invalid(
+        '$name is your own chat\'s project: the owner deletes it from the '
+        'project\'s menu',
+      );
+    }
+    await projectDeletes.delete(id);
+    _log('chat ${caller.id} deleted project $id on your ask');
+    await agents.keepHouseLine(
+      caller.id!,
+      ChatItemKind.deletedProject,
+      toName: name,
+    );
+    return 'project $id · deleted';
   }
 
   /// `ruddr project note <project>`: writes a new note of yours on project

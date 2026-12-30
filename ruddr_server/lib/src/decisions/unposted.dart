@@ -127,6 +127,23 @@ final class _Unposted {
     }
   }
 
+  /// Drops project [projectId]'s rows, as it's deleted (S837), and tells the
+  /// watches.
+  void _forgetProject(int projectId) {
+    _pageOf.removeWhere((key, _) => key.projectId == projectId);
+    for (final UnpostedRow(:key) in [
+      for (final row in _rows.values)
+        if (row.projectId == projectId) row,
+    ]) {
+      _rows.remove(key);
+      if (_closed) continue;
+      _told.add((
+        projectId: projectId,
+        event: UnpostedEvent(kind: UnpostedEventKind.removed, key: key),
+      ));
+    }
+  }
+
   /// Page [pageId] moved, its thread, its row or its review: its PR's row is
   /// read again. Nothing for a page of no PR.
   void pageMoved(int pageId) {

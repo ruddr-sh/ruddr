@@ -30,6 +30,7 @@ abstract class Project
     this.sourceRepository,
     this.forkRepository,
     this.pickedRepository,
+    this.archivedAt,
   });
 
   factory Project({
@@ -44,6 +45,7 @@ abstract class Project
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt,
   }) = _ProjectImpl;
 
   factory Project.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -67,6 +69,11 @@ abstract class Project
       sourceRepository: jsonSerialization['sourceRepository'] as String?,
       forkRepository: jsonSerialization['forkRepository'] as String?,
       pickedRepository: jsonSerialization['pickedRepository'] as String?,
+      archivedAt: jsonSerialization['archivedAt'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['archivedAt'],
+            ),
     );
   }
 
@@ -115,6 +122,11 @@ abstract class Project
   /// for none.
   String? pickedRepository;
 
+  /// When you archived it (S837); null for one that stands in your list. The
+  /// chats it put away keep this same time as theirs, which tells its Reopen
+  /// them from those you had archived before.
+  DateTime? archivedAt;
+
   /// Returns a shallow copy of this [Project]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -130,6 +142,7 @@ abstract class Project
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt = const _isc.$UndefinedDateTime(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -146,6 +159,7 @@ abstract class Project
       if (sourceRepository != null) 'sourceRepository': sourceRepository,
       if (forkRepository != null) 'forkRepository': forkRepository,
       if (pickedRepository != null) 'pickedRepository': pickedRepository,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -164,6 +178,7 @@ abstract class Project
       if (sourceRepository != null) 'sourceRepository': sourceRepository,
       if (forkRepository != null) 'forkRepository': forkRepository,
       if (pickedRepository != null) 'pickedRepository': pickedRepository,
+      if (archivedAt != null) 'archivedAt': archivedAt?.toJson(),
     };
   }
 
@@ -188,6 +203,7 @@ class _ProjectImpl extends Project {
     String? sourceRepository,
     String? forkRepository,
     String? pickedRepository,
+    DateTime? archivedAt,
   }) : super._(
          id: id,
          name: name,
@@ -200,6 +216,7 @@ class _ProjectImpl extends Project {
          sourceRepository: sourceRepository,
          forkRepository: forkRepository,
          pickedRepository: pickedRepository,
+         archivedAt: archivedAt,
        );
 
   /// Returns a shallow copy of this [Project]
@@ -218,6 +235,7 @@ class _ProjectImpl extends Project {
     Object? sourceRepository = _Undefined,
     Object? forkRepository = _Undefined,
     Object? pickedRepository = _Undefined,
+    DateTime? archivedAt = const _isc.$UndefinedDateTime(),
   }) {
     return Project(
       id: id is int? ? id : this.id,
@@ -239,6 +257,9 @@ class _ProjectImpl extends Project {
       pickedRepository: pickedRepository is String?
           ? pickedRepository
           : this.pickedRepository,
+      archivedAt: archivedAt is _isc.UndefinedSentinel
+          ? this.archivedAt
+          : archivedAt,
     );
   }
 }

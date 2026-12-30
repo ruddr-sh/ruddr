@@ -72,6 +72,36 @@ Future<void> moveLinked(String from, String to, Undos undos) async {
   undos.add('the link $from', () => Link(from).delete());
 }
 
+/// Moves what the folder [from] holds into [to], a folder that's there
+/// already, and leaves [from] a link to it (S837). What [to] has by the same
+/// name stays as it is, and [from] then stays too, with its own. Each step is
+/// kept in [undos].
+Future<void> joinLinked(String from, String to, Undos undos) async {
+  var all = true;
+  for (final entry in await Directory(from).list(followLinks: false).toList()) {
+    final source = entry.path;
+    final target = '$to/${source.substring(source.lastIndexOf('/') + 1)}';
+    if (await FileSystemEntity.type(target, followLinks: false) !=
+        FileSystemEntityType.notFound) {
+      all = false;
+      continue;
+    }
+    await entry.rename(target);
+    undos.add('the move of $source to $target', () async {
+      await switch (entry) {
+        Directory() => Directory(target).rename(source),
+        Link() => Link(target).rename(source),
+        _ => File(target).rename(source),
+      };
+    });
+  }
+  if (!all) return;
+  await Directory(from).delete();
+  undos.add('the removal of $from', () => Directory(from).create());
+  await Link(from).create(to);
+  undos.add('the link $from', () => Link(from).delete());
+}
+
 /// Whether [outer] is [inner] or holds it.
 bool holds(String outer, String inner) =>
     inner == outer || inner.startsWith(outer == '/' ? '/' : '$outer/');

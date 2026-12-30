@@ -274,6 +274,15 @@ projects:
   - openPulls:
   - pickGitHub:
   - rename:
+  - archive:
+  - reopen:
+  - deletion:
+  - delete:
+  - folderFits:
+  - pointAt:
+  - archiveByAgent:
+  - reopenByAgent:
+  - deleteByAgent:
   - folders:
   - makeByAgent:
   - renameByAgent:

@@ -194,7 +194,7 @@ void main() {
             contains(
               '- The owner\'s housekeeping, only when they ask for it: '
               '`ruddr chat ls`, `rename`, `archive`,\n  `delete`; '
-              '`ruddr project new`, `rename`, `colour`, `note`.',
+              '`ruddr project new`, `rename`, `colour`, `note`, `archive`, `reopen`, `delete`.',
             ),
           );
         },

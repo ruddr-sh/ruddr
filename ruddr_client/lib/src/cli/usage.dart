@@ -544,6 +544,38 @@ const commandHelps = [
       `project 3 · note written`.''',
   ),
   CommandHelp(
+    'project',
+    'archive',
+    'Archives a project, on the owner\'s ask.',
+    '''
+  $cliName project archive <project>
+      Archives the project with its chats, as the app's Archive does: each
+      agent pauses at its turn's end, yours too in your own project. Prints
+      `project 3 · archived`, or `project 3 · unchanged` for one archived
+      already.''',
+  ),
+  CommandHelp(
+    'project',
+    'reopen',
+    'Reopens an archived project, on the owner\'s ask.',
+    '''
+  $cliName project reopen <project>
+      Reopens the project with the chats its archive put away, as the app's
+      Reopen does. Prints `project 3 · reopened`, or `project 3 · unchanged`
+      for one that isn't archived.''',
+  ),
+  CommandHelp(
+    'project',
+    'delete',
+    'Deletes a project, on the owner\'s ask.',
+    '''
+  $cliName project delete <project>
+      Deletes the project as the app's Delete does: Ruddr forgets it with its
+      chats, decisions, pages and notes, and touches no file in its folder.
+      Never your own chat's project: the owner deletes that. Prints
+      `project 3 · deleted`.''',
+  ),
+  CommandHelp(
     'unit',
     'add',
     'Adds a unit for your member from the brief you give.',
