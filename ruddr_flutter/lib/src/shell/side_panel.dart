@@ -2070,16 +2070,26 @@ class _HeldShows extends HookConsumerWidget {
             child: PlaceHere(
               place: (PlaceKind.page, page),
               child: FacePlace(
-                child: PagePane(
-                  key: ValueKey(page),
-                  page: page,
-                  expanded: shown.expanded,
-                  threads: shown.pageThreads,
-                  shows: shown.pageShows,
-                  goes: shown.pageGoes,
-                  spot: shown.spot,
-                  owner: owner,
-                ),
+                child: switch (pageWaitOf(ref, page)) {
+                  // Not known yet for a page: nothing of a file is drawn
+                  // (A751).
+                  final wait? => WaitsFor(
+                    wait: wait,
+                    chat: chat,
+                    placed: true,
+                    builder: (_) => const SizedBox(),
+                  ),
+                  null => PagePane(
+                    key: ValueKey(page),
+                    page: page,
+                    expanded: shown.expanded,
+                    threads: shown.pageThreads,
+                    shows: shown.pageShows,
+                    goes: shown.pageGoes,
+                    spot: shown.spot,
+                    owner: owner,
+                  ),
+                },
               ),
             ),
           ),

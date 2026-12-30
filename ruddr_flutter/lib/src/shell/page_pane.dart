@@ -22,7 +22,7 @@ import 'package:flutter/gestures.dart'
         kTouchSlop;
 import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/rendering.dart'
-    show BoxHitTestResult, RenderParagraph, RenderProxyBox;
+    show BoxHitTestResult, RenderParagraph, RenderProxyBox, ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';

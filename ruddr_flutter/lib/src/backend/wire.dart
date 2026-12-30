@@ -978,6 +978,7 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
       _ => PageKind.file,
     },
     issue: row.issue,
+    repository: row.repository,
     openedAt: row.openedAt,
     seenVersion: row.seenVersion,
     replyUnseen: row.replyUnseen,

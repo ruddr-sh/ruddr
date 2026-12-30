@@ -3288,4 +3288,6 @@ final issuePagesProvider = StreamProvider<List<AgentPage>>(
     ref.watch(backendProvider).watchIssuePages(),
     (page) => page.id,
   ),
+  // The place of a page it would name says why, with Try again (A751).
+  retry: (_, _) => null,
 );

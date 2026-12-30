@@ -805,7 +805,7 @@ class FakeBackend implements Backend {
   /// before it.
   List<AnsweredThread> answeredIn(ChatId chat) {
     final threads = <AnsweredThread>[
-      for (final page in _pages)
+      for (final page in [..._pages, ..._issuePages.values])
         if (page.chat == chat && !page.dropped)
           for (final note in _pageViews[page.id]?.notes ?? const <PageNote>[])
             if (note.unread)
@@ -11722,18 +11722,19 @@ class FakeBackend implements Backend {
     final id = issuePageOf(number);
     if (_issuePages[id] case final opened?) return opened;
     _pageViews[id] ??= AgentPageView(page: id, version: 1, file: '');
-    final name = _projects.firstWhere((each) => each.id == project).name;
+    final of = _projects.firstWhere((each) => each.id == project);
     final opened = _issuePages[id] = _withLine(
       AgentPage(
         id: id,
         project: project,
-        topic: 'issue-${name.toLowerCase()}-$number',
+        topic: 'issue-${of.name.toLowerCase()}-$number',
         chat: glance?.chat ?? row?.chat,
         file: '',
         latestVersion: 1,
         kind: PageKind.issue,
         title: glance?.title ?? row?.title,
         issue: number,
+        repository: of.gitHub?.toLowerCase(),
       ),
     );
     _issuePageChanges.add(null);

@@ -96,6 +96,7 @@ class IssueThreads extends HookConsumerWidget {
     required this.onClose,
     required this.shows,
     required this.onShows,
+    this.opensOn,
     required this.noting,
     required this.onNoted,
     required this.onFirstNote,
@@ -126,6 +127,10 @@ class IssueThreads extends HookConsumerWidget {
   final VoidCallback onClose;
   final PageShows shows;
   final ValueChanged<PageShows> onShows;
+
+  /// The note the issue was opened on, and by what: each time, the talk goes to
+  /// its words (A751); null for none.
+  final ({String note, Object by})? opensOn;
   final bool noting;
   final VoidCallback onNoted;
 
@@ -139,8 +144,9 @@ class IssueThreads extends HookConsumerWidget {
   /// and, on the phone, the room its end leaves for the sheet over it.
   final Widget Function(IssueWordsOf wordsOf, Widget? under) talk;
 
-  /// Takes the talk to one of what it says, which the phone goes to a
-  /// thread's words by where it doesn't stand near what shows.
+  /// Takes the talk to one of what it says, which a thread's words are gone to
+  /// by where it doesn't stand near what shows: on the phone, and as the issue
+  /// opens on a note.
   final Future<void> Function(IssueComment said)? goTo;
 
   /// What stands under the talk: the issue's box, or the phone's foot.
@@ -213,6 +219,90 @@ class IssueThreads extends HookConsumerWidget {
       if (click.value case final click?) {
         element.value = rectOf(click.path, click.words);
       }
+    }
+
+    // Moves the talk [by], within its ends.
+    Future<void> scrollBy(double by) async {
+      final position = scroll.value;
+      if (position == null) return;
+      final to = (position.pixels + by).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (motion.medium == Duration.zero) return position.jumpTo(to);
+      await position.animateTo(
+        to,
+        duration: motion.medium,
+        curve: Motion.curve,
+      );
+    }
+
+    // Opened on a note, the talk goes to its words once both are known: a
+    // comment far from your place isn't laid out, and its card would stand with
+    // those at the margin's top, out of sight where they pile (A751). The
+    // phone's sheet brings them itself. The landing is its thread's: it ends as
+    // Threads closes, as the thread is folded or left for another, and at your
+    // first scroll.
+    final opensOn = phone ? null : this.opensOn;
+    final landsFor = useRef<Object?>(null);
+    final lands = useRef(false);
+    final gliding = useRef(false);
+    if (landsFor.value != opensOn?.by) {
+      landsFor.value = opensOn?.by;
+      lands.value = opensOn != null;
+    }
+    final inOpened =
+        opensOn != null && open && shows == PageNoteShows(opensOn.note);
+    if (!inOpened) lands.value = false;
+    useEffect(() {
+      if (inOpened || !gliding.value) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final position = scroll.value;
+        if (!context.mounted || !gliding.value || position == null) return;
+        gliding.value = false;
+        position.jumpTo(position.pixels);
+      });
+      return null;
+    }, [inOpened]);
+    final sought = lands.value
+        ? notes.where((each) => each.id == opensOn!.note).firstOrNull?.first
+        : null;
+    final saysIt = sought == null ? null : issue?.saidAt(sought.path ?? '');
+    Future<void> goToNoted(PageEntry note, IssueComment said) async {
+      final path = note.path!;
+      final by = landsFor.value;
+      bool goesOn() => context.mounted && lands.value && landsFor.value == by;
+      gliding.value = true;
+      if (rectOf(path, null) == null) await goTo?.call(said);
+      if (!goesOn()) return;
+      final room = viewport.currentContext?.findRenderObject();
+      final at = rectOf(path, _wordsOfNote(note));
+      if (at != null &&
+          room is RenderBox &&
+          (at.top < 0 || at.bottom > room.size.height)) {
+        await scrollBy(at.top - _aboveNoted);
+      }
+      if (!goesOn()) return;
+      lands.value = false;
+      gliding.value = false;
+    }
+
+    useEffect(() {
+      if (sought == null || saysIt == null) return null;
+      // Once this frame has laid the talk out.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted && lands.value) {
+          unawaited(goToNoted(sought, saysIt));
+        }
+      });
+      return null;
+    }, [opensOn, saysIt != null]);
+    bool youScroll(UserScrollNotification scrolls) {
+      if (scrolls.direction != ScrollDirection.idle) {
+        lands.value = false;
+        gliding.value = false;
+      }
+      return false;
     }
 
     // Once this frame has laid it out.
@@ -471,9 +561,12 @@ class IssueThreads extends HookConsumerWidget {
               relay();
               return false;
             },
-            child: KeyedSubtree(
-              key: viewport,
-              child: ReadSelection(child: this.talk(wordsOf, under)),
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: youScroll,
+              child: KeyedSubtree(
+                key: viewport,
+                child: ReadSelection(child: this.talk(wordsOf, under)),
+              ),
             ),
           ),
         );
@@ -643,25 +736,7 @@ class IssueThreads extends HookConsumerWidget {
                           rested: rested,
                           onShowVersion: () {},
                           onClose: onClose,
-                          onLevel: (by) {
-                            final position = scroll.value;
-                            if (position == null) return;
-                            final to = (position.pixels + by).clamp(
-                              position.minScrollExtent,
-                              position.maxScrollExtent,
-                            );
-                            if (motion.medium == Duration.zero) {
-                              position.jumpTo(to);
-                            } else {
-                              unawaited(
-                                position.animateTo(
-                                  to,
-                                  duration: motion.medium,
-                                  curve: Motion.curve,
-                                ),
-                              );
-                            }
-                          },
+                          onLevel: scrollBy,
                           composer: on == null || !open
                               ? null
                               : (
@@ -787,7 +862,7 @@ class _MarginMoves extends HookConsumerWidget {
   }
 }
 
-/// The room over a thread's words as the phone goes to them.
+/// The room over a thread's words as the talk goes to them.
 const _aboveNoted = 12.0;
 
 /// An issue's threads in the pages' sheet on the phone ([IssueThreads]),
