@@ -30,6 +30,7 @@ import '../widgets/toggle_switch.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
+import 'in_background.dart' show startedLabel;
 import 'live_line.dart';
 import 'machine_state.dart' show machineCalledProvider;
 import 'out_of_reach.dart' show SheetUnreached;
@@ -662,6 +663,7 @@ class AtWorkRow extends HookConsumerWidget {
     final step = chat.compactingSince == null
         ? LiveWords.of(
             chat.step,
+            started: startedLabel(chat.startedByStep),
             chat: chat.id,
             folder: chat.folder,
             style: muted,

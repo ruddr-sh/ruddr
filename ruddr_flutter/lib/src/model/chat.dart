@@ -11,7 +11,8 @@ import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
 import 'shortcuts.dart' show MessageChip;
-import 'thread.dart' show LiveStep, Pause, StepWaits, ThreadItem, entriesOf;
+import 'thread.dart'
+    show LiveStep, Pause, StepCall, StepWaits, ThreadItem, entriesOf;
 import 'time_order.dart';
 
 // A chat's id, and its name as the list shows it, which a message's words
@@ -1644,9 +1645,11 @@ class Chat {
 
   /// When its agent shows quiet unless something new comes first: null while
   /// it isn't at work ([atWork]), as its machine tells it once it does,
-  /// runs a command or has no activity yet.
+  /// runs a command, or anything beside its turn ([background]), as a subagent,
+  /// or has no activity yet.
   DateTime? get quietFrom => switch (latestAt) {
-    final at? when atWork && !running => at.add(quietAfter),
+    final at? when atWork && !running && !(background?.isNotEmpty ?? false) =>
+      at.add(quietAfter),
     _ => null,
   };
 
@@ -1700,6 +1703,18 @@ class Chat {
   BackgroundRuns get besideStep => switch (polled) {
     final polled? => inBackground.without(polled),
     null => inBackground,
+  };
+
+  /// The subagent that the call its [step] is started, while it works, for the
+  /// step to say how many do in the place of that one's task, which its own line
+  /// says (held/p1 A; chat.md, *What runs under its agent*, 2); null for any
+  /// other step.
+  StartedSubagent? get startedByStep => switch (step) {
+    StepCall(:final run?) when inBackground.named(run) is Subagent => (
+      id: run,
+      atWork: inBackground.subagents.length,
+    ),
+    _ => null,
   };
 
   /// What its agent left running once its turn ended ([runsInBackground]), as

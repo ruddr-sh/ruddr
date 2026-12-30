@@ -2090,19 +2090,25 @@ final class StepWords extends LiveStep {
 /// it, with no output: a [ToolCall], or the line drawn in place of its call
 /// of the agents' CLI, a [StateChange] or a [TeamCall] (quiet.md).
 final class StepCall extends LiveStep {
-  const StepCall(this.item, {super.thread, super.since});
+  const StepCall(this.item, {this.run, super.thread, super.since});
 
   final ThreadItem item;
+
+  /// The subagent it started, by its id among what its agent runs beside its
+  /// turn ([Chat.background]); null for a call of none, for one whose subagent
+  /// doesn't work, and from a server that doesn't tell it.
+  final String? run;
 
   @override
   bool operator ==(Object other) =>
       other is StepCall &&
       other.item == item &&
+      other.run == run &&
       other.thread == thread &&
       other.since == since;
 
   @override
-  int get hashCode => Object.hash(item, thread, since);
+  int get hashCode => Object.hash(item, run, thread, since);
 }
 
 /// A poll of a command it left running: that command, as the call that

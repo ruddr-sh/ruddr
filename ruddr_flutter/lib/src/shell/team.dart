@@ -39,7 +39,7 @@ import 'chat_draws.dart';
 import 'chat_avatar.dart';
 import 'context_donut.dart' show ContextFigure, tokensLabel;
 import '../widgets/head_ground.dart';
-import 'in_background.dart' show leftRunningWords, leftSinceLabel;
+import 'in_background.dart' show leftRunningWords, leftSinceLabel, startedLabel;
 import 'interrupted.dart';
 import 'message_text.dart';
 import 'on_its_way.dart' show underWay;
@@ -989,6 +989,7 @@ final stripDrawsProvider = Provider.autoDispose
       };
       final comes = comesOf(member, next: next);
       final wait = member.atWork ? null : member.limitWait;
+      final started = startedLabel(member.startedByStep);
       ({_StepIs reads, String words, DateTime? since}) says(
         String words, {
         _StepIs reads = _StepIs.message,
@@ -1039,6 +1040,15 @@ final stripDrawsProvider = Provider.autoDispose
             reads: _StepIs.left,
             since: leftRunning.since,
           ),
+          // How many subagents work, where the call it's at started one; one
+          // alone by that call's own words and for how long, as no line stands
+          // under this one (held/p2 A), whatever else its row says runs.
+          _ when started != null => says(started, reads: _StepIs.plain),
+          Chat(
+            startedByStep: _?,
+            step: StepCall(item: ToolCall(:final summary?), :final since),
+          ) =>
+            says(summary, reads: _StepIs.runs, since: since),
           // A call in its turn, or a command its latest one polls (the shell
           // page, failed, note 1), but never what a subagent of its does,
           // whose work is its own (A765).

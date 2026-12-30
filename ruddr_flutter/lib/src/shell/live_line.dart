@@ -25,7 +25,13 @@ import 'chat_draws.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
 import 'in_background.dart'
-    show BackgroundLines, FootPlaces, RunLine, ShowsStep;
+    show
+        BackgroundLines,
+        FootPlaces,
+        RunLine,
+        ShowsStep,
+        SubagentsShown,
+        startedLabel;
 import '../widgets/path_tip.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
@@ -72,6 +78,8 @@ typedef _LiveDraws = ({
   // Whether your Stop is on its way to that turn (A519).
   bool stopping,
   LiveStep? step,
+  // The subagent that step's call started, while it works.
+  StartedSubagent? started,
   // From a server that sends no step (S336), what names it: its row's words
   // and command, and since when the calls count.
   ({String? status, String? command, bool? commandCode, DateTime? since})? row,
@@ -113,6 +121,7 @@ _LiveDraws _drawsOf(Chat chat) {
     turnOpen: chat.turnOpen,
     stopping: chat.stopping,
     step: chat.step,
+    started: chat.startedByStep,
     row: chat.step != null
         ? null
         : (
@@ -264,6 +273,7 @@ class LiveLine extends HookConsumerWidget {
     final now = _Now(
       chat: chat,
       thread: thread,
+      lines: thread == null ? shows?.lines ?? const {} : const {},
       stepping: stepping,
       leaving: leaving,
       onTap: onTap,
@@ -313,6 +323,7 @@ class _Now extends HookConsumerWidget {
   const _Now({
     required this.chat,
     required this.thread,
+    required this.lines,
     required this.stepping,
     required this.leaving,
     required this.onTap,
@@ -321,6 +332,9 @@ class _Now extends HookConsumerWidget {
 
   final ChatId chat;
   final ChatThreadId? thread;
+
+  /// The subagents that have a line under it, by their ids.
+  final Set<String> lines;
   final bool? stepping;
   final bool leaving;
   final VoidCallback? onTap;
@@ -463,6 +477,7 @@ class _Now extends HookConsumerWidget {
                 waitsOn: waitsOn,
                 waitsOnCode: says.waitsOnCode,
                 call: call,
+                started: startedLabel(draws.started, lines: lines),
                 thinking: says.thinking,
                 trails: face.works,
                 style: style,
@@ -542,9 +557,10 @@ class Elapsed extends HookConsumerWidget {
 /// What an agent does now, in words alone, on one line (chat.md, *Its next
 /// step*): its own [words] for it, which name a file as its run does; else
 /// the command its poll [waitsOn], as its card names it; else the [call] it
-/// runs, or ran last, as its run draws it, when it names something; else
-/// Thinking or Working. The live line's, and a row's on Pause all's sheet,
-/// whose words end the row where the text around them does.
+/// runs, or ran last, as its run draws it, when it names something, or, of one
+/// that [started] a subagent, how many work; else Thinking or Working. The live
+/// line's, and a row's on Pause all's sheet, whose words end the row where the
+/// text around them does.
 class LiveWords extends StatelessWidget {
   const LiveWords({
     super.key,
@@ -554,6 +570,7 @@ class LiveWords extends StatelessWidget {
     this.waitsOn,
     this.waitsOnCode,
     this.call,
+    this.started,
     this.thinking = false,
     this.trails = false,
     required this.style,
@@ -564,6 +581,7 @@ class LiveWords extends StatelessWidget {
   LiveWords.of(
     LiveStep? step, {
     super.key,
+    this.started,
     required this.chat,
     required this.folder,
     required this.style,
@@ -594,6 +612,10 @@ class LiveWords extends StatelessWidget {
   final String? waitsOn;
   final bool? waitsOnCode;
   final ThreadItem? call;
+
+  /// What a [call] that started a subagent says in place of its own words
+  /// ([startedLabel]); null where it says those, as any other does.
+  final String? started;
   final bool thinking;
 
   /// Whether its words end in one …, as what's under way does while a face
@@ -691,6 +713,7 @@ class LiveWords extends StatelessWidget {
         code: waitsOnCode,
         folder: folder,
       ),
+      (_, _, _?) when started != null => said(started!, style: style),
       (_, _, final call?) when names(call) => InfoLine(
         item: call,
         chat: chat,
