@@ -839,6 +839,10 @@ final class TerminalRec extends AgentRec {
     };
   }
 
+  /// Whether hc says its agent rests, waiting on nothing of yours.
+  bool get saysRest =>
+      !blockedOnYou && (status == AgentState.idle || status == AgentState.done);
+
   /// Whether hc's rest ended its newest turn (S732; [_Handle.restEnds]),
   /// where it began: its transcript's own end of one comes after that.
   bool get restEnded => switch ((begunIn, endedIn)) {

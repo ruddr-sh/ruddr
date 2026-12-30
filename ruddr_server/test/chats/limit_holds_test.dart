@@ -1592,7 +1592,7 @@ void main() {
                     terminals.screens[terminal] = claudeHeldScreen();
                   }
                 };
-                await world.chats.resume.compactor.compact(agent.chatId);
+                await world.chats.compact(agent.chatId);
                 await until(
                   () =>
                       world.chats.typedInto(agent.agentId).contains('/compact'),

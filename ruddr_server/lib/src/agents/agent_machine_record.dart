@@ -21,6 +21,38 @@ enum AgentPhase {
 /// stopped." only for one that was working.
 enum LastTurn { working, resting }
 
+/// What may still run of what an agent started, for whoever asks whether it
+/// rests ([AgentRecord.rests]; S896). No agent tells a server it left running
+/// from its own tests, so who asks says which it waits for.
+enum StillRuns {
+  /// Nothing: neither what hc counts as its work, nor a command its
+  /// transcript shows running ([TerminalRec.tasks]). A member's stall counts
+  /// from there, its coordinator hears that it has nothing to start, and
+  /// `ruddr wake rest` goes (S297, S439).
+  nothing,
+
+  /// A command whose end its agent never hears of, as Codex's
+  /// (AgentProgram.commandsBringItBack), which hc doesn't count as its work
+  /// (S368). A member's next unit goes in beside one, and waits for its own
+  /// tests, whose end begins its next turn.
+  unheard,
+
+  /// Whatever hc doesn't count as its work, as it says that it rests: a launch
+  /// Ruddr has for it waits by its own rule ([TerminalRec.holdsLaunch]), and a
+  /// turn that ended short goes on beside it.
+  untold,
+
+  /// The shells hc itself tells of beside its turn's end, as Claude's "2 shells
+  /// still running", with which its prompt takes a `/compact`
+  /// (compaction-path/p1 A).
+  shells,
+
+  /// Any command it left running, which may never end, as `npm run dev`: those
+  /// shells, or one its transcript shows past its turn's end while hc calls it
+  /// work still, as it does Codex's.
+  aCommand,
+}
+
 /// Where an agent stands, with its state's own data (S156). Working,
 /// Blocked and Resting are one stand, [Running], told apart by what hc and
 /// the transcript say of it ([AgentRecord.phase]).
@@ -1909,25 +1941,58 @@ final class AgentRecord {
   /// is empty, nothing is held, and no turn a typing began is open.
   bool get settled => settledWith(held: held);
 
+  /// Whether its agent's last turn has ended and nothing waits for it (§22),
+  /// whether it goes on, was cut short or stopped, with [besides] what may
+  /// still run of what it started: the one question of its rest (ruling 8;
+  /// S896), so none sees rest while a compaction is going (compaction.md, At
+  /// rest). With [held], whatever waits for it held; with [failed], hc's error
+  /// counts too, as a turn that failed leaves it.
+  bool rests(StillRuns besides, {bool held = false, bool failed = false}) =>
+      switch (stand) {
+        Running() || Interrupted() || Stopped() => settledWith(
+          held: held ? 0 : this.held,
+          failed: failed,
+          besides: besides,
+        ),
+        _ => false,
+      };
+
+  /// Whether what Ruddr has for its agent by itself goes in now, as a routine's
+  /// run or the words you saved in its page (S682, S408): it rests, a command it
+  /// left running aside, which may never end. Never one paused, at its limit, or
+  /// whose turn was cut short or stopped, until it goes on.
+  bool get takesRuddrsOwn =>
+      stand is Running && !holdsTheirs && rests(StillRuns.aCommand);
+
   /// Whether its live terminal rests, as [settled] reads it, with [held]
-  /// messages held for it: with [failed], hc's error too, as a turn that
-  /// failed leaves it; with [shells], hc's working beside a turn's
-  /// background shells too, its turn ended with them running, as
-  /// `/compact` takes it (compaction-path/p1 A); with [typing], the typing of
-  /// its next held message under way too, for what that message itself waits
-  /// on (S791).
+  /// messages held for it, and with [besides] what may still run
+  /// ([StillRuns]): with [failed], hc's error too, as a turn that failed leaves
+  /// it; with [typing], the typing of its next held message under way too, for
+  /// what that message itself waits on (S791).
   bool settledWith({
     required int held,
     bool failed = false,
-    bool shells = false,
+    StillRuns besides = StillRuns.untold,
     bool typing = false,
   }) {
     final live = liveTerminal;
-    return live != null &&
-        (live.status == AgentState.idle ||
-            live.status == AgentState.done ||
-            (failed && live.status == AgentState.error) ||
-            (shells && live.status == AgentState.working && live.shells)) &&
+    if (live == null) return false;
+    final rested =
+        live.status == AgentState.idle ||
+        live.status == AgentState.done ||
+        (failed && live.status == AgentState.error);
+    final works = live.status == AgentState.working;
+    return switch (besides) {
+          StillRuns.nothing => rested && live.tasks.isEmpty,
+          StillRuns.unheard =>
+            rested &&
+                (live.tasks.isEmpty ||
+                    !(programOf(kind)?.commandsBringItBack ?? true)),
+          StillRuns.untold => rested,
+          StillRuns.shells => rested || (works && live.shells),
+          StillRuns.aCommand =>
+            rested || (works && live.shells) || _besideItsCommand,
+        } &&
         !live.asks &&
         !liveAsks.any(
           (it) =>
@@ -1947,11 +2012,22 @@ final class AgentRecord {
   /// since its pause was pulled ([endedSince]), hc's word a moment behind.
   /// With neither, hc's work is a turn whose line isn't read yet.
   bool get turnOver =>
-      settledWith(held: 0, failed: true, shells: true) || _overBesideWork;
+      settledWith(held: 0, failed: true, besides: StillRuns.aCommand) ||
+      _overBesideWork;
 
   /// Whether its transcript ended its newest turn while hc calls it work
   /// still ([turnOver]).
-  bool get _overBesideWork {
+  bool get _overBesideWork =>
+      _besideItsCommand ||
+      (_endedAtWork && openPause != null && endedSince(openPause!));
+
+  /// Whether its transcript ended its newest turn with a command of its left
+  /// running, which hc calls its work still.
+  bool get _besideItsCommand => _endedAtWork && liveTerminal!.tasks.isNotEmpty;
+
+  /// Whether hc calls it at work past its newest turn's end, as its transcript
+  /// tells that, nothing typed since and no turn begun that hc told first.
+  bool get _endedAtWork {
     final live = liveTerminal;
     return live != null &&
         live.status == AgentState.working &&
@@ -1960,9 +2036,7 @@ final class AgentRecord {
         !live.asks &&
         !live.queued &&
         !liveAsks.any((it) => it.isTurn) &&
-        liveTurns.isEmpty &&
-        (live.tasks.isNotEmpty ||
-            (openPause != null && endedSince(openPause!)));
+        liveTurns.isEmpty;
   }
 
   /// Whether hc's work is still the end of a compaction whose line came
@@ -2058,7 +2132,7 @@ final class AgentRecord {
         : pausing || limitHolds
         ? heldYours
         : held;
-    return settledWith(held: waits, shells: true) ||
+    return settledWith(held: waits, besides: StillRuns.shells) ||
         (pausing && waits == 0 && _overBesideWork);
   }
 
@@ -2140,6 +2214,22 @@ final class AgentRecord {
   /// interrupt of yours, or at a failure. Null while none was read there,
   /// as on a terminal it just came back on.
   DateTime? get turnOverAt => latestTerminal?.endedAt;
+
+  /// Whether a turn of its ended since it stood as [before], as the chats' list
+  /// tells it (S896; [turnOverAt]): a newer end on its live terminal, whatever
+  /// still runs, and whatever hc calls it. hc's rest ends one by itself only
+  /// where no transcript told a turn there: it may come before that turn's line,
+  /// or be the word of the turn before it.
+  bool endedTurnSince(AgentRecord before) {
+    final now = liveTerminal;
+    if (now == null) return false;
+    final last = before.liveTerminal;
+    final was = last?.id == now.id ? last : null;
+    if (now.endedAt != null) {
+      return now.endedAt != was?.endedAt || now.endedIn != was?.endedIn;
+    }
+    return now.begunAt == null && now.saysRest && !(was?.saysRest ?? false);
+  }
 
   AgentRecord copyWith({
     DateTime? since,

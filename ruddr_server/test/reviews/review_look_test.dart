@@ -229,6 +229,27 @@ void main() {
         );
 
         test(
+          'when its agent ends a turn, as its transcript tells, and makes line 2 "short" with a command in the next, which hc says is done before its transcript ends it, '
+          'then the review has "short" there (S896).',
+          () async {
+            await world.transcriptEnds(first, record);
+            world.chats.terminals.status(first.agent.id, 'idle');
+            await workOver(world, pageId);
+            final since = told.length;
+            world.chats.terminals.status(first.agent.id, 'working');
+            await writeFiles(repository, {
+              'lib/picker.dart': 'line 1\nshort\nline 3\n',
+            });
+            world.chats.terminals.status(first.agent.id, 'done');
+            await world.transcriptEnds(first, record);
+            await nextIn(told, since: since);
+            final lines = await addedIn(world, pageId, 'lib/picker.dart');
+
+            expect(lines, ['line 1', 'short', 'line 3']);
+          },
+        );
+
+        test(
           'when its agent adds lib/sled.dart with a command, and ends its turn, '
           'then the review holds it, added.',
           () async {
@@ -475,7 +496,39 @@ void main() {
             await lookedAt(since: since);
             final ran = [
               for (final call in (await git.calls()).skip(since))
-                if (call.contains(repository)) call.split(' ')[4],
+                if (call.contains(repository)) call.split(' ')[2],
+            ];
+
+            expect(ran, ['status']);
+          },
+        );
+
+        test(
+          'when its agent ends its turn with `npm run dev` left running, hc saying "1 shell still running", and the server then ends, hc saying it rests, '
+          'then git looks at app once (S896).',
+          () async {
+            final since = (await git.calls()).length;
+            world.chats.terminals.status(
+              first.agent.id,
+              'working',
+              msg: '1 shell still running',
+            );
+            await world.transcriptEnds(first, record);
+            await lookedAt(since: since);
+            world.chats.terminals.status(first.agent.id, 'idle');
+            await until(
+              () =>
+                  world.chats.agents
+                      .recordOf(first.chatId)
+                      ?.liveTerminal
+                      ?.status ==
+                  AgentState.idle,
+              what: 'hc\'s word that it rests',
+            );
+            await workOver(world, pageId);
+            final ran = [
+              for (final call in (await git.calls()).skip(since))
+                if (call.contains(repository)) call.split(' ')[2],
             ];
 
             expect(ran, ['status']);

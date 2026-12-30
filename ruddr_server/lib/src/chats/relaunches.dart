@@ -26,7 +26,7 @@ import 'skill_lines.dart';
 ///   skills (S125): it starts fresh then instead.
 ///
 /// It's looked at once its turn ended and nothing waits on it
-/// (Compactor.settled), as hc reports the agent and each time it or its row
+/// (AgentRecord.rests), as hc reports the agent and each time it or its row
 /// in the chat list changes, a turn's end among them; a chat in a role, too,
 /// as the server writes the role ([rolesWritten]), and at each of
 /// [roleLooks], for a hand edit of its file, as is one whose agent is behind;
@@ -104,8 +104,8 @@ final class Relaunches {
     // Its record coming to rest: the fleet tells hc's word before the
     // record hears it, so its idle moment is the record's (S168).
     follow(agents.moved, (event) {
-      if (Compactor.settledIn(event.moved.record) &&
-          !Compactor.settledIn(event.before)) {
+      if (event.moved.record.rests(m.StillRuns.untold) &&
+          !event.before.rests(m.StillRuns.untold)) {
         scheduleMicrotask(() => unawaited(_consider(event.chatId)));
       }
       _launchedForWork(event);
@@ -215,7 +215,7 @@ final class Relaunches {
   /// S474).
   Future<void> _consider(int chatId) async {
     if (agents.rowOf(chatId)?.inPauseAll ?? false) return;
-    if (!compactor.settled(chatId)) return;
+    if (!agents.rests(chatId, m.StillRuns.untold)) return;
     if (!_looking.add(chatId)) {
       _again.add(chatId);
       return;
@@ -228,7 +228,9 @@ final class Relaunches {
       if (agents.recordOf(chatId)?.owesLaunch ?? false) {
         await agents.readBackground(chatId);
       }
-      if (compactor.settled(chatId)) await skills?.look(chatId);
+      if (agents.rests(chatId, m.StillRuns.untold)) {
+        await skills?.look(chatId);
+      }
     } on Object catch (error) {
       _logLine('could not look at what chat $chatId owes: $error');
     } finally {

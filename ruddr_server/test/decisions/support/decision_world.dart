@@ -12,7 +12,6 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart'
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/chats/chat_streams.dart';
-import 'package:ruddr_server/src/chats/compactions.dart' show Compactor;
 import 'package:ruddr_server/src/chats/row_reads.dart';
 import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/decisions/ref_follow.dart' show FolderWatch;
@@ -474,7 +473,7 @@ final class DecisionWorld {
   /// Has [chat]'s agent rest, as Claude does once its turn ends: its
   /// transcript, a scratch file of its session [session], holds one turn
   /// ended now, and hc says it's idle; waits for its record to read rest
-  /// ([Compactor.settledIn]). Returns the transcript's path (mechanics
+  /// ([m.AgentRecord.rests]). Returns the transcript's path (mechanics
   /// only).
   Future<String> resting(Teammate chat, {required String session}) async {
     final path = '${await scratchFolder('record')}/$session.jsonl';
@@ -523,7 +522,7 @@ final class DecisionWorld {
   Future<void> Function() restsFrom(Teammate chat) {
     final rested = chats.agents.until(
       chat.chatId,
-      Compactor.settledIn,
+      (record) => record.rests(m.StillRuns.untold),
       timeout: hangAfter,
     );
     return () async {
@@ -591,10 +590,8 @@ final class DecisionWorld {
   }
 
   /// Whether [chat]'s agent rests, as its record reads it.
-  bool _rests(Teammate chat) => switch (chats.agents.recordOf(chat.chatId)) {
-    final record? => Compactor.settledIn(record),
-    null => false,
-  };
+  bool _rests(Teammate chat) =>
+      chats.agents.rests(chat.chatId, m.StillRuns.untold);
 
   /// A coordinator in a folder named [name] of its own, outside git, so
   /// its chat is in a project of that folder's.

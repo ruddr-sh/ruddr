@@ -85,6 +85,9 @@ void main() {
             files: {'lib/picker.dart': numberedLines(3)},
           );
           coordinator = await world.coordinatorInRepository(repository);
+          // At rest in its record too, which hears hc's word after the fleet
+          // shows it: that rest is a turn's end, whose folder is read (S896).
+          await world.chats.agents.recordHeard(coordinator.chatId);
           projectId = world.projectOf(coordinator);
         });
 

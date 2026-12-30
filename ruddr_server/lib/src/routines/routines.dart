@@ -594,16 +594,6 @@ final class Routines implements OwedRuns {
     if (owes(chatId) && !_owed.isClosed) _owed.add(chatId);
   }
 
-  /// Whether chat [chatId]'s agent rests: its last turn ended and nothing
-  /// waits on it, a command it left running aside, which may never end; one
-  /// a limit or a lost connection cut short rests once it went on.
-  bool _rests(int chatId) => switch (agents.recordOf(chatId)) {
-    final record? =>
-      record.stand is m.Running &&
-          record.settledWith(held: record.held, shells: true),
-    null => false,
-  };
-
   /// Whether [row]'s chat starts fresh before the run it owes: its routine
   /// says so, and it hasn't yet. One whose agent named no session has said
   /// nothing there: it's fresh as it stands.
@@ -619,7 +609,7 @@ final class Routines implements OwedRuns {
   /// a message of its own ([routineNote]): none while it works.
   @override
   List<OwedLine> owedTo(int chatId) {
-    if (!_rests(chatId)) return const [];
+    if (!agents.takesRuddrsOwn(chatId)) return const [];
     return [
       for (final row in _rows.values)
         if (row.chatId == chatId && _runs(row))
@@ -670,7 +660,9 @@ final class Routines implements OwedRuns {
     }
     // At work since, or held by a rename: it waits for its rest.
     final live = agents.recordOf(chatId)?.liveTerminal;
-    if (!_rests(chatId) || live == null || !(live.holdsLaunch || live.shells)) {
+    if (!agents.takesRuddrsOwn(chatId) ||
+        live == null ||
+        !(live.holdsLaunch || live.shells)) {
       return null;
     }
     return _noteOf(

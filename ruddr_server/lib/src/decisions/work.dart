@@ -78,9 +78,6 @@ final class _WorkRows {
   /// as they stood reads nothing more ([ReviewService._workMovedSince]).
   final _seenWork = <String, _WorkRead>{};
 
-  /// The turns' ends the rows' folders are looked at on ([_turned]).
-  final _turnEnds = _TurnEnds();
-
   /// What of each chat moves its row: its project, its team, and whether
   /// it's archived or deleted, by its id.
   final _shapes = <int, (int?, int?, bool, bool)>{};
@@ -95,7 +92,7 @@ final class _WorkRows {
   final _feed = ProjectFeed<WorkEvent>();
 
   StreamSubscription<ChatChange>? _chats;
-  StreamSubscription<FleetEvent>? _turns;
+  StreamSubscription<int>? _turns;
 
   /// What reads the teams' rows again as your day turns ([_turnDay]), set
   /// by a team's row's read; null while none waits.
@@ -200,10 +197,8 @@ final class _WorkRows {
         }
       }
     });
-    _turns = agents.watchFleet().listen((event) {
-      final agent = _turnEnds.of(event);
-      if (agent == null) return;
-      final chat = agents.chat(agent.chatId);
+    _turns = agents.followWhole(agents.turnsEnded, (chatId) {
+      final chat = agents.chat(chatId);
       final projectId = chat?.projectId;
       if (chat == null ||
           projectId == null ||

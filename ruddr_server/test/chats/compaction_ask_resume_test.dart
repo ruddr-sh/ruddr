@@ -45,8 +45,7 @@ void main() {
             builder,
             clock: FakeClock(DateTime.utc(2026, 11, 20, 17)),
           );
-          world.resume.compactor.start();
-          addTearDown(world.resume.compactor.close);
+          world.startCompactor();
           agent = await world.idleAgent('s165-failure');
           await world.status(agent.agentId, 'working');
         });
@@ -57,7 +56,7 @@ void main() {
             late List<String> typed;
 
             setUp(() async {
-              await world.resume.compactor.compactMember(
+              await world.compactMember(
                 agent.chatId,
                 focus: 'Keep the pending review.',
               );
