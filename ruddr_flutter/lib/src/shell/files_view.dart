@@ -98,6 +98,7 @@ import 'page_web.dart'
         BlockLines,
         LayerNote,
         LoadFailed,
+        PageDoor,
         PageEvent,
         PageFileLink,
         PageKey,
@@ -1878,6 +1879,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           last: last,
           side: CodeSide.head,
         ), of: page.fileShown);
+      // From what a screen reader hears of its rows (A761).
+      case PageDoor(:final id):
+        setState(() => _putAway = false);
+        ref
+            .read(filesPlaceProvider(widget.files).notifier)
+            .focus(ChatThreadId(int.parse(id.substring('thread:'.length))));
       default:
     }
   }
@@ -1950,7 +1957,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     return PageLayer(
       notes: [
         for (final (:thread, :lines, were: _) in notes)
-          LayerNote.onLines('thread:${thread.id.value}', onPage(lines)),
+          LayerNote.onLines(
+            'thread:${thread.id.value}',
+            onPage(lines),
+            called: thread.open ? thread.called : null,
+          ),
         for (final each in _begun)
           LayerNote.onLines(each.note.key, onPage(each.lines)),
         if (writing != null) LayerNote.onLines(_newNoteKey, writing),

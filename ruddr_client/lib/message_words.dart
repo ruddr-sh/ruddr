@@ -1086,7 +1086,7 @@ bool _runsOf(
     runs.add(
       LineRun(
         pictureWordsOf(element),
-        marks._ofPicture(element.attributes['src'] ?? ''),
+        marks._ofPicture(element),
       ),
     );
     return false;
@@ -1159,6 +1159,7 @@ final class LineMarks {
     this.code = false,
     this.link,
     this.picture,
+    this.alt,
   });
 
   final bool bold;
@@ -1169,6 +1170,10 @@ final class LineMarks {
 
   /// Told of a page's words alone ([wordRunsOf]).
   final String? picture;
+
+  /// The words the file gives that picture, whatever stands for it here
+  /// ([pictureWordsOf]); null for none.
+  final String? alt;
 
   /// Whether words with these marks are drawn as those with [other]'s, in a
   /// link or not, wherever each goes.
@@ -1187,13 +1192,14 @@ final class LineMarks {
     link: element.tag == 'a' ? element.attributes['href'] : link,
   );
 
-  LineMarks _ofPicture(String address) => LineMarks(
+  LineMarks _ofPicture(md.Element picture) => LineMarks(
     bold: bold,
     italic: italic,
     struck: struck,
     code: code,
     link: link,
-    picture: address,
+    picture: picture.attributes['src'] ?? '',
+    alt: picture.attributes['alt'],
   );
 }
 

@@ -112,6 +112,9 @@ class ChatThread {
 
   bool get open => resolvedAt == null;
 
+  /// What a screen reader calls it, as its card's name.
+  String get called => 'Thread $topic';
+
   /// Its tag, as its agent knows it: `t4`.
   String get code => 't$number';
 

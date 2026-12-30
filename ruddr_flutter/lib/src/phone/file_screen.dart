@@ -46,7 +46,14 @@ import '../shell/page_life.dart' show AgentPageLife;
 import '../shell/message_text.dart' show openPageLink;
 import '../shell/page_links.dart' show openFileLink;
 import '../shell/page_web.dart'
-    show BlockLines, PageFileLink, PageLayer, PageLink, PageNoteClick;
+    show
+        BlockLines,
+        LayerNote,
+        PageDoor,
+        PageFileLink,
+        PageLayer,
+        PageLink,
+        PageNoteClick;
 import '../shell/phone_line.dart' show PanelHere;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
@@ -363,6 +370,11 @@ class FilesFileScreen extends HookConsumerWidget {
     void openBegun(FileBegun each) =>
         openNote((on: each.on, box: each.note.box));
 
+    void openThread(ChatThreadId thread) {
+      listOpen.value = true;
+      places.focus(thread);
+    }
+
     final name = path.split('/').last;
     final open = writing.value;
     final lines = open?.on.standsInFile(read).lines;
@@ -540,6 +552,8 @@ class FilesFileScreen extends HookConsumerWidget {
                                           });
                                     },
                                     onNote: startNote,
+                                    threads: notes,
+                                    onThread: openThread,
                                     goes: (place.goes, picks.value),
                                     focusing: place.focused != null,
                                     lines: switch ((focused?.lines, place)) {
@@ -619,8 +633,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                         case final each?) {
                                       return openBegun(each);
                                     }
-                                    listOpen.value = true;
-                                    places.focus(ChatThreadId(int.parse(note)));
+                                    openThread(ChatThreadId(int.parse(note)));
                                   },
                                   onOpen: (_) {},
                                 ),
@@ -673,6 +686,8 @@ class _FileAsPage extends StatefulHookConsumerWidget {
     required this.left,
     required this.onPage,
     required this.onNote,
+    required this.threads,
+    required this.onThread,
     required this.goes,
     required this.focusing,
     required this.lines,
@@ -721,6 +736,12 @@ class _FileAsPage extends StatefulHookConsumerWidget {
   /// room above it (A340).
   final double under;
 
+  /// The file's threads, each of which a screen reader hears after its block, and
+  /// opens from there (A761).
+  final List<FileNote> threads;
+
+  final ValueChanged<ChatThreadId> onThread;
+
   @override
   ConsumerState<_FileAsPage> createState() => _FileAsPageState();
 }
@@ -755,6 +776,8 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
       :left,
       :onPage,
       :onNote,
+      :threads,
+      :onThread,
       :goes,
       :focusing,
       :lines,
@@ -800,6 +823,7 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
       return null;
     }, [page, file]);
     final noting = useRef(onNote)..value = onNote;
+    final opens = useRef(onThread)..value = onThread;
     final links = useMemoized(KeyedReads<Symbol>.new);
     // Its page's life, as the desktop's panes hold theirs, but for the margin:
     // the phone has a sheet. A keyboard's Ctrl notes with a pointer, as in a
@@ -816,6 +840,8 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
               last: last,
               side: CodeSide.head,
             ), of: page.fileShown);
+          } else if (event case PageDoor(:final id)) {
+            opens.value(ChatThreadId(int.parse(id)));
           } else if (event case PageLink(:final link) when context.mounted) {
             openPageLink(context, ref, link, glances: false);
           } else if (event case PageFileLink(
@@ -860,6 +886,15 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
     // the page shows (A617).
     final ring = ringed ? lines : null;
     PageLayer layerNow() => PageLayer(
+      notes: [
+        for (final (:thread, :lines, were: _) in threads)
+          if (thread.open)
+            LayerNote.onLines(
+              '${thread.id.value}',
+              page.linesOnPage((first: lines.first, last: lines.last), file),
+              called: thread.called,
+            ),
+      ],
       ring: ring == null ? null : (path: '', text: ''),
       ringLines: ring == null ? null : page.linesOnPage(ring, file),
       under: under,
@@ -870,7 +905,7 @@ class _FileAsPageState extends ConsumerState<_FileAsPage>
       put();
       page.life.addListener(put);
       return () => page.life.removeListener(put);
-    }, [page, file, ring, under]);
+    }, [page, file, ring, under, ...threads.map((each) => each.thread)]);
     // Each go takes it to the block that holds the thread's lines, in the
     // middle of the room the sheet leaves above it while it stands, as a
     // phone's page goes to a note's place (A340), once laid out and its

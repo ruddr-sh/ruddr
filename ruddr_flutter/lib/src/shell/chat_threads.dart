@@ -1841,7 +1841,7 @@ class ThreadCard extends HookConsumerWidget {
             children: [head, under],
           );
     return MarginThreadCard(
-      label: 'Thread ${thread.topic}',
+      label: thread.called,
       look: look,
       focused: focused,
       open: open,

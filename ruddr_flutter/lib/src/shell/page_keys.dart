@@ -78,17 +78,20 @@ class PageKeysRow extends StatelessWidget {
           );
           Widget glyph(GlyphData glyph, Color ink) =>
               Glyph(glyph, size: _glyph, color: ink);
-          Widget letter(String letter, TextStyle style) => Text(
-            letter,
-            textScaler: TextScaler.noScaling,
-            // Both on the app's own line, whatever each one's type asks for.
-            strutStyle: const StrutStyle(
-              fontFamily: Fonts.ui,
-              fontSize: 16,
-              height: 1,
-              forceStrutHeight: true,
+          // Its key's name says it: the letter, heard after it, is none.
+          Widget letter(String letter, TextStyle style) => ExcludeSemantics(
+            child: Text(
+              letter,
+              textScaler: TextScaler.noScaling,
+              // Both on the app's own line, whatever each one's type asks for.
+              strutStyle: const StrutStyle(
+                fontFamily: Fonts.ui,
+                fontSize: 16,
+                height: 1,
+                forceStrutHeight: true,
+              ),
+              style: style,
             ),
-            style: style,
           );
           final parts = SizedBox(
             width: 1,

@@ -121,6 +121,7 @@ final class MarkdownPicture {
     required this.address,
     required this.words,
     required this.link,
+    this.alt,
   });
 
   /// Where it is, as the file has it.
@@ -131,6 +132,9 @@ final class MarkdownPicture {
 
   /// Where a click on it leads; null for no link.
   final String? link;
+
+  /// The words the file gives it; null for none.
+  final String? alt;
 }
 
 /// A row of a table, the first its head.
@@ -227,9 +231,12 @@ final class MarkdownTable {
 
 /// A whole code block, its fences among its [lines].
 final class MarkdownCode {
-  const MarkdownCode(this.lines, this.language);
+  const MarkdownCode(this.lines, this.language, {this.own});
 
   final FileLines lines;
+
+  /// Those of them that it draws, its fences left out; null for one with none.
+  final FileLines? own;
 
   /// As its fence names it; null for none.
   final String? language;
@@ -452,6 +459,7 @@ final class _Blocks {
       address: image.attributes['src'] ?? '',
       words: pictureWordsOf(image),
       link: link,
+      alt: image.attributes['alt'],
     );
   }
 
@@ -547,6 +555,14 @@ final class _Blocks {
   }
 
   void _code(md.Element node, FileLines lines, List<MarkdownHolder> within) {
+    final text = node.textContent;
+    final first = lines.first + (_starts.fenced.contains(node) ? 1 : 0);
+    // Its text ends each line; the blank ones a fence never closed leaves after
+    // its last are no block's. With no text, a blank line may still stand
+    // between its fences.
+    final own = text.isEmpty
+        ? [for (var line = first; line < lines.last; line++) '']
+        : (text.split('\n')..removeLast()).take(lines.last - first + 1);
     final code = MarkdownCode(
       lines,
       switch (node.children) {
@@ -556,15 +572,8 @@ final class _Blocks {
         ),
         _ => null,
       },
+      own: own.isEmpty ? null : (first: first, last: first + own.length - 1),
     );
-    final text = node.textContent;
-    final first = lines.first + (_starts.fenced.contains(node) ? 1 : 0);
-    // Its text ends each line; the blank ones a fence never closed leaves after
-    // its last are no block's. With no text, a blank line may still stand
-    // between its fences.
-    final own = text.isEmpty
-        ? [for (var line = first; line < lines.last; line++) '']
-        : (text.split('\n')..removeLast()).take(lines.last - first + 1);
     if (own.isEmpty) {
       _all.add(MarkdownCodeLine(lines, within, code: code, text: ''));
     }

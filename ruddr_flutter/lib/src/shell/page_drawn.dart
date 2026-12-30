@@ -8,10 +8,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/find_words.dart';
+import 'package:ruddr_client/markdown_file.dart' show MarkdownItem;
 
 import '../model/page.dart' show elementNameOf;
 import '../model/page_change.dart';
 import '../model/page_elements.dart';
+import '../model/page_heard.dart';
 import '../model/page_text.dart' show TypedRow;
 import '../model/page_typing.dart';
 import '../model/quoted_words.dart';
@@ -21,7 +23,7 @@ import '../theme/form_factor.dart' show FormFactor, onPhoneProvider;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/found_words.dart';
-import '../widgets/key_stops.dart' show KeysTaken;
+import '../widgets/key_stops.dart' show KeysTaken, NoKeyStop;
 import '../widgets/primary_key.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show onWholePixels;
@@ -40,6 +42,10 @@ import 'page_web.dart';
 // A Markdown page where you read it, drawn by the app itself (docs.md, *Read,
 // Edit, Markdown*; A756): what a chat's page and a Markdown file of Files show, on
 // the desktop and the phone, in place of a web view on the server's drawing of it.
+
+/// A note or a question that a screen reader opens from the page, by its [id] in its
+/// layer, and what it's [called] ([LayerNote.called]).
+typedef _Door = ({String id, String called});
 
 /// A Markdown page's view, drawn by the app: its rows in the app's own list
 /// ([PageRows]), and the app's layer on them. What asks a page's view of anything
@@ -120,10 +126,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
             (at: at, row: row),
       ];
       _partsAt = [for (final (:at, row: _) in parts) at];
-      return PageElements(
-        [for (final (at: _, :row) in parts) row.part],
-        [for (final (at: _, :row) in parts) row.lineBy],
-      );
+      return PageElements.typed([
+        for (final (at: _, :row) in parts) row,
+      ], _typing!.page);
     }
     _partsAt = [for (var at = 0; at < _rows.length; at++) at];
     return _hasShown ? PageElements([for (final row in _rows) row.part]) : null;
@@ -136,6 +141,27 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final at? => _rows.elementAtOrNull(at),
     null => null,
   };
+
+  /// What [row] is, as a screen reader says it (A761): one of your changes by what
+  /// they made of it, and any other as the page has it now.
+  PageHeard _heardOf(PageRowDrawn row) {
+    final at = _at[row.id];
+    if (at == null || row.stands.changed) return pageHeardOf(row.part);
+    final typed = _typing == null ? null : _typedOf.elementAtOrNull(at);
+    final part = typed?.part ?? row.part;
+    // Its lists are read for an item alone.
+    final PageBlock(:begins, :block) = part.block;
+    if (begins == 0 || !block.within.any((each) => each is MarkdownItem)) {
+      return pageHeardOf(part);
+    }
+    final place = _partOf(at);
+    return pageHeardOf(
+      part,
+      item: place == null || _partsAt[place] != at
+          ? null
+          : _elements?.itemFrom(place),
+    );
+  }
 
   /// The part of the page that the row at [at] is; for a blank line you made, the
   /// one over it, or the first.
@@ -363,6 +389,46 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   /// that's gone; what changed; and what the ring is on.
   var _notes = const <String, PageNoted?>{};
   var _questions = const <String, PageElement?>{};
+
+  /// The notes and the questions a screen reader opens from the page, by the part
+  /// of it that each stands on, or begins on.
+  var _doors = const <int, List<_Door>>{};
+
+  /// Those of the row that [id] names; none for most.
+  List<_Door>? _doorsOn(Object id) {
+    if (_doors.isEmpty) return null;
+    final at = _at[id];
+    if (at == null) return null;
+    final place = _partsAt.indexOf(at);
+    return place < 0 ? null : _doors[place];
+  }
+
+  void _findDoors(PageLayer layer) {
+    final was = _doors;
+    final doors = <int, List<_Door>>{};
+    void add(String id, String? called, PageElement? on, [int past = 0]) {
+      if (called == null || on == null || on.from == on.to) return;
+      (doors[on.from + past] ??= []).add((id: id, called: called));
+    }
+
+    for (final LayerNote(:id, :called) in layer.notes) {
+      final noted = _notes[id];
+      final past = noted?.words?.indexWhere(
+        (texts) => texts.any((each) => each.isNotEmpty),
+      );
+      add(id, called, noted?.element, math.max(0, past ?? 0));
+    }
+    for (final LayerQuestion(:id, :called) in layer.questions) {
+      add(id, called, _questions[id]);
+    }
+    // The same ones for as long as they are, so that nothing of theirs is built
+    // again as you type.
+    _doors = {
+      for (final MapEntry(key: place, value: own) in doors.entries)
+        place: listEquals(was[place], own) ? was[place]! : own,
+    };
+  }
+
   var _changes = const <PageElement>[];
   PageNoted? _ring;
 
@@ -415,6 +481,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       for (final LayerQuestion(:id, :on) in layer.questions)
         id: on == null ? null : elements.select(on),
     };
+    _findDoors(layer);
     _changes = [for (final path in layer.changes) ?elements.at(path)];
     _ring = switch (layer.ring) {
       (:final path, :final text) => switch (layer.ringLines) {
@@ -1381,12 +1448,14 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
     PageLook look,
     double across, {
     Widget? under,
+    bool isHeard = true,
   }) => _DrawnRow(
     page: _page,
     row: row,
     look: look,
     across: across,
     under: under,
+    isHeard: isHeard,
   );
 
   /// The list its rows stand in, the same one where you read it and where you type
@@ -1602,6 +1671,7 @@ class _DrawnRow extends HookWidget {
     this.selection,
     this.onLink,
     this.under,
+    this.isHeard = true,
   });
 
   final DrawnSurface page;
@@ -1611,26 +1681,73 @@ class _DrawnRow extends HookWidget {
   final PageSelection? selection;
   final void Function(CodeSide side, String address)? onLink;
   final Widget? under;
+  final bool isHeard;
 
   @override
   Widget build(BuildContext context) {
     // Found by where it stands, which it may do no longer once it's drawn.
     final at = useListenableSelector(page.moves, () => page._at[row.id]);
-    return FoundWords(
-      item: '$at',
-      whole: at == null ? null : page.says.elementAtOrNull(at),
-      child: PageBody(
-        row: row,
-        look: look,
-        across: across,
-        form: DrawnSurface._formOf(look, row),
-        selection: selection,
-        quotes: useListenableSelector(page.moves, () => page._markedOf(row.id)),
-        onLink: onLink,
-        under: under,
-      ),
+    final doors = useListenableSelector(
+      page.moves,
+      () => page._doorsOn(row.id),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        FoundWords(
+          item: '$at',
+          whole: at == null ? null : page.says.elementAtOrNull(at),
+          child: PageBody(
+            row: row,
+            look: look,
+            across: across,
+            form: DrawnSurface._formOf(look, row),
+            selection: selection,
+            quotes: useListenableSelector(
+              page.moves,
+              () => page._markedOf(row.id),
+            ),
+            onLink: onLink,
+            under: under,
+            heard: useListenableSelector(
+              page.moves,
+              () => isHeard ? page._heardOf(row) : const PageHeard([]),
+            ),
+            isHeard: isHeard,
+          ),
+        ),
+        // The way to the threads on it, for a screen reader alone: beside them
+        // stand their cards, or the button that lists them.
+        if (doors != null)
+          Positioned(
+            right: 0,
+            top: 0,
+            bottom: 0,
+            width: _door,
+            child: NoKeyStop(
+              child: Column(
+                children: [
+                  for (final (:id, :called) in doors)
+                    Expanded(
+                      child: Semantics(
+                        container: true,
+                        button: true,
+                        label: called,
+                        onTap: () => page._tell(PageDoor(id)),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
+
+  /// How wide a door is, for a finger that looks for one.
+  static const _door = 24.0;
 }
 
 /// An outline round an element of [_page], which goes from one to the next.

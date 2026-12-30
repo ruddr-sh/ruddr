@@ -263,6 +263,14 @@ final class PageSaveKey extends PageEvent {
   const PageSaveKey();
 }
 
+/// You opened the note or the question [id] of its layer, from where a screen
+/// reader says it's on the page ([LayerNote.called]).
+final class PageDoor extends PageEvent {
+  const PageDoor(this.id);
+
+  final String id;
+}
+
 /// The page went to [address], as its own links and tabs take it.
 final class PageAt extends PageEvent {
   const PageAt({required this.address, this.name});
@@ -529,15 +537,21 @@ class LayerNote {
     required this.text,
     this.words,
     this.lines,
+    this.called,
   });
 
   /// [id]'s on a file's [lines].
-  const LayerNote.onLines(this.id, BlockLines this.lines)
+  const LayerNote.onLines(this.id, BlockLines this.lines, {this.called})
     : path = '',
       text = '',
       words = null;
 
   final String id;
+
+  /// What a screen reader calls it, after the block it's on, on a page the app
+  /// draws, where a tap opens its thread ([PageDoor]; A761); null for one with no
+  /// thread to open, as one being written.
+  final String? called;
   final String path;
   final String text;
   final QuotedWords? words;
@@ -558,19 +572,23 @@ class LayerNote {
       other.path == path &&
       other.text == text &&
       other.words == words &&
-      other.lines == lines;
+      other.lines == lines &&
+      other.called == called;
 
   @override
-  int get hashCode => Object.hash(id, path, text, words, lines);
+  int get hashCode => Object.hash(id, path, text, words, lines, called);
 }
 
 /// A question as the layer follows it: the element it decides.
 @immutable
 class LayerQuestion {
-  const LayerQuestion({required this.id, this.on});
+  const LayerQuestion({required this.id, this.on, this.called});
 
   /// Its decision's id.
   final String id;
+
+  /// As a note's ([LayerNote.called]).
+  final String? called;
 
   /// The element it decides, by its selector.
   final String? on;
@@ -579,10 +597,13 @@ class LayerQuestion {
 
   @override
   bool operator ==(Object other) =>
-      other is LayerQuestion && other.id == id && other.on == on;
+      other is LayerQuestion &&
+      other.id == id &&
+      other.on == on &&
+      other.called == called;
 
   @override
-  int get hashCode => Object.hash(id, on);
+  int get hashCode => Object.hash(id, on, called);
 }
 
 /// The app's layer on a page as it puts it: each note's element and each

@@ -491,6 +491,13 @@ final class PageText extends TextLines {
   final _sections = <_Section>[];
   final _places = <({int line, int at})>[];
 
+  /// How many lines stand before each section that starts with an item of the list
+  /// of the one over it ([TypedRow.lineBy]).
+  late final Set<int> listsGoOn = {
+    for (final (:line, :inList) in _firsts)
+      if (inList) line - 1,
+  };
+
   /// A line that ties a section to another, as where a link leads, in a quote or
   /// an item too, its name on one line or ending there, or what may hold a blank
   /// line and a `#` after it: such a file is read whole.
