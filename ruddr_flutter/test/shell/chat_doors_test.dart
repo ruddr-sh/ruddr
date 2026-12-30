@@ -18,6 +18,7 @@ import 'package:ruddr_flutter/src/widgets/count_pill.dart';
 import '../support/app.dart';
 import '../support/captures.dart' show desktopWithCodeRoom;
 import '../support/decision_fixtures.dart';
+import '../support/decision_panel.dart' show clickFoot, inPanel;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
@@ -42,6 +43,14 @@ Finder inDecisions(Finder finder) =>
 /// folded away.
 Finder drawnInDoor(PanelKind kind, String text) =>
     find.descendant(of: doorTo(kind), matching: find.text(text)).hitTestable();
+
+/// What the chat's door to [kind] says: its count, none while nothing waits.
+List<String?> saidInDoor(WidgetTester tester, PanelKind kind) => [
+  for (final text in tester.widgetList<Text>(
+    find.descendant(of: doorTo(kind), matching: find.byType(Text)),
+  ))
+    text.data,
+];
 
 /// Where the chat's door to [kind] draws its icon, and its count.
 Rect iconOf(WidgetTester tester, PanelKind kind) => tester.getRect(
@@ -439,17 +448,7 @@ void main() {
         ];
       await startWithPage(tester, backend, FakePageWeb());
 
-      expect(
-        tester
-            .widgetList<Text>(
-              find.descendant(
-                of: doorTo(PanelKind.decisions),
-                matching: find.byType(Text),
-              ),
-            )
-            .map((text) => text.data),
-        isEmpty,
-      );
+      expect(saidInDoor(tester, PanelKind.decisions), isEmpty);
     },
   );
 
@@ -509,6 +508,30 @@ void main() {
           expect(count.center.dy, lessThan(icon.center.dy));
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages, its Pages counting the decisions page alone, for P9 waiting on you on it, P9 open in the panel, and a server slow to answer, "
+    'when you answer P9 with A, '
+    'then its Pages counts none from then on, before the server has your answer.',
+    (tester) async {
+      final backend = KestrelPages.backend();
+      holdAnswers(backend);
+      await startWithPage(tester, backend, FakePageWeb());
+      final before = saidInDoor(tester, PanelKind.pages);
+      openDecision(tester, PagesPage.p9.id);
+      await tester.pump();
+      await settle(tester);
+
+      await tester.tap(inPanel(find.text('An overlay with its own instance')));
+      await settle(tester);
+      await clickFoot(tester, 'Answer A');
+      await settle(tester);
+
+      expect(before, ['1']);
+      expect(doorTo(PanelKind.pages), findsOneWidget);
+      expect(saidInDoor(tester, PanelKind.pages), isEmpty);
     },
   );
 

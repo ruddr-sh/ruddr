@@ -705,6 +705,29 @@ T actedOn<T extends Object>(Ref ref, ActsOn<T> on, Object? key, T held) {
       held;
 }
 
+/// As [actedOn], for a provider that reads many things of [on] at one go: what
+/// each, known by its key, is as the acts on their way make it. Worked out
+/// again as an act on any of [on] comes or goes.
+T Function(Object? key, T held) actedOnEach<T extends Object>(
+  Ref ref,
+  ActsOn<T> on,
+) {
+  final touching = ref.watch(
+    actsProvider.select(
+      (acts) => [
+        for (final act in acts)
+          if (act.touches.any((touch) => identical(touch.on, on))) act.number,
+      ].join(' '),
+    ),
+  );
+  if (touching.isEmpty) return (_, held) => held;
+  final acts = ref.read(actsProvider);
+  final notifier = ref.read(actsProvider.notifier);
+  return (key, held) => acts.any((act) => act.touchesKey(on, key))
+      ? notifier.over(on, [held], (_) => key).firstOrNull ?? held
+      : held;
+}
+
 /// Whether the act for [what] ([Act.what]), one that touches nothing the
 /// server tells, has been on its way past [Acts.wait], its answer not come:
 /// a message you stage, by its stage's token, and Draft comment on your

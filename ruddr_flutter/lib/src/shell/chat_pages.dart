@@ -7,11 +7,13 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
+import '../backend/acts.dart' show actedOnEach;
 import '../backend/backend.dart';
 import '../backend/device_pictures.dart' show DevicePictures;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/count_label.dart';
+import '../model/decision.dart' show DecisionId;
 import '../model/links.dart';
 import '../model/page.dart';
 import '../model/project.dart';
@@ -160,20 +162,19 @@ ListedPage _listedOf(
 /// a list shows it, with [asked], the questions asked on it as that holds
 /// them: its row, its version's time and what of it waits, counted as a
 /// chat's model's are ([pageStandingOf]), with no page's own view read.
-ListedPage _listedFrom(Ref ref, ChatPageState held, List<ChatDecision> asked) {
+ListedPage _listedFrom(Ref ref, ChatPageState held, List<ChatDecision> asked) =>
+    _listedOf(ref, held.page, held.view, _standingFrom(held, asked));
+
+/// What of [held] waits, with [asked], as [_listedFrom] says.
+PageStanding _standingFrom(ChatPageState held, List<ChatDecision> asked) {
   final ChatPageState(:page, :view) = held;
-  return _listedOf(
-    ref,
-    page,
+  return pageStandingOf(
     view,
-    pageStandingOf(
-      view,
-      [for (final ChatDecision(:decision) in asked) decision],
-      toSend: notesToSendOn(page, view, [
-        for (final ChatDecision(:decision, :view) in asked)
-          (decision, view.thread),
-      ]),
-    ),
+    [for (final ChatDecision(:decision) in asked) decision],
+    toSend: notesToSendOn(page, view, [
+      for (final ChatDecision(:decision, :view) in asked)
+        (decision, view.thread),
+    ]),
   );
 }
 
@@ -339,8 +340,99 @@ final chatOwnPagesProvider = Provider.autoDispose
 /// Whether what tells chat [id]'s own pages has told them yet
 /// ([chatOwnPagesProvider]).
 final chatOwnPagesToldProvider = Provider.autoDispose.family<bool, ChatId>(
-  (ref, id) => ref.watch(_ownPagesProvider(id)) != null,
+  (ref, id) => _archived(ref, id)
+      ? ref.watch(_ownPagesProvider(id)) != null
+      : ref.watch(liveChatModelProvider(id).select((model) => model != null)),
 );
+
+bool _archived(Ref ref, ChatId id) => ref.watch(
+  chatsProvider.select(
+    (chats) =>
+        chats.value?.where((each) => each.id == id).firstOrNull?.archived ??
+        false,
+  ),
+);
+
+/// How many of chat [id]'s own pages wait on you, for its door; null for none
+/// of its own ([chatOwnPagesProvider]). It's counted at one go, by the rules
+/// its list goes by ([_standingFrom]), keeping nothing for each page: a chat
+/// that opens needs the count alone, and the list reads each page apart once
+/// it shows (A692). It's counted again as one of the pages it goes by moves,
+/// never for another chat's.
+final chatPagesWaitingProvider = Provider.autoDispose.family<int?, ChatId>((
+  ref,
+  id,
+) {
+  int? waitingOf(Iterable<PageStanding> own) => own.isEmpty
+      ? null
+      : own.where((each) => each.standing == Standing.waiting).length;
+
+  final model = _archived(ref, id)
+      ? null
+      : ref.watch(
+          liveChatModelProvider(id).select(
+            (model) => model == null
+                ? null
+                : (pages: model.pages, decisions: model.decisions),
+          ),
+        );
+  if (model == null) {
+    final own = ref.watch(chatOwnPagesProvider(id));
+    return waitingOf([for (final listed in own) listed.standing]);
+  }
+  final acted = actedOnEach(ref, chatPageActs);
+  final decided = actedOnEach(ref, chatDecisionActs);
+  final viewed = actedOnEach(ref, chatDecisionViewActs);
+  // As [chatDecisionProvider] has it: from this model, else as it says.
+  ChatDecision? askedBy(ChatId chat, DecisionId question) {
+    final held = chat == id ? model.decisions[question] : null;
+    if (held == null) return ref.watch(chatDecisionProvider((chat, question)));
+    return ChatDecision(
+      decided(question, held.decision),
+      viewed(question, (id: question, view: held.view)).view,
+    );
+  }
+
+  final held = ref.watch(
+    heldPagesProvider.select(
+      (held) => _HeldPages([for (final key in model.pages.keys) ?held[key]]),
+    ),
+  );
+  return waitingOf([
+    for (final each in held.pages)
+      if (acted(each.state.page.id, each.state) case final state
+          when state.page.chat == id &&
+              !state.page.dropped &&
+              !state.page.review)
+        _standingFrom(state, [
+          for (final question in state.questions) ?askedBy(each.chat, question),
+        ]),
+  ]);
+});
+
+/// Some pages as the live models hold them: the same as others while each is
+/// the very state it was, so that what's counted from them stands.
+@immutable
+class _HeldPages {
+  const _HeldPages(this.pages);
+
+  final List<HeldPage> pages;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _HeldPages &&
+      other.pages.length == pages.length &&
+      pages.indexed.every(
+        (each) =>
+            identical(each.$2.state, other.pages[each.$1].state) &&
+            each.$2.chat == other.pages[each.$1].chat,
+      );
+
+  @override
+  int get hashCode => Object.hashAll([
+    for (final HeldPage(:state) in pages) identityHashCode(state),
+  ]);
+}
 
 /// [chatOwnPagesProvider], null while chat [id]'s model is on its way, or
 /// an archived one's project's kept list is, for its list to wait on.

@@ -302,7 +302,13 @@ class ChatScreen extends HookConsumerWidget {
                     key: ValueKey(doorsCome),
                     child: !doorsRow || !doorsCome
                         ? null
-                        : DoorsRow(chat: chat, team: team, doors: doors),
+                        : ShowsWhole(
+                            child: DoorsRow(
+                              chat: chat,
+                              team: team,
+                              doors: doors,
+                            ),
+                          ),
                   ),
                 // A new chat's project chip, the app's own at the phone's size, in
                 // a row of its own 10 px under its name, over the thread's top
@@ -346,15 +352,18 @@ class ChatScreen extends HookConsumerWidget {
                   ref.read(openStateProvider.notifier).close();
                 }
               },
-              child: Fold(
-                slides: true,
-                child: full
-                    ? null
-                    : StateStrip(
-                        chat: chat,
-                        team: inTeam,
-                        rule: const ScreenHeadRule(),
-                      ),
+              // It stands under its doors, which come in turn.
+              child: ShowsWhole(
+                child: Fold(
+                  slides: true,
+                  child: full
+                      ? null
+                      : StateStrip(
+                          chat: chat,
+                          team: inTeam,
+                          rule: const ScreenHeadRule(),
+                        ),
+                ),
               ),
             )
           else

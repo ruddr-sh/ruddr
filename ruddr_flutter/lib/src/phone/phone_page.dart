@@ -71,8 +71,9 @@ class PhonePage extends Page<void> {
   /// navigator's `onDidRemovePage` is. Null on Home, which Back never leaves.
   final void Function(Page<Object?> page)? onBack;
 
-  /// What it opens by, a part a frame ([Turns.open]; A687): it slides in
-  /// once all of it that shows is there. With none, it slides at once.
+  /// What it opens by, a part a frame ([Turns.open]; A687), sliding in
+  /// meanwhile, what comes in turn fading in once it's whole ([ShowsWhole];
+  /// A692). With none, all of it is there at once.
   final Opening Function()? opens;
 
   final Widget child;
@@ -174,28 +175,8 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
   @override
   TickerFuture didPush() {
     final slides = super.didPush();
-    if (_page.opens?.call() case final opening?) {
-      _opening = opening;
-      final controller = this.controller!..stop();
-      // With motion off, it stands in its place already, over what's under.
-      if (controller.isCompleted) {
-        controller.value = 0;
-        overlayEntries.first.opaque = false;
-      }
-      _slidesIn();
-    }
+    _opening = _page.opens?.call();
     return slides;
-  }
-
-  /// Slides it in, or on from where it is, once what it opened by is whole
-  /// ([PhonePage.opens]), unless Back takes it off before that.
-  void _slidesIn({double? from}) {
-    void slides() {
-      if (isActive && !_hidden) unawaited(controller?.forward(from: from));
-    }
-
-    final opening = _opening?..first();
-    opening == null ? slides() : opening.onceWhole(slides);
   }
 
   @override
@@ -264,7 +245,9 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
       } else if (_byFinger) {
         unawaited(_settle(1));
       } else {
-        _slidesIn(from: drawn ? 0 : null);
+        // One you left before it was whole goes on first.
+        _opening?.first();
+        unawaited(controller.forward(from: drawn ? 0 : null));
       }
     }
   }
