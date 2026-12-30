@@ -344,7 +344,10 @@ void main() {
             gitAfter = runsIn('$scratch/git-runs');
             orcaAfter = runsIn('$scratch/orca-runs');
             harborRead = reads();
-            looked = await app.agents.found();
+            looked = (await untilDone(
+              app.agents.watchFound().first,
+              'Bring in\'s list',
+            )).repositories!;
           });
 
           test(

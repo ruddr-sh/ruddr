@@ -39,7 +39,7 @@ import 'outside_sessions.dart';
 /// finds them more than [worktreesFor] old. New project's folders are kept
 /// so too (S126), read from the start ([readFolders]) and again at each
 /// listing, and so is Bring in's list (S174): from its first look on, never
-/// from the start (L594), at each look ([list], [watch]) and at each
+/// from the start (L594), at each look ([watch]) and at each
 /// session that starts coming in, which leaves it at once.
 final class FoundAgents {
   FoundAgents({
@@ -116,9 +116,8 @@ final class FoundAgents {
   /// hc's first snapshot, as [AgentService.sessions] does. A session that
   /// starts coming in leaves them at once, and the read that runs then
   /// leaves it out too.
-  Future<List<FoundRepository>> list() => _found.kept();
-
-  /// [list], then each list a read finds after it that isn't the same,
+  ///
+  /// Then comes each list a read finds after it that isn't the same,
   /// and each session coming in leaving it, as `agents.watchFound` streams
   /// them (S174): a look, which reads them from now on, the read after the
   /// one that runs when that one began before; and once that read ended,
@@ -178,8 +177,8 @@ final class FoundAgents {
   Future<void> readWorktrees() => _worktrees.read();
 
   /// New project's folders (S106; agents.md, A project of your own): the
-  /// repositories [list] finds with no project yet, each by its name and
-  /// its folder, in [list]'s order; a folder in no repository is left out,
+  /// repositories Bring in lists with no project yet, each by its name and
+  /// its folder, in [watch]'s order; a folder in no repository is left out,
   /// for Another folder…. Where the running ones run isn't read.
   ///
   /// They come at once (S126; agents.md, They come at once): as the last
@@ -188,7 +187,7 @@ final class FoundAgents {
   /// first read ended, a listing waits for it. A project made, by New
   /// project or a chat's start, leaves out at once the folder that stands
   /// for its repository, the repository's own or that of a clone of it
-  /// [list] stands it with, and each folder of a clone of it, as the
+  /// Bring in stands it with, and each folder of a clone of it, as the
   /// project then holds them; the read that runs then leaves them out too.
   Future<List<ProjectFolder>> folders() async => [
     for (final (:folder, tops: _, remotes: _) in await _folders.kept()) folder,
@@ -213,8 +212,8 @@ final class FoundAgents {
         ),
   ];
 
-  /// [list], reading the sessions' words, and where they run or are kept,
-  /// only with [places]; each repository with the main tops of the
+  /// Bring in's list, reading the sessions' words, and where they run or are
+  /// kept, only with [places]; each repository with the main tops of the
   /// repositories its sessions are in, and their remotes for one of no
   /// project.
   Future<

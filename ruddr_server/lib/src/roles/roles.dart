@@ -577,28 +577,6 @@ final class Roles {
     ]..sort((a, b) => a.name.compareTo(b.name));
   }
 
-  /// The team template [name], as [read] reads a role: with [project], the
-  /// project's own when it has one, else yours.
-  ///
-  /// Throws [AgentException] `invalid` for a name that isn't one, or no
-  /// such template, or one that can't be read.
-  Future<TeamTemplate> teamTemplate(String name, {String? project}) async {
-    _checkName(name, 'team template');
-    if (project != null) {
-      final own = await _teamIn(
-        projectTeams(project),
-        TemplatePlace.project,
-        name,
-      );
-      if (own != null) return own;
-    }
-    final teams = this.teams;
-    return (teams == null
-            ? null
-            : await _teamIn(teams, TemplatePlace.yours, name)) ??
-        (throw _invalid('no team template $name'));
-  }
-
   /// The agent a team template's [agent] runs on, as New team starts it:
   /// its own, else its role's, read as [read] reads it with [project];
   /// null for one with neither, a coordinator in no role.

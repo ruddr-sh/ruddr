@@ -128,19 +128,6 @@ void main() {
             );
 
             test(
-              'when the app reads build, '
-              'then each model comes by its name, by the list of the agent it runs on, its own or its role\'s: Sonnet, astra, Opus and none.',
-              () async {
-                final build = await endpoints.roles.team(
-                  asOwner(sessionBuilder),
-                  'build',
-                );
-
-                expect(modelsOf(build), ['Sonnet', 'astra', 'Opus', null]);
-              },
-            );
-
-            test(
               'when the app moves build to the project, '
               'then it comes back with each model by its name, by the list of the agent it runs on, its own or its role\'s: Sonnet, astra, Opus and none.',
               () async {

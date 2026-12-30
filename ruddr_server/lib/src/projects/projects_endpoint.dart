@@ -21,23 +21,16 @@ class ProjectsEndpoint extends Endpoint {
         () => RuddrServices.projects.list(),
       );
 
-  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
-  /// chats' records tell, as each chat's Pages lists them, each naming its
-  /// chat, the newest first, for the project's Pages and for the fold of
-  /// the project's others under a chat's Pages, answered from what the
-  /// server keeps (S171). None for a project with no chat.
-  Future<List<ArtifactLink>> artifacts(Session session, int projectId) =>
-      RuddrServices.ownerVoice.checked(
-        session,
-        () => RuddrServices.chatList.artifacts.of(projectId),
-      );
-
-  /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
-  /// then each chat's as they change (S171): as its record tells a new one
-  /// or another version, as it joins the project or leaves it, and as it's
-  /// deleted. Nothing for a line that tells none. With [cards], its pages
-  /// and their questions come as their cards read them, then what moved of
-  /// each, as `chats.watchModels`' do (S527); an app from before names none.
+  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its chats'
+  /// records tell, as each chat's Pages lists them, each naming its chat, the
+  /// newest first, for the project's Pages and for the fold of the project's
+  /// others under a chat's Pages. None for a project with no chat. At once,
+  /// from what the server keeps, then each chat's as they change (S171): as
+  /// its record tells a new one or another version, as it joins the project or
+  /// leaves it, and as it's deleted. Nothing for a line that tells none. With
+  /// [cards], its pages and their questions come as their cards read them,
+  /// then what moved of each, as `chats.watchModels`' do (S527); an app from
+  /// before names none.
   Stream<ArtifactsEvent> watchArtifacts(
     Session session,
     int projectId, {

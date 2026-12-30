@@ -50,7 +50,12 @@ void main() {
       setUpAll(() async {
         final ran = await notes();
         final reads = ProviderAccounts(
-          claude: claude.program('usage/logged_in.jsonl', notes: ran),
+          reads: {
+            AgentKind.claude: claude.program(
+              'usage/logged_in.jsonl',
+              notes: ran,
+            ),
+          },
         );
         await reads.read(AgentKind.claude);
         await reads.close();
@@ -151,8 +156,16 @@ void main() {
           setUpAll(() async {
             final (claudeRan, codexRan) = (await notes(), await notes());
             final reads = ProviderAccounts(
-              claude: claude.program('usage/logged_in.jsonl', notes: claudeRan),
-              codex: codex.program('usage/logged_in.jsonl', notes: codexRan),
+              reads: {
+                AgentKind.claude: claude.program(
+                  'usage/logged_in.jsonl',
+                  notes: claudeRan,
+                ),
+                AgentKind.codex: codex.program(
+                  'usage/logged_in.jsonl',
+                  notes: codexRan,
+                ),
+              },
             );
             await Future.wait([
               reads.read(AgentKind.claude),
@@ -192,7 +205,7 @@ void main() {
           under = await Directory.systemTemp.createTemp('accounts-under.');
           addTearDown(() => under.delete(recursive: true));
           final reads = ProviderAccounts(
-            claude: claude.program('usage/logged_in.jsonl'),
+            reads: {AgentKind.claude: claude.program('usage/logged_in.jsonl')},
             under: under,
           );
           final reading = reads.read(AgentKind.claude);
@@ -228,7 +241,7 @@ void main() {
     'then it reads no windows: Claude says it has none.',
     () async {
       final reads = ProviderAccounts(
-        claude: claude.program('usage/logged_out.jsonl'),
+        reads: {AgentKind.claude: claude.program('usage/logged_out.jsonl')},
       );
       addTearDown(reads.close);
 
@@ -242,7 +255,7 @@ void main() {
     'then the read fails with Codex\'s refusal.',
     () async {
       final reads = ProviderAccounts(
-        codex: codex.program('usage/logged_out.jsonl'),
+        reads: {AgentKind.codex: codex.program('usage/logged_out.jsonl')},
       );
       addTearDown(reads.close);
 
@@ -338,7 +351,9 @@ void main() {
         'when its account is read, '
         'then the read fails, saying Codex ended with 1 before it answered.',
         () async {
-          final reads = ProviderAccounts(codex: accounts.codex);
+          final reads = ProviderAccounts(
+            reads: {AgentKind.codex: accounts.codex},
+          );
           addTearDown(reads.close);
 
           await expectLater(
@@ -373,7 +388,7 @@ void main() {
         setUpAll(() async {
           final minute = TimerGate(const Duration(minutes: 1));
           final reads = ProviderAccounts(
-            codex: accounts.codex,
+            reads: {AgentKind.codex: accounts.codex},
             wait: minute.delay,
           );
           addTearDown(reads.close);

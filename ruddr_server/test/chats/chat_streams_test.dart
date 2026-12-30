@@ -197,7 +197,7 @@ void main() {
           world = await ChatWorld.start(sessionBuilder);
           agent = await world.launch();
           outcome = await world.agents
-              .send(agent.id, 'Then check the docs')
+              .sendToChat(agent.chatId, 'Then check the docs')
               .then<Object?>((waits) => waits, onError: (Object e) => e);
         });
 

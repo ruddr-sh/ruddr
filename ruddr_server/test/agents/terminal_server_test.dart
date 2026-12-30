@@ -46,6 +46,10 @@ String lineOf(TerminalEvent event) => switch (event.kind) {
   _ => 'unknown',
 };
 
+/// What a view of 200 × 120, open on a terminal, tells the server.
+StreamController<TerminalView> opened() => StreamController()
+  ..add(TerminalView(kind: TerminalViewKind.size, cols: 200, rows: 120));
+
 Future<void> main(List<String> args) async {
   // The app's calls carry its token (S269).
   final client = Client(args[0])
@@ -58,23 +62,23 @@ Future<void> main(List<String> args) async {
         );
         print(agent.chatId);
       case 'watch':
-        final drawn = StreamController<int>();
+        final view = opened();
         var total = 0;
-        await for (final event in client.agents.terminal(
+        await for (final event in client.agents.sizedTerminal(
           int.parse(args[2]),
-          drawn.stream,
+          view.stream,
         )) {
           print(lineOf(event));
           if (event.bytes case final bytes?) {
             total += bytes.lengthInBytes;
-            drawn.add(total);
+            view.add(TerminalView(kind: TerminalViewKind.drawn, drawn: total));
           }
         }
         print('done');
       case 'close':
         final first = Completer<void>();
         final watching = client.agents
-            .terminal(int.parse(args[2]), StreamController<int>().stream)
+            .sizedTerminal(int.parse(args[2]), opened().stream)
             .listen((event) {
               if (event.kind == TerminalEventKind.output &&
                   !first.isCompleted) {
@@ -88,7 +92,7 @@ Future<void> main(List<String> args) async {
       case 'go':
         // The app goes with its watch still open: nothing cancels it first.
         client.agents
-            .terminal(int.parse(args[2]), StreamController<int>().stream)
+            .sizedTerminal(int.parse(args[2]), opened().stream)
             .listen((event) {
               if (event.kind == TerminalEventKind.output) exit(0);
             });
@@ -175,7 +179,7 @@ void main() {
       });
 
       test(
-        'when its terminal shows "ready" in red, then its program ends with code 0, and the app watches it, '
+        'when its terminal shows "ready" in red, then its program ends with code 0, and the app watches it in a view of 200 × 120, '
         'then the app gets its size, 200 × 120, the output as hc sent it, colours kept, and its end, and the stream ends.',
         () async {
           core.afterReply['terminal.attach'] = [
@@ -201,8 +205,8 @@ void main() {
       );
 
       test(
-        'when its terminal shows "ready", and the app watches it, then closes its view, '
-        'then hc is sent CLOSE on its viewer\'s channel: no viewer of it is left.',
+        'when its terminal shows "ready", and the app watches it in a view of 200 × 120, then closes that view, '
+        'then hc is sent CLOSE on its viewer\'s channel and its sizer\'s: no viewer of it is left.',
         () async {
           core.afterReply['terminal.attach'] = [output('ready')];
           final closes = core.subscribers.single.closes;
@@ -216,17 +220,20 @@ void main() {
             return process.exitCode;
           });
           await until(
-            () => closes.length > before,
-            what: 'hc to be sent CLOSE',
+            () => closes.length > before + 1,
+            what: 'hc to be sent CLOSE twice',
           );
 
-          expect(closes.sublist(before), [FakeTerminals.attachChannel]);
+          expect(closes.sublist(before), [
+            FakeTerminals.attachChannel,
+            FakeTerminals.sizingChannel,
+          ]);
         },
       );
 
       test(
-        'when its terminal shows "ready", and the app watches it, then goes while it still watches, '
-        'then hc is sent CLOSE on its viewer\'s channel: no viewer of it is left.',
+        'when its terminal shows "ready", and the app watches it in a view of 200 × 120, then goes while it still watches, '
+        'then hc is sent CLOSE on its viewer\'s channel and its sizer\'s: no viewer of it is left.',
         () async {
           core.afterReply['terminal.attach'] = [output('ready')];
           final closes = core.subscribers.single.closes;
@@ -234,11 +241,14 @@ void main() {
 
           await call(['go', '$chat']);
           await until(
-            () => closes.length > before,
-            what: 'hc to be sent CLOSE',
+            () => closes.length > before + 1,
+            what: 'hc to be sent CLOSE twice',
           );
 
-          expect(closes.sublist(before), [FakeTerminals.attachChannel]);
+          expect(closes.sublist(before), [
+            FakeTerminals.attachChannel,
+            FakeTerminals.sizingChannel,
+          ]);
         },
       );
     },

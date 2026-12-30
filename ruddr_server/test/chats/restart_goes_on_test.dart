@@ -1224,8 +1224,8 @@ void main() {
             );
             final queuedAt = stoppedAt.add(const Duration(seconds: 1));
             before.clock.moveTo(queuedAt);
-            await before.chats.agents.send(
-              agent.agentId,
+            await before.chats.agents.sendToChat(
+              agent.chatId,
               'Check the tests next.',
             );
             await until(

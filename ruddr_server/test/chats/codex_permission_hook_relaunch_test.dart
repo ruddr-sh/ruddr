@@ -68,7 +68,7 @@ void main() {
                 );
                 looks.add(null);
                 await workFor(world, codex);
-                await world.agents.send(claude.id, 'Go on.');
+                await world.agents.sendToChat(claude.chatId, 'Go on.');
                 await until(
                   () =>
                       world.resumedAgentOf(codex) != null &&

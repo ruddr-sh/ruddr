@@ -333,10 +333,10 @@ Builds here.
       );
 
       test(
-        'when your build is read, '
-        'then it has its coordinator and each member as its file gives them.',
+        'when your team templates are listed, '
+        'then build has its coordinator and each member as its file gives them.',
         () async {
-          final build = await roles.teamTemplate('build');
+          final build = (await roles.teamTemplates()).single;
 
           expect(
             [
@@ -392,10 +392,9 @@ Builds here.
           project: '$root/project',
         );
 
-        final read = await roles.teamTemplate(
-          'review',
+        final read = (await roles.teamTemplates(
           project: '$root/project',
-        );
+        )).single;
         expect(
           [
             read.place,

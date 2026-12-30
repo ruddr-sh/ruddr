@@ -177,7 +177,7 @@ void main() {
               claude.chatId,
               () async {
                 await before.agents.owe(claude.chatId, m.OwedLaunch.behind);
-                await before.agents.send(claude.id, 'Go on.');
+                await before.agents.sendToChat(claude.chatId, 'Go on.');
               },
             );
             ranBefore = before.runsOf(claude.chatId).sublist(asked);

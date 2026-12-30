@@ -52,10 +52,10 @@ void main() {
               at: DateTime.now().toUtc().subtract(const Duration(seconds: 5)),
               state: 'idle',
             );
-            await world.agents.send(agent.id, 'Taken.');
+            await world.agents.sendToChat(agent.chatId, 'Taken.');
             world.terminals.refuseSend = 'finished';
             try {
-              await world.agents.send(agent.id, 'Refused.');
+              await world.agents.sendToChat(agent.chatId, 'Refused.');
             } on Object catch (error) {
               refusal = error;
             }

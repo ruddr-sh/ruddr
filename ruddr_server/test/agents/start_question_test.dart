@@ -43,7 +43,7 @@ void main() {
 
         group('when you send it "Fix the typo.",', () {
           setUp(() async {
-            await world.agents.send(agent.id, 'Fix the typo.');
+            await world.agents.sendToChat(agent.chatId, 'Fix the typo.');
           });
 
           test('then nothing is typed at its question.', () {
@@ -76,7 +76,7 @@ void main() {
           'when you send it "Fix the typo." and it is in once you answer it, '
           'then it gets "Fix the typo.".',
           () async {
-            await world.agents.send(agent.id, 'Fix the typo.');
+            await world.agents.sendToChat(agent.chatId, 'Fix the typo.');
             world.terminals.status(agent.id, 'idle');
             await until(() => typed().isNotEmpty, what: 'the message typed');
 

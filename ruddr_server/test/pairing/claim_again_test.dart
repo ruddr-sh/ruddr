@@ -7,6 +7,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// An app on its server's own computer can always pair, with no terminal
 /// (A537; platform.md, *Answering as you*), on the test's database: a claim
@@ -236,7 +237,7 @@ void main() {
 
         setUp(() async {
           pairing = serverStarts();
-          code = (await pairing.makeCode()).code;
+          code = (await codeShown(pairing)).code;
           await pairing.claim(
             DevicePlatform.android,
             code: code,
@@ -291,7 +292,7 @@ void main() {
           before = await pairing.claim(DevicePlatform.windows);
           phone = await pairing.claim(
             DevicePlatform.android,
-            code: (await pairing.makeCode()).code,
+            code: (await codeShown(pairing)).code,
           );
           happened = [];
           final watch = pairing

@@ -164,7 +164,7 @@ void main() {
 
     /// You send [text] to [agent] while it works: typed into its queue.
     Future<void> queues(ResumeWorld world, _Agent agent, String text) async {
-      await world.chats.agents.send(agent.agentId, text);
+      await world.chats.agents.sendToChat(agent.chatId, text);
       await until(() => world.typedInto(agent.agentId).contains(text));
     }
 
@@ -1023,10 +1023,10 @@ void main() {
 
             setUpAll(() async {
               world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 15));
-              await world.chats.agents.send(
-                agent.agentId,
+              await world.chats.agents.interrupt(agent.agentId);
+              await world.chats.agents.sendToChat(
+                agent.chatId,
                 'Check only the parser.',
-                interrupt: true,
               );
               await until(
                 () => world
@@ -1143,10 +1143,10 @@ void main() {
                   .where((live) => live.chatId == agent.chatId)
                   .listen((live) => told.add(live.line.lostConnection));
               world.clock.moveTo(DateTime.utc(2026, 11, 20, 17, 1, 15));
-              await world.chats.agents.send(
-                agent.agentId,
+              await world.chats.agents.interrupt(agent.agentId);
+              await world.chats.agents.sendToChat(
+                agent.chatId,
                 'Check only the parser.',
-                interrupt: true,
               );
               await until(
                 () => world

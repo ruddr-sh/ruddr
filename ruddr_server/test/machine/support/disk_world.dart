@@ -91,7 +91,7 @@ final class DiskWorld {
       addTearDown(kept.cancel);
     }
 
-    keeps('agents.watchFleet', client.agents.watchFleet());
+    keeps('agents.watchPauseAll', client.agents.watchPauseAll());
     final place = StreamController<AppPlace>();
     addTearDown(place.close);
     keeps('calls.watch', client.calls.watch(place.stream));

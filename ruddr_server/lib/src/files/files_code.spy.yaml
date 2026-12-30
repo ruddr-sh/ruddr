@@ -1,6 +1,6 @@
 ### A worktree's file's code in Files (S198), as its language's server
 ### reads it, for the text whose hash it was read at ([FilesFile.hash]):
-### its tokens, as `files.tokens` gives them, and the symbols it declares,
+### its tokens, and the symbols it declares,
 ### as a review's file has them ([ReviewCode.newSymbols]).
 class: FilesCode
 fields:

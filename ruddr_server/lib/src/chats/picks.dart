@@ -190,7 +190,7 @@ final class Picks {
       }
       try {
         final screen = await agents.screen(agentId);
-        if (!asks(screen.text)) {
+        if (!asks(screen)) {
           answered = false;
         } else if (!answered && !await agents.blockedNow(agentId)) {
           // Refused, nothing was pressed: it goes again at a later look.

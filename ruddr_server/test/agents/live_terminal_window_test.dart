@@ -16,6 +16,7 @@ import 'support/terminal_watch.dart';
 void main() {
   late FakeHcCore core;
   late HcGateway gateway;
+  late TerminalSizes sizes;
 
   setUp(() async {
     core = await FakeHcCore.start();
@@ -24,18 +25,25 @@ void main() {
     addTearDown(gateway.stop);
     gateway.start();
     await gateway.firstTry;
+    sizes = TerminalSizes(gateway);
   });
 
-  /// hc's answer to `terminal.attach` of [address] on [channel], and to
-  /// `terminal.get`, which a test calls to know the core read all the
-  /// client sent before it.
-  void answerAttach(String address, int channel) =>
+  /// hc's answer to `terminal.attach` of [address]: to a watch's on
+  /// [channel], with [frames] after it, and to its view's sizer on the next
+  /// one, with none; and to `terminal.get`, which a test calls to know the
+  /// core read all the client sent before it.
+  void answerAttach(String address, int channel, List<HcFrame> frames) =>
       core.onCall = (method, params) => switch (method) {
-        'terminal.attach' => {
-          'channel': channel,
+        'terminal.attach' when params['observe'] == false => {
+          'channel': channel + 1,
           'terminal': terminalRecord(address),
           'resize_notifications': true,
         },
+        'terminal.attach' => FakeHcReply({
+          'channel': channel,
+          'terminal': terminalRecord(address),
+          'resize_notifications': true,
+        }, after: frames),
         'terminal.get' => terminalRecord(address),
         _ => throw FakeHcError('unknown_method', method),
       };
@@ -58,8 +66,7 @@ void main() {
     'Given t1, whose viewer on channel 7 is sent its size, 200 × 120, and three outputs of 3,000 bytes, of "a", "b" and "c", and a window of 4,000 bytes,',
     () {
       setUp(() {
-        answerAttach('t1', 7);
-        core.afterReply['terminal.attach'] = [
+        answerAttach('t1', 7, [
           HcFrame(
             7,
             HcFrameKind.resize,
@@ -72,58 +79,73 @@ void main() {
           output(7, 'a', 3000),
           output(7, 'b', 3000),
           output(7, 'c', 3000),
-        ];
-      });
-
-      group('when the app watches it and draws none of them,', () {
-        late TerminalWatch watch;
-        late int? credit;
-
-        setUp(() async {
-          watch = TerminalWatch.sized(
-            (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
-          );
-          addTearDown(watch.close);
-          await until(() => watch.outputs.length >= 2);
-          credit = await creditOn(7);
-        });
-
-        test(
-          'then it gets its size and two of the outputs, "a" and "b": the third waits.',
-          () {
-            expect(
-              [
-                for (final event in watch.events)
-                  if (event.kind == TerminalEventKind.size)
-                    'size ${event.cols} × ${event.rows}'
-                  else
-                    '${event.kind.name} ${event.bytes!.lengthInBytes}',
-              ],
-              ['size 200 × 120', 'output 3000', 'output 3000'],
-            );
-            expect(watch.text, '${'a' * 3000}${'b' * 3000}');
-          },
-        );
-
-        test('then hc gets credit for those two\'s 6,000 bytes alone.', () {
-          expect(credit, 6000);
-        });
+        ]);
       });
 
       group(
-        'when the app watches it, draws none, then says it drew the two it got,',
+        'when the app watches it in a view of 200 × 120 and draws none of them,',
         () {
           late TerminalWatch watch;
           late int? credit;
 
           setUp(() async {
             watch = TerminalWatch.sized(
-              (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
-            );
+              (view) => watchTerminal(
+                gateway,
+                't1',
+                view: view,
+                sizes: sizes,
+                window: 4000,
+              ),
+            )..size(200, 120);
             addTearDown(watch.close);
-            await until(() => watch.outputs.length >= 2);
+            await until(() => watch.outputs.length >= 2, what: 'two outputs');
+            credit = await creditOn(7);
+          });
+
+          test(
+            'then it gets its size and two of the outputs, "a" and "b": the third waits.',
+            () {
+              expect(
+                [
+                  for (final event in watch.events)
+                    if (event.kind == TerminalEventKind.size)
+                      'size ${event.cols} × ${event.rows}'
+                    else
+                      '${event.kind.name} ${event.bytes!.lengthInBytes}',
+                ],
+                ['size 200 × 120', 'output 3000', 'output 3000'],
+              );
+              expect(watch.text, '${'a' * 3000}${'b' * 3000}');
+            },
+          );
+
+          test('then hc gets credit for those two\'s 6,000 bytes alone.', () {
+            expect(credit, 6000);
+          });
+        },
+      );
+
+      group(
+        'when the app watches it in a view of 200 × 120, draws none, then says it drew the two it got,',
+        () {
+          late TerminalWatch watch;
+          late int? credit;
+
+          setUp(() async {
+            watch = TerminalWatch.sized(
+              (view) => watchTerminal(
+                gateway,
+                't1',
+                view: view,
+                sizes: sizes,
+                window: 4000,
+              ),
+            )..size(200, 120);
+            addTearDown(watch.close);
+            await until(() => watch.outputs.length >= 2, what: 'two outputs');
             watch.draw();
-            await until(() => watch.outputs.length >= 3);
+            await until(() => watch.outputs.length >= 3, what: 'the third');
             credit = await creditOn(7);
           });
 
@@ -138,16 +160,22 @@ void main() {
       );
 
       test(
-        'when the app watches it and closes its view, '
-        'then hc is sent CLOSE on channel 7 alone: no viewer of it is left.',
+        'when the app watches it in a view of 200 × 120 and closes that view, '
+        'then hc is sent CLOSE on channel 7, and on 8, its sizer\'s: no viewer of it is left.',
         () async {
           final watch = TerminalWatch.sized(
-            (view) => watchTerminal(gateway, 't1', view: view, window: 4000),
-          );
-          await until(() => watch.outputs.isNotEmpty);
+            (view) => watchTerminal(
+              gateway,
+              't1',
+              view: view,
+              sizes: sizes,
+              window: 4000,
+            ),
+          )..size(200, 120);
+          await until(() => watch.outputs.isNotEmpty, what: 'an output');
           await untilDone(watch.close(), 'hc to let the viewer go');
 
-          expect(core.subscribers.single.closes, [7]);
+          expect(core.subscribers.single.closes, [7, 8]);
         },
       );
     },

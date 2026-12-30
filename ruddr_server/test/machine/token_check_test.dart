@@ -1,5 +1,6 @@
 import 'package:ruddr_server/src/agents/agent_programs.dart' show tokenAgent;
 import 'package:ruddr_server/src/machine/provider_accounts.dart';
+import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 /// What the check of a subscription's token tells of what Claude answered
@@ -11,7 +12,9 @@ void main() {
   /// asked: whether it told, and the status it refused the token with.
   Future<(bool, int?)> checked(String script) async {
     final accounts = ProviderAccounts(
-      claudeCheck: ['/bin/sh', '-c', 'read -r line; $script'],
+      checks: {
+        AgentKind.claude: ['/bin/sh', '-c', 'read -r line; $script'],
+      },
     );
     addTearDown(accounts.close);
     final check = await accounts.checkToken(tokenAgent, 'a-made-up-token');

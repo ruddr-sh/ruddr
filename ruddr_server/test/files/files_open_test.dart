@@ -399,7 +399,7 @@ void main() {
             app,
             'lib/sled.sled',
           );
-          await endpoints.files.tokens(
+          await endpoints.files.code(
             asOwner(sessionBuilder),
             projectId,
             app,
@@ -474,7 +474,7 @@ void main() {
             app,
             'lib/sled.sled',
           );
-          await endpoints.files.tokens(
+          await endpoints.files.code(
             asOwner(sessionBuilder),
             projectId,
             app,
@@ -548,7 +548,7 @@ void main() {
               worktree,
               'lib/sled.sled',
             );
-            await endpoints.files.tokens(
+            await endpoints.files.code(
               asOwner(sessionBuilder),
               projectId,
               worktree,
@@ -784,7 +784,7 @@ void main() {
                     2,
               );
               await File(gate).writeAsString('');
-              await endpoints.files.tokens(
+              await endpoints.files.code(
                 asOwner(sessionBuilder),
                 projectId,
                 app,
@@ -870,7 +870,7 @@ void main() {
             app,
             'lib/cached.sled',
           );
-          await endpoints.files.tokens(
+          await endpoints.files.code(
             asOwner(sessionBuilder),
             projectId,
             app,
@@ -928,7 +928,7 @@ void main() {
                     .any((each) => each.uri == cachedUri),
               );
               await File(gate).writeAsString('');
-              await endpoints.files.tokens(
+              await endpoints.files.code(
                 asOwner(sessionBuilder),
                 projectId,
                 app,

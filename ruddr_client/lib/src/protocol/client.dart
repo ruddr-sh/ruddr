@@ -25,10 +25,7 @@ import 'package:ruddr_client/src/protocol/agents/agent_models.dart'
 import 'package:ruddr_client/src/protocol/agents/agent_view.dart' as _igaqg2b9;
 import 'package:ruddr_client/src/protocol/agents/bring_in_start.dart'
     as _ifgnkg5f;
-import 'package:ruddr_client/src/protocol/agents/fleet_event.dart' as _iqv2yey6;
 import 'package:ruddr_client/src/protocol/agents/found_event.dart' as _iwgrmt4k;
-import 'package:ruddr_client/src/protocol/agents/found_repository.dart'
-    as _iqhy79nf;
 import 'package:ruddr_client/src/protocol/agents/launch_request.dart'
     as _i0ppx3sh;
 import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
@@ -36,7 +33,6 @@ import 'package:ruddr_client/src/protocol/agents/message_chip.dart'
 import 'package:ruddr_client/src/protocol/agents/next_agent.dart' as _irq6nqr5;
 import 'package:ruddr_client/src/protocol/agents/pulled_messages.dart'
     as _ivjgagnv;
-import 'package:ruddr_client/src/protocol/agents/screen_view.dart' as _irkpu2vd;
 import 'package:ruddr_client/src/protocol/agents/send_fate.dart' as _immqaodv;
 import 'package:ruddr_client/src/protocol/agents/shortcuts_event.dart'
     as _iba4sbyf;
@@ -205,8 +201,6 @@ import 'package:ruddr_client/src/protocol/reviews/review_tests.dart'
     as _iyn979yo;
 import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
     as _i0jico3z;
-import 'package:ruddr_client/src/protocol/reviews/review_token.dart'
-    as _ixlkkxto;
 import 'package:ruddr_client/src/protocol/reviews/review_verdict.dart'
     as _icv3t28p;
 import 'package:ruddr_client/src/protocol/reviews/work_event.dart' as _ir1gyqf1;
@@ -240,8 +234,6 @@ import 'package:ruddr_client/src/protocol/threads/quoted_words.dart'
     as _ix4mayzx;
 import 'package:ruddr_client/src/protocol/threads/thread_event.dart'
     as _ijywb9rf;
-import 'package:ruddr_client/src/protocol/transcripts/artifact_link.dart'
-    as _i5uuxpii;
 import 'package:ruddr_client/src/protocol/transcripts/chat_item.dart'
     as _ixhwxsf3;
 import 'package:ruddr_client/src/protocol/transcripts/chat_links.dart'
@@ -382,19 +374,6 @@ class EndpointAgents extends _isc.EndpointRef {
   @override
   String get name => 'agents';
 
-  /// The fleet: a snapshot, then changes, and a fresh snapshot after each
-  /// hc resync.
-  _ida.Stream<_iqv2yey6.FleetEvent> watchFleet() =>
-      caller.callStreamingServerEndpoint<
-        _ida.Stream<_iqv2yey6.FleetEvent>,
-        _iqv2yey6.FleetEvent
-      >(
-        'agents',
-        'watchFleet',
-        {},
-        {},
-      );
-
   /// Starts a chat's agent with the §8 recipe, and creates its chat row;
   /// with a session, resumes it in the new chat (§8.5). One with a first
   /// task, your first message, or its images (S72), refuses an agent's
@@ -428,19 +407,11 @@ class EndpointAgents extends _isc.EndpointRef {
       );
 
   /// Your sessions no chat holds, by repository, running or not (S100;
-  /// agents.md, A first start shows your running agents): each with its
-  /// title, how it stands, where it runs and its face's seed. At once, as
-  /// the server last read them, while it reads them again (S174).
-  _ida.Future<List<_iqhy79nf.FoundRepository>> found() =>
-      caller.callServerEndpoint<List<_iqhy79nf.FoundRepository>>(
-        'agents',
-        'found',
-        {},
-      );
-
-  /// [found]'s list, then all of it again each time it changes, as a
-  /// newer read finds it or a session coming in leaves it (S174), for
-  /// Bring in while it's open.
+  /// agents.md, A first start shows your running agents), for Bring in while
+  /// it's open: each with its title, how it stands, where it runs and its
+  /// face's seed. At once, as the server last read them, then all of them
+  /// again each time they change, as a newer read finds them or a session
+  /// coming in leaves them (S174).
   _ida.Stream<_iwgrmt4k.FoundEvent> watchFound() =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_iwgrmt4k.FoundEvent>,
@@ -463,26 +434,6 @@ class EndpointAgents extends _isc.EndpointRef {
     'agents',
     'bringInFound',
     {'request': request},
-  );
-
-  /// Sends [text] straight in (D11); with [interrupt], stops the turn first.
-  /// Your message: an agent's process is refused (§20, Only the app speaks
-  /// for you). Its [chips] reach the agent in its own form (S230), and one
-  /// that starts with a command its terminal keeps is refused.
-  _ida.Future<void> send(
-    String agentId,
-    String text, {
-    bool? interrupt,
-    List<_ib9qcymk.MessageChip>? chips,
-  }) => caller.callServerEndpoint<void>(
-    'agents',
-    'send',
-    {
-      'agentId': agentId,
-      'text': text,
-      'interrupt': interrupt,
-      'chips': chips,
-    },
   );
 
   /// What a box in chat [chatId] lists for its agent (S230; shortcuts.md):
@@ -551,61 +502,32 @@ class EndpointAgents extends _isc.EndpointRef {
         {'chatId': chatId},
       );
 
-  /// The agent's screen as text and when it was read, for the screen view;
-  /// the app asks every second while it's open.
-  _ida.Future<_irkpu2vd.ScreenView> screen(String agentId) =>
-      caller.callServerEndpoint<_irkpu2vd.ScreenView>(
-        'agents',
-        'screen',
-        {'agentId': agentId},
-      );
-
-  /// Chat [chatId]'s live terminal, for the screen view of an app from
-  /// before S228, which tells no size (S142; shell.md, The agent's live
-  /// terminal): its size, then its output from hc's history and the screen
-  /// now on, raw, for a terminal emulator, a new size before the output
-  /// drawn at it, and its end when its program ends. It only watches, and
-  /// never resizes the agent's terminal. [sizedTerminal] is the app's since.
-  ///
-  /// The app sends in [drawn] how many bytes of output it has drawn, in
-  /// all, as it draws them: past a mebibyte sent and not drawn, the server
-  /// sends no more until it catches up, and hc then paints the screen
-  /// afresh, its output starting with CAN (0x18). Closing the stream lets
-  /// hc's viewer go. Only the app watches: an agent's process is refused,
-  /// as a terminal shows whatever its agent saw (§20, Only the app speaks
-  /// for you).
-  _ida.Stream<_i5kpgm5v.TerminalEvent> terminal(
-    int chatId,
-    _ida.Stream<int> drawn,
-  ) =>
-      caller.callStreamingServerEndpoint<
-        _ida.Stream<_i5kpgm5v.TerminalEvent>,
-        _i5kpgm5v.TerminalEvent
-      >(
-        'agents',
-        'terminal',
-        {'chatId': chatId},
-        {'drawn': drawn},
-      );
-
-  /// Chat [chatId]'s live terminal, sized by the views open on it (S228;
-  /// terminal.md, *Its size*): as [terminal] streams it, each size saying
-  /// whether it's narrower than the agent's screen's readers need
+  /// Chat [chatId]'s live terminal, for the screen view (S142; shell.md, The
+  /// agent's live terminal), sized by the views open on it (S228;
+  /// terminal.md, *Its size*): its size, then its output from hc's history
+  /// and the screen now on, raw, for a terminal emulator, a new size before
+  /// the output drawn at it, and its end when its program ends. Each size
+  /// says whether it's narrower than the agent's screen's readers need
   /// (`narrow`, under 100 columns).
   ///
   /// [view] tells the view's size in cells at its font, first as it opens
-  /// and again as it changes, and how many bytes of output it has drawn,
-  /// as [terminal]'s `drawn` does. The terminal takes the size of the
-  /// narrowest view open on it, whole, and with none, hc's own, 200 × 120.
-  /// The watch starts once [view] told its first size, so hc's history and
-  /// the first paint come at the terminal's new size.
+  /// and again as it changes. The terminal takes the size of the narrowest
+  /// view open on it, whole, and with none, hc's own, 200 × 120. The watch
+  /// starts once [view] told its first size, so hc's history and the first
+  /// paint come at the terminal's new size.
+  ///
+  /// It tells too how many bytes of output it has drawn, in all, as it draws
+  /// them: past a mebibyte sent and not drawn, the server sends no more
+  /// until it catches up, and hc then paints the screen afresh, its output
+  /// starting with CAN (0x18). Closing the stream lets hc's viewer go.
   ///
   /// The view that holds the keys tells in [view] what it types, as bytes
   /// (`input`), as a terminal sends a key press or a paste in the program's
   /// modes (terminal/p2 A; terminal.md, *Your keys reach the program as
   /// bytes*). The server types them in order through the terminal's one
-  /// sizer, so the narrowest view keeps the size. Refused, and only the app
-  /// watches and types, as [terminal].
+  /// sizer, so the narrowest view keeps the size. Only the app watches and
+  /// types: an agent's process is refused, as a terminal shows whatever its
+  /// agent saw (§20, Only the app speaks for you).
   _ida.Stream<_i5kpgm5v.TerminalEvent> sizedTerminal(
     int chatId,
     _ida.Stream<_iq66cojg.TerminalView> view,
@@ -619,13 +541,6 @@ class EndpointAgents extends _isc.EndpointRef {
         {'chatId': chatId},
         {'view': view},
       );
-
-  /// Ends the agent's program and removes its terminal.
-  _ida.Future<void> stop(String agentId) => caller.callServerEndpoint<void>(
-    'agents',
-    'stop',
-    {'agentId': agentId},
-  );
 
   /// Pauses chat [chatId]'s agent (§21): once its step ends, a minute from
   /// now at the latest, its terminal ends and its session stays. A
@@ -912,7 +827,7 @@ class EndpointAgents extends _isc.EndpointRef {
   );
 
   /// Gives [text] to chat [chatId]'s agent (§21): straight in while it is
-  /// live and nothing waits, as [send]; else kept until it takes it, after
+  /// live and nothing waits (D11); else kept until it takes it, after
   /// what waits, and a paused agent resumes for it; so does an ended one
   /// that isn't archived, on the session it ran last, else it's refused as
   /// having none (S111). Returns whether it waits. Your message: an
@@ -2550,8 +2465,7 @@ class EndpointFiles extends _isc.EndpointRef {
       );
 
   /// The file at [path] of [worktree] as it stands, at once: its text, its
-  /// hash and its language; [tokens] gives its tokens (S148), and [code]
-  /// its tokens and symbols (S198).
+  /// hash and its language; [code] gives its tokens and symbols (S198).
   _ida.Future<_iakffwdm.FilesFile> file(
     int projectId,
     String worktree,
@@ -2563,25 +2477,6 @@ class EndpointFiles extends _isc.EndpointRef {
       'projectId': projectId,
       'worktree': worktree,
       'path': path,
-    },
-  );
-
-  /// The tokens of the file at [path] of [worktree] whose text has [hash]
-  /// ([FilesFile.hash]), from its language's server, once it has them
-  /// (S148); none for a hash that's no longer its text's.
-  _ida.Future<List<_ixlkkxto.ReviewToken>> tokens(
-    int projectId,
-    String worktree,
-    String path,
-    String hash,
-  ) => caller.callServerEndpoint<List<_ixlkkxto.ReviewToken>>(
-    'files',
-    'tokens',
-    {
-      'projectId': projectId,
-      'worktree': worktree,
-      'path': path,
-      'hash': hash,
     },
   );
 
@@ -2623,23 +2518,6 @@ class EndpointFiles extends _isc.EndpointRef {
       'path': path,
       'line': line,
       'start': start,
-    },
-  );
-
-  /// Go to: the symbols of [worktree] whose names match [words], the
-  /// closest first (S198), as the language servers running for it find
-  /// them: none started for it.
-  _ida.Future<List<_i7xydf8l.ReviewFoundSymbol>> symbolsNamed(
-    int projectId,
-    String worktree,
-    String words,
-  ) => caller.callServerEndpoint<List<_i7xydf8l.ReviewFoundSymbol>>(
-    'files',
-    'symbolsNamed',
-    {
-      'projectId': projectId,
-      'worktree': worktree,
-      'words': words,
     },
   );
 
@@ -5028,24 +4906,16 @@ class EndpointProjects extends _isc.EndpointRef {
         {},
       );
 
-  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its
-  /// chats' records tell, as each chat's Pages lists them, each naming its
-  /// chat, the newest first, for the project's Pages and for the fold of
-  /// the project's others under a chat's Pages, answered from what the
-  /// server keeps (S171). None for a project with no chat.
-  _ida.Future<List<_i5uuxpii.ArtifactLink>> artifacts(int projectId) =>
-      caller.callServerEndpoint<List<_i5uuxpii.ArtifactLink>>(
-        'projects',
-        'artifacts',
-        {'projectId': projectId},
-      );
-
-  /// Project [projectId]'s artifacts, as [artifacts] answers them, at once,
-  /// then each chat's as they change (S171): as its record tells a new one
-  /// or another version, as it joins the project or leaves it, and as it's
-  /// deleted. Nothing for a line that tells none. With [cards], its pages
-  /// and their questions come as their cards read them, then what moved of
-  /// each, as `chats.watchModels`' do (S527); an app from before names none.
+  /// Project [projectId]'s artifacts (S113; pages/p2 A): every one its chats'
+  /// records tell, as each chat's Pages lists them, each naming its chat, the
+  /// newest first, for the project's Pages and for the fold of the project's
+  /// others under a chat's Pages. None for a project with no chat. At once,
+  /// from what the server keeps, then each chat's as they change (S171): as
+  /// its record tells a new one or another version, as it joins the project or
+  /// leaves it, and as it's deleted. Nothing for a line that tells none. With
+  /// [cards], its pages and their questions come as their cards read them,
+  /// then what moved of each, as `chats.watchModels`' do (S527); an app from
+  /// before names none.
   _ida.Stream<_inw4y115.ArtifactsEvent> watchArtifacts(
     int projectId, {
     bool? cards,
@@ -6543,20 +6413,6 @@ class EndpointRoles extends _isc.EndpointRef {
         'teams',
         {'projectId': projectId},
       );
-
-  /// Team template [name]: with [projectId], that project's own when it
-  /// has one, else yours; each model by its name, as [teams] gives it.
-  _ida.Future<_iw9hxjwp.TeamTemplate> team(
-    String name, {
-    int? projectId,
-  }) => caller.callServerEndpoint<_iw9hxjwp.TeamTemplate>(
-    'roles',
-    'team',
-    {
-      'name': name,
-      'projectId': projectId,
-    },
-  );
 
   /// Writes [template] where its place says, as it comes. Returns it as
   /// its file holds it now, each model by its name, as [teams] gives it.

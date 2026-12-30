@@ -152,7 +152,7 @@ void main() {
             await holdNoChat(builder);
             world = await PauseWorld.start(builder);
             (agent, _) = await idleChat(world, 'pm-called-off');
-            await world.agents.send(agent.id, 'Go on');
+            await world.agents.sendToChat(agent.chatId, 'Go on');
             await world.status(agent.id, 'working');
             await world.pauses.pauseAll();
             await until(() => world.list.rowOf(agent.chatId)?.pausing ?? false);
@@ -205,7 +205,7 @@ void main() {
             await holdNoChat(builder);
             world = await PauseWorld.start(builder);
             (agent, _) = await idleChat(world, 'pm-own-resume');
-            await world.agents.send(agent.id, 'Go on');
+            await world.agents.sendToChat(agent.chatId, 'Go on');
             await world.status(agent.id, 'working');
             await world.pauses.pauseAll();
             await until(() => world.list.rowOf(agent.chatId)?.pausing ?? false);
@@ -265,7 +265,7 @@ void main() {
             await holdNoChat(builder);
             world = await PauseWorld.start(builder);
             (agent, _) = await idleChat(world, 'pm-twice');
-            await world.agents.send(agent.id, 'Go on');
+            await world.agents.sendToChat(agent.chatId, 'Go on');
             await world.status(agent.id, 'working');
             await world.pauses.pauseAll();
             await until(() => world.list.rowOf(agent.chatId)?.pausing ?? false);

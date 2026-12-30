@@ -82,7 +82,10 @@ void main() {
           Future<ApprovalRequest> ask({
             ApprovalKind kind = ApprovalKind.hook,
           }) async {
-            await agents.send(agent.id, player.pasted(recording).single);
+            await agents.sendToChat(
+              agent.chatId,
+              player.pasted(recording).single,
+            );
             ApprovalRequest? card() => agents.agents[agent.id]?.pendingApprovals
                 .where((approval) => approval.kind == kind)
                 .firstOrNull;

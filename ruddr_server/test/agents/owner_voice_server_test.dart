@@ -50,7 +50,6 @@ Future<void> main(List<String> args) async {
   }
 
   try {
-    await call('agents.send', () => client.agents.send('t-s71', 'Hi'));
     await call(
       'agents.sendToChat',
       () => client.agents.sendToChat(999999, 'Hi'),
@@ -126,8 +125,10 @@ Future<void> main(List<String> args) async {
       () => client.agents.pick(999999, 'Opus', 'high'),
     );
     await call(
-      'agents.terminal',
-      () => client.agents.terminal(999999, Stream<int>.empty()).first,
+      'agents.sizedTerminal',
+      () => client.agents
+          .sizedTerminal(999999, Stream<TerminalView>.empty())
+          .first,
     );
     await call(
       'agents.resumeInterrupted',
@@ -194,7 +195,6 @@ Future<void> main(List<String> args) async {
 
 /// The calls [ownerCalls] makes that speak for the owner, in its order.
 const spoken = [
-  'agents.send',
   'agents.sendToChat',
   'agents.interrupt',
   'agents.launch with a task',
@@ -218,7 +218,7 @@ const spoken = [
   'projects.make',
   'projects.setColor',
   'agents.pick',
-  'agents.terminal',
+  'agents.sizedTerminal',
   'agents.resumeInterrupted',
   'agents.resumeAllInterrupted',
   'agents.updateAll',
@@ -247,7 +247,6 @@ const spoken = [
 /// bare 401, no words; and so the launch with no task and the read of the
 /// server's changes, the agents' class and the changes' being yours alone.
 const gated = {
-  'agents.send',
   'agents.sendToChat',
   'agents.interrupt',
   'agents.launch with a task',
@@ -270,7 +269,7 @@ const gated = {
   'projects.make',
   'projects.setColor',
   'agents.pick',
-  'agents.terminal',
+  'agents.sizedTerminal',
   'agents.resumeInterrupted',
   'agents.resumeAllInterrupted',
   'agents.updateAll',

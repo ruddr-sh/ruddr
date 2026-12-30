@@ -19,6 +19,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/fake_proc.dart';
+import 'support/found_look.dart';
 import 'support/outside_homes.dart';
 
 /// Grok's sessions and Antigravity's conversations run outside the app,
@@ -111,7 +112,7 @@ void main() {
             late List<FoundRepository> listed;
 
             setUpAll(() async {
-              listed = await found.list();
+              listed = await found.look();
             });
 
             test(
@@ -181,7 +182,7 @@ void main() {
           final (:world, :outside) = await worldOn(homes, system: proc.reader);
           final found = FoundAgents(agents: world.agents, outside: outside);
 
-          final listed = await found.list();
+          final listed = await found.look();
 
           expect(
             {
@@ -272,7 +273,7 @@ void main() {
           final listed = await FoundAgents(
             agents: world.agents,
             outside: outside,
-          ).list();
+          ).look();
 
           expect(
             [

@@ -931,11 +931,13 @@ void contract(Kit kit) {
         () async {
           const token = 'a-token-its-login-refused';
           final accounts = ProviderAccounts(
-            claudeCheck: player.programUnder(
-              'usage/token_refused.jsonl',
-              variable: LaunchRecipe.credentialVariable,
-              value: token,
-            ),
+            checks: {
+              AgentKind.claude: player.programUnder(
+                'usage/token_refused.jsonl',
+                variable: LaunchRecipe.credentialVariable,
+                value: token,
+              ),
+            },
           );
           addTearDown(accounts.close);
           final subscriptions = await keptSubscriptions(
@@ -965,11 +967,13 @@ void contract(Kit kit) {
         () async {
           const token = 'a-token-its-login-takes';
           final accounts = ProviderAccounts(
-            claudeCheck: player.programUnder(
-              'usage/token_taken.jsonl',
-              variable: LaunchRecipe.credentialVariable,
-              value: token,
-            ),
+            checks: {
+              AgentKind.claude: player.programUnder(
+                'usage/token_taken.jsonl',
+                variable: LaunchRecipe.credentialVariable,
+                value: token,
+              ),
+            },
           );
           addTearDown(accounts.close);
           final subscriptions = await keptSubscriptions(

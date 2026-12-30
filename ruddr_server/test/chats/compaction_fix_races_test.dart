@@ -70,14 +70,14 @@ void main() {
             return answer(method, params);
           };
           first = world.agents
-              .send(agent.id, 'First')
+              .sendToChat(agent.chatId, 'First')
               .then<Object?>(
                 (_) => null,
                 onError: (Object error) => error,
               );
           await until(() => world.typedInto(agent.id).contains('First'));
           second = world.agents
-              .send(agent.id, 'Second')
+              .sendToChat(agent.chatId, 'Second')
               .then<Object?>(
                 (_) => null,
                 onError: (Object error) => error,

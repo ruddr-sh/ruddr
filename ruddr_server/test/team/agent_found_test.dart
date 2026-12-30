@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/team/worktrees.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_orca.dart';
+import '../agents/support/found_look.dart';
 import '../agents/support/outside_homes.dart';
 import '../chats/support/chat_world.dart' show scratchGit;
 import '../hc/support/waits.dart';
@@ -153,7 +154,7 @@ void main() {
           final harbor = await gitRepository(name: 'harbor');
           coordinator = await coordinatorIn(world.chats, cwd: harbor);
           final found = await world.find();
-          await found.list();
+          await found.look();
           await world.homes.claudeSession(
             session,
             cwd: harbor,
@@ -250,7 +251,7 @@ void main() {
           );
           final found = await world.find();
           seed = [
-            for (final repository in await found.list())
+            for (final repository in await found.look())
               for (final agent in repository.agents)
                 if (agent.session == moor) agent.avatarSeed,
           ].single;

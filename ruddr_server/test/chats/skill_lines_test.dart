@@ -1118,7 +1118,7 @@ Future<void> _workOnceOwed(
     () => world.agents.changedSkills!.owedTo(agent.chatId).isNotEmpty,
     what: 'chat ${agent.chatId}\'s changed skill known',
   );
-  await world.agents.send(agent.id, words);
+  await world.agents.sendToChat(agent.chatId, words);
 }
 
 /// What the server types into [agent] from now on, each with hc's status

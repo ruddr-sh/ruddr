@@ -95,20 +95,6 @@ class RolesEndpoint extends Endpoint {
     ];
   }
 
-  /// Team template [name]: with [projectId], that project's own when it
-  /// has one, else yours; each model by its name, as [teams] gives it.
-  Future<TeamTemplate> team(
-    Session session,
-    String name, {
-    int? projectId,
-  }) async {
-    final project = await _folderOf(projectId);
-    return _namedTeam(
-      await RuddrServices.roles.teamTemplate(name, project: project),
-      project,
-    );
-  }
-
   /// Writes [template] where its place says, as it comes. Returns it as
   /// its file holds it now, each model by its name, as [teams] gives it.
   /// One read before its file changed is refused, as [save] refuses a role.

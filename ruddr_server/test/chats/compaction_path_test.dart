@@ -244,7 +244,7 @@ void main() {
             claudeReply('r1', 'Written.', at, tokens: 40000),
             claudeTurnEnd('e1', at),
           ]);
-          await world.agents.send(agent.id, 'Go on.');
+          await world.agents.sendToChat(agent.chatId, 'Go on.');
           await world.status(agent.id, 'working');
           final now = DateTime.now().toUtc();
           // Its line, as Claude takes it, then the interrupt (S207).
@@ -291,7 +291,7 @@ void main() {
             codexTokenCount(40000, at),
             codexTurnEnd(at.add(const Duration(milliseconds: 1))),
           ]);
-          await world.agents.send(agent.id, 'Go on.');
+          await world.agents.sendToChat(agent.chatId, 'Go on.');
           await world.status(agent.id, 'working');
           final now = DateTime.now().toUtc();
           // Its line, as Codex takes it, then the interrupt (S207).
@@ -698,7 +698,7 @@ void main() {
           'then only "Next." goes in, the idle rule\'s ask ending with its stretch.',
           () async {
             await world.answerAllow(agent.id, 'a1');
-            await world.agents.send(agent.id, 'Next.');
+            await world.agents.sendToChat(agent.chatId, 'Next.');
             await world.status(agent.id, 'idle');
             final record = await world.agents.until(
               agent.chatId,
@@ -877,7 +877,7 @@ void main() {
             agent.chatId,
             (row) => row.lastTurnEndedAt == ended,
           );
-          await world.agents.send(agent.id, 'Start the next task.');
+          await world.agents.sendToChat(agent.chatId, 'Start the next task.');
           await world.status(agent.id, 'working');
           await world.agents.until(
             agent.chatId,

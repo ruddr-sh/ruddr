@@ -6,6 +6,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// Answering as you takes the app's own token, given at pairing (S269;
 /// platform.md, *Answering as you*; pairing/p1 A): the open claim, a
@@ -125,7 +126,7 @@ void main() {
       test(
         'when it makes a code, then it reads as three letters or digits, a dash and three more, none that reads as another.',
         () async {
-          final code = (await pairing.makeCode()).code;
+          final code = (await codeShown(pairing)).code;
 
           expect(
             code,
@@ -288,7 +289,7 @@ void main() {
 
       setUp(() async {
         pairing = pairingHere();
-        code = (await pairing.makeCode()).code;
+        code = (await codeShown(pairing)).code;
       });
 
       test(
@@ -428,7 +429,7 @@ void main() {
           () async {
             await pairing.reset();
             await pairing.claim(DevicePlatform.windows);
-            final code = (await pairing.makeCode()).code;
+            final code = (await codeShown(pairing)).code;
 
             final token = await pairing.claim(
               DevicePlatform.android,

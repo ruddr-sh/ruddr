@@ -50,7 +50,7 @@ void main() {
           late List<String> typedAfter;
 
           setUpAll(() async {
-            final sent = world.agents.send(agent.id, 'Next.');
+            final sent = world.agents.sendToChat(agent.chatId, 'Next.');
             // A send written before it would reach hc first.
             await world.agents.gateway.get(agent.id);
             typedDuring = typedInto(world, agent.id);
@@ -84,7 +84,7 @@ void main() {
           agent = await working(world);
           answer = Completer<void>();
           world.terminals.answeringSend = (terminal, text) => answer.future;
-          sent = world.agents.send(agent.id, 'Next.');
+          sent = world.agents.sendToChat(agent.chatId, 'Next.');
           await until(() => typedInto(world, agent.id).isNotEmpty);
         });
 

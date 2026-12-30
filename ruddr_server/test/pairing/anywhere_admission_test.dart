@@ -14,6 +14,7 @@ import 'package:test/test.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import 'support/anywhere_phones.dart';
+import 'support/shown_code.dart';
 
 /// Whom Anywhere's endpoint admits (S479; anywhere.md, How the two meet):
 /// the server's own pairing, on a clock the test moves, behind the endpoint
@@ -147,7 +148,7 @@ void main() {
         late PhoneConnection connection;
 
         setUp(() async {
-          code = await pairing.makeCode();
+          code = await codeShown(pairing);
           said = await endpointOf(pairing.admitsOnAnywhere);
           connection = await (await AnywherePhone.make()).dial(
             await anywhereSaid('$said'),
@@ -199,7 +200,7 @@ void main() {
         late PhoneConnection connection;
 
         setUp(() async {
-          final code = await pairing.makeCode();
+          final code = await codeShown(pairing);
           final phone = await AnywherePhone.make();
           await pairing.claim(
             DevicePlatform.android,

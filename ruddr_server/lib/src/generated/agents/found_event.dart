@@ -48,7 +48,7 @@ abstract class FoundEvent
   _ir8ysy1x.FoundEventKind kind;
 
   /// A snapshot's and a change's: every repository and its sessions no
-  /// chat holds, as `agents.found` answers them.
+  /// chat holds.
   List<_idsqtz9e.FoundRepository>? repositories;
 
   /// Returns a shallow copy of this [FoundEvent]

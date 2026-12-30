@@ -33,12 +33,8 @@ import 'package:ruddr_server/src/generated/agents/agent_models.dart'
 import 'package:ruddr_server/src/generated/agents/agent_view.dart' as _ilf6m0r6;
 import 'package:ruddr_server/src/generated/agents/bring_in_start.dart'
     as _izing8zq;
-import 'package:ruddr_server/src/generated/agents/fleet_event.dart'
-    as _ibu35xy6;
 import 'package:ruddr_server/src/generated/agents/found_event.dart'
     as _ig295a7w;
-import 'package:ruddr_server/src/generated/agents/found_repository.dart'
-    as _iozmkkfm;
 import 'package:ruddr_server/src/generated/agents/launch_request.dart'
     as _iu2qilf2;
 import 'package:ruddr_server/src/generated/agents/message_chip.dart'
@@ -46,8 +42,6 @@ import 'package:ruddr_server/src/generated/agents/message_chip.dart'
 import 'package:ruddr_server/src/generated/agents/next_agent.dart' as _inzw1516;
 import 'package:ruddr_server/src/generated/agents/pulled_messages.dart'
     as _i6kp6txl;
-import 'package:ruddr_server/src/generated/agents/screen_view.dart'
-    as _ie7uk50v;
 import 'package:ruddr_server/src/generated/agents/send_fate.dart' as _iz5xf61r;
 import 'package:ruddr_server/src/generated/agents/shortcuts_event.dart'
     as _ibe4v3fk;
@@ -224,8 +218,6 @@ import 'package:ruddr_server/src/generated/reviews/review_tests.dart'
     as _ily9wlw9;
 import 'package:ruddr_server/src/generated/reviews/review_text.dart'
     as _ibmyhy2k;
-import 'package:ruddr_server/src/generated/reviews/review_token.dart'
-    as _ikrgcnie;
 import 'package:ruddr_server/src/generated/reviews/review_verdict.dart'
     as _i2j9tn10;
 import 'package:ruddr_server/src/generated/reviews/work_event.dart'
@@ -260,8 +252,6 @@ import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
     as _i4vdkbz7;
 import 'package:ruddr_server/src/generated/threads/thread_event.dart'
     as _ict4g0a8;
-import 'package:ruddr_server/src/generated/transcripts/artifact_link.dart'
-    as _im1p91kr;
 import 'package:ruddr_server/src/generated/transcripts/chat_item.dart'
     as _iykobcz9;
 import 'package:ruddr_server/src/generated/transcripts/chat_links.dart'
@@ -871,38 +861,6 @@ class _AgentsEndpoint {
 
   final _is.SerializationManager _serializationManager;
 
-  _ida.Stream<_ibu35xy6.FleetEvent> watchFleet(
-    _ist.TestSessionBuilder sessionBuilder,
-  ) {
-    var _localTestStreamManager =
-        _ist.TestStreamManager<_ibu35xy6.FleetEvent>();
-    _ist.callStreamFunctionAndHandleExceptions(
-      () async {
-        var _localUniqueSession =
-            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-              endpoint: 'agents',
-              method: 'watchFleet',
-            );
-        var _localCallContext = await _endpointDispatch
-            .getMethodStreamCallContext(
-              createSessionCallback: (_) => _localUniqueSession,
-              endpointPath: 'agents',
-              methodName: 'watchFleet',
-              arguments: {},
-              requestedInputStreams: [],
-              serializationManager: _serializationManager,
-            );
-        await _localTestStreamManager.callStreamMethod(
-          _localCallContext,
-          _localUniqueSession,
-          {},
-        );
-      },
-      _localTestStreamManager.outputStreamController,
-    );
-    return _localTestStreamManager.outputStreamController.stream;
-  }
-
   _ida.Future<_ilf6m0r6.AgentView> launch(
     _ist.TestSessionBuilder sessionBuilder,
     _iu2qilf2.LaunchRequest request, {
@@ -968,36 +926,6 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<List<_iozmkkfm.FoundRepository>> found(
-    _ist.TestSessionBuilder sessionBuilder,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'found',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'found',
-          parameters: _ist.testObjectToJson({}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<List<_iozmkkfm.FoundRepository>>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
   _ida.Stream<_ig295a7w.FoundEvent> watchFound(
     _ist.TestSessionBuilder sessionBuilder,
   ) {
@@ -1054,45 +982,6 @@ class _AgentsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<_izing8zq.BringInStart>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<void> send(
-    _ist.TestSessionBuilder sessionBuilder,
-    String agentId,
-    String text, {
-    bool? interrupt,
-    List<_ihhibz0x.MessageChip>? chips,
-  }) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'send',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'send',
-          parameters: _ist.testObjectToJson({
-            'agentId': agentId,
-            'text': text,
-            'interrupt': interrupt,
-            'chips': chips,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<void>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -1236,71 +1125,6 @@ class _AgentsEndpoint {
     });
   }
 
-  _ida.Future<_ie7uk50v.ScreenView> screen(
-    _ist.TestSessionBuilder sessionBuilder,
-    String agentId,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'screen',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'screen',
-          parameters: _ist.testObjectToJson({'agentId': agentId}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<_ie7uk50v.ScreenView>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Stream<_i2j4fsz9.TerminalEvent> terminal(
-    _ist.TestSessionBuilder sessionBuilder,
-    int chatId,
-    _ida.Stream<int> drawn,
-  ) {
-    var _localTestStreamManager =
-        _ist.TestStreamManager<_i2j4fsz9.TerminalEvent>();
-    _ist.callStreamFunctionAndHandleExceptions(
-      () async {
-        var _localUniqueSession =
-            (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-              endpoint: 'agents',
-              method: 'terminal',
-            );
-        var _localCallContext = await _endpointDispatch
-            .getMethodStreamCallContext(
-              createSessionCallback: (_) => _localUniqueSession,
-              endpointPath: 'agents',
-              methodName: 'terminal',
-              arguments: {'chatId': chatId},
-              requestedInputStreams: ['drawn'],
-              serializationManager: _serializationManager,
-            );
-        await _localTestStreamManager.callStreamMethod(
-          _localCallContext,
-          _localUniqueSession,
-          {'drawn': drawn},
-        );
-      },
-      _localTestStreamManager.outputStreamController,
-    );
-    return _localTestStreamManager.outputStreamController.stream;
-  }
-
   _ida.Stream<_i2j4fsz9.TerminalEvent> sizedTerminal(
     _ist.TestSessionBuilder sessionBuilder,
     int chatId,
@@ -1333,37 +1157,6 @@ class _AgentsEndpoint {
       _localTestStreamManager.outputStreamController,
     );
     return _localTestStreamManager.outputStreamController.stream;
-  }
-
-  _ida.Future<void> stop(
-    _ist.TestSessionBuilder sessionBuilder,
-    String agentId,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'agents',
-            method: 'stop',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'agents',
-          methodName: 'stop',
-          parameters: _ist.testObjectToJson({'agentId': agentId}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<void>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
   }
 
   _ida.Future<void> pause(
@@ -4925,45 +4718,6 @@ class _FilesEndpoint {
     });
   }
 
-  _ida.Future<List<_ikrgcnie.ReviewToken>> tokens(
-    _ist.TestSessionBuilder sessionBuilder,
-    int projectId,
-    String worktree,
-    String path,
-    String hash,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'files',
-            method: 'tokens',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'files',
-          methodName: 'tokens',
-          parameters: _ist.testObjectToJson({
-            'projectId': projectId,
-            'worktree': worktree,
-            'path': path,
-            'hash': hash,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<List<_ikrgcnie.ReviewToken>>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
   _ida.Future<_ilb0mq6m.FilesCode?> code(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId,
@@ -5037,43 +4791,6 @@ class _FilesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_inetmwt8.ReviewSymbolPlace>>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<List<_i10q24wr.ReviewFoundSymbol>> symbolsNamed(
-    _ist.TestSessionBuilder sessionBuilder,
-    int projectId,
-    String worktree,
-    String words,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'files',
-            method: 'symbolsNamed',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'files',
-          methodName: 'symbolsNamed',
-          parameters: _ist.testObjectToJson({
-            'projectId': projectId,
-            'worktree': worktree,
-            'words': words,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<List<_i10q24wr.ReviewFoundSymbol>>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();
@@ -9382,37 +9099,6 @@ class _ProjectsEndpoint {
     });
   }
 
-  _ida.Future<List<_im1p91kr.ArtifactLink>> artifacts(
-    _ist.TestSessionBuilder sessionBuilder,
-    int projectId,
-  ) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'projects',
-            method: 'artifacts',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'projects',
-          methodName: 'artifacts',
-          parameters: _ist.testObjectToJson({'projectId': projectId}),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<List<_im1p91kr.ArtifactLink>>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
   _ida.Stream<_i45toe5o.ArtifactsEvent> watchArtifacts(
     _ist.TestSessionBuilder sessionBuilder,
     int projectId, {
@@ -12278,41 +11964,6 @@ class _RolesEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_izi3j5yl.TeamTemplate>>);
-        return _localReturnValue;
-      } finally {
-        await _localUniqueSession.close();
-      }
-    });
-  }
-
-  _ida.Future<_izi3j5yl.TeamTemplate> team(
-    _ist.TestSessionBuilder sessionBuilder,
-    String name, {
-    int? projectId,
-  }) async {
-    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
-      var _localUniqueSession =
-          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
-            endpoint: 'roles',
-            method: 'team',
-          );
-      try {
-        var _localCallContext = await _endpointDispatch.getMethodCallContext(
-          createSessionCallback: (_) => _localUniqueSession,
-          endpointPath: 'roles',
-          methodName: 'team',
-          parameters: _ist.testObjectToJson({
-            'name': name,
-            'projectId': projectId,
-          }),
-          serializationManager: _serializationManager,
-        );
-        var _localReturnValue =
-            await (_localCallContext.method.call(
-                  _localUniqueSession,
-                  _localCallContext.arguments,
-                )
-                as _ida.Future<_izi3j5yl.TeamTemplate>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

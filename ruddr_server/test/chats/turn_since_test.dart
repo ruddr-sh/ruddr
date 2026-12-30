@@ -36,7 +36,7 @@ void main() {
             world = await PauseWorld.start(builder);
             final (agent, transcript) = await idleChat(world, 'ts-turn');
             (address, chatId, path) = (agent.id, agent.chatId, transcript);
-            await world.agents.send(address, 'Run the parser tests.');
+            await world.agents.sendToChat(chatId, 'Run the parser tests.');
             // To the millisecond, as its transcript dates it: after its
             // last turn's end, 5 s before [idleChat] read it.
             begun = DateTime.fromMillisecondsSinceEpoch(

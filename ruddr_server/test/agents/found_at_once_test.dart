@@ -10,6 +10,7 @@ import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/executables.dart' show writeExecutable;
 import '../support/scratch_files.dart' show takeAway;
 import '../team/support/team_support.dart';
+import 'support/found_look.dart';
 import 'support/found_world.dart';
 import '../support/sessions.dart';
 
@@ -45,30 +46,6 @@ void main() {
           world.git.hold();
           world.found.readFound().ignore();
         });
-
-        test(
-          'when Bring in looks and git then answers, '
-          'then the look answers only after that, with "weather_app" and "sketchbook".',
-          () async {
-            List<String>? answered;
-            final look = endpoints.agents
-                .found(asOwner(sessionBuilder))
-                .then((found) => answered = _names(found));
-            await world.git.asked;
-            await pumpEventQueue();
-            final beforeGit = answered;
-            world.git.release();
-            await look;
-
-            expect(
-              [beforeGit, answered],
-              [
-                null,
-                ['weather_app', 'sketchbook'],
-              ],
-            );
-          },
-        );
 
         test(
           'when Bring in watches its list and git then answers, '
@@ -113,7 +90,7 @@ void main() {
             'sketchbook',
             hour: 8,
           );
-          await world.found.list();
+          await world.found.look();
           await world.session(
             '5174a000-0000-4a1a-8a1a-000000000013',
             'radar',
@@ -121,36 +98,6 @@ void main() {
           );
           world.git.hold();
         });
-
-        group(
-          'when Bring in looks, the read that look starts reaches git, git answers, and Bring in looks again once that read ended,',
-          () {
-            late List<FoundRepository> first;
-            late List<FoundRepository> again;
-
-            setUp(() async {
-              first = await endpoints.agents.found(asOwner(sessionBuilder));
-              await world.git.asked.timeout(hangAfter);
-              world.git.release();
-              await world.found.readFound();
-              again = await endpoints.agents.found(asOwner(sessionBuilder));
-            });
-
-            test(
-              'then the first look answers, while git is held, with the last list, "weather_app" and "sketchbook".',
-              () {
-                expect(_names(first), ['weather_app', 'sketchbook']);
-              },
-            );
-
-            test(
-              'then the look after it answers with what that read found, "radar" first, then "weather_app" and "sketchbook".',
-              () {
-                expect(_names(again), ['radar', 'weather_app', 'sketchbook']);
-              },
-            );
-          },
-        );
 
         group(
           'when Bring in watches its list, and git answers once the watch\'s snapshot came,',
@@ -213,7 +160,7 @@ void main() {
             'sketchbook',
             hour: 8,
           );
-          await world.found.list();
+          await world.found.look();
           world.git.hold();
           final watch = endpoints.agents
               .watchFound(asOwner(sessionBuilder))
@@ -237,12 +184,12 @@ void main() {
                   session: '5174a000-0000-4a1a-8a1a-000000000021',
                 ),
               );
-              looked = await endpoints.agents.found(asOwner(sessionBuilder));
+              looked = await world.found.look();
               world.git.release();
               await until(
                 () => told.any((event) => event.kind == FoundEventKind.read),
               );
-              afterRead = await world.found.list();
+              afterRead = await world.found.look();
             });
 
             test(

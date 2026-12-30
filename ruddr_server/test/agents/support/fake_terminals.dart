@@ -106,11 +106,8 @@ final class FakeTerminals {
   /// Runs after the created event and before `terminal.run` answers.
   void Function(String terminal)? onRun;
 
-  /// Runs before `terminal.send` answers.
-  void Function()? onSend;
-
-  /// Runs before `terminal.send` answers, after [onSend], with what it
-  /// typed; its answer waits for what this returns.
+  /// Runs before `terminal.send` answers, with what it typed; its answer
+  /// waits for what this returns.
   FutureOr<void> Function(String terminal, String text)? answeringSend;
 
   /// Runs as `terminal.keys` presses its keys, before it answers, with
@@ -481,7 +478,6 @@ final class FakeTerminals {
         pressed.add('$terminal enter');
         return onKeys?.call(terminal, const ['enter']);
       }
-      onSend?.call();
       return answeringSend?.call(terminal, _asked.remove(terminal) ?? words);
     }
     final words = utf8
@@ -537,7 +533,6 @@ final class FakeTerminals {
             );
           }
         }
-        onSend?.call();
         final sent = _asSent(terminal!);
         if (answeringSend?.call(terminal, params['text'] as String)
             case final Future<void> answering) {

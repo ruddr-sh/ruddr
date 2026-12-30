@@ -6,33 +6,16 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 
 import '../../hc/support/waits.dart';
 
-/// An app watching a live terminal (S142): what the stream [open] makes
-/// for it brought, as it came, and what it told the server it drew, in the
-/// stream [open] is given, as an app from before S228 tells it. It tells
-/// nothing it drew until [draw]. Cancel it when done; a test's teardown
+/// An app's view watching a live terminal (S142): what the stream [open]
+/// makes for it brought, as it came, and what it told the server in the
+/// stream [open] is given: its size (S228), none until [size], and what it
+/// drew, nothing until [draw]. Cancel it when done; a test's teardown
 /// does.
 final class TerminalWatch {
-  TerminalWatch(Stream<TerminalEvent> Function(Stream<int> drawn) open) {
-    _listen(
-      open(
-        _tells.stream
-            .where((told) => told.kind == TerminalViewKind.drawn)
-            .map((told) => told.drawn!),
-      ),
-    );
-  }
-
-  /// An app's view watching a live terminal that tells its size (S228), in
-  /// the stream [open] is given, as it tells what it drew: none until
-  /// [size].
   TerminalWatch.sized(
     Stream<TerminalEvent> Function(Stream<TerminalView> view) open,
   ) {
-    _listen(open(_tells.stream));
-  }
-
-  void _listen(Stream<TerminalEvent> stream) {
-    _subscription = stream.listen(
+    _subscription = open(_tells.stream).listen(
       events.add,
       onError: (Object error) => _error = error,
       onDone: () => _ended.complete(_error),

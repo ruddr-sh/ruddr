@@ -130,7 +130,10 @@ void main() {
                 );
                 final resumed = world.agentOf(old.chatId)!;
                 await world.status(resumed.id, 'idle');
-                await world.agents.send(resumed.id, 'Fix the parser.');
+                await world.agents.sendToChat(
+                  resumed.chatId,
+                  'Fix the parser.',
+                );
                 run = world.runsOf(old.chatId).last;
                 typed = world.typedInto(resumed.id);
               });

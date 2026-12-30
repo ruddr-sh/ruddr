@@ -162,7 +162,7 @@ void main() {
             late List<(String, HeldState)> held;
 
             setUpAll(() async {
-              await world.agents.send(agent.id, 'Via send');
+              await world.agents.sendToChat(agent.chatId, 'Via send');
               await world.agents.gateway.get(agent.id);
               typed = world.typedInto(agent.id);
               held = await heldOnDisk(builder, agent.chatId);

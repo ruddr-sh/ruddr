@@ -228,7 +228,7 @@ void main() {
         await accounts.codexFails('exit');
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
-            codex: accounts.codex,
+            reads: {AgentKind.codex: accounts.codex},
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
@@ -571,7 +571,7 @@ void main() {
         );
         world = await MachineWorld.start(
           accounts: ProviderAccounts(
-            codex: accounts.codex,
+            reads: {AgentKind.codex: accounts.codex},
             now: () => DateTime.utc(2026, 11, 10, 8, 50),
           ),
           now: () => now,
@@ -632,7 +632,7 @@ void main() {
           resetsLeft: 0,
         );
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(codex: accounts.codex),
+          accounts: ProviderAccounts(reads: {AgentKind.codex: accounts.codex}),
           now: () => now,
         );
       });
@@ -696,7 +696,7 @@ void main() {
           consume: 'nothingToReset',
         );
         world = await MachineWorld.start(
-          accounts: ProviderAccounts(codex: accounts.codex),
+          accounts: ProviderAccounts(reads: {AgentKind.codex: accounts.codex}),
           now: () => now,
         );
         events = world.watching();

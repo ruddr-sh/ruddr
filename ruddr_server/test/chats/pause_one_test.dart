@@ -235,7 +235,7 @@ void main() {
           setUpAll(() async {
             world = await PauseWorld.start(builder);
             (agent, _) = await chatOf(world, session: 's-busy');
-            await world.agents.send(agent.id, 'Go on');
+            await world.agents.sendToChat(agent.chatId, 'Go on');
             await world.status(agent.id, 'working');
           });
 
@@ -503,7 +503,7 @@ void main() {
             (agent, path) = await chatOf(world, session: null);
             unawaited(outcomeOf(world.pauses.pause(agent.chatId)));
             await pumpEventQueue();
-            await world.agents.send(agent.id, 'Not yet');
+            await world.agents.sendToChat(agent.chatId, 'Not yet');
           });
 
           group('when it reports session "s-again",', () {
@@ -546,7 +546,7 @@ void main() {
             (agent, path) = await chatOf(world, session: null);
             pausing = outcomeOf(world.pauses.pause(agent.chatId));
             await pumpEventQueue();
-            await world.agents.send(agent.id, 'Not yet');
+            await world.agents.sendToChat(agent.chatId, 'Not yet');
             await world.labelSession(
               agent.id,
               sessionId: 's-after',

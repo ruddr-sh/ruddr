@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import '../agents/support/timer_gate.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// A phone pairs on your Wi-Fi (S448; phone.md, On your own Wi-Fi): a
 /// code's QR carries the Wi-Fi listener's port and key and the machine's
@@ -79,7 +80,7 @@ void main() {
         test(
           'when your app makes a code at 9:00, then its QR carries the code, its end five minutes on, the port, the key and the name.',
           () async {
-            final qr = await pairing.makeCode();
+            final qr = await codeShown(pairing);
 
             expect(
               [qr.code, qr.endsAt, qr.port, qr.key, qr.name],
@@ -102,7 +103,7 @@ void main() {
 
       setUp(() async {
         pairing = pairingHere();
-        code = (await pairing.makeCode()).code;
+        code = (await codeShown(pairing)).code;
       });
 
       test(
@@ -185,7 +186,7 @@ void main() {
           await wrongClaims(pairing, [
             for (var at = 0; at < 9; at++) 'AAA-AA${'ABCDEFGHJ'[at]}',
           ], source: '127.0.0.1');
-          code = (await pairing.makeCode()).code;
+          code = (await codeShown(pairing)).code;
         });
 
         test(
@@ -214,7 +215,7 @@ void main() {
           await wrongClaims(pairing, [
             for (var at = 0; at < 10; at++) 'AAA-AA${'ABCDEFGHJK'[at]}',
           ], source: '127.0.0.1');
-          code = (await pairing.makeCode()).code;
+          code = (await codeShown(pairing)).code;
         });
 
         test(

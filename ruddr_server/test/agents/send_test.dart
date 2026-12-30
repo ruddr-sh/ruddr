@@ -110,7 +110,7 @@ void main() {
 
           setUp(() async {
             outcome = await agents
-                .send(agent.id, 'First')
+                .sendToChat(agent.chatId, 'First')
                 .then<Object?>((waits) => waits, onError: (Object e) => e);
             // Its line, held, as the chat's stream tells it (S253).
             await until(
@@ -170,7 +170,9 @@ void main() {
         // Its wait for hc's answer, which holds the second.
         hold = TimerGate(HcGateway.sendTimeout);
         unawaited(
-          hold.run(() => failureOf(() => agents.send(agent.id, 'First'))),
+          hold.run(
+            () => failureOf(() => agents.sendToChat(agent.chatId, 'First')),
+          ),
         );
         await until(() => typed().isNotEmpty);
       });
@@ -179,7 +181,7 @@ void main() {
         'when a second message is sent, '
         'then hc types it only once the first\'s hold ends, the first never answered.',
         () async {
-          final second = agents.send(agent.id, 'Second');
+          final second = agents.sendToChat(agent.chatId, 'Second');
           await until(
             () => agents.unansweredIn(agent.id) == 2,
             what: 'the second behind the first',
@@ -224,7 +226,9 @@ void main() {
           late Object? failure;
 
           setUp(() async {
-            failure = await failureOf(() => agents.send(agent.id, 'Run once'));
+            failure = await failureOf(
+              () => agents.sendToChat(agent.chatId, 'Run once'),
+            );
             await until(
               () => core.connections >= 2 && agents.gateway.connected,
             );
@@ -258,7 +262,7 @@ void main() {
         'when you send it a message, '
         'then it waits for your answer.',
         () async {
-          final waits = await agents.send(agent.id, 'Go on');
+          final waits = await agents.sendToChat(agent.chatId, 'Go on');
 
           expect(waits, isTrue);
         },
@@ -269,7 +273,7 @@ void main() {
         'then the send fails as blocked.',
         () async {
           final failure = await failureOf(
-            () => agents.send(agent.id, 'Go on', caller: 't9'),
+            () => agents.sendToChat(agent.chatId, 'Go on', caller: 't9'),
           );
 
           expect((failure as AgentException).kind, AgentErrorKind.blocked);
@@ -296,7 +300,9 @@ void main() {
         'when a message is sent, '
         'then the send fails as stopped.',
         () async {
-          final failure = await failureOf(() => agents.send(agent.id, 'Go on'));
+          final failure = await failureOf(
+            () => agents.sendToChat(agent.chatId, 'Go on'),
+          );
 
           expect((failure as AgentException).kind, AgentErrorKind.stopped);
         },

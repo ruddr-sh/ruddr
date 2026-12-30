@@ -17,7 +17,7 @@ import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A file of a worktree as Files reads it (S132; review.md, Round 3,
 /// Files): its text as it stands there, its hash and its language; its
-/// tokens come from their own call since S148 (`files.tokens`).
+/// tokens come from their own call since S148 (`files.code`).
 abstract class FilesFile
     implements _is.SerializableModel, _is.ProtocolSerialization {
   FilesFile._({
@@ -88,15 +88,15 @@ abstract class FilesFile
   /// first 8000 bytes as git tells them, or one over 4 MB.
   String? text;
 
-  /// Its text's hash, which `files.tokens` asks its tokens by: the SHA-256
+  /// Its text's hash, which `files.code` asks its code by: the SHA-256
   /// of its bytes, in hex; null for no text.
   String? hash;
 
   /// Its language's id, as LSP names it, as `dart`; null for none.
   String? language;
 
-  /// None since S148: `files.tokens` gives them, by [hash]. Kept for the
-  /// apps that read it until they ask that call.
+  /// None since S148: `files.code` gives them, by [hash]. Kept, as an app
+  /// from before reads no file without it.
   List<_i1rmwhk5.ReviewToken> tokens;
 
   /// Where each thread on its lines stands in this text (A617), so that one

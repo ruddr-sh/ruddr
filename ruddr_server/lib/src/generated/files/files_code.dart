@@ -18,7 +18,7 @@ import '../reviews/review_token.dart' as _i1rmwhk5;
 
 /// A worktree's file's code in Files (S198), as its language's server
 /// reads it, for the text whose hash it was read at ([FilesFile.hash]):
-/// its tokens, as `files.tokens` gives them, and the symbols it declares,
+/// its tokens, and the symbols it declares,
 /// as a review's file has them ([ReviewCode.newSymbols]).
 abstract class FilesCode
     implements _is.SerializableModel, _is.ProtocolSerialization {

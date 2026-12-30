@@ -206,7 +206,7 @@ void main() {
             if (!answer.isCompleted) answer.complete();
           });
           world.holdSends(answer.future);
-          sent = world.agents.send(agent.id, 'Go on.');
+          sent = world.agents.sendToChat(agent.chatId, 'Go on.');
           await until(() => world.typedInto(agent.id).isNotEmpty);
           // Its turn ends before hc's answer comes.
           final end = DateTime.now().toUtc().add(const Duration(seconds: 1));
@@ -272,7 +272,7 @@ void main() {
           );
           await world.status(agent.id, 'idle');
           await untilTurnEnded(world, agent.chatId);
-          await world.agents.send(agent.id, 'Go on.');
+          await world.agents.sendToChat(agent.chatId, 'Go on.');
         });
 
         test(

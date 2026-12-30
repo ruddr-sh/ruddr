@@ -57,11 +57,11 @@ void timeCalls(
   };
 });
 
-/// Whether [method], [call]'s, carries words of yours to an agent, which one
-/// the disk refused lost ([refuseOnDisk]): each such call takes the app's id
-/// for them, `sendId`, to be taken once, but `agents.send`, which takes none.
-bool _carriesYourWords(String call, MethodConnector method) =>
-    method.params.containsKey('sendId') || call == 'agents.send';
+/// Whether [method] carries words of yours to an agent, which one the disk
+/// refused lost ([refuseOnDisk]): each such call takes the app's id for
+/// them, `sendId`, to be taken once.
+bool _carriesYourWords(MethodConnector method) =>
+    method.params.containsKey('sendId');
 
 /// Answers each call of [endpoints]' that has to write in words while your
 /// PC's disk takes no writes (S749; loading.md, *A disk that takes no
@@ -75,7 +75,7 @@ void refuseOnDisk(
   DiskWrites disk, {
   required Future<int?> Function(Map<String, dynamic> params) chatOf,
 }) => _wrapCalls(endpoints, (endpoint, name, method) {
-  final carries = _carriesYourWords('$endpoint.$name', method);
+  final carries = _carriesYourWords(method);
   return (session, params) async {
     try {
       return await method.call(session, params);

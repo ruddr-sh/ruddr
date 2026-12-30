@@ -128,19 +128,6 @@ void main() {
           );
 
           test(
-            'when you stop its agent, '
-            'then it\'s Not sent, as you stopped its agent.',
-            () async {
-              await world.agents.stop(agent.id, byYou: true);
-              await notSentIn(world, agent.chatId);
-
-              expect(shownIn(world, agent.chatId), [
-                ('Fix the parser.', 'you stopped its agent'),
-              ]);
-            },
-          );
-
-          test(
             'when its coordinator stops its agent, '
             'then it\'s Not sent, as its agent was stopped.',
             () async {
@@ -913,7 +900,7 @@ void main() {
       );
 
       group(
-        'Given your message "Use test on docs/my notes.md" Not sent in a Claude chat you stopped, with a picture, the skill and the file picked,',
+        'Given your message "Use test on docs/my notes.md" Not sent in a Claude chat whose agent was stopped, with a picture, the skill and the file picked,',
         () {
           late PauseWorld world;
           late AgentView agent;
@@ -953,7 +940,7 @@ void main() {
               ],
               sendId: sendId,
             );
-            await world.agents.stop(agent.id, byYou: true);
+            await world.agents.stop(agent.id);
             item = await notSentIn(world, agent.chatId);
           });
 
@@ -1364,7 +1351,7 @@ void main() {
                 ],
                 [
                   ['And its tests.'],
-                  ['you stopped its agent'],
+                  ['its agent was stopped'],
                 ],
               );
             },

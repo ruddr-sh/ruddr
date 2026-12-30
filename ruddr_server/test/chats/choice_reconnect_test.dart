@@ -48,7 +48,7 @@ void main() {
               if (!release.isCompleted) release.complete();
             });
             await world.agents.owe(old.chatId, m.OwedLaunch.behind);
-            await world.agents.send(old.id, 'Go on.');
+            await world.agents.sendToChat(old.chatId, 'Go on.');
             await reading.future.timeout(hangAfter);
           });
 

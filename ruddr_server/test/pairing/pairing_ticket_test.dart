@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import '../account/support/account_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/shown_code.dart';
 
 /// The pairing ticket a code's QR carries (S480; anywhere.md, How the two
 /// meet): the machine's account against a stand-in cloud on a clock the
@@ -61,7 +62,7 @@ void main() {
           'when your app makes a code, '
           'then its QR carries the ticket ruddr.sh took.',
           () async {
-            final qr = await pairing.makeCode();
+            final qr = await codeShown(pairing);
 
             expect(world.cloud.tickets, [
               (ticket: qr.ticket ?? 'none', took: true),
@@ -73,8 +74,8 @@ void main() {
           'when your app makes a code, then a second, '
           'then the second\'s QR carries the ticket ruddr.sh holds last, another than the first\'s.',
           () async {
-            final first = await pairing.makeCode();
-            final second = await pairing.makeCode();
+            final first = await codeShown(pairing);
+            final second = await codeShown(pairing);
 
             expect(
               (world.cloud.tickets.last.ticket, second.ticket == first.ticket),
@@ -101,7 +102,7 @@ void main() {
           'when your app makes a code, '
           'then its QR carries no ticket, as ruddr.sh took none.',
           () async {
-            final qr = await pairing.makeCode();
+            final qr = await codeShown(pairing);
 
             expect(
               [qr.ticket, for (final sent in world.cloud.tickets) sent.took],
@@ -128,7 +129,7 @@ void main() {
           'when your app makes a code, '
           'then its QR carries no ticket, ruddr.sh asked for one and failing.',
           () async {
-            final qr = await pairing.makeCode();
+            final qr = await codeShown(pairing);
 
             expect(
               [
@@ -159,7 +160,7 @@ void main() {
           'when your app makes a code, '
           'then its QR carries no ticket, and ruddr.sh is sent none.',
           () async {
-            final qr = await pairing.makeCode();
+            final qr = await codeShown(pairing);
 
             expect(
               [qr.ticket, world.cloud.calls],
@@ -204,7 +205,7 @@ void main() {
           'when your app makes a code, '
           'then it comes with no ticket while ruddr.sh still holds the keys back, its call of them not yet ended, as one on your Wi-Fi never waits on ruddr.sh.',
           () async {
-            final qr = await untilDone(pairing.makeCode(), 'the code');
+            final qr = await untilDone(codeShown(pairing), 'the code');
             final saidAsItCame = [...world.said];
 
             expect(

@@ -7,5 +7,5 @@ class: FoundEvent
 fields:
   kind: FoundEventKind
   ### A snapshot's and a change's: every repository and its sessions no
-  ### chat holds, as `agents.found` answers them.
+  ### chat holds.
   repositories: List<FoundRepository>?

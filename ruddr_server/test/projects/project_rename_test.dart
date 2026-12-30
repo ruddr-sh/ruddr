@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/units/review_worktrees.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/found_look.dart';
 import '../grok/support/grok_records.dart';
 import '../hc/support/fake_core.dart' show FakeHcError;
 import '../hc/support/waits.dart';
@@ -2466,7 +2467,7 @@ void main() {
               agents: agents,
               outside: agents.outside!,
               projects: world.projects,
-            ).list()).singleWhere((each) => each.projectId == world.projectId);
+            ).look()).singleWhere((each) => each.projectId == world.projectId);
             final found = listed.agents.single;
             final brought = await agents.beginBringIn(
               LaunchRequest(
@@ -2518,7 +2519,7 @@ void main() {
             agents: agents,
             outside: agents.outside!,
             projects: world.projects,
-          ).list()).singleWhere((each) => each.projectId == world.projectId);
+          ).look()).singleWhere((each) => each.projectId == world.projectId);
           final brought = await agents.beginBringIn(
             LaunchRequest(
               kind: AgentKind.grok,

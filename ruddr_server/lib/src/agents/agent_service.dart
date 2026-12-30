@@ -10242,51 +10242,10 @@ final class AgentService {
     return 'a${[for (var i = 0; i < 3; i++) digits[_random.nextInt(digits.length)]].join()}';
   }
 
-  /// Types [text] into the agent at once (`terminal.send`), whatever it is
-  /// doing (D11): Claude Code and Codex queue what arrives mid-turn
-  /// themselves, and the transcript shows their queue (§9.6). With
-  /// [interrupt], presses the agent's stop key first, then types at once.
-  ///
-  /// It goes in through the agent's lane (§22), in order, never waiting
-  /// for hc's answer to an earlier call, the stop key's included: Claude
-  /// Code and Codex keep the queue. A send hc refuses, for a blocked agent
-  /// or a launch still starting, is not sent, and fails with hc's reason.
-  ///
-  /// While something waits for the agent in the database, or its chat is
-  /// marked pausing, it waits there too, after what came before (§21),
-  /// and no key is pressed; so does yours naming a paused member of its
-  /// team with an @, which resumes that one, or an ended one on the
-  /// session it ran last (S111). One sent to an agent that
-  /// never reported takes its place as it is sent; refused as still
-  /// starting, it waits there for its readiness, as a first task does
-  /// (§8.3), whatever came since. Returns whether it waits.
-  ///
-  /// Once it takes yours, typed or held, it clears the chat's draft (§6),
-  /// unless it [keepsDraft], yours in a thread (S94); another agent's,
-  /// from [caller], leaves it.
-  Future<bool> send(
-    String agentId,
-    String text, {
-    bool interrupt = false,
-    String? caller,
-    bool keepsDraft = false,
-    List<MessageChip> chips = const [],
-  }) async {
-    final chatId = _agent(agentId).chatId;
-    return _give(
-      chatId,
-      text,
-      caller: caller,
-      interrupt: interrupt,
-      keepsDraft: keepsDraft,
-      chips: chips,
-    );
-  }
-
   /// Wakes chat [chatId]'s agent for your note or answer on its decision,
   /// page or review, or your question on its state (S893), owed to it as it
-  /// goes (S462; §21), as your message wakes it ([send]): one paused or
-  /// pausing past its mark resumes, and an ended one on the session it ran
+  /// goes (S462; §21), as your message wakes it ([sendToChat]): one paused
+  /// or pausing past its mark resumes, and an ended one on the session it ran
   /// last, as its record's rules say ([m.YourNote]). Nothing is held for it: the note waits where it is,
   /// typed once its agent is ready ([readyChats]). Returns why it wakes
   /// nothing, for one archived, or ended with no session to resume, which
@@ -10387,7 +10346,6 @@ final class AgentService {
     String? caller,
     List<ChatImage> images = const [],
     List<String>? saved,
-    bool interrupt = false,
     bool keepsDraft = false,
     List<MessageChip> chips = const [],
     SendAttempt? attempt,
@@ -10586,7 +10544,6 @@ final class AgentService {
           place: place,
           chips: picks,
           caller: caller,
-          interrupt: interrupt,
           attempt: tried,
           took: took,
         );
@@ -10631,7 +10588,6 @@ final class AgentService {
     required String? caller,
     required SendAttempt attempt,
     required DateTime took,
-    bool interrupt = false,
   }) async {
     for (final effect in moved.effects) {
       switch (effect) {
@@ -10643,7 +10599,6 @@ final class AgentService {
             message,
             chips: chips,
             caller: caller,
-            interrupt: interrupt,
             ask: ask,
             attempt: attempt,
             took: took,
@@ -10661,11 +10616,12 @@ final class AgentService {
   /// Types [text] into [terminal], chat [chatId]'s live agent, as its
   /// record's [ask] (§9.6): at once, whatever it is doing (D11), through
   /// its lane (§22), in order, never waiting for hc's answer to an earlier
-  /// call. With [interrupt], its stop key goes first. Yours that hc refuses
-  /// for now, as its agent asks you something or its launch still settles,
-  /// is held, and goes in once it can (S755); any other send hc refuses is
-  /// not sent, and fails, saying why. Its [attempt] tells whether hc may
-  /// have typed it, as its answer was lost.
+  /// call: Claude Code and Codex queue what arrives mid-turn themselves,
+  /// and the transcript shows their queue. Yours that hc refuses for now,
+  /// as its agent asks you something or its launch still settles, is held,
+  /// and goes in once it can (S755); any other send hc refuses is not sent,
+  /// and fails, saying why. Its [attempt] tells whether hc may have typed
+  /// it, as its answer was lost.
   /// Yours whose answer hc lost fails too, but may have gone in: once its
   /// record proves it did, its row tells you wrote in it as the server
   /// [took] it ([_proveYours]; S292). Another agent's is kept instead, going
@@ -10677,7 +10633,6 @@ final class AgentService {
     String text, {
     required List<MessageChip> chips,
     required String? caller,
-    required bool interrupt,
     required int? ask,
     required SendAttempt attempt,
     required DateTime took,
@@ -10686,16 +10641,6 @@ final class AgentService {
     final sender = caller == null ? null : _senderOf(caller);
     // Where its line can stand, past here (S674), should it wait in its box.
     final since = _sinceNow(chatId, at: took);
-    // Its run of tries ends before its key goes (S244).
-    if (interrupt) _stopEndsRun(chatId);
-    // Both calls go to hc now, the key first; then their answers.
-    final stopped = interrupt
-        ? _inLane(
-            terminal,
-            startsTurn: false,
-            () => gateway.stopTurn(terminal, key: _stopKeyOf(chatId)),
-          )
-        : null;
     // Once it waits in its agent's box for a permission, it's held, shown as
     // what waits is, and what comes after it stands behind it (S661).
     final waiting = Completer<HeldMessage>();
@@ -10816,12 +10761,7 @@ final class AgentService {
           (caller == null && asked && _notSettled(error)),
     );
     try {
-      await _hc(
-        () => Future.any<Object?>([
-          Future.wait<Object?>([?stopped, typed]),
-          waiting.future,
-        ]),
-      );
+      await _hc(() => Future.any<Object?>([typed, waiting.future]));
       if (waiting.isCompleted) {
         unawaited(_afterBox(await waiting.future, typed));
         return true;
@@ -11079,7 +11019,7 @@ final class AgentService {
         record.heldNow == 0;
   }
 
-  /// Types [text], the server's own, into [chatId]'s agent as [send]
+  /// Types [text], the server's own, into [chatId]'s agent as [sendToChat]
   /// types yours, in its lane (§22): at once, mid-turn too, after what
   /// went in before, when it [takesTyping]. Never held, and never your
   /// message: it leaves the chat's draft, and resumes nobody. Returns
@@ -11584,27 +11524,12 @@ final class AgentService {
     null => false,
   };
 
-  /// The agent's screen as text, and when it was read, for the screen view
-  /// (SPEC §12.3), which asks every second while it's open.
-  Future<ScreenView> screen(String agentId) async {
+  /// The agent's screen as text, as hc reads it now, for what the server
+  /// itself looks for there.
+  Future<String> screen(String agentId) async {
     _agent(agentId);
-    final screen = await _hc(() => gateway.read(agentId));
-    return ScreenView(text: screen.text, readAt: _now().toUtc());
+    return (await _hc(() => gateway.read(agentId))).text;
   }
-
-  /// Chat [chatId]'s live terminal for an app from before S228 (S142;
-  /// shell.md, The agent's live terminal): its live agent's terminal,
-  /// watched as [watchTerminal] watches it, never typed into or resized,
-  /// while [drawn] keeps up.
-  ///
-  /// Fails as [sizedTerminal] does.
-  Stream<TerminalEvent> terminal(int chatId, Stream<int> drawn) => _terminal(
-    chatId,
-    drawn.map(
-      (count) => TerminalView(kind: TerminalViewKind.drawn, drawn: count),
-    ),
-    sized: false,
-  );
 
   /// Chat [chatId]'s live terminal, sized by its views (S228; terminal.md,
   /// *Its size*): its live agent's terminal, watched as [watchTerminal]
@@ -11622,18 +11547,10 @@ final class AgentService {
   /// doesn't have, `stopped` for one whose agent ran in no terminal this
   /// server heard of, `unavailable` while hc isn't connected, or once its
   /// connection goes.
-  Stream<TerminalEvent> sizedTerminal(int chatId, Stream<TerminalView> view) =>
-      _terminal(chatId, view, sized: true);
-
-  /// The sizes of the views open on the agents' terminals, and the viewer
-  /// that sizes each to the narrowest (S228).
-  late final terminalSizes = TerminalSizes(gateway, log: _log);
-
-  Stream<TerminalEvent> _terminal(
+  Stream<TerminalEvent> sizedTerminal(
     int chatId,
-    Stream<TerminalView> view, {
-    required bool sized,
-  }) async* {
+    Stream<TerminalView> view,
+  ) async* {
     await untilRead();
     if (chat(chatId) == null) {
       throw AgentException(
@@ -11647,7 +11564,7 @@ final class AgentService {
         gateway,
         agent.id,
         view: view,
-        sizes: sized ? terminalSizes : null,
+        sizes: terminalSizes,
         failure: failure,
       );
     } else if (_endedOf(chatId) case final ended?) {
@@ -11660,6 +11577,10 @@ final class AgentService {
       );
     }
   }
+
+  /// The sizes of the views open on the agents' terminals, and the viewer
+  /// that sizes each to the narrowest (S228).
+  late final terminalSizes = TerminalSizes(gateway, log: _log);
 
   /// The terminal chat [chatId]'s agent ran in last, once its program ended,
   /// as hc holds it, or as it was as hc let it go ([_letGo]), which a pause
@@ -11776,13 +11697,11 @@ final class AgentService {
   }
 
   /// Ends the agent's program and removes its terminal; its chat row stays.
-  /// What waited for it is left Not sent, saying whether you stopped it,
-  /// [byYou], or an agent or Ruddr did (S766).
-  Future<void> stop(String agentId, {bool byYou = false}) async {
+  /// What waited for it is left Not sent, saying its agent was stopped
+  /// (S766).
+  Future<void> stop(String agentId) async {
     _agent(agentId);
-    _stoppedFor[agentId] = byYou
-        ? 'you stopped its agent'
-        : 'its agent was stopped';
+    _stoppedFor[agentId] = 'its agent was stopped';
     try {
       await _hc(
         () => gateway.endTerminal(
@@ -16150,10 +16069,10 @@ final class AgentService {
   }
 
   /// Ends chat [chatId]'s run of tries as Ruddr's stop key goes, before it
-  /// does (S244; rule 1): the stop button's, and an interrupt and send's,
-  /// interrupted, while a turn is under way in it, a try's or yours: the
-  /// run that turn began in, by its id. Between tries it stops nothing:
-  /// the run goes on, as its interruption does.
+  /// does (S244; rule 1): the stop button's, interrupted, while a turn is
+  /// under way in it, a try's or yours: the run that turn began in, by its
+  /// id. Between tries it stops nothing: the run goes on, as its interruption
+  /// does.
   void _stopEndsRun(int chatId) {
     if (turnInRunOf(chatId) case (:final run, isTry: _)) {
       unawaited(
@@ -17276,19 +17195,18 @@ final class AgentService {
     }
   }
 
-  /// Gives [text] to [chatId]'s agent (§9.6, §21): typed in at once, as
-  /// [send] does, while its agent is live and nothing waits for it; else
-  /// kept on disk until its agent takes it, after what waits already, and
-  /// a paused agent, or one marked pausing once paused, resumes for it.
-  /// [caller] is the terminal it comes from, another agent's (§20): sent to
-  /// one of a pausing coordinator's team marked pausing or paused, or to
-  /// one Pause all holds (S95), it waits for that one's next resume, and
-  /// resumes nobody. Yours naming a paused
-  /// member of the chat's team with an @ resumes that one, and waits until
-  /// it is ready (§21). Yours wakes an ended chat, and an ended member it
-  /// names, as a paused one, on the session it ran last ([_holdWaking]).
-  /// Returns whether it waits. Yours, once taken, typed
-  /// or kept, clears the chat's draft (§6), unless it [keepsDraft], as
+  /// Gives [text] to [chatId]'s agent (§9.6, §21): typed in at once, whatever
+  /// it's doing (D11; [_typeYours]), while its agent is live and nothing waits
+  /// for it; else kept on disk until its agent takes it, after what waits
+  /// already, and a paused agent, or one marked pausing once paused, resumes
+  /// for it. [caller] is the terminal it comes from, another agent's (§20):
+  /// sent to one of a pausing coordinator's team marked pausing or paused, or
+  /// to one Pause all holds (S95), it waits for that one's next resume, and
+  /// resumes nobody. Yours naming a paused member of the chat's team with an @
+  /// resumes that one, and waits until it is ready (§21). Yours wakes an ended
+  /// chat, and an ended member it names, as a paused one, on the session it
+  /// ran last ([_holdWaking]). Returns whether it waits. Yours, once taken,
+  /// typed or kept, clears the chat's draft (§6), unless it [keepsDraft], as
   /// yours in a thread does (S94); another agent's leaves it.
   ///
   /// Your [images] are saved first, in the chat's folder ([ChatImages]),
@@ -17303,7 +17221,7 @@ final class AgentService {
   /// text, yours starting with a command its terminal keeps (S230), or
   /// another agent's to a chat that would start in a folder that's gone, or
   /// on an agent that is (S864), where yours is left Not sent (S831); and
-  /// what [send] throws.
+  /// hc's reason for one it refused to type ([_typeYours]).
   ///
   /// With your [sendId], the app's id for it, it's typed once (S301;
   /// [SendOnce]): a send of an id sent before types nothing, and answers

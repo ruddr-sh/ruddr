@@ -1,4 +1,5 @@
 enum: FleetEventKind
+serverOnly: true
 serialized: byName
 default: unknown
 values:
