@@ -285,28 +285,7 @@ ReviewFile? reviewThreadPileOf(ReviewThread thread, Review? review) {
 /// the reviewer's, never does, nor GitHub's thread by its comments alone.
 bool reviewThreadWaitsOnYou(ReviewThread thread) {
   final note = thread.note;
-  return note != null && !note.finding && note.unread && _agentSaidLast(note);
-}
-
-/// Whether [note]'s agent said the last word in its thread, as the server
-/// counts it for Waiting on you: your note and your writes are yours, its
-/// replies, its drafts for GitHub (S258) and its own note (S333) its
-/// agent's, and your edit of a draft is no word of either.
-bool _agentSaidLast(PageNote note) {
-  var agents = false;
-  for (final entry in note.thread) {
-    switch (entry.kind) {
-      case PageEntryKind.note || PageEntryKind.write:
-        agents = false;
-      case PageEntryKind.reply || PageEntryKind.agentNote:
-        agents = true;
-      case PageEntryKind.draft when !entry.byYou:
-        agents = true;
-      default:
-        break;
-    }
-  }
-  return agents;
+  return note != null && !note.finding && note.unread && note.agentsLast;
 }
 
 /// Each of [review]'s files' threads that wait on you
@@ -458,10 +437,10 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
 /// The last word of GitHub's [thread] (review/A197's ruling; A205's), of
 /// its comments and its note's entries together: a comment's author, you
 /// by [of]'s login; your words, the agent's replies, and a draft for
-/// GitHub, yours or the agent's. A note begun there with no words, as your
-/// Resolve and Comment begin one, is none ([PageEntry.givesNothing]). The
-/// entry it is while it is one of its note's, none for a comment; null for no
-/// word at all.
+/// GitHub, a word of whoever wrote it last ([PageNote.agentsLast]; A717). A
+/// note begun there with no words, as your Resolve and Comment begin one, is
+/// none ([PageNote.said]). The entry it is while it is one of its note's,
+/// none for a comment; null for no word at all.
 ({DateTime at, bool yours, PageEntry? entry})? lastWordIn(
   ReviewThread thread,
   ReviewGitHub? of,
@@ -473,23 +452,26 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
     }
   }
 
+  final posted = _postedOf(thread.note);
   for (final comment in thread.github?.comments ?? const []) {
+    if (posted.contains(comment.id)) continue;
     heard(comment.at, of?.isYou(comment.who) ?? false);
   }
-  for (final entry in thread.note?.thread ?? const <PageEntry>[]) {
-    switch (entry.kind) {
-      case PageEntryKind.note || PageEntryKind.write when !entry.givesNothing:
-        heard(entry.at, true, entry);
-      case PageEntryKind.reply:
-        heard(entry.at, false, entry);
-      case PageEntryKind.draft:
-        heard(entry.at, entry.byYou, entry);
-      default:
-        break;
-    }
+  if (thread.note case PageNote(:final said?, :final agentsLast)) {
+    heard(said.at, !agentsLast, said);
   }
   return last;
 }
+
+/// The comments on GitHub that Post review made of [note]'s drafts, by their
+/// ids. Each is in its note's thread already, as your word when you posted
+/// it ([PageEntryKind.posted]), so read back from GitHub it's no new one: it
+/// opens no thread you resolved here, and comes after no draft its agent
+/// wrote meanwhile (A717).
+Set<int> _postedOf(PageNote? note) => {
+  for (final entry in note?.thread ?? const <PageEntry>[])
+    if (entry.kind == PageEntryKind.posted) ?entry.github,
+};
 
 /// Whether [thread]'s folded row says Draft (A205's ruling), GitHub's and your
 /// note's on the PR's lines alike (A715): its note's draft for GitHub
@@ -505,7 +487,8 @@ bool reviewThreadDrafted(ReviewThread thread, ReviewGitHub? of) {
 
 /// Whether [thread] is open: your note's while it is; GitHub's until
 /// GitHub resolves it, or your Resolve here, which holds until a comment
-/// on GitHub comes after it (A197's ruling).
+/// on GitHub comes after it (A197's ruling), one your Post made aside
+/// ([_postedOf]).
 bool reviewThreadOpen(ReviewThread thread) {
   final github = thread.github;
   final note = thread.note;
@@ -516,8 +499,11 @@ bool reviewThreadOpen(ReviewThread thread) {
       .where((entry) => entry.kind == PageEntryKind.resolve)
       .lastOrNull
       ?.at;
-  return resolved != null &&
-      github.comments.any((comment) => comment.at.isAfter(resolved));
+  if (resolved == null) return false;
+  final posted = _postedOf(note);
+  return github.comments.any(
+    (comment) => !posted.contains(comment.id) && comment.at.isAfter(resolved),
+  );
 }
 
 /// Where [thread] stands in Threads (A197's ruling): your note's as

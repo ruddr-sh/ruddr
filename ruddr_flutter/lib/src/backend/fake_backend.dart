@@ -809,14 +809,7 @@ class FakeBackend implements Backend {
         if (page.chat == chat && !page.dropped)
           for (final note in _pageViews[page.id]?.notes ?? const <PageNote>[])
             if (note.unread)
-              if (note.thread
-                      .where(
-                        (entry) =>
-                            entry.kind == PageEntryKind.reply ||
-                            entry.kind == PageEntryKind.agentNote ||
-                            (entry.kind == PageEntryKind.draft && !entry.byYou),
-                      )
-                      .lastOrNull
+              if (note.thread.where((entry) => entry.agentSaid).lastOrNull
                   case final last?)
                 if (note.thread.any(
                   (entry) =>
@@ -12660,14 +12653,16 @@ class FakeBackend implements Backend {
   final reviewThreadsResolved = <(PageId, int)>[];
 
   /// Writes [words] as the draft in note [note]'s thread of page [id], its
-  /// agent's ([byYou] for your edit, carrying the [sendId] it came with),
-  /// as `ruddr review draft` does (S258): its view's thread gains it, its
-  /// watchers hearing of it as [notesHeardAfter] lets them. Returns it.
+  /// agent's ([byYou] for your edit, carrying the [sendId] it came with, and
+  /// [yourWord] for the one you made of its answer), as `ruddr review draft`
+  /// does (S258): its view's thread gains it, its watchers hearing of it as
+  /// [notesHeardAfter] lets them. Returns it.
   PageEntry draftInPageNote(
     PageId id,
     String note,
     String words, {
     bool byYou = false,
+    bool? yourWord,
     String? sendId,
   }) {
     final view = _pageViews[id]!;
@@ -12678,6 +12673,7 @@ class FakeBackend implements Backend {
       note: note,
       words: words,
       byYou: byYou,
+      yourWord: yourWord,
       sendId: sendId,
     );
     reviewDrafts.add((id, entry));
@@ -12731,8 +12727,8 @@ class FakeBackend implements Backend {
 
   /// Takes Make it the draft as the server's `reviews.makeDraft` does
   /// (S304): the agent's answer [answer]'s words become the draft of the
-  /// note's thread it's in, the agent still its author. One that isn't its
-  /// agent's answer is refused.
+  /// note's thread it's in, your word there, the agent still its author. One
+  /// that isn't its agent's answer is refused.
   @override
   Future<PageEntry> makeItTheDraft(PageId page, String answer) async {
     await _takesPageAct();
@@ -12745,7 +12741,7 @@ class FakeBackend implements Backend {
     if (reply == null || note == null) {
       throw Refused('$answer is no reply of its agent\'s');
     }
-    return draftInPageNote(page, note, reply.words ?? '');
+    return draftInPageNote(page, note, reply.words ?? '', yourWord: true);
   }
 
   /// Takes your discard of the draft in note [note]'s thread as the
@@ -12753,6 +12749,7 @@ class FakeBackend implements Backend {
   /// refused, and the Post sheet's reply it held goes with it.
   @override
   Future<PageEntry> discardDraft(PageId page, String note) async {
+    await _takesPageAct();
     await notedAfter;
     final view = _pageViews[page];
     if (view == null || !reviewDraftsOf(view.thread).containsKey(note)) {
@@ -15990,6 +15987,7 @@ abstract final class FakeCards {
     github: whole.github,
     url: whole.url,
     sent: whole.sent,
+    yourWord: whole.yourWord,
     sendId: whole.sendId,
     editsTaken: whole.editsTaken,
   );

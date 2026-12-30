@@ -1117,6 +1117,7 @@ PageEntry? pageEntryOf(wire.PageEntry entry) {
     github: entry.github,
     url: entry.url,
     sent: entry.sent,
+    yourWord: entry.yourWord,
     sendId: entry.sendId,
     movedTo: entry.movedTo,
     goneAt: entry.goneAt,

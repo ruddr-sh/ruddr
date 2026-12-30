@@ -9701,7 +9701,9 @@ final class ReviewService {
             !marked.contains(part.change))
           '${part.change}@${part.rows}',
     ];
-    final (:notes, :findings, :waiting) = await _notesNow(pageId);
+    final (:notes, :findings, :waiting, :waitingFiles) = await _notesNow(
+      pageId,
+    );
     final waitingOn = <String>{
       for (final note in waiting) ...?await _commitsOfNote(pageId, note),
     };
@@ -9816,10 +9818,8 @@ final class ReviewService {
                   ? ReviewGroup.generated
                   : groupOf(
                       changes,
-                      waiting.any(
-                        (note) =>
-                            note.file == file.path || note.file == file.from,
-                      ),
+                      waitingFiles.contains(file.path) ||
+                          waitingFiles.contains(file.from),
                     ),
               changes: changes.length,
               marked: changes.where(marked.contains).length,
@@ -9856,12 +9856,14 @@ final class ReviewService {
   }
 
   /// Review [pageId]'s notes on lines, its findings, and those of its
-  /// notes that wait on you: unread, its agent's word their last.
+  /// notes that wait on you: unread, its agent's word their last; and the
+  /// files that hold a note that waits so, one in GitHub's thread too (A717).
   Future<
     ({
       List<_LinesNote> notes,
       List<_LinesNote> findings,
       List<_LinesNote> waiting,
+      Set<String> waitingFiles,
     })
   >
   _notesNow(int pageId) async {
@@ -9869,13 +9871,22 @@ final class ReviewService {
     final thread = await _pages._threadOf(page);
     final notes = _notesIn(thread);
     final unread = PageService._unreadIn(thread, page).toSet();
+    final stands = PageService._standsIn(thread);
+    bool waits(String note) =>
+        unread.contains(note) && (stands[note]?.agentsLast ?? false);
+    final waiting = [
+      for (final note in notes)
+        if (waits(note.id)) note,
+    ];
     return (
       notes: notes,
       findings: _notesIn(thread, kinds: const {'finding'}),
-      waiting: [
-        for (final note in notes)
-          if (unread.contains(note.id) && _agentSaidLast(thread, note.id)) note,
-      ],
+      waiting: waiting,
+      waitingFiles: {
+        for (final note in waiting) note.file,
+        for (final note in _notesOnGitHubIn(thread))
+          if (waits(note.id)) note.file,
+      },
     );
   }
 
@@ -9922,7 +9933,9 @@ final class ReviewService {
     _ReadReview read,
     List<_Source> sources,
   ) async {
-    final (:notes, :findings, :waiting) = await _notesNow(pageId);
+    final (:notes, :findings, :waiting, waitingFiles: _) = await _notesNow(
+      pageId,
+    );
     final waits = {for (final note in waiting) note.id};
     final recorded = await _noteCommitsOf(pageId);
     final carried = _carried[pageId] ?? const <String, _Carried>{};
@@ -10277,8 +10290,8 @@ final class ReviewService {
   /// Code's Work and its page both say it (S130; A188): its agent asked
   /// you to look (`ruddr review open`) later than you last opened it, from
   /// its ask; else a note holds its agent's answer you haven't read, its
-  /// lines in the review now or not, or one on the review itself (S206),
-  /// from the oldest such answer. A closed one's threads alone, as its ask
+  /// lines in the review now or not, one on the review itself (S206), or
+  /// one in a thread of GitHub's (A717), from the oldest such answer. A closed one's threads alone, as its ask
   /// was to look at code it no longer holds (S291, review/p7 A). Null while
   /// nothing waits, and for a page with no review.
   Future<_Waits?> _waitsOf(Page page) async {
@@ -10291,12 +10304,15 @@ final class ReviewService {
     }
     final thread = await _pages._threadOf(page);
     final unread = PageService._unreadIn(thread, page).toSet();
+    final stands = PageService._standsIn(thread);
     DateTime? since;
     for (final note in [
       for (final note in _notesIn(thread)) note.id,
       ..._notesOnItselfIn(thread),
+      for (final note in _notesOnGitHubIn(thread)) note.id,
     ]) {
-      if (!unread.contains(note) || !_agentSaidLast(thread, note)) continue;
+      if (!unread.contains(note)) continue;
+      if (!(stands[note]?.agentsLast ?? false)) continue;
       if (_answeredAt(thread, note) case final at?
           when since == null || at.isBefore(since)) {
         since = at;
@@ -10344,6 +10360,25 @@ final class ReviewService {
           'id': final String id,
         } when PageService._onItself(entry) && !gone.contains(id))
           id,
+    ];
+  }
+
+  /// Your notes in GitHub's threads (S304) of a review's [thread], each with
+  /// the file its thread is on, those you deleted aside, in its order. Each
+  /// is on GitHub's lines, and so names no commit of the review's.
+  static List<({String id, String file})> _notesOnGitHubIn(
+    List<Map<String, Object?>> thread,
+  ) {
+    final gone = PageService._deletedIn(thread);
+    return [
+      for (final entry in thread)
+        if (entry case {
+          'kind': 'note',
+          'id': final String id,
+          'path': final String path,
+          'github': int _,
+        } when !gone.contains(id))
+          (id: id, file: fileLinesOf(path)?.path ?? path),
     ];
   }
 
@@ -10428,27 +10463,6 @@ final class ReviewService {
             row.lines: row.commits,
         },
       );
-
-  /// Whether the last word in [note]'s thread, its note, your writes and
-  /// its agent's replies and drafts for GitHub (S258), is its agent's: its
-  /// own note that starts it is (S333).
-  static bool _agentSaidLast(List<Map<String, Object?>> thread, String note) {
-    final gone = PageService._deletedIn(thread);
-    bool? agents;
-    for (final entry in thread) {
-      if (gone.contains(entry['id'])) continue;
-      final kind = entry['kind'];
-      if ((kind == 'note' && entry['id'] == note) ||
-          (kind == 'write' && entry['note'] == note)) {
-        agents = false;
-      } else if ((kind == 'agentNote' && entry['id'] == note) ||
-          (entry['note'] == note && PageService._agentSaid(entry))) {
-        // Its reply, or its draft for GitHub (S258).
-        agents = true;
-      }
-    }
-    return agents ?? false;
-  }
 
   /// Where each of [notes] stands now (S284), as their reads found it
   /// ([_readNote]; S224), with no read of git: one written on its folder's

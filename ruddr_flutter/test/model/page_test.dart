@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_client/standing.dart' show Standing;
 import 'package:ruddr_flutter/src/model/page.dart';
 
 final _at = DateTime(2026, 11, 6, 14, 2);
@@ -47,6 +48,31 @@ PageEntry yourResolveOf(String note, {required int upTo}) => PageEntry(
   upTo: upTo,
   byYou: true,
 );
+
+/// The draft for GitHub [id] in note [note], its agent's; or yours, [byYou];
+/// or its agent's as [yourWord] says whose word it is.
+PageEntry draftIn(
+  String note,
+  String id, {
+  bool byYou = false,
+  bool? yourWord,
+}) => PageEntry(
+  kind: PageEntryKind.draft,
+  at: _at,
+  id: id,
+  note: note,
+  words: 'It keeps nothing.',
+  byYou: byYou,
+  yourWord: yourWord,
+);
+
+/// Your discard of the draft for GitHub in note [note].
+PageEntry discardIn(String note) =>
+    PageEntry(kind: PageEntryKind.discard, at: _at, note: note);
+
+/// Your Post of [note]'s draft for GitHub [sent].
+PageEntry postOf(String note, {required String sent}) =>
+    PageEntry(kind: PageEntryKind.posted, at: _at, note: note, sent: sent);
 
 /// Its agent's own note [id] (S333), its thread's start.
 PageEntry agentNoteOf(String id) =>
@@ -353,6 +379,147 @@ void main() {
 
     expect(view.gained(writeIn('n1', 'n3')).unread, isEmpty);
   });
+
+  group("Given your note and its agent's reply,", () {
+    late List<PageEntry> thread;
+
+    setUp(() => thread = [noteOf('n1'), replyIn('n1', 'n2')]);
+
+    test('when the notes are read, you having commented for GitHub after it, '
+        'then the note is answered (A717).', () {
+      final notes = pageNotesOf([...thread, draftIn('n1', 'n3', byYou: true)]);
+
+      expect(notes.single.standing, Standing.answered);
+    });
+
+    test('when the notes are read, you having made it the draft, '
+        'then the note is answered (A717).', () {
+      final notes = pageNotesOf([
+        ...thread,
+        draftIn('n1', 'n3', yourWord: true),
+      ]);
+
+      expect(notes.single.standing, Standing.answered);
+    });
+  });
+
+  group("Given your note and its agent's draft for GitHub in it,", () {
+    late List<PageEntry> thread;
+
+    setUp(() => thread = [noteOf('n1'), draftIn('n1', 'n2')]);
+
+    test('when the notes are read, then the note waits on you (A717).', () {
+      expect(pageNotesOf(thread).single.standing, Standing.waiting);
+    });
+
+    test('when the notes are read, you having edited the draft, '
+        'then the note is answered (A717).', () {
+      final notes = pageNotesOf([...thread, draftIn('n1', 'n3', byYou: true)]);
+
+      expect(notes.single.standing, Standing.answered);
+    });
+
+    test('when the notes are read, you having discarded the draft, '
+        'then the note is answered (A717).', () {
+      final notes = pageNotesOf([...thread, discardIn('n1')]);
+
+      expect(notes.single.standing, Standing.answered);
+    });
+
+    test('when the notes are read, you having posted the draft, '
+        'then the note is answered (A717).', () {
+      final notes = pageNotesOf([...thread, postOf('n1', sent: 'n2')]);
+
+      expect(notes.single.standing, Standing.answered);
+    });
+
+    test(
+      'when the notes are read, its agent having drafted another as you posted it, '
+      'then the note waits on you (A717).',
+      () {
+        final notes = pageNotesOf([
+          ...thread,
+          draftIn('n1', 'n3'),
+          postOf('n1', sent: 'n2'),
+        ]);
+
+        expect(notes.single.standing, Standing.waiting);
+      },
+    );
+
+    test(
+      'when the notes are read, your Undo having put the draft back as it stood, '
+      'then the note waits on you (A717).',
+      () {
+        final notes = pageNotesOf([
+          ...thread,
+          discardIn('n1'),
+          draftIn('n1', 'n3', yourWord: false),
+        ]);
+
+        expect(notes.single.standing, Standing.waiting);
+      },
+    );
+  });
+
+  test('Given your note its agent resolved, and your draft for GitHub in it, '
+      'when the notes are read, you having edited the draft since, '
+      'then the note stays resolved (A717).', () {
+    final notes = pageNotesOf([
+      noteOf('n1'),
+      draftIn('n1', 'n2', byYou: true),
+      resolveOf('n1', upTo: 1),
+      draftIn('n1', 'n3', byYou: true),
+    ]);
+
+    expect(notes.single.standing, Standing.settled);
+  });
+
+  group("Given a view of your note with no reply you haven't read,", () {
+    late AgentPageView view;
+
+    setUp(() => view = viewOf([noteOf('n1')], unread: {}));
+
+    test("when its agent's draft for GitHub in it comes, "
+        'then the note is marked (A717).', () {
+      expect(view.gained(draftIn('n1', 'n2')).unread, {'n1'});
+    });
+
+    test('when your comment for GitHub in it comes, '
+        'then the note is not marked (A717).', () {
+      final gained = view.gained(draftIn('n1', 'n2', byYou: true));
+
+      expect(gained.unread, isEmpty);
+    });
+
+    test("when a draft you made of its agent's reply comes, "
+        'then the note is not marked (A717).', () {
+      final gained = view.gained(draftIn('n1', 'n2', yourWord: true));
+
+      expect(gained.unread, isEmpty);
+    });
+
+    test("when its agent's draft your Undo put back comes, "
+        'then the note is not marked (A717).', () {
+      final gained = view.gained(draftIn('n1', 'n2', yourWord: false));
+
+      expect(gained.unread, isEmpty);
+    });
+  });
+
+  test(
+    "Given a view of your note with its agent's reply and its draft for GitHub after it unread, "
+    'when your read up to the reply comes, '
+    'then the mark stays (A717).',
+    () {
+      final view = viewOf(
+        [noteOf('n1'), replyIn('n1', 'n2'), draftIn('n1', 'n3')],
+        unread: {'n1'},
+      );
+
+      expect(view.gained(readOf('n1', upTo: 2)).unread, {'n1'});
+    },
+  );
 
   test("Given its agent's own note you haven't read, "
       'when the notes are read with your resolve of it, '

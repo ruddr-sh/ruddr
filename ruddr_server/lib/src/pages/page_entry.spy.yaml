@@ -97,6 +97,13 @@ fields:
   ### A posted's (S258): the id of the draft it sent, so a draft written
   ### in its note's thread while it went stays the thread's draft.
   sent: String?
+  ### Whose word a draft is in its note's thread, where its writer doesn't
+  ### say it (A717), true for yours: one you made of its agent's reply, Make
+  ### it the draft (S304), which is yours while its agent stays its author;
+  ### and one your Undo put back (S709), as its thread stood before you
+  ### discarded it. Neither is a new word to read. Null for its writer's, as
+  ### any other entry is.
+  yourWord: bool?
   ### A version's that you saved where you read it, the version you edited
   ### taking your changes (S408; docs.md, Read, Edit, Markdown): each change
   ### that saved, with the lines it took the place of and where its lines

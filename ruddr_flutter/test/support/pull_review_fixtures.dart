@@ -76,7 +76,9 @@ abstract final class PullReview {
   static ReviewGitHub githubOf({
     ReviewPending? pending,
     List<ReviewGitHubThread>? threads,
+    String? login,
   }) => ReviewGitHub(
+    login: login,
     talk: [description, push, review, comment, forcePush],
     threads: threads ?? [thread],
     pending: pending,

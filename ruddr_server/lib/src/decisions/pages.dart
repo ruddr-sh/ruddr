@@ -3077,6 +3077,18 @@ final class PageService {
           stands[note]?.wrote(_numberOf(entry['id']));
         case {'kind': 'reply', 'note': final String note}:
           stands[note]?.replied();
+        case {'kind': 'draft', 'note': final String note}:
+          stands[note]?.drafted(
+            _numberOf(entry['id']),
+            byYou: (entry['yourWord'] ?? entry['yours']) == true,
+          );
+        case {'kind': 'discard', 'note': final String note}:
+          stands[note]?.discarded();
+        case {'kind': 'posted', 'note': final String note}:
+          stands[note]?.posted(switch (entry['sent']) {
+            final String sent => _numberOf(sent),
+            _ => null,
+          });
         case {'kind': 'resolve', 'note': final String note}:
           stands[note]?.closed(upTo);
         case {'kind': 'version', 'answers': final List<Object?> answers}:
@@ -3964,6 +3976,7 @@ final class PageService {
     github: line['github'] as int?,
     url: line['url'] as String?,
     sent: line['sent'] as String?,
+    yourWord: line['yourWord'] as bool?,
     sendId: line['sendId'] as String?,
     changes: switch (line['changes']) {
       final List<Object?> changes => [

@@ -73,27 +73,36 @@ bool workWaitsOnYou({required bool waitingOnYou, required bool asksYou}) =>
 
 /// Where one thread of a page stands (navigation.md, *Every list in three
 /// groups*; A151's answer 7), read from its entries in their order: the
-/// entry that starts it, then each that writes in it, replies in it or
-/// closes it.
+/// entry that starts it, then each that writes in it, replies in it,
+/// drafts in it for GitHub or closes it.
 ///
 /// It's open while words in it, yours or the note its agent started it
 /// with, came after the last it was closed up to (pages.md, *S52's rule* 3
 /// and 4), and it stands by who had the last word.
+///
+/// Its draft for GitHub (S258) is a word of whoever wrote it, and so is
+/// what becomes of it: your edit, your discard and your Post are yours
+/// (A717). None of them opens it or closes it.
 final class ThreadStanding {
   /// A thread that begins with entry [number], as 3 for `n3`: a note, its
   /// [agents] own (S333) or yours.
   ThreadStanding(int number, {bool agents = false})
     : _openedUpTo = number,
-      _repliedLast = agents;
+      _agentsLast = agents;
 
   int _openedUpTo;
 
   /// How far it was closed; null while nothing closed it.
   int? _closedUpTo;
 
-  /// Whether its last word is its agent's: a reply after all of yours, or
-  /// its own note with none of yours after it.
-  bool _repliedLast;
+  /// The number of the draft for GitHub that stands in it; null for none.
+  int? _draft;
+
+  bool _agentsLast;
+
+  /// Whether its last word is its agent's: a reply or a draft for GitHub
+  /// after all of yours, or its own note with none of yours after it.
+  bool get agentsLast => _agentsLast;
 
   /// The number of the latest words that open it: yours, or its agent's own
   /// note that started it.
@@ -106,26 +115,50 @@ final class ThreadStanding {
     null => true,
   };
 
-  /// Waiting on you while open with its agent's word last, a reply you
-  /// haven't answered; answered while open with yours last, waiting on its
-  /// agent, even while those words wait for Send notes (S81): they wait on
-  /// your Send, not on you, and Send notes counts them (small/p1 A; A205),
-  /// as your answer that waits with them leaves its question answered
-  /// (S136); settled once closed.
+  /// Waiting on you while open with its agent's word last, a reply or a
+  /// draft for GitHub you haven't answered; answered while open with yours
+  /// last, waiting on its agent, even while those words wait for Send notes
+  /// (S81), or for Post review (A717): they wait on your Send or your Post,
+  /// not on you, and its button counts them (small/p1 A; A205), as your
+  /// answer that waits with them leaves its question answered (S136);
+  /// settled once closed.
   Standing get standing => !open
       ? Standing.settled
-      : _repliedLast
+      : _agentsLast
       ? Standing.waiting
       : Standing.answered;
 
   /// You wrote entry [number] in it, which opens it again.
   void wrote(int number) {
     if (number > _openedUpTo) _openedUpTo = number;
-    _repliedLast = false;
+    _agentsLast = false;
   }
 
   /// Its agent replied in it.
-  void replied() => _repliedLast = true;
+  void replied() => _agentsLast = true;
+
+  /// Its draft for GitHub was written, entry [number]: by its agent, or
+  /// [byYou], your edit or your comment.
+  void drafted(int number, {required bool byYou}) {
+    _draft = number;
+    _agentsLast = !byYou;
+  }
+
+  /// You discarded its draft for GitHub.
+  void discarded() {
+    _draft = null;
+    _agentsLast = false;
+  }
+
+  /// You posted its draft for GitHub, entry [sent], or the one that stood
+  /// where null. Whether that's its last word: a draft written while it went
+  /// stands, and is.
+  bool posted(int? sent) {
+    if (sent != null && _draft != null && sent != _draft) return false;
+    _draft = null;
+    _agentsLast = false;
+    return true;
+  }
 
   /// A resolve, or a version that answers it, closed it up to [number], the
   /// latest of your words its agent had been given.

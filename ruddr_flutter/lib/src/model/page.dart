@@ -482,6 +482,7 @@ class PageEntry {
     this.github,
     this.url,
     this.sent,
+    this.yourWord,
     this.sendId,
     this.editsTaken = const [],
     this.movedTo,
@@ -588,6 +589,13 @@ class PageEntry {
   /// while it went stays its thread's draft.
   final String? sent;
 
+  /// Whose word a draft is in its note's thread, where its writer doesn't
+  /// say it (A717), true for yours: one you made of its agent's reply, Make
+  /// it the draft (S304), whose agent stays its author; or one your Undo put
+  /// back (S709), as its thread stood before you discarded it. None for its
+  /// writer's, as any other entry is ([byYou]).
+  final bool? yourWord;
+
   /// Your note's or write's send id, the app's id for it, which the server
   /// takes once (S491): it takes the place of the one on its way with that
   /// id (A338); none for one sent without, or anything else.
@@ -616,6 +624,16 @@ class PageEntry {
   /// Whether it is your words, a note or a write: typed into the agent,
   /// as a message of yours is.
   bool get yours => kind == PageEntryKind.note || kind == PageEntryKind.write;
+
+  /// Whether it's a new word of its agent's in a note's thread, which you
+  /// read there, as the server has it (its `_agentSaid`): a reply, its own
+  /// note (S333), or a draft for GitHub it wrote (S258), never one of yours,
+  /// nor one you made of its reply or your Undo put back ([yourWord]).
+  bool get agentSaid => switch (kind) {
+    PageEntryKind.reply || PageEntryKind.agentNote => true,
+    PageEntryKind.draft => !byYou && yourWord == null,
+    _ => false,
+  };
 
   /// Whether it's a note or a write of yours that holds nothing for its agent,
   /// no words, no picture and no draft asked, as the note Resolve begins in a
@@ -691,6 +709,7 @@ class PageEntry {
     github: github,
     url: url,
     sent: sent,
+    yourWord: yourWord,
     sendId: sendId,
     editsTaken: editsTaken,
     movedTo: movedTo,
@@ -727,6 +746,7 @@ class PageEntry {
       other.github == github &&
       other.url == url &&
       other.sent == sent &&
+      other.yourWord == yourWord &&
       other.sendId == sendId &&
       listEquals(other.editsTaken, editsTaken) &&
       other.movedTo == movedTo &&
@@ -753,7 +773,7 @@ class PageEntry {
     fromChat,
     toChat,
     Object.hash(by, round, byChat, asksDraft, github, url, sent, sendId),
-    Object.hash(Object.hashAll(editsTaken), movedTo, goneAt),
+    Object.hash(Object.hashAll(editsTaken), movedTo, goneAt, yourWord),
   );
 
   @override
@@ -811,8 +831,9 @@ class AgentPageView {
   int get lastEntry => lastNumberOf(thread.map((entry) => entry.id));
 
   /// It with [entry], the next of its thread, as the server streams it: a
-  /// reply marks its note as one with a reply you haven't read, as its
-  /// agent's own note marks itself (S333), and a read of yours that reaches
+  /// reply, or a draft for GitHub its agent wrote (S258), marks its note as
+  /// one with a reply you haven't read, as its agent's own note marks itself
+  /// (S333; [PageEntry.agentSaid]), and a read of yours that reaches
   /// the note's latest reply clears the mark, as your write in the note's
   /// thread and your resolve of it do, read as far as its agent's words
   /// before them (L338). Your
@@ -826,7 +847,11 @@ class AgentPageView {
     final unread = {...this.unread};
     var thread = [...this.thread];
     switch (entry) {
-      case PageEntry(kind: PageEntryKind.reply, :final note?):
+      case PageEntry(
+        kind: PageEntryKind.reply || PageEntryKind.draft,
+        agentSaid: true,
+        :final note?,
+      ):
         unread.add(note);
         thread.add(entry);
       case PageEntry(kind: PageEntryKind.agentNote, :final id?):
@@ -919,13 +944,12 @@ class AgentPageView {
         entry,
   ];
 
-  /// The number of the latest reply in [note]'s thread, its agent's own
-  /// note that starts it one too (S333), as 5 for `n5`; 0 for none.
+  /// The number of the latest reply in [note]'s thread, its agent's draft
+  /// for GitHub (S258) and its own note that starts it (S333) ones too, as 5
+  /// for `n5`; 0 for none.
   int _latestReplyIn(String note) => thread.fold(
     0,
-    (latest, entry) =>
-        (entry.kind == PageEntryKind.reply && entry.note == note) ||
-            (entry.kind == PageEntryKind.agentNote && entry.id == note)
+    (latest, entry) => entry.agentSaid && (entry.note ?? entry.id) == note
         ? math.max(latest, entryNumberOf(entry.id))
         : latest,
   );
@@ -964,6 +988,8 @@ class PageNote {
     required this.first,
     required this.thread,
     required this.standing,
+    this.said,
+    this.agentsLast = false,
     this.resolvedIn,
     this.unread = false,
     this.readUpTo = 0,
@@ -982,6 +1008,14 @@ class PageNote {
   /// Where it stands in its list's three groups, as its thread reads
   /// ([ThreadStanding]).
   final Standing standing;
+
+  /// The last thing said in it, by which it stands ([ThreadStanding]): your
+  /// words or its agent's, its draft for GitHub (S258) and what you did with
+  /// it among them (A717); none for a finding's thread nobody wrote in.
+  final PageEntry? said;
+
+  /// Whether that's its agent's.
+  final bool agentsLast;
 
   /// What resolved it last, while it stays resolved: the version that
   /// answers it, or 0 for a resolve with no change. Null while it is open.
@@ -1039,9 +1073,8 @@ class PageNote {
     final last = thread.lastIndexWhere((entry) => entry.yours);
     return [
       for (final entry in thread.skip(last + 1))
-        if (entry.kind == PageEntryKind.reply ||
-            entry.kind == PageEntryKind.agentNote ||
-            (identical(entry, draft) && !entry.byYou))
+        if (entry.agentSaid &&
+            (entry.kind != PageEntryKind.draft || identical(entry, draft)))
           ?entry.id,
     ];
   }
@@ -1093,7 +1126,8 @@ class PageNote {
 /// its note. Each closes its note up to its `upTo`, the latest of your
 /// notes and writes its agent had been given, so a note stays open while
 /// words of yours in it, its note or a write, came after the last it was
-/// closed up to ([ThreadStanding]; pages.md, *S52's rule* 3 and 4). Your
+/// closed up to ([ThreadStanding]; pages.md, *S52's rule* 3 and 4), and
+/// stands by whose the last word in it is, a draft for GitHub's too. Your
 /// reads join no thread: each keeps how far its note's replies were read.
 /// Those [unread] names are marked as having a reply you haven't read, and
 /// those [opened] names stand open, your words on their way in them.
@@ -1104,9 +1138,10 @@ List<PageNote> pageNotesOf(
 }) {
   final firsts = <String, PageEntry>{};
   final threads = <String, List<PageEntry>>{};
-  // Per note: where its thread stands, what closed it last: a version, or 0
-  // for a resolve; and how far your reads reached.
+  // Per note: where its thread stands, the last thing said in it, what closed
+  // it last: a version, or 0 for a resolve; and how far your reads reached.
   final stands = <String, ThreadStanding>{};
+  final said = <String, PageEntry>{};
   final closedBy = <String, int>{};
   final readUpTo = <String, int>{};
   void close(String id, PageEntry entry, int by) {
@@ -1131,6 +1166,9 @@ List<PageNote> pageNotesOf(
           entryNumberOf(entry.id ?? id),
           agents: entry.kind == PageEntryKind.agentNote,
         );
+        if (entry.kind != PageEntryKind.finding && !entry.givesNothing) {
+          said[id] = entry;
+        }
       case PageEntryKind.version:
         for (final id in entry.answers) {
           if (!firsts.containsKey(id)) continue;
@@ -1142,17 +1180,15 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         if (entry.byYou) {
-          for (final said in threads[id]!) {
-            if (said.kind != PageEntryKind.reply &&
-                said.kind != PageEntryKind.agentNote) {
-              continue;
-            }
-            readUpTo[id] = math.max(readUpTo[id] ?? 0, entryNumberOf(said.id));
+          for (final each in threads[id]!) {
+            if (!each.agentSaid) continue;
+            readUpTo[id] = math.max(readUpTo[id] ?? 0, entryNumberOf(each.id));
           }
         }
         close(id, entry, 0);
       // A PR's review's drafts for GitHub (S258) join their note's thread,
-      // as its replies do: none closes or opens it.
+      // as its replies do, each a word of whoever wrote it, and what you do
+      // with one yours (A717): none closes or opens it.
       case PageEntryKind.write ||
           PageEntryKind.reply ||
           PageEntryKind.draft ||
@@ -1161,10 +1197,25 @@ List<PageNote> pageNotesOf(
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
         threads[id]!.add(entry);
-        if (entry.kind == PageEntryKind.write) {
-          stands[id]!.wrote(entryNumberOf(entry.id));
+        final stand = stands[id]!;
+        final number = entryNumberOf(entry.id);
+        var last = true;
+        switch (entry.kind) {
+          case PageEntryKind.write:
+            stand.wrote(number);
+          case PageEntryKind.draft:
+            stand.drafted(number, byYou: entry.yourWord ?? entry.byYou);
+          case PageEntryKind.discard:
+            stand.discarded();
+          case PageEntryKind.posted:
+            last = stand.posted(switch (entry.sent) {
+              final sent? => entryNumberOf(sent),
+              null => null,
+            });
+          default:
+            stand.replied();
         }
-        if (entry.kind == PageEntryKind.reply) stands[id]!.replied();
+        if (last && !entry.givesNothing) said[id] = entry;
       case PageEntryKind.read:
         final id = entry.note;
         if (id == null || !firsts.containsKey(id)) continue;
@@ -1193,6 +1244,8 @@ List<PageNote> pageNotesOf(
         first: first,
         thread: List.unmodifiable(threads[id]!),
         standing: stands[id]!.standing,
+        said: said[id],
+        agentsLast: stands[id]!.agentsLast,
         resolvedIn: stands[id]!.open ? null : closedBy[id],
         unread: unread.contains(id),
         readUpTo: readUpTo[id] ?? 0,

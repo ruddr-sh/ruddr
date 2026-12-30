@@ -25,7 +25,8 @@ import 'time.dart';
 // What you press on a page or in a review shows in the frame you press it
 // (A519; motion.md: "Motion never delays an action"): what you mark
 // reviewed, Send notes, its notes turned to At once or back, a waiting note
-// deleted, and an answer made the draft; and Ignore on a pull request's row,
+// deleted, and an answer made the draft or a draft deleted; and Ignore on a
+// pull request's row,
 // or Bring back (A663). Each is an act of yours ([Acts]): drawn as done until
 // the server tells it so, taken back with the server's words where it
 // refuses.
@@ -241,15 +242,23 @@ Touch<Decision> takingAnswerBack(
 
 /// [page]'s view as Make it the draft on its agent's answer [answer] in the
 /// thread of note [note] makes it [at], as the server will (S304): its
-/// words the thread's draft for GitHub, the agent still its author.
+/// words the thread's draft for GitHub, your word there (A717), the agent
+/// still its author. Its agent's own draft of the same words, the one that
+/// stood as you pressed, [before], isn't it yet.
 Touch<AgentPageView> makingDraft(
   PageId page,
   String note,
   PageEntry answer, {
   required DateTime at,
+  String? before,
 }) {
   bool stands(AgentPageView view) =>
-      reviewDraftsOf(view.thread)[note]?.words == answer.words;
+      switch (reviewDraftsOf(view.thread)[note]) {
+        final draft? =>
+          draft.words == answer.words &&
+              (draft.id != before || (draft.yourWord ?? draft.byYou)),
+        null => false,
+      };
   return Touch(
     pageViewActs,
     page,
@@ -261,11 +270,38 @@ Touch<AgentPageView> makingDraft(
               at: at,
               note: note,
               words: answer.words,
+              yourWord: true,
             ),
           ),
     shows: (view) => stands(view) || !_holds(view, note),
   );
 }
+
+/// [page]'s view as your Delete of [draft], for GitHub, in its note's thread
+/// makes it [at], as the server will (S258): no draft there, your word its
+/// last (A717). The server's view brings it once [draft] stands there no
+/// more, whatever took its place.
+Touch<AgentPageView> discardingDraft(
+  PageId page,
+  PageEntry draft, {
+  required DateTime at,
+}) => Touch(
+  pageViewActs,
+  page,
+  makes: (view) => _draftStands(view, draft)
+      ? view.gained(
+          PageEntry(kind: PageEntryKind.discard, at: at, note: draft.note),
+        )
+      : view,
+  shows: (view) => !_draftStands(view, draft),
+);
+
+/// Whether [draft] is the one that stands in its note's thread in [view].
+bool _draftStands(AgentPageView view, PageEntry draft) =>
+    switch (reviewDraftsOf(view.thread)[draft.note]) {
+      final standing? => standing.id == draft.id,
+      null => false,
+    };
 
 /// The other way of [notes], which a page's switch turns them to.
 PageNotes turnedNotes(PageNotes notes) => switch (notes) {
@@ -504,11 +540,38 @@ class PageActions {
   /// [Acts.wait].
   void makeDraft(PageId page, String note, PageEntry answer) => _act(
     page,
-    [makingDraft(page, note, answer, at: _now())],
+    [
+      makingDraft(
+        page,
+        note,
+        answer,
+        at: _now(),
+        before: switch (_ref.read(pageViewProvider(page)).value) {
+          final view? => reviewDraftsOf(view.thread)[note]?.id,
+          null => null,
+        },
+      ),
+    ],
     (backend) => backend.makeItTheDraft(page, answer.id!),
     pressed: makeDraftLabel,
     doing: 'while making an answer the draft',
     what: note,
+  );
+
+  /// Delete on [draft], for GitHub, in the thread of its note on [page]
+  /// (S258): it goes, and its thread is answered, from the frame you press it
+  /// (A717). Its thread says On its way as [makeDraft]'s does.
+  void discardDraft(PageId page, PageEntry draft) => _act(
+    page,
+    [discardingDraft(page, draft, at: _now())],
+    (backend) => backend.discardDraft(page, draft.note!),
+    pressed: _deletePressed,
+    doing: 'while deleting a draft',
+    what: draft.note,
+    stands: () => switch (_ref.read(pageViewProvider(page)).value) {
+      final view? => _draftStands(view, draft),
+      null => true,
+    },
   );
 
   /// Ignore on pull request [number] of the repository [project] reads (A663;
