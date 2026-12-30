@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
@@ -6,6 +8,7 @@ import '../agents/support/outside_homes.dart';
 import '../chats/support/compaction_world.dart' show claudeTurnEnd;
 import '../chats/support/pause_chats.dart';
 import '../chats/support/pause_world.dart';
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
@@ -123,62 +126,113 @@ void main() {
         },
       );
 
+      /// A coordinator of [session] in its turn as you pulled Pause all, whose
+      /// agent then started [names], in that order, before the server restarted:
+      /// the server after it, the coordinator, and its transcript's path
+      /// (mechanics only).
+      Future<(PauseWorld, AgentView, String)> startedBeforeRestart(
+        String session,
+        List<String> names,
+      ) async {
+        await holdNoChat(builder);
+        final roles = await teamRoles();
+        final before = await PauseWorld.start(builder, roles: roles);
+        final (lead, token, path) = await pulledAtWork(before, session);
+        for (final name in names) {
+          await before.team.start(
+            token,
+            role: 'implementer',
+            name: name,
+            task: 'Fix the $name',
+          );
+        }
+        await before.close();
+        final world = await PauseWorld.start(
+          builder,
+          core: before.core,
+          terminals: before.terminals,
+          roles: roles,
+        );
+        return (world, lead, path);
+      }
+
+      /// Coordinator [lead]'s turn in [world] ends, its transcript at [path],
+      /// and Pause all has it (mechanics only).
+      Future<void> comesToRest(
+        PauseWorld world,
+        AgentView lead,
+        String path,
+      ) async {
+        await appendLines(path, [
+          claudeTurnEnd('built', DateTime.now().toUtc()),
+        ]);
+        world.terminals.status(lead.id, 'idle');
+        await until(
+          () => world.stateOf(lead.chatId).pausedAt != null,
+          what: 'the coordinator paused',
+        );
+      }
+
+      /// The names of those of [lead]'s team that [world]'s hc was asked to
+      /// start after its first [calls] calls, in order (mechanics only).
+      List<String> startedAfter(PauseWorld world, AgentView lead, int calls) =>
+          [
+            for (final chatId in ranAfter(world, lead.chatId, calls))
+              world.chatOf(chatId).memberName ?? 'coordinator',
+          ];
+
       group(
-        'Given a coordinator in its turn as you pull Pause all, whose agent then started "parser" and "lexer", in that order, before the server restarted,',
+        'Given a coordinator in its turn as you pull Pause all, whose agent then started "parser", "lexer" and "printer", in that order, before the server restarted,',
         () {
           late PauseWorld world;
           late AgentView lead;
           late String path;
 
           setUpAll(() async {
-            await holdNoChat(builder);
-            final roles = await teamRoles();
-            final before = await PauseWorld.start(builder, roles: roles);
-            final String token;
-            (lead, token, path) = await pulledAtWork(before, 's696-order');
-            for (final name in ['parser', 'lexer']) {
-              await before.team.start(
-                token,
-                role: 'implementer',
-                name: name,
-                task: 'Fix the $name',
-              );
-            }
-            await before.close();
-            world = await PauseWorld.start(
-              builder,
-              core: before.core,
-              terminals: before.terminals,
-              roles: roles,
-            );
+            (world, lead, path) = await startedBeforeRestart('s696-order', [
+              'parser',
+              'lexer',
+              'printer',
+            ]);
           });
 
           group(
-            'when its turn ends, and you pull Resume all,',
+            'when its turn ends, and you pull Resume all, hc slow to start the first,',
             () {
               late List<String> ran;
+
+              /// Those hc was asked to start by the time it started the first.
+              late List<String> ranMeanwhile;
               late List<List<Object?>> typed;
 
               setUpAll(() async {
-                await appendLines(path, [
-                  claudeTurnEnd('built', DateTime.now().toUtc()),
-                ]);
-                world.terminals.status(lead.id, 'idle');
-                await until(
-                  () => world.stateOf(lead.chatId).pausedAt != null,
-                  what: 'the coordinator paused',
-                );
+                await comesToRest(world, lead, path);
                 final calls = world.core.calls.length;
+                List<String> started() => startedAfter(world, lead, calls);
+                final answer = world.core.onCall;
+                world.core.onCall = (method, params) async {
+                  if (method != 'terminal.run') return answer(method, params);
+                  world.core.onCall = answer;
+                  try {
+                    await until(
+                      () => started().length > 1,
+                      within: absentFor,
+                      what: 'another start beside the first',
+                    );
+                  } on TimeoutException {
+                    // None came, as none should yet.
+                  }
+                  ranMeanwhile = started();
+                  return answer(method, params);
+                };
 
                 await world.pauses.resumeAll();
 
                 await until(
-                  () => ranAfter(world, lead.chatId, calls).length == 2,
-                  what: 'both members launched',
+                  () => started().length == 3,
+                  what: 'the three members launched',
                 );
-                String nameOf(int chatId) =>
-                    world.chatOf(chatId).memberName ?? 'coordinator';
-                ran = ranAfter(world, lead.chatId, calls).map(nameOf).toList();
+                ran = started();
                 typed = [];
                 for (final chatId in ranAfter(world, lead.chatId, calls)) {
                   await until(
@@ -201,7 +255,14 @@ void main() {
               test(
                 'then they start in the order it asked them, while it stays at rest (S783).',
                 () {
-                  expect(ran, ['parser', 'lexer']);
+                  expect(ran, ['parser', 'lexer', 'printer']);
+                },
+              );
+
+              test(
+                'then none is started before hc started the first (S988).',
+                () {
+                  expect(ranMeanwhile, ['parser']);
                 },
               );
 
@@ -209,10 +270,39 @@ void main() {
                 expect(typed, [
                   ['Fix the parser'],
                   ['Fix the lexer'],
+                  ['Fix the printer'],
                 ]);
               });
             },
           );
+        },
+      );
+
+      test(
+        'Given a coordinator in its turn as you pull Pause all, whose agent then started "parser" and "lexer", in that order, before the server restarted, '
+        'when its turn ends, and you pull Resume all, hc refusing to start the first, '
+        'then the second starts after it all the same (S988).',
+        () async {
+          final (world, lead, path) = await startedBeforeRestart('s988-fails', [
+            'parser',
+            'lexer',
+          ]);
+          await comesToRest(world, lead, path);
+          final calls = world.core.calls.length;
+          final answer = world.core.onCall;
+          world.core.onCall = (method, params) async {
+            if (method != 'terminal.run') return answer(method, params);
+            world.core.onCall = answer;
+            throw FakeHcError('spawn_failed', 'could not start Claude');
+          };
+
+          await world.pauses.resumeAll();
+          await until(
+            () => startedAfter(world, lead, calls).contains('lexer'),
+            what: 'lexer launched',
+          );
+
+          expect(startedAfter(world, lead, calls), ['parser', 'lexer']);
         },
       );
 

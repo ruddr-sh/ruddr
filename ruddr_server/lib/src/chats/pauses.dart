@@ -701,7 +701,8 @@ final class Pauses {
 
   /// Resumes each of [chatIds] for [why], once its pause has ended, a
   /// coordinator before its members, as [resumeEach] does, and those of a
-  /// team yet to start one after the other. [afterStart], as the server
+  /// team yet to start one after the other, their coordinator among
+  /// [chatIds] or not. [afterStart], as the server
   /// starts, each waits for what its last terminal ended to be read, which
   /// it's told as it's back (S683): the reads begin as this does, and end
   /// within their own bound (AutoResume.lossReadWithin). One hc lost, as
@@ -768,18 +769,18 @@ final class Pauses {
       ]);
     }
 
-    final leads = [
-      for (final chatId in chatIds)
-        if (!chatIds.contains(agents.chat(chatId)?.coordinatorChatId)) chatId,
-    ];
+    final teams = <int?, List<int>>{};
+    for (final chatId in chatIds) {
+      (teams[agents.chat(chatId)?.coordinatorChatId] ??= []).add(chatId);
+    }
+    final leads = teams.remove(null) ?? const [];
     await Future.wait([
       for (final lead in leads)
-        back(lead).then(
-          (_) => allBack([
-            for (final chatId in chatIds)
-              if (agents.chat(chatId)?.coordinatorChatId == lead) chatId,
-          ]),
-        ),
+        back(lead).then((_) => allBack(teams[lead] ?? const [])),
+      // Their coordinator doesn't come back with them, as one that Pause all
+      // took at rest (S783), and they keep their order all the same (S988).
+      for (final MapEntry(key: lead, value: members) in teams.entries)
+        if (!leads.contains(lead)) allBack(members),
     ]);
     return failed;
   }
