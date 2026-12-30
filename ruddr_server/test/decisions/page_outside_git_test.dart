@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../projects/support/folders.dart';
 import '../team/support/team_support.dart';
 import 'support/decision_world.dart';
 
@@ -62,6 +65,28 @@ void main() {
                 },
               );
             },
+          );
+        },
+      );
+
+      test(
+        'Given a coordinator in harbor\'s folder docs, outside git, with a page on "plan", '
+        'when harbor becomes a repository, and its agent publishes the page, '
+        'then it\'s the page\'s v2.',
+        () async {
+          final harbor = await scratchFolder('harbor');
+          final plan = File('$harbor/docs/plan.md');
+          await plan.create(recursive: true);
+          await plan.writeAsString('# One\n');
+          final world = await DecisionWorld.start(sessionBuilder);
+          final docs = await coordinatorIn(world.chats, cwd: '$harbor/docs');
+          await world.pages.open(docs.token, file: plan.path, topic: 'plan');
+          await gitInit(harbor);
+          await plan.writeAsString('# Two\n');
+
+          expect(
+            await world.pages.publish(docs.token, topic: 'plan'),
+            contains('v2'),
           );
         },
       );

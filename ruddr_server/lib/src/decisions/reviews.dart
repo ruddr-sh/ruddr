@@ -308,9 +308,11 @@ final class ReviewService {
   /// The turns' ends the reviews' folders are looked at on ([_turned]).
   final _turnEnds = _TurnEnds();
 
-  /// The top of the working tree each folder is in, as git said, by the
-  /// folder, one that's there; null for one in no repository (S130).
-  final _tops = <String, String?>{};
+  /// The repository each folder is in, as git said, by the folder, one
+  /// that's there; null for one in none (S130). Each stands while the
+  /// nearest `.git` around the folder says what it did as git said it
+  /// ([_dotGitOf]; S845).
+  final _said = <String, ({String? dotGit, Repository? repository})>{};
 
   /// When each base a chat's work was read against was committed, by
   /// its sha (S130).
@@ -1055,7 +1057,7 @@ final class ReviewService {
     if (!caller.member && await _leadsTeam(caller.chatId)) {
       return _openTeam(caller, asks: asks);
     }
-    final anchor = await _git.topOf(caller.folder) ?? caller.folder;
+    final anchor = await _topOf(caller.folder) ?? caller.folder;
     final held = _workOf(caller.chatId);
     final folders = held == null
         ? await _foldersOf(caller.chatId, anchor: anchor)
@@ -1589,11 +1591,11 @@ final class ReviewService {
     if (!await Directory(folder).exists()) {
       throw DecisionService._invalid('$folder is no folder here');
     }
-    final paths = await _git.pathsOf(folder);
-    if (paths == null) {
+    final repository = await _repositoryAt(folder);
+    if (repository == null) {
       throw DecisionService._invalid('$folder is in no git repository');
     }
-    final common = paths.common;
+    final common = repository.gitDir;
     final name =
         branch ??
         await _git.branchOf(folder) ??
@@ -5159,12 +5161,7 @@ final class ReviewService {
         );
     if (chat == null) return const [];
     final work = await _decisions.chatWork?.call(chatId) ?? ChatWork.none();
-    // Each folder's paths read once in this read, its project's folder's
-    // among them (S205).
-    final pathsAt = <String, Future<GitPaths?>>{};
-    Future<GitPaths?> pathsOf(String folder) =>
-        pathsAt[folder] ??= _git.pathsOf(folder);
-    final common = await _commonOf(chat, anchor, pathsOf);
+    final common = await _commonOf(chat, anchor);
     if (common == null) return const [];
     final tops = <String>{};
     for (final folder in {
@@ -5189,7 +5186,7 @@ final class ReviewService {
       if (top.split('/').contains('.ruddr')) continue;
       // Where its git keeps its refs, its index and its objects, read once
       // for the folder (S205).
-      final paths = await pathsOf(top);
+      final paths = await _git.pathsOf(top);
       if (paths == null || paths.common != common || await _ignoredIn(top)) {
         continue;
       }
@@ -5257,13 +5254,9 @@ final class ReviewService {
   /// team's folder's, where its project's `teams:` name its team, a
   /// member's its coordinator's, as a team's units land there, in another
   /// repository too (S571; [TeamUnits.folderOf]); else its project's
-  /// folder's; else [anchor]'s; null for none in a repository. Each
-  /// folder's read by [pathsOf], which a read of the folders shares.
-  Future<String?> _commonOf(
-    Chat chat,
-    String anchor,
-    Future<GitPaths?> Function(String folder) pathsOf,
-  ) async {
+  /// folder's; else [anchor]'s; null for none in a repository, as
+  /// [_repositoryAt] says each. One that's gone is passed over.
+  Future<String?> _commonOf(Chat chat, String anchor) async {
     final projectId = chat.projectId;
     final project = projectId == null
         ? null
@@ -5276,8 +5269,10 @@ final class ReviewService {
       chat.coordinatorChatId ?? chat.id!,
     );
     for (final folder in [?team, ?project?.folder, anchor]) {
-      if (await _topOf(folder) == null) continue;
-      if (await pathsOf(folder) case final paths?) return paths.common;
+      if (!await Directory(folder).exists()) continue;
+      if (await _repositoryAt(folder) case final repository?) {
+        return repository.gitDir;
+      }
     }
     return null;
   }
@@ -5293,18 +5288,43 @@ final class ReviewService {
     }
   }
 
-  /// The top of the working tree [folder] is in, or the nearest folder
+  /// The top of the working tree a chat in [folder] works in
+  /// ([_repositoryAt]); null for one in no repository.
+  Future<String?> _topOf(String folder) async =>
+      (await _repositoryAt(folder))?.worktree;
+
+  /// The repository a chat in [folder] works in, or in the nearest folder
   /// above it that's there, as a file's folder may have gone; null for one
-  /// in no repository. Kept for a folder that's there.
-  Future<String?> _topOf(String folder) async {
+  /// in none ([DecisionService._repositoryIn]). What git said is kept
+  /// ([_said]); whose the folder is, asked each time, as a project may be
+  /// made of it since. Its caller takes all it needs of the repository from
+  /// this one answer, never from git beside it.
+  Future<Repository?> _repositoryAt(String folder) async {
     final at = await _thereOf(folder);
     if (at == null) return null;
-    if (_tops.containsKey(at)) return _tops[at];
-    try {
-      return _tops[at] = await _git.topOf(at);
-    } on ReviewGitException {
-      return null;
-    }
+    return _decisions._repositoryIn(at, (at) async {
+      final dotGit = await _dotGitOf(await Repositories.realPath(at));
+      if (_said[at] case final held? when held.dotGit == dotGit) {
+        return held.repository;
+      }
+      final repository = await _pages._repositories.saidOf(at);
+      _said[at] = (dotGit: dotGit, repository: repository);
+      return repository;
+    });
+  }
+
+  /// What the nearest `.git` around [folder] says: where it leads, as a folder,
+  /// or, as the file a linked worktree has, the repository it names. So one made
+  /// nearer, one moved away, and another repository's worktree in its place each
+  /// say something else. Null for none.
+  static Future<String?> _dotGitOf(String folder) async {
+    final top = await NamedFiles.topAround(folder);
+    if (top == null) return null;
+    final dotGit = '$top/.git';
+    final leads = await Repositories.realPath(dotGit);
+    return await FileSystemEntity.isFile(dotGit)
+        ? '$leads\n${await File(dotGit).readAsString()}'
+        : leads;
   }
 
   /// [folder], or the nearest folder above it that's there, as one an agent

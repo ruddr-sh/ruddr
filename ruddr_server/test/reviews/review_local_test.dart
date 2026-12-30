@@ -194,6 +194,78 @@ void main() {
       );
 
       group(
+        'Given the repositories "harbor" and "tide", each with a branch "draft" of its own file, '
+        'and a coordinator in harbor\'s worktree on draft, which it reviewed,',
+        () {
+          late DecisionWorld world;
+          late String harbor;
+          late String tide;
+          late String worktree;
+          late Teammate coordinator;
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            harbor = await gitRepository(name: 'harbor');
+            tide = await gitRepository(name: 'tide');
+            for (final (repository, file) in [
+              (harbor, 'pier.md'),
+              (tide, 'ebb.md'),
+            ]) {
+              await commitChanges(
+                repository,
+                'A draft',
+                branch: 'draft',
+                at: '2026-12-28T09:00:00Z',
+                files: {file: 'One\n'},
+              );
+              await gitIn(repository, ['checkout', '-q', 'main']);
+            }
+            worktree = '$harbor-draft';
+            await gitIn(harbor, ['worktree', 'add', '-q', worktree, 'draft']);
+            coordinator = await world.coordinatorInRepository(worktree);
+            await world.reviews.openFor(
+              coordinator.token,
+              null,
+              branch: 'draft',
+              cwd: worktree,
+            );
+          });
+
+          group(
+            'when that worktree is moved away, tide\'s on draft put in its place, and its agent reviews the branch there again,',
+            () {
+              late List<String> files;
+
+              setUpAll(() async {
+                await gitIn(harbor, [
+                  'worktree',
+                  'move',
+                  worktree,
+                  '$harbor-away',
+                ]);
+                await gitIn(tide, ['worktree', 'add', '-q', worktree, 'draft']);
+                await world.reviews.openFor(
+                  coordinator.token,
+                  null,
+                  branch: 'draft',
+                  cwd: worktree,
+                );
+                final opened = (await world.pageRowsOf(coordinator)).last;
+                final view = (await world.reviewViewing(
+                  opened.id!,
+                )).first.view!;
+                files = [for (final file in view.files) file.path];
+              });
+
+              test('then the review is of tide\'s draft.', () {
+                expect(files, ['ebb.md']);
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given a coordinator in the repository "app", the app watching its chat, '
         'and the review of the branch "sync" of its worktree app-sync, holding "feat: Sync the grip", open on its chat,',
         () {

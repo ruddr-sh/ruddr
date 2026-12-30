@@ -670,21 +670,6 @@ final class Landing {
     return read.exitCode == 0 ? '${read.stdout}' : null;
   }
 
-  /// The top folder of the worktree [folder] is in, and [folder] from it,
-  /// ending in `/`, empty for the top itself (S679); null for a folder in
-  /// none.
-  Future<({String top, String prefix})?> topOf(String folder) async {
-    if (!await Directory(folder).exists()) return null;
-    final read = await _git(folder, [
-      'rev-parse',
-      '--show-toplevel',
-      '--show-prefix',
-    ]);
-    final lines = '${read.stdout}'.split('\n');
-    if (read.exitCode != 0 || lines.length < 2) return null;
-    return (top: lines[0], prefix: lines[1]);
-  }
-
   /// What the worktree whose top is [top] holds over its commit, as a
   /// unit's patch of it would (S679): its [tree], every file git tracks
   /// there as it is now, a new one once `git add -N` told git of it, or one

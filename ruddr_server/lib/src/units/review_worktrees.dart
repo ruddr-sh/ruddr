@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../generated/protocol.dart';
 import '../projects/folder_work.dart';
+import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../git_folder.dart';
 import '../serial.dart';
@@ -84,6 +85,7 @@ final class ReviewWorktrees {
   ReviewWorktrees({
     this.git = 'git',
     this.environment,
+    this.repositoryIn,
     FolderWork? work,
     MigrationRemakes? remakes,
     Starts? starts,
@@ -101,6 +103,16 @@ final class ReviewWorktrees {
   /// What git's environment adds to the server's, such as a test's
   /// scratch configuration.
   final Map<String, String>? environment;
+
+  /// Which repository a chat's folder is in (S845), its team's units' too;
+  /// what [git] says without it.
+  final RepositoryIn? repositoryIn;
+
+  late final _repositories = Repositories(
+    git: git,
+    environment: environment,
+    starts: _starts,
+  );
 
   /// Where its git work is counted, by the folder it's asked in, which a
   /// project's rename waits on (S129).
@@ -130,13 +142,10 @@ final class ReviewWorktrees {
   /// The commit [cwd]'s HEAD is at.
   ///
   /// Throws [ReviewWorktreeException] for a folder in no repository.
-  Future<String> headOf(String cwd) async {
-    final head = await _git(cwd, ['rev-parse', 'HEAD']);
-    if (head.exitCode != 0) {
-      throw ReviewWorktreeException('$cwd is in no git repository');
-    }
-    return (head.stdout as String).trim();
-  }
+  Future<String> headOf(String cwd) async =>
+      (await homeWithHead(cwd) ??
+              (throw ReviewWorktreeException('$cwd is in no git repository')))
+          .head;
 
   /// Null when [patches] apply in order on [cwd]'s HEAD, or on the commit
   /// [at], each three-way ([applyPatch]), else why they don't, tried on a
@@ -236,14 +245,12 @@ final class ReviewWorktrees {
   }) => _onScratch(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-check.');
     try {
-      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
-      if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
-      final top = '${shown.stdout}'.trim();
+      final (:top, :home) = await _standsIn(cwd);
       // Its repository's folder where a check makes a migration again
       // (S496), its own, so it never waits for a worktree's (S599).
       final folderOfRemakes = migrations == MigrationRemake.none
           ? null
-          : remakes.of((await _repositoryOf(cwd)).repository, checks: true);
+          : remakes.of(home.repository, checks: true);
       final scratchIndex = '${scratch.path}/index';
       final read = await _git(
         top,
@@ -298,9 +305,7 @@ final class ReviewWorktrees {
   }) => _onScratch(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-made.');
     try {
-      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
-      if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
-      final top = '${shown.stdout}'.trim();
+      final (:top, :home) = await _standsIn(cwd);
       return await generatedApart(
         (args, {index}) => _git(top, args, {
           'GIT_INDEX_FILE': index ?? '${scratch.path}/index',
@@ -308,10 +313,7 @@ final class ReviewWorktrees {
         own,
         from: from,
         tree: tree,
-        remakes: remakes.of(
-          (await _repositoryOf(cwd)).repository,
-          checks: true,
-        ),
+        remakes: remakes.of(home.repository, checks: true),
         scratch: scratch.path,
       );
     } on PatchConflict catch (error) {
@@ -370,13 +372,8 @@ final class ReviewWorktrees {
   }) => _onScratch(cwd, what, () async {
     final scratch = await Directory.systemTemp.createTemp('ruddr-tests.');
     try {
-      final shown = await _git(cwd, ['rev-parse', '--show-toplevel']);
-      if (shown.exitCode != 0) throw ReviewWorktreeException(_words(shown));
-      final top = '${shown.stdout}'.trim();
-      final folderOfRemakes = remakes.of(
-        (await _repositoryOf(cwd)).repository,
-        checks: true,
-      );
+      final (:top, :home) = await _standsIn(cwd);
+      final folderOfRemakes = remakes.of(home.repository, checks: true);
       Future<ProcessResult> inIndex(String index, List<String> args) =>
           _git(top, args, {'GIT_INDEX_FILE': index});
       // A scratch index at [at], with [patches] applied: the tree each
@@ -1101,40 +1098,49 @@ final class ReviewWorktrees {
   /// HEAD is at, as [headOf] reads it, in one call of git (S312); null for
   /// a folder git can't read so, whose caller asks as before to say why.
   Future<({GitHome home, String head})?> homeWithHead(String cwd) async {
-    final found = await _git(cwd, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-common-dir',
-      'HEAD',
-    ]);
-    final lines = '${found.stdout}'.trim().split('\n');
-    if (found.exitCode != 0 || lines.length != 2) return null;
-    final [common, head] = lines;
-    return (
-      home: (repository: Directory(common).parent.path, common: common),
-      head: head,
-    );
+    String? head;
+    final found = await _in(cwd, (cwd) async {
+      final said = await _git(cwd, [...Repositories.asks, 'HEAD']);
+      final lines = '${said.stdout}'.trim().split('\n');
+      if (said.exitCode != 0) return null;
+      head = lines.removeLast();
+      return Repositories.read(lines.join('\n'));
+    });
+    return found == null ? null : (home: _homeOf(found), head: head!);
   }
+
+  /// The repository [cwd] is in ([repositoryIn]), as [read] has git say it;
+  /// null for none.
+  Future<Repository?> _in(
+    String cwd,
+    Future<Repository?> Function(String cwd) read,
+  ) => repositoryIn?.call(cwd, read: read) ?? read(cwd);
+
+  static GitHome _homeOf(Repository found) => (
+    repository: Directory(found.gitDir).parent.path,
+    common: found.gitDir,
+  );
+
+  /// The top of the worktree [cwd] is in, and its repository, as
+  /// [_repositoryOf] finds it.
+  Future<({String top, GitHome home})> _standsIn(String cwd) async {
+    final found =
+        await treeOf(cwd) ??
+        (throw ReviewWorktreeException('$cwd is in no git repository'));
+    return (top: found.worktree, home: _homeOf(found));
+  }
+
+  /// The repository [cwd] is in and the top of its worktree there; null for a
+  /// folder in none, or one that's gone, git not asked (S312).
+  Future<Repository?> treeOf(String cwd) async =>
+      await Directory(cwd).exists() ? _in(cwd, _repositories.saidOf) : null;
 
   /// The main repository of [cwd]: its common git folder's parent, also
   /// when [cwd] is in another of its worktrees. A folder that's gone is in
   /// none, git not asked (S312), as a land's row of a removed repository
   /// names one.
-  Future<GitHome> _repositoryOf(String cwd) async {
-    if (!await Directory(cwd).exists()) {
-      throw ReviewWorktreeException('$cwd is in no git repository');
-    }
-    final common = await _git(cwd, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-common-dir',
-    ]);
-    if (common.exitCode != 0) {
-      throw ReviewWorktreeException('$cwd is in no git repository');
-    }
-    final path = (common.stdout as String).trim();
-    return (repository: Directory(path).parent.path, common: path);
-  }
+  Future<GitHome> _repositoryOf(String cwd) async =>
+      (await _standsIn(cwd)).home;
 
   /// [run], a scratch index's work, once those before it in [cwd]'s
   /// repository ended (S599), counted in [cwd] as [what] from the call on.

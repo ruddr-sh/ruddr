@@ -186,6 +186,7 @@ final class RenameWorld {
       work: work,
       teamSettings: teamSettings,
       threads: threads,
+      pages: chats.decisions?.pages,
       git: git,
       environment: scratchGit,
       log: chats.logLines.add,

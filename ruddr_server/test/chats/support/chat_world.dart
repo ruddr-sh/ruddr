@@ -292,7 +292,10 @@ final class ChatWorld {
     if (taughtSkills != null) agents.taughtSkills = taughtSkills;
     final team = TeamService(
       agents: agents,
-      worktrees: Worktrees(environment: scratchGit),
+      worktrees: Worktrees(
+        environment: scratchGit,
+        repositoryIn: projects?.repositoryIn,
+      ),
     );
     final scans = keepsScans
         ? KeptScans(

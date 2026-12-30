@@ -117,6 +117,9 @@ final class HeldRemotes implements Repositories {
   Future<Repository?> of(String folder) => _git.of(folder);
 
   @override
+  Future<Repository?> saidOf(String folder) => _git.saidOf(folder);
+
+  @override
   Future<Set<String>?> remotesOf(String folder) async {
     await _answered();
     return _git.remotesOf(folder);

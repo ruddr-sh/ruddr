@@ -8,6 +8,15 @@ import '../starts/starts.dart';
 /// in it.
 typedef Repository = ({String gitDir, String top, String worktree});
 
+/// Which repository a chat's folder is in, as the projects have it
+/// (ProjectService.repositoryIn; S845), [read] what git says of a folder:
+/// each that asks it for a chat gives its own git's.
+typedef RepositoryIn =
+    Future<Repository?> Function(
+      String folder, {
+      Future<Repository?> Function(String folder)? read,
+    });
+
 /// What git says of folders' repositories (SPEC §19; S100): which one a
 /// folder is in, and the remotes by which a clone finds the repository it
 /// was cloned from. Read with [git] in [environment]; nothing is written.
@@ -38,17 +47,38 @@ interface class Repositories {
   /// `.git`'s parent, else, as with a git directory kept apart (`git init
   /// --separate-git-dir`), which git can't place, its own top: the git
   /// directory still finds a project its main worktree made.
+  ///
+  /// It says what git does: which repository a chat's folder is in is the
+  /// projects' ([RepositoryIn]), as your home's holds itself alone.
   Future<Repository?> of(String folder) async {
-    final read = await _git(folder, [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-common-dir',
-      '--git-dir',
-      '--show-toplevel',
-    ]);
-    if (read == null) return null;
+    final said = await _git(folder, asks);
+    return said == null ? null : await read(said);
+  }
+
+  /// [of], its [ProcessException] thrown where git can't run at all: for a
+  /// caller that keeps what it's told.
+  Future<Repository?> saidOf(String folder) async {
+    final said = await _starts.run(git, [
+      '-C',
+      folder,
+      ...asks,
+    ], environment: environment);
+    return said.exitCode == 0 ? await read('${said.stdout}') : null;
+  }
+
+  /// What [of] asks of git, whose answer [read] takes.
+  static const asks = [
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-common-dir',
+    '--git-dir',
+    '--show-toplevel',
+  ];
+
+  /// The repository git's answer to [asks], [said], tells.
+  static Future<Repository?> read(String said) async {
     final lines = [
-      for (final line in read.split('\n'))
+      for (final line in said.split('\n'))
         if (line.trim().isNotEmpty) line.trim(),
     ];
     // A bare repository has no worktree top.

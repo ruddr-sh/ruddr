@@ -32,6 +32,13 @@ fields:
   ### `docs/features/threads.md`, which the server draws as a page (S93).
   ### Empty for a review (S115).
   file: String
+  ### The folder [file]'s path is from, as it was when its agent opened it
+  ### (S845): the top of its worktree, or its chat's folder in no repository of
+  ### its project's. It stays, whatever that folder, or a chat that takes the
+  ### page, stands in since, and moves with its project's folder alone. Null for
+  ### one from before whose chat's folder was gone as the server first read it,
+  ### and for a page with no file.
+  fileRoot: String?, scope=serverOnly
   ### Its folder, from the data directory: `pages/<place>/<topic>`, its
   ### place as [projectId].
   folder: String
