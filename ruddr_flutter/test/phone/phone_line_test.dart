@@ -39,6 +39,7 @@ import '../support/semantics.dart';
 import '../support/way_back.dart';
 import '../support/work_fixtures.dart' show CodeWork, startOnKestrelPhone;
 import 'navigation_boundary_test.dart' show backGesture;
+import 'tablet_test.dart' show folded, unfolded;
 
 // The phone's line, beyond the ways back it holds (way_back_test.dart; A521):
 // what opened again does to it, what has gone, a window that changes its
@@ -63,8 +64,12 @@ Future<void> tapItsMention(WidgetTester tester) async {
   await letPageSettle(tester);
 }
 
-/// Search's chat and Retry fix's, each naming the other, on Home.
-Future<FakeBackend> startOnTwoThatNameEachOther(WidgetTester tester) async {
+/// Search's chat and Retry fix's, each naming the other, on Home: on the
+/// phone, or, with [onPhone] false, in a desktop's window as narrow.
+Future<FakeBackend> startOnTwoThatNameEachOther(
+  WidgetTester tester, {
+  bool onPhone = true,
+}) async {
   final backend = FakeBackend(
     chats: ChatState.chats,
     threads: naming({
@@ -73,7 +78,7 @@ Future<FakeBackend> startOnTwoThatNameEachOther(WidgetTester tester) async {
     }),
   );
   setPhoneDrawingSize(tester);
-  await pumpApp(tester, backend: backend);
+  await pumpApp(tester, backend: backend, onPhone: onPhone);
   return backend;
 }
 
@@ -423,6 +428,25 @@ void main() {
     },
   );
 
+  testWidgets(
+    "Given Retry fix open from Search in a desktop's window as narrow as the phone, "
+    "when the window takes the desktop's frame, then the phone's again, and Back is pressed until Home, "
+    'then you go from Retry fix to Home, the way there forgotten.',
+    (tester) async {
+      await startOnTwoThatNameEachOther(tester, onPhone: false);
+      await showChat(tester, ChatState.search.id);
+      await tapItsMention(tester);
+      setWindowSize(tester, desktopDrawing);
+      await letPageSettle(tester);
+      setWindowSize(tester, phoneDrawing);
+      await letPageSettle(tester);
+
+      final way = await backToHome(tester);
+
+      expect(way, ['Retry fix', 'Home']);
+    },
+  );
+
   group('Given Retry fix open from Search on the phone,', () {
     Future<void> start(WidgetTester tester) async {
       await startOnTwoThatNameEachOther(tester);
@@ -453,18 +477,18 @@ void main() {
     });
 
     testWidgets(
-      "when its window takes the desktop's frame, then the phone's, and Back is pressed until Home, "
-      'then you go from Retry fix to Home, the way there forgotten.',
+      'when it unfolds and folds again, and Back is pressed until Home, '
+      'then you still go back to Search first (A655).',
       (tester) async {
         await start(tester);
-        setWindowSize(tester, desktopDrawing);
+        setWindowSize(tester, unfolded);
         await letPageSettle(tester);
-        setWindowSize(tester, phoneDrawing);
+        setWindowSize(tester, folded);
         await letPageSettle(tester);
 
         final way = await backToHome(tester);
 
-        expect(way, ['Retry fix', 'Home']);
+        expect(way, ['Retry fix', 'Search', 'Home']);
       },
     );
 

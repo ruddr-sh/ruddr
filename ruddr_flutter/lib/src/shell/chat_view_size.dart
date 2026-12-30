@@ -42,11 +42,13 @@ LargestChatView largestChatViewOf({
   required bool phone,
   required Size display,
 }) {
-  final sizes = phone ? Sizes.phone : Sizes.desktop;
-  // The phone's screen upright; the desktop's thread keeps to its column.
-  final across = phone
-      ? math.min(display.width, display.height)
-      : math.min(display.width, sizes.threadColumn ?? display.width);
+  final sizes = phone ? Sizes.tablet : Sizes.desktop;
+  // The phone's screen upright; the thread keeps to its column, which only a
+  // tablet's is wider than (A655).
+  final across = math.min(
+    phone ? display.shortestSide : display.width,
+    sizes.threadColumn!,
+  );
   final tall = phone ? math.max(display.width, display.height) : display.height;
   // A bubble's words: the agent's span the column, in from its sides.
   final textWidth = across - sizes.threadPadding.horizontal - 24;

@@ -635,19 +635,21 @@ Future<void> startOnHarbor(
 
 /// Starts the app on [backend] on the phone, its screen [size], at
 /// [HarborPulls.drawnAt], in Projects on harbor, its [page]'s screen over
-/// Home, none for null, with what [overrides] give, as links' stand-in.
+/// Home, none for null, with what [overrides] give, as links' stand-in; or,
+/// with [onPhone] false, in a desktop's window of that size.
 Future<void> startOnHarborPhone(
   WidgetTester tester,
   FakeBackend backend, {
   ProjectPage? page = ProjectPage.pullRequests,
   Size size = phoneDrawing,
+  bool onPhone = true,
   List<Override> overrides = const [],
 }) async {
   setWindowSize(tester, size);
   await pumpApp(
     tester,
     backend: backend,
-    onPhone: true,
+    onPhone: onPhone,
     clock: drawingClock(HarborPulls.drawnAt),
     overrides: overrides,
   );

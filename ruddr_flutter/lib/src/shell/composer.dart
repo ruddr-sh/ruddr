@@ -3518,31 +3518,36 @@ String _marksIn(String text) =>
     String.fromCharCodes(text.codeUnits.where(isImageMark));
 
 /// Where the composer stands across the chat: inside its margin's sides, as
-/// wide as it may be (app.css's `.composer`), centred under the thread's
-/// column on whole pixels as that is. What floats at its edge, as the button
-/// to the latest does, stands in it too, so that their edges meet.
+/// wide as the thread's column ([Sizes.threadColumn]; app.css's `.composer`),
+/// centred under it on whole pixels as that is, and as wide as the chat where
+/// the thread has none, as on a phone turned sideways (A655). What floats at
+/// its edge, as the button to the latest does, stands in it too, so that their
+/// edges meet.
 class ComposerColumn extends StatelessWidget {
   const ComposerColumn({super.key, required this.child});
 
   /// What takes its whole width.
   final Widget child;
 
-  /// How wide the composer is at the most.
-  static const _width = 760.0;
-
   /// How far in from the edge of a room [width] wide its column ends.
-  static double endsIn(BuildContext context, double width) =>
-      math.max(Sizes.of(context).composerMargin.right, (width - _width) / 2);
+  static double endsIn(BuildContext context, double width) {
+    final sizes = Sizes.of(context);
+    final column = sizes.threadColumn ?? double.infinity;
+    return math.max(sizes.composerMargin.right, (width - column) / 2);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final margin = Sizes.of(context).composerMargin;
+    final sizes = Sizes.of(context);
+    final margin = sizes.composerMargin;
     return Padding(
       padding: EdgeInsets.only(left: margin.left, right: margin.right),
       child: WholePixelAlign(
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _width),
+          constraints: BoxConstraints(
+            maxWidth: sizes.threadColumn ?? double.infinity,
+          ),
           child: child,
         ),
       ),

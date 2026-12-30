@@ -71,19 +71,22 @@ Future<void> startThreaded(
   await showChat(tester, Threaded.chat.id);
 }
 
-/// Starts the app on the phone on [backend], telling design page 11's
-/// time, with Design pages open, and waits out its doors row opening as
-/// its threads come in (A95), with any other [overrides].
+/// Starts the app on the phone, at its drawing's size or [size], on
+/// [backend], telling design page 11's time, with Design pages open, and
+/// waits out its doors row opening as its threads come in (A95), with any
+/// other [overrides].
 Future<void> startThreadedPhone(
   WidgetTester tester,
   FakeBackend backend, {
+  Size size = phoneDrawing,
   List<Override> overrides = const [],
 }) async {
-  setPhoneDrawingSize(tester);
+  setWindowSize(tester, size);
   await pumpApp(
     tester,
     backend: backend,
     clock: drawingClock(threadsTime),
+    onPhone: true,
     overrides: overrides,
   );
   await readDecisions(tester);

@@ -630,7 +630,7 @@ void main() {
   });
 
   group(
-    "Given Release notes on the phone, linking harbor's #6150, atlas's #12 and PR #5602,",
+    "Given Release notes in the phone's frame, linking harbor's #6150, atlas's #12 and PR #5602,",
     () {
       late FakeBackend backend;
 
@@ -657,11 +657,12 @@ void main() {
         await waitOutMotion(tester);
       }
 
-      Future<void> start(WidgetTester tester) async {
+      Future<void> start(WidgetTester tester, {bool onPhone = true}) async {
         await startOnIssuesPhone(
           tester,
           backend,
           page: null,
+          onPhone: onPhone,
           overrides: [pageWebProvider.overrideWithValue(siteWeb())],
         );
         await showChat(tester, HarborAsk.releaseNotes.id);
@@ -748,11 +749,11 @@ void main() {
       );
 
       testWidgets(
-        "when you tap #6150's link and a link in its post, widen the window to the desktop's, and leave that page, "
+        "when you tap #6150's link and a link in its post, widen the window, a desktop's, to the desktop's frame, and leave that page, "
         "then the project's Issues show at #6150, with no panel beside them (A521).",
         (tester) async {
           backend.tellIssue(MadeUp.harbor.id, linking);
-          await start(tester);
+          await start(tester, onPhone: false);
           await tapLink(tester, 'the berth path');
           await tapLink(tester, 'the docs page');
           setWindowSize(tester, desktopDrawing);

@@ -425,6 +425,10 @@ class _PageSheetState extends State<PageSheet>
             ),
           ),
         );
+        final beside = Sizes.of(context).besideSheet(
+          room.maxWidth,
+          ratio: MediaQuery.devicePixelRatioOf(context),
+        );
         return Stack(
           fit: StackFit.expand,
           clipBehavior: Clip.none,
@@ -442,8 +446,8 @@ class _PageSheetState extends State<PageSheet>
               ),
             ),
             Positioned(
-              left: 0,
-              right: 0,
+              left: beside,
+              right: beside,
               bottom: keyboard - bar,
               // Below the screen's foot, it doesn't show, the keyboard over
               // its ground while up.

@@ -13,6 +13,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import 'control.dart';
@@ -1817,11 +1818,15 @@ class _SheetPageState extends State<_SheetPage>
                     child: RowMenus(child: route._buildPanel(context)),
                   ),
                 );
+                final beside = Sizes.of(context).besideSheet(
+                  screen.maxWidth,
+                  ratio: MediaQuery.devicePixelRatioOf(context),
+                );
                 return Stack(
                   children: [
                     Positioned(
-                      left: 0,
-                      right: 0,
+                      left: beside,
+                      right: beside,
                       bottom: keyboard,
                       child: ListenableBuilder(
                         listenable: route._rests.pulled,

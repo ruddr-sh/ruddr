@@ -27,18 +27,21 @@ import 'selection.dart';
 const phoneScreen = Size(412, 861);
 
 /// Starts the app on [backend] on a phone, [size] large, on harbor's
-/// Issues, or on its [page]; on its views in Projects for null.
+/// Issues, or on its [page]; on its views in Projects for null; or, with
+/// [onPhone] false, in a desktop's window of that size.
 Future<void> startOnIssuesPhone(
   WidgetTester tester,
   FakeBackend backend, {
   ProjectPage? page = ProjectPage.issues,
   Size size = phoneDrawing,
+  bool onPhone = true,
   List<Override> overrides = const [],
 }) => startOnHarborPhone(
   tester,
   backend,
   page: page,
   size: size,
+  onPhone: onPhone,
   overrides: overrides,
 );
 

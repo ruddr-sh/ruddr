@@ -74,12 +74,17 @@ void main() {
     },
   );
 
-  testWidgets('Given a window 599 px wide, '
+  testWidgets('Given a desktop window 599 px wide, '
       'when the app starts, '
       'then its window is the phone\'s.', (tester) async {
     setWindowSize(tester, const Size(599, 800));
 
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
 
     expect(
       FormFactor.of(tester.element(find.byType(PhoneShell))),
@@ -87,12 +92,17 @@ void main() {
     );
   });
 
-  testWidgets('Given a window 600 px wide, '
+  testWidgets('Given a desktop window 600 px wide, '
       'when the app starts, '
       'then its window is the desktop\'s.', (tester) async {
     setWindowSize(tester, const Size(600, 800));
 
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
 
     expect(
       FormFactor.of(tester.element(find.byType(Shell))),
@@ -100,12 +110,17 @@ void main() {
     );
   });
 
-  testWidgets('Given a window 600 px wide and 479 px tall, '
+  testWidgets('Given a desktop window 600 px wide and 479 px tall, '
       'when the app starts, '
       'then its window is the phone\'s.', (tester) async {
     setWindowSize(tester, const Size(600, 479));
 
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
 
     expect(
       FormFactor.of(tester.element(find.byType(PhoneShell))),
@@ -113,12 +128,17 @@ void main() {
     );
   });
 
-  testWidgets('Given a window 600 px wide and 480 px tall, '
+  testWidgets('Given a desktop window 600 px wide and 480 px tall, '
       'when the app starts, '
       'then its window is the desktop\'s.', (tester) async {
     setWindowSize(tester, const Size(600, 480));
 
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      onPhone: false,
+    );
 
     expect(
       FormFactor.of(tester.element(find.byType(Shell))),
@@ -140,6 +160,74 @@ void main() {
     expect(find.byType(PhoneShell), findsOneWidget);
     expect(find.byType(Rail), findsNothing);
   });
+
+  testWidgets('Given a tablet, 1,280 by 800, '
+      'when the app starts, '
+      "then it draws the phone's frame, with no rail (A655).", (tester) async {
+    setWindowSize(tester, const Size(1280, 800));
+
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      onPhone: true,
+    );
+
+    expect(
+      FormFactor.of(tester.element(find.byType(PhoneShell))),
+      FormFactor.phone,
+    );
+    expect(find.byType(Rail), findsNothing);
+  });
+
+  testWidgets(
+    'Given a window 1,280 by 800 on Android or an iPhone, '
+    'when the app starts, '
+    "then it draws the phone's frame, by what it runs on alone (A655).",
+    (tester) async {
+      setWindowSize(tester, const Size(1280, 800));
+
+      await pumpApp(
+        tester,
+        backend: FakeBackend(chats: ChatState.atRest),
+        asItsPlatform: true,
+      );
+
+      expect(
+        (
+          phone: find.byType(PhoneShell).evaluate().length,
+          desktop: find.byType(Shell).evaluate().length,
+        ),
+        (phone: 1, desktop: 0),
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets('Given a window 1,280 by 800 on Windows, a Mac or Linux, '
+      'when the app starts, '
+      "then it draws the desktop's frame, by what it runs on alone (A655).", (
+    tester,
+  ) async {
+    setWindowSize(tester, const Size(1280, 800));
+
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      frame: FakeFrame(),
+      asItsPlatform: true,
+    );
+
+    expect(
+      (
+        phone: find.byType(PhoneShell).evaluate().length,
+        desktop: find.byType(Shell).evaluate().length,
+      ),
+      (phone: 0, desktop: 1),
+    );
+  }, variant: TargetPlatformVariant.desktop());
 
   testWidgets('Given a desktop window 915 by 412, '
       'when the app starts, '
@@ -208,7 +296,11 @@ void main() {
     tester,
   ) async {
     setWindowSize(tester, const Size(599, 800));
-    await pumpApp(tester, backend: FakeBackend(chats: ChatState.atRest));
+    await pumpApp(
+      tester,
+      backend: FakeBackend(chats: ChatState.atRest),
+      onPhone: false,
+    );
 
     tester.view.physicalSize = const Size(600, 800);
     await tester.pump();

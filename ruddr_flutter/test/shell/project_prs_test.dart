@@ -1495,13 +1495,13 @@ void main() {
     setUp(() => backend = HarborPulls.backend(HarborPulls.all));
 
     testWidgets(
-      "when harbor's Overview shows on a phone whose screen is as wide as the desktop's window, "
+      "when harbor is opened in Projects on a phone whose screen is as wide as the desktop's window, "
       "then its views hold Issues, then PRs, between Notes and Code, as on every device (github-issues/p2 B; A472, A473).",
       (tester) async {
         setDesktopDrawingSize(tester);
         await pumpApp(tester, backend: backend, onPhone: true);
 
-        await showProject(tester, MadeUp.harbor.id);
+        await showProject(tester, MadeUp.harbor.id, page: null);
         await waitOutMotion(tester);
 
         expect(viewsRead(tester), [

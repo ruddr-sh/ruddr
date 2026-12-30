@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/account.dart';
 import 'package:ruddr_flutter/src/phone/home.dart';
-import 'package:ruddr_flutter/src/shell/status_bar.dart' show StatusBar;
 
 import '../shell/warm_chat_test.dart' show rowOf;
 import '../support/app.dart';
@@ -42,20 +41,20 @@ void main() {
 
   group("Given Android on a screen as big as a desktop's window,", () {
     testWidgets('when the app opens signed in on Anywhere, '
-        'then the status bar ends with no R.', (tester) async {
+        "then Home shows, the phone's, with no R.", (tester) async {
       setWindowSize(tester, desktopDrawing);
 
       await pumpApp(tester, backend: FakeBackend(), onPhone: true);
       await settle(tester);
 
       expect(
-        (find.byType(StatusBar).evaluate().length, theR.evaluate().length),
+        (find.byType(Home).evaluate().length, theR.evaluate().length),
         (1, 0),
       );
     });
 
     testWidgets('when the app opens signed out, '
-        'then the status bar ends with no R (go-to-market/p1 A).', (
+        "then Home shows, the phone's, with no R (go-to-market/p1 A).", (
       tester,
     ) async {
       setWindowSize(tester, desktopDrawing);
@@ -68,7 +67,7 @@ void main() {
       await settle(tester);
 
       expect(
-        (find.byType(StatusBar).evaluate().length, theR.evaluate().length),
+        (find.byType(Home).evaluate().length, theR.evaluate().length),
         (1, 0),
       );
     });

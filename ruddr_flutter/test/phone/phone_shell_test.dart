@@ -209,6 +209,7 @@ void main() {
       tester,
       backend: FakeBackend(chats: ChatState.atRest),
       frame: FakeFrame(),
+      onPhone: false,
     );
     final titleBar = tester.getRect(find.byType(TitleBar));
 

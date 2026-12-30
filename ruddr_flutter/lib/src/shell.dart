@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,14 +10,11 @@ import 'shell/status_bar.dart';
 import 'shell/thread_state.dart';
 import 'widgets/system_bars.dart';
 
-/// The window's content on the page's ground: the rail, the chat area and
-/// the side panel ([WindowBody]), whose top rows are the window's bar on a
-/// desktop, with no title bar over them, and the status bar under them
-/// ([StatusBar]). An Android screen as big as a desktop's window gets them
-/// too, between Android's bars and clear of the camera's cutout
-/// ([BetweenBars]), standing on the keyboard when one is up, as the phone's
-/// chat does, with the status bar under it. A desktop's keyboard takes no
-/// room.
+/// The window's content on the page's ground ([BetweenBars]): the rail, the
+/// chat area and the side panel ([WindowBody]), whose top rows are the
+/// window's bar, with no title bar over them, and the status bar under them
+/// ([StatusBar]). It's a desktop's alone: a tablet and an unfolded phone keep
+/// the phone's frame (`FormFactor.ofWindow`; A655).
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
@@ -42,30 +37,13 @@ class Shell extends ConsumerWidget {
     // The note dialog knows the project you were in last from the start,
     // which it files into where none is in view (design page 20, v2).
     ref.listen(quickNoteProvider, (_, _) {});
-    // Android counts the gesture bar the keyboard covers out of the bars'
-    // room, so the two never add up: the room the keyboard took of it is
-    // what it has risen into so far.
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final gestureBar = MediaQuery.viewPaddingOf(context).bottom;
-    final taken = gestureBar - MediaQuery.paddingOf(context).bottom;
     return BetweenBars(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            // What you type into rides on the keyboard once it reaches it,
-            // and the thread, which rests on its foot, keeps its newest
-            // line in view over it.
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: math.max(0, keyboard - gestureBar - StatusBar.height),
-              ),
-              child: const WindowBody(),
-            ),
-          ),
-          // The status bar stays where it is, over the gesture bar, as the
-          // keyboard rises over it: a layer of its own, which what moves
-          // above it, as the rail's glide, paints none of (A210).
+          const Expanded(child: WindowBody()),
+          // A layer of its own, which what moves above it, as the rail's glide,
+          // paints none of (A210).
           RepaintBoundary(
             // The demo's band stands in its place, saying it's the demo,
             // with Leave (A402).
@@ -74,7 +52,6 @@ class Shell extends ConsumerWidget {
               null => const StatusBar(),
             },
           ),
-          SizedBox(height: math.max(0, taken)),
         ],
       ),
     );

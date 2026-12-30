@@ -72,14 +72,14 @@ class RuddrApp extends ConsumerWidget {
   }
 }
 
-/// The frame of the window's form factor: the phone's, with Home, under the
-/// phone's width or height, which a phone turned sideways gets too, and the
-/// desktop's from both, with the calls over either, but in a root whose
-/// readers of its backend don't run ([rootReadsProvider]), as an unpaired
-/// phone's. The window's keys work wherever the focus is in
-/// either frame on the desktop, its status bar's and a window narrowed to
-/// the phone's included ([WindowKeys]; navigation.md, *Doors, menus and
-/// keys*, rule 5), and in the desktop's on an Android screen as big.
+/// The frame of the window's form factor: the phone's, with Home, on every
+/// phone and tablet, and in a desktop's window under the phone's width or
+/// height; and the desktop's in one from both, with the calls over either,
+/// but in a root whose readers of its backend don't run
+/// ([rootReadsProvider]), as an unpaired phone's. The window's keys work
+/// wherever the focus is in either frame on the desktop, its status bar's
+/// and a window narrowed to the phone's included ([WindowKeys];
+/// navigation.md, *Doors, menus and keys*, rule 5).
 class _Frame extends HookConsumerWidget {
   const _Frame();
 
@@ -106,24 +106,20 @@ class _Frame extends HookConsumerWidget {
       FormFactor.phone => const PhoneShell(),
       FormFactor.desktop => const Shell(),
     };
-    final keyed = windowKeysWork(context, ref)
-        ? WindowKeys(child: frame)
-        : frame;
+    final keyed = windowKeysWork(ref) ? WindowKeys(child: frame) : frame;
     // Closed, a desktop's Ruddr goes on calling you (A546).
     return reads ? Calls(child: GoesOnClosed(child: keyed)) : keyed;
   }
 }
 
-/// What the app holds over its frames: the form factor, from the window's
-/// width and height, so that a narrow or short desktop window gets the
-/// phone's too; the touch
-/// the phone's controls take; the theme, which cross-fades as it turns, and
+/// What the app holds over its frames: the form factor, the phone's on the
+/// phone and by the window's width and height on the desktop
+/// ([FormFactor.ofWindow]); the touch the phone's controls take; the theme, which cross-fades as it turns, and
 /// whose type is a little larger on the phone; that type, over everything the
 /// app shows, its frames and whatever opens over them ([_WindowType]); and
 /// the desktop window's zoom, [Shell.zoom], over everything it draws, its
-/// menus and tips included, and Escape's order under it ([EscapeKeys]). An
-/// Android screen as big as a desktop's window, which has the desktop's frame
-/// but no window of a desktop's, keeps its sizes. It tells whether the window
+/// menus and tips included, and Escape's order under it ([EscapeKeys]). It
+/// tells whether the window
 /// has the focus, the desktop window's own, and on the phone, which has none,
 /// while the app is in front, and whether somebody has touched it lately
 /// ([AppInSight.touched]): a working avatar moves only with both. Once its
@@ -142,7 +138,11 @@ class AppRoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final formFactor = FormFactor.ofSize(MediaQuery.sizeOf(context));
+    final size = MediaQuery.sizeOf(context);
+    final formFactor = FormFactor.ofWindow(
+      size,
+      onPhone: ref.watch(onPhoneProvider),
+    );
     final frame = ref.watch(windowFrameProvider);
     final window = frame != null;
     useHeardAnew();
@@ -202,6 +202,7 @@ class AppRoot extends HookConsumerWidget {
           touched: touched,
           child: FormFactorScope(
             formFactor: formFactor,
+            roomy: FormFactor.roomy(size),
             // An iPhone's largest text is drawn at the phone's (A496).
             child: TextSizeCap(
               child: TouchTargets(

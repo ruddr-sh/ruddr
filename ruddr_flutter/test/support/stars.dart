@@ -76,9 +76,8 @@ FakeBackend starBackend({
 )..starOutcome = outcome;
 
 /// Starts the window on [backend] at a desktop drawing's size, links
-/// opening into [links], and lets it come to rest; [onPhone], on a phone or
-/// a tablet, which lays the app out as the desktop's at that size, its rail
-/// and all.
+/// opening into [links], and lets it come to rest; [onPhone], on a tablet
+/// that size.
 Future<void> startForStars(
   WidgetTester tester,
   FakeBackend backend,

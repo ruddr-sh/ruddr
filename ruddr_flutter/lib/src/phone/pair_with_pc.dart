@@ -24,6 +24,7 @@ import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/in_column.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
@@ -1058,16 +1059,24 @@ class TypeItScreen extends HookConsumerWidget {
     // The same Pair at the foot and after the fields: a tap on it that lets
     // the keyboard go, and so brings it to the foot, still pairs.
     final pairKey = useMemoized(GlobalKey.new);
-    final pair = Padding(
+    final pair = InColumn(
       key: pairKey,
-      padding: const EdgeInsets.fromLTRB(_atPair, _overPair, _atPair, _atPair),
-      child: Button(
-        label: 'Pair',
-        look: ButtonLook.primary,
-        wide: true,
-        onPressed: key != null && letters.length == 6 && !claiming.value
-            ? () => unawaited(claim())
-            : null,
+      around: _atPair,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          _atPair,
+          _overPair,
+          _atPair,
+          _atPair,
+        ),
+        child: Button(
+          label: 'Pair',
+          look: ButtonLook.primary,
+          wide: true,
+          onPressed: key != null && letters.length == 6 && !claiming.value
+              ? () => unawaited(claim())
+              : null,
+        ),
       ),
     );
     final least =
@@ -1094,12 +1103,15 @@ class TypeItScreen extends HookConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: 16,
-                          children: fields,
+                      InColumn(
+                        around: 16,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            spacing: 16,
+                            children: fields,
+                          ),
                         ),
                       ),
                       if (short) pair,

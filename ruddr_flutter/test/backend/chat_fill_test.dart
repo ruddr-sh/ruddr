@@ -135,6 +135,26 @@ void main() {
   );
 
   test(
+    'Given a tablet whose screen is 1280 by 800, '
+    'when its largest view of a chat is measured, '
+    "then it is the screen upright, as tall as its longer side, its words no wider than the thread's column (A655).",
+    () {
+      const display = Size(1280, 800);
+
+      final view = largestChatViewOf(phone: true, display: display);
+
+      expect(
+        (
+          view.form,
+          view.height == display.longestSide,
+          view.textWidth < Sizes.tablet.threadColumn!,
+        ),
+        ('phone', true, true),
+      );
+    },
+  );
+
+  test(
     'Given a phone whose screen is 412 by 915, '
     'when its largest view of a chat is measured, '
     'then it is the screen upright, as tall as its longer side, its words narrower than its shorter.',

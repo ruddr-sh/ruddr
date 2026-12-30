@@ -642,7 +642,7 @@ void main() {
   );
 
   testWidgets(
-    "Given the server asking for a star as ana-dev, nothing waiting on you, on a tablet at a desktop's size, which has Chats' rail, "
+    "Given the server asking for a star as ana-dev, nothing waiting on you, on a tablet at a desktop's size, "
     'when 30 seconds pass with nothing typed, clicked or scrolled, '
     'then no card asks (stars.md: "The phone never asks").',
     (tester) async {
