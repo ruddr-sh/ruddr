@@ -617,10 +617,6 @@ abstract interface class ServerApi {
     int? last,
   );
 
-  /// `pages.block(markdown, from, to, item)`: what those lines became, as
-  /// the page draws them; null for none.
-  Future<String?> pageBlock(String markdown, int from, int to, bool item);
-
   /// `pages.save(pageId, version, changes)`: the version written, and the
   /// changes that saved and those that didn't.
   Future<wire.MarkdownSaved> savePage(
@@ -1891,7 +1887,6 @@ const callsAskedAgain = {
   'issues.postSheet',
   'notes.image',
   'notes.list',
-  'pages.block',
   'pages.file',
   'pages.filePart',
   'pages.image',
@@ -3493,10 +3488,6 @@ class ClientApi implements ServerApi {
     int? first,
     int? last,
   ) => client.pages.filePart(pageId, version, path, first, last);
-
-  @override
-  Future<String?> pageBlock(String markdown, int from, int to, bool item) =>
-      client.pages.block(markdown, from, to, item);
 
   @override
   Future<wire.MarkdownSaved> savePage(

@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/theme/form_factor.dart' show onPhoneProvider;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/widgets/zoom.dart' show Unzoomed;
 
 import 'app.dart' show startsOnPhone;
 import 'descendant.dart';
@@ -69,8 +70,11 @@ Future<ReadPage> readPage(
   return (surface: surface, told: told);
 }
 
-/// The page the app draws where you look.
-Finder get drawnPage => find.byType(PageRows);
+/// The page the app draws where you look, no version that waits under it.
+Finder get drawnPage => find.byElementPredicate(
+  (element) => element.widget is PageRows && !_waits(element),
+  description: 'the page in sight',
+);
 
 /// How far down that page is, in whole pixels.
 int depthOfRead(WidgetTester tester) => _scrollOf(tester).offset.round();
@@ -111,8 +115,8 @@ Future<void> readDownTo(WidgetTester tester, double y) async {
 
 /// Whether the first line of the block reading [words] is in sight on that page.
 bool isReadInSight(WidgetTester tester, String words) {
+  if (readBlock(words).evaluate().isEmpty) return false;
   final block = textOfRead(words);
-  if (block.evaluate().isEmpty) return false;
   final page = tester.getRect(drawnPage);
   return page.contains(tester.getTopLeft(block)) &&
       page.contains(tester.getRect(block).topRight);
@@ -212,17 +216,41 @@ String _outlinedOnRead(WidgetTester tester, Color Function(Palette) ink) {
   ].join(' ');
 }
 
-/// The one block of the page that reads [words], a table's row's cells apart by a
-/// space.
-Finder readBlock(String words) => find.byWidgetPredicate(
-  (widget) => widget is PageBody && _wordsOf(widget.row.part) == words,
+/// The one block of the page in sight that reads [words], a table's row's cells
+/// apart by a space; none of a version that waits under it.
+Finder readBlock(String words) => find.byElementPredicate(
+  (element) => switch (element.widget) {
+    PageBody(:final row) => _wordsOf(row.part) == words && !_waits(element),
+    _ => false,
+  },
   description: 'the block that reads "$words"',
 );
+
+/// Whether [element] is of a version that waits under the one in sight, which takes
+/// none of your presses; nor does a list as it glides, inside its page.
+bool _waits(Element element) {
+  var inList = element.widget is! PageRows;
+  var waits = false;
+  element.visitAncestorElements((over) {
+    if (inList) {
+      inList = over.widget is! PageRows;
+      return true;
+    }
+    waits = switch (over.widget) {
+      IgnorePointer(:final ignoring) => ignoring,
+      _ => false,
+    };
+    // No further than its own page's views.
+    return !waits && over.widget is! Unzoomed;
+  });
+  return waits;
+}
 
 String _wordsOf(PagePart part) =>
     [for (final each in part.block.words) each.text].join(' ');
 
-/// The words of that block, as they're drawn.
+/// The words of that block, as they're drawn, past an item's mark; a table's row's
+/// first cell's.
 Finder textOfRead(String words) => descendant(
   of: readBlock(words),
   matching: find.byWidgetPredicate((widget) {

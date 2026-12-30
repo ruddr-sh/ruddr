@@ -9,6 +9,7 @@ import 'package:ruddr_client/message_words.dart'
 import 'package:ruddr_client/word_edits.dart';
 
 import 'files.dart' show fileLinesOf;
+import 'markdown_edits.dart';
 import 'review.dart';
 
 // A Markdown file's change read as the page the file makes (review.md, *A
@@ -458,6 +459,40 @@ List<List<PageLine>> pageLinesOf(ReviewFile file) => [
         (was: line.oldLine, now: line.newLine, blank: line.text.trim().isEmpty),
     ],
 ];
+
+/// The lines of each of your changes that wait for Save in [edits], as
+/// [PageChange.read] takes them of the text a save last wrote and yours.
+List<List<PageLine>> pageLinesOfEdits(MarkdownEdits edits) {
+  final changes = <List<PageLine>>[];
+  // How much further down each text stands than the version.
+  var was = 0, now = 0;
+  for (final change in edits.changes) {
+    final by = change.lines.length - change.span;
+    if (!change.saved) {
+      final old = edits.original.sublist(change.from - 1, change.to);
+      final diff = diffOf(old, change.lines);
+      changes.add([
+        for (final at
+            in diff?.deleted ?? [for (var at = 0; at < old.length; at++) at])
+          (was: change.from + was + at, now: null, blank: _isBlank(old[at])),
+        for (final at
+            in diff?.inserted ??
+                [for (var at = 0; at < change.lines.length; at++) at])
+          (
+            was: null,
+            now: change.from + now + at,
+            blank: _isBlank(change.lines[at]),
+          ),
+      ]);
+    } else {
+      was += by;
+    }
+    now += by;
+  }
+  return changes;
+}
+
+bool _isBlank(String line) => line.trim().isEmpty;
 
 /// A Markdown file's page with its change in it.
 final class PageChange {

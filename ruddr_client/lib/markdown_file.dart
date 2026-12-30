@@ -192,6 +192,54 @@ final class _Starts extends md.BlockSyntax {
     return node;
   }
 
+  /// What [parse] parses with [syntax], a list, kept in [held] ([_parsed]): one
+  /// whose last item holds nothing, with a blank line under it, as close as it
+  /// stands. The parser takes that line for one between its items, which only sets
+  /// them apart where another item or more of this one follows.
+  md.Node _listed(
+    md.BlockParser parser,
+    md.BlockSyntax syntax,
+    md.Node Function() parse,
+  ) {
+    final first = at(parser);
+    final list = _parsed(syntax, parse);
+    final parsers = held[list];
+    if (parsers == null || parsers.isEmpty) return list;
+    if (!parsers.last.lines.every((line) => line.isBlankLine)) return list;
+    final end = parser.isDone ? parser.lines.length : at(parser);
+    final isSpaced =
+        parsers.take(parsers.length - 1).any((it) => it.encounteredBlankLine) ||
+        _itemStarts(
+          parser.lines,
+          first,
+          end - 1,
+        ).skip(1).any((item) => parser.lines[item.at - 1].isBlankLine);
+    if (!isSpaced) _close(list as md.Element);
+    return list;
+  }
+
+  /// Takes the words of [list]'s items out of their paragraphs, as the parser's own
+  /// list syntax does of a list with no blank line in it (markdown 7.4.0's
+  /// `ListSyntax.parse`).
+  static void _close(md.Element list) {
+    for (final item in list.children!) {
+      if (item case md.Element(:final children?, :final attributes)) {
+        final isTask = attributes['class'] == 'task-list-item';
+        md.Node? before;
+        for (var at = 0; at < children.length; at++) {
+          final child = children[at];
+          if (child case md.Element(tag: 'p', children: final words?)) {
+            if (before is md.Element && !isTask) words.insert(0, md.Text('\n'));
+            children
+              ..removeAt(at)
+              ..insertAll(at, words);
+          }
+          before = child;
+        }
+      }
+    }
+  }
+
   /// The line each one [put] stands for, as its parser was given it.
   final _given = Map<md.Line, md.Line>.identity();
 
@@ -274,7 +322,7 @@ final class _UnorderedList extends md.UnorderedListWithCheckboxSyntax {
 
   @override
   md.Node parse(md.BlockParser parser) =>
-      _starts._parsed(this, () => super.parse(parser));
+      _starts._listed(parser, this, () => super.parse(parser));
 }
 
 /// GitHub's syntax for a list of numbered items, as it parses, telling
@@ -286,7 +334,7 @@ final class _OrderedList extends md.OrderedListWithCheckboxSyntax {
 
   @override
   md.Node parse(md.BlockParser parser) =>
-      _starts._parsed(this, () => super.parse(parser));
+      _starts._listed(parser, this, () => super.parse(parser));
 }
 
 /// The parser's syntax for a quote, as it parses, telling [_Starts] the

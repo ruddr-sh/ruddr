@@ -9,16 +9,13 @@ import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart' show FilesFile;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
-import 'package:ruddr_flutter/src/shell/decisions_state.dart'
-    show sidePanelProvider;
 import 'package:ruddr_flutter/src/shell/files_view.dart' show FilesRow;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewPhoneCode;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 
 import '../shell/files_markdown_test.dart' show paragraph, threadsDoc;
-import '../support/app.dart' show mouseIn;
-import '../support/calls.dart' show containerOf;
+import '../support/app.dart' show mouseIn, showChat;
 import '../support/file_links.dart' show docOnScreen;
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
@@ -222,7 +219,7 @@ void main() {
       );
 
       testWidgets(
-        "when Ctrl is held as a mouse rests on its paragraph, Brief's Find comes over it, Ctrl is let go, and Back takes Find off, "
+        "when Ctrl is held as a mouse rests on its paragraph, Brief's chat opens over it, Ctrl is let go, and Back takes the chat off, "
         'then the paragraph is not outlined (A689).',
         (tester) async {
           await openOnTablet(tester);
@@ -230,9 +227,7 @@ void main() {
           await mouse.moveTo(tester.getCenter(textOfRead(paragraph)));
 
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-          containerOf(
-            tester,
-          ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
+          await showChat(tester, CodeWork.brief.id);
           await letPageSettle(tester);
           await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
           await tester.binding.handlePopRoute();

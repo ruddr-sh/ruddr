@@ -447,7 +447,7 @@ void main() {
       await openPageExpanded(tester);
       await tester.tap(inLiveHead(find.text('Edit')));
       await letPageSettle(tester);
-      await changeFirstItem(tester, web);
+      await changeFirstItem(tester);
 
       await closeAsB2Comes(tester);
 

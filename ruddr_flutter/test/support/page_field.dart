@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/model/page_typing.dart';
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_field.dart';
 import 'package:ruddr_flutter/src/shell/page_row.dart';
+import 'package:ruddr_flutter/src/shell/page_rows.dart';
+import 'package:ruddr_flutter/src/shell/review_code.dart' show CodeGutter;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
@@ -16,10 +18,11 @@ import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
 // The Markdown page you type in, on the screen ([PageField]; docs.md, *You type
 // into the page*; A757).
 
-/// How the page's rows are set in its tests.
+/// How the page's rows are set in its tests, as its list sets them.
 final pageLook = PageLook(
   palette: Palette.light,
   scaler: TextScaler.noScaling,
+  gutter: CodeGutter.none,
   zoom: 1,
 );
 
@@ -33,19 +36,22 @@ PageRowRead drawnRow(TypedRow row) => PageRowRead(
 );
 
 /// Shows [typing]'s page with its caret in it, in a window [width] by [height];
-/// [said] gets what each key says it did. Returns its scroll.
+/// [said] gets what each key says it did, and [changes] says whether it shows
+/// your changes. Returns its scroll.
 Future<ScrollController> showPageField(
   WidgetTester tester,
   PageTyping typing, {
   double width = 900,
   double height = 700,
   List<PageDid>? said,
+  ValueNotifier<bool>? changes,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final scroll = WheelGlideController();
+  final places = PageRowPlaces();
   final focus = FocusNode();
   addTearDown(scroll.dispose);
   addTearDown(focus.dispose);
@@ -55,10 +61,18 @@ Future<ScrollController> showPageField(
       theme: AppTheme.light,
       home: PageField(
         typing: typing,
-        look: pageLook,
+        places: places,
         scroll: scroll,
         focus: focus,
         autofocus: true,
+        list: (rows, bodyOf, {glides = true}) => PageRows(
+          rows: rows,
+          places: places,
+          scroll: scroll,
+          bodyOf: bodyOf,
+          glides: glides,
+        ),
+        changes: changes,
         onDid: said?.add,
       ),
     ),
@@ -175,11 +189,21 @@ class SystemKeyboard {
     return _value;
   }
 
-  /// Types [letters], one at a time, in the place of what's selected.
+  /// Types [letters], one at a time, in the place of what's selected, the caret
+  /// after each.
   Future<void> type(String letters) async {
     for (final letter in letters.split('')) {
       final was = value;
-      await _say(was.replaced(was.selection, letter));
+      final at = was.selection;
+      await _say(
+        was
+            .replaced(at, letter)
+            .copyWith(
+              selection: TextSelection.collapsed(
+                offset: at.start + letter.length,
+              ),
+            ),
+      );
     }
   }
 

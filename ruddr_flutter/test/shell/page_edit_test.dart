@@ -3,31 +3,36 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
+import 'package:ruddr_flutter/src/model/page_change.dart' show PageWord;
+import 'package:ruddr_flutter/src/shell/page_blocks.dart' show PageBody;
+import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
+import 'package:ruddr_flutter/src/shell/page_field.dart' show PageField;
 import 'package:ruddr_flutter/src/shell/page_markdown.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
 import 'package:ruddr_flutter/src/widgets/toast.dart' show toastStays;
 
 import '../support/app.dart';
 import '../support/fixtures.dart';
 import '../support/keys.dart' show pressKey, tipSays;
 import '../support/motion.dart';
+import '../support/page_field.dart' show SystemKeyboard, pressCtrl;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/read_page.dart';
+import '../support/type_in_page.dart';
 import 'page_notes_test.dart' show restOn;
 
-// A Markdown page edited where you read it (docs.md, *Read, Edit,
-// Markdown*; design page 73, #doc-b to #doc-d; A268): its bar's switch,
-// a block opened as its Markdown where it stands and closed with your
-// words, the changes counted and saved as the page's next version, or
-// dropped; and the whole Markdown edited as text, its changed lines
-// marked. The page's own script is the stand-in's (page_edit_script_test
-// runs it in Chromium).
+// A Markdown page edited where you read it (docs.md, *You type into the page*; design
+// page 73, #doc-b to #doc-d; A268, A758): its bar's switch, the page typed in where
+// it's read, the changes counted, shown and saved as the page's next version, or
+// dropped; and the whole Markdown edited as text, its changed lines marked.
 
 /// What the toast of a save says first.
 final savedToast = find.text('Saved as v2');
@@ -46,42 +51,59 @@ Future<void> saveUntilToast(WidgetTester tester) async {
 const firstItem =
     "- **The card opens the decision**: a decision opens from its chat's card.";
 
-/// It as you write it.
+/// What you write in it, before its last period, and it with that.
+const yours = ', or from its row in Needs you';
 const yourItem =
     "- **The card opens the decision**: a decision opens from its chat's "
     'card, or from its row in Needs you.';
 
-/// How the page reads it then.
+/// How the page reads it as v1 has it, and then.
+const firstItemReads =
+    "The card opens the decision: a decision opens from its chat's card.";
 const yourItemReads =
     "The card opens the decision: a decision opens from its chat's card, or "
     'from its row in Needs you.';
 
+/// Its paragraph, line 3, as v1 has it and as its agent writes it in v2.
+const paragraph = "A decision opens from its chat's card.";
+const paragraphV2 = 'A decision opens from its card.';
+
 /// Design pages' Markdown page open given the window, as design page 73
-/// draws it, on [web], in Edit.
+/// draws it, on [web], in Edit, with [overrides].
 Future<void> openInEdit(
   WidgetTester tester,
   FakeBackend backend,
-  FakePageWeb web,
-) async {
-  await startWithPage(tester, backend, web);
+  FakePageWeb web, {
+  List<Override> overrides = const [],
+}) async {
+  await startWithPage(tester, backend, web, overrides: overrides);
   await openPageExpanded(tester);
   await tester.tap(inLiveHead(find.text('Edit')));
   await letPageSettle(tester);
 }
 
-/// The list's first item clicked open on [web]'s page, your words typed in
-/// it, and Esc pressed.
-Future<void> changeFirstItem(WidgetTester tester, FakePageWeb web) async {
-  web.shown.clickBlock(5, 5, item: true);
-  await letPageSettle(tester);
-  web.shown
-    ..typeInBlock(yourItem)
-    ..escapeBlock();
-  await letPageSettle(tester);
-}
+/// [yours] typed in the list's first item, in Edit.
+Future<void> changeFirstItem(WidgetTester tester) =>
+    typeInRead(tester, firstItemReads, yours, before: '.');
 
-/// v2 of Design pages' Markdown page published by its agent, its list's
-/// first item written again as [yourItem].
+/// Where each line of the page's words stands in the window.
+List<Rect> _placesOf(WidgetTester tester) => [
+  for (final words in ['Decisions', paragraph, firstItemReads])
+    tester.getRect(textOfRead(words)),
+];
+
+/// The words the page marks as come, as a review's document does.
+String _markedWords(WidgetTester tester) => [
+  for (final body in tester.widgetList<PageBody>(
+    find.descendant(of: drawnPage, matching: find.byType(PageBody)),
+  ))
+    for (final words in body.row.part.pieces)
+      for (final (:word, :run, at: _) in words)
+        if (word == PageWord.came) run.words,
+].join();
+
+/// v2 of Design pages' Markdown page published by its agent, its paragraph written
+/// again as [paragraphV2].
 void publishV2(FakeBackend backend) => backend
   ..setPageFile(
     PagesPage.id,
@@ -98,8 +120,8 @@ void publishV2(FakeBackend backend) => backend
     ),
   );
 
-/// v2's lines: v1's, its list's first item read again.
-final v2Lines = [...MarkdownPage.v1Lines]..[4] = yourItem;
+/// v2's lines: v1's, its paragraph written again.
+final v2Lines = [...MarkdownPage.v1Lines]..[2] = paragraphV2;
 
 /// The lines of the whole Markdown marked as changed, by their numbers.
 List<int?> markedLines(WidgetTester tester) => [
@@ -142,69 +164,168 @@ void main() {
     );
   });
 
-  group("Given Design pages' Markdown page at v1, in Edit,", () {
+  group("Given Design pages' Markdown page at v1, as it reads,", () {
     late FakeBackend backend;
-    late FakePageWeb web;
 
     setUp(() {
       backend = MarkdownPage.backend();
-      web = FakePageWeb();
-    });
-
-    testWidgets("when the list's first item is clicked, "
-        'then its line opens as its Markdown, where it stands.', (
-      tester,
-    ) async {
-      await openInEdit(tester, backend, web);
-
-      web.shown.clickBlock(5, 5, item: true);
-      await letPageSettle(tester);
-
-      expect(web.shown.opened, [(first: 5, last: 5, text: firstItem)]);
-    });
-
-    testWidgets("when the list's first item is clicked, "
-        "then its bold words' marks are muted, as the composer mutes them.", (
-      tester,
-    ) async {
-      await openInEdit(tester, backend, web);
-
-      web.shown.clickBlock(5, 5, item: true);
-      await letPageSettle(tester);
-
-      expect(
-        [
-          for (final (:from, :to, :marks) in web.shown.open!.marks)
-            (firstItem.substring(from, to), marks),
-        ],
-        [('**', 'm'), ('The card opens the decision', 'b'), ('**', 'm')],
-      );
     });
 
     testWidgets(
-      "when the list's first item is clicked, your words typed in it and Esc pressed, "
-      "then the page draws it again from the Markdown with your words, and the head counts 1 change.",
+      'when Edit is chosen, '
+      'then none of its words moves (docs.md, You type into the page; A758).',
       (tester) async {
-        await openInEdit(tester, backend, web);
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPageExpanded(tester);
+        final read = _placesOf(tester);
 
-        await changeFirstItem(tester, web);
+        await tester.tap(inLiveHead(find.text('Edit')));
+        await letPageSettle(tester);
 
-        expect(backend.markdownBlocksAsked.last, (
-          markdown: ([...MarkdownPage.v1Lines]..[4] = yourItem).join('\n'),
-          from: 5,
-          to: 5,
-          item: true,
-        ));
-        expect(web.shown.drawnBlocks, [
-          (
-            id: 1,
-            html: '<p data-lines="5-5">${htmlEscaped(yourItem)}</p>',
-            first: 5,
-          ),
-        ]);
+        expect(_placesOf(tester), read);
+      },
+    );
+
+    testWidgets(
+      'when Edit is chosen, '
+      'then a caret stands at its first words, and what you type goes there.',
+      (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPageExpanded(tester);
+
+        await tester.tap(inLiveHead(find.text('Edit')));
+        await letPageSettle(tester);
+        final caret = isCaretInRead(tester, 'Decisions');
+        await SystemKeyboard(tester).type('All ');
+        await letPageSettle(tester);
+
+        expect(caret, isTrue);
+        expect(readBlock('All Decisions'), findsOneWidget);
+      },
+    );
+  });
+
+  testWidgets(
+    "Given Design pages' Markdown page, 120 berths long, read down to the 60th, "
+    'when Edit is chosen, '
+    'then it stands where you read it.',
+    (tester) async {
+      final backend = MarkdownPage.backend()
+        ..setPageFile(
+          PagesPage.id,
+          1,
+          MarkdownPage.file,
+          utf8.encode(berthsTo(120)),
+        );
+      await startWithPage(tester, backend, FakePageWeb());
+      await openPageExpanded(tester);
+      await readDownTo(tester, endOfRead(tester) / 2);
+      final reads = (depthOfRead(tester), firstRead(tester));
+
+      await tester.tap(inLiveHead(find.text('Edit')));
+      await letPageSettle(tester);
+
+      expect((depthOfRead(tester), firstRead(tester)), reads);
+    },
+  );
+
+  group(
+    "Given Design pages' Markdown page at v1 with your note on its list's first item, its threads beside it,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        backend = MarkdownPage.backend(view: MarkdownPage.v1WithNote);
+      });
+
+      testWidgets('when Edit is chosen, '
+          "then the note's card stands where it stood.", (tester) async {
+        await startWithPage(tester, backend, FakePageWeb());
+        await openPageExpanded(tester);
+        await openThreads(tester);
+        final read = tester.getRect(find.text(MarkdownPage.note.words!));
+
+        await tester.tap(inLiveHead(find.text('Edit')));
+        await letPageSettle(tester);
+
+        expect(tester.getRect(find.text(MarkdownPage.note.words!)), read);
+      });
+
+      testWidgets('when a paragraph is typed over the list in Edit, '
+          "then the note's card goes down with its item.", (tester) async {
+        await openInEdit(tester, backend, FakePageWeb());
+        await openThreads(tester);
+        double apart() =>
+            tester.getTopLeft(find.text(MarkdownPage.note.words!)).dy -
+            tester.getTopLeft(readBlock(firstItemReads)).dy;
+        final was = apart();
+        final stood = tester.getTopLeft(readBlock(firstItemReads)).dy;
+
+        await caretInRead(tester, paragraph);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await SystemKeyboard(tester).type('It opens there.');
+        await letPageSettle(tester);
+
+        expect(
+          tester.getTopLeft(readBlock(firstItemReads)).dy,
+          greaterThan(stood),
+        );
+        expect(apart(), moreOrLessEquals(was));
+      });
+    },
+  );
+
+  group("Given Design pages' Markdown page at v1, in Edit,", () {
+    late FakeBackend backend;
+
+    setUp(() {
+      backend = MarkdownPage.backend();
+    });
+
+    testWidgets(
+      "when words are typed in the list's first item, "
+      'then the item reads them where it stands, and the head counts 1 change.',
+      (tester) async {
+        await openInEdit(tester, backend, FakePageWeb());
+
+        await typeInRead(tester, firstItemReads, yours, before: '.');
+
+        expect(readBlock(yourItemReads), findsOneWidget);
         expect(inLiveHead(find.text('1 change')), findsOneWidget);
       },
     );
+
+    testWidgets(
+      "when words are typed in the list's first item and Ctrl+S pressed, "
+      'then the server is sent the change to line 5 of v1 (L529).',
+      (tester) async {
+        await openInEdit(tester, backend, FakePageWeb());
+
+        await typeInRead(tester, firstItemReads, yours, before: '.');
+        await pressCtrl(tester, LogicalKeyboardKey.keyS);
+        await letPageSettle(tester);
+
+        expect(backend.markdownSaves.single.changes, [
+          const MarkdownEdit(from: 5, to: 5, lines: [yourItem]),
+        ]);
+      },
+    );
+
+    testWidgets('when a word is typed in its paragraph and taken out again, '
+        'then the head counts no change, and has no Save.', (tester) async {
+      await openInEdit(tester, backend, FakePageWeb());
+
+      await typeInRead(tester, paragraph, ' ok');
+      final typed = inLiveHead(find.text('1 change')).evaluate().length;
+      for (var letter = 0; letter < ' ok'.length; letter++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      }
+      await letPageSettle(tester);
+
+      expect(typed, 1);
+      expect(inLiveHead(find.textContaining('change')), findsNothing);
+      expect(inLiveHead(find.text('Save as v2')), findsNothing);
+    });
   });
 
   group(
@@ -223,7 +344,7 @@ void main() {
         tester,
       ) async {
         await openInEdit(tester, backend, web);
-        await changeFirstItem(tester, web);
+        await changeFirstItem(tester);
         final save = inLiveHead(find.text('Save as v2'));
 
         await restOn(tester, save);
@@ -234,12 +355,78 @@ void main() {
         );
       });
 
+      testWidgets(
+        'when Read is chosen, '
+        'then the page still reads your words, and the head counts 1 change.',
+        (tester) async {
+          await openInEdit(tester, backend, web);
+          await changeFirstItem(tester);
+
+          await tester.tap(inLiveHead(find.text('Read')));
+          await letPageSettle(tester);
+
+          expect(find.byKey(PageField.caret), findsNothing);
+          expect(readBlock(yourItemReads), findsOneWidget);
+          expect(inLiveHead(find.text('1 change')), findsOneWidget);
+        },
+      );
+
+      testWidgets('when 1 change is clicked in the head, '
+          'then the page shows it in the item, in place of the caret (A758).', (
+        tester,
+      ) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester);
+
+        await tester.tap(inLiveHead(find.text('1 change')));
+        await letPageSettle(tester);
+
+        expect(_markedWords(tester), yours);
+        expect(find.byKey(PageField.caret), findsNothing);
+      });
+
+      testWidgets(
+        'when 1 change is clicked in the head and then the page, '
+        'then the caret stands where you typed last, and nothing is marked (A758).',
+        (tester) async {
+          await openInEdit(tester, backend, web);
+          await changeFirstItem(tester);
+
+          await tester.tap(inLiveHead(find.text('1 change')));
+          await letPageSettle(tester);
+          await tester.tapAt(tester.getCenter(readBlock('Decisions')));
+          await letPageSettle(tester);
+
+          expect(isCaretInRead(tester, yourItemReads), isTrue);
+          expect(_markedWords(tester), isEmpty);
+        },
+      );
+
+      testWidgets('when Read is chosen and 1 change clicked in the head, '
+          'then Edit is raised, the page showing the change.', (tester) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester);
+
+        await tester.tap(inLiveHead(find.text('Read')));
+        await letPageSettle(tester);
+        await tester.tap(inLiveHead(find.text('1 change')));
+        await letPageSettle(tester);
+
+        expect(
+          tester
+              .widget<Tabs<PageMode>>(inLiveHead(find.byType(Tabs<PageMode>)))
+              .chosen,
+          PageMode.edit,
+        );
+        expect(_markedWords(tester), yours);
+      });
+
       testWidgets('when Save as v2 is pressed, '
           'then the server is sent the change to line 5 of v1.', (
         tester,
       ) async {
         await openInEdit(tester, backend, web);
-        await changeFirstItem(tester, web);
+        await changeFirstItem(tester);
 
         await tester.tap(inLiveHead(find.text('Save as v2')));
         await letPageSettle(tester);
@@ -256,7 +443,7 @@ void main() {
         'then the page shows v2, its first item outlined, and the head reads its count of changes since you looked, with Seen.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
+          await changeFirstItem(tester);
 
           await tester.tap(inLiveHead(find.text('Save as v2')));
           await letPageSettle(tester);
@@ -281,7 +468,7 @@ void main() {
         tester,
       ) async {
         await openInEdit(tester, backend, web);
-        await changeFirstItem(tester, web);
+        await changeFirstItem(tester);
 
         await tester.tap(inLiveHead(find.text('Save as v2')));
         await letPageSettle(tester);
@@ -303,7 +490,7 @@ void main() {
         'then its toast rises into its place as it fades in, within the motion limit.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
+          await changeFirstItem(tester);
 
           await saveUntilToast(tester);
           await tester.pump(midMotion);
@@ -328,7 +515,7 @@ void main() {
         'then the toast fades out where it stands, within the motion limit.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
+          await changeFirstItem(tester);
 
           await saveUntilToast(tester);
           await tester.pump(motionLimit);
@@ -347,58 +534,56 @@ void main() {
         },
       );
 
+      testWidgets('when Discard is pressed, '
+          'then the item reads as v1 has it, and the head counts no change.', (
+        tester,
+      ) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester);
+
+        await tester.tap(inLiveHead(find.text('Discard')));
+        await letPageSettle(tester);
+
+        expect(readBlock(firstItemReads), findsOneWidget);
+        expect(inLiveHead(find.text('1 change')), findsNothing);
+      });
+
+      testWidgets('when its agent publishes v2, its paragraph written again, '
+          'then the page still reads your words, over v1.', (tester) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester);
+
+        publishV2(backend);
+        await letPageSettle(tester);
+
+        expect(readBlock(yourItemReads), findsOneWidget);
+        expect(readBlock(paragraph), findsOneWidget);
+        expect(inLiveHead(find.text('1 change')), findsOneWidget);
+      });
+
       testWidgets(
-        'when Discard is pressed, '
-        'then v1 loads again in a view of its own, as its server draws it, and the head counts no change.',
+        'when its agent publishes v2, its paragraph written again, and Discard is pressed, '
+        'then the page reads as v2 has it.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
-          final changed = web.shown;
+          await changeFirstItem(tester);
 
-          await tester.tap(inLiveHead(find.text('Discard')));
-          await letPageSettle(tester);
-
-          expect(web.shown, isNot(same(changed)));
-          expect(
-            web.shown.loads.single.path,
-            endsWith('/v1/${MarkdownPage.drawn}'),
-          );
-          expect(inLiveHead(find.text('1 change')), findsNothing);
-        },
-      );
-
-      testWidgets(
-        'when its agent publishes v2, which waits beside the page, and Discard is pressed while the server is slow to draw a block, '
-        'then v2 takes its place as its server draws it, nothing drawn over it.',
-        (tester) async {
-          await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
           publishV2(backend);
           await letPageSettle(tester);
-          final waiting = web.shown;
-          final drawing = Completer<void>();
-          backend.markdownBlockAnswers = drawing.future;
-
           await tester.tap(inLiveHead(find.text('Discard')));
           await letPageSettle(tester);
-          drawing.complete();
-          await letPageSettle(tester);
 
-          expect(
-            waiting.loads.single.path,
-            endsWith('/v2/${MarkdownPage.drawn}'),
-          );
-          expect(viewsDrawn(tester, web), [('v2', 1.0)]);
-          expect(waiting.drawnWhole, isEmpty);
+          expect(readBlock(paragraphV2), findsOneWidget);
+          expect(readBlock(firstItemReads), findsOneWidget);
         },
       );
 
       testWidgets(
         'when Save as v2 is pressed and its answer comes once v2 has loaded beside the page, '
-        'then v2 takes its place, drawn by the app, with nothing to edit in it.',
+        'then v2 takes its place, reading your words, with nothing to save in it.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
+          await changeFirstItem(tester);
           final answer = Completer<void>();
           backend.saveAnswers = answer.future;
 
@@ -407,65 +592,55 @@ void main() {
           answer.complete();
           await letPageSettle(tester);
 
-          expect(viewsDrawn(tester, web), isEmpty);
           expect(readBlock(yourItemReads), findsOneWidget);
+          expect(find.byKey(PageField.caret), findsNothing);
+          expect(inLiveHead(find.text('1 change')), findsNothing);
         },
       );
 
       testWidgets(
-        'when Save as v2 is pressed, its answer held, and the second item clicked, '
-        'then the page takes Edit off, and no block opens.',
+        'when Save as v2 is pressed, its answer held, and Backspace pressed, '
+        'then the page keeps every letter.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
+          await changeFirstItem(tester);
           backend.saveAnswers = Completer<void>().future;
-          final page = web.shown;
-          final opened = page.opened.length;
 
           await tester.tap(inLiveHead(find.text('Save as v2')));
           await letPageSettle(tester);
-          page.clickBlock(6, 6, item: true);
+          await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
           await letPageSettle(tester);
 
-          expect(page.edits.last, (on: false, saves: false));
-          expect(page.opened, hasLength(opened));
-        },
-      );
-
-      testWidgets(
-        'when the second item is clicked open and typed in, and Save as v2 clicked twice while the page is slow to close it, '
-        'then the server is sent one save.',
-        (tester) async {
-          await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
-          final page = web.shown..clickBlock(6, 6, item: true);
-          await letPageSettle(tester);
-          page.typeInBlock(
-            '- **Needs you is what blocks**: waiting decisions sit there, oldest first.',
+          // v2 waits beside it, reading the same.
+          expect(readBlock(yourItemReads), findsOneWidget);
+          expect(
+            readBlock(yourItemReads.replaceFirst('you.', 'yo.')),
+            findsNothing,
           );
-          await letPageSettle(tester);
-          final closing = Completer<void>();
-          page.closeAnswers = closing.future;
-          final save = tester.getCenter(inLiveHead(find.text('Save as v2')));
-
-          await tester.tapAt(save);
-          await tester.pump();
-          await tester.tapAt(save);
-          await tester.pump();
-          closing.complete();
-          await letPageSettle(tester);
-
-          expect(backend.markdownSaves, hasLength(1));
         },
       );
+
+      testWidgets('when Save as v2 is clicked twice, '
+          'then the server is sent one save.', (tester) async {
+        await openInEdit(tester, backend, web);
+        await changeFirstItem(tester);
+        backend.saveAnswers = Completer<void>().future;
+        final save = tester.getCenter(inLiveHead(find.text('Save as v2')));
+
+        await tester.tapAt(save);
+        await tester.pump();
+        await tester.tapAt(save);
+        await letPageSettle(tester);
+
+        expect(backend.markdownSaves, hasLength(1));
+      });
 
       testWidgets(
         "when Search, Observações, Contagens and Triage each open a page and Design pages opens again, "
-        'then its view is the one you changed, and the head still counts 1 change.',
+        'then its page still reads your words, and the head counts 1 change.',
         (tester) async {
           await openInEdit(tester, backend, web);
-          await changeFirstItem(tester, web);
-          final changed = web.shown;
+          await changeFirstItem(tester);
 
           for (final chat in [
             ChatState.search,
@@ -479,7 +654,7 @@ void main() {
           await showChat(tester, PagesPage.chat.id);
           await letPageSettle(tester);
 
-          expect(changed.disposed, isFalse);
+          expect(readBlock(yourItemReads), findsOneWidget);
           expect(inLiveHead(find.text('1 change')), findsOneWidget);
         },
       );
@@ -490,30 +665,28 @@ void main() {
     "Given Design pages' Markdown page at v1, its list's first item changed in Edit, which its agent changed since v1,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
       setUp(() {
         backend = MarkdownPage.backend()..refusesSaves = {(from: 5, to: 5)};
-        web = FakePageWeb()..blocks[5] = (first: 5, last: 5);
       });
 
       testWidgets('when Save as v2 is pressed, '
-          'then the item opens again with your words.', (tester) async {
-        await openInEdit(tester, backend, web);
-        await changeFirstItem(tester, web);
+          'then the item keeps your words, the caret in it.', (tester) async {
+        await openInEdit(tester, backend, FakePageWeb());
+        await changeFirstItem(tester);
 
         await tester.tap(inLiveHead(find.text('Save as v2')));
         await letPageSettle(tester);
 
-        expect(web.shown.open?.text, yourItem);
+        expect(isCaretInRead(tester, yourItemReads), isTrue);
       });
 
       testWidgets('when Save as v2 is pressed, '
           'then the head says Design pages changed it since v1.', (
         tester,
       ) async {
-        await openInEdit(tester, backend, web);
-        await changeFirstItem(tester, web);
+        await openInEdit(tester, backend, FakePageWeb());
+        await changeFirstItem(tester);
 
         await tester.tap(inLiveHead(find.text('Save as v2')));
         await letPageSettle(tester);
@@ -523,32 +696,6 @@ void main() {
           findsOneWidget,
         );
       });
-    },
-  );
-
-  testWidgets(
-    "Given Design pages' Markdown page at v1, its list's first item taken out in Edit, which its agent changed since v1, "
-    'when Save as v2 is pressed, '
-    'then no block opens again, and the head says Design pages changed it since v1.',
-    (tester) async {
-      final backend = MarkdownPage.backend()..refusesSaves = {(from: 5, to: 5)};
-      final web = FakePageWeb()..blocks[5] = (first: 5, last: 5);
-      await openInEdit(tester, backend, web);
-      web.shown.clickBlock(5, 5, item: true);
-      await letPageSettle(tester);
-      web.shown
-        ..typeInBlock('')
-        ..escapeBlock();
-      await letPageSettle(tester);
-
-      await tester.tap(inLiveHead(find.text('Save as v2')));
-      await letPageSettle(tester);
-
-      expect(web.shown.open, isNull);
-      expect(
-        inLiveHead(find.text('Design pages changed it since v1')),
-        findsOneWidget,
-      );
     },
   );
 

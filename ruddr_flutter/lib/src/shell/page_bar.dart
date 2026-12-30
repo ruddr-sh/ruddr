@@ -1288,7 +1288,8 @@ class PageHeadEdits extends ConsumerWidget {
 /// Your changes to a Markdown file at its bar (design page 73's `#doc-b`
 /// and `#files-d`; A268, A269): how many wait for Save, *1 change*, or,
 /// once the last save left some out, what [refusedOf] says of them, or
-/// that the last save didn't save them; Discard, which drops them; and
+/// that the last save didn't save them, on which a click shows them in the page
+/// itself, or goes back to typing in it (A758); Discard, which drops them; and
 /// [save], which writes them, *Saving…* while its answer comes. Nothing
 /// while none waits.
 class PageEditsBar extends StatelessWidget {
@@ -1341,8 +1342,21 @@ class PageEditsBar extends StatelessWidget {
           children: [
             Flexible(
               child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: BarNews(saysOf(editing, edits, refusedOf)),
+                padding: const EdgeInsets.only(left: 6, right: 6),
+                child: ValueListenableBuilder(
+                  valueListenable: editing.showsChanges,
+                  builder: (context, shows, says) => Tip(
+                    tip: shows ? 'Go back to typing' : 'Show your changes',
+                    child: HeadLink(
+                      label:
+                          'Your changes, ${saysOf(editing, edits, refusedOf)}',
+                      open: shows,
+                      onPressed: () => editing.actions?.showChanges(),
+                      child: says!,
+                    ),
+                  ),
+                  child: BarNews(saysOf(editing, edits, refusedOf)),
+                ),
               ),
             ),
             Button(

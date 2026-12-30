@@ -113,9 +113,7 @@ double offAbout(Rect rect, Rect whole, Offset from) {
 Future<void> restOnGlanceEdge(WidgetTester tester) async {
   final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
   addTearDown(mouse.removePointer);
-  await mouse.addPointer(
-    location: tester.getTopLeft(glanceBox) + const Offset(200, 3),
-  );
+  await mouse.moveTo(tester.getTopLeft(glanceBox) + const Offset(200, 3));
   await tester.pump(Motion.hoverDelay);
   await letPageSettle(tester);
 }

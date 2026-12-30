@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +8,8 @@ import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page_edits.dart';
 import 'package:ruddr_flutter/src/model/page_typing.dart';
 import 'package:ruddr_flutter/src/shell/code_language.dart';
+import 'package:ruddr_flutter/src/shell/page_field.dart';
+import 'package:ruddr_flutter/src/shell/page_rows.dart';
 
 import '../support/images.dart';
 import '../support/motion.dart';
@@ -49,12 +53,13 @@ const _sixInLast =
 /// Where each line of [typing]'s page is drawn down it, from its rows' own
 /// places, in a window [width] wide: those a caret at the left goes through.
 List<double> _linesOf(PageTyping typing, double width) {
+  final across = math.min(PageRows.widest, width - 2 * PageRows.beside);
   final lines = <double>[];
-  var top = 0.0;
+  var top = PageRows.over;
   for (final row in typing.rows) {
     final drawn = drawnRow(row);
     final form = pageLook.formOf(drawn, diff: true);
-    final letters = pageLook.lettersOf(drawn, width, form);
+    final letters = pageLook.lettersOf(drawn, across, form);
     if (letters.texts.firstOrNull case final words?) {
       for (var at = 0; at <= words.text.length; at++) {
         final line = top + words.caretAt((letter: at, ends: false)).top;
@@ -62,7 +67,7 @@ List<double> _linesOf(PageTyping typing, double width) {
       }
     }
     letters.dispose();
-    top += pageLook.heightOf(drawn, width);
+    top += pageLook.heightOf(drawn, across);
   }
   return lines;
 }
@@ -1113,4 +1118,70 @@ void main() {
       expect(find.text(CodeLanguage.none).hitTestable(), findsOneWidget);
     },
   );
+
+  group('Given a page in which "ten" was made "nine", the caret after it,', () {
+    late PageTyping typing;
+    late ValueNotifier<bool> changes;
+
+    setUp(() {
+      typing = typingIn('High water comes at ten¦.\n\nIt leaves at noon.');
+      eraseIn(typing, 'ten'.length);
+      typeIn(typing, 'nine');
+      changes = ValueNotifier(false);
+      addTearDown(changes.dispose);
+    });
+
+    testWidgets('when its changes are asked for, '
+        'then both words are drawn in their paragraph, and no caret.', (
+      tester,
+    ) async {
+      await showPageField(tester, typing, changes: changes);
+
+      changes.value = true;
+      await settle(tester);
+
+      expect(find.textContaining('ten', findRichText: true), findsOne);
+      expect(find.textContaining('nine', findRichText: true), findsOne);
+      expect(find.byKey(PageField.caret), findsNothing);
+    });
+
+    testWidgets(
+      'when its changes are shown and a letter is typed, '
+      'then the page reads as you type in it again, the letter after the word.',
+      (tester) async {
+        await showPageField(tester, typing, changes: changes);
+        changes.value = true;
+        await settle(tester);
+
+        await SystemKeyboard(tester).type('s');
+        await settle(tester);
+
+        expect(
+          written(typing),
+          'High water comes at nines¦.\n\nIt leaves at noon.',
+        );
+        expect(find.textContaining('ten', findRichText: true), findsNothing);
+        expect(changes.value, isFalse);
+      },
+    );
+
+    testWidgets(
+      'when its changes are shown and the other paragraph is clicked, '
+      'then the page reads as you type in it again, the caret where it was.',
+      (tester) async {
+        await showPageField(tester, typing, changes: changes);
+        changes.value = true;
+        await settle(tester);
+
+        await clickOn(tester, beforeLetter(tester, 'It leaves at noon.', 3));
+        await settle(tester);
+
+        expect(
+          written(typing),
+          'High water comes at nine¦.\n\nIt leaves at noon.',
+        );
+        expect(find.byKey(PageField.caret), findsOne);
+      },
+    );
+  });
 }

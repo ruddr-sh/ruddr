@@ -22,7 +22,6 @@ import 'files_markdown_test.dart'
         berthsDoc,
         docNote,
         filesBackend,
-        pageTopIn,
         paragraph,
         threadsDoc,
         threadsToggle;
@@ -403,103 +402,68 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, in Edit, your note on its paragraph, its card beside it,",
+    "Given threads.md, a page of 120 berths, in kestrel's Files, in Edit, your note on the 10th, its card beside it,",
     () {
-      const paragraph = (first: 3, last: 3);
-      late FakePageWeb web;
-
-      setUp(
-        () =>
-            web = FakePageWeb()
-              ..linePlaces[paragraph] = const Rect.fromLTWH(28, 236, 704, 23),
-      );
-
       Future<void> show(WidgetTester tester) async {
         await showFilesOn(
           tester,
-          filesBackend([threadsDoc], notes: [docNote]),
-          web,
+          filesBackend([berthsDoc], notes: [berthNote(10)]),
+          FakePageWeb(),
         );
         await openFileInFiles(tester, CodeFiles.threadsDoc);
         await chooseMode(tester, 'Edit');
       }
 
-      /// How far down its card is drawn now; null while it isn't.
-      double? cardTop(WidgetTester tester) =>
-          noteCard.evaluate().isEmpty ? null : tester.getTopLeft(noteCard).dy;
-
-      /// How far down the paragraph is drawn, as the page has it.
-      double blockTop(WidgetTester tester) =>
-          pageTopIn(tester) + web.shown.linePlaces[paragraph]!.top;
-
-      testWidgets('when its threads are put away, '
-          "then its page isn't asked where the paragraph is any more.", (
+      testWidgets('when the page scrolls 2 points a frame, '
+          'then the card is level with its berth in every frame.', (
         tester,
       ) async {
         await show(tester);
-        final standing = asked(web);
 
-        await tester.tap(threadsToggle);
-        await letPageSettle(tester);
+        final under = await eachFrame(tester, motionLimit, () {
+          final now = underRead(tester, noteCard, berth(10));
+          scrollRead(tester, 2);
+          return now;
+        });
 
-        expect((standing, asked(web)), (true, false));
+        expect(depthOfRead(tester), greaterThan(0));
+        expect(under.toSet(), {0});
       });
 
       testWidgets(
-        'when its threads are put away and brought back in the midst of a scroll, 40 points down so far, '
-        'then the card is level with the paragraph in every frame that draws it, as the page scrolls on.',
+        'when its threads are put away and brought back 40 points down, '
+        'then the card is level with its berth in every frame that draws it.',
         (tester) async {
           await show(tester);
           await tester.tap(threadsToggle);
           await letPageSettle(tester);
-          web.shown.scrollBy(40, rests: false);
+          scrollRead(tester, 40);
+          await tester.pump();
 
           await tester.tap(threadsToggle);
-          final off = await asItScrolls(
+          final under = await eachFrame(
             tester,
-            web,
-            () => switch (cardTop(tester)) {
-              final top? => (top - blockTop(tester)).abs(),
-              null => null,
-            },
+            motionLimit,
+            () => noteCard.evaluate().isEmpty
+                ? null
+                : underRead(tester, noteCard, berth(10)),
           );
 
-          expect(off.last, isNotNull);
-          expect(off.nonNulls, everyElement(lessThan(1)));
+          expect(under.last, isNotNull);
+          expect(under.nonNulls.toSet(), {0});
         },
       );
 
-      testWidgets('when Markdown is chosen, its card beside its line, '
-          "then its page isn't asked where the paragraph is any more.", (
-        tester,
-      ) async {
+      testWidgets('when Markdown is chosen and then Edit, '
+          'then the card is level with its berth again.', (tester) async {
         await show(tester);
-
         await chooseMode(tester, 'Markdown');
 
-        expect((cardTop(tester) != null, asked(web)), (true, false));
+        await chooseMode(tester, 'Edit');
+        await letPageSettle(tester);
+
+        expect(underRead(tester, noteCard, berth(10)), 0);
       });
-
-      testWidgets(
-        'when Markdown is chosen and then Edit, its page to tell where the paragraph is a while later, '
-        'then the card stays by its line until then, and is level with the paragraph from then on.',
-        (tester) async {
-          await show(tester);
-          await chooseMode(tester, 'Markdown');
-          final byLine = cardTop(tester);
-          web.shown.holdsPlaces = true;
-
-          await chooseMode(tester, 'Edit');
-          final waiting = cardTop(tester);
-          web.shown.tellPlaces();
-          await letPageSettle(tester);
-
-          expect(byLine, isNotNull);
-          expect(waiting, byLine);
-          expect(cardTop(tester), closeTo(blockTop(tester), 1));
-          expect(byLine, isNot(closeTo(blockTop(tester), 1)));
-        },
-      );
     },
   );
 }

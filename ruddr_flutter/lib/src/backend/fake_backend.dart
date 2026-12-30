@@ -8807,35 +8807,6 @@ class FakeBackend implements Backend {
   void setPageFile(PageId id, int version, String path, Uint8List bytes) =>
       _pageFiles[(id, version, path)] = bytes;
 
-  /// Each block of a Markdown page asked to be drawn again, in order: the
-  /// text it's of, its lines and whether its list's items stand as items.
-  final markdownBlocksAsked =
-      <({String markdown, int from, int to, bool item})>[];
-
-  /// What each block's drawing waits for, as a slow server's would; none
-  /// for none.
-  Future<void>? markdownBlockAnswers;
-
-  /// A block of a Markdown page drawn again, as the server draws it, here
-  /// each line its own paragraph, naming its line, the whole block's
-  /// first naming them all; none for no line.
-  @override
-  Future<String?> markdownBlock(
-    String markdown, {
-    required int from,
-    required int to,
-    required bool item,
-  }) async {
-    markdownBlocksAsked.add((
-      markdown: markdown,
-      from: from,
-      to: to,
-      item: item,
-    ));
-    await markdownBlockAnswers;
-    return _drawnLines(markdown, from, to);
-  }
-
   /// Lines [from] to [to] of [markdown], each its own paragraph naming its
   /// line; none for no line.
   static String? _drawnLines(String markdown, int from, int to) {
@@ -14580,7 +14551,7 @@ class FakeBackend implements Backend {
 
   /// The file at each place drawn as its page, as the server draws it
   /// (S433), by its worktree and path, and the files such a page loads
-  /// beside it; one not set is drawn as [markdownBlock] draws lines.
+  /// beside it; one not set is drawn as [_drawnLines] draws lines.
   final filesPages = <(String, String), String>{};
   final filesPageFiles = <(String, String), Uint8List>{};
 
@@ -14589,7 +14560,7 @@ class FakeBackend implements Backend {
   final filesWrittenAsDrawn = <(String, String), FilesFile>{};
 
   /// The Markdown file at [path] drawn as its page: as set, else its lines
-  /// as [markdownBlock] draws lines, in a page; one that isn't Markdown, or
+  /// as [_drawnLines] draws lines, in a page; one that isn't Markdown, or
   /// isn't there, refused, as the server refuses it.
   @override
   Future<String> filesPage(

@@ -105,8 +105,8 @@ abstract final class Keys {
   /// (decisions.md, *Ctrl+Enter sends them*; A205).
   static SingleActivator get sendNotes => primaryKey(LogicalKeyboardKey.enter);
 
-  /// Save, on a Markdown page you edit, in its whole Markdown and in a
-  /// block opened where it stands, as its Save button does (A268; L529).
+  /// Save, on a Markdown page you edit, in the page itself and in its whole
+  /// Markdown, as its Save button does (A268; L529).
   static SingleActivator get save => primaryKey(LogicalKeyboardKey.keyS);
 
   /// Bold and italic, where you type in a Markdown page: what's selected, or

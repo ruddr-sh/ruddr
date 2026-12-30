@@ -47,6 +47,7 @@ import 'src/shell/linux_web_kit.dart';
 import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
+import 'src/shell/page_edits_kept.dart' show PageEditsFile;
 import 'src/shell/page_reads.dart' show ReviewPagesFile;
 import 'src/shell/network_marks.dart';
 import 'src/shell/notifications_off.dart' show OffKeptFile;
@@ -387,6 +388,8 @@ Future<void> _starts(List<String> given) async {
     // Which of its own writes of your boxes it made later, through a restart.
     counts: WriteCountFile.here(),
     dialogFolders: desktop ? DialogFoldersFile.here() : null,
+    // Your changes to Markdown pages that wait for Save (A758).
+    pageEdits: desktop ? PageEditsFile.here() : null,
     // What this device says of its notifications being off (A599).
     notificationsOff: OffKeptFile.here(),
     changes: () => KnownChanges.load(

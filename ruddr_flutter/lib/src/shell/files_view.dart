@@ -75,7 +75,6 @@ import 'live_glance.dart' show LiveGlanceOver;
 import 'live_pages.dart' show GlanceOver;
 import 'open_chat.dart' show openChatIdProvider;
 import 'vs_code.dart';
-import 'composer_text.dart' show ComposerMarks;
 import 'files_page.dart';
 import 'decision_view.dart' show BackButtonGhost, trailBackOf;
 import 'page_edit.dart';
@@ -99,9 +98,6 @@ import 'page_web.dart'
         BlockLines,
         LayerNote,
         LoadFailed,
-        PageBlockClick,
-        PageBlockClosed,
-        PageBlockTyped,
         PageEvent,
         PageFileLink,
         PageKey,
@@ -1722,11 +1718,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// them (navigation.md, *Doors, menus and keys*, rule 5).
   void _hearPage(PageEvent event) {
     switch (event) {
-      case PageBlockClick() ||
-          PageBlockTyped() ||
-          PageBlockClosed() ||
-          PageSaveKey():
-        editHeard(event);
+      case PageSaveKey():
+        save();
       case PageKey(:final key):
         windowKey(ref, key);
       // A link in it, beside it as a page's own opens, a Glance over these
@@ -1866,11 +1859,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
   }
 
-  /// As its view's life moves: a version shown, which the text you edit
-  /// follows while none of your words holds it.
+  /// As its view's life moves: a version shown.
   void _lifeMoved() {
     if (!mounted) return;
-    versionMoved();
     setState(() {});
     _putLayerSoon();
   }
@@ -1895,12 +1886,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   @override
   AgentPageLife get editedLife => _page!.life;
-
-  @override
-  int? get editedVersion => _page?.life.shown ?? _page?.version;
-
-  @override
-  Future<String?> textOf(int version) async => _page?.textOf(version);
 
   /// Its Markdown is the file as it stands, read-only while your changes
   /// wait (A269's answer 3).
@@ -2425,12 +2410,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
   }
 
-  /// A Markdown file as it reads (#files-b): its page as the server draws
-  /// it, in the page view a page's pane shows ([FilesPageView]), Edit
-  /// opening a block where you click it (#files-d); in Markdown, its lines
-  /// in [code] over it (#files-c); a save's toast at its foot, naming the
-  /// chat told, the one a note on its lines goes to, else the one working
-  /// there; and what an open block's styling is read under.
+  /// A Markdown file as it reads (#files-b): its page, in the page view a
+  /// page's pane shows ([FilesPageView]), typed in where it stands in Edit
+  /// (#files-d); in Markdown, its lines in [code] over it (#files-c); and a
+  /// save's toast at its foot, naming the chat told, the one a note on its
+  /// lines goes to, else the one working there.
   Widget _asPage(FilesPage page, Widget code, String name) {
     final palette = Palette.of(context);
     final life = page.life;
@@ -2473,14 +2457,6 @@ class _FilesCodeState extends ConsumerState<FilesCode>
               },
             ),
           ),
-        ),
-        // What an open block's styling is read under (A268).
-        Positioned(
-          left: 0,
-          top: 0,
-          width: 0,
-          height: 0,
-          child: ComposerMarks(child: SizedBox.shrink(key: marks)),
         ),
       ],
     );
@@ -2542,9 +2518,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         // round 3).
         if (note != null) _putAway = false;
         if (_page?.life.editing.mode != PageMode.read) {
-          unawaited(
-            quietly(chooseNow(PageMode.read), 'while going to a block'),
-          );
+          choose(PageMode.read);
         }
         WidgetsBinding.instance.addPostFrameCallback((_) => _putLayerSoon());
       } else if (place.line case final asked?) {
@@ -2554,18 +2528,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         void go() => WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _goToLine(line, again: again, known: known);
         });
-        if (_inCode) {
-          go();
-        } else {
-          unawaited(
-            quietly(
-              chooseNow(PageMode.markdown).then((_) {
-                if (mounted) go();
-              }),
-              'while going to a line',
-            ),
-          );
-        }
+        if (!_inCode) choose(PageMode.markdown);
+        go();
       }
     }
     _begun = fileBegunOn(ref, widget.worktree, widget.path, read?.file);
@@ -3233,6 +3197,14 @@ class _MarkdownToolsState extends State<_MarkdownTools> {
                             _refusedOf,
                           ),
                           lead: (size) => const _ChangesDot(),
+                        ),
+                        MenuItem(
+                          label: 'Show your changes',
+                          chosen: editing.showsChanges.value,
+                          onTap: () {
+                            close();
+                            editing.actions?.showChanges();
+                          },
                         ),
                         MenuItem(
                           label: 'Discard',

@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../model/code_grammar.dart' show CodeGrammar;
+import '../model/markdown_edits.dart';
 import '../model/page_change.dart';
 import '../model/review.dart';
 import '../widgets/buttons.dart';
@@ -284,6 +285,18 @@ class PagesRead extends ChangeNotifier {
       _told(error, trace);
       return null;
     }
+  }
+
+  /// The page [edits]' text is, your changes that wait for Save in it, as a
+  /// review's file is read; null for one with nothing on its page.
+  static FutureOr<PageRead?> ofEdits(MarkdownEdits edits, {bool mdx = false}) {
+    final ask = (
+      was: edits.written.join('\n'),
+      now: edits.text,
+      changes: pageLinesOfEdits(edits),
+      mdx: mdx,
+    );
+    return _atOnce(ask) ? _readNow(ask) : _readApart(ask);
   }
 
   static bool _isMdx(String path) => path.toLowerCase().endsWith('.mdx');

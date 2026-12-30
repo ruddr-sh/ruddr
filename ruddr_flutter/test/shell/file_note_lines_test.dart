@@ -1,6 +1,3 @@
-import 'dart:async' show Completer;
-import 'dart:ui' show Rect;
-
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -12,19 +9,15 @@ import '../support/code_read.dart';
 import '../support/files_fixtures.dart';
 import '../support/noted_lines.dart';
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
-import '../support/read_page.dart' show clickRead;
+import '../support/page_field.dart' show SystemKeyboard;
+import '../support/read_page.dart';
 import '../support/reviews.dart' show wordIn;
 import '../support/semantics.dart';
+import '../support/type_in_page.dart' show caretInRead;
 import '../support/work_fixtures.dart';
 import 'file_note_on_its_way_test.dart' show send;
 import 'files_markdown_test.dart'
-    show
-        changeBlock,
-        draftDoc,
-        filesBackend,
-        inHead,
-        pageTopIn,
-        writtenDraftDoc;
+    show changeBlock, draftDoc, filesBackend, inHead, writtenDraftDoc;
 import 'files_test.dart' show ctrlClickLine, showKestrelFiles;
 
 // A note on a file's lines stays on those lines, whatever its agent writes
@@ -274,28 +267,29 @@ void main() {
     'then it goes on the First paragraph, on line 5 now, its card level with it on the page.',
     (tester) async {
       final backend = filesBackend([draftDoc]);
-      final web = draftPages();
-      await showFilesOn(tester, backend, web);
+      await showFilesOn(tester, backend, FakePageWeb());
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
+      await changeBlock(
+        tester,
+        'Second paragraph.',
+        'Second paragraph, changed.',
+      );
       await openFileInFiles(tester, CodeFiles.socketPath);
       backend.tellFile(writtenDraftDoc);
 
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      web.inSight.single.noteOnLines(3, 3, at: firstBlock);
-      await letPageSettle(tester);
-      await send(tester, words);
+      await _noteOn(tester, 'First paragraph.', words);
 
       expect(
         (
           went: await notedOn(backend, saying: words),
           says: onIn(tester, filesMargin).single,
-          level: _levelWithBlock(tester, firstBlock),
+          under: underRead(tester, find.byType(ThreadCard), 'First paragraph.'),
         ),
         (
           went: (line: 5, reads: 'First paragraph.'),
           says: 'threads.md 5',
-          level: true,
+          under: 0,
         ),
       );
     },
@@ -305,21 +299,17 @@ void main() {
     "Given your note on threads.md's First paragraph, on line 3 of its page in kestrel's Files, a thread of Design pages', your change to its Second, on line 5, waiting for Save, and another file opened since,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
       Future<void> given(WidgetTester tester) async {
         backend = filesBackend([draftDoc]);
-        web = draftPages();
-        await showFilesOn(tester, backend, web);
+        await showFilesOn(tester, backend, FakePageWeb());
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await clickRead(
+        await _noteOn(tester, 'First paragraph.', words);
+        await changeBlock(
           tester,
-          'First paragraph.',
-          'First',
-          held: LogicalKeyboardKey.controlLeft,
+          'Second paragraph.',
+          'Second paragraph, changed.',
         );
-        await send(tester, words);
-        await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
         await openFileInFiles(tester, CodeFiles.socketPath);
       }
 
@@ -337,9 +327,13 @@ void main() {
           expect(
             (
               says: onIn(tester, filesMargin).single,
-              level: _levelWithBlock(tester, firstBlock),
+              under: underRead(
+                tester,
+                find.byType(ThreadCard),
+                'First paragraph.',
+              ),
             ),
-            (says: 'threads.md 5', level: true),
+            (says: 'threads.md 5', under: 0),
           );
         },
       );
@@ -360,10 +354,10 @@ void main() {
 
           expect(
             (
-              went: web.inSight.single.wentToLines.last,
-              ringed: web.inSight.single.layers.last.ringLines,
+              inSight: isReadInSight(tester, 'First paragraph.'),
+              ringed: ringedOnRead(tester),
             ),
-            (went: (first: 3, last: 3), ringed: (first: 3, last: 3)),
+            (inSight: true, ringed: 'First paragraph.'),
           );
         },
       );
@@ -371,67 +365,56 @@ void main() {
   );
 
   testWidgets(
-    "Given threads.md's page in kestrel's Files, a save of yours that wrote its First paragraph as two lines and was refused its Second, now on line 6, and another file opened since, "
+    "Given threads.md's page in kestrel's Files, a save of yours that wrote Another paragraph under its First and was refused its Second, now on line 7, and another file opened since, "
     'when its agent writes a New paragraph above them, the file is opened again, and a note is sent on the Second paragraph as its page still shows it, '
-    'then it goes on the Second paragraph, on line 8 now.',
+    'then it goes on the Second paragraph, on line 9 now.',
     (tester) async {
       final backend = filesBackend([draftDoc])
         ..refusesSaves = {(from: 5, to: 5)};
-      final web = draftPages();
-      await showFilesOn(tester, backend, web);
+      await showFilesOn(tester, backend, FakePageWeb());
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
       await changeBlock(
         tester,
-        web,
-        3,
-        3,
-        'First paragraph.\nIts second line.',
+        'Second paragraph.',
+        'Second paragraph, changed.',
       );
+      await caretInRead(tester, 'First paragraph.');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await SystemKeyboard(tester).type('Another paragraph.');
       await tester.tap(inHead('Save'));
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.socketPath);
       backend.tellFile(
         CodeFiles.markdown(
           CodeFiles.threadsDoc,
-          '# Draft\n\nNew paragraph.\n\nFirst paragraph.\nIts second line.\n\n'
-          'Second paragraph.\n',
+          '# Draft\n\nNew paragraph.\n\nFirst paragraph.\n\n'
+          'Another paragraph.\n\nSecond paragraph.\n',
         ),
       );
 
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      web.inSight.single.noteOnLines(6, 6, at: secondBlock);
-      await letPageSettle(tester);
-      await send(tester, words);
+      await _noteOn(tester, 'Second paragraph, changed.', words);
 
       expect(await notedOn(backend, saying: words), (
-        line: 8,
+        line: 9,
         reads: 'Second paragraph.',
       ));
     },
   );
 
   testWidgets(
-    "Given threads.md's page in kestrel's Files, in Edit with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, and your note on the Second, which had Files read it again, its page not drawn anew yet, "
-    'when a note is sent on the First paragraph as its page still shows it, '
-    'then it goes on the First paragraph, on line 5 now, the Second on line 7.',
+    "Given threads.md's page in kestrel's Files, in Edit with nothing of yours waiting, a New paragraph its agent wrote above its First and Second since, which the app isn't told of yet, "
+    'when a note is sent on the Second paragraph as its page still shows it, and then one on the First, '
+    'then they go on the First paragraph, on line 5 now, and the Second, on line 7.',
     (tester) async {
-      final backend = filesBackend([draftDoc]);
-      final web = draftPages();
-      await showFilesOn(tester, backend, web);
+      final backend = filesBackend([draftDoc])..filesToldAfter = notToldYet;
+      await showFilesOn(tester, backend, FakePageWeb());
       await openFileInFiles(tester, CodeFiles.threadsDoc);
       await chooseMode(tester, 'Edit');
-      backend
-        ..tellFile(writtenDraftDoc)
-        ..filesPagesHeld[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =
-            Completer<void>().future;
-      web.shown.noteOnLines(5, 5, at: secondBlock);
-      await letPageSettle(tester);
-      await send(tester, 'And this one?');
+      backend.tellFile(writtenDraftDoc);
 
-      web.shown.noteOnLines(3, 3, at: firstBlock);
-      await letPageSettle(tester);
-      await send(tester, words);
+      await _noteOn(tester, 'Second paragraph.', 'And this one?');
+      await _noteOn(tester, 'First paragraph.', words);
 
       expect(
         (
@@ -486,22 +469,16 @@ bool _levelWith(WidgetTester tester, String text) =>
     ).abs() <
     tester.getSize(filesLineText(text)).height;
 
-/// Whether the margin's one card stands level with the block at [block] in
-/// the window of the file's page.
-bool _levelWithBlock(WidgetTester tester, Rect block) =>
-    (tester
-                .getTopLeft(
-                  find.descendant(
-                    of: filesMargin,
-                    matching: find.byType(ThreadCard),
-                  ),
-                )
-                .dy -
-            pageTopIn(tester) -
-            block.top)
-        .abs()
-        .round() ==
-    0;
+/// Sends [words] on the block of the page that reads [block], Ctrl-clicked.
+Future<void> _noteOn(WidgetTester tester, String block, String words) async {
+  await clickRead(
+    tester,
+    block,
+    block.split(' ').first,
+    held: LogicalKeyboardKey.controlLeft,
+  );
+  await send(tester, words);
+}
 
 /// How many times the margin quotes [line] as it was.
 int _quoted(String line) => find

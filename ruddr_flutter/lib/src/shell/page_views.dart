@@ -8,6 +8,7 @@ import '../model/chat.dart';
 import '../model/page.dart';
 import 'decisions_state.dart';
 import 'chat_models.dart';
+import 'page_edits_kept.dart' show pageEditsKeptProvider;
 import 'page_life.dart';
 import 'page_texts.dart';
 import 'page_web.dart';
@@ -107,6 +108,7 @@ class PageViews {
             page,
             _ref.read(pageWebProvider),
             texts: AgentPageTexts(_ref.read(backendProvider), page),
+            kept: _ref.read(pageEditsKeptProvider).of('page ${page.value}'),
             markdown: _ref.read(agentPageProvider(page))?.markdown ?? false,
           ),
           null,

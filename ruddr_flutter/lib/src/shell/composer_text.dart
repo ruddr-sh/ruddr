@@ -339,30 +339,6 @@ const _plus = 0x2B, _equals = 0x3D;
 /// A character textf reads as no mark of its own, in place of one.
 const _plain = 0xE000;
 
-/// The style of each of [text]'s characters as a composer draws it (shell.md,
-/// *Formatted messages*), its marks muted ([ComposerText]), for words a
-/// composer doesn't hold, as a Markdown page's block open where you read it
-/// (A268): [context] stands under a [ComposerMarks], and [field] is the
-/// style of the words around them, in their colour.
-List<TextStyle?> composerStylesOf(
-  BuildContext context,
-  String text,
-  TextStyle field,
-) {
-  final textf = TextfEditingController();
-  try {
-    return ComposerText._stylesOf(
-      textf,
-      context,
-      text,
-      field,
-      Palette.of(context),
-    );
-  } finally {
-    textf.dispose();
-  }
-}
-
 /// [next], what a box's field is to hold after [had], with an edge on each
 /// side of every chip's mark ([chipEdge]), whatever makes the change: the
 /// keyboard, a pick, a paste, a drop or a draft (A698). A chip and its edges

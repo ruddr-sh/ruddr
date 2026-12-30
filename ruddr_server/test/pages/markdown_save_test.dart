@@ -125,6 +125,40 @@ void main() {
     },
   );
 
+  test(
+    'Given the text you edited, its lines "a" and "b" each ending in "\\n", unchanged since, '
+    'when you take both out, '
+    'then nothing is left in the file, no line end either (A758).',
+    () {
+      const edited = 'a\nb\n';
+
+      final result = savedOn(
+        edited: edited,
+        now: edited,
+        changes: [MarkdownChange(from: 1, to: 2, lines: [])],
+      );
+
+      expect(result.text, '');
+    },
+  );
+
+  test(
+    'Given the text you edited, its lines "a" and "b" each ending in "\\r\\n", unchanged since, '
+    'when you take both out, '
+    'then nothing is left in the file, no line end either (A758).',
+    () {
+      const edited = 'a\r\nb\r\n';
+
+      final result = savedOn(
+        edited: edited,
+        now: edited,
+        changes: [MarkdownChange(from: 1, to: 2, lines: [])],
+      );
+
+      expect(result.text, '');
+    },
+  );
+
   group(
     'Given the text you edited, its lines "a" and "b", "a" ending in "\\r\\n" and "b" the file\'s last, ending in nothing, unchanged since,',
     () {

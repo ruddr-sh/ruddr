@@ -5,7 +5,9 @@ import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../model/markdown_edits.dart';
 import '../model/page.dart';
+import '../model/page_typing.dart';
 import '../model/quoted_words.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -18,6 +20,7 @@ import 'decisions_state.dart' show PageSpot;
 import 'on_show.dart';
 import 'page_drawn.dart';
 import 'page_edit.dart';
+import 'page_edits_kept.dart' show PageEditKept;
 import 'page_find.dart';
 import 'page_reading.dart';
 import 'page_texts.dart';
@@ -258,8 +261,15 @@ class AgentPageLife extends PageLife<PageSurface> {
     PageId page,
     PageWeb web, {
     PageTexts? texts,
+    PageEditKept? kept,
     bool markdown = false,
-  }) : this.at(web, web.pageRoot(page), texts: texts, markdown: markdown);
+  }) : this.at(
+         web,
+         web.pageRoot(page),
+         texts: texts,
+         kept: kept,
+         markdown: markdown,
+       );
 
   /// One whose versions load from [_root], which it lets go as it goes, as a
   /// Markdown file of Files', drawn by the server (A269), its notes on the
@@ -272,6 +282,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     this.onLines = false,
     this._stands,
     this._texts,
+    this._kept,
     bool markdown = false,
   }) : _markdown = markdown,
        super(
@@ -283,37 +294,84 @@ class AgentPageLife extends PageLife<PageSurface> {
       _ => PageReading(),
     };
     _hear();
-    editing.addListener(_edited);
+    editing
+      ..onTyped = _keeps
+      ..addListener(_edited);
     _leaveHeld = HeldHere.join(() => editing.holds || editing.saving);
   }
 
-  /// Your edit of the page where you read it, a Markdown page's (A268):
-  /// each of its views is dressed in it, Edit taking clicks on its blocks
-  /// and Ctrl+S saving once you changed it, the one loading beside the one
-  /// shown too, so that whichever shows is as the bar says; while it holds
-  /// words of yours, a newer version waits beside the one you edit, as
-  /// while you write a note ([hold]), and its view is kept
-  /// (page_views.dart).
+  /// Your edit of the page where you read it, a Markdown page's (A268), in the view
+  /// it shows ([_types]); while it holds words of yours, a newer version waits
+  /// beside the one you edit, as while you write a note ([hold]), and its view is
+  /// kept (page_views.dart).
   final editing = PageEditing();
   var _holdsEdits = false;
 
   /// Leaves [HeldHere], which it joins for your changes to its page.
   late final VoidCallback _leaveHeld;
-  var _editDress = (on: false, saves: false);
+
+  /// Your changes to its page as this device keeps them, which it opens with; null
+  /// where it keeps none. And the text of the version they're to.
+  final PageEditKept? _kept;
+  var _editedText = '';
+
+  void _keeps(MarkdownEdits? edits) =>
+      _kept?.edit = edits == null || edits.count == 0
+      ? null
+      : (edits: edits, text: _editedText);
 
   void _edited() {
-    final dress = _editDressNow;
-    if (dress != _editDress) {
-      _editDress = dress;
-      unawaited(
-        _putOnEach((view) => view.edit(on: dress.on, saves: dress.saves)),
-      );
-    }
+    _types();
     if (editing.holds != _holdsEdits) {
       _holdsEdits = editing.holds;
       if (!_holds) _goOn();
     }
-    _changesHands();
+  }
+
+  /// Has the view shown draw the page as you type in it, from Edit or Markdown on:
+  /// the version it shows, or, with no words of yours to hold another, the next one
+  /// once that's shown, the caret where it stood in what's the same. A save that
+  /// wrote all your words leaves them there until what it wrote shows.
+  void _types() {
+    final shown = this.shown;
+    final view = _surface;
+    if (_disposed || _aside || shown == null || view is! DrawnSurface) return;
+    final typing = editing.typing;
+    if (typing == null) {
+      final kept = switch (_kept?.edit) {
+        (:final edits, :final text)
+            when edits.version == shown && text == view.text =>
+          edits,
+        _ => null,
+      };
+      if (editing.mode == PageMode.read && kept == null) {
+        return view.types(on: false);
+      }
+      _editedText = view.text;
+      final begun = PageTyping(
+        MarkdownEdits.of(shown, view.text),
+        mdx: view.mdx,
+      );
+      if (kept != null) begun.edits = kept;
+      // It tells, and comes back here.
+      editing.typing = begun;
+      return;
+    }
+    if (typing.edits.version != shown && !editing.holds) {
+      _editedText = view.text;
+      typing.edits = MarkdownEdits.of(shown, view.text);
+    }
+    view.types(
+      typing: typing,
+      changes: editing.showsChanges,
+      on: editing.mode == PageMode.edit,
+      waits: editing.saving,
+    );
+  }
+
+  /// Has the page take what you type, from your click on Edit on.
+  void typesNow() {
+    if (_surface case final DrawnSurface view) view.takesKeys();
   }
 
   /// What the versions of a Markdown page say, for the app to draw them itself
@@ -324,32 +382,18 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// of it: how large its words are, and its Find.
   late final PageReading reading;
 
-  /// Whether the app draws its page, and no web view: a Markdown one where you
-  /// read it. Where you edit it, until your changes are saved or dropped, its web
-  /// view does.
-  bool get byApp =>
-      _texts != null &&
-      _markdown &&
-      editing.mode != PageMode.edit &&
-      !editing.holds &&
-      !editing.saving;
+  /// Whether the app draws its page, and no web view: a Markdown one.
+  bool get byApp => _texts != null && _markdown;
 
-  /// Shows the version it shows in a view of the other kind, once it's to be drawn
-  /// by the other: loaded beside the one shown, and in its place once it has
-  /// painted where you read ([drawAgain]).
+  /// Shows the version it shows in a view of the other kind, once its row says it's
+  /// to be drawn by the other: loaded beside the one shown, and in its place once
+  /// it has painted where you read, as a newer one is.
   void _changesHands() {
     if (_disposed || _shown == null || _aside) return;
     if (byApp == (_surface is DrawnSurface)) return;
     _again = true;
     unawaited(_follow());
   }
-
-  /// What its views are dressed in of your edit: Edit on, and whether Ctrl+S
-  /// saves; neither while a save is on its way, whose answer is of the text
-  /// you see.
-  ({bool on, bool saves}) get _editDressNow => editing.saving
-      ? (on: false, saves: false)
-      : (on: editing.mode == PageMode.edit, saves: editing.count > 0);
 
   final PageWeb _web;
 
@@ -722,18 +766,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     unawaited(_follow());
   }
 
-  /// Loads the version shown again beside it, as its server draws it, and
-  /// has it take its place once painted, where you are, as a newer one
-  /// does: the page as it was before you changed it where it shows, as
-  /// Discard leaves it (A268). A newer one already on its way takes its
-  /// place instead.
-  void drawAgain() {
-    if (_shown == null || _beside != null) return;
-    _again = true;
-    unawaited(_follow());
-  }
-
-  /// Whether the version shown loads again ([drawAgain]).
+  /// Whether the version shown loads again ([_changesHands]).
   var _again = false;
 
   /// Loads what's wanted, and then what came meanwhile.
@@ -798,7 +831,16 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Loads [view] in its first view, where it was handed over or at its
   /// state for what the panel shows, as far down, under the well while it
   /// goes down there.
-  Future<void> _open(PageVersion view) async {
+  Future<void> _open(PageVersion wanted) async {
+    // Your changes that waited as Ruddr ended are to a version of their own, which
+    // it opens first: a newer one waits beside it, as it does while you type.
+    final view = switch (_kept?.edit) {
+      (:final edits, text: _) when byApp && editing.typing == null => (
+        version: edits.version,
+        file: wanted.file,
+      ),
+      _ => wanted,
+    };
     final surface = _surface;
     final address = _handed?.address ?? _opensAt;
     final y = _handed?.y;
@@ -831,6 +873,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     } while (_opensWith != opens);
     _shown = view;
     _well = false;
+    _types();
     _told();
     _changesHands();
   }
@@ -1015,18 +1058,15 @@ class AgentPageLife extends PageLife<PageSurface> {
       _beside = null;
       _surface = beside;
       // The keys go on in it, as you scroll or find by them.
-      if ((shown, beside) case (
-        DrawnSurface(:final keys),
-        final DrawnSurface next,
-      ) when keys.hasFocus) {
-        next.keys.requestFocus();
-      }
+      final hadKeys = shown is DrawnSurface && shown.keys.hasFocus;
       _hear();
       _shown = view;
       _y = stood;
       // Its pane puts its layer anew, for the places it finds in this version.
       _put = null;
       _setLaid(laid);
+      _types();
+      if (hadKeys && beside is DrawnSurface) beside.takesKeys();
       // A version that came while you were away fades in over the one
       // shown, while its view stands in the window (L260).
       if (_besideAway && _shownIn != null) {
@@ -1107,9 +1147,6 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (onLines) await surface.onLines(true);
     if (!_ownBar) await surface.ownBar(false);
     if (_sendKey) await surface.sendKey(true);
-    if (_editDressNow case final dress when dress.on || dress.saves) {
-      await surface.edit(on: dress.on, saves: dress.saves);
-    }
   }
 
   /// Gives its page the app's [colors], once they changed.

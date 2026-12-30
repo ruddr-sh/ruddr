@@ -1,5 +1,4 @@
 import 'dart:async' show Completer;
-import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -8,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'code_read.dart';
 import 'fixtures.dart' show Projects;
 import 'files_fixtures.dart';
-import 'pages.dart' show FakePageWeb;
 
 // A note on a file's lines as its agent writes the file meanwhile (A617): the
 // moorings in kestrel ([mooringsOnDisk]), and what the note is on.
@@ -58,13 +56,3 @@ List<String> onIn(WidgetTester tester, Finder place) => [
 /// of [card] stands.
 double underLine(WidgetTester tester, Finder card, {required Finder line}) =>
     tester.getTopLeft(card).dy - topOf(tester, line);
-
-/// Where the blocks on lines 3 and 5 of a short draft's page stand in its
-/// window, its First and Second paragraphs.
-const firstBlock = Rect.fromLTWH(28, 96, 704, 23);
-const secondBlock = Rect.fromLTWH(28, 420, 704, 23);
-
-/// The pages of Files' Markdown files, each with those two blocks.
-FakePageWeb draftPages() => FakePageWeb()
-  ..linePlaces[(first: 3, last: 3)] = firstBlock
-  ..linePlaces[(first: 5, last: 5)] = secondBlock;

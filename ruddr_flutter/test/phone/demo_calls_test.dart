@@ -244,7 +244,6 @@ const asTheFakeDoes = {
   'agentPagePicture',
   'pagesStyle',
   'keepPagesStyle',
-  'markdownBlock',
   'agentModels',
   'lookForAgents',
   'agentsMoved',

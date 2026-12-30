@@ -304,7 +304,8 @@ class PagesEndpoint extends Endpoint {
   /// among them whole, but for an [item] you edited, a list's item at any
   /// depth (S423), whose list stands as its items, as where a list or an
   /// item starts before them or goes on past them; null for none there.
-  /// For a block closed after an edit to stand in its place.
+  /// For a block closed after an edit to stand in its place, as an app from
+  /// before A758 asks, 1.0.0 the oldest: one since types in the page itself.
   Future<String?> block(
     Session session,
     String markdown,

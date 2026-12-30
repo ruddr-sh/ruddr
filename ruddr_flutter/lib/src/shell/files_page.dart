@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import '../model/markdown_edits.dart' show MarkdownEdits;
 import '../model/review.dart' show CodeSide;
 import '../widgets/reported.dart';
 import 'files_state.dart';
+import 'page_edits_kept.dart';
 import 'page_life.dart';
 import 'page_texts.dart';
 import 'page_web.dart';
@@ -29,14 +31,13 @@ bool filesReadsAsPage(String path) => isMarkdownFile(path);
 /// ([AgentPageLife]), whose versions are the texts Files reads of the file,
 /// each drawn by the app itself (A756), and the texts your edit can be of.
 ///
-/// Where a web view shows one, as while you edit it or in your browser, a
-/// version is its text and that text's drawing by the server (S433), which its
-/// address serves the same at each load ([PageWeb.fileRoot]), so that Edit's
-/// lines are those it shows. The server draws the file as it stands, naming no
+/// Where a web view shows one, as in your browser, a version is its text and that
+/// text's drawing by the server (S433), which its address serves the same at each
+/// load ([PageWeb.fileRoot]). The server draws the file as it stands, naming no
 /// text: once drawn, the file is read again, and a text that moved meanwhile is
 /// the next version.
 class FilesPage extends ChangeNotifier {
-  FilesPage(this.at, PageWeb web, this._backend) {
+  FilesPage(this.at, PageWeb web, this._backend, {this._kept}) {
     _root = _DrawnFirst(
       web.fileRoot(
         at.project,
@@ -53,6 +54,7 @@ class FilesPage extends ChangeNotifier {
       onLines: true,
       stands: _standIn,
       texts: FilesPageTexts(_backend, at, textOf),
+      kept: _kept,
       markdown: true,
     );
   }
@@ -63,11 +65,14 @@ class FilesPage extends ChangeNotifier {
   final Backend _backend;
   late final PageRoot _root;
 
+  /// Your changes to it as this device keeps them (A758); null where it keeps none.
+  final PageEditKept? _kept;
+
   /// Its view's life, and your edit of it ([AgentPageLife.editing]).
   late final AgentPageLife life;
 
   /// The lines of [fileShown] that its page's [lines] stand for, which its
-  /// script names its blocks by as you edit it (A301): your changes waiting
+  /// blocks are named by as you type in it (A301): your changes waiting
   /// move them; with none, they're the same, as on the phone, where it isn't
   /// edited (A302).
   BlockLines linesInFile(BlockLines lines) => switch (life.editing.edits) {
@@ -88,14 +93,7 @@ class FilesPage extends ChangeNotifier {
     if (_saved case (:final of, :final saved) when identical(of, edits)) {
       return saved;
     }
-    final saved = FilesFile(
-      worktree: file.worktree,
-      path: file.path,
-      full: file.full,
-      text: edits.written.join('\n'),
-      language: file.language,
-      wslDistro: file.wslDistro,
-    );
+    final saved = _reading(file, edits.written.join('\n'));
     _saved = (of: edits, saved: saved);
     return saved;
   }
@@ -235,15 +233,45 @@ class FilesPage extends ChangeNotifier {
   /// and which waits there while your changes hold the one shown.
   void read(FilesFile file) {
     if (_gone || file.text == null || file.hash == _hash) return;
+    if (_version == null) _takesKept(file);
     _hash = file.hash;
     final version = (_version ?? 0) + 1;
     _version = version;
     _versions[version] = (file: file, drawn: null);
-    final kept = {version, ?life.shown, ?life.editing.edits?.version};
+    final kept = {
+      version,
+      life.shown ?? _firstText,
+      ?life.editing.edits?.version,
+    };
     _versions.removeWhere((each, _) => !kept.contains(each));
     life.show((version: version, file: '${at.path}.html'));
     notifyListeners();
   }
+
+  /// Your changes that waited as Ruddr ended are to its first text here: [file]'s,
+  /// or, where that has changed since, the one they were made on, which it shows
+  /// before it.
+  void _takesKept(FilesFile file) {
+    final kept = _kept?.edit;
+    if (kept == null) return;
+    final (:edits, :text) = kept;
+    _kept!.edit = (edits: edits.asOf(_firstText), text: text);
+    if (text == file.text) return;
+    _version = _firstText;
+    _versions[_firstText] = (file: _reading(file, text), drawn: null);
+  }
+
+  static const _firstText = 1;
+
+  /// [file] where it reads [text].
+  static FilesFile _reading(FilesFile file, String text) => FilesFile(
+    worktree: file.worktree,
+    path: file.path,
+    full: file.full,
+    text: text,
+    language: file.language,
+    wslDistro: file.wslDistro,
+  );
 
   /// Has the server draw version [version], before a web view loads it. Where the
   /// file has moved on since, what it reads now is the next version, and this one
@@ -298,17 +326,25 @@ class _DrawnFirst implements PageRoot {
 /// asleep until you come back to it, Save or Discard, as a page's view is
 /// (A268; page_views.dart).
 class FilesPages {
-  FilesPages(this._web, this._backend);
+  FilesPages(this._web, this._backend, this._edits);
 
   final PageWeb _web;
   final Backend _backend;
+  final PageEditsKept _edits;
   final _kept = <FilesAt, FilesPage>{};
 
   /// The page of the file at [at]: the one kept, awake again, or a new one.
   FilesPage take(FilesAt at) {
     final kept = _kept.remove(at);
     if (kept == null) {
-      return FilesPage(at, _web, _backend);
+      return FilesPage(
+        at,
+        _web,
+        _backend,
+        kept: _edits.of(
+          'file ${jsonEncode([at.project.value, at.worktree, at.path])}',
+        ),
+      );
     }
     kept.life.resume();
     return kept;
@@ -336,6 +372,7 @@ final filesPagesProvider = Provider<FilesPages>((ref) {
   final pages = FilesPages(
     ref.watch(pageWebProvider),
     ref.watch(backendProvider),
+    ref.watch(pageEditsKeptProvider),
   );
   ref.onDispose(pages.dispose);
   return pages;
