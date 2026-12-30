@@ -117,7 +117,7 @@ import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
 import 'composer_images.dart'
-    show AttachButton, composerImagesProvider, keptImagesOf;
+    show AttachButton, composerImagesProvider, keptImagesOf, noImagesOnGitHub;
 import 'composer_text.dart' show ComposerMarks, composerStylesOf;
 import 'github_row.dart' show commentWho;
 import 'on_its_way.dart'

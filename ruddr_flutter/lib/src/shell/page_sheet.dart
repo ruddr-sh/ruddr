@@ -1195,7 +1195,7 @@ class _Dropped extends HookConsumerWidget {
 /// GitHub thread*), your first words begin your [note] in it, the box
 /// keeping its words by the thread's key until they do. Where its thread
 /// holds a draft for GitHub, GitHub's or one on your note's lines, Draft
-/// comment stands under it ([DraftCommentChip]), Drafted once a draft
+/// comment stands under it ([DraftCommentChip]), Draft again once a draft
 /// stands, [draft]: the words in the box go with it, asking the agent
 /// for your words on GitHub. Once Edit put a draft's words in it, its Send
 /// keeps them as your edit of the draft, until they go or you empty it
@@ -1385,6 +1385,7 @@ class _NoteField extends ConsumerWidget {
         ),
         send: composes ? BoxSend.none : BoxSend.whileWritten,
         growsUp: false,
+        noImages: comments ? noImagesOnGitHub : null,
         typeIn: ask,
         hint: switch (comments) {
           true => 'Write a reply for GitHub',

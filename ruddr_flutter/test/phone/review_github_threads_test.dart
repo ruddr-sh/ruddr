@@ -14,6 +14,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/keys.dart' show findTip;
 import '../support/semantics.dart';
+import 'review_github_comment_test.dart' show openSheetOn;
 
 // A PR's threads on GitHub on the phone (A197; review.md, *The phone*: "a
 // tap on ringed lines opens their thread as the phone's sheet, with reply,
@@ -81,7 +82,7 @@ void main() {
   testWidgets(
     "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43 and the comment its agent drafted on them, "
     "when its list's Threads, the note's row and its sheet's box are tapped, "
-    "then the sheet shows the draft as your comment, drafted by its agent, and Drafted in the box's foot.",
+    "then the sheet shows the draft as your comment, drafted by its agent, and Draft again in the box's foot (L735).",
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -110,11 +111,44 @@ void main() {
               )
               .evaluate()
               .length,
-          drafted: inReviewSheet(
-            find.text(DraftCommentChip.draftedLabel),
+          again: inReviewSheet(
+            find.text(DraftCommentChip.againLabel),
           ).evaluate().length,
         ),
-        (draft: 1, drafted: 1),
+        (draft: 1, again: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43 open on its sheet, and \"Say why, too.\" written in its box, "
+    "when Design pages' draft of your comment comes, "
+    "then the box keeps your words, and its Draft comment reads Draft again (L735).",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note],
+        github: PullReview.githubOf(threads: const []),
+      );
+      await openReviewOnPhone(tester, backend);
+      await openSheetOn(tester, 'Lines 42–43  picker.dart');
+      final box = inReviewSheet(find.byType(EditableText));
+      await tester.enterText(box, 'Say why, too.');
+      await letFootOpen(tester);
+
+      backend.draftInPageNote(ReviewPage.id, 'n1', 'It returns early.');
+      await letPageSettle(tester);
+
+      expect(
+        (
+          words: tester.widget<EditableText>(box).controller.text,
+          first: inReviewSheet(
+            find.text(DraftCommentChip.label),
+          ).evaluate().length,
+          again: inReviewSheet(
+            find.text(DraftCommentChip.againLabel),
+          ).evaluate().length,
+        ),
+        (words: 'Say why, too.', first: 0, again: 1),
       );
     },
   );

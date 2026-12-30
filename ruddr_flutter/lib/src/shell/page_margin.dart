@@ -2029,7 +2029,7 @@ class NewNoteCard extends StatelessWidget {
     this.footAtRest = true,
     this.footGone = false,
     this.preview,
-    this.takesImages = true,
+    this.noImages,
     this.typeIn,
     this.title,
     this.answers,
@@ -2046,9 +2046,9 @@ class NewNoteCard extends StatelessWidget {
   /// place's lists have them for none.
   final FilesFor? files;
 
-  /// Whether its place takes images ([MessageBox.takesImages]): an issue's
-  /// box, whose words go to GitHub alone (S516), takes none.
-  final bool takesImages;
+  /// Why it takes no image now ([MessageBox.noImages]), as a review's new
+  /// note and an issue's box on Comment.
+  final String? noImages;
 
   /// An ask to put you in its field ([MessageBox.typeIn]), as the phone's
   /// sheet that holds an issue's box makes as it opens.
@@ -2252,8 +2252,7 @@ class NewNoteCard extends StatelessWidget {
                     footAtRest: footAtRest,
                     footGone: footGone,
                     preview: preview,
-                    takesImages: takesImages,
-                    chips: takesImages,
+                    noImages: noImages,
                     typeIn: typeIn,
                   );
                 },

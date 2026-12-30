@@ -130,6 +130,22 @@ List<YourImage> imagesHeld(WidgetTester tester) => [
     for (final each in images) each.image,
 ];
 
+/// The images waiting in the box in [place], by their names, and what it
+/// says of one that stayed out, if anything.
+({String waiting, String? said}) imagesIn(WidgetTester tester, Finder place) {
+  Finder within(Finder finder) => find.descendant(of: place, matching: finder);
+  return (
+    waiting: tester
+        .widgetList<ImageChip>(within(find.byType(ImageChip)))
+        .map((chip) => chip.image.name)
+        .join(', '),
+    said: tester
+        .widgetList<Text>(within(find.textContaining("couldn't be attached")))
+        .map((said) => said.data)
+        .firstOrNull,
+  );
+}
+
 /// Writes [text] where the caret is in the composer that has the keys, as
 /// typing it does, after what it holds.
 Future<void> typeInComposer(WidgetTester tester, String text) =>
