@@ -12,16 +12,17 @@ import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
 import '../widgets/control.dart';
-import '../widgets/count_pill.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/head_ground.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
-import 'chat_terminals.dart' show PrintedDot;
+import '../widgets/width_builder.dart';
+import 'chat_doors.dart' show DoorIcon, DoorIconLook;
 import 'chat_list.dart' show rowGround;
 import 'chat_menu.dart' show ArchivedFoot;
 import 'find_field.dart' show findsIn;
@@ -52,19 +53,25 @@ bool needsYouIn(
       waitsIn({for (final chat in inProject) chat.id}, decisions);
 }
 
-/// The open project's views (app.css's `.pmenu`): Overview, Decisions with
-/// how many of them wait on you, Not blocking ones among them, as a chat's
-/// door counts its own (the decisions page's view state, How it behaves 1),
-/// Pages with how many of its pages wait on you (L121), then Notes, which
-/// counts none, as nothing in it waits on you (navigation.md, *Doors, menus
-/// and keys*, rule 6), then, for a project on GitHub and on the desktop
-/// alone, PRs, which counts none, as its lanes are read as it opens (A381),
-/// and Code with how many rows of its work wait on you (A115), then
-/// Terminals with a dot while one of its terminals printed
-/// since you last looked at it, as a chat's door's (A258; terminal.md,
-/// p8 A), each with its icon. The one
-/// the chat area shows is selected, and the selection glides to the one you
-/// open. On the phone, at touch size, each opens as a screen over Home.
+/// The open project's views, as icons side by side over its chats (page 106's
+/// `.ricons`; github-issues/p2 A; navigation.md, *Doors, menus and keys*):
+/// - Overview;
+/// - Decisions, with how many of them wait on you, Not blocking ones among
+///   them, as a chat's door counts its own (the decisions page's view state,
+///   How it behaves 1);
+/// - Pages, with how many of its pages wait on you (L121);
+/// - Notes, which counts none, as nothing in it waits on you;
+/// - for a project on GitHub, Issues, which counts none, as what needs you
+///   calls through the inbox (A400; github.md, *Nothing here calls you*), and
+///   PRs, none either, as its lanes are read as it opens (A381);
+/// - Code, with how many rows of its work wait on you (A115);
+/// - Terminals, with a dot while one of its terminals printed since you last
+///   looked at it, as a chat's door's (A258; terminal.md, p8 A).
+///
+/// They share one row, each as wide as its share of it; in a rail under
+/// [oneRowFrom] wide they stand in two, the first half on top. The one the
+/// chat area shows is selected, and the selection glides to the one you open.
+/// On the phone, at touch size, each opens as a screen over Home.
 class ProjectViews extends ConsumerWidget {
   const ProjectViews({super.key, required this.project, required this.page});
 
@@ -73,9 +80,19 @@ class ProjectViews extends ConsumerWidget {
   /// The view the chat area shows; null while it shows a chat.
   final ProjectPage? page;
 
+  /// How wide the rail is at the least for all of them to stand in one row.
+  static const oneRowFrom = 260.0;
+
+  /// What the rail keeps of its width beside them: 8 at each side, and its
+  /// line.
+  static const _railKeeps = 17.0;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final views = ref.read(railProvider.notifier);
+    final palette = Palette.of(context);
+    final sizes = Sizes.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
     final waiting = ref.watch(
       decisionsProvider.select(
         (decisions) => [
@@ -84,86 +101,68 @@ class ProjectViews extends ConsumerWidget {
         ].length,
       ),
     );
+    final shown = {
+      for (final view in ProjectPage.values)
+        if (view.isIn(project))
+          view: ProjectViewRow(
+            glyph: switch (view) {
+              ProjectPage.overview => Glyphs.grid,
+              ProjectPage.decisions => Glyphs.decide,
+              ProjectPage.pages => Glyphs.pages,
+              ProjectPage.notes => Glyphs.sticky,
+              ProjectPage.issues => Glyphs.issue,
+              ProjectPage.pullRequests => Glyphs.pullRequest,
+              ProjectPage.code => Glyphs.code,
+              ProjectPage.terminals => Glyphs.terminal,
+            },
+            label: view.label,
+            count: switch (view) {
+              ProjectPage.decisions => waiting,
+              ProjectPage.pages => ref.watch(
+                projectPagesWaitingProvider(project.id),
+              ),
+              ProjectPage.code => ref.watch(
+                projectWorkWaitingProvider(project.id),
+              ),
+              _ => 0,
+            },
+            dot: view == ProjectPage.terminals
+                ? ref.watch(projectTerminalsUnseenProvider(project.id))
+                : null,
+            selected: page == view,
+            onTap: () => views.openPage(view),
+          ),
+    };
     return Semantics(
       container: true,
       label: "The project's views",
-      child: GlideColumn(
-        gap: 1,
-        selected: switch (page) {
-          final page? => ValueKey(page),
-          null => null,
-        },
-        selection: const _RailSelection(),
-        children: [
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.overview),
-            glyph: Glyphs.grid,
-            label: ProjectPage.overview.label,
-            selected: page == ProjectPage.overview,
-            onTap: () => views.openPage(ProjectPage.overview),
-          ),
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.decisions),
-            glyph: Glyphs.decide,
-            label: ProjectPage.decisions.label,
-            count: waiting,
-            selected: page == ProjectPage.decisions,
-            onTap: () => views.openPage(ProjectPage.decisions),
-          ),
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.pages),
-            glyph: Glyphs.pages,
-            label: ProjectPage.pages.label,
-            count: ref.watch(projectPagesWaitingProvider(project.id)),
-            selected: page == ProjectPage.pages,
-            onTap: () => views.openPage(ProjectPage.pages),
-          ),
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.notes),
-            glyph: Glyphs.note,
-            label: ProjectPage.notes.label,
-            selected: page == ProjectPage.notes,
-            onTap: () => views.openPage(ProjectPage.notes),
-          ),
-          // A project on GitHub has its issues, over its PRs, with no count
-          // and no dot: what needs you calls through the inbox (A400;
-          // github.md, *Nothing here calls you*), on the phone too (A473).
-          if (ProjectPage.issues.isIn(project))
-            ProjectViewRow(
-              key: const ValueKey(ProjectPage.issues),
-              glyph: Glyphs.issue,
-              label: ProjectPage.issues.label,
-              selected: page == ProjectPage.issues,
-              onTap: () => views.openPage(ProjectPage.issues),
+      child: HeadGround(
+        // Their counts are ringed in what they stand on.
+        color: sizes.rowsOnPage ? palette.page : palette.surface,
+        child: Padding(
+          padding: sizes.viewsPadding,
+          child: WidthBuilder(
+            builder: (context, width) => GlideColumn(
+              selected: switch (page) {
+                final page? => ValueKey(page),
+                null => null,
+              },
+              selection: const _RailSelection(),
+              children: [
+                for (final MapEntry(key: view, value: row) in shown.entries)
+                  GlideTile(
+                    key: ValueKey(view),
+                    columns: phone || width + _railKeeps >= oneRowFrom
+                        ? shown.length
+                        : (shown.length / 2).ceil(),
+                    across: sizes.rowsGap,
+                    down: sizes.rowsGap,
+                    child: row,
+                  ),
+              ],
             ),
-          // A project on GitHub has its PRs (A381), on the phone too
-          // (github.md, *Pull requests on the phone*; A472); none counts,
-          // as its lanes are read once it opens (*Reads and refresh*).
-          if (ProjectPage.pullRequests.isIn(project))
-            ProjectViewRow(
-              key: const ValueKey(ProjectPage.pullRequests),
-              glyph: Glyphs.pullRequest,
-              label: ProjectPage.pullRequests.label,
-              selected: page == ProjectPage.pullRequests,
-              onTap: () => views.openPage(ProjectPage.pullRequests),
-            ),
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.code),
-            glyph: Glyphs.code,
-            label: ProjectPage.code.label,
-            count: ref.watch(projectWorkWaitingProvider(project.id)),
-            selected: page == ProjectPage.code,
-            onTap: () => views.openPage(ProjectPage.code),
           ),
-          ProjectViewRow(
-            key: const ValueKey(ProjectPage.terminals),
-            glyph: Glyphs.terminal,
-            label: ProjectPage.terminals.label,
-            dot: ref.watch(projectTerminalsUnseenProvider(project.id)),
-            selected: page == ProjectPage.terminals,
-            onTap: () => views.openPage(ProjectPage.terminals),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -205,13 +204,14 @@ class _RailSelection extends StatelessWidget {
   );
 }
 
-/// One of a project's views (app.css's `.prow`): its icon, its name, and how
-/// many of what it holds wait on you at its end, a [CountPill] on the
-/// accent, as a chat's doors count them, none while none does; or, with a
-/// [dot], the dot that says a terminal printed while hidden, there while
-/// it's true (design page 38's `.pmenu .prow .tdot`). Hovered, or
-/// selected, it is drawn in ink on a list row's ground ([rowGround]), at
-/// the form factor's size.
+/// One of a project's views, as its icon (page 106's `.ricons .ib`): its name
+/// is its tip, on a rest on the desktop and on a long press on the phone, and
+/// what screen readers hear. How many of what it holds wait on you stands on
+/// its icon's corner, as on a chat's doors ([DoorIcon]), none while none does;
+/// or, with a [dot], the dot that says a terminal printed while hidden, there
+/// while it's true. Its ground, a list row's ([rowGround]), rises under the
+/// pointer, and its ink deepens while it is selected, as a door's do, at the
+/// form factor's size. It is as wide as the room it's given.
 class ProjectViewRow extends StatelessWidget {
   const ProjectViewRow({
     super.key,
@@ -238,15 +238,7 @@ class ProjectViewRow extends StatelessWidget {
     final palette = Palette.of(context);
     final sizes = Sizes.of(context);
     final ground = rowGround(context);
-    // Its count at the size a chat's doors count theirs: the header's on the
-    // desktop, the doors row's on the phone.
-    final (
-      countAcross,
-      countSide,
-      countSize,
-    ) = FormFactor.of(context) == FormFactor.phone
-        ? (18.0, 5.0, 11.5)
-        : (16.0, 4.0, 10.5);
+    final dot = this.dot;
     return Control(
       onTap: onTap,
       on: selected,
@@ -258,57 +250,28 @@ class ProjectViewRow extends StatelessWidget {
           : dot == true
           ? 'one printed while hidden'
           : null,
+      tip: label,
+      tipOnPhone: true,
       opaque: true,
       builder: (context, look, _) => Container(
         height: sizes.menuRow,
-        padding: sizes.viewRowPadding,
-        // The selection's ground is drawn under it; a hovered row
-        // takes its own.
-        decoration: sizes.rowDecoration(
-          selected ? null : ground.withValues(alpha: ground.a * look.lit),
+        // The selection's ground is drawn under it; a hovered one takes its
+        // own.
+        decoration: ControlDecoration(
+          color: selected
+              ? null
+              : ground.withValues(alpha: ground.a * look.lit),
         ),
-        child: Row(
-          children: [
-            // Its icon darkens only while it is selected.
-            Glyph(
-              glyph,
-              size: 14,
-              color: Color.lerp(palette.ink3, palette.ink2, look.on),
-            ),
-            SizedBox(width: sizes.viewRowSpacing),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: sizes.rowName,
-                  color: Color.lerp(palette.ink2, palette.ink, look.lit),
-                ),
-              ),
-            ),
-            if (dot case final dot?)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: PrintedDot(shown: dot),
-              )
-            else if (count > 0)
-              CountPill(
-                count,
-                across: countAcross,
-                side: countSide,
-                decoration: BoxDecoration(
-                  color: palette.accent,
-                  borderRadius: BorderRadius.circular(countAcross / 2),
-                ),
-                style: TextStyle(
-                  fontSize: countSize,
-                  fontWeight: FontWeight.w600,
-                  height: 1,
-                  color: palette.onAccent,
-                ),
-              ),
-          ],
+        child: Center(
+          child: DoorIcon(
+            look: FormFactor.of(context) == FormFactor.phone
+                ? DoorIconLook.phone
+                : DoorIconLook.desktop,
+            glyph: glyph,
+            ink: Color.lerp(palette.ink2, palette.ink, look.on)!,
+            waiting: dot == true ? 1 : count,
+            dot: dot != null,
+          ),
         ),
       ),
     );

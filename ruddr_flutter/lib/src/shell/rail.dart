@@ -622,6 +622,8 @@ class _ViewsOf extends HookConsumerWidget {
         ),
         Fold(
           fades: true,
+          // Their counts rise over the views' top, as a door's does.
+          cutsOpen: false,
           child: projects && project != null
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -7,12 +7,17 @@ import '../support/app.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/motion.dart';
+import '../support/project_terminals.dart' show projectViewNamed;
 import '../support/system.dart';
 
-/// Taps [text] and waits out what it moves: an agent at work never lets the
-/// window come to rest.
-Future<void> tapAndWait(WidgetTester tester, String text) async {
-  await tester.tap(find.text(text));
+/// Taps [text] and waits out what it moves.
+Future<void> tapAndWait(WidgetTester tester, String text) =>
+    tapOnAndWait(tester, find.text(text));
+
+/// Taps what [on] finds and waits out what it moves: an agent at work never
+/// lets the window come to rest.
+Future<void> tapOnAndWait(WidgetTester tester, Finder on) async {
+  await tester.tap(on);
   await tester.pump();
   await tester.pump(motionLimit);
   await tester.pump();
@@ -31,7 +36,7 @@ Future<void> openFieldNotebook(WidgetTester tester) async {
 Future<void> openKestrelsNotes(WidgetTester tester) async {
   await showChat(tester, ChatState.designPages.id);
   await tapAndWait(tester, 'Projects');
-  await tapAndWait(tester, 'Notes');
+  await tapOnAndWait(tester, projectViewNamed('Notes'));
   await tester.tapAt(
     tester.getRect(find.text(NotesState.emulator.title)).centerRight -
         const Offset(2, 0),

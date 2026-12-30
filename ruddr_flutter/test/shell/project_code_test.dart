@@ -153,15 +153,15 @@ void main() {
 
           expect(
             (
-              below:
-                  tester.getRect(projectView('Code')).top >
-                  tester.getRect(projectView('Notes')).top,
+              after:
+                  tester.getRect(projectView('Code')).left >=
+                  tester.getRect(projectView('Notes')).right,
               count: find
                   .descendant(of: projectView('Code'), matching: find.text('1'))
                   .evaluate()
                   .length,
             ),
-            (below: true, count: 1),
+            (after: true, count: 1),
           );
         },
       );

@@ -6,7 +6,6 @@ import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart';
 import 'package:ruddr_flutter/src/shell/project_view.dart';
-import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/toast.dart';
@@ -19,6 +18,8 @@ import 'copy_test.dart' show aMouse, click;
 import 'formatted_composer_test.dart' show Look, charsOfSpan, looksOf;
 import 'team_lines_test.dart' show clipboardOf;
 import '../support/keys.dart' show findTip;
+import '../support/project_terminals.dart'
+    show projectViewIcon, projectViewNamed;
 import '../support/semantics.dart';
 
 /// A backend with every chat at rest and kestrel's three notes.
@@ -115,14 +116,8 @@ double cardShown(WidgetTester tester, Finder card) => tester
     .height;
 
 /// What a screen reader says Notes holds, in the rail.
-String notesCount(WidgetTester tester) => tester
-    .getSemantics(
-      find.descendant(
-        of: find.byType(ProjectViews),
-        matching: find.text('Notes'),
-      ),
-    )
-    .value;
+String notesCount(WidgetTester tester) =>
+    tester.getSemantics(projectViewIcon('Notes')).value;
 
 /// Clicks somewhere on Notes away from every note: its heading.
 Future<void> clickAway(WidgetTester tester) async {
@@ -809,12 +804,7 @@ void main() {
     await pumpApp(tester, backend: kestrelsNotes());
     await showProject(tester, Projects.kestrel.id);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(ProjectViews),
-        matching: find.text('Notes'),
-      ),
-    );
+    await tester.tap(projectViewNamed('Notes'));
     await tester.pump();
     await tester.pump();
 

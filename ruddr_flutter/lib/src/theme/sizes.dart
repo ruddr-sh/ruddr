@@ -33,8 +33,7 @@ class Sizes {
     required this.viewLink,
     required this.viewLinksGap,
     required this.menuRow,
-    required this.viewRowPadding,
-    required this.viewRowSpacing,
+    required this.viewsPadding,
     required this.projectRowPadding,
     required this.projectRowSpacing,
     required this.foldedCount,
@@ -64,8 +63,7 @@ class Sizes {
       viewLink = 20,
       viewLinksGap = 18,
       menuRow = 44,
-      viewRowPadding = const EdgeInsets.symmetric(horizontal: 16),
-      viewRowSpacing = 14,
+      viewsPadding = const EdgeInsets.symmetric(horizontal: 3),
       projectRowPadding = const EdgeInsets.only(left: 20, right: 16),
       projectRowSpacing = 16,
       foldedCount = 13;
@@ -95,8 +93,7 @@ class Sizes {
     viewLink: FontSizes.m,
     viewLinksGap: 14,
     menuRow: 30,
-    viewRowPadding: EdgeInsets.symmetric(horizontal: 8),
-    viewRowSpacing: 10,
+    viewsPadding: EdgeInsets.zero,
     projectRowPadding: EdgeInsets.only(left: 12, right: 8),
     projectRowSpacing: 12,
     foldedCount: FontSizes.s,
@@ -203,14 +200,13 @@ class Sizes {
   final double viewLink;
   final double viewLinksGap;
 
-  /// How tall a row of the open project's views, or of the projects at the
-  /// foot of Projects, is (`.prow`, `.prj`).
+  /// How tall a row of the open project's views is, its icons side by side,
+  /// or of the projects at the foot of Projects (`.ricons`, `.prj`).
   final double menuRow;
 
-  /// The room around a row of the project's views, and between its icon,
-  /// its name and its count (`.prow`).
-  final EdgeInsets viewRowPadding;
-  final double viewRowSpacing;
+  /// The room around the project's views (`.ricons`): on the narrowest phone
+  /// its eight are each as wide as a touch needs.
+  final EdgeInsets viewsPadding;
 
   /// The room around a project's row at the foot of Projects, and between
   /// its colour, its name and its dot (`.prj`).

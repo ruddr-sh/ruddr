@@ -26,7 +26,8 @@ import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
-import '../support/project_terminals.dart' show viewsRead, waitOutMotion;
+import '../support/project_terminals.dart'
+    show projectViewNamed, viewsRead, waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_reviews.dart' show conversation, conversationRow;
@@ -107,7 +108,7 @@ void main() {
       (tester) async {
         await startOnHarborPhone(tester, backend, page: null);
 
-        await tester.tap(find.text('PRs'));
+        await tester.tap(projectViewNamed('PRs'));
         await waitOutMotion(tester);
 
         expect(

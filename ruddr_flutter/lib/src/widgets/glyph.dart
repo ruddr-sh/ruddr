@@ -885,6 +885,18 @@ abstract final class Glyphs {
     PathMark('M6 8h4M6 10.5h4', stroke: 1.2, cap: StrokeCap.round),
   ]);
 
+  /// Page 106's `#i-sticky`: a sticky note, its corner lifted, as a project's
+  /// Notes, apart from Pages' sheet (navigation.md, *Doors, menus and keys*).
+  static const sticky = GlyphData([
+    PathMark(
+      'M3 3.6a.8.8 0 0 1 .8-.8h8.4a.8.8 0 0 1 .8.8v5.7l-3.7 3.9H3.8a.8.8 0 0 '
+      '1-.8-.8z',
+      stroke: 1.35,
+      join: StrokeJoin.round,
+    ),
+    PathMark('M13 9.3H9.3v3.9', stroke: 1.35, join: StrokeJoin.round),
+  ]);
+
   /// The asks page's `#i-eye`: an option's state on the page beside it.
   static const eye = GlyphData([
     PathMark(

@@ -472,7 +472,7 @@ class DoorFace extends StatelessWidget {
     final palette = Palette.of(context);
     // The door you are in reads in ink, the others muted.
     return _IconDoor(
-      look: phone ? _IconDoorLook.phone : _IconDoorLook.desktop,
+      look: phone ? DoorIconLook.phone : DoorIconLook.desktop,
       glyph: glyph,
       ink: Color.lerp(palette.ink2, palette.ink, inside)!,
       ground: ground,
@@ -482,10 +482,10 @@ class DoorFace extends StatelessWidget {
   }
 }
 
-/// The sizes of a door drawn as its icon ([_IconDoor]), the phone's
+/// The sizes of a door drawn as its icon ([DoorIcon]), the phone's
 /// (page 21's `.ic-d`) or the desktop's (design page 70's `.hdoor.i`).
-class _IconDoorLook {
-  const _IconDoorLook({
+class DoorIconLook {
+  const DoorIconLook._({
     required this.width,
     required this.height,
     required this.glyph,
@@ -495,7 +495,7 @@ class _IconDoorLook {
     required this.right,
   });
 
-  static const phone = _IconDoorLook(
+  static const phone = DoorIconLook._(
     width: 34,
     height: 36,
     glyph: 18,
@@ -506,7 +506,7 @@ class _IconDoorLook {
   );
 
   /// The desktop's, as tall as the head's ⋯, its badge `.badge.sm`.
-  static const desktop = _IconDoorLook(
+  static const desktop = DoorIconLook._(
     width: 28,
     height: 28,
     glyph: 14,
@@ -532,15 +532,8 @@ class _IconDoorLook {
   final double right;
 }
 
-/// A door drawn as its [glyph] in [ink], with how many of what it holds
-/// wait on you, [waiting], on a badge in the accent at its top right
-/// corner, ringed in its head's ground ([HeadGround]), none while none does: the door
-/// takes the same room with or without it, so nothing beside it moves as a
-/// count comes or goes (newchat/p1 A). The phone's and the desktop's alike,
-/// each at its [look]'s sizes. Its ground rises by [ground].
-///
-/// With [dot], a dot inside its icon's corner says it in place of the
-/// badge, as Terminals' does (A257).
+/// A door drawn as its [DoorIcon], its ground rising by [ground]: the
+/// phone's and the desktop's alike, each at its [look]'s sizes.
 class _IconDoor extends StatelessWidget {
   const _IconDoor({
     required this.look,
@@ -551,10 +544,56 @@ class _IconDoor extends StatelessWidget {
     this.dot = false,
   });
 
-  final _IconDoorLook look;
+  final DoorIconLook look;
   final GlyphData glyph;
   final Color ink;
   final double ground;
+  final int waiting;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.hoverRaised.withValues(
+          alpha: palette.hoverRaised.a * ground,
+        ),
+        borderRadius: BorderRadius.circular(Radii.control(look.height)),
+      ),
+      child: DoorIcon(
+        look: look,
+        glyph: glyph,
+        ink: ink,
+        waiting: waiting,
+        dot: dot,
+      ),
+    );
+  }
+}
+
+/// A door's [glyph] in [ink], with how many of what it holds wait on you,
+/// [waiting], on a badge in the accent at its top right corner, ringed in the
+/// ground it stands on ([HeadGround]), none while none does: it takes the same
+/// room with or without it, so nothing beside it moves as a count comes or
+/// goes (newchat/p1 A). A chat's doors draw it, and a project's views (L737),
+/// on the phone and the desktop alike, each at its [look]'s sizes.
+///
+/// With [dot], a dot inside its icon's corner says it in place of the
+/// badge, as Terminals' does (A257).
+class DoorIcon extends StatelessWidget {
+  const DoorIcon({
+    super.key,
+    required this.look,
+    required this.glyph,
+    required this.ink,
+    required this.waiting,
+    this.dot = false,
+  });
+
+  final DoorIconLook look;
+  final GlyphData glyph;
+  final Color ink;
   final int waiting;
   final bool dot;
 
@@ -569,15 +608,9 @@ class _IconDoor extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final ring = look.ring;
-    return Container(
+    return SizedBox(
       width: look.width,
       height: look.height,
-      decoration: BoxDecoration(
-        color: palette.hoverRaised.withValues(
-          alpha: palette.hoverRaised.a * ground,
-        ),
-        borderRadius: BorderRadius.circular(Radii.control(look.height)),
-      ),
       child: Stack(
         clipBehavior: Clip.none,
         children: [

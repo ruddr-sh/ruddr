@@ -39,8 +39,8 @@ void main() {
         await showKestrel(tester);
 
         expect(
-          tester.getRect(projectView('Pages')).top,
-          greaterThan(tester.getRect(projectView('Decisions')).top),
+          tester.getRect(projectView('Pages')).left,
+          greaterThanOrEqualTo(tester.getRect(projectView('Decisions')).right),
         );
         expect(
           find.descendant(of: projectView('Pages'), matching: find.text('1')),

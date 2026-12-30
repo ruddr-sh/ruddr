@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/project_view.dart'
     show ProjectPageView, TreeRowFrame;
 import 'package:ruddr_flutter/src/shell/projects_rail.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph;
 
 import 'app.dart';
 import 'captures.dart' show setDesktopDrawingSize;
@@ -130,10 +131,17 @@ Future<void> waitOutMotion(WidgetTester tester) async {
 Finder get projectViews => find.byType(ProjectViews);
 
 /// The project's view named [label] among its views.
-Finder projectViewNamed(String label) => find.ancestor(
-  of: find.descendant(of: projectViews, matching: find.text(label)),
-  matching: find.byType(ProjectViewRow),
+Finder projectViewNamed(String label) => find.descendant(
+  of: projectViews,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is ProjectViewRow && widget.label == label,
+  ),
 );
+
+/// The icon of the project's view named [label], which its screen reader's
+/// words stand round.
+Finder projectViewIcon(String label) =>
+    find.descendant(of: projectViewNamed(label), matching: find.byType(Glyph));
 
 /// The names of the project's views, in their order.
 List<String> viewsRead(WidgetTester tester) => [
