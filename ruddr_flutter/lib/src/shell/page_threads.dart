@@ -124,11 +124,15 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
 /// what it's on, those whose element is gone last. Picking one shows it in
 /// the sheet, a question whole (A78), and takes the page to it. With no
 /// threads, it says how to pin one, or on an issue how to note its words
-/// (A473). A review's threads are its own list's ([ReviewList]).
+/// (A473). What you've begun on it stands among its threads, Begun, counted
+/// nowhere (A704). A review's threads are its own list's ([ReviewList]).
 class PageThreadList extends ConsumerWidget {
-  const PageThreadList({super.key, required this.page});
+  const PageThreadList({super.key, required this.page, this.onBegun});
 
   final PageId page;
+
+  /// Opens the box of a note you'd begun on it, as its row's click does.
+  final ValueChanged<BegunNote>? onBegun;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -138,6 +142,34 @@ class PageThreadList extends ConsumerWidget {
       reading,
     );
     final open = ref.watch(pageQuestionsProvider(page));
+    // What you've begun on it, in page order too, before the threads done with.
+    int placeOf(String key) => reading.notes[key] ?? _unplaced;
+    final threads = withBegun(
+      [
+        for (final note in notes)
+          (
+            at: note.open && !reading.gone(note.id) ? placeOf(note.id) : null,
+            row: (
+              key: '$_noteKey${note.id}',
+              open: note.open,
+              begun: false,
+              row: _NoteRow(page: page, note: note),
+            ),
+          ),
+      ],
+      [
+        for (final each in ref.watch(begunNotesProvider(NotesOn.page(page))))
+          (
+            at: placeOf(each.key),
+            row: (
+              key: '$_noteKey${each.key}',
+              open: true,
+              begun: true,
+              row: _BegunRow(note: each, onTap: () => onBegun?.call(each)),
+            ),
+          ),
+      ],
+    );
     final questions = questionsInPageOrder([
       ...open,
       ...ref.watch(pageSettledQuestionsProvider(page)),
@@ -154,22 +186,19 @@ class PageThreadList extends ConsumerWidget {
           (
             key: '$_questionKey${question.id.value}',
             open: open.contains(question),
+            begun: false,
             row: _QuestionRow(page: page, question: question),
           ),
       ],
-      threads: [
-        for (final note in notes)
-          (
-            key: '$_noteKey${note.id}',
-            open: note.open,
-            row: _NoteRow(page: page, note: note),
-          ),
-      ],
+      threads: threads,
       order: 'in page order',
       none: row?.kind == PageKind.issue ? noIssueThreads : noPageThreadsOnPhone,
     );
   }
 }
+
+/// Where what the page hasn't placed yet stands: after all it has.
+const _unplaced = 0x7fffffff;
 
 /// How a page takes a note with none there yet, as the phone's sheet says
 /// it, a Markdown file drawn as its page too. On an iPhone, where a long
@@ -202,6 +231,35 @@ class _NoteRow extends ConsumerWidget {
           PageShowingScope.of(context, ref).showOnPage(PageNoteShows(note.id)),
     );
   }
+}
+
+/// What a note begun [on] a page, or an issue's words, is on, as the line over
+/// another box and its row say it.
+String begunWhereOnPage(Object on) => switch (PageNoteClick.ofKept(on)) {
+  final on? => '“${noteTitleOf(on.text, on.path, on.words)}”',
+  null => 'the page',
+};
+
+/// The row of a note you've begun, [note], in the phone's sheet's list
+/// (A704): as a thread's, with the pen, its words and Begun.
+class _BegunRow extends ConsumerWidget {
+  const _BegunRow({required this.note, required this.onTap});
+
+  final BegunNote note;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ThreadRow(
+    order: ThreadOrder.wordsFirst,
+    glyph: Glyphs.edit,
+    text: begunLineOf(ref, note.box),
+    end: const BegunEnd(),
+    on: switch (PageNoteClick.ofKept(note.on)) {
+      final on? => onLineOf(noteTitleOf(on.text, on.path, on.words), ''),
+      null => '',
+    },
+    onTap: onTap,
+  );
 }
 
 /// A question's row in its page's list ([PageThreadList]), which opens it
@@ -271,8 +329,32 @@ class _QuestionRow extends ConsumerWidget {
 }
 
 /// One of the phone's sheet's list's: what it's known by, whether it's
-/// [open], and its [row].
-typedef SheetListed = ({String key, bool open, Widget row});
+/// [open], whether it's a note you've [begun], which stands with those open
+/// and is counted with none (A704), and its [row].
+typedef SheetListed = ({String key, bool open, bool begun, Widget row});
+
+/// The rows of a list's [threads], in their order, with those of the notes
+/// you've [begun] among them (A704), each before the first further down than
+/// where it is, [at]; and all before one that has no place there, done with.
+List<SheetListed> withBegun(
+  List<({int? at, SheetListed row})> threads,
+  List<({int at, SheetListed row})> begun,
+) {
+  final left = [...begun]..sort((a, b) => a.at.compareTo(b.at));
+  final rows = <SheetListed>[];
+  void before(int? at) {
+    while (left.isNotEmpty && (at == null || left.first.at < at)) {
+      rows.add(left.removeAt(0).row);
+    }
+  }
+
+  for (final (:at, :row) in threads) {
+    before(at);
+    rows.add(row);
+  }
+  before(null);
+  return rows;
+}
 
 /// The list of threads in the phone's sheet, a page's and a file's alike
 /// (design page 9, *Its threads*; A498, A500): Threads and how many wait
@@ -327,7 +409,10 @@ class SheetThreadList extends HookWidget {
           page: page,
           count: wait != null
               ? null
-              : [...questions, ...threads].where((each) => each.open).length,
+              : [
+                  ...questions,
+                  ...threads,
+                ].where((each) => each.open && !each.begun).length,
           toSend: toSend,
         ),
         ThreadsFilterTabs(
@@ -384,6 +469,9 @@ class _SheetRows extends HookWidget {
     ];
     final asked = shownOf(questions);
     final written = shownOf(threads);
+    final count = threads
+        .where((each) => filter.shows(open: each.open) && !each.begun)
+        .length;
     return SheetFade(
       // Built as far as it shows, however many it holds, all of it in the
       // frame that asks: the sheet is as tall as its rows, so a layout after
@@ -406,7 +494,7 @@ class _SheetRows extends HookWidget {
               _Section(
                 key: const ValueKey('threads'),
                 label: 'Threads',
-                count: written.isEmpty ? '0' : '${written.length}, $order',
+                count: count == 0 ? '0' : '$count, $order',
               ),
               if (written.isEmpty)
                 Padding(

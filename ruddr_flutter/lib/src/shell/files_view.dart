@@ -42,6 +42,8 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/view_swap.dart';
+import '../widgets/zoom.dart';
+import 'begun_notes.dart';
 import 'chat_area.dart' show viewRise;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'code_cursor.dart';
@@ -1427,6 +1429,12 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   NoteOn? _new;
   bool _composing = false;
 
+  /// The box it's written in, its lines' own (A704).
+  KeptBox? _box;
+
+  /// The notes you've begun on the file, as the last build read them.
+  List<FileBegun> _begun = const [];
+
   /// Whether you put the margin away.
   bool _putAway = false;
 
@@ -1833,6 +1841,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       notes: [
         for (final (:thread, :lines, were: _) in notes)
           LayerNote.onLines('thread:${thread.id.value}', onPage(lines)),
+        for (final each in _begun)
+          LayerNote.onLines(each.note.key, onPage(each.lines)),
         if (writing != null) LayerNote.onLines(_newNoteKey, writing),
       ],
       ring: ringed == null ? null : (path: '', text: ''),
@@ -2033,20 +2043,40 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }) {
     _stood =
         _stood ||
+        _begun.isNotEmpty ||
         notes.any((each) => each.thread.open || each.thread.id == focused);
-    return _composing || (!_putAway && _stood && (notes.isNotEmpty || wait));
+    return _composing ||
+        (!_putAway &&
+            _stood &&
+            (notes.isNotEmpty || _begun.isNotEmpty || wait));
   }
 
   /// Puts the margin away while it [shows], a note being written with it,
   /// or brings it back.
-  void _toggleThreads({required bool shows}) => setState(() {
-    _putAway = shows;
-    if (shows) {
-      _composing = false;
-    } else {
-      _stood = true;
-    }
-  });
+  void _toggleThreads({required bool shows}) {
+    setState(() {
+      _putAway = shows;
+      if (shows) {
+        if (_box case final box? when _composing) leaveNote(ref.read, box);
+        _composing = false;
+      } else {
+        _stood = true;
+      }
+    });
+    if (!shows) _asksPlaces();
+  }
+
+  /// Asks its page at once where its blocks are, for the cards that come beside
+  /// it: they stand by theirs from the frame that brings the margin, with motion
+  /// reduced too, as beside a page's pane (A742). What that frame builds then
+  /// keeps it, or lets it go.
+  void _asksPlaces() {
+    final host = _host;
+    if (host == null || _inCode || host.follows) return;
+    _cardsStay = false;
+    host.follow(on: true);
+    _putLayerSoon();
+  }
 
   void _moveMargin(bool shows) {
     if (!_marginInSet) {
@@ -2279,18 +2309,40 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Starts a note on [lines] of the file as it shows, its card opening level
   /// with them, the box focused, the margin coming in for it: of the text its
-  /// code shows, or [of] the one its page does, a Markdown file's.
-  void _startNote(CodeLines lines, {FilesFile? of}) {
-    final now = _fileNow;
-    final on = FileNoteOn.of(lines, of ?? now);
-    keepFileNoteOn(ref, widget.worktree, widget.path, on);
+  /// code shows, or [of] the one its page does, a Markdown file's. What you'd
+  /// begun on them, or on lines they take in, comes with it (A704).
+  void _startNote(CodeLines lines, {FilesFile? of}) => _openNote(
+    fileNoteBox(
+      ref,
+      widget.worktree,
+      widget.path,
+      FileNoteOn.of(lines, of ?? _fileNow),
+      lines: lines,
+      begun: _begun,
+      open: switch ((_box, _newLines)) {
+        (final box?, final lines?) when _composing => (box: box, lines: lines),
+        _ => null,
+      },
+    ),
+  );
+
+  /// Opens the card of the note [note] is on, in its box, and puts you in it;
+  /// the one you were in keeps its words on its row.
+  void _openNote(({NoteOn on, KeptBox box}) note) {
+    final (:on, :box) = note;
+    if (_box case final was? when _composing && was != box) {
+      leaveNote(ref.read, was);
+    }
+    ref.read(boxBesideProvider.notifier).noteOpens(box, on.toKept());
     setState(() {
       _new = on;
+      _box = box;
       _composing = true;
     });
+    _asksPlaces();
     ref
         .read(filesPlaceProvider(widget.files).notifier)
-        .at(on.standsInFile(now).lines.first);
+        .at(on.standsInFile(_fileNow).lines.first);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _composing) _noteFocus.requestFocus();
     });
@@ -2300,17 +2352,18 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   /// next shows (A533); you stay where you type.
   void _composeAgain() {
     if (!mounted || _composing) return;
-    final on = fileNoteBegun(ref, widget.worktree, widget.path);
-    if (on == null) return;
+    final open = fileNoteOpen(ref, widget.worktree, widget.path);
+    if (open == null) return;
     setState(() {
-      _new = on;
+      _new = open.on;
+      _box = open.box;
       _composing = true;
     });
   }
 
   void _closeComposer() {
     if (!_composing) return;
-    keepFileNoteOn(ref, widget.worktree, widget.path, null);
+    if (_box case final box?) leaveNote(ref.read, box);
     setState(() => _composing = false);
     _codeFocus.requestFocus();
   }
@@ -2339,16 +2392,16 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   }
 
   /// Where the block of the note [key] stands beside a Markdown file's
-  /// page (A301), [width] wide, from the page's top, in the app's points,
+  /// page (A301), from the page's top, in the app's points,
   /// as the page tells it in its own; a new note's where it last showed,
   /// first where you clicked it.
-  Rect? _pagePlaceOf(String key, {required double width}) {
+  Rect? _pagePlaceOf(String key) {
     final host = _host!;
     final rect = key == _newNoteKey
         ? _clickedAt
         : host.places.value?.notes[key];
     if (rect == null) return null;
-    final scale = host.scaleAt(width);
+    final scale = host.places.value?.scale ?? 1;
     return Rect.fromLTWH(0, rect.top * scale, 0, rect.height * scale);
   }
 
@@ -2517,6 +2570,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
         }
       }
     }
+    _begun = fileBegunOn(ref, widget.worktree, widget.path, read?.file);
     // Under the tree the margin goes, and comes back as it stood.
     final keepsMargin = _marginShowsWith(
       notes,
@@ -2698,7 +2752,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                         child: _MarkdownTools(
                           page: page,
                           folds: _headFolds,
-                          threads: notes.isNotEmpty || _composing || waits
+                          threads:
+                              notes.isNotEmpty ||
+                                  _begun.isNotEmpty ||
+                                  _composing ||
+                                  waits
                               ? open
                               : null,
                           marginShows: shows,
@@ -2721,7 +2779,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                           ],
                         ),
                       ),
-                      if (!shows && (notes.isNotEmpty || waits))
+                      if (!shows &&
+                          (notes.isNotEmpty || _begun.isNotEmpty || waits))
                         Button(
                           label: 'Threads',
                           glyph: Glyphs.thread,
@@ -2887,6 +2946,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           final codeWidth = beside
               ? math.max(0.0, width - marginAtRest)
               : width;
+          _host?.laid(codeWidth, whole: 1 / Zoom.factorOf(context));
           final besideCode = [
             Positioned(
               left: 0,
@@ -2917,6 +2977,9 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       worktree: widget.worktree,
                       path: widget.path,
                       notes: notes,
+                      begun: _begun,
+                      onBegun: (each) =>
+                          _openNote((on: each.on, box: each.note.box)),
                       shown: read?.file,
                       wait: notesWait,
                       focused: placeFocused,
@@ -2931,26 +2994,31 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                           : _host!.places,
                       placeOf: _inCode
                           ? _codePlaceOf
-                          : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
+                          : (key, _, _) => _pagePlaceOf(key),
                       waits: waits && !_cardsStay,
                       stays: waits && _cardsStay,
-                      composer: switch (_new) {
-                        final on? => (
+                      composer: switch ((_new, _box)) {
+                        (final on?, final box?) => (
                           on: on,
+                          box: box,
                           open: _composing,
                           focus: _noteFocus,
                           onClose: _closeComposer,
-                          onGone: () => setState(() => _new = null),
+                          onGone: () {
+                            if (mounted && !_composing) {
+                              setState(() => _new = _box = null);
+                            }
+                          },
                           onSent: _sent,
                         ),
-                        null => null,
+                        _ => null,
                       },
                       onClose: () => _toggleThreads(shows: true),
                       // In the page's pixels, as a page's margin levels its page
                       // (page_margin.dart).
                       onLevel: switch (_host) {
                         final host? when !_inCode => (by) => host.level(
-                          by / host.scaleAt(codeWidth),
+                          by / (host.places.value?.scale ?? 1),
                           Motion.of(context),
                         ),
                         _ => null,
@@ -3274,11 +3342,12 @@ class _ChangesDot extends StatelessWidget {
 /// block in a Markdown file's page's layer (A301).
 const _newNoteKey = 'new';
 
-/// A new note's card as Files' margin holds it: what it's on, whether it's
-/// still being written, its box's focus, and what it does as it closes,
-/// folds away and is sent.
+/// A new note's card as Files' margin holds it: what it's on, the box it's
+/// written in, whether it's still being written, its box's focus, and what it
+/// does as it closes, folds away and is sent.
 typedef FilesComposer = ({
   NoteOn on,
+  KeptBox box,
   bool open,
   FocusNode focus,
   VoidCallback onClose,
@@ -3295,13 +3364,17 @@ typedef FilesComposer = ({
 /// ([FileThreadCard]), each level with its lines as the code scrolls, or
 /// with the block that holds them as a Markdown file's page scrolls (A301),
 /// the one focused whole, and a new note's card level with its lines while
-/// it's written ([NewFileNote]). With none, it says how to start one.
+/// it's written ([NewFileNote]). What you've begun on others stands as a row
+/// level with its own, whatever the one chosen shows but Resolved (A704). With
+/// none, it says how to start one.
 class _FilesMargin extends ConsumerStatefulWidget {
   const _FilesMargin({
     required this.files,
     required this.worktree,
     required this.path,
     required this.notes,
+    required this.begun,
+    required this.onBegun,
     required this.shown,
     required this.wait,
     required this.focused,
@@ -3322,6 +3395,11 @@ class _FilesMargin extends ConsumerStatefulWidget {
   final FilesWorktree worktree;
   final String path;
   final List<FileNote> notes;
+
+  /// The notes you've begun on it, and what a click on one's row does, which
+  /// opens its box there.
+  final List<FileBegun> begun;
+  final ValueChanged<FileBegun> onBegun;
 
   /// The file as it shows; none before it's read.
   final FilesFile? shown;
@@ -3441,6 +3519,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
       :worktree,
       :path,
       :notes,
+      :begun,
       shown: file,
       :wait,
       :focused,
@@ -3464,14 +3543,21 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
     final lead = headed ? marginHead : 0.0;
     final foot = lead + ThreadsFilterTabs.heightOn(context);
     Rect? elementOf(String key) {
-      final lines = notes
-          .where((each) => 'thread:${each.thread.id.value}' == key)
-          .firstOrNull
-          ?.lines;
+      final lines =
+          notes
+              .where((each) => 'thread:${each.thread.id.value}' == key)
+              .firstOrNull
+              ?.lines ??
+          begun.where((each) => each.note.key == key).firstOrNull?.lines;
       if (lines == null) return null;
       return placeOf(key, lines.first, lines.last)?.translate(0, lead);
     }
 
+    BegunFold rowOf(FileBegun each) => BegunFold(
+      box: each.note.box,
+      where: fileLinesLabel(path, each.lines.first, each.lines.last),
+      onOpen: () => widget.onBegun(each),
+    );
     String keyOf(ChatThread thread) => 'thread:${thread.id.value}';
     // Its filter's, and the one focused as it left them, resolved under
     // Open, until it folds.
@@ -3524,6 +3610,10 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
             ),
           ),
         ),
+      if (_filter.shows(open: true))
+        for (final each in begun)
+          if (each.note.box != composer?.box)
+            MarginCard(each.note.key, (_) => rowOf(each), rests: false),
       for (final MapEntry(:key, value: left) in leaving.entries)
         MarginCard(
           key,
@@ -3591,7 +3681,7 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
                     headFoot: foot,
                     elementOf: elementOf,
                     waits: waits,
-                    levels: (path, notes, inCode),
+                    levels: (path, notes, begun, inCode),
                     relayout: relayout,
                     rects: rects,
                     resting: rested,
@@ -3623,10 +3713,18 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
                         ? null
                         : (
                             top: composerTop,
-                            child: Grow(
+                            child: NewNoteInMargin(
+                              key: ValueKey(composer.box),
                               open: composer.open,
                               onGone: composer.onGone,
-                              child: NewFileNote(
+                              row: begun
+                                  .where(
+                                    (each) => each.note.box == composer.box,
+                                  )
+                                  .map(rowOf)
+                                  .firstOrNull,
+                              card: NewFileNote(
+                                box: composer.box,
                                 project: project,
                                 worktree: worktree,
                                 path: path,

@@ -85,6 +85,7 @@ void useNoteBoxAtTop(
   required bool here,
   required bool open,
   required FocusNode? focus,
+  required bool Function(ReviewNoteBox card) stands,
 }) {
   final context = useContext();
   final stays = useRef(open)..value = open;
@@ -98,9 +99,11 @@ void useNoteBoxAtTop(
     focus?.requestFocus();
   }
 
-  bool onItself(ReviewCard? card) => card is ReviewNoteBox && card.onItself;
+  bool standsHere(ReviewCard? card) => card is ReviewNoteBox && stands(card);
   ref.listen(reviewCardProvider(page), (was, now) {
-    if (!here || onItself(was) || !onItself(now) || !scroll.hasClients) return;
+    if (!here || standsHere(was) || !standsHere(now) || !scroll.hasClients) {
+      return;
+    }
     final position = scroll.position;
     final top = position.minScrollExtent;
     if (position.pixels <= top) return;
@@ -179,6 +182,7 @@ class ReviewConversation extends HookConsumerWidget {
       here: true,
       open: noting,
       focus: newNoteFocus,
+      stands: (card) => card.onItself,
     );
     final talk = review.github?.conversation ?? const <TalkStanding>[];
     final keys = talkKeysOf([for (final item in talk) item.talk]);

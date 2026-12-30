@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/kept_boxes.dart' show PlaceBox;
 import 'package:ruddr_flutter/src/shell/thread_state.dart' show threadDraft;
 
 import '../support/app.dart';
+import '../support/begun_rows.dart' show newNotePlace;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/cut_off.dart';
 import '../support/decision_fixtures.dart';
@@ -18,7 +19,6 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show setPhoneDrawingSize, setWindowSize;
 import '../support/pull_review_fixtures.dart';
-import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
@@ -538,7 +538,6 @@ void main() {
     'when "Say which ones." is written in the box of a new note on another device, and the server is back, '
     'then the server has the note, and still holds "Say which ones.".',
     (tester) async {
-      final place = DraftPlace.page(PagesPage.id);
       final backend = PagesPage.backend();
       final web = FakePageWeb();
       await startWithPage(
@@ -550,6 +549,7 @@ void main() {
       await openPageIn(tester);
       web.shown.tell(ruleClicked());
       await letPageSettle(tester);
+      final place = newNotePlace(tester);
       cutOff(backend);
       await sendNote(tester, 'Too hard for real projects?');
 
@@ -576,11 +576,11 @@ void main() {
     'when "Name it once." is written in the box of a new note on another device, and the server is back, '
     'then the server has the comment, and still holds "Name it once.".',
     (tester) async {
-      final place = DraftPlace.page(ReviewPage.id);
       final backend = PullReview.backend();
       await openPicker(tester, backend, SendsOnDevice());
       cutOff(backend);
       await writeComment(tester, 'Keep it once.');
+      final place = newNotePlace(tester);
       await clickInNewNote(tester, 'Start a review');
 
       backend.boxDrafts.write(place, const BoxDraft(text: 'Name it once.'));

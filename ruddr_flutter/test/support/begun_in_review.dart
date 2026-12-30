@@ -136,6 +136,31 @@ Review get line42Rewritten => _pickerReview(
   ],
 );
 
+/// Once a third commit took the picker's changes back out of the review, whose
+/// other files stay.
+Review get withoutThePicker {
+  final old = ReviewPage.reviewOf();
+  return Review(
+    page: old.page,
+    source: old.source,
+    branch: old.branch,
+    baseBranch: old.baseBranch,
+    base: old.base,
+    head: ReviewPage.third,
+    files: [
+      for (final file in old.files)
+        if (file.path != ReviewPage.picker) file,
+    ],
+    commits: old.commits,
+    state: ReviewState(
+      head: ReviewPage.third,
+      seenHead: ReviewPage.second,
+      files: const [],
+      commits: old.state.commits,
+    ),
+  );
+}
+
 /// Once main took two lines at the picker's top, and its branch was rebased on
 /// it: every line two further down, at both its ends.
 Review get rebasedOnTwoLines {

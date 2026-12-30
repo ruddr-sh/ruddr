@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../model/page.dart';
+import '../model/quoted_words.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../widgets/held_here.dart';
@@ -329,8 +330,8 @@ class AgentPageLife extends PageLife<PageSurface> {
   final _heard = <StreamSubscription<Object?>>[];
 
   /// The version it shows, once loaded.
-  int? get shown => _shown;
-  int? _shown;
+  int? get shown => _shown?.version;
+  PageVersion? _shown;
 
   /// Whether its page is on its way into its view: it shows none yet, and
   /// none failed to open (L308). A newer version loading beside the one
@@ -568,6 +569,10 @@ class AgentPageLife extends PageLife<PageSurface> {
           switch (event) {
             case PageReady(:final address) || PageAt(:final address):
               _address = address;
+            // Loaded anew, it finds no note until its layer is on it: each
+            // stands where it stood till then.
+            case PagePlaces() || PageFound() when _bare:
+              return;
             case PagePlaces(:final y) || PageDepth(:final y):
               _y = y;
             // As its view tells it, after its script was ready too, as on
@@ -633,7 +638,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_disposed ||
         _loadingIn == opened ||
         view == null ||
-        view.version == _shown && !_again ||
+        view.version == shown && !_again ||
         view.version == _failed) {
       return;
     }
@@ -671,7 +676,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       LoadFailed(:final url) => _web.whyFailed(url) ?? error,
       _ => error,
     };
-    if (_shown case final shown?) _failed = shown;
+    if (shown case final shown?) _failed = shown;
     _shown = null;
     _ctrl = false;
     _failure = why;
@@ -717,9 +722,88 @@ class AgentPageLife extends PageLife<PageSurface> {
       if (_well) await surface.drawn();
       if (_stale(surface)) return;
     } while (_opensWith != opens);
-    _shown = view.version;
+    _shown = view;
     _well = false;
     _told();
+  }
+
+  /// Takes its page to its state at [address], as the page's own links do,
+  /// then to what [path] and the rest name there, as [PageSurface.go] does.
+  /// Its own start, at no address, is the page as it loads: from another state
+  /// it's loaded anew with no `#`, as what a page draws at an empty one is its
+  /// script's to say, and the kit's draws nothing at it (A704). What stands in
+  /// that state already ([there]), as in a drawing of its own while the page
+  /// went on to another's, or in none, takes the page nowhere (A734).
+  Future<void> go(
+    String address, {
+    bool there = false,
+    String? path,
+    String? text,
+    QuotedWords? words,
+    double covered = 0,
+  }) async {
+    if (address.isEmpty && !there && _address.isNotEmpty && _shown != null) {
+      _starting ??= _start().whenComplete(() => _starting = null);
+    }
+    await _starting;
+    if (_disposed || _shown == null) return;
+    await _surface.go(
+      address.isEmpty || there && address != _address ? null : address,
+      path: path,
+      text: text,
+      words: words,
+      covered: covered,
+    );
+  }
+
+  /// Its page on its way back to its own start ([go]), which answers nothing
+  /// meanwhile; null once it's there.
+  Future<void>? get starting => _starting;
+  Future<void>? _starting;
+
+  /// Whether the page it loads anew at its start has no layer yet.
+  var _bare = false;
+
+  /// Loads the version it shows anew in its view, at its own start, dressed as
+  /// it was.
+  Future<void> _start() async {
+    final (surface, shown) = (_surface, _shown!);
+    // A newer version on its way beside it goes there too.
+    _address = '';
+    try {
+      // What it was asked before answers first: Android's view never answers
+      // what a load finds waiting.
+      await surface.scrollY();
+      final url = await _root.urlOf(shown.version, shown.file);
+      if (_stale(surface)) return;
+      _bare = true;
+      await surface.load(url);
+      if (_stale(surface)) return;
+      await _dressView(surface);
+      final worn = _worn;
+      _setLaid(null);
+      _bare = false;
+      if (_stale(surface)) return;
+      if (worn != null) await surface.layer(worn);
+      if (_follows case (:final path, :final text, :final words)) {
+        await surface.anchor(path, text: text, words: words);
+      }
+    } catch (error) {
+      if (!_stale(surface)) _fail(error);
+    } finally {
+      _bare = false;
+    }
+    _told();
+  }
+
+  /// What its page follows ([anchor]); null for nothing.
+  ({String path, String? text, QuotedWords? words})? _follows;
+
+  /// Has its page follow the element a note is written on, or its [words] in
+  /// it, and say where it is as it moves; none stops ([PageSurface.anchor]).
+  Future<void> anchor(String? path, {String? text, QuotedWords? words}) {
+    _follows = path == null ? null : (path: path, text: text, words: words);
+    return _surface.anchor(path, text: text, words: words);
   }
 
   /// Loads [view] beside the view shown, where it stands, dressed as it
@@ -738,20 +822,28 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_paused) beside.pause();
     _redraw();
     try {
-      var at = _address;
-      final url = await _root.urlOf(view.version, view.file, address: at);
-      if (_stale(shown)) return;
-      await beside.load(url);
-      if (_stale(shown)) return;
-      await _dressView(beside);
+      String? at;
       PageLayer? worn;
       double y, stood;
       while (true) {
+        // The one shown says where it stands once it's there.
+        await _starting;
         if (_stale(shown)) return;
         if (_address != at) {
+          // Its first load, or the page's own start, from another state (A704).
+          final loads = at == null || _address.isEmpty;
           at = _address;
-          // The page's own start, from another state.
-          await beside.go(at.isEmpty ? '#' : at);
+          if (loads) {
+            final url = await _root.urlOf(view.version, view.file, address: at);
+            if (_stale(shown)) return;
+            await beside.load(url);
+            if (_stale(shown)) return;
+            await _dressView(beside);
+            // Loaded anew, it wears none.
+            worn = null;
+          } else {
+            await beside.go(at);
+          }
           if (_stale(shown)) return;
         }
         y = await shown.scrollY();
@@ -778,7 +870,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       _beside = null;
       _surface = beside;
       _hear();
-      _shown = view.version;
+      _shown = view;
       _y = stood;
       // Its pane puts its layer anew, for the places it finds in this version.
       _put = null;
@@ -814,7 +906,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     int version,
     double y,
   ) async {
-    final stands = version == _shown ? null : _stands;
+    final stands = version == this.shown ? null : _stands;
     if (stands != null) {
       if (await shown.blockRead() case (:final lines, :final at)) {
         return beside.standBlock(stands(lines, version), at: at);
@@ -844,7 +936,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// [layer] as version [version] has it: a file's notes on their lines there
   /// ([_stands]).
   PageLayer _layerIn(PageLayer layer, int version) =>
-      switch (version == _shown ? null : _stands) {
+      switch (version == shown ? null : _stands) {
         final stands? => layer.movedAs((lines) => stands(lines, version)),
         null => layer,
       };
@@ -940,6 +1032,8 @@ class AgentPageLife extends PageLife<PageSurface> {
       listOpen: _handed?.listOpen ?? false,
     );
     _shown = null;
+    _starting = null;
+    _bare = false;
     _ctrl = false;
     _put = null;
     _setLaid(null);

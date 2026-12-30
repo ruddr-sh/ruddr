@@ -34,6 +34,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
+import 'begun_notes.dart';
 import 'chat_avatar.dart';
 import 'code_path.dart' show FileMark;
 import 'info_run.dart' show FileName;
@@ -44,6 +45,7 @@ import 'page_pane.dart' show ThreadEnd, threadSaysOf;
 import 'pages_state.dart' show agentPageProvider, noteStandingOf;
 import 'path_tree.dart';
 import 'project_prs.dart' show checksOf;
+import 'review_begun.dart';
 import 'review_checks.dart' show CheckMark;
 import 'review_code.dart' show CodeLines, ReviewCheck, pathsIn;
 import 'review_history.dart';
@@ -293,6 +295,9 @@ class ReviewList extends HookConsumerWidget {
     // each file's lines, by its path, which Files alone counts. Opening a
     // thread under Resolved leaves Resolved as it stands.
     final placed = ref.watch(reviewScopedThreadsProvider(review.page));
+    final begun = keyed == ReviewKey.threads
+        ? ref.watch(reviewBegunRowsProvider(review.page))
+        : const <ReviewBegun>[];
     // The review's tests as sentences, once read, where you stand (A364).
     final tests = onTests == null
         ? null
@@ -429,8 +434,11 @@ class ReviewList extends HookConsumerWidget {
           KeyedSubtree(key: const ValueKey(('threads', 'notes')), child: head),
         if (newNote case final box?)
           KeyedSubtree(key: const ValueKey(('threads', 'new')), child: box),
+        // What you've begun, your own alone, counted nowhere (A704).
+        for (final each in begun)
+          _BegunRow(key: ValueKey(('thread', each.note.key)), begun: each),
         if (noThreads case final none?
-            when standing.values.every((held) => held.isEmpty))
+            when begun.isEmpty && standing.values.every((held) => held.isEmpty))
           Padding(
             key: const ValueKey(('threads', 'none')),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -623,9 +631,12 @@ class ReviewList extends HookConsumerWidget {
       ref,
       review.page,
       scroll: scroll,
-      here: keyed == ReviewKey.threads && !review.ofPull,
+      here: keyed == ReviewKey.threads,
       open: newNote != null,
       focus: newNoteFocus,
+      stands: (card) => card.onItself
+          ? !review.ofPull
+          : card.place == ReviewThreadPlace.alone,
     );
     final heads = useMemoized(HeadRoom.new);
     // Whether its packages go on behind it, or one of them failed.
@@ -2003,7 +2014,7 @@ class _ThreadRow extends ConsumerWidget {
     };
     // GitHub's by the name it gives its file, on the base's lines too (A730).
     final path = github?.path ?? named?.$3;
-    final file = path?.split('/').last;
+    final file = path == null ? null : _nameOf(path);
     final since = outdated ? threadChangedSince(thread) : null;
     final open = reviewThreadOpen(thread);
     return ThreadRow(
@@ -2028,41 +2039,105 @@ class _ThreadRow extends ConsumerWidget {
           : open || says.late
           ? ThreadEnd.folded(says, open: open)
           : Glyph(Glyphs.check, size: 12, color: palette.positive),
-      place: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: at,
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: open ? palette.ink : palette.ink4,
+      place: _ThreadPlace(at: at, path: path, open: open),
+    );
+  }
+}
+
+/// The name of the file at [path], as a thread's row says it.
+String _nameOf(String path) => path.split('/').last;
+
+/// Where a thread's row says it is, first in it: its lines, [at], bold, muted
+/// once it's no longer [open], then its file's name after its mark (review.md,
+/// *File icons*), none for one on the review itself.
+class _ThreadPlace extends StatelessWidget {
+  const _ThreadPlace({
+    required this.at,
+    required this.path,
+    required this.open,
+  });
+
+  final String at;
+  final String? path;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final path = this.path;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: at,
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: open ? palette.ink : palette.ink4,
+            ),
+          ),
+          if (path != null) ...[
+            const TextSpan(text: '  '),
+            AmongWords(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: FileMark(path: path, size: 13),
               ),
             ),
-            // Its file's name after its mark (review.md, *File icons*).
-            if (path != null && file != null) ...[
-              const TextSpan(text: '  '),
-              AmongWords(
-                alignment: PlaceholderAlignment.middle,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: FileMark(path: path, size: 13),
-                ),
+            TextSpan(
+              text: _nameOf(path),
+              style: TextStyle(
+                fontFamily: Fonts.mono,
+                fontSize: 11,
+                color: palette.ink3,
               ),
-              TextSpan(
-                text: file,
-                style: TextStyle(
-                  fontFamily: Fonts.mono,
-                  fontSize: 11,
-                  color: palette.ink3,
-                ),
-              ),
-            ],
+            ),
           ],
-        ),
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.ellipsis,
+        ],
       ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// The row of a note you've begun, [begun], first in Threads (A704): as a
+/// thread's, with the pen, its words and Begun; a click opens its box where it
+/// stands. One whose lines changed since says so, as a thread's does.
+class _BegunRow extends ConsumerWidget {
+  const _BegunRow({super.key, required this.begun});
+
+  final ReviewBegun begun;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:note, :on, :lines, :place, file: _) = begun;
+    final named = lines ?? on?.lines;
+    final at = switch (named) {
+      (:final first, :final last, file: _, side: _) => linesNamed(first, last),
+      null => 'The review',
+    };
+    final since = switch (on?.at) {
+      final commit? when place != ReviewThreadPlace.lines => changedSinceWords(
+        commit,
+      ),
+      _ => null,
+    };
+    return ThreadRow(
+      order: ThreadOrder.placeFirst,
+      glyph: Glyphs.edit,
+      text: begunLineOf(ref, note.box),
+      on: [
+        at,
+        if (named != null) _nameOf(named.file),
+        ?since,
+        begunLabel,
+      ].join(', '),
+      since: since,
+      onTap: () => _ThreadOpen.pick(context, note.key),
+      end: const BegunEnd(),
+      place: _ThreadPlace(at: at, path: named?.file, open: true),
     );
   }
 }

@@ -1141,7 +1141,8 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
           for (final each in closing.values) each.file,
         ])
           for (final thread in threadsOf(file))
-            '${thread.note} ${thread.lines} ${identityHashCode(thread.growth)}',
+            '${thread.note} ${thread.lines} ${thread.kept} '
+                '${identityHashCode(thread.growth)}',
       ].join(','),
     ];
     if (listEquals(laidFor, _laidFor)) return;

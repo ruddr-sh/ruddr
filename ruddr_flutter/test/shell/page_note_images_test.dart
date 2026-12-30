@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/page_card.dart' show PageLineView;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageNoteClick;
 
 import '../support/app.dart';
+import '../support/begun_rows.dart' show bringHere;
 import '../support/decision_panel.dart' show inThread;
 import '../support/images.dart';
 import '../support/motion.dart' show settle;
@@ -413,8 +414,8 @@ void main() {
 
   testWidgets(
     "Given the composer open on v2's rule, See the overlay written and a screenshot pasted after it, "
-    "when P9's element is clicked to note and Send clicked, "
-    "then your note on P9's element, the page's, carries the words and the screenshot, kept with Design pages' images, the space after its token kept.",
+    "when P9's element is clicked to note, Bring here clicked and Send clicked, "
+    "then your note on P9's element, the page's, carries the words and the screenshot, kept with Design pages' images, the space after its token kept (begun-notes/p1 A).",
     (tester) async {
       final backend = answeredOnV2();
       final web = FakePageWeb();
@@ -433,6 +434,7 @@ void main() {
 
       web.shown.tell(p9RuleClicked);
       await letPageSettle(tester);
+      await bringHere(tester, theMargin);
       await tester.tap(pageSend);
       await letPageSettle(tester);
 

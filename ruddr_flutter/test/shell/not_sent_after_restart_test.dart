@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/shell/note_on.dart' show NoteOn;
 import 'package:ruddr_flutter/src/shell/thread_state.dart' show threadDraft;
 
 import '../support/app.dart';
+import '../support/begun_rows.dart' show newNotePlace;
 import '../support/captures.dart' show desktopDrawing;
 import '../support/chat_menu.dart' show inDeleteSheet;
 import '../support/cut_off.dart';
@@ -883,7 +884,6 @@ void main() {
     'when the server has the draft after all, and Ruddr starts again on the page, '
     'then the server has the note once, and its box is gone, from the server too.',
     (tester) async {
-      final box = DraftPlace.page(PagesPage.id);
       final onP7 = ruleClicked();
       final backend = PagesPage.backend();
       final sends = SendsOnDevice();
@@ -897,6 +897,7 @@ void main() {
       await openPageIn(tester);
       web.shown.tell(onP7);
       await letPageSettle(tester);
+      final box = newNotePlace(tester);
       backend.boxDrafts.setsWait.add(Completer<void>().future);
       await tester.enterText(pageWords, 'Too hard for real projects?');
       await tester.pump(draftPause);
@@ -940,7 +941,6 @@ void main() {
     'when the server has the draft after all, and Ruddr starts again on the review, '
     'then the server has the comment once, and its box is gone, from the server too.',
     (tester) async {
-      final box = DraftPlace.page(ReviewPage.id);
       final onLine44 = NoteOn((
         file: ReviewPage.picker,
         first: 44,
@@ -952,6 +952,7 @@ void main() {
       await openPicker(tester, backend, sends);
       backend.boxDrafts.setsWait.add(Completer<void>().future);
       await writeComment(tester, 'Keep it once.');
+      final box = newNotePlace(tester);
       await tester.pump(draftPause);
       cutOff(backend);
       await clickInNewNote(tester, 'Start a review');

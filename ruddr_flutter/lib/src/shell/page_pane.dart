@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show utf8;
+import 'dart:convert' show jsonEncode, utf8;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show
@@ -67,6 +67,7 @@ import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
 import 'bar_panel.dart' show PanelBack;
+import 'begun_notes.dart';
 import 'card_in_code.dart' show CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
@@ -158,8 +159,7 @@ import 'list_groups.dart' show Standing;
 import 'pages_elsewhere.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
-import 'review_code.dart'
-    show ReviewPeekLine, kindColourOf, offGitHub, threadFoldHeight;
+import 'review_code.dart' show ReviewPeekLine, kindColourOf, offGitHub;
 import 'rest_card.dart';
 import 'review_conversation.dart' show DraftChip, WaitsCard, conversationWidth;
 import 'review_threads.dart';
@@ -208,6 +208,7 @@ import 'send_to.dart';
 import 'draft_in_place.dart';
 import '../widgets/shown_fade.dart';
 import 'card_lines.dart' show CardEntry;
+import 'thread_fold.dart';
 import 'thread_says.dart';
 
 part 'page_bar.dart';
@@ -422,6 +423,12 @@ class _PagePaneState extends ConsumerState<PagePane>
   PageNoteClick? _note;
   bool _composing = false;
 
+  /// The box it's written in, its element's own (A704), kept as the click is.
+  KeptBox? _box;
+
+  /// The notes begun on the page.
+  NotesOn get _notesOn => NotesOn.page(widget.page);
+
   /// Leaves [EscapeOrder], which it joins while the phone's sheet is up
   /// ([_orderEscape]); null while it isn't in it.
   VoidCallback? _leaveEscapes;
@@ -431,9 +438,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// the element beside the page reads it, the margin's new note and its
   /// line, so that a scroll moves those and builds nothing else: on the
   /// phone, nothing, behind the new note's sheet (A420).
-  final _element = ValueNotifier<({Rect? at, Size viewport})>((
+  final _element = ValueNotifier<({Rect? at, double scale})>((
     at: null,
-    viewport: Size.zero,
+    scale: 1,
   ));
   final _focus = FocusNode();
 
@@ -549,6 +556,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     hearNewNoteSent(
       ref,
       widget.page,
+      box: () => _composing ? _box : null,
       on: () => switch (_note) {
         final on? when _composing => (
           path: on.path,
@@ -576,6 +584,22 @@ class _PagePaneState extends ConsumerState<PagePane>
       pageNotesToSendProvider(widget.page),
       (_, toSend) => _takeSendKey(toSend),
       fireImmediately: true,
+    );
+    // The margin's cards stand where the page's notes are from the frame that
+    // brings them, with motion reduced too: what opens its threads has the page
+    // asked at once, before that frame (A742). Heard from the panels
+    // themselves: what's worked out of them ([sidePanelProvider]) tells in that
+    // frame alone.
+    ref.listenManual(
+      sidePanelsProvider.select(
+        (panels) => switch (panels[widget.owner]) {
+          final panel? => panel.pageThreads && panel.agentPage == widget.page,
+          null => false,
+        },
+      ),
+      (_, threads) {
+        if (threads && !_sheeted) _asksPlaces();
+      },
     );
     // As the side panel's widths move (side_panel.dart's `_useWidth`).
     ref.listenManual(sideWidthsProvider.select((widths) => widths.margin), (
@@ -714,7 +738,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     }
     _host.places.value = left.places;
     _host.scroll.value = left.scroll;
-    _element.value = (at: _element.value.at, viewport: left.viewport);
+    _element.value = (at: _element.value.at, scale: left.scale);
     if (_host.waits ||
         !identical(left.showingNotes, _showingNotes) ||
         !identical(left.showingQuestions, _showingQuestions)) {
@@ -756,7 +780,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// (L195).
   void _takeUp(_Left left) {
     _wentFor = widget.goes;
-    _element.value = (at: _element.value.at, viewport: left.viewport);
+    _element.value = (at: _element.value.at, scale: left.scale);
     _host.places.value = left.places;
     _showingNotes = left.showingNotes;
     _showingQuestions = left.showingQuestions;
@@ -775,7 +799,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// next pane of it to take up with its view, once it shows a version.
   _Left? _left() => switch (_life.shown) {
     _? => _Left(
-      viewport: _element.value.viewport,
+      scale: _element.value.scale,
       places: _host.places.value,
       showingNotes: _showingNotes,
       showingQuestions: _showingQuestions,
@@ -874,6 +898,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// over, or nothing.
   Future<PageSpot?> _spotNow() async {
     if (_life.shown == null) return _handed;
+    await _life.starting;
     return PageSpot(
       address: _life.address,
       y: await _life.surface.scrollY(),
@@ -967,13 +992,17 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageRect(:final rect, :final viewport):
         // You went to a thread or a question meanwhile: it waits again.
         if (!_onList) _comesBack = null;
-        if (_comesBack case final on?) {
+        if (_comesBack case (:final on, :final box, :final byYou)?) {
           return _compose(
             on.standingAt(rect ?? Rect.zero, viewport),
-            again: true,
+            again: !byYou,
+            into: box,
           );
         }
-        _element.value = (at: rect ?? _element.value.at, viewport: viewport);
+        _element.value = (
+          at: rect ?? _element.value.at,
+          scale: _host.scaleOf(viewport),
+        );
       case PageFound(:final found):
         _placed(found);
       // Your edit of a Markdown page (A268).
@@ -1126,10 +1155,15 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _putThreadsAway() =>
       ref.read(sidePanelProvider.notifier).closePageThreads();
 
-  /// Puts the phone's sheet away: what it showed goes with it, nothing
-  /// stays focused, and the ring goes.
+  /// Puts the phone's sheet away: what it showed goes with it, and a note you'd
+  /// begun still on its way into it stays on its row; nothing stays focused, and
+  /// the ring goes.
   void _putListAway() {
-    setState(() => _listOpen = false);
+    setState(() {
+      _listOpen = false;
+      _comesBack = null;
+      _toBegun = null;
+    });
     _spots.moved();
     if (widget.shows is! PageList) {
       ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
@@ -1158,10 +1192,21 @@ class _PagePaneState extends ConsumerState<PagePane>
     });
   }
 
+  /// Asks the page where its notes and questions are, for what is to follow them
+  /// from the next frame on, which that frame's build then keeps, or lets go.
+  void _asksPlaces() {
+    if (!_here || _host.follows) return;
+    _host.follow(on: true);
+    _wanted = _wanted.followed();
+    unawaited(_sync());
+  }
+
   Future<void> _sync() async {
     if (!_here) return;
     if (_life.shown == null) return _life.opensWith(_wanted);
-    if (_putting) return;
+    // On its way back to its own start, its page answers nothing: its life
+    // tells once it's there.
+    if (_life.starting != null || _putting) return;
     // One scrollbar beside the margin, the app's at its end (L95).
     final ownBar = !_margin;
     if (ownBar != _life.ownBar) {
@@ -1188,12 +1233,18 @@ class _PagePaneState extends ConsumerState<PagePane>
       // What came meanwhile goes on now; where to go waits for the ring.
       return _sync();
     }
+    // Where things stand on it, which says whether it goes at all, is on its
+    // way: it's heard as the pane builds again ([_placesMoved]).
+    if (_host.waits) return _see();
     if (widget.goes != _wentFor && _hereToGo(widget.shows)) {
       _wentFor = widget.goes;
       await quietly(_go(widget.shows), 'while taking a page to an element');
     } else if (_toOption case final address?) {
       _toOption = null;
       await quietly(_goToOption(address), 'while taking a page to an option');
+    } else if (_toBegun case final key?) {
+      _toBegun = null;
+      await _goToBegun(key);
     }
     _see();
   }
@@ -1236,16 +1287,14 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// above the sheet its thread comes up in, and on the phone a question's
   /// too, above the sheet its list comes up in.
   Future<void> _go(PageShows shows) async {
-    // The page's own start, from another state.
-    String? to(String address) =>
-        address.isNotEmpty ? address : (_life.address.isEmpty ? null : '#');
     switch (shows) {
       case PageNoteShows(:final note):
         final view = ref.read(pageViewProvider(widget.page)).value;
         final found = view?.notes.where((each) => each.id == note).firstOrNull;
         if (found == null) return;
-        await _life.surface.go(
-          to(found.address),
+        await _life.go(
+          found.address,
+          there: _standsAt(note, found.address),
           path: found.path,
           text: found.text,
           words: found.quoted,
@@ -1254,9 +1303,13 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageQuestionShows(:final question):
         final decision = _decision(question);
         if (decision == null) return;
+        final at = decision.pageAt ?? '';
         // On the phone, the sheet comes up on the list under it.
-        await _life.surface.go(
-          to(decision.pageAt ?? ''),
+        await _life.go(
+          at,
+          // At a state it names, the page goes there, for the option drawn in
+          // it to read On the page.
+          there: at.isEmpty && _standsAt('${question.value}', at),
           path: decision.pageOn,
           covered: _phone ? sheetShareIn(context, _pageRoom) : 0,
         );
@@ -1264,6 +1317,12 @@ class _PagePaneState extends ConsumerState<PagePane>
         return;
     }
   }
+
+  /// Whether what's on the page as [id], a note's number, a begun one's key or a
+  /// question's decision's id, stands in the state at [address], as the page
+  /// last told.
+  bool _standsAt(String id, String address) =>
+      _host.places.value?.states[id] == address;
 
   /// Takes the page to [address], the state an option picked is drawn in,
   /// its question's element in the window's middle, or, on the phone, in
@@ -1273,7 +1332,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       PageQuestionShows(:final question) => _decision(question)?.pageOn,
       _ => null,
     };
-    await _life.surface.go(
+    await _life.go(
       address,
       path: on,
       covered: _phone ? sheetShareIn(context, _pageRoom) : 0,
@@ -1356,8 +1415,13 @@ class _PagePaneState extends ConsumerState<PagePane>
   // ---- The composer.
 
   /// The note you'd begun here, on its way back: the page goes to what it's
-  /// on and tells where that stands, its card level with it from the start.
-  PageNoteClick? _comesBack;
+  /// on and tells where that stands, its card level with it from the start;
+  /// [byYou] as you clicked its row (A704), which puts you in its box.
+  ({PageNoteClick on, KeptBox box, bool byYou})? _comesBack;
+
+  /// The key of that note while its page is still to tell where it stands, as
+  /// on the phone, whose list follows none of them (A742).
+  String? _toBegun;
 
   /// Whether it showed a thread or a question.
   late bool _elsewhere = widget.shows is! PageList;
@@ -1378,18 +1442,43 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_comesBack != null) return;
     if (ref.read(sidePanelsProvider.notifier).goesOn(widget.page)) return;
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
-    final on = _comesBack = PageNoteClick.ofKept(
-      begunOn(
-        ref.read,
-        newNoteDraft(widget.page),
-        taken: _composing || !_onList,
-      ),
-    );
+    final begun = begunOpen(ref.read, _notesOn, taken: _composing || !_onList);
+    if (begun != null) await _openBegun(begun, byYou: false);
+  }
+
+  /// Opens the box of the note [begun], where it was begun: the page goes to
+  /// what it's on, unless that shows beside its row in the state it was begun
+  /// in, and says where it stands, for its card to stand level with it.
+  Future<void> _openBegun(BegunNote begun, {required bool byYou}) async {
+    final on = PageNoteClick.ofKept(begun.on);
     if (on == null) return;
-    final surface = _life.surface;
+    final places = _host.places.value;
+    if (places?.notes[begun.key] case final rect?
+        when byYou && !_sheeted && _standsAt(begun.key, on.address)) {
+      return _compose(on.standingAt(rect, places!.viewport), into: begun.box);
+    }
+    _comesBack = (on: on, box: begun.box, byYou: byYou);
+    // Where the one you were in stands says nothing of this one.
+    if (_composing) {
+      unawaited(quietly(_life.anchor(null), 'while following a note'));
+    }
+    if (_host.follows && !_host.waits) {
+      _toBegun = null;
+      return _goToBegun(begun.key);
+    }
+    setState(() => _toBegun = begun.key);
+  }
+
+  /// Takes the page to the note you'd begun on its way back ([_comesBack]), by
+  /// its [key], which says where it stands.
+  Future<void> _goToBegun(String key) async {
+    final back = _comesBack;
+    if (back == null) return;
+    final on = back.on;
     await quietly(
-      surface.go(
-        on.address.isEmpty ? null : on.address,
+      _life.go(
+        on.address,
+        there: _standsAt(key, on.address),
         path: on.path,
         text: on.text,
         words: on.words,
@@ -1398,9 +1487,9 @@ class _PagePaneState extends ConsumerState<PagePane>
       'while taking a page to a note',
     );
     // Told where it stands ([PageRect]), its card opens.
-    if (mounted && identical(_comesBack, on)) {
+    if (mounted && identical(_comesBack, back)) {
       await quietly(
-        surface.anchor(on.path, text: on.text, words: on.words),
+        _life.anchor(on.path, text: on.text, words: on.words),
         'while following a note',
       );
     }
@@ -1410,16 +1499,37 @@ class _PagePaneState extends ConsumerState<PagePane>
     ..addPostFrameCallback((_) => unawaited(_composeAgain()))
     ..ensureVisualUpdate();
 
-  void _compose(PageNoteClick click, {bool again = false}) {
+  /// Opens a new note's card on what [click] is on, with what you'd begun
+  /// there, or on what it takes in (A704), in the same state of the page, or
+  /// the one in [into], and you in it but where it opens [again] by itself.
+  /// The one you were in keeps its words on its row.
+  void _compose(PageNoteClick click, {bool again = false, KeptBox? into}) {
     _comesBack = null;
     if (!again) ref.read(sidePanelsProvider.notifier).staysOn(widget.page);
-    ref
-        .read(boxBesideProvider.notifier)
-        .put(newNoteDraft(widget.page), noteOn, click.toKept());
+    final box =
+        into ??
+        boxForNote(
+          ref.read,
+          _notesOn,
+          id: [
+            click.address,
+            click.path,
+            click.text,
+            ?click.words?.toJson(),
+          ].map(jsonEncode).join(' '),
+          here: (note) =>
+              PageNoteClick.ofKept(note.on)?.onSameAs(click) ?? false,
+          takesIn: (note) =>
+              click.takesIn.contains(note.key) &&
+              PageNoteClick.ofKept(note.on)?.address == click.address,
+        );
+    if (_composing && _box != box) leaveNote(ref.read, _box!);
+    ref.read(boxBesideProvider.notifier).noteOpens(box, click.toKept());
     setState(() {
       _note = click;
+      _box = box;
       _composing = true;
-      _element.value = (at: click.rect, viewport: click.viewport);
+      _element.value = (at: click.rect, scale: _host.scaleOf(click.viewport));
     });
     // The note is on the version you clicked in: a newer one waits beside
     // it until the note is sent or let go.
@@ -1427,11 +1537,7 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (!again) {
       unawaited(
         quietly(
-          _life.surface.anchor(
-            click.path,
-            text: click.text,
-            words: click.words,
-          ),
+          _life.anchor(click.path, text: click.text, words: click.words),
           'while following a note',
         ),
       );
@@ -1473,17 +1579,15 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   void _closeComposer() {
     if (!_composing) return;
-    ref
-        .read(boxBesideProvider.notifier)
-        .put(newNoteDraft(widget.page), noteOn, null);
+    if (_box case final box?) leaveNote(ref.read, box);
     setState(() {
       _composing = false;
       // The sheet keeps the note as it goes; in the margin, its card folds
-      // away first.
-      if (_sheeted) _note = null;
+      // away first, or into its row (A704).
+      if (_sheeted) _note = _box = null;
     });
     _life.hold(false);
-    unawaited(quietly(_life.surface.anchor(null), 'while following a note'));
+    unawaited(quietly(_life.anchor(null), 'while following a note'));
     if (ref.read(pageViewProvider(widget.page)).value case final latest?) {
       _loadIfNew(latest);
     }
@@ -1502,8 +1606,9 @@ class _PagePaneState extends ConsumerState<PagePane>
     List<MessageChip> chips,
   ) async {
     final click = _note;
+    final box = _box;
     final shown = _life.shown;
-    if (!_composing || click == null || shown == null) return;
+    if (!_composing || click == null || box == null || shown == null) return;
     final kept = trimmedWithChips(words, chips);
     final page = widget.page;
     // The page's note, with a thread of its own, on a question's element
@@ -1523,7 +1628,7 @@ class _PagePaneState extends ConsumerState<PagePane>
             address: click.address,
             quoted: click.words,
           ),
-          from: newNoteDraft(page),
+          from: box,
           landed: (sendId, {made}) => pageEntrySent(page, sendId, made: made),
           words: kept.text,
           images: images,
@@ -1646,6 +1751,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     final expanded = widget.expanded;
     final margin = _margin;
     final click = _note;
+    final box = _box;
+    // What you've begun on the page (A704), those whose box isn't open as rows
+    // where they're on it.
+    final begun = ref.watch(begunNotesProvider(_notesOn));
+    final begunElsewhere = (notes: _notesOn, whereOf: begunWhereOnPage);
     // Escape's place, as the phone's sheet comes up or goes (A79): what it
     // takes is as it builds.
     _orderEscape();
@@ -1662,14 +1772,17 @@ class _PagePaneState extends ConsumerState<PagePane>
     // (A485).
     final elsewhere = ref.watch(pagesRefusedProvider) != null;
     // The margin's cards and its line follow where the page's notes and
-    // questions are, until it has slid out, and the sheet's line until it has
-    // faded out: with none, the page tells none of it (A742).
+    // questions are, until it has slid out, the sheet's line until it has faded
+    // out, and a note you'd begun as it opens from its list: with none, the page
+    // tells none of it (A742).
     _host
       ..comes = viewWait == null && _life.failure == null && !elsewhere
       ..follow(
-        on: _sheeted
-            ? sheetThread != null || _sheetLine
-            : margin || !_marginIn.isDismissed,
+        on:
+            _toBegun != null ||
+            (_sheeted
+                ? sheetThread != null || _sheetLine
+                : margin || !_marginIn.isDismissed),
       );
     final sheetLine = _host.waits ? null : sheetThread;
     if (sheetLine != null) _sheetLine = true;
@@ -1682,6 +1795,14 @@ class _PagePaneState extends ConsumerState<PagePane>
             text: note.text,
             words: note.quoted,
           ),
+        for (final note in begun)
+          if (PageNoteClick.ofKept(note.on) case final on?)
+            LayerNote(
+              id: note.key,
+              path: on.path,
+              text: on.text,
+              words: on.words,
+            ),
       ],
       questions: [
         for (final question in questions)
@@ -1863,6 +1984,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final besideMargin = !_sheeted && (margin || grown > 0);
                   final questionWhole = widget.shows is PageQuestionShows;
                   final pageWidth = besideMargin ? held - marginAtRest : rest;
+                  _host.laid(pageWidth, whole: 1 / Zoom.factorOf(context));
                   final marginLeft = width - marginWidth * grown;
                   // The line between them, once the margin stands whole, on
                   // a desktop's window, as the side panel's lines are.
@@ -1875,11 +1997,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // page's room, the page's own pixels to the window's, as
                   // [_element] has it now.
                   Rect? elementNow() {
-                    final (:at, :viewport) = _element.value;
+                    final (:at, :scale) = _element.value;
                     if (click == null || at == null) return null;
-                    final scale = viewport.width > 0
-                        ? pageWidth / viewport.width
-                        : 1.0;
                     return Rect.fromLTWH(
                       at.left * scale,
                       at.top * scale,
@@ -1972,28 +2091,32 @@ class _PagePaneState extends ConsumerState<PagePane>
                   final list = PageThreadList(
                     key: const ValueKey(PageList()),
                     page: widget.page,
+                    onBegun: (note) => unawaited(_openBegun(note, byYou: true)),
                   );
                   final Widget? sheet = !_sheeted
                       ? null
                       : switch (widget.shows) {
-                          _ when _composing && click != null => NewNoteCard(
-                            key: const ValueKey('note'),
-                            element: noteTitleOf(
-                              click.text,
-                              click.path,
-                              click.words,
+                          _ when _composing && click != null && box != null =>
+                            NewNoteCard(
+                              key: const ValueKey('note'),
+                              draft: box,
+                              elsewhere: begunElsewhere,
+                              element: noteTitleOf(
+                                click.text,
+                                click.path,
+                                click.words,
+                              ),
+                              onWords: click.words != null,
+                              name: click.name ?? reading.nameOf(click.address),
+                              page: widget.page,
+                              going: newNoteGoing(widget.page, click),
+                              agent: agent,
+                              focus: _focus,
+                              ready: _canSend,
+                              onSend: _send,
+                              onClose: _closeComposer,
+                              boxed: false,
                             ),
-                            onWords: click.words != null,
-                            name: click.name ?? reading.nameOf(click.address),
-                            page: widget.page,
-                            going: newNoteGoing(widget.page, click),
-                            agent: agent,
-                            focus: _focus,
-                            ready: _canSend,
-                            onSend: _send,
-                            onClose: _closeComposer,
-                            boxed: false,
-                          ),
                           _ when !_listOpen => null,
                           PageList() => list,
                           PageNoteShows(:final note) => SheetThread(
@@ -2080,7 +2203,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                             cards: _cards,
                             places: _host.places,
                             element: null,
-                            pageWidth: pageWidth,
                             marginLeft: marginLeft,
                             sheet: sheetAt,
                             sheetFirst: _sheetFirstLineIn(context),
@@ -2134,14 +2256,39 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     onClose: _putThreadsAway,
                                     onLevel: (by) =>
                                         _host.level(by, Motion.of(context)),
-                                    composer: click == null || element == null
+                                    writing: box,
+                                    onBegun: (note) => unawaited(
+                                      _openBegun(note, byYou: true),
+                                    ),
+                                    composer:
+                                        click == null ||
+                                            box == null ||
+                                            element == null
                                         ? null
                                         : (
                                             top: element.top,
-                                            child: Grow(
+                                            child: NewNoteInMargin(
+                                              key: ValueKey(box),
                                               open: _composing,
                                               onGone: _composerGone,
-                                              child: NewNoteCard(
+                                              row:
+                                                  begun
+                                                      .where(
+                                                        (each) =>
+                                                            each.box == box,
+                                                      )
+                                                      .isEmpty
+                                                  ? null
+                                                  : BegunFold(
+                                                      box: box,
+                                                      where: begunWhereOnPage(
+                                                        click.toKept(),
+                                                      ),
+                                                      onOpen: () {},
+                                                    ),
+                                              card: NewNoteCard(
+                                                draft: box,
+                                                elsewhere: begunElsewhere,
                                                 element: noteTitleOf(
                                                   click.text,
                                                   click.path,
@@ -2189,7 +2336,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                                   cards: _cards,
                                   places: _host.places,
                                   element: element,
-                                  pageWidth: pageWidth,
                                   marginLeft: marginLeft,
                                   moment: _moments,
                                 );
@@ -2263,7 +2409,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   void _composerGone() {
-    if (mounted && !_composing) setState(() => _note = null);
+    if (mounted && !_composing) setState(() => _note = _box = null);
   }
 
   /// The card the light line goes from, in the margin: the composer's

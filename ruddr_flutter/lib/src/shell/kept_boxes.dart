@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -136,8 +135,7 @@ final class OwnWordsBox extends KeptBox {
 }
 
 /// What a new note's box keeps what its note is on by, beside its words
-/// ([BoxBeside]), while its card is open: with none, its card was put away,
-/// and its words wait for the next note there.
+/// ([BoxBeside]): it stays there, its box open or left (A704).
 const noteOn = 'on';
 
 /// What a new note's box on a review keeps the lines its suggestion was put in
@@ -146,17 +144,9 @@ const noteOn = 'on';
 /// them.
 const suggestedOn = 'suggests';
 
-/// What the new note you'd begun in [box] is on ([noteOn]), for its card to
-/// open on again (A533); null for none begun, and while its place shows
-/// something else, [taken]: it waits then, its words and what it's on kept
-/// (L692).
-Object? begunOn(
-  T Function<T>(ProviderListenable<T> provider) read,
-  KeptBox box, {
-  required bool taken,
-}) => taken || !read(draftSyncProvider).holds(box).holds
-    ? null
-    : read(boxBesideProvider.notifier).of(box, noteOn);
+/// What it keeps when you left it by, a time in milliseconds; none while it's
+/// open.
+const noteLeft = 'left';
 
 /// How many times your boxes were told what they hold: none yet, what this
 /// device kept, then what the server has, and each time one took back what
@@ -188,20 +178,21 @@ class BoxesTold extends Notifier<int> {
 }
 
 /// Calls [open] as its place opens, or as the window first learns what your
-/// boxes hold, where [box] holds what you'd begun: its card opens on it again
-/// (A533).
-void useBegun(WidgetRef ref, KeptBox? box, void Function() open) {
+/// boxes hold, for its card to open again on what you'd begun (A533): where
+/// [of] is a box, once that holds any; where it's a place new notes begin on,
+/// as an issue, [open] says whether one was left open there.
+void useBegun(WidgetRef ref, Object? of, void Function() open) {
   final context = useContext();
   final told = ref.watch(boxesToldProvider);
   useEffect(() {
-    if (told == 0 || box == null) return null;
+    if (told == 0 || of == null) return null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted && ref.read(draftSyncProvider).holds(box).holds) {
-        open();
-      }
+      if (!context.mounted) return;
+      if (of is KeptBox && !ref.read(draftSyncProvider).holds(of).holds) return;
+      open();
     });
     return null;
-  }, [box, told]);
+  }, [of, told]);
 }
 
 /// The title each new thread's box holds, by its box: yours, as you typed

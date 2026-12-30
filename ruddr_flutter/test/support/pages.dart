@@ -101,6 +101,10 @@ class FakePageSurface implements PageSurface {
   /// each question's, by its decision's id, as the page tells it once the
   /// layer is put: one it hasn't doesn't show at the page's state.
   final notePlaces = <String, Rect>{};
+
+  /// Where an element is, by its path, for a note on it told no place of its
+  /// own by [notePlaces], as one you've begun there (A704).
+  final elementPlaces = <String, Rect>{};
   final questionPlaces = <String, Rect>{};
 
   /// What each question's element is called, by its decision's id, as its
@@ -135,6 +139,50 @@ class FakePageSurface implements PageSurface {
   double height = 0;
 
   final loads = <Uri>[];
+
+  /// The first state of each drawing of a page made from the kit, by its
+  /// section, as `{'code': 'a'}`; none for any other page (A734).
+  final firstStates = <String, String>{};
+
+  /// The drawing each element is in, by its path, the drawing's section; one
+  /// it hasn't is in none.
+  final drawingOf = <String, String>{};
+
+  /// The state each drawing went to since the page loaded, and where the page
+  /// is.
+  final _drawings = <String, String>{};
+  String _at = '';
+
+  /// The address of the state the element at [path] stands in, as the page's
+  /// script tells it: its own drawing's, none in no drawing of such a page,
+  /// and on any other page, where the page is.
+  String stateOf(String path) {
+    if (firstStates.isEmpty) return _at;
+    final drawing = drawingOf[path];
+    return drawing == null
+        ? ''
+        : '#$drawing-${_drawings[drawing] ?? firstStates[drawing]}';
+  }
+
+  /// Goes to [address] as the kit's pages do: the drawing it names draws that
+  /// state, each other stays as it is, and an empty one changes nothing.
+  void _goesTo(String address) {
+    _at = address;
+    for (final drawing in firstStates.keys) {
+      if (address.startsWith('#$drawing-')) {
+        _drawings[drawing] = address.substring(drawing.length + 2);
+      }
+    }
+  }
+
+  /// Has the page's tab [name] be picked: it writes the [address] of the state
+  /// it draws then itself, as the kit's pages do, and its script tells that,
+  /// and where its notes stand.
+  void picks(String address, {required String name}) {
+    tell(PageAt(address: address, name: name));
+    tellPlaces();
+  }
+
   final notings = <bool>[];
 
   /// Whether its notes were on lines, each time the window said (A301).
@@ -176,6 +224,11 @@ class FakePageSurface implements PageSurface {
 
   /// Has the page tell [event], as its script does.
   void tell(PageEvent event) {
+    if (event case PageAt(:final address)) _goesTo(address);
+    // A click tells where any other page is.
+    if (event case PageNoteClick(:final address) when firstStates.isEmpty) {
+      _goesTo(address);
+    }
     if (!_events.isClosed) _events.add(event);
   }
 
@@ -265,12 +318,16 @@ class FakePageSurface implements PageSurface {
   Future<void> load(Uri url) async {
     loads.add(url);
     drawnAt = 0;
+    // The page loaded anew follows nothing till it's asked.
+    if (anchors.lastOrNull != null) anchors.add(null);
     if (loadTakes > Duration.zero) await Future<void>.delayed(loadTakes);
     if (fails?.call(url) case final failed?) {
       tell(PageFailed(failed));
       throw failed;
     }
     final address = url.hasFragment ? '#${url.fragment}' : '';
+    _drawings.clear();
+    _goesTo(address);
     tell(PageReady(address: address, name: stateNames[address]));
     if (titled?.call(url) case final title?) tellsTitle(title);
   }
@@ -341,8 +398,14 @@ class FakePageSurface implements PageSurface {
           for (final note in layer.notes)
             note.id: switch (note.lines) {
               final lines? => linePlaces[lines],
-              null => notePlaces[note.id],
+              null => notePlaces[note.id] ?? elementPlaces[note.path],
             },
+        },
+        states: {
+          for (final note in layer.notes)
+            if (!goneNotes.contains(note.id)) note.id: stateOf(note.path),
+          for (final question in layer.questions)
+            if (question.on case final on?) question.id: stateOf(on),
         },
         questions: {
           for (final question in layer.questions)
@@ -367,7 +430,7 @@ class FakePageSurface implements PageSurface {
   void scrollBy(double dy, {bool rests = true}) {
     y += dy;
     drawnAt += dy;
-    for (final places in [notePlaces, questionPlaces]) {
+    for (final places in [notePlaces, elementPlaces, questionPlaces]) {
       places.updateAll((_, rect) => rect.translate(0, -dy));
     }
     linePlaces.updateAll((_, rect) => rect.translate(0, -dy));
@@ -932,6 +995,26 @@ class FakePageWeb implements PageWeb {
     '#d-tryit': 'Try it',
   };
 
+  /// The first state of each drawing of each new surface's page, one made from
+  /// the kit, by its section, and the drawing each element is in, by its path.
+  final firstStates = <String, String>{};
+  final drawingOf = <String, String>{};
+
+  /// Has each new surface's page be one made from the kit, of two drawings, as
+  /// design/review/round5.html's, whose first tabs are both called Today: The
+  /// code, which the rule is in, at Reading a change too, and The path, at
+  /// Folded too.
+  void drawsTwo() {
+    firstStates.addAll({'code': 'a', 'path': 'a'});
+    drawingOf[PagesPage.rulePath] = 'code';
+    stateNames.addAll({
+      '#code-a': 'Today',
+      '#code-b': 'Reading a change',
+      '#path-a': 'Today',
+      '#path-b': 'Folded',
+    });
+  }
+
   /// The notes whose elements each new surface's page hasn't.
   final goneNotes = <String>{};
 
@@ -939,6 +1022,10 @@ class FakePageWeb implements PageWeb {
   /// page window, as it tells once the layer is put, and what each
   /// question's element is called.
   final notePlaces = <String, Rect>{};
+
+  /// Where an element is in each new surface's page window, by its path, for a
+  /// note on it with no place of its own.
+  final elementPlaces = <String, Rect>{};
   final questionPlaces = <String, Rect>{};
   final questionsOn = <String, String>{};
 
@@ -1096,8 +1183,11 @@ class FakePageWeb implements PageWeb {
             titled: (url) => titles[_versionOf(url)],
           )
           ..stateNames.addAll(stateNames)
+          ..firstStates.addAll(firstStates)
+          ..drawingOf.addAll(drawingOf)
           ..goneNotes.addAll(goneNotes)
           ..notePlaces.addAll(notePlaces)
+          ..elementPlaces.addAll(elementPlaces)
           ..linePlaces.addAll(linePlaces)
           ..questionPlaces.addAll(questionPlaces)
           ..questionsOn.addAll(questionsOn)

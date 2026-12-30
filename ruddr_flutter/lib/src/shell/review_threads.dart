@@ -375,7 +375,12 @@ ReviewThread? firstWaitingOf(
       [
         for (final MapEntry(:key, value: (:lines, thread: _))
             in onLines.entries)
-          (note: key, lines: lines, growth: kAlwaysDismissedAnimation),
+          (
+            note: key,
+            lines: lines,
+            growth: kAlwaysDismissedAnimation,
+            kept: true,
+          ),
       ],
     );
     for (final row in placed) {

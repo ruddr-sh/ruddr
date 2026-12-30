@@ -15,6 +15,7 @@ import '../support/app.dart' show FakeFrame, deliver, pumpApp, showChat;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/cut_off.dart';
 import '../support/fixtures.dart' show ChatState;
+import '../support/handed_view.dart' show closeRuddr;
 import '../support/issue_threads.dart';
 import '../support/issues.dart' show HarborIssues, clickInStart, inStartSheet;
 import '../support/keys.dart' show pressKey;
@@ -381,7 +382,7 @@ void main() {
         await turnBoxTo(tester, BoxSwitch.commentLabel);
         await tester.tap(inIssue(find.text(PostReplyButton.label)));
         await settle(tester);
-        await closeWindow(tester);
+        await closeRuddr(tester);
 
         await opensIssue(tester);
 

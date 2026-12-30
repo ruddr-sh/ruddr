@@ -98,6 +98,7 @@ final class PageNoteClick extends PageEvent {
     this.name,
     this.words,
     this.lines,
+    this.takesIn = const [],
   });
 
   /// The note as the page's script tells it (`ruddrNote`): the element's
@@ -112,6 +113,10 @@ final class PageNoteClick extends PageEvent {
     name: json['name'] as String?,
     words: QuotedWords.fromJson(json['words']),
     lines: blockLinesOf(json['lines']),
+    takesIn: [
+      if (json['takesIn'] case final List<Object?> ids)
+        ...ids.whereType<String>(),
+    ],
   );
 
   /// What a note begun on is on, as its box kept it beside its words
@@ -131,6 +136,16 @@ final class PageNoteClick extends PageEvent {
       ),
     _ => null,
   };
+
+  /// Whether a note [other] says is on what this one is: the same element, or
+  /// the same words in it, in the same state of the page, which another may
+  /// draw too (A704). A state is its address alone, never what its tab is
+  /// called: two of a page's drawings may call one of theirs the same.
+  bool onSameAs(PageNoteClick other) =>
+      other.path == path &&
+      other.text == text &&
+      other.words == words &&
+      other.address == address;
 
   /// It where the page says it stands now, at [rect] in its [viewport].
   PageNoteClick standingAt(Rect rect, Size viewport) => PageNoteClick(
@@ -163,6 +178,11 @@ final class PageNoteClick extends PageEvent {
   final String? name;
   final QuotedWords? words;
   final BlockLines? lines;
+
+  /// The layer's notes ([LayerNote.id]) whose element, or words, it takes in
+  /// whole, as the page says it when you note it: what you'd begun there comes
+  /// along (A704).
+  final List<String> takesIn;
 }
 
 /// One of the window's keys was pressed in the page, which hands it on, as
@@ -362,14 +382,33 @@ final class PageDepth extends PageEvent {
 final class PagePlaces extends PageEvent {
   const PagePlaces({
     this.notes = const {},
+    this.states = const {},
     this.questions = const {},
     required this.viewport,
     this.y = 0,
     this.height = 0,
+    this.scale = 1,
   });
+
+  /// It with a pixel of the page taking [scale] of the app's points.
+  PagePlaces scaledBy(double scale) => PagePlaces(
+    notes: notes,
+    states: states,
+    questions: questions,
+    viewport: viewport,
+    y: y,
+    height: height,
+    scale: scale,
+  );
 
   /// By the note's number, as `n3`.
   final Map<String, Rect?> notes;
+
+  /// The address of the state each one's element stands in now, by the note's
+  /// number or the question's decision's id: its own drawing's on a page made
+  /// from the kit, whatever tab was picked last, empty in no drawing; else the
+  /// page's (A734).
+  final Map<String, String> states;
 
   /// By the question's decision's id.
   final Map<String, Rect?> questions;
@@ -379,6 +418,10 @@ final class PagePlaces extends PageEvent {
 
   /// How tall the page is, scrolled whole, in its own pixels.
   final double height;
+
+  /// How many of the app's points a pixel of the page takes, as its host works it
+  /// out ([PageHost.scaleOf]); one, for places in the app's own points.
+  final double scale;
 }
 
 /// The page didn't load (L256): its view's main frame failed, as [failed]
@@ -669,6 +712,20 @@ class PageLayer {
     if (under > 0) 'under': under,
     if (follows) 'follows': true,
   };
+
+  /// It with something in the app following where [notes] and [questions] are
+  /// ([follows]).
+  PageLayer followed() => PageLayer(
+    notes: notes,
+    questions: questions,
+    changes: changes,
+    ring: ring,
+    ringMoment: ringMoment,
+    ringWords: ringWords,
+    ringLines: ringLines,
+    under: under,
+    follows: true,
+  );
 
   /// It as another version of a file has it, its notes and its ring on the
   /// lines where [stands] says that theirs are there.
@@ -2479,6 +2536,11 @@ class _WebSurface implements PageSurface {
       };
       final places = PagePlaces(
         notes: rects(json['notes']),
+        states: {
+          if (json['states'] case final Map<Object?, Object?> states)
+            for (final MapEntry(:key, :value) in states.entries)
+              '$key': '$value',
+        },
         questions: rects(json['questions']),
         viewport: _sizeOf(json['viewport']),
         y: (json['y'] as num?)?.toDouble() ?? 0,

@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -8,7 +5,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/acts.dart';
 import '../backend/backend.dart';
-import '../model/box_draft.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/code_grammar.dart' show grammarOf;
@@ -24,6 +20,7 @@ import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/primary_key.dart';
+import 'begun_notes.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart' show drawnOf;
 import 'chat_threads.dart';
@@ -44,7 +41,8 @@ import 'page_pane.dart'
         onLineOf,
         SheetThreadList,
         ThreadEnd,
-        ThreadOnSheet;
+        ThreadOnSheet,
+        withBegun;
 import 'review_code.dart' show CodeLines;
 import 'thread_row.dart';
 import 'thread_says.dart';
@@ -275,16 +273,23 @@ class FileThreadList extends StatelessWidget {
     super.key,
     required this.path,
     required this.notes,
+    this.begun = const [],
     this.wait,
     required this.none,
     required this.onPick,
+    required this.onBegun,
   });
 
   final String path;
   final List<FileNote> notes;
+
+  /// Those you've begun on it, each among the threads still open by its lines
+  /// (A704), whose click opens its box, [onBegun].
+  final List<FileBegun> begun;
   final ViewWait? wait;
   final String none;
   final ValueChanged<ChatThread> onPick;
+  final ValueChanged<FileBegun> onBegun;
 
   @override
   Widget build(BuildContext context) {
@@ -292,20 +297,69 @@ class FileThreadList extends StatelessWidget {
       wait: wait,
       order: 'in line order',
       none: none,
-      threads: [
-        for (final note in notes)
-          (
-            key: '${note.thread.id.value}',
-            open: note.thread.open,
-            row: _FileThreadRow(
-              path: path,
-              note: note,
-              onTap: () => onPick(note.thread),
+      threads: withBegun(
+        [
+          for (final note in notes)
+            (
+              at: note.lines.first,
+              row: (
+                key: '${note.thread.id.value}',
+                open: note.thread.open,
+                begun: false,
+                row: _FileThreadRow(
+                  path: path,
+                  note: note,
+                  onTap: () => onPick(note.thread),
+                ),
+              ),
             ),
-          ),
-      ],
+        ],
+        [
+          for (final each in begun)
+            (
+              at: each.lines.first,
+              row: (
+                key: each.note.key,
+                open: true,
+                begun: true,
+                row: _FileBegunRow(
+                  path: path,
+                  begun: each,
+                  onTap: () => onBegun(each),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
+}
+
+/// The row of a note you've begun, [begun], in [FileThreadList]: as a
+/// thread's, with the pen, its words and Begun.
+class _FileBegunRow extends ConsumerWidget {
+  const _FileBegunRow({
+    required this.path,
+    required this.begun,
+    required this.onTap,
+  });
+
+  final String path;
+  final FileBegun begun;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ThreadRow(
+    order: ThreadOrder.wordsFirst,
+    glyph: Glyphs.edit,
+    text: begunLineOf(ref, begun.note.box),
+    end: const BegunEnd(),
+    on: onLineOf(
+      fileLinesLabel(path, begun.lines.first, begun.lines.last),
+      begun.outdated ? 'outdated' : '',
+    ),
+    onTap: onTap,
+  );
 }
 
 /// A row of [FileThreadList]. It reads its thread's messages, for where its
@@ -400,20 +454,6 @@ class FileThreadInSheet extends StatelessWidget {
   }
 }
 
-/// What the box of a new note on [path], a file in [worktree], is known by.
-/// It has no id of the server's: its path names it, shortened where it's
-/// longer than a place's key.
-KeptBox fileNoteDraft(FilesWorktree worktree, String path) {
-  final key = 'file:${worktree.path}:$path';
-  return PlaceBox(
-    DraftPlace.app(
-      key.length <= DraftPlace.longestKey
-          ? key
-          : 'file:${sha256.convert(utf8.encode(key))}',
-    ),
-  );
-}
-
 /// A note you begin in Files ([NoteOn]), of the file as it was read.
 extension FileNoteOn on NoteOn {
   /// One begun on [lines] of [file], the text you read them in.
@@ -435,24 +475,88 @@ extension FileNoteOn on NoteOn {
   };
 }
 
-/// A new note on [path], a file in [worktree], is [on] those lines while its
-/// card is open, for its box to keep beside its words; on none once it closed.
-void keepFileNoteOn(
+/// A note you've begun on a file (A704), [note], what it's [on], and its
+/// [lines] as they stand in the file now, or in the place of what was there
+/// where one of them changed since, [outdated].
+typedef FileBegun = ({
+  BegunNote note,
+  NoteOn on,
+  CodeLines lines,
+  bool outdated,
+});
+
+/// Those begun on [path], a file in [worktree] that reads [file] now, in their
+/// lines' order.
+List<FileBegun> fileBegunOn(
   WidgetRef ref,
   FilesWorktree worktree,
   String path,
-  NoteOn? on,
-) => ref
-    .read(boxBesideProvider.notifier)
-    .put(fileNoteDraft(worktree, path), noteOn, on?.toKept());
+  FilesFile? file,
+) => [
+  for (final note in ref.watch(
+    begunNotesProvider(NotesOn.file(worktree, path)),
+  ))
+    if (NoteOn.read(note.on, path: path) case final on?)
+      if (on.standsInFile(file) case (:final lines, :final outdated))
+        (note: note, on: on, lines: lines, outdated: outdated),
+]..sort((a, b) => a.lines.first.compareTo(b.lines.first));
 
-/// The lines of the note you'd begun on [path], a file in [worktree], whose
-/// card stood open; null for none.
-NoteOn? fileNoteBegun(WidgetRef ref, FilesWorktree worktree, String path) =>
-    NoteOn.ofKept(
-      begunOn(ref.read, fileNoteDraft(worktree, path), taken: false),
-      path: path,
+/// The box a new note on [lines] of the file is written in, and what it's on:
+/// the one of [begun] on them, opened again; else [on] them, the last's that
+/// they take in, or the [open] one's, or their own ([boxForNote]).
+({NoteOn on, KeptBox box}) fileNoteBox(
+  WidgetRef ref,
+  FilesWorktree worktree,
+  String path,
+  NoteOn on, {
+  required CodeLines lines,
+  required List<FileBegun> begun,
+  ({KeptBox box, CodeLines lines})? open,
+}) =>
+    begun
+        .where((each) => !each.outdated && each.lines == lines)
+        .map((each) => (on: each.on, box: each.note.box))
+        .lastOrNull ??
+    (
+      on: on,
+      box: boxForNote(
+        ref.read,
+        NotesOn.file(worktree, path),
+        id: '${lines.first}-${lines.last}',
+        takesIn: (note) => begun.any(
+          (each) =>
+              each.note == note &&
+              !each.outdated &&
+              linesTakeIn(lines, each.lines),
+        ),
+        open: open != null && linesTakeIn(lines, open.lines) ? open.box : null,
+      ),
     );
+
+/// The note you'd begun on [path], a file in [worktree], whose card stood open
+/// (A533); null for none.
+({NoteOn on, KeptBox box})? fileNoteOpen(
+  WidgetRef ref,
+  FilesWorktree worktree,
+  String path,
+) => switch (begunOpen(ref.read, NotesOn.file(worktree, path), taken: false)) {
+  final note? => switch (NoteOn.read(note.on, path: path)) {
+    final on? => (on: on, box: note.box),
+    null => null,
+  },
+  null => null,
+};
+
+/// What a note begun [on] lines of the file at [path] is on, as the line over
+/// another box there says it, the file reading [file] now.
+String fileBegunWhere(Object on, String path, FilesFile? file) =>
+    switch (NoteOn.read(on, path: path)?.standsInFile(file).lines) {
+      (:final first, :final last, file: _, side: _) => linesNamed(
+        first,
+        last,
+      ).toLowerCase(),
+      null => 'the file',
+    };
 
 /// Who answers a file's new note, as you picked, by its box's name for it
 /// ([BoxBeside]).
@@ -475,6 +579,7 @@ class NewFileNote extends HookConsumerWidget {
     required this.worktree,
     required this.path,
     required this.on,
+    required this.box,
     required this.shown,
     required this.focus,
     required this.onClose,
@@ -486,6 +591,9 @@ class NewFileNote extends HookConsumerWidget {
   final FilesWorktree worktree;
   final String path;
   final NoteOn on;
+
+  /// The box it's written in, its lines' own (A704).
+  final KeptBox box;
   final FilesFile? shown;
   final FocusNode focus;
   final VoidCallback onClose;
@@ -496,7 +604,6 @@ class NewFileNote extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // What you write in it stays, with its title and who you picked to
     // answer it (A533).
-    final box = fileNoteDraft(worktree, path);
     final title = useBoxTitle(ref, box);
     final titleFocus = useFocusNode();
     // What its note on its way is known by: its own card's, on its lines,
@@ -541,6 +648,10 @@ class NewFileNote extends HookConsumerWidget {
       child: NewNoteCard(
         page: null,
         draft: box,
+        elsewhere: (
+          notes: NotesOn.file(worktree, path),
+          whereOf: (on) => fileBegunWhere(on, path, shown),
+        ),
         chat: answers,
         // For the agent of the chat that answers, the worktree's files; `$`
         // waits for that chat (shortcuts.md, *Whose lists*).

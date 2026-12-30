@@ -89,6 +89,8 @@ class PageMargin extends ConsumerStatefulWidget {
     required this.onShowVersion,
     required this.onClose,
     this.composer,
+    this.writing,
+    this.onBegun,
     this.onLevel,
     this.waits = false,
   });
@@ -118,6 +120,12 @@ class PageMargin extends ConsumerStatefulWidget {
   /// A new note's card, level with what you clicked, [top] down the page's
   /// room.
   final ({double top, Widget child})? composer;
+
+  /// The box it's written in, whose note has no row meanwhile; and what a
+  /// click on the row of another you've begun does, which opens its box there
+  /// (A704).
+  final KeptBox? writing;
+  final ValueChanged<BegunNote>? onBegun;
 
   /// How wide its cards are laid out: as wide as it rests, while it
   /// narrows or widens with the panel (L95).
@@ -247,6 +255,8 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                                 rested: rested,
                                 onShowVersion: onShowVersion,
                                 composer: composer,
+                                writing: widget.writing,
+                                onBegun: widget.onBegun,
                                 filter: _filter,
                                 onLevel: widget.onLevel,
                                 waits: widget.waits,
@@ -362,24 +372,36 @@ class _MarginHead extends ConsumerWidget {
 }
 
 /// How far down a page is, [y], and how tall, [height], in its own pixels,
-/// in a window [viewport] big, as it last told (L95).
+/// in a window [viewport] big, as it last told (L95); and how many of the app's
+/// points one of them takes ([PagePlaces.scale]).
 @immutable
 class PageScroll {
-  const PageScroll({this.y = 0, this.height = 0, this.viewport = Size.zero});
+  const PageScroll({
+    this.y = 0,
+    this.height = 0,
+    this.viewport = Size.zero,
+    this.scale = 1,
+  });
+
+  /// It as far down as [y].
+  PageScroll at(double y) =>
+      PageScroll(y: y, height: height, viewport: viewport, scale: scale);
 
   final double y;
   final double height;
   final Size viewport;
+  final double scale;
 
   @override
   bool operator ==(Object other) =>
       other is PageScroll &&
       other.y == y &&
       other.height == height &&
-      other.viewport == viewport;
+      other.viewport == viewport &&
+      other.scale == scale;
 
   @override
-  int get hashCode => Object.hash(y, height, viewport);
+  int get hashCode => Object.hash(y, height, viewport, scale);
 }
 
 /// What a page's pane had of its page besides its view as it went, kept
@@ -390,14 +412,14 @@ class PageScroll {
 @immutable
 class _Left {
   const _Left({
-    required this.viewport,
+    required this.scale,
     required this.places,
     required this.showingNotes,
     required this.showingQuestions,
     required this.scroll,
   });
 
-  final Size viewport;
+  final double scale;
   final PagePlaces? places;
   final Set<String> showingNotes;
   final Set<String> showingQuestions;
@@ -408,8 +430,7 @@ class _Left {
 /// (L95), a page's and a Markdown file's in Files (A301): the app's own,
 /// as the chat's thread draws it, as long as the page is tall and as far
 /// down as [scroll] tells, which a drag on its thumb scrolls the page to
-/// ([onScrollTo]), in the page's pixels, the page laid out [pageWidth]
-/// wide in the window's points. The wheel over the margin turns the page's
+/// ([onScrollTo]), in the page's pixels. The wheel over the margin turns the page's
 /// own ([onWheel]; L371), and a touchpad's fingers scroll the page itself
 /// ([onScrollDown]), once what is under the pointer can't scroll that way,
 /// as a card's thread or a question's.
@@ -423,7 +444,6 @@ class PageMarginScroll extends StatefulWidget {
   const PageMarginScroll({
     super.key,
     required this.scroll,
-    required this.pageWidth,
     required this.atPage,
     required this.onScrollTo,
     required this.onScrollDown,
@@ -439,7 +459,6 @@ class PageMarginScroll extends StatefulWidget {
       atPage ? SideLine.reach + _PageMarginScrollState._reach : 0;
 
   final ValueListenable<PageScroll> scroll;
-  final double pageWidth;
   final bool atPage;
 
   /// What a drag on its scrollbar's thumb does.
@@ -485,7 +504,6 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
       oldWidget.scroll.removeListener(_told);
       widget.scroll.addListener(_told);
     }
-    if (oldWidget.pageWidth != widget.pageWidth) _followSoon();
   }
 
   @override
@@ -496,10 +514,7 @@ class _PageMarginScrollState extends State<PageMarginScroll> {
   }
 
   /// The window's points a page's pixel.
-  double get _scale {
-    final width = widget.scroll.value.viewport.width;
-    return width > 0 ? widget.pageWidth / width : 1;
-  }
+  double get _scale => widget.scroll.value.scale;
 
   void _told() {
     if (!mounted) return;
@@ -669,8 +684,9 @@ class _BesidePageDrag implements Drag {
 /// page as it scrolls, and staying under the head while its element still
 /// shows there; those whose element doesn't show at the page's state, or
 /// is gone, at the margin's top under the head, saying their state, where
-/// a click takes the page to them; and a new note's card, level with what
-/// you clicked. The focused note's card shows whole, a resolved one's too;
+/// a click takes the page to them, as one does on a note whose element shows
+/// in another state than its own (A734); and a new note's card, level with
+/// what you clicked. The focused note's card shows whole, a resolved one's too;
 /// every other folds to its line, and resting on one unfolds it where it
 /// stands, under the pointer, by the margin's rule (threads/p9 B; A110), a
 /// thread to its last reply and a question to its options or where it
@@ -678,7 +694,9 @@ class _BesidePageDrag implements Drag {
 /// Resolved threads wait at the margin's foot, with the settled questions
 /// (L135); a question's card that settles folds away where it stood. A
 /// click on the margin around them lets the focused one go. With none, it
-/// says how to pin a note.
+/// says how to pin a note. A note you've begun there stands level with its
+/// element too, folded to its row, whatever the filter shows but Resolved
+/// (A704).
 class _MarginCards extends ConsumerStatefulWidget {
   const _MarginCards({
     required this.page,
@@ -692,6 +710,8 @@ class _MarginCards extends ConsumerStatefulWidget {
     required this.onShowVersion,
     required this.filter,
     this.composer,
+    this.writing,
+    this.onBegun,
     this.onLevel,
     required this.waits,
   });
@@ -714,6 +734,8 @@ class _MarginCards extends ConsumerStatefulWidget {
   final ValueNotifier<String?> rested;
   final VoidCallback onShowVersion;
   final ({double top, Widget child})? composer;
+  final KeptBox? writing;
+  final ValueChanged<BegunNote>? onBegun;
 
   @override
   ConsumerState<_MarginCards> createState() => _MarginCardsState();
@@ -796,21 +818,34 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
             filter: filter,
             at: cards.value,
           );
+    final begun = [
+      if (filter.shows(open: true))
+        for (final note in ref.watch(begunNotesProvider(NotesOn.page(page))))
+          if (note.box != widget.writing) note,
+    ];
     // Those whose element doesn't show at the page's state, at the top.
     final pinned = {
+      for (final note in begun)
+        if (!showingNotes.contains(note.key)) '$_noteKey${note.key}',
       for (final question in questions)
         if (!showingQuestions.contains('${question.id.value}'))
           '$_questionKey${question.id.value}',
       for (final note in notes)
         if (!showingNotes.contains(note.id)) '$_noteKey${note.id}',
     };
+    // Whether [note]'s element stands in the state it was written at, as the
+    // page last told, or the page itself does, for one kept with the page's;
+    // where nothing tells its state, as in an issue, it does.
+    bool inItsState(PageNote note) => switch (places.value?.states[note.id]) {
+      final at? => at == note.address || reading.at == note.address,
+      null => true,
+    };
+
     // A card's element where the page shows it, in the margin's points;
     // none for one not found.
     Rect? elementOf(String key) {
       final placed = places.value;
-      final scale = placed != null && placed.viewport.width > 0
-          ? pageWidth / placed.viewport.width
-          : 1.0;
+      final scale = placed?.scale ?? 1;
       final rect = key.startsWith(_questionKey)
           ? placed?.questions[key.substring(_questionKey.length)]
           : placed?.notes[key.substring(_noteKey.length)];
@@ -845,13 +880,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
       headFoot: marginHead + ThreadsFilterTabs.heightOn(context),
       // In the page's pixels, as the page scrolls.
       onLevel: switch (widget.onLevel) {
-        final onLevel? => (by) {
-          final placed = places.value;
-          final scale = placed != null && placed.viewport.width > 0
-              ? pageWidth / placed.viewport.width
-              : 1.0;
-          onLevel(by / scale);
-        },
+        final onLevel? => (by) => onLevel(by / (places.value?.scale ?? 1)),
         null => null,
       },
       elementOf: elementOf,
@@ -913,14 +942,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                           ),
                         }
                       : null,
-                  // One whose element shows is focused where it stands, the
-                  // page levelled with it (rule 6); one at the top takes the
-                  // page to it.
+                  // One whose element shows in its own state is focused where
+                  // it stands, the page levelled with it (rule 6); one at the
+                  // top, or in another state, takes the page to it.
                   onFocus: note.id == focused
                       ? () {}
-                      : pinned.contains(key)
-                      ? () => panel.showOnPage(PageNoteShows(note.id))
-                      : () => panel.focusOnPage(PageNoteShows(note.id)),
+                      : () => pinned.contains(key) || !inItsState(note)
+                            ? panel.showOnPage(PageNoteShows(note.id))
+                            : panel.focusOnPage(PageNoteShows(note.id)),
                   // Folded by a click on it, it lets its focus go, as
                   // Escape does.
                   onFold: () {
@@ -932,6 +961,16 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
                 ),
               ),
             ),
+        for (final note in begun)
+          MarginCard(
+            '$_noteKey${note.key}',
+            (_) => BegunFold(
+              box: note.box,
+              where: begunWhereOnPage(note.on),
+              onOpen: () => widget.onBegun?.call(note),
+            ),
+            rests: false,
+          ),
         for (final MapEntry(:key, value: left) in questionsLeaving.entries)
           MarginCard(
             key,
@@ -1323,9 +1362,6 @@ class NoteFold extends ConsumerWidget {
   final PageNote note;
   final VoidCallback onOpen;
 
-  /// How tall its line stands, within the room above and under it.
-  static const height = 30.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -1348,73 +1384,37 @@ class NoteFold extends ConsumerWidget {
         color: faded ? palette.ink3 : palette.ink,
       ),
     );
-    return TouchTarget.heard(
-      child: Semantics(
-        button: true,
-        label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
-        onTap: onOpen,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onOpen,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                vertical: (threadFoldHeight - height) / 2,
-              ),
-              child: Container(
-                height: height,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: palette.page,
-                  borderRadius: BorderRadius.circular(Radii.control(height)),
-                  border: PixelBorder.allOf(context, color: palette.line2),
-                ),
-                child: DefaultTextStyle.merge(
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-                  child: Row(
-                    spacing: 8,
-                    children: [
-                      Glyph(
-                        note.open ? Glyphs.thread : Glyphs.check,
-                        size: 14,
-                        color: palette.ink3,
-                      ),
-                      if (chat != null) NoteFace(chat: chat),
-                      if (note.open) ...[
-                        Flexible(child: words),
-                        Expanded(
-                          child: switch (latest) {
-                            final words? => MessageLine(
-                              words,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: FontSizes.s,
-                                color: palette.ink3,
-                              ),
-                            ),
-                            null => const SizedBox.shrink(),
-                          },
-                        ),
-                      ] else
-                        Expanded(child: words),
-                      ?ThreadEnd.folded(
-                        threadSaysOf(ref, page, ReviewThread.ofNote(note)),
-                        open: note.open,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+    return ThreadFoldLine(
+      label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
+      onOpen: onOpen,
+      children: [
+        Glyph(
+          note.open ? Glyphs.thread : Glyphs.check,
+          size: 14,
+          color: palette.ink3,
         ),
-      ),
+        if (chat != null) NoteFace(chat: chat),
+        if (note.open) ...[
+          Flexible(child: words),
+          Expanded(
+            child: switch (latest) {
+              final words? => MessageLine(
+                words,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              ),
+              null => const SizedBox.shrink(),
+            },
+          ),
+        ] else
+          Expanded(child: words),
+        ?ThreadEnd.folded(
+          threadSaysOf(ref, page, ReviewThread.ofNote(note)),
+          open: note.open,
+        ),
+      ],
     );
   }
 }
@@ -1999,7 +1999,8 @@ class NewNoteCard extends StatelessWidget {
   const NewNoteCard({
     super.key,
     required this.page,
-    this.draft,
+    required this.draft,
+    this.elsewhere,
     this.chat,
     required this.going,
     required this.agent,
@@ -2081,13 +2082,17 @@ class NewNoteCard extends StatelessWidget {
   /// ([MessageBox.preview]).
   final Widget? preview;
 
-  /// The page it notes on, whose new note its box keeps; none for the box
-  /// [draft] keys.
+  /// The page it notes on; none for the box of what [draft] keys alone.
   final PageId? page;
 
-  /// The key its words are kept by ([MessageBox.draft]): the [page]'s new
-  /// note's unless given.
-  final KeptBox? draft;
+  /// The key its words are kept by ([MessageBox.draft]): its place's own
+  /// (A704).
+  final KeptBox draft;
+
+  /// Where else notes are begun, for the line over its box to say
+  /// ([BegunElsewhere]): the place they're on, and how what one is on reads;
+  /// none for a box that has no such line.
+  final ({NotesOn notes, String Function(Object on) whereOf})? elsewhere;
 
   /// The chat that answers it, with no [page]: the page's with one.
   final ChatId? chat;
@@ -2169,17 +2174,30 @@ class NewNoteCard extends StatelessWidget {
     final note = GiveWay(
       fills: false,
       body: const SizedBox.shrink(),
-      top: Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            ?title,
-            boxed ? heading : ThreadKeyboard(child: heading),
-          ],
-        ),
+      top: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 8,
+              children: [
+                ?title,
+                boxed ? heading : ThreadKeyboard(child: heading),
+              ],
+            ),
+          ),
+          if (elsewhere case (:final notes, :final whereOf)?)
+            BegunElsewhere(
+              key: ValueKey(draft),
+              notes: notes,
+              box: draft,
+              whereOf: whereOf,
+            ),
+        ],
       ),
       foot: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2227,7 +2245,9 @@ class NewNoteCard extends StatelessWidget {
                             files: files,
                             answersBelow: answers != null,
                           ),
-                    draft: draft ?? newNoteDraft(page!),
+                    // The next place's holds its own words from when it's built.
+                    key: ValueKey(draft),
+                    draft: draft,
                     look: foot == null
                         ? BoxLook.card.carriedIn(context, foot: 0)
                         : BoxLook.noteCard.carriedIn(

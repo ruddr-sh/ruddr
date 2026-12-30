@@ -3,7 +3,6 @@ import 'package:ruddr_flutter/src/app.dart' show RuddrApp;
 import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart';
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show DecisionPane;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -11,6 +10,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show NewNoteCard;
 
 import '../support/app.dart';
 import '../support/begun.dart';
+import '../support/begun_rows.dart' show newNotePlace;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
@@ -43,7 +43,8 @@ Future<void> beginOnTheRule(
   await deliver(tester);
 }
 
-/// Your other device sends the note begun on the page's rule, with [words].
+/// Your other device sends the note begun on the page's rule, whose card is
+/// open here, with [words].
 Future<void> sendFromElsewhere(
   WidgetTester tester,
   FakeBackend backend,
@@ -58,7 +59,7 @@ Future<void> sendFromElsewhere(
     address: on.address,
     words: words,
     sendId: 'from-elsewhere',
-    box: DraftPlace.page(PagesPage.id),
+    box: newNotePlace(tester),
   );
   await deliver(tester);
   await letPageSettle(tester);
@@ -205,7 +206,7 @@ void main() {
         address: ReviewPage.second,
         words: 'Why return here?',
         sendId: 'from-the-phone',
-        box: DraftPlace.page(ReviewPage.id),
+        box: newNotePlace(tester),
       );
       await deliver(tester);
       await letPageSettle(tester);

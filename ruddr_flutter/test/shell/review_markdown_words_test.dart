@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
-import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -10,6 +9,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show noteWordsLabel;
 
+import '../support/begun_rows.dart' show begunElsewhereIn, newNotePlace;
 import '../support/go_to.dart';
 import '../support/images.dart' show fakeClipboard;
 import '../support/keys.dart' show pressKey;
@@ -20,7 +20,8 @@ import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/selection.dart';
 import '../support/semantics.dart';
-import 'review_note_card_test.dart' show clickInNewNote, writeInNewNote;
+import 'review_note_card_test.dart'
+    show clickInNewNote, newNoteWords, writeInNewNote;
 import 'review_notes_test.dart' show newNote;
 import 'review_under_pointer_test.dart' show noteOn;
 
@@ -69,6 +70,18 @@ const _rewritten = (
 ({String? path, String? at, String? words}) _lastSent(FakeBackend backend) {
   final (_, note) = backend.pageNotes.last;
   return (path: note.path, at: note.address, words: note.quoted?.text);
+}
+
+/// Selects the words of line 3 of docs/backups.md [from] one [to] another, and
+/// notes them.
+Future<void> noteWords(
+  WidgetTester tester, {
+  required String from,
+  required String to,
+}) async {
+  await dragOnPage(tester, block: _hourly, from: from, to: to);
+  await tester.tap(inBar(noteWordsLabel));
+  await letPageSettle(tester);
 }
 
 void main() {
@@ -334,7 +347,7 @@ void main() {
         words: 'Say where.',
         quoted: const QuotedWords(text: 'lost server', start: 2),
         sendId: 'from-the-phone',
-        box: DraftPlace.page(ReviewPage.id),
+        box: newNotePlace(tester),
       );
       await letPageSettle(tester);
 
@@ -526,6 +539,64 @@ void main() {
         at: ReviewPage.second,
         words: 'every hour',
       ));
+    },
+  );
+
+  group(
+    "Given \"Say which.\" begun on every hour, on line 3 of docs/backups.md in kestrel's review given the window, its box closed,",
+    () {
+      Future<void> begin(WidgetTester tester) async {
+        await startWithReview(
+          tester,
+          markdownReview(_changed),
+          size: wideWindow,
+        );
+        await openReviewExpanded(tester);
+        await noteWords(tester, from: 'every', to: 'hour');
+        await writeInNewNote(tester, 'Say which.');
+        await clickInNewNote(tester, 'Cancel');
+      }
+
+      testWidgets('when every hour is selected and noted, '
+          'then its box is as you left it.', (tester) async {
+        await begin(tester);
+
+        await noteWords(tester, from: 'every', to: 'hour');
+
+        expect(newNoteWords(tester), 'Say which.');
+      });
+
+      testWidgets('when copy is selected and noted, '
+          'then its box is empty, a line over it saying where the other is.', (
+        tester,
+      ) async {
+        await begin(tester);
+
+        await noteWords(tester, from: 'copy', to: 'copy');
+
+        expect(
+          (
+            words: newNoteWords(tester),
+            over: begunElsewhereIn(tester, newNote),
+          ),
+          (words: '', over: 'Begun on line 3: Say which.'),
+        );
+      });
+
+      testWidgets('when kept every hour is selected and noted, '
+          'then its box has the words, and nothing is said.', (tester) async {
+        await begin(tester);
+
+        await noteWords(tester, from: 'kept', to: 'hour');
+
+        expect(
+          (
+            words: newNoteWords(tester),
+            over: begunElsewhereIn(tester, newNote),
+          ),
+          (words: 'Say which.', over: null),
+        );
+      });
     },
   );
 }

@@ -1452,10 +1452,6 @@ bool reviewWaits(WidgetRef ref, PageId page) {
 KeptBox replyDraft(PageId page, String note) =>
     PlaceBox(DraftPlace.page(page, 'reply:$note'));
 
-/// What the box a new note on [page] is written in is known by, which keeps
-/// it, through Escape and a click elsewhere, until it goes.
-KeptBox newNoteDraft(PageId page) => PlaceBox(DraftPlace.page(page));
-
 /// What Draft comment's words on their way from the box [box] are known by
 /// in the one sender (A338): apart from what Send's are, as no thread draws
 /// them on their way, a draft asked for with no words of yours drawn as

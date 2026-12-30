@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/services.dart';
@@ -49,6 +50,7 @@ import '../widgets/whole_line.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/wheel_glide.dart' show GlideScrollView;
+import 'begun_notes.dart';
 import 'box_history.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
@@ -77,7 +79,11 @@ import 'pages_state.dart';
 import 'read_selection.dart';
 import 'calls.dart' show appInSightProvider;
 import 'composer.dart'
-    show boxHolds, composerDraftsProvider, composerNotSentProvider;
+    show
+        boxHolds,
+        boxSendsProvider,
+        composerDraftsProvider,
+        composerNotSentProvider;
 import 'composer_images.dart' show noImagesOnGitHub;
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -96,6 +102,7 @@ import '../phone/app_bar.dart';
 import '../phone/phone_page.dart' show PhoneRoute;
 import 'find_field.dart' show FindKeys;
 import 'kept_boxes.dart';
+import 'review_begun.dart';
 import 'review_checks.dart';
 import 'review_conversation.dart';
 import 'review_find.dart';
@@ -433,7 +440,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final (:review, :shows, :goes) = _laid;
     if (review == null || shows == null) return null;
     final (:line, :at) = read;
-    final file = _fileHolding(line, review);
+    final file = fileHolding(line, review);
     if (file == null) return null;
     return ReviewSpot(
       shows: shows,
@@ -512,12 +519,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The file [spot]'s line is in, in [review], by its name there now
   /// ([Review.fileNow]); null once it left it.
   ReviewFile? _fileRead(ReviewSpot spot, Review review) =>
-      _fileHolding(spot.line, review) ?? review.fileNow(spot.line.file);
-
-  /// The file [lines] are in, in [review]; null once it left it.
-  ReviewFile? _fileHolding(CodeLines lines, Review review) => review.files
-      .where((each) => pathAt(each, lines.side) == lines.file)
-      .firstOrNull;
+      fileHolding(spot.line, review) ?? review.fileNow(spot.line.file);
 
   /// The note whose folded line the pointer rests on, its lines ringed.
   final _rested = ValueNotifier<String?>(null);
@@ -559,9 +561,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Whether this pane draws the card open, on show or not: never under the
   /// list in the code's place, nor, on lines, behind Conversation, but
   /// scrolled out of the code's view too, whose lines a commit would move
-  /// under you; nor a new note's box whose file left the review. A new
-  /// note's box on a branch's review itself stands in the list's Threads. On
-  /// the phone, a thread and a box on lines stand in the sheet.
+  /// under you. A new note's box on a branch's review itself, or whose file
+  /// left the review, stands in the list's Threads ([_newInList]). On the
+  /// phone, a thread and a box on lines stand in the sheet.
   bool _cardDrawn() {
     if (_phone && !(_composing && _newOnItself)) {
       return _threadUp || _composing;
@@ -572,7 +574,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     switch (_card) {
       case null:
         return false;
-      case ReviewNoteBox(onItself: true) when !review.ofPull:
+      case ReviewNoteBox() when _newInList:
         return (_besideNow ? _listShown : _listInPlace) &&
             ref.read(reviewPlaceProvider(widget.page)).key == ReviewKey.threads;
       case ReviewNoteBox(:final onItself):
@@ -1049,6 +1051,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// its box isn't in the code; and whether it's to be brought into sight
   /// then ([_showBox]).
   NoteOn? _newOn;
+
+  /// The box it's written in, its place's own (A704), and where that stands:
+  /// under its lines, or where its row was as you opened it.
+  KeptBox? _newBox;
+  var _newPlace = ReviewThreadPlace.lines;
   bool _newOutdated = false;
   bool _newPlaced = false;
   bool _showsBox = false;
@@ -1219,23 +1226,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         })
         ..ensureVisualUpdate();
     }, fireImmediately: true);
+    // By its box too: another's may have said the same.
     ref.listenManual(
-      composerNotSentProvider.select((whys) => whys[newNoteDraft(widget.page)]),
-      (_, why) {
-        if (why != null) _keepBoxInSight();
-      },
-    );
-    ref.listenManual(
-      composerDraftsProvider.select(
-        (all) => all[newNoteDraft(widget.page)] ?? '',
+      composerNotSentProvider.select(
+        (whys) => (box: _newBox, why: whys[_newBox]),
       ),
-      _wordsChanged,
+      (_, said) {
+        if (said.why != null) _keepBoxInSight();
+      },
     );
     // Its card goes as another of your devices sends the note, on the words of
     // a page's it was begun on, or as a comment, on their lines alone.
     hearNewNoteSent(
       ref,
       widget.page,
+      box: () => switch (_card) {
+        ReviewNoteBox(:final box) => box,
+        _ => null,
+      },
       on: () => switch (_card) {
         ReviewNoteBox(onItself: true) => (
           path: reviewItselfPath,
@@ -1633,7 +1641,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// neither of its ends, as in History: the server looks as you post.
   CodeLines? _newOnGitHub(Review? review) {
     final lines = _newOn?.lines ?? _new;
-    if (review == null || lines == null || _newAt != _endOf(lines, review)) {
+    if (review == null ||
+        lines == null ||
+        _newAt != endOfLines(lines, review)) {
       return lines;
     }
     return linesOnGitHub(lines, review);
@@ -1651,7 +1661,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final shown = _newOnGitHub(review);
     final lines = _newOn?.lines ?? _new;
     if (shown == null || lines == null) return shown;
-    final box = newNoteDraft(widget.page);
+    final box = _newBox;
     final put = NoteOn.ofKept(
       of(boxBesideProvider.select((all) => all[box]?[suggestedOn])),
     );
@@ -1673,35 +1683,40 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Whether its field is taking an undo or a redo ([_stepped]).
   var _stepping = false;
 
-  /// Its suggestion's button put one in the new note's box, of [lines]: those
+  /// Its suggestion's button put one in the new note's [box], of [lines]: those
   /// are the ones it's on. Nothing else says so (A723): what you type, paste or
   /// undo there doesn't, and one it didn't put in is on the lines the box's
   /// head says as it's sent.
-  void _suggested(CodeLines lines) {
-    final box = newNoteDraft(widget.page);
+  void _suggested(KeptBox box, CodeLines lines) {
     final on = NoteOn(lines, at: _newAt).toKept();
     _boxHistory.says(ref.read(composerDraftsProvider)[box] ?? '', on);
     ref.read(boxBesideProvider.notifier).put(box, suggestedOn, on);
   }
 
-  /// The new note's box says [now], and said [was]: the lines its suggestion was
-  /// on go once it holds none.
-  void _wordsChanged(String? was, String now) {
+  /// How many times words went from the new note's box, as it last changed
+  /// ([boxSendsProvider]).
+  var _newSends = 0;
+
+  /// The new note's [box] says [now], and said [was]: the lines its suggestion
+  /// was on go once it holds none. As it empties by your press they stay, for
+  /// the send to take them with its words ([_sendVia]).
+  void _wordsChanged(KeptBox box, String? was, String now) {
+    final sends = ref.read(boxSendsProvider)[box] ?? 0;
+    final went = now.isEmpty && sends != _newSends;
+    _newSends = sends;
     if (_stepping) return;
-    final box = newNoteDraft(widget.page);
     final beside = ref.read(boxBesideProvider.notifier);
     final kept = beside.of(box, suggestedOn);
     final keeps = suggestionsIn(now) == 0 ? null : kept;
     _boxHistory
       ..says(was ?? '', kept)
       ..says(now, keeps);
-    if (keeps != kept) beside.put(box, suggestedOn, keeps);
+    if (keeps != kept && !went) beside.put(box, suggestedOn, keeps);
   }
 
-  /// The new note's field takes an undo, or a redo where it isn't [back], by
-  /// [own]: the lines its suggestion was on come back with the words.
-  void _stepped(VoidCallback own, {required bool back}) {
-    final box = newNoteDraft(widget.page);
+  /// The field of the new note's [box] takes an undo, or a redo where it isn't
+  /// [back], by [own]: the lines its suggestion was on come back with the words.
+  void _stepped(KeptBox box, VoidCallback own, {required bool back}) {
     String words() => ref.read(composerDraftsProvider)[box] ?? '';
     final was = words();
     _stepping = true;
@@ -1719,6 +1734,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
+    if (_newBox != box.box) _boxHistory.clear();
+    _newBox = box.box;
+    _newSends = ref.read(boxSendsProvider)[box.box] ?? 0;
+    _newPlace = box.place;
     _newOn = box.on;
     _new = box.lines;
     _newPlaced = _newOutdated = _showsBox = false;
@@ -1731,39 +1750,72 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// words (A639; [NoteOn.standsIn]), as it comes with a commit let in while
   /// the box is open (A513), or since the note was begun: until that text is
   /// here, asked for meanwhile, one you'd begun at another head isn't in the
-  /// code yet, rather than beside other lines.
+  /// code yet, rather than beside other lines. One whose file left the review
+  /// stands in the list's Threads, as its row did (A704).
   void _placeNew(Review? review) {
     final on = switch (_card) {
       ReviewNoteBox(:final on) when _composing => on,
       _ => null,
     };
     if (review == null || on == null) return;
-    final side = on.lines.side;
-    final file = _fileHolding(on.lines, review);
-    final now = file == null ? null : review.linesAt(file, side);
-    if (now != null) {
-      final stands = on.standsIn(now);
+    final file = fileHolding(on.lines, review);
+    if (file == null) {
+      if (review.holdsNoteOn(on.lines.file)) {
+        _newPlace = ReviewThreadPlace.alone;
+      }
+      _newPlaced = true;
+      return;
+    }
+    if (_newPlace == ReviewThreadPlace.alone) {
+      _newPlace = ReviewThreadPlace.lines;
+    }
+    final stands = noteStandsIn(on, file, review);
+    if (stands != null) {
       _new = stands.lines;
       _newOutdated = stands.outdated;
     }
     if (_newPlaced) return;
-    _newPlaced =
-        now != null ||
-        on.noted == null ||
-        on.at == _endOf(on.lines, review) ||
-        file?.blobAt(side) == null;
-    if (!_newPlaced) return _shownFile(file!.path);
+    _newPlaced = stands != null;
+    if (!_newPlaced) return _shownFile(file.path);
     if (_showsBox) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _showBox());
     }
   }
 
-  /// The head of [lines]' file in [review], or its base for lines as they
-  /// were.
-  String _endOf(CodeLines lines, Review review) => switch (lines.side) {
-    CodeSide.base => review.endsOf(lines.file).base,
-    CodeSide.head => review.endsOf(lines.file).head,
-  };
+  /// Whether the new note's box stands in the list's Threads, not in the
+  /// code: one on a branch's review itself, or, but on the phone, whose sheet
+  /// holds it, one whose file left the review.
+  bool get _newInList =>
+      _composing &&
+      (_newOnItself
+          ? !_ofPull
+          : !_phone && _newPlace == ReviewThreadPlace.alone);
+
+  /// The lines the new note takes in the code; none for one that stands
+  /// elsewhere, as in its file's pile, whose lines aren't there.
+  CodeLines? get _newTaken =>
+      _composing && _newPlaced && _newPlace == ReviewThreadPlace.lines
+      ? _new
+      : null;
+
+  /// The notes you've begun here, where the review holds them now (A704).
+  List<ReviewBegun> get _begun => ref.read(reviewBegunProvider(widget.page));
+
+  /// Those whose box isn't the one open, or folding back into its row in the
+  /// desktop's code: each stands as a row.
+  Iterable<ReviewBegun> get _begunRows =>
+      _begun.where((each) => each.note.box != _newBox || _phone && !_composing);
+
+  /// The one [key] names, as its row goes by.
+  ReviewBegun? _begunNamed(String? key) =>
+      _begun.where((each) => each.note.key == key).firstOrNull;
+
+  /// Whether the new note's box folds into a row where it stands, holding
+  /// words, at [place] once it closes, wherever that is where none.
+  bool _newKept([ReviewThreadPlace? place]) => _begun.any(
+    (each) =>
+        each.note.box == _newBox && (place == null || each.place == place),
+  );
 
   /// The new note's box, begun before its file's text came, notes its lines'
   /// words once [review] brings it, at the head it was begun at (A639).
@@ -1772,8 +1824,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (review == null || box is! ReviewNoteBox) return;
     final on = box.on;
     if (on == null || on.noted != null) return;
-    if (on.at != _endOf(on.lines, review)) return;
-    final file = _fileHolding(on.lines, review);
+    if (on.at != endOfLines(on.lines, review)) return;
+    final file = fileHolding(on.lines, review);
     final text = file == null ? null : review.linesAt(file, on.lines.side);
     if (text == null) return;
     ref.read(reviewCardProvider(widget.page).notifier).reads(box, text);
@@ -1795,7 +1847,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The file of the new note's lines in [review]; null once it left it.
   ReviewFile? _newFileIn(Review review) => switch (_new) {
-    final lines? => _fileHolding(lines, review),
+    final lines? => fileHolding(lines, review),
     null => null,
   };
 
@@ -1936,7 +1988,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The file whose foot the thread [note] names piles at, outdated, or
   /// GitHub's on the whole file ([reviewThreadPileOf]), in the review last
-  /// read; none on the phone, whose threads stand in its sheet.
+  /// read; the new note's box's by none, opened from its row there (A704).
+  /// None on the phone, whose threads stand in its sheet.
   ReviewFile? _pileFileOf(String? note) =>
       _pileFileIn(note, ref.read(reviewScopedProvider(widget.page)).value);
 
@@ -1944,6 +1997,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// [_pileFileOf].
   ReviewFile? _pileFileIn(String? note, Review? review) {
     if (_phone) return null;
+    if (note == null) {
+      return _composing && _newPlace == ReviewThreadPlace.pile && review != null
+          ? _newFileIn(review)
+          : null;
+    }
     final found = _threadNamed(note);
     if (found == null) return null;
     return reviewThreadPileOf(found, review);
@@ -1956,13 +2014,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   void _togglePile(String path) {
     final open = !_pilesOpen.contains(path);
     if (!open && _pileFileOf(_threadOpen)?.path == path) {
-      ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+      if (_composing) {
+        _closeComposer();
+      } else {
+        ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+      }
     }
     _movePile(path, open: open);
   }
 
-  /// Opens the pile [note] stands in, outdated, as its thread opens.
-  void _openPileOf(String note) {
+  /// Opens the pile [note] stands in, outdated, as its thread opens; the new
+  /// note's box's by none.
+  void _openPileOf(String? note) {
     if (_pileFileOf(note) case final file?) _movePile(file.path, open: true);
   }
 
@@ -2024,15 +2087,45 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           side: CodeSide.head,
         ),
         growth: _growthOf(thread.key, stands: reviewThreadOpen(thread)),
+        kept: true,
       );
     }
 
+    // The notes you'd begun on lines that changed since pile there too
+    // (A704), and the box of one while it's open.
+    final begun = <String, List<CodeThreadAt>>{};
+    for (final (:note, :on, lines: _, :place, :file) in _begun) {
+      if (place != ReviewThreadPlace.pile || file == null || on == null) {
+        continue;
+      }
+      if (note.box == _newBox) continue;
+      (begun[file] ??= []).add((
+        note: note.key,
+        lines: on.lines,
+        growth: kAlwaysDismissedAnimation,
+        kept: true,
+      ));
+    }
+    if (_new case final lines? when _newPlace == ReviewThreadPlace.pile) {
+      if (_newFileIn(review) case final file?) {
+        (begun[file.path] ??= []).add((
+          note: null,
+          lines: lines,
+          growth: _growthOf(null),
+          kept: _newKept(ReviewThreadPlace.pile),
+        ));
+      }
+    }
+    final piled = _threadsPlaced.piled;
     return [
-      for (final MapEntry(key: path, value: held)
-          in _threadsPlaced.piled.entries)
+      for (final path in {...piled.keys, ...begun.keys})
         (
           file: path,
-          threads: [for (final one in held) pileOf(path, one.thread)],
+          threads: [
+            for (final one in piled[path] ?? const <ReviewThreadHeld>[])
+              pileOf(path, one.thread),
+            ...?begun[path],
+          ],
           open: _pilesOpen.contains(path),
           shown: _pileShown(path),
         ),
@@ -2106,9 +2199,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // Where it opens waits for the review, whose source and files say it.
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (thread != null && review == null) return;
-    // A new note's box on lines stands where they do now.
+    // A new note's box on lines stands where they do now, one opened in its
+    // file's pile there; one in the list's Threads, nowhere in the code.
     final box = switch (_card) {
-      final ReviewNoteBox box when !_phone && _composing && !box.onItself =>
+      final ReviewNoteBox box
+          when !_phone && _composing && !box.onItself && !_newInList =>
         box,
       _ => null,
     };
@@ -2116,7 +2211,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final place = switch ((thread, _new)) {
       (final thread?, _) => _placeOf(thread, review),
       (null, final lines?) when box != null => (
-        kind: _Kind.lines,
+        kind: _newPlace == ReviewThreadPlace.pile ? _Kind.pile : _Kind.lines,
         file: lines.file,
         lines: lines,
       ),
@@ -2159,7 +2254,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           _followCard(key, stoodAt);
         case _Kind.pile:
           if (picked) _foldBesideChat();
-          _openPileOf(key!);
+          _openPileOf(key);
         case _Kind.lines || _Kind.closed || _Kind.alone:
           if (picked) _foldBesideChat();
       }
@@ -2251,7 +2346,20 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     void again() => _followCard(note, stoodAt);
     if (note != null) return _goToNote(note, again: again);
-    if (_new case final lines?) _goToLines(lines, again: again, toThread: true);
+    _goToBox(again: again);
+  }
+
+  /// Takes the code to the new note's box open, where it stands: its lines,
+  /// or its file's pile; [again] goes on once the file it's in shows. One in
+  /// the list's Threads has no code to go to.
+  void _goToBox({required VoidCallback again}) {
+    final lines = _new;
+    if (!mounted || !_composing || lines == null || _newInList) return;
+    if (_pileFileOf(null) case final file?) {
+      _movePile(file.path, open: true);
+      return _goToPile(file, again: again);
+    }
+    _goToLines(lines, again: again, toThread: true);
   }
 
   /// Whether the review is a PR's, whose threads on the review itself, and
@@ -2353,10 +2461,68 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           note: thread.key,
           lines: lines!,
           growth: _growthOf(thread.key, stands: reviewThreadOpen(thread)),
+          kept: true,
         ),
-      if (_new case final lines? when _newPlaced)
-        (note: null, lines: lines, growth: _growthOf(null)),
+      ..._begunOnLines(),
+      if (_new case final lines?
+          when _newPlaced && _newPlace == ReviewThreadPlace.lines)
+        (
+          note: null,
+          lines: lines,
+          growth: _growthOf(null),
+          kept: _newKept(ReviewThreadPlace.lines),
+        ),
     ];
+  }
+
+  /// The rows of the notes you've begun on lines the code shows (A704), each
+  /// at them as they stand now.
+  List<CodeThreadAt> _begunOnLines() => [
+    for (final (:note, on: _, :lines, :place, file: _) in _begunRows)
+      if (lines != null && place == ReviewThreadPlace.lines)
+        (
+          note: note.key,
+          lines: lines,
+          growth: kAlwaysDismissedAnimation,
+          kept: true,
+        ),
+  ];
+
+  /// The row of the note you'd begun, [begun], where it stands ([BegunFold]).
+  Widget _begunFoldOf(ReviewBegun begun) => BegunFold(
+    box: begun.note.box,
+    where: begunOnLabel(begun.on, lines: begun.lines),
+    onOpen: () => _openBegun(begun),
+  );
+
+  /// Opens the box of the note you'd begun, [begun], in its row's place, as
+  /// you left it (A704): on the phone, one on lines in the sheet. From its row
+  /// in the list, [goes], the code, or Conversation, goes to it, as a
+  /// thread's does ([_pickThread]).
+  void _openBegun(ReviewBegun begun, {bool goes = false}) {
+    if (ReviewNoteBox.ofBegun(begun.note, place: begun.place)
+        case final card?) {
+      final panel = ref.read(sidePanelProvider.notifier);
+      if (widget.shows is! PageList) panel.focusOnPage(const PageList());
+      ref.read(reviewCardProvider(widget.page).notifier).open(card);
+      if (!goes) return;
+      if (card.onItself) return _showItselfThreads();
+      if (begun.place == ReviewThreadPlace.alone) return;
+      _foldBesideChat();
+      _foldOverCode();
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (_phone) return _goToOpened(card);
+          _showBox();
+        })
+        ..ensureVisualUpdate();
+    }
+  }
+
+  /// Takes the phone's code to the lines of [card], in the sheet over it,
+  /// while it's the card open.
+  void _goToOpened(ReviewNoteBox card) {
+    if (_card == card) _goToBox(again: () => _goToOpened(card));
   }
 
   /// The lines of each of [threads] standing open, not resolved
@@ -2374,6 +2540,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   InlineThread _inlineOf(CodeThread thread, {required String? agent}) => (
     from: switch (thread.note) {
       null => null,
+      final id when BegunNote.isKey(id) => (widget.page, _begunNamed(id)),
       final id => (
         widget.page,
         _threadNamed(id),
@@ -2393,11 +2560,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final panel = ref.read(sidePanelProvider.notifier);
     final id = thread.note;
     if (id == null) {
-      final lines = thread.lines;
+      final row = _begun.where((each) => each.note.box == _newBox).firstOrNull;
       return ReviewThreadInline(
         growth: thread.growth,
-        fold: const SizedBox.shrink(),
-        card: _newNoteCard(agent: agent, element: _newElement(lines)),
+        // It opens from its row, and folds back into it (A704).
+        fold: row == null || !thread.kept
+            ? const SizedBox.shrink()
+            : _begunFoldOf(row),
+        card: _newNoteCard(agent: agent, element: _newElement(thread.lines)),
+      );
+    }
+    if (_begunNamed(id) case final begun?) {
+      return MouseRegion(
+        onEnter: (_) => _rested.value = id,
+        onExit: (_) {
+          if (_rested.value == id) _rested.value = null;
+        },
+        child: _begunFoldOf(begun),
       );
     }
     final found = _threadNamed(id);
@@ -2538,7 +2717,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final pull =
             review != null && review.ofPull && !closed && !_newOnItself;
         final waits = comments && reviewWaits(ref, page);
-        final box = newNoteDraft(page);
+        final box = _newBox;
+        if (box == null) return const SizedBox.shrink();
+        ref.listen(
+          composerDraftsProvider.select((all) => all[box] ?? ''),
+          (was, now) => _wordsChanged(box, was, now),
+        );
         final previewing = ref.watch(
           boxPreviewsProvider.select((all) => all.contains(box)),
         );
@@ -2590,14 +2774,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             child: Actions(
               actions: {
                 UndoTextIntent: HistoryStep<UndoTextIntent>(
-                  (own) => _stepped(own, back: true),
+                  (own) => _stepped(box, own, back: true),
                 ),
                 RedoTextIntent: HistoryStep<RedoTextIntent>(
-                  (own) => _stepped(own, back: false),
+                  (own) => _stepped(box, own, back: false),
                 ),
               },
               child: NewNoteCard(
                 page: page,
+                draft: box,
+                elsewhere: (
+                  notes: NotesOn.page(page),
+                  whereOf: (on) => _begunWhere(on),
+                ),
                 // Its own card's, the box on the lines it opened on (A338).
                 going: newNoteGoing(page, _card ?? page as Object),
                 agent: agent,
@@ -2649,7 +2838,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                   },
                   onSuggested: suggests == null
                       ? null
-                      : () => _suggested(suggests),
+                      : () => _suggested(box, suggests),
                   buttons: [
                     Button(
                       label: cancelLabel,
@@ -2694,14 +2883,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ),
   );
 
-  /// The box of a new note on the review itself, first in the list's
-  /// Threads while it's written.
-  Widget _newOnItselfInList(String? agent) => ReviewThreadInline(
+  /// What the line over the new note's box says a note you'd begun [on] is on
+  /// ([begunOnLabel]): its lines where they stand now, by their numbers alone
+  /// in the file the box is on.
+  String _begunWhere(Object on) {
+    final held = _begun.where((each) => each.note.on == on).firstOrNull;
+    return begunOnLabel(
+      held == null ? NoteOn.read(on) : held.on,
+      lines: held?.lines,
+      file: _newOnItself ? null : _new?.file,
+    );
+  }
+
+  /// The box of a new note on the review itself, first at Conversation's top
+  /// or in the list's Threads while it's written, or there of one whose file
+  /// left the review ([_newInList]).
+  Widget _newInListOf(String? agent) => ReviewThreadInline(
     growth: kAlwaysCompleteAnimation,
     fold: const SizedBox.shrink(),
     card: _newNoteCard(
       agent: agent,
-      element: reviewLinesLabel(reviewItselfPath),
+      element: switch (_new) {
+        final lines? when !_newOnItself => _newElement(lines),
+        _ => reviewLinesLabel(reviewItselfPath),
+      },
     ),
   );
 
@@ -2987,9 +3192,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// Opens the thread of note [note] in the sheet, as a tap on its lines
-  /// does.
-  void _openThread(String note) =>
-      ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
+  /// does; or the box of the note you'd begun there (A704).
+  void _openThread(String note) {
+    if (_begunNamed(note) case final begun?) return _openBegun(begun);
+    ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
+  }
 
   /// Your pick of the thread [note] names from the list, as its row in
   /// Threads is on the desktop, and as its line in the chat is anywhere
@@ -3681,6 +3888,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// focused, the margin coming in for it; written [at] that commit, whose
   /// file reads [text], as one on a commit's file in History is (A296), else
   /// at its file's end.
+  /// Its words are the lines' own (A704), or those of the [words] of a page's
+  /// it's on (A706): the box of the note you'd begun on them opens again, and
+  /// the last one's that they take in, whose words come along, as with Shift,
+  /// which widens the lines of the one open (A358).
   void _startNote(
     CodeLines lines, {
     String? at,
@@ -3690,27 +3901,60 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return;
-    final file = _fileHolding(lines, review);
+    final file = fileHolding(lines, review);
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
+    // What it's on stays as the draft began: its file's head, its folder's in
+    // a chat's work.
+    final on = NoteOn.of(
+      lines,
+      at: at ?? endOfLines(lines, review),
+      text: at != null || file == null
+          ? text
+          : review.linesAt(file, lines.side),
+      words: words,
+    );
+    // Whether this one takes in one on those lines, or on the [quoted] of them.
+    bool takesIn(CodeLines? stood, QuotedWords? quoted) => words == null
+        ? linesTakeIn(lines, stood)
+        : stood == lines && quoted != null && words.takesIn(quoted);
+    // Where one you've begun stands in the text these lines are of.
+    CodeLines? standing(ReviewBegun each) => at == null
+        ? (each.place == ReviewThreadPlace.lines ? each.lines : null)
+        : (each.on?.at == at ? each.on?.lines : null);
+    final begun = _begun
+        .where((each) => standing(each) == lines && each.on?.words == words)
+        .lastOrNull;
+    final card = begun == null ? null : ReviewNoteBox.ofBegun(begun.note);
     // Its box is the review's card in place of the one open, and holds as
     // it does (A213), opening under the lines' last line, given the window
     // or docked.
     ref
         .read(reviewCardProvider(widget.page).notifier)
         .open(
-          ReviewNoteBox(
-            // What it's on stays as the draft began: its file's head, its
-            // folder's in a chat's work.
-            on: NoteOn.of(
-              lines,
-              at: at ?? _endOf(lines, review),
-              text: at != null || file == null
-                  ? text
-                  : review.linesAt(file, lines.side),
-              words: words,
-            ),
-          ),
+          card ??
+              ReviewNoteBox(
+                boxForNote(
+                  ref.read,
+                  NotesOn.page(widget.page),
+                  id:
+                      '${reviewPathOf(lines.file, lines.first, lines.last)}'
+                      ' ${lines.side.name}'
+                      '${words == null ? '' : ' ${jsonEncode(words)}'}',
+                  takesIn: (note) => _begun.any(
+                    (each) =>
+                        each.note == note &&
+                        takesIn(standing(each), each.on?.words),
+                  ),
+                  open: switch (_card) {
+                    ReviewNoteBox(:final box, :final on)
+                        when takesIn(_new, on?.words) =>
+                      box,
+                    _ => null,
+                  },
+                ),
+                on: on,
+              ),
         );
   }
 
@@ -3751,13 +3995,24 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     final panel = ref.read(sidePanelProvider.notifier);
     if (widget.shows is! PageList) panel.focusOnPage(const PageList());
-    // Its box is the review's card in place of the one open (A213).
-    ref.read(reviewCardProvider(widget.page).notifier).open(ReviewNoteBox());
+    // Its box is the review's card in place of the one open (A213), with what
+    // you'd begun on the review itself (A704).
+    final box = boxForNote(
+      ref.read,
+      NotesOn.page(widget.page),
+      id: reviewItselfPath,
+      here: (note) => switch (note.on) {
+        {'itself': true} => true,
+        _ => false,
+      },
+      takesIn: (_) => false,
+    );
+    ref.read(reviewCardProvider(widget.page).notifier).open(ReviewNoteBox(box));
     _showItselfThreads();
   }
 
-  /// Puts the new note's box away, its words kept for the next: the
-  /// review's card closes (A213).
+  /// Puts the new note's box away, its words kept where it's on, on their row
+  /// (A704): the review's card closes (A213).
   void _closeComposer() {
     _boxHistory.clear();
     if (_card case final ReviewNoteBox box) {
@@ -3769,6 +4024,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (mounted && !_composing) {
       setState(() {
         _new = null;
+        _newBox = null;
         _newOnItself = false;
       });
     }
@@ -3802,7 +4058,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (on == null) return null;
     if (on.text case final text?) return text;
     final NoteOn(:lines, :at) = on;
-    if (at == null || at == _endOf(lines, review)) {
+    if (at == null || at == endOfLines(lines, review)) {
       // None for a line of History's that a later commit put back, whose file
       // the review no longer changes.
       final text = reviewTextOf(review, lines);
@@ -3902,11 +4158,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       via: onItself ? NewNoteVia.note : via,
     );
     final going = ref.read(goingProvider.notifier);
+    final posts = ref.read(postsOnceProvider);
+    // The lines its suggestion was put in on go with its words, for its box to
+    // have them again where those come back, after a restart too (A723).
+    final beside = ref.read(boxBesideProvider.notifier).extraOf(box.box);
     Future<PageEntry> send({String? sendId, bool wentBefore = false}) =>
         going.send(
           newNoteGoing(page, box),
           to,
-          from: newNoteDraft(page),
+          from: box.box,
+          beside: beside,
           // Add single comment ends once the server answered alone: its draft
           // comes before GitHub takes the post, which GitHub may still refuse
           // (S516).
@@ -3919,14 +4180,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           sendId: sendId,
           wentBefore: wentBefore,
         );
-    final entry = await ref
-        .read(postsOnceProvider)
-        .send(newNoteDraft(page), to, kept.text, send);
+    final entry = await sendsBeside(
+      ref,
+      box.box,
+      picks: const [suggestedOn],
+      () => posts.send(box.box, to, kept.text, send),
+    );
     // Only your hand opens a card: a note whose Send ends after you closed
     // its box, closed the review or picked another card stands folded
     // (A213; review.md, *The thread you're in holds still*). Its box still
     // open, its thread opens in its place, and holds as it did.
-    previews.done(newNoteDraft(page));
+    previews.done(box.box);
     if (container.read(reviewCardProvider(page)) != box) return;
     final note = entry.note;
     if (note == null) {
@@ -5221,6 +5485,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             note: thread.note,
             lines: thread.lines,
             growth: _restOf(thread.note, stands: stands[thread.note] ?? false),
+            kept: thread.kept,
           ),
       ],
       piles: [
@@ -5238,6 +5503,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     thread.note,
                     stands: stands[thread.note] ?? false,
                   ),
+                  kept: thread.kept,
                 ),
             ],
           ),
@@ -5389,6 +5655,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // only as its page's view or the review changes.
     ref.watch(pageViewProvider(widget.page));
     final placed = ref.watch(reviewScopedThreadsProvider(widget.page));
+    ref.watch(reviewBegunProvider(widget.page));
     final threads = placed.all;
     _listLeast = _listLeastOf(stands, threads);
     // On the desktop, the code shows whole, docked too, its list folded
@@ -5734,7 +6001,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final lines? => (lines: lines, kind: thread.kind),
         null => null,
       },
-      null => null,
+      null => switch (_begunNamed(note)?.lines) {
+        final lines? => (lines: lines, kind: ReviewBox.note),
+        null => null,
+      },
     };
     // And those of each thread standing open (page 62's `.rg`).
     final standingLines = _standingLines();
@@ -6038,7 +6308,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 if (reviewThreadOpen(thread))
                   (lines: lines!, kind: thread.kind),
             ],
-            taken: _composing && _newPlaced ? _new : null,
+            taken: _newTaken,
             composing: _composing,
             takenKind: _kindOf(review),
             onNoteWords: _noteWords,
@@ -6313,6 +6583,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             openNote:
                 _threadOpen ?? (stands.closed == null ? null : placed.first),
             onThread: (note) {
+              // One you've begun opens its box, where it stands (A704).
+              if (_begunNamed(note) case final begun?) {
+                return _openBegun(begun, goes: true);
+              }
               // On the phone, in the sheet, the code going to its lines,
               // where it has any (A103).
               if (_phone) {
@@ -6345,9 +6619,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 ? 'Long-press a line of its code to pin a note to it.'
                 : null,
             newNoteFocus: _focus,
-            newNote: !stands.ofPull && _composing && _newOnItself
-                ? _newOnItselfInList(agent)
-                : null,
+            newNote: _newInList ? _newInListOf(agent) : null,
             yourMarks: _yourMarks,
             // A closed PR's Conversation stays on GitHub, a click away
             // (review/p7 A).
@@ -6777,8 +7049,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       places.go(to.id);
     }
 
-    // Your open threads' lines, ringed, a tap opening their thread.
-    final lined = _standingLines();
+    // Your open threads' lines, ringed, a tap opening their thread, and those
+    // you'd begun a note on, a tap opening its box (A704).
+    final lined = [
+      ..._standingLines(),
+      for (final (:note, :lines, growth: _, kept: _) in _begunOnLines())
+        (note: note!, lines: lines),
+    ];
     // Post review at the code's foot, back to its sheet you came from (A725).
     final inCode = shows != null && !over;
     final waitsForPost =
@@ -6886,7 +7163,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                               : brightOf(review, shows),
                           written: _writtenOf(review),
                           notes: lined,
-                          taken: _composing && _newPlaced ? _new : null,
+                          taken: _newTaken,
                           sheetTop: _sheetTop,
                           replyOn: switch (widget.shows) {
                             PageNoteShows(:final note) when review != null =>
@@ -7645,8 +7922,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         if (_composing && _newOnItself)
           KeyedSubtree(
             key: const ValueKey(('itself', 'new')),
-            child: _newOnItselfInList(agent),
+            child: _newInListOf(agent),
           ),
+        // What you'd begun on the PR itself (A704).
+        for (final begun in ref.watch(reviewBegunRowsProvider(widget.page)))
+          if (begun.place == ReviewThreadPlace.conversation)
+            KeyedSubtree(
+              key: ValueKey(('itself', begun.note.key)),
+              child: _begunFoldOf(begun),
+            ),
         for (final thread in threads)
           if (thread case ReviewThread(
             github: null,
@@ -7775,7 +8059,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // On the phone, its threads' lines ringed, a tap opening them, as
       // the review's code's are.
       notesOf: _phone
-          ? (commit, file) => _historyNotes(commit, file, threads)
+          ? (commit, file) => [
+              ..._historyNotes(commit, file, threads),
+              for (final (:note, :lines, growth: _, kept: _) in _begunAt(
+                commit,
+              ))
+                if (lines.file == pathAt(file, lines.side))
+                  (note: note!, lines: lines),
+            ]
           : null,
       onThread: _openThread,
       onLink: _readLink,
@@ -7878,9 +8169,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           note: note,
           lines: lines,
           growth: _growthOf(note, stands: reviewThreadOpen(byKey[note]!)),
+          kept: true,
         ),
+      ..._begunAt(commit),
       if (_newLinesAt(commit) case final lines?)
-        (note: null, lines: lines, growth: _growthOf(null)),
+        (note: null, lines: lines, growth: _growthOf(null), kept: _newKept()),
     ];
   }
 
@@ -7888,16 +8181,34 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// its sha on their head, at its first parent's on their base (A296);
   /// none for none, or for one written elsewhere. As written, wherever a
   /// commit since moved them ([_placeNew]).
-  CodeLines? _newLinesAt(ReviewCommit commit) {
+  CodeLines? _newLinesAt(ReviewCommit commit) =>
+      _new == null ? null : _writtenAt(_newOn, commit);
+
+  /// The lines a new note is [on] where it was written at [commit], as
+  /// [_newLinesAt] says.
+  static CodeLines? _writtenAt(NoteOn? on, ReviewCommit commit) {
+    if (on == null) return null;
     final parent = commit.parents.firstOrNull;
-    final lines = _new == null ? null : _newOn?.lines;
-    final side = _newAt == commit.sha
+    final side = on.at == commit.sha
         ? CodeSide.head
-        : _newAt == parent && parent != null
+        : on.at == parent && parent != null
         ? CodeSide.base
         : null;
-    return lines != null && side == lines.side ? lines : null;
+    return side == on.lines.side ? on.lines : null;
   }
+
+  /// The rows of the notes you've begun at [commit], as History shows its
+  /// lines (A704).
+  List<CodeThreadAt> _begunAt(ReviewCommit commit) => [
+    for (final (:note, :on, lines: _, place: _, file: _) in _begunRows)
+      if (_writtenAt(on, commit) case final lines?)
+        (
+          note: note.key,
+          lines: lines,
+          growth: kAlwaysDismissedAnimation,
+          kept: true,
+        ),
+  ];
 
   /// Whether the code shows every change of [file], as its own view does:
   /// each in its lines, in its divider, or in its folded file's.
