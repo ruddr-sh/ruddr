@@ -8558,6 +8558,41 @@ class _PagesEndpoint {
     });
   }
 
+  _ida.Future<void> setNotesLine(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String line,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'pages',
+            method: 'setNotesLine',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'pages',
+          methodName: 'setNotesLine',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'line': line,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> sendNotes(
     _ist.TestSessionBuilder sessionBuilder,
     int pageId,

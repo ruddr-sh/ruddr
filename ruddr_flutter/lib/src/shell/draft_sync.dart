@@ -341,16 +341,20 @@ class DraftSync {
 
   /// What goes from the box known by [key] now, as [BoxSends] says; one the
   /// last start left [waited] for the server, by the draft it first went by,
-  /// and one that [wentBefore], by a press of yours, as one going again.
+  /// and one that [wentBefore], by a press of yours, as one going again. It
+  /// goes once the server has [first], what goes with it that it keeps by
+  /// another call, and fails as that does.
   BoxSends sending(
     Object? key, {
     DraftAsSent? waited,
     bool wentBefore = false,
+    Future<void>? first,
   }) => BoxSends._(
     this,
     key,
     waited ?? asSent(key),
     waited != null || wentBefore,
+    first,
   );
 
   /// Sends [text] to [chat]'s agent, with [images], once what this device
@@ -1472,7 +1476,7 @@ typedef BoxTaken = ({BoxDraft box, List<KeptPicture> pictures});
 /// its own words ([DraftSync.wentLate]'s rule). An issue's is named alike,
 /// though its own calls empty it.
 class BoxSends {
-  BoxSends._(this._sync, this._key, this._draft, this._again);
+  BoxSends._(this._sync, this._key, this._draft, this._again, this._first);
 
   final DraftSync _sync;
   final Object? _key;
@@ -1483,6 +1487,9 @@ class BoxSends {
 
   /// Whether it went before.
   bool _again;
+
+  /// What the server has before it; null for none.
+  final Future<void>? _first;
 
   /// Sends with [go], given the box's place, none where the server keeps it
   /// by none, nor for one that's [late], having waited for its turn, for the
@@ -1504,7 +1511,10 @@ class BoxSends {
     final made = await _sync.sendFrom(
       _key,
       // Once what this device wrote of the box before has gone.
-      () => go(box?.taking(_draft.version ?? 0)),
+      () async {
+        if (_first case final first?) await first;
+        return go(box?.taking(_draft.version ?? 0));
+      },
       sendId: sendId,
     );
     _sync.went(_key);

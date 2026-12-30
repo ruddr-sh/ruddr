@@ -5,7 +5,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart'
+    show KeepAliveLink, ProviderListenable;
 import 'package:ruddr_client/asks.dart' as asks;
 import 'package:ruddr_client/message_words.dart' show startedNameOf;
 
@@ -34,10 +35,11 @@ import 'box_first.dart';
 import 'box_lists.dart';
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
-import 'draft_sync.dart' show BoxSends, draftSyncProvider;
+import 'draft_sync.dart' show BoxSends, draftPause, draftSyncProvider;
 import 'image_marks.dart' show MarkedImage, sentForm;
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'mentions.dart';
+import 'menu_toast.dart' show menuToastProvider;
 import 'new_chat.dart';
 import 'notes_state.dart';
 import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
@@ -48,7 +50,7 @@ import '../model/review.dart' show notesGoLine;
 import 'kept_boxes.dart';
 import 'review_state.dart';
 import 'send_note.dart';
-import 'sent_once.dart' show PostsOnce, postsOnceProvider;
+import 'sent_once.dart' show PostsOnce, postsOnceProvider, sendOnce;
 import 'time.dart';
 
 // Ask an agent (github.md, *Pull requests, Collaborators*; design page 98
@@ -175,9 +177,14 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   /// Its Start, in the sheet whose box is known by [box]: a new chat in its
   /// project, on the card's picks, [ask] its first message as the server
   /// makes it. Pressed while the roles are read, it starts once they are,
-  /// on what its role names. Whether it started one. Its answer lost, the
-  /// same ask on the same picks starts none again ([PostsOnce.press]; S591).
-  Future<bool> start(String ask, {required KeptBox box}) async {
+  /// on what its role names, and once the server has [first]. Whether it
+  /// started one. Its answer lost, the same ask on the same picks starts none
+  /// again ([PostsOnce.press]; S591).
+  Future<bool> start(
+    String ask, {
+    required KeptBox box,
+    Future<void>? first,
+  }) async {
     if (state == null) return false;
     final posts = ref.read(postsOnceProvider);
     // On the role's agent, model and effort, once its roles are read.
@@ -196,6 +203,7 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
         'effort': ?stands.pickedEffort,
       }),
       words: ask,
+      first: first,
       go: (sends, sendId) =>
           launched(kind, ask, stands, sends: sends, sendId: sendId),
     );
@@ -337,6 +345,137 @@ class ReviewAskWords implements BoxWords {
   int get hashCode => key.hashCode;
 }
 
+/// What stands in the place of the line after your notes once you emptied it,
+/// and where the server refuses the one you left (A675).
+const notesLineHint = 'What to do with your notes';
+
+/// The line that goes after your notes on page [PageId], a review's or an
+/// issue's, as they go with an ask (A675; github.md, *The box holds the ask*):
+/// what you left there, empty where none goes, else the server's own
+/// ([notesGoLine]). Null while the page isn't known, and on a server that
+/// takes none of yours. The page keeps it, for every device: what you write
+/// goes to it once you pause, its sheet closed by then or not, and again until
+/// the server answers.
+final notesLineProvider = NotifierProvider.autoDispose
+    .family<NotesLine, String?, PageId>(NotesLine.new);
+
+class NotesLine extends Notifier<String?> {
+  NotesLine(this.page);
+
+  final PageId page;
+
+  /// The line as the page's row has it.
+  ProviderListenable<String?> get _kept =>
+      agentPageProvider(page).select((row) => row?.notesLine);
+
+  /// What you wrote that the server hasn't answered it has: it stands here
+  /// whatever the row says meanwhile. Null for none.
+  String? _wrote;
+
+  /// Whether the row told what you wrote: what it tells after is newer.
+  bool _told = false;
+
+  /// The last call that keeps it, which the next one waits for, so that what
+  /// you wrote last is what stands.
+  Future<void>? _last;
+
+  /// The pause in what you write, and what holds this until the page has it.
+  Timer? _pause;
+  KeepAliveLink? _held;
+
+  @override
+  String? build() {
+    ref.onDispose(() => _pause?.cancel());
+    ref.listen(_kept, (_, line) {
+      if (_wrote == null) {
+        state = line;
+      } else if (line == _wrote) {
+        _told = true;
+      }
+    });
+    return ref.read(_kept);
+  }
+
+  /// You wrote [text] there.
+  void write(String text) {
+    if (text == state) return;
+    state = _wrote = text;
+    _held ??= ref.keepAlive();
+    _pause?.cancel();
+    _pause = Timer(draftPause, () => unawaited(_goes()));
+  }
+
+  /// Has the page keep what you wrote, for what goes with it to go after: null
+  /// for nothing it doesn't have. It fails where the server refuses it, or
+  /// doesn't answer, what you wrote still here.
+  Future<void>? goesFirst() => _wrote == null ? null : (_keeps()..ignore());
+
+  /// What you wrote goes until the server answers ([sendOnce]). One it refuses
+  /// stays in its field, the toast saying why.
+  Future<void> _goes() async {
+    try {
+      await sendOnce(ref.read(backendProvider).reach, _keeps);
+    } on Refused catch (error) {
+      if (!ref.mounted) return;
+      ref
+          .read(menuToastProvider.notifier)
+          .show(notesLineHint, line: error.reason);
+      _letsGo();
+    }
+  }
+
+  /// Gives the server what you wrote, as it stands once the call before this
+  /// one ended, so that none that goes again takes an older line back.
+  Future<void> _keeps() {
+    final before = _last;
+    return _last = () async {
+      await before?.then((_) {}, onError: (_) {});
+      final line = _wrote;
+      if (line == null || !ref.mounted) return;
+      _told = ref.read(_kept) == line;
+      await ref.read(backendProvider).setNotesLine(page, line);
+      if (!ref.mounted || _wrote != line) return;
+      _wrote = null;
+      _pause?.cancel();
+      // Changed on another device since, it's that one's.
+      if (_told) state = ref.read(_kept);
+      _letsGo();
+    }();
+  }
+
+  void _letsGo() {
+    _held?.close();
+    _held = null;
+  }
+}
+
+/// Where the line after your notes on [page] keeps what you write
+/// ([MessageBox.words]): [notesLineProvider]'s.
+@immutable
+class NotesLineWords implements BoxWords {
+  const NotesLineWords(this.page);
+
+  final PageId page;
+
+  @override
+  String read(WidgetRef ref) => ref.read(notesLineProvider(page)) ?? '';
+
+  @override
+  void write(WidgetRef ref, String text) =>
+      ref.read(notesLineProvider(page).notifier).write(text);
+
+  @override
+  ProviderListenable<String> get kept =>
+      notesLineProvider(page).select((line) => line ?? '');
+
+  @override
+  bool operator ==(Object other) =>
+      other is NotesLineWords && other.page == page;
+
+  @override
+  int get hashCode => page.hashCode;
+}
+
 /// What Ask an agent's box for review [page] is known by, as a message box's
 /// place is ([MessageBox.draft]), which says why an ask didn't go; one
 /// [about] a check is known apart.
@@ -351,7 +490,8 @@ KeptBox askDraftOf(PageId page, [AskAbout? about]) => PlaceBox(
 /// agent opens the sheet a note's Send to an agent opens*; *Start opens
 /// the PRs' own sheet*): Send to an agent's sheet ([SendNoteSheet]), its
 /// head, [title] by [glyph], its box above its rows, the ask its words
-/// ([words]), [line] under them, muted, when given; then its New chat,
+/// ([words]), the line after your notes under them while some go
+/// ([notesOn]); then its New chat,
 /// [newLabel], then the project's chats ([ChatsToSendTo]). Ask an agent's
 /// for a PR's review (A392) and Start's for an issue (A400) are this one.
 ///
@@ -378,7 +518,7 @@ class AskSheet extends HookConsumerWidget {
     required this.glyph,
     required this.draftKey,
     required this.words,
-    this.line,
+    required this.notesOn,
     required this.newLabel,
     required this.startLabel,
     required this.draftOf,
@@ -399,9 +539,11 @@ class AskSheet extends HookConsumerWidget {
   /// Where its box keeps its words.
   final BoxWords words;
 
-  /// What follows the ask, muted, as the server writes it after it; none
-  /// when null.
-  final String? line;
+  /// The page whose notes of yours go with the ask; null while none do. The
+  /// line that goes after them is a field of its own under the ask
+  /// ([notesLineProvider]; A675), or stands there, muted, where the server
+  /// takes none of yours.
+  final PageId? notesOn;
 
   /// Its New chat's name, and its Start's.
   final String newLabel;
@@ -451,6 +593,9 @@ class AskSheet extends HookConsumerWidget {
     // it, as the server would take a second.
     final asking = useState(false);
     final focus = useFocusNode();
+    final lineFocus = useFocusNode();
+    final notesOn = this.notesOn;
+    final line = notesOn == null ? null : ref.watch(notesLineProvider(notesOn));
     final draft = ref.watch(draftOf);
     final agents = ref.watch(agentsProvider).value;
     // For the agent that gets the ask: its New chat's while its card is
@@ -530,12 +675,19 @@ class AskSheet extends HookConsumerWidget {
 
     final posts = ref.read(postsOnceProvider);
 
+    // The line after your notes, as you've just changed it: the page has it
+    // before they go with the ask.
+    Future<void>? lineFirst() => notesOn == null
+        ? null
+        : ref.read(notesLineProvider(notesOn).notifier).goesFirst();
+
     void giveTo(Chat chat) => unawaited(
       ask((words) async {
         await posts.press(
           draftKey,
           what: jsonEncode({'to': chat.id.value}),
           words: words,
+          first: lineFirst(),
           go: (sends, sendId) =>
               give(chat, words, sends: sends, sendId: sendId),
         );
@@ -546,7 +698,9 @@ class AskSheet extends HookConsumerWidget {
     void start() => unawaited(
       ask(
         (words) async =>
-            await ref.read(draftOf.notifier).start(words, box: draftKey)
+            await ref
+                .read(draftOf.notifier)
+                .start(words, box: draftKey, first: lineFirst())
             ? started
             : null,
       ),
@@ -627,9 +781,9 @@ class AskSheet extends HookConsumerWidget {
                     // The one message box (A70), the ask its words, with no
                     // Send of its own: a chat or its Start takes it, and Enter
                     // while its New chat's card is open, as its Start does.
-                    // Under its words, [line], muted, as the server writes it
-                    // after them; and under the box, why the last ask didn't
-                    // go.
+                    // Under its words, the line after your notes, as the
+                    // server writes it after them; and under the box, why the
+                    // last ask didn't go.
                     ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: room.maxHeight),
                       child: Padding(
@@ -661,22 +815,55 @@ class AskSheet extends HookConsumerWidget {
                                   : null,
                               ground: palette.page,
                               focus: focus,
+                              below: line == null ? null : lineFocus,
                               lists: lists,
                               footAtRest: true,
-                              foot: switch (line) {
-                                final line? => (_) => Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(
-                                    line,
-                                    style: TextStyle(
-                                      fontSize: FontSizes.s,
-                                      height: 1.45,
-                                      color: palette.ink3,
-                                    ),
-                                  ),
-                                ),
-                                null => null,
-                              },
+                              footGone: notesOn == null,
+                              foot: (_) => Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: line == null
+                                    ? Text(
+                                        notesGoLine,
+                                        style: TextStyle(
+                                          fontSize: FontSizes.s,
+                                          height: 1.45,
+                                          color: palette.ink3,
+                                        ),
+                                      )
+                                    // In a place of its own, so that the
+                                    // room's lines are the ask's to take.
+                                    : BoxPlace(
+                                        child: MessageBox(
+                                          draft: OwnWordsBox((
+                                            #notesLine,
+                                            notesOn,
+                                          )),
+                                          words: NotesLineWords(notesOn!),
+                                          hint: notesLineHint,
+                                          // Dim as it comes, in your ink once
+                                          // it's yours.
+                                          look: line == notesGoLine
+                                              ? BoxLook.underAsk.dimmed
+                                              : BoxLook.underAsk,
+                                          takesImages: false,
+                                          clip: false,
+                                          chips: false,
+                                          send: BoxSend.none,
+                                          enterSends: newOpen.value,
+                                          onEnter:
+                                              newOpen.value && !asking.value
+                                              ? start
+                                              : null,
+                                          ground: palette.page.withValues(
+                                            alpha: 0,
+                                          ),
+                                          growsUp: false,
+                                          focus: lineFocus,
+                                          above: focus,
+                                          lists: BoxLists.none,
+                                        ),
+                                      ),
+                              ),
                             ),
                           ),
                         ),
@@ -768,8 +955,9 @@ class AskSheet extends HookConsumerWidget {
 
 /// Ask an agent's sheet for review [page], of PR [number] ([AskSheet]): its
 /// ask starts from [reviewAskOf] and stays with the review
-/// ([ReviewState.ask]), [notesGoLine] under it while your notes go with it;
-/// New reviewer starts a chat in the reviewer's role; a chat's click gives
+/// ([ReviewState.ask]), and so does the line under it, there while your notes
+/// go with it ([notesLineProvider]); New reviewer starts a chat in the
+/// reviewer's role; a chat's click gives
 /// it the review, and the toast names where it went, with Undo
 /// ([NoteToast.reviewSent]). A review a chat holds offers that chat alone,
 /// with no New reviewer, as the server gives it no other (S567's
@@ -883,7 +1071,7 @@ class _AskSheetBody extends HookConsumerWidget {
       glyph: Glyphs.agent,
       draftKey: box,
       words: ReviewAskWords(askKey),
-      line: notes > 0 ? notesGoLine : null,
+      notesOn: notes > 0 ? page : null,
       newLabel: 'New reviewer',
       startLabel: 'Start reviewer',
       draftOf: reviewerDraftProvider(askKey),
@@ -1405,8 +1593,19 @@ class FirstNoteDraft extends AskDraft {
   }
 }
 
+/// The page of project [key].$1's issue [key].$2, made as Start's sheet asks who
+/// answers your first note on one never opened, as its glance does: the line
+/// after the note is kept on it ([Backend.openIssue]; A675).
+final _firstNotePageProvider = FutureProvider.autoDispose
+    .family<AgentPage, (ProjectId, int)>(
+      (ref, key) => ref.read(backendProvider).openIssue(key.$1, key.$2),
+      retry: (_, _) => null,
+    );
+
 /// Start's sheet for project [project]'s issue [number], titled [title]
-/// ([AskSheet]): its ask starts from [issueAskOf], yours to change; New
+/// ([AskSheet]): its ask starts from [issueAskOf], yours to change, and the
+/// line after your notes that go with it stands under it, kept with the
+/// issue ([notesLineProvider]); New
 /// coordinator starts a chat named after the issue; a chat's click gives
 /// it the issue; and the toast names where it went, with Undo
 /// ([NoteToast.issueSent]). Nothing is written on GitHub. With [first], it
@@ -1450,11 +1649,20 @@ class StartIssueSheet extends ConsumerWidget {
     final side = first == null
         ? null
         : ref.read(issueBoxSideProvider(first.draft).notifier);
+    // Your notes that go with it: your first, else those no agent was given,
+    // as an Undo leaves them. Their page isn't opened for an ask with none.
+    final page = ref.watch(issuePageProvider(key));
+    if (page == null && first != null) ref.watch(_firstNotePageProvider(key));
+    final takesLine = page?.notesLine != null;
+    final notesGo =
+        takesLine &&
+        (first != null || ref.watch(pageNotesToGiveProvider(page!.id)) > 0);
     return AskSheet(
       title: head,
       glyph: Glyphs.start,
       draftKey: first == null ? issueAskDraft(key) : first.draft,
       words: first == null ? IssueAskWords(key) : DraftWords(first.draft),
+      notesOn: notesGo ? page!.id : null,
       newLabel: 'New coordinator',
       startLabel: 'Start coordinator',
       draftOf: first == null

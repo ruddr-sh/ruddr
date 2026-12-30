@@ -598,6 +598,20 @@ class BoxLook {
     wordsAtTop: true,
   );
 
+  /// The line that goes after your notes, under an ask's words in its box
+  /// (A675): a second field there, with no edge and no ground of its own.
+  static const underAsk = BoxLook(
+    padding: EdgeInsets.zero,
+    radius: 0,
+    fontSize: FontSizes.s,
+    lines: 6,
+    words: EdgeInsets.zero,
+    lineHeight: 1.45,
+  );
+
+  /// This look with its words muted, as those of the app's own.
+  BoxLook get dimmed => _with(muted: true);
+
   /// The room inside its edge.
   final EdgeInsets padding;
 
@@ -713,7 +727,7 @@ class BoxLook {
     return math.max(most, fit);
   }
 
-  BoxLook _with({double? fontSize, int? lines}) => BoxLook(
+  BoxLook _with({double? fontSize, int? lines, bool? muted}) => BoxLook(
     padding: padding,
     radius: radius,
     fontSize: fontSize ?? this.fontSize,
@@ -728,7 +742,7 @@ class BoxLook {
     clipFoot: clipFoot,
     cursorHeight: cursorHeight,
     lineHeight: lineHeight,
-    muted: muted,
+    muted: muted ?? this.muted,
     wordsAtTop: wordsAtTop,
     wordsWhole: wordsWhole,
     foot: foot,
@@ -1365,6 +1379,43 @@ TextEditingValue takenIn(
   );
 }
 
+/// Takes the caret in [from]'s field on to [to]'s, whose first line follows
+/// its last, or with [down] false whose last line comes before its first, as
+/// Down and Up go from line to line within one field: as far across as it
+/// stood. Whether it did: not with words selected, nor while [from] has
+/// another line that way.
+bool caretGoesOn(FocusNode from, FocusNode to, {required bool down}) {
+  EditableTextState? fieldOf(FocusNode focus) => switch (focus.context) {
+    final context? when context.mounted =>
+      context.findAncestorStateOfType<EditableTextState>(),
+    _ => null,
+  };
+  final (leaves, takes) = (fieldOf(from), fieldOf(to));
+  if (leaves == null || takes == null) return false;
+  final selection = leaves.textEditingValue.selection;
+  if (!selection.isValid || !selection.isCollapsed) return false;
+  final caret = selection.extent;
+  final lines = leaves.renderEditable.startVerticalCaretMovement(caret);
+  if (down ? lines.moveNext() : lines.movePrevious()) return false;
+  final stood = leaves.renderEditable.localToGlobal(
+    leaves.renderEditable.getLocalRectForCaret(caret).center,
+  );
+  final value = takes.textEditingValue;
+  final words = takes.renderEditable;
+  final line = words.getLocalRectForCaret(
+    TextPosition(offset: down ? 0 : value.text.length),
+  );
+  final at = words.getPositionForPoint(
+    words.localToGlobal(Offset(words.globalToLocal(stood).dx, line.center.dy)),
+  );
+  to.requestFocus();
+  takes.userUpdateTextEditingValue(
+    value.copyWith(selection: TextSelection.fromPosition(at)),
+    SelectionChangedCause.keyboard,
+  );
+  return true;
+}
+
 /// What a box lends its foot ([MessageBox.foot]): its clip's pick, a block
 /// put in at its caret, its send through another of its place's calls,
 /// whether it holds anything to send, and its words.
@@ -1979,6 +2030,9 @@ class MessageBox extends HookConsumerWidget {
     this.onEdited,
     this.foot,
     this.footAtRest = false,
+    this.footGone = false,
+    this.above,
+    this.below,
     this.preview,
   }) : box = draft;
 
@@ -2165,6 +2219,16 @@ class MessageBox extends HookConsumerWidget {
   /// Whether [foot] stands while you're not in the box, as a new note's
   /// card's does.
   final bool footAtRest;
+
+  /// Whether [foot] is put away, wherever the caret is: it folds as that
+  /// comes, and opens in as it ends (motion.md).
+  final bool footGone;
+
+  /// The fields that stand over it and under it in one box, as an ask's and
+  /// the line after its notes (A675): Up from its first line goes on to the
+  /// one [above], and Down from its last to the one [below]. None for null.
+  final FocusNode? above;
+  final FocusNode? below;
 
   /// What stands in its words' place while you see them as they'll be
   /// drawn, Preview's (review.md, *A note's card*); the field keeps your
@@ -2811,6 +2875,24 @@ class MessageBox extends HookConsumerWidget {
       return KeyEventResult.handled;
     }
 
+    // Up from its first line and Down from its last go on to the field of the
+    // same box there, [to], if any; else they move the caret, as they do.
+    KeyEventResult goesOn(KeyEvent event, FocusNode? to, {required bool down}) {
+      final keys = HardwareKeyboard.instance;
+      if (to == null ||
+          event is KeyUpEvent ||
+          keys.isShiftPressed ||
+          keys.isAltPressed ||
+          keys.isControlPressed ||
+          keys.isMetaPressed ||
+          controller.value.composing.isValid) {
+        return KeyEventResult.ignored;
+      }
+      return caretGoesOn(focus, to, down: down)
+          ? KeyEventResult.handled
+          : KeyEventResult.ignored;
+    }
+
     final wordsStyle = TextStyle(
       fontSize: look.fontSize,
       fontWeight: FontWeight.w400,
@@ -2826,7 +2908,13 @@ class MessageBox extends HookConsumerWidget {
         // While the list @ opens shows, its keys are its own (A85).
         if (picker.key(event) case final taken?) return taken;
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          return up(event);
+          return switch (up(event)) {
+            KeyEventResult.ignored => goesOn(event, above, down: false),
+            final taken => taken,
+          };
+        }
+        if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+          return goesOn(event, below, down: true);
         }
         // Its key ([Keys.stage]), Ctrl+S or ⌘S on macOS, stages what you
         // wrote, and in an empty box brings the newest staged back (page 22,
@@ -3108,7 +3196,9 @@ class MessageBox extends HookConsumerWidget {
     // the clip among them ([foot]).
     final foot = this.foot;
     bool footShows() =>
-        foot != null && (footAtRest || focus.hasFocus || written());
+        foot != null &&
+        !footGone &&
+        (footAtRest || focus.hasFocus || written());
     final Widget? ownClip;
     if (takesImages && this.clip) {
       final clip = Padding(

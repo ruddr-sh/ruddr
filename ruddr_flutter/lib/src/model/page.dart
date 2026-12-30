@@ -87,6 +87,7 @@ class AgentPage {
     this.waitsOnYou,
     this.waitsOnYouSince,
     this.issue,
+    this.notesLine,
   });
 
   final PageId id;
@@ -124,6 +125,13 @@ class AgentPage {
   /// An issue's page's issue (S591): its number in its project's
   /// repository; null for any other page.
   final int? issue;
+
+  /// The line that goes after your notes on it as they go to an agent with an
+  /// ask, a review's or an issue's (A675; github.md, *The box holds the ask*):
+  /// what you left there, empty where none goes, else the server's own
+  /// ([notesGoLine]). Null for a file's page, and from a server that takes
+  /// none of yours.
+  final String? notesLine;
 
   /// When its agent opened it; null for one opened before the server kept
   /// it.
@@ -226,6 +234,7 @@ class AgentPage {
     waitsOnYou: waitsOnYou,
     waitsOnYouSince: waitsOnYouSince,
     issue: issue,
+    notesLine: notesLine,
   );
 
   AgentPage copyWith({
@@ -240,6 +249,7 @@ class AgentPage {
     ValueGetter<DateTime?>? droppedAt,
     ValueGetter<WorkWaits?>? waitsOnYou,
     ValueGetter<DateTime?>? waitsOnYouSince,
+    String? notesLine,
   }) => AgentPage(
     id: id,
     project: project,
@@ -261,6 +271,7 @@ class AgentPage {
         ? this.waitsOnYouSince
         : waitsOnYouSince(),
     issue: issue,
+    notesLine: notesLine ?? this.notesLine,
   );
 
   @override
@@ -283,7 +294,8 @@ class AgentPage {
       other.droppedAt == droppedAt &&
       other.waitsOnYou == waitsOnYou &&
       other.waitsOnYouSince == waitsOnYouSince &&
-      other.issue == issue;
+      other.issue == issue &&
+      other.notesLine == notesLine;
 
   @override
   int get hashCode => Object.hash(
@@ -303,7 +315,7 @@ class AgentPage {
     watchedUpTo,
     droppedAt,
     waitsOnYou,
-    Object.hash(waitsOnYouSince, issue),
+    Object.hash(waitsOnYouSince, issue, notesLine),
   );
 
   @override
@@ -854,6 +866,13 @@ class AgentPageView {
   List<PageEntry> waitingOn(AgentPage page) => [
     for (final entry in thread)
       if (entry.yours && page.waits(entryNumberOf(entry.id))) entry,
+  ];
+
+  /// Your notes and writes on it that no agent was given yet, as [page]'s row
+  /// has it: those a give takes with its ask, waiting or not (S567, S591).
+  List<PageEntry> notGivenOn(AgentPage page) => [
+    for (final entry in thread)
+      if (entry.yours && entryNumberOf(entry.id) > page.watchedUpTo) entry,
   ];
 
   /// The number of the latest reply in [note]'s thread, its agent's own

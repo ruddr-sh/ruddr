@@ -14,12 +14,13 @@ import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/app.dart';
+import '../support/ask_fields.dart' show askFieldIn;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' hide wordsIn;
 import '../support/fixtures.dart';
 import '../support/issue_threads.dart';
-import '../support/issues.dart' show clickInStart, inStartSheet;
+import '../support/issues.dart' show clickInStart, startSheet;
 import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -59,7 +60,7 @@ List<String> pickedInChat(WidgetTester tester) =>
     picksIn(tester, find.byType(BubbleView));
 
 /// Start's sheet's box's field.
-Finder get startField => inStartSheet(find.byType(EditableText));
+Finder get startField => askFieldIn(startSheet);
 
 void main() {
   readsSemantics();

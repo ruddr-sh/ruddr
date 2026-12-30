@@ -6572,6 +6572,31 @@ class Endpoints extends _is.EndpointDispatch {
                     params['notes'],
                   ),
         ),
+        'setNotesLine': _is.MethodConnector(
+          name: 'setNotesLine',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'line': _is.ParameterDescription(
+              name: 'line',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['pages'] as _i9w6z8f8.PagesEndpoint).setNotesLine(
+                    session,
+                    params['pageId'],
+                    params['line'],
+                  ),
+        ),
         'sendNotes': _is.MethodConnector(
           name: 'sendNotes',
           params: {

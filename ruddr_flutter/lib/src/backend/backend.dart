@@ -1198,6 +1198,12 @@ abstract interface class Backend {
   /// takes it.
   Future<void> setPageNotes(PageId id, PageNotes notes);
 
+  /// Keeps [line] as what goes after your notes on page [id], a review's or an
+  /// issue's, as they go to an agent with an ask (A675's pages.setNotesLine):
+  /// empty, none goes. Every device's page row takes it
+  /// ([AgentPage.notesLine]), which says whether the server takes one.
+  Future<void> setNotesLine(PageId id, String line);
+
   /// Send notes (S81's pages.sendNotes): what waits of your notes and
   /// writes on page [id] and your notes on its questions reaches its agent,
   /// in one turn, each its chat's line at that time.

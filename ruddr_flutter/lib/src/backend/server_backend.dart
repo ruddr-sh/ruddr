@@ -3317,6 +3317,10 @@ final class ServerBackend implements Backend {
   );
 
   @override
+  Future<void> setNotesLine(PageId id, String line) =>
+      _refusedIn(() => _api.setNotesLine(id.value, line));
+
+  @override
   Future<void> sendPageNotes(PageId id) =>
       _refusedIn(() => _api.sendPageNotes(id.value));
 

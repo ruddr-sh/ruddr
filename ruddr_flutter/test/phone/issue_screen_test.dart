@@ -400,13 +400,7 @@ void main() {
       await waitOutMotion(tester);
 
       expect(
-        (
-          box: boxSheet.evaluate().length,
-          ask: tester
-              .widget<EditableText>(inStartSheet(find.byType(EditableText)))
-              .controller
-              .text,
-        ),
+        (box: boxSheet.evaluate().length, ask: askInStart(tester)),
         (box: 0, ask: 'Which berth hits it?'),
       );
     });

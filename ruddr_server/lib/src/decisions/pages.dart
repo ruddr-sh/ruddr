@@ -2523,6 +2523,31 @@ final class PageService {
     });
   }
 
+  /// Keeps [line] as what goes after your notes on page [pageId], a review's
+  /// or an issue's, as they go to an agent with an ask, in the place of the
+  /// server's own ([_ReviewGives.changesLine]; A675): none goes once it's
+  /// empty, and the server's own words are none of yours. It stays with the
+  /// page, whatever goes, and every device's [watch] takes the row. Nothing
+  /// changes when it holds [line] already.
+  ///
+  /// Throws [AgentException]: `notFound` for no such page; `invalid` for a
+  /// file's page, whose notes go with no ask.
+  Future<void> setNotesLine(int pageId, String line) =>
+      _decisions._write(() async {
+        final row = await _pageById(pageId);
+        if (row.hasFile) {
+          throw DecisionService._invalid(
+            '${row.topic} is a file\'s page: its notes go with no ask',
+          );
+        }
+        final kept = line == _ReviewGives.changesLine ? null : line;
+        if (row.notesLineKept == kept) return;
+        await _update(
+          row.copyWith(notesLineKept: kept),
+          (t) => [t.notesLineKept],
+        );
+      });
+
   /// Sends what waits of your notes on page [pageId], as Send notes does
   /// (S81): each of your notes and writes on it, and your notes on its
   /// questions, that wait reach its agent, in one watch line, a line each,
@@ -3982,20 +4007,25 @@ final class PageService {
 
   /// [row] with its latest version's `<title>`, read from its folder; a
   /// review's (S115) its PR's title, else the branch it follows, and why
-  /// it waits on you, and since when (A188; [ReviewService._waitsOf]).
+  /// it waits on you, and since when (A188; [ReviewService._waitsOf]); and a
+  /// review's or an issue's, the line that goes after its notes ([setNotesLine]).
   Future<Page> _summed(Page row) async {
     if (row.kind == PageKind.review) {
       final reviews = _decisions.reviews;
       final review = reviews._rows[row.id];
       final waits = await reviews._pageWaitsOf(row);
       return row.copyWith(
+        notesLine: _ReviewGives.lineOf(row),
         title: review?.title ?? review?.branch,
         waits: waits?.why,
         waitsSince: waits?.since,
       );
     }
     if (row.kind == PageKind.issue) {
-      return row.copyWith(title: _decisions.reviews._issuePages._titleOf(row));
+      return row.copyWith(
+        notesLine: _ReviewGives.lineOf(row),
+        title: _decisions.reviews._issuePages._titleOf(row),
+      );
     }
     return row.copyWith(
       title: await _titleHeld(

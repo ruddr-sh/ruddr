@@ -84,6 +84,10 @@ Future<void> main(List<String> args) async {
       'pages.setNotes',
       () => client.pages.setNotes(999999, PageNotes.atOnce),
     );
+    await call(
+      'pages.setNotesLine',
+      () => client.pages.setNotesLine(999999, 'Hi'),
+    );
     await call('pages.sendNotes', () => client.pages.sendNotes(999999));
     await call('pages.delete', () => client.pages.delete(999999, 'n1'));
     await call(
@@ -204,6 +208,7 @@ const spoken = [
   'pages.note',
   'pages.write',
   'pages.setNotes',
+  'pages.setNotesLine',
   'pages.sendNotes',
   'pages.delete',
   'pages.edit',
@@ -257,6 +262,7 @@ const gated = {
   'pages.note',
   'pages.write',
   'pages.setNotes',
+  'pages.setNotesLine',
   'pages.sendNotes',
   'pages.delete',
   'pages.edit',

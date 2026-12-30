@@ -21,6 +21,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart'
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/app.dart' show showProject;
+import '../support/ask_fields.dart';
 import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
@@ -810,6 +811,34 @@ void main() {
       await askFromReview(tester);
 
       expect(readsWhole(tester, notesGoLine), isTrue);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, no chat holding it, "
+    "when you tap Ask an agent at its review's foot, write Fix what each note says. over the line in its sheet and tap Docs pass, "
+    'then Docs pass is sent your line after your note, and the review keeps it.',
+    (tester) async {
+      final backend = HarborAsk.backend(thread: [HarborAsk.note]);
+      await startOnHarborPhone(tester, backend);
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(tester, lineFieldIn(askSheet), 'Fix what each note says.');
+
+      await clickInSheet(tester, 'Docs pass');
+
+      expect(
+        {
+          'sent': backend.sent.last.$2.endsWith(
+            '\n\n${HarborAsk.note.words}\n\nFix what each note says.',
+          ),
+          'kept': backend.notesLinesSet,
+        },
+        {
+          'sent': true,
+          'kept': [(HarborAsk.page, 'Fix what each note says.')],
+        },
+      );
     },
   );
 

@@ -409,7 +409,8 @@ final class _IssueLists {
       issue,
       asked.text,
       closes: await _closesOf(link.projectId, issue.row),
-      notes: [...?given?.lines],
+      notes: given?.lines ?? const [],
+      kept: given?.kept,
     );
     await _decisions.agents!.sendToChat(
       link.chatId,
@@ -1484,25 +1485,28 @@ final class _IssueLists {
   /// The message Start sends with [issue]: [ask], with no space at either
   /// end, then its number and title, its address, that its pull request closes it, by [closes]
   /// ([_closesOf]), and its opening post as the copy holds it, then your
-  /// [notes] on it that go with it (S591), as a review's give has them
-  /// ([_ReviewGives.giveTo]). What you wrote of [ask] is yours alone
-  /// ([askSent]).
+  /// [notes] on it that go with it (S591) and the line on them, by what its
+  /// page [kept], as a review's give has them ([_ReviewGives.withNotes]). What
+  /// you wrote, of [ask] and of that line, is yours alone ([askSent]).
   AskSent _messageOf(
     _CopiedIssue issue,
     String ask, {
     required String closes,
-    List<String> notes = const [],
+    required List<String> notes,
+    required String? kept,
   }) {
     final row = issue.row;
+    final (:line, :rest) = _ReviewGives.withNotes(notes, kept);
     return askSent(
       ask,
       boxes: {issueAsk(row.number)},
+      line: line,
       rest: [
         '#${row.number} · ${row.title}\n'
             'https://github.com/${row.repository}/issues/${row.number}\n'
             'Its pull request says Closes $closes.',
         if (row.body.trim().isNotEmpty) row.body.trim(),
-        if (notes.isNotEmpty) ...[notes.join('\n'), _ReviewGives.changesLine],
+        ...rest,
       ],
     );
   }

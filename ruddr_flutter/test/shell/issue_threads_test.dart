@@ -126,18 +126,7 @@ void main() {
 
         await sendInMargin(tester, 'Which berth hits it?');
 
-        expect(
-          tester
-              .widget<EditableText>(
-                find.descendant(
-                  of: startSheet,
-                  matching: find.byType(EditableText),
-                ),
-              )
-              .controller
-              .text,
-          'Which berth hits it?',
-        );
+        expect(askInStart(tester), 'Which berth hits it?');
       },
     );
 

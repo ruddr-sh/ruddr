@@ -41,6 +41,30 @@ final class _ReviewGives {
       'Where a note explicitly asks for a change, make it. Otherwise, '
       'discuss it with me before changing anything.';
 
+  /// The line that goes after the notes on [page] with an ask: what you left
+  /// in [changesLine]'s place ([PageService.setNotesLine]; A675), empty where
+  /// you emptied it, else [changesLine].
+  static String lineOf(Page page) => page.notesLineKept ?? changesLine;
+
+  /// What goes with an ask for your notes on a page, [lines], a line each, by
+  /// what the page keeps of the line on them, [kept]
+  /// ([Page.notesLineKept]; A675): the [line] you wrote, one of your own words
+  /// ([askSent]), with no space at either end; and the [rest], those notes,
+  /// then [changesLine] where you left it as it came. Neither for no notes,
+  /// and no line at all for one you emptied.
+  static ({String line, List<String> rest}) withNotes(
+    List<String> lines,
+    String? kept,
+  ) => (
+    line: lines.isEmpty ? '' : kept?.trim() ?? '',
+    rest: [
+      if (lines.isNotEmpty) ...[
+        lines.join('\n'),
+        if (kept == null) changesLine,
+      ],
+    ],
+  );
+
   /// Opens project [projectId]'s review of its repository's PR #[number]
   /// (S567): the one it has, as it stands, one dropped or closed brought
   /// back as [ReviewService.reopen] brings one back; else a new one, as
@@ -155,15 +179,17 @@ final class _ReviewGives {
   /// its folder, and your notes no agent was given count as given; then
   /// its agent gets one message, as `agents.sendToChat` sends one
   /// for a note (L156), its draft kept: [ask], the PR's URL, those notes
-  /// as a watch prints them, with their images' paths, then
-  /// [changesLine] when notes go. What you wrote of [ask] is your message in
-  /// the chat, and the rest draws nothing there ([askSent]). A message that
+  /// as a watch prints them, with their images' paths, then the line that
+  /// goes after them, as it came. What you wrote, of [ask] and in place of
+  /// that line, is your message in the chat, and the rest draws nothing there
+  /// ([askSent]). A message that
   /// went nowhere gives the review back, as Undo does; one that may have gone
   /// in, its answer lost, or that the server's next start types, leaves it
-  /// given ([_send]). With [keepAsk] false, as an ask about one of its checks,
-  /// the review's own ask stays as it was (S698). The skills, commands and
-  /// files you picked in [ask], its [chips], are written in that chat's agent's
-  /// own form, as a message's are (S757). Returns its page.
+  /// given ([_send]).
+  /// With [keepAsk] false, as an ask about one of its checks, the review's
+  /// own ask stays as it was (S698). The skills, commands and files you
+  /// picked in [ask], its [chips], are written in that chat's agent's own
+  /// form, as a message's are (S757). Returns its page.
   ///
   /// With the app's [sendId], it's given once (S714): the same give again,
   /// as after an answer lost on the way, or a restart, whose message went
@@ -437,6 +463,7 @@ final class _ReviewGives {
     _reviews._workMoved(pageId);
     _decisions.chatIssuesMoved?.call(chatId);
     final number = _numberOf(row);
+    final (:line, :rest) = withNotes(notes.lines, page.notesLineKept);
     return askSent(
       ask,
       boxes: {
@@ -447,10 +474,8 @@ final class _ReviewGives {
                 const <ReviewChecksRow>[])
           ...checkAsks(check.name, number),
       },
-      rest: [
-        row.url!,
-        if (notes.lines.isNotEmpty) ...[notes.lines.join('\n'), changesLine],
-      ],
+      line: line,
+      rest: [row.url!, ...rest],
     );
   }
 
