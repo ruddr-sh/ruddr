@@ -190,6 +190,7 @@ class FileStands<S extends CodeSpot> {
     CodeRowKey key, {
     double alignment = 1 / 3,
     double offset = 0,
+    double? Function(int index)? lands,
     Duration glide = Duration.zero,
   }) async {
     letGo();
@@ -202,6 +203,7 @@ class FileStands<S extends CodeSpot> {
       CodeRowGoing(() => going.to),
       alignment: alignment,
       offset: offset,
+      lands: lands,
       glide: glide,
     );
     if (identical(_going, going)) _going = _goesOn = null;

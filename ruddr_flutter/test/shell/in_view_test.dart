@@ -21,7 +21,7 @@ import 'issue_view_test.dart'
     show commentCard, issueScroll, viewOf, wholeIn, withComments;
 import 'review_staged_test.dart' show commitRowInView, lensesAsked, shaOf;
 import 'review_threads_stand_test.dart'
-    show cardScrollOf, readsOf, scrollCardTo, sentBackend;
+    show readsOf, sentBackend, takeCodeToCardFoot;
 import 'review_outdated_test.dart' show clickRowInThreads;
 import 'seen_in_front_test.dart' show issueComes, issueSeenTo;
 
@@ -170,7 +170,7 @@ void main() {
             id: 'n1',
             note: 'n1',
             words: List.filled(
-              80,
+              160,
               'The picker keeps the model you pick until you pick another.',
             ).join(' '),
             path: ReviewPage.note.path,
@@ -199,17 +199,19 @@ void main() {
       testWidgets("its card at its foot, when its agent's next reply comes, "
           "then your note's thread is read.", (tester) async {
         final card = await standOutOfIt(tester);
-        await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+        await takeCodeToCardFoot(tester, card);
 
         backend.replyInPageNote(ReviewPage.id, 'n1', 'Kept once, in v2.');
         await letPageSettle(tester);
 
         expect(
           (
-            foot: cardScrollOf(tester, card).extentAfter,
+            foot:
+                tester.getRect(card).bottom <=
+                tester.getRect(reviewPill).top + .5,
             reads: readsOf(backend),
           ),
-          (foot: 0.0, reads: 'n1'),
+          (foot: true, reads: 'n1'),
         );
       });
     },

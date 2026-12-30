@@ -22,6 +22,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
+import 'card_in_code.dart' show BoxesCarried;
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
 import 'count_label.dart';
@@ -48,6 +49,9 @@ import 'time.dart';
 
 /// How wide Conversation's items stand at the most (round 4's `.cnv-b`).
 const conversationWidth = 760.0;
+
+/// The room round the box you write in there as it's kept in sight.
+const _roundBox = EdgeInsets.symmetric(vertical: 8);
 
 /// Takes [scroll], the list the box of a new note on review [page] itself
 /// stands first in, to its top as Note opens the box, while the list is
@@ -214,31 +218,40 @@ class ReviewConversation extends HookConsumerWidget {
               ? const ViewReading('Reading the conversation')
               : null,
           rises: true,
-          builder: (_) => GlideScrollView.slivers(
-            controller: scroll,
-            scrollbar: true,
-            padding: phone
-                ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
-                : const EdgeInsets.fromLTRB(28, 2, 28, 28),
-            slivers: [
-              GlideList(
-                gap: gap,
-                // Note's box, a thread's and your review's stay built as they
-                // scroll away while they hold the focus.
-                keepsAlive: true,
-                holdsSight: over != null,
-                holdsUnder: const ValueKey('over'),
-                whole: comesNow
-                    ? {for (final each in talked) each.key!}
-                    : const {},
-                children: [
-                  if (over != null) part(const ValueKey('over'), over),
-                  for (final each in top)
-                    part(each.key ?? ValueKey(each), each),
-                  ...talked,
-                ],
-              ),
-            ],
+          builder: (_) => LayoutBuilder(
+            builder: (_, room) => GlideScrollView.slivers(
+              controller: scroll,
+              scrollbar: true,
+              padding: phone
+                  ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
+                  : const EdgeInsets.fromLTRB(28, 2, 28, 28),
+              slivers: [
+                GlideList(
+                  gap: gap,
+                  // Note's box, a thread's and your review's stay built as they
+                  // scroll away while they hold the focus.
+                  keepsAlive: true,
+                  holdsSight: over != null,
+                  holdsUnder: const ValueKey('over'),
+                  whole: comesNow
+                      ? {for (final each in talked) each.key!}
+                      : const {},
+                  children: [
+                    if (over != null) part(const ValueKey('over'), over),
+                    for (final each in top)
+                      part(
+                        each.key ?? ValueKey(each),
+                        BoxesCarried(
+                          covered: () => _roundBox,
+                          view: room.maxHeight,
+                          child: each,
+                        ),
+                      ),
+                    ...talked,
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

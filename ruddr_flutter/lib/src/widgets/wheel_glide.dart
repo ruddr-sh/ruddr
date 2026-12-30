@@ -1545,8 +1545,15 @@ class _HeldAcross extends HorizontalDragGestureRecognizer {
 /// With [covered], what stands over the scroll's view at its ends, as the
 /// pill over a review's code, it's kept over that by its foot, as a box you
 /// write in is (L617): as it opens, as it grows while its foot is in sight,
-/// and as its field brings its caret into sight, the box's foot with it.
-/// Where it stood out of sight as it turned on, it glides in.
+/// as its field brings its caret into sight, the box's foot with it, and, told
+/// how tall its [view] stands, as that gets shorter, as a window's does. Where
+/// it stood out of sight as it turned on, it glides in.
+///
+/// What of it is kept over that ends at its foot, or, where it holds more
+/// under what you write in, as a thread's card a draft you edit in its place,
+/// as far down it as [foot] says. The line your [caret] is on stands over that
+/// foot, however tall what you write in is: where the view has no room for
+/// both, that line is what's kept (A708).
 ///
 /// With [under], what its scroll fades or leaves empty under its last row,
 /// it's kept over that as well.
@@ -1556,12 +1563,22 @@ class KeptInSight extends StatefulWidget {
     required this.kept,
     this.under = 0,
     this.covered,
+    this.view,
+    this.foot,
+    this.caret,
     required this.child,
   });
 
   final bool kept;
   final double under;
   final EdgeInsets Function()? covered;
+  final double? view;
+
+  /// How far down it what's kept ends; null for its own foot.
+  final double? Function()? foot;
+
+  /// The line your caret is on, in the field that has it; null for none.
+  final ({RenderBox field, Rect line})? Function()? caret;
   final Widget child;
 
   @override
@@ -1582,6 +1599,15 @@ class _KeptInSightState extends State<KeptInSight> {
     super.didUpdateWidget(oldWidget);
     if (widget.kept && !oldWidget.kept) {
       _turnedOn = true;
+      _keepAfterFrame(stood: null);
+      return;
+    }
+    // Its foot in sight in the view as it stood, laid out anew in this frame,
+    // or the line you write.
+    if (!widget.kept || widget.view == oldWidget.view || _following) return;
+    if (context.findRenderObject() case final _RenderSight box
+        when box.stood != null &&
+            (box.footStoodInSight(box.stood!) || box.caretInSight)) {
       _keepAfterFrame(stood: null);
     }
   }
@@ -1623,7 +1649,15 @@ class _KeptInSightState extends State<KeptInSight> {
       }
       return;
     }
-    _show(at);
+    // One that gets shorter, as a box that folds, leaves the scroll where it
+    // is.
+    final shorter =
+        box is _RenderSight &&
+        _glide == null &&
+        stood != null &&
+        stands.$2 == stood.$2 &&
+        (stands.$1?.height ?? 0) < (stood.$1?.height ?? 0);
+    if (!shorter) _show(at);
     _keepAfterFrame(stood: stands, since: at);
   }
 
@@ -1685,7 +1719,8 @@ class _KeptInSightState extends State<KeptInSight> {
   }
 
   /// It's laid out taller than [was] while kept: followed as it grows,
-  /// where its foot stood in sight, over what covers it.
+  /// where its foot stood in sight, over what covers it, or the line you write
+  /// did, pushed out of it by what came over it.
   void _grown(Size was) {
     if (_following) return;
     _following = true;
@@ -1693,7 +1728,8 @@ class _KeptInSightState extends State<KeptInSight> {
       _following = false;
       if (!mounted || !widget.kept) return;
       final box = context.findRenderObject();
-      if (box is! _RenderSight || !box.footStoodInSight(was)) return;
+      if (box is! _RenderSight) return;
+      if (!box.footStoodInSight(was) && !box.caretPushedOut(was)) return;
       _keep(at, stood: null, since: at);
     });
   }
@@ -1703,6 +1739,8 @@ class _KeptInSightState extends State<KeptInSight> {
     final covered? => _Sight(
       kept: widget.kept,
       covered: covered,
+      footOf: widget.foot,
+      caretOf: widget.caret,
       onGrown: _grown,
       child: widget.child,
     ),
@@ -1715,31 +1753,73 @@ class _Sight extends SingleChildRenderObjectWidget {
   const _Sight({
     required this.kept,
     required this.covered,
+    required this.footOf,
+    required this.caretOf,
     required this.onGrown,
     required super.child,
   });
 
   final bool kept;
   final EdgeInsets Function() covered;
+  final double? Function()? footOf;
+  final ({RenderBox field, Rect line})? Function()? caretOf;
   final ValueChanged<Size> onGrown;
 
   @override
   _RenderSight createRenderObject(BuildContext context) =>
-      _RenderSight(kept, covered, onGrown);
+      _RenderSight(kept, covered, footOf, caretOf, onGrown);
 
   @override
   void updateRenderObject(BuildContext context, _RenderSight renderObject) =>
       renderObject
         ..kept = kept
         ..covered = covered
+        ..footOf = footOf
+        ..caretOf = caretOf
         ..onGrown = onGrown;
 }
 
 class _RenderSight extends RenderProxyBox {
-  _RenderSight(this.kept, this.covered, this.onGrown);
+  _RenderSight(
+    this.kept,
+    this.covered,
+    this.footOf,
+    this.caretOf,
+    this.onGrown,
+  );
 
   bool kept;
   EdgeInsets Function() covered;
+  double? Function()? footOf;
+  ({RenderBox field, Rect line})? Function()? caretOf;
+
+  /// How far down it what's kept in sight ends.
+  double get _foot => footOf?.call() ?? size.height;
+
+  /// The line your caret is on, where it stands down it; null for none in it.
+  Rect? get _caret {
+    final caret = caretOf?.call();
+    if (caret == null) return null;
+    for (RenderObject? at = caret.field; at != null; at = at.parent) {
+      if (at != this) continue;
+      return MatrixUtils.transformRect(
+        caret.field.getTransformTo(this),
+        caret.line,
+      );
+    }
+    return null;
+  }
+
+  /// Whether a pointer is down in it, as one that selects.
+  var _pressed = false;
+
+  @override
+  void handleEvent(PointerEvent event, covariant BoxHitTestEntry entry) {
+    if (event is PointerDownEvent) _pressed = true;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _pressed = false;
+    }
+  }
 
   /// Told as it's laid out taller while [kept], with the size it stood at.
   ValueChanged<Size> onGrown;
@@ -1755,26 +1835,37 @@ class _RenderSight extends RenderProxyBox {
     if (kept && was != null && size.height > was.height) onGrown(was);
   }
 
-  /// How far down its scroll stands at the least, and at the most, with its
-  /// foot in sight, clear of what covers its view, [tall] tall; none in no
-  /// scroll.
-  ({double least, double most})? _footIn(double tall) {
+  /// How far down its scroll stands at the least, and at the most, with what
+  /// of it goes [from] so far down it, its foot alone for none, to [foot] in
+  /// sight, clear of what covers its view; none in no scroll.
+  ({double least, double most})? _sightOf(double foot, {double? from}) {
     final viewport = RenderAbstractViewport.maybeOf(this);
     if (viewport == null) return null;
-    final foot = Rect.fromLTWH(0, tall, size.width, 0);
+    double to(double edge, double at) => viewport
+        .getOffsetToReveal(
+          this,
+          edge,
+          rect: Rect.fromLTWH(0, at, size.width, 0),
+        )
+        .offset;
     final over = covered();
     return (
-      least:
-          viewport.getOffsetToReveal(this, 1, rect: foot).offset + over.bottom,
-      most: viewport.getOffsetToReveal(this, 0, rect: foot).offset - over.top,
+      least: to(1, foot) + over.bottom,
+      most: to(0, from ?? foot) - over.top,
     );
   }
 
-  /// How far down its scroll stands with its foot in sight, the least way
-  /// from where it stands now.
+  /// How far down its scroll stands with its foot in sight, and the line your
+  /// caret is on, that line alone where the view has no room for both; the
+  /// least way from where it stands now.
   double? get leastShown {
     final viewport = RenderAbstractViewport.maybeOf(this);
-    final foot = _footIn(size.height);
+    // One past its foot, in a line that opens there still, comes with it.
+    final caret = switch (_caret) {
+      final line? when line.bottom <= _foot => line,
+      _ => null,
+    };
+    final foot = _sightOf(_shownTo(caret, _foot, covered()), from: caret?.top);
     if (viewport is! RenderViewportBase || foot == null) return null;
     final offset = viewport.offset;
     final pixels = offset.pixels;
@@ -1789,15 +1880,57 @@ class _RenderSight extends RenderProxyBox {
   /// Whether its foot stood in sight as tall as it [was].
   bool footStoodInSight(Size was) {
     final viewport = RenderAbstractViewport.maybeOf(this);
-    final foot = _footIn(was.height);
-    if (viewport is! RenderViewportBase || foot == null) return false;
+    final foot = _sightOf(_foot - (size.height - was.height));
+    return viewport is RenderViewportBase && _standsIn(foot, viewport);
+  }
+
+  /// Whether the line your caret is on stands in sight.
+  bool get caretInSight {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    final caret = _caret;
+    return caret != null &&
+        viewport is RenderViewportBase &&
+        _standsIn(_sightOf(caret.bottom, from: caret.top), viewport);
+  }
+
+  /// Whether the line your caret is on stood in sight as tall as it [was], and
+  /// what came over it since pushed it out.
+  bool caretPushedOut(Size was) {
+    final viewport = RenderAbstractViewport.maybeOf(this);
+    final caret = _caret;
+    if (caret == null || viewport is! RenderViewportBase || caretInSight) {
+      return false;
+    }
+    final stood = caret.translate(0, was.height - size.height);
+    return _standsIn(_sightOf(stood.bottom, from: stood.top), viewport);
+  }
+
+  static bool _standsIn(
+    ({double least, double most})? sight,
+    RenderViewportBase viewport,
+  ) {
+    if (sight == null) return false;
     final pixels = viewport.offset.pixels;
-    return foot.least <= pixels + precisionErrorTolerance &&
-        pixels <= foot.most + precisionErrorTolerance;
+    return sight.least <= pixels + precisionErrorTolerance &&
+        pixels <= sight.most + precisionErrorTolerance;
+  }
+
+  /// How far down it shows for [asked]: to its [foot], but where the view has
+  /// too little room for both, as for the caret high in a draft taller than it.
+  double _shownTo(Rect? asked, double foot, EdgeInsets over) {
+    if (asked == null) return foot;
+    final room = switch (RenderAbstractViewport.maybeOf(this)) {
+      final RenderBox view => view.size.height - over.vertical,
+      _ => double.infinity,
+    };
+    return foot - asked.top <= room
+        ? math.max(foot, asked.bottom)
+        : asked.bottom;
   }
 
   /// Shows its foot, over what covers its view, with what of it asks to be
-  /// shown, as its field's caret does.
+  /// shown, as its field's caret does; under a pointer that's down in it, what
+  /// asks alone, so that a selection goes as far as the pointer does.
   @override
   void showOnScreen({
     RenderObject? descendant,
@@ -1814,6 +1947,7 @@ class _RenderSight extends RenderProxyBox {
       );
     }
     final over = covered();
+    final foot = _foot;
     final asked = descendant == null || descendant == this
         ? rect
         : MatrixUtils.transformRect(
@@ -1823,9 +1957,12 @@ class _RenderSight extends RenderProxyBox {
     super.showOnScreen(
       rect: Rect.fromLTRB(
         asked?.left ?? 0,
-        asked == null ? size.height : asked.top - over.top,
+        asked == null ? foot : asked.top - over.top,
         asked?.right ?? size.width,
-        math.max(size.height, asked?.bottom ?? 0) + over.bottom,
+        (_pressed && asked != null
+                ? asked.bottom
+                : _shownTo(asked, foot, over)) +
+            over.bottom,
       ),
       duration: duration,
       curve: curve,

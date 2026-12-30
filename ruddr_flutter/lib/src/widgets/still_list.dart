@@ -266,7 +266,84 @@ class _StillList extends SingleChildRenderObjectWidget {
     ..list = list;
 }
 
-class _RenderStillList extends RenderProxyBox {
+/// A block of what you read down a scroll ([StillItem]), as a [StillBlocks]
+/// last laid it out: from [top] to [foot] down it, and whether it [leaves],
+/// folding away.
+typedef StillStood = ({Object id, double top, double foot, bool leaves});
+
+/// What holds blocks you read down a scroll, each a [StillItem]: a
+/// [StillList.read], whose own scroll keeps one of them still; or a thread's
+/// card under a review's lines, whose blocks the code's scroll carries (A708).
+mixin StillBlocks on RenderBox {
+  final _items = <_RenderStillItem>{};
+
+  /// The room over what it holds.
+  double get _roomOver => 0;
+
+  /// Its blocks with something to read, those that hold others apart, from the
+  /// first down.
+  List<StillStood> get blocks => [
+    for (final (item, place) in _read)
+      (id: item.id, top: place.top, foot: place.bottom, leaves: item.leaves),
+  ]..sort((one, other) => one.top.compareTo(other.top));
+
+  /// The block [within] is in, as it was last laid out; null for none.
+  StillStood? blockOf(RenderObject within) {
+    for (RenderObject? at = within; at != null && at != this; at = at.parent) {
+      if (at is! _RenderStillItem || at._holder != this) continue;
+      final id = at.id;
+      return blocks.where((each) => each.id == id).firstOrNull;
+    }
+    return null;
+  }
+
+  /// Lays out [layout] while the block named [id], none for null, stands where
+  /// it is: each column it's in glides the others round it ([StillColumn]).
+  void holding(Object? id, VoidCallback layout) => _holding(
+    id == null ? null : _items.where((item) => item.id == id).firstOrNull,
+    layout,
+  );
+
+  void _holding(_RenderStillItem? stays, VoidCallback layout) {
+    final columns = <StillColumn>[];
+    for (RenderObject? node = stays; node != null && node != this;) {
+      final parent = node.parent;
+      if (parent case final StillColumn column) {
+        columns.add(column..held = node as RenderBox);
+      }
+      node = parent;
+    }
+    layout();
+    for (final column in columns) {
+      column.held = null;
+    }
+  }
+
+  /// Where [item] stands down its scroll and how large, less the room it
+  /// keeps over what it holds, as the layout put it: a row that glides is
+  /// drawn off its place. Null for one never laid out.
+  Rect? _placeOf(_RenderStillItem item) {
+    final laid = item.laid;
+    if (laid == null) return null;
+    var at = Offset(0, _roomOver + item.over);
+    for (RenderObject? node = item; node != this; node = node?.parent) {
+      if (node?.parentData case BoxParentData(:final offset)) at += offset;
+    }
+    return at & Size(laid.width, math.max(0, laid.height - item.over));
+  }
+
+  /// Its blocks with something to read and their places, those that hold
+  /// others apart, as they were last laid out.
+  Iterable<(_RenderStillItem, Rect)> get _read sync* {
+    for (final item in _items) {
+      if (item._holds > 0) continue;
+      final place = _placeOf(item);
+      if (place != null && place.height > 0) yield (item, place);
+    }
+  }
+}
+
+class _RenderStillList extends RenderProxyBox with StillBlocks {
   _RenderStillList(
     this._list,
     this.position,
@@ -319,7 +396,9 @@ class _RenderStillList extends RenderProxyBox {
     }
   }
 
-  final _items = <_RenderStillItem>{};
+  @override
+  double get _roomOver => _over;
+
   _RenderStillItem? _itemOf(Object? id) =>
       id == null ? null : _items.where((item) => item.id == id).firstOrNull;
 
@@ -478,29 +557,6 @@ class _RenderStillList extends RenderProxyBox {
     return first;
   }
 
-  /// Where [item] stands down its scroll and how large, less the room it
-  /// keeps over what it holds, as the layout put it: a row that glides is
-  /// drawn off its place. Null for one never laid out.
-  Rect? _placeOf(_RenderStillItem item) {
-    final laid = item.laid;
-    if (laid == null) return null;
-    var at = Offset(0, _over + item.over);
-    for (RenderObject? node = item; node != this; node = node?.parent) {
-      if (node?.parentData case BoxParentData(:final offset)) at += offset;
-    }
-    return at & Size(laid.width, math.max(0, laid.height - item.over));
-  }
-
-  /// Its blocks with something to read and their places, those that hold
-  /// others apart, as they were last laid out.
-  Iterable<(_RenderStillItem, Rect)> get _read sync* {
-    for (final item in _items) {
-      if (item._holds > 0) continue;
-      final place = _placeOf(item);
-      if (place != null && place.height > 0) yield (item, place);
-    }
-  }
-
   /// Where [StillList.thread]'s block stands, as it was last laid out; null
   /// with none.
   Rect? get _threadStands => switch (_itemOf(_list.thread)) {
@@ -593,19 +649,8 @@ class _RenderStillList extends RenderProxyBox {
     };
     final stays = heads || (atFoot && scrolls) ? null : _staysRead(pixels);
     final stood = stays == null ? 0.0 : _placeOf(stays)!.top;
-    final columns = <StillColumn>[];
-    for (RenderObject? node = stays; node != null && node != this;) {
-      final parent = node.parent;
-      if (parent case final StillColumn column) {
-        columns.add(column..held = node as RenderBox);
-      }
-      node = parent;
-    }
     final tall = child!.hasSize ? child!.size.height : null;
-    child!.layout(constraints, parentUsesSize: true);
-    for (final column in columns) {
-      column.held = null;
-    }
+    _holding(stays, () => child!.layout(constraints, parentUsesSize: true));
     _over = _list.padding.top;
     final started = _started;
     _started = _list.starts?.value ?? 0;
@@ -820,7 +865,14 @@ class _RenderStillItem extends RenderProxyBox {
   Object id;
   double over = 0;
   bool leaves = false;
-  _RenderStillList? _list;
+
+  /// What holds it among its blocks, the nearest; and the list that holds it,
+  /// where that is one.
+  StillBlocks? _holder;
+  _RenderStillList? get _list => switch (_holder) {
+    final _RenderStillList list => list,
+    _ => null,
+  };
 
   /// The item of the same list it stands in, and how many stand in it.
   _RenderStillItem? _within;
@@ -844,18 +896,18 @@ class _RenderStillItem extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     var above = parent;
-    while (above != null && above is! _RenderStillList) {
+    while (above != null && above is! StillBlocks) {
       if (above is _RenderStillItem) _within ??= above;
       above = above.parent;
     }
-    _list = (above as _RenderStillList?)?.._items.add(this);
+    _holder = (above as StillBlocks?)?.._items.add(this);
     _within?._holds++;
   }
 
   @override
   void detach() {
-    _list?._items.remove(this);
-    _list = null;
+    _holder?._items.remove(this);
+    _holder = null;
     _within?._holds--;
     _within = null;
     laid = null;

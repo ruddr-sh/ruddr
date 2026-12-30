@@ -1217,6 +1217,7 @@ class _NoteBody extends HookConsumerWidget {
       onMore: onMore,
       // Open, it stands under a review's lines alone (review-threads/p1 A).
       openRoom: 1,
+      news: _newsIn(note, draft: draft),
       box: answers && !note.finding && editing != null
           ? const _BoxAway()
           : answers && !note.finding
@@ -1231,6 +1232,35 @@ class _NoteBody extends HookConsumerWidget {
           : null,
     );
   }
+}
+
+/// The keys [note]'s card draws each reply you haven't read by, its [draft]
+/// among them ([ThreadCardBody.news]).
+Set<Key> _newsIn(PageNote note, {required PageEntry? draft}) {
+  final unread = note.unreadReplies;
+  return {
+    for (final entry in note.thread)
+      if (unread.contains(entry.id)) _entryKeyOf(entry),
+    if (draft != null && unread.contains(draft.id)) const ValueKey('draft'),
+  };
+}
+
+/// Whether [thread]'s card, open under a review's lines, folds a reply you
+/// haven't read under N more, which the code goes to with it whole (A708): one
+/// before its newest ([_newestReplyIn]), but for a note's first entry, which
+/// always shows.
+bool foldsNewsIn(ReviewThread thread) {
+  final note = thread.note;
+  if (note == null) return false;
+  final unread = note.unreadReplies;
+  final drawn = [
+    for (final entry in note.thread)
+      if (_drawnIn(entry)) entry,
+  ];
+  return drawn
+      .take(_newestReplyIn(note) ?? 0)
+      .skip(thread.github == null ? 1 : 0)
+      .any((entry) => unread.contains(entry.id));
 }
 
 /// Whether [page] is a review that closed (S291; review/p7 A): its drafts
@@ -1920,6 +1950,9 @@ class _SeenIn extends StatelessWidget {
     return InView(
       reads: unread.contains(reply),
       everyView: true,
+      // Under the scopes and its card's head kept over the code, none of it
+      // shows.
+      covered: CardInCode.maybeOf(context)?.covered,
       onRead: (share) {
         if (share.half) onSeen(reply);
       },
@@ -2164,7 +2197,12 @@ class NewNoteCard extends StatelessWidget {
                             answersBelow: answers != null,
                           ),
                     draft: draft ?? newNoteDraft(page!),
-                    look: foot == null ? BoxLook.card : BoxLook.noteCard,
+                    look: foot == null
+                        ? BoxLook.card.carriedIn(context, foot: 0)
+                        : BoxLook.noteCard.carriedIn(
+                            context,
+                            foot: DraftInPlace.footHeight,
+                          ),
                     send: foot == null ? BoxSend.whileWritten : BoxSend.none,
                     growsUp: false,
                     focus: focus,

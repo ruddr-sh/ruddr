@@ -39,6 +39,7 @@ import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
 import '../widgets/zoom.dart';
+import 'card_in_code.dart';
 import 'code_cursor.dart';
 import 'code_hold.dart';
 import 'code_layout.dart';
@@ -59,7 +60,7 @@ import 'on_its_way.dart'
         ViewWait,
         useOnItsWay;
 import 'review_state.dart';
-import 'window_keys.dart' show Keys, boxHasCursor;
+import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_bars.dart';
@@ -762,6 +763,13 @@ final class CodeThread extends CodeRow {
 const threadFoldHeight = 34.0;
 const threadWidest = 760.0;
 
+/// The room a pane of code [tall], its rows standing as [metrics] has them, has
+/// for a thread's card, short of a line of the code over it and one under it.
+double threadRoomIn(double tall, CodeMetrics metrics) => math.max(
+  threadFoldHeight,
+  tall - metrics.top - metrics.foot - 2 * threadFoldHeight,
+);
+
 /// What [withThreads] places: a thread inline at its [lines], by its
 /// [note], or a new note's box, with none, open as far as [growth] goes.
 typedef CodeThreadAt = ({
@@ -963,62 +971,6 @@ class ReviewThreadInline extends StatelessWidget {
 /// built, as it does a line; none for one drawn again each time, as a new
 /// note's box, which follows what you write.
 typedef InlineThread = ({Object? from, Widget Function() draw});
-
-/// [child], a thread inline or a new note's box, kept in sight over what
-/// [covered] says stands over the code while your cursor is in its box
-/// ([KeptInSight]; L617), so that you see all of what you write in, and its
-/// buttons, on a file's last lines too.
-class _WrittenInSight extends StatefulWidget {
-  const _WrittenInSight({
-    super.key,
-    required this.covered,
-    required this.child,
-  });
-
-  final EdgeInsets Function() covered;
-  final Widget child;
-
-  @override
-  State<_WrittenInSight> createState() => _WrittenInSightState();
-}
-
-class _WrittenInSightState extends State<_WrittenInSight> {
-  final _node = FocusNode(
-    debugLabel: 'A thread in the code',
-    canRequestFocus: false,
-    skipTraversal: true,
-  );
-  var _written = false;
-
-  @override
-  void initState() {
-    super.initState();
-    FocusManager.instance.addListener(_focusMoved);
-  }
-
-  @override
-  void dispose() {
-    FocusManager.instance.removeListener(_focusMoved);
-    _node.dispose();
-    super.dispose();
-  }
-
-  void _focusMoved() {
-    final written = _node.hasFocus && boxHasCursor();
-    if (written != _written) setState(() => _written = written);
-  }
-
-  @override
-  Widget build(BuildContext context) => Focus(
-    focusNode: _node,
-    includeSemantics: false,
-    child: KeptInSight(
-      kept: _written,
-      covered: widget.covered,
-      child: widget.child,
-    ),
-  );
-}
 
 /// The peek's room above and under it (`.peek`'s margin), its head
 /// (`.peek-h`), its actions (`.peek-a`), the room under its lines and its
@@ -2932,7 +2884,11 @@ CodeRowKey codeRowKeyOf(List<CodeRow> rows, int at) => switch (rows[at]) {
 /// ends. From further than [jumpsFrom], a jump to [Motion.landingGlide]
 /// short of it on the side it comes from, then a glide the rest of the way
 /// over [glide] (motion.md, *The review*), which a scroll of yours stops; at
-/// once with no [glide]. The row is found by [key] again on each frame of
+/// once with no [glide]. With [lands], which says for the row's index now how
+/// far down the view it stands, null for as far as [alignment] has it, it's
+/// read again on each frame too: as for a thread's card, whose height is known
+/// only once it's laid out near the view (A708). The row is found by [key]
+/// again on each frame of
 /// the glide and as it lands: where rows that fold away or grow open before
 /// it, or its own that become others, put it elsewhere, the landing goes on
 /// to it there, over what is left of the glide; once [key] finds none, it
@@ -2944,6 +2900,7 @@ Future<void> goToCodeRow(
   CodeRowKey key, {
   double alignment = 1 / 3,
   double offset = 0,
+  double? Function(int index)? lands,
   required Duration glide,
   double jumpsFrom = Motion.landingGlide,
 }) async {
@@ -2959,7 +2916,7 @@ Future<void> goToCodeRow(
   double landing() {
     at = key.indexIn(layout) ?? at;
     return layout
-        .scrollFor(at, down)
+        .scrollFor(at, lands?.call(at) ?? down)
         .clamp(position.minScrollExtent, layout.reach(position));
   }
 
@@ -2971,27 +2928,40 @@ Future<void> goToCodeRow(
         to > from ? to - Motion.landingGlide : to + Motion.landingGlide,
       );
     }
-    if (!await _glide(position, landing, glide)) return;
+    if (!await _glide(position, landing, glide, leaps: lands != null)) return;
   }
-  if (!scroll.hasClients) return;
-  // It lands where it stands as the rows are laid out, held there for
-  // that frame: the view jumps as far as its extent, as last laid out,
-  // lets it, and the rows take it the rest of the way as they're laid out,
-  // as a file's that just opened, never past its end, where a scroll that
-  // springs back would end as they're laid out.
-  final to = landing();
-  position.jumpTo(
-    position.hasContentDimensions ? math.min(to, position.maxScrollExtent) : to,
-  );
-  holdCodeRow(
-    layout,
-    scroll,
-    key,
-    at: layout.inView(at, to),
-    until: Future<void>.value(),
-  );
-  await SchedulerBinding.instance.endOfFrame;
+  double? landed;
+  for (var pass = 0; pass <= _landsAgain; pass++) {
+    if (!scroll.hasClients) return;
+    // It lands where it stands as the rows are laid out, held there for
+    // that frame: the view jumps as far as its extent, as last laid out,
+    // lets it, and the rows take it the rest of the way as they're laid out,
+    // as a file's that just opened, never past its end, where a scroll that
+    // springs back would end as they're laid out.
+    final to = landing();
+    if (landed != null && (to - landed).abs() < .5) return;
+    landed = to;
+    position.jumpTo(
+      position.hasContentDimensions
+          ? math.min(to, position.maxScrollExtent)
+          : to,
+    );
+    holdCodeRow(
+      layout,
+      scroll,
+      key,
+      at: layout.inView(at, to),
+      until: Future<void>.value(),
+    );
+    await SchedulerBinding.instance.endOfFrame;
+    // What it lands by may be known only now, its card laid out.
+    if (lands == null) return;
+  }
 }
+
+/// How many frames more at the most a landing goes on, as what it lands by is
+/// laid out ([goToCodeRow]).
+const _landsAgain = 2;
 
 /// Glides [position] to where [landing] has the view's top, as it has it
 /// on each frame, over [over], on the motions' curve: true once it's there,
@@ -2999,8 +2969,9 @@ Future<void> goToCodeRow(
 Future<bool> _glide(
   ScrollPosition position,
   double Function() landing,
-  Duration over,
-) {
+  Duration over, {
+  bool leaps = false,
+}) {
   final done = Completer<bool>();
   final tall = position.viewportDimension;
   final to = landing();
@@ -3016,6 +2987,7 @@ Future<bool> _glide(
       position: position,
       landing: landing,
       over: over,
+      leaps: leaps,
       direction: (to - position.pixels).sign,
       done: (landed) {
         if (!done.isCompleted) done.complete(landed);
@@ -3028,7 +3000,9 @@ Future<bool> _glide(
 /// A glide of the code's view to a row ([goToCodeRow]), its end read again
 /// on each frame, as the rows' heights it crosses are measured or move: the
 /// gap left closes by the share of the curve left, so that an end that
-/// moves is followed smoothly, never back the way it came. Any scroll stops
+/// moves is followed smoothly, never back the way it came; one that [leaps]
+/// goes near an end that moved far, as a landing from far off does. Any scroll
+/// stops
 /// it where it is, and nothing under it hears the pointer while it glides,
 /// as a driven scroll's.
 class _CodeGlide extends ScrollActivity {
@@ -3037,6 +3011,7 @@ class _CodeGlide extends ScrollActivity {
     required this.position,
     required this.landing,
     required this.over,
+    required this.leaps,
     required this.direction,
     required this.done,
   }) {
@@ -3046,7 +3021,8 @@ class _CodeGlide extends ScrollActivity {
   final ScrollPosition position;
   final double Function() landing;
   final Duration over;
-  final double direction;
+  final bool leaps;
+  double direction;
   final void Function(bool landed) done;
 
   late final Ticker _ticker;
@@ -3059,7 +3035,11 @@ class _CodeGlide extends ScrollActivity {
     final to = landing();
     final t = math.min(1.0, elapsed.inMicroseconds / over.inMicroseconds);
     final curved = Motion.curve.transform(t);
-    final now = position.pixels;
+    var now = position.pixels;
+    if (leaps && (to - now).abs() > Motion.landingGlide + .5) {
+      direction = (to - now).sign;
+      now = to - direction * Motion.landingGlide;
+    }
     var next = to;
     if (t < 1 && 1 - _was > 1e-9) {
       next = to - (to - now) * (1 - curved) / (1 - _was);
@@ -4429,7 +4409,9 @@ class _ReviewCodeState extends State<ReviewCode>
       // And a thread, by what its place draws it from.
       case CodeThread(:final growth):
         final from = widget.threadOf?.call(row).from;
-        return from == null ? Object() : (from, growth, _threadRoom, palette);
+        return from == null
+            ? Object()
+            : (from, growth, _threadRoom, _paneHeight, palette);
       // Its bars, by its place, as the rows of a file whose lines are on
       // their way are laid out again, as each change of the review lays
       // them out, built again for none of that (A273's measure); the first
@@ -4494,15 +4476,75 @@ class _ReviewCodeState extends State<ReviewCode>
       (widget.focus?.hasFocus ?? false) &&
       _cursorNow?.index == widget.layout.indexOf(row.id);
 
-  /// The room a thread's card has open, short of a line of the code over
-  /// it and one under it.
-  double get _threadRoom => math.max(
-    threadFoldHeight,
-    _paneHeight -
-        widget.metrics.top -
-        widget.metrics.foot -
-        2 * threadFoldHeight,
-  );
+  /// The room the code has for a thread's card, short of a line of the code
+  /// over it and one under it ([threadRoomIn]).
+  double get _threadRoom => threadRoomIn(_paneHeight, widget.metrics);
+
+  /// How far down the code's view what's kept over its rows reaches, the
+  /// scopes around its top line and what its pane pins there.
+  double get _coveredTo => _rowsUnder + widget.layout.keptOver;
+
+  /// How far down the code's view what stands over the words of the card row
+  /// [id] shows reaches: what's kept over the rows, and the card's head while
+  /// that's kept in sight.
+  double _coveredIn(Object id) {
+    final layout = widget.layout;
+    final at = layout.indexOf(id);
+    final head = layout.cardIn(id)?.headFoot ?? 0;
+    return at == null || head == 0 || !widget.scroll.hasClients
+        ? _coveredTo
+        : layout.inView(at, widget.scroll.position.pixels) + head;
+  }
+
+  /// What stands over the code's view at its ends for what you write in the
+  /// thread row [id] shows: over it, its card's head too, where it stays in
+  /// sight; under it, the pill.
+  EdgeInsets _coveredFor(Object id) {
+    final card = widget.layout.cardIn(id);
+    final head = card != null && card.tall > _threadRoom ? card.headTall : 0.0;
+    return EdgeInsets.only(
+      top: _rowsUnder + _keptHeight + head,
+      bottom: codeFoot,
+    );
+  }
+
+  /// A click on the head of the card row [id] shows folds it: with its top gone
+  /// over the view, its head kept in sight there, the view goes to its top as
+  /// it folds, its head standing where you clicked it (A708). One that folds
+  /// nothing away, as you only leave its thread, stays where it is.
+  void _headFolds(Object id) {
+    final layout = widget.layout;
+    final at = layout.indexOf(id);
+    if (at == null || !widget.scroll.hasClients) return;
+    final top = layout.inView(at, widget.scroll.position.pixels);
+    if (top >= _coveredTo) return;
+    final was = layout.cardIn(id);
+    final tall = was?.tall ?? 0;
+    final glide = Motion.of(context).medium;
+    // Once the frame that starts the fold is laid out, for the glide to go with
+    // it.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final now = layout.indexOf(id);
+      if (!mounted || now == null) return;
+      final folds = switch (layout.rows[now]) {
+        CodeThread(:final growth) =>
+          growth.isDismissed || growth is CodeMotion && growth.falls,
+        _ => false,
+      };
+      final card = layout.cardIn(id);
+      final shorter = card != null && !identical(card, was) && card.tall < tall;
+      if (!folds && !shorter) return;
+      unawaited(
+        goToCodeRow(
+          layout,
+          widget.scroll,
+          CodeRowOf(id),
+          lands: (_) => _coveredTo,
+          glide: glide,
+        ),
+      );
+    });
+  }
 
   /// [row] as built last, while what it's drawn from stands; else built
   /// again.
@@ -4514,14 +4556,14 @@ class _ReviewCodeState extends State<ReviewCode>
     final built = switch (row) {
       // As tall as it has grown, its card measured as it's laid out.
       // Its box kept in sight over the pill while it has your cursor.
-      final CodeThread thread => _WrittenInSight(
+      final CodeThread thread => BoxesCarried(
         key: key,
-        covered: () =>
-            EdgeInsets.only(top: _rowsUnder + _keptHeight, bottom: codeFoot),
+        view: _paneHeight,
+        footOf: (field) => widget.layout.cardIn(row.id)?.footOf(field),
+        covered: () => _coveredFor(row.id),
         child: CodeThreadBox(
           layout: widget.layout,
           id: row.id,
-          room: _threadRoom,
           child: Padding(
             padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
             // As tall as what it shows, never the room it's given.
@@ -4530,9 +4572,17 @@ class _ReviewCodeState extends State<ReviewCode>
               heightFactor: 1,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: threadWidest),
-                child:
-                    widget.threadOf?.call(thread).draw() ??
-                    const SizedBox.shrink(),
+                child: CardInCode(
+                  layout: widget.layout,
+                  id: row.id,
+                  room: _threadRoom,
+                  under: () => _coveredTo,
+                  covered: () => _coveredIn(row.id),
+                  onFold: () => _headFolds(row.id),
+                  child:
+                      widget.threadOf?.call(thread).draw() ??
+                      const SizedBox.shrink(),
+                ),
               ),
             ),
           ),
@@ -4578,9 +4628,7 @@ class _ReviewCodeState extends State<ReviewCode>
     return thread ? AutomaticKeepAlive(key: built.key, child: listed) : listed;
   }
 
-  /// How tall the code's pane stands, as it was last laid out: a thread's
-  /// card stands no taller, its room above and under it left, its thread
-  /// scrolling in it past that.
+  /// How tall the code's pane stands, as it was last laid out.
   double _paneHeight = 0;
 
   @override

@@ -62,6 +62,7 @@ import '../widgets/swiped_back.dart';
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
+import 'card_in_code.dart' show CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
 import '../widgets/count_pill.dart';

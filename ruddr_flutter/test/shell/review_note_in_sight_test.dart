@@ -230,7 +230,7 @@ void main() {
 
       testWidgets(
         'when a note of twenty lines is written on its last line, '
-        'then its box stands whole over the pill, its Add note inside it, its line above it.',
+        'then its box, taller than the view, has no scroll of its own, its Add note over the pill (A708).',
         (tester) async {
           await openAtFoot(tester, backend, size: const Size(600, 480));
           await ctrlClick(tester, 'line60');
@@ -240,12 +240,17 @@ void main() {
           final add = tester.getRect(
             find.descendant(of: newNote, matching: find.text('Add note')),
           );
+          final field = tester.state<EditableTextState>(
+            find.descendant(of: newNote, matching: find.byType(EditableText)),
+          );
           expect(
             (
-              stands: standsOf(tester, newNote, 'line60'),
-              addInside: add.bottom <= tester.getRect(newNote).bottom,
+              inside: field.renderEditable.maxScrollExtent,
+              add:
+                  add.top >= tester.getRect(reviewCodeView).top &&
+                  add.bottom <= tester.getRect(reviewPill).top,
             ),
-            (stands: (overPill: true, lineAbove: true), addInside: true),
+            (inside: 0, add: true),
           );
         },
       );
