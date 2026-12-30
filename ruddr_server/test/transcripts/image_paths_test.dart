@@ -5,10 +5,13 @@ import 'dart:typed_data';
 
 import 'package:ruddr_server/src/chats/chat_images.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show askNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/chat_world.dart';
+import '../chats/support/compaction_world.dart'
+    show claudeImagePrompt, claudeImageSources;
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/picture_ids.dart';
@@ -50,6 +53,11 @@ List<String> linesIn(
 /// The id [png], sent as [name], is kept by, come [at].
 String saved(String at, String name) =>
     pictureId(at, name, Uint8List.sublistView(png));
+
+/// Your note with an image on a review, as Claude's line keeps it.
+const noteWithImage =
+    'pr-harbor-11 note n1 on lib/dock.dart:1 · “Too long” · '
+    "[image 1] is this message's image 1";
 
 /// S78's three short paragraphs (docs/probes/s78-probe.txt), a blank line
 /// between each.
@@ -1365,6 +1373,98 @@ void main() {
             },
           );
         });
+      },
+    );
+
+    group(
+      'Given a review\'s ask as its box came, your note there with dock.png, that Claude took at rest with your "Look at the graph" with graph.png, joined in its box after it,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+
+        setUpAll(() async {
+          final String images;
+          (world, images) = await imagesWorld(builder);
+          agent = await world.launch();
+          final path = '${(await scratchFolder()).path}/claude.jsonl';
+          final folder = '$images/${agent.chatId}';
+          final at = DateTime.utc(2026, 11, 11, 16, 10);
+          await writeLines(path, [
+            claudeImagePrompt(
+              'both',
+              '[Image #1]${askNote(noteWithImage)}[Image #2]Look at the graph',
+              at,
+              images: 2,
+              prompt: 'p1',
+            ),
+            claudeImageSources(
+              'sources',
+              [
+                '$folder/${saved('20261111T160900.000Z', 'dock.png')}',
+                '$folder/${saved('20261111T160930.000Z', 'graph.png')}',
+              ],
+              at,
+              prompt: 'p1',
+            ),
+          ]);
+          await follow(world, agent.id, path);
+        });
+
+        test(
+          'when its page is read, '
+          'then your message shows graph.png alone (S918).',
+          () async {
+            final page = await world.streams.page(agent.chatId);
+
+            expect(shown(page.items, 'both'), [
+              'Look at the graph',
+              [saved('20261111T160930.000Z', 'graph.png')],
+            ]);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given a watched Claude chat at work whose agent was asked "[Image #2] is too dark" of a review, your note there with an image,',
+      () {
+        late ChatWorld world;
+        late AgentView agent;
+        late String path;
+        late List<ChatEvent> events;
+
+        setUpAll(() async {
+          (world, _) = await imagesWorld(builder);
+          agent = await readyChatIn(world);
+          world.terminals.status(agent.id, 'working');
+          path = '${(await scratchFolder()).path}/claude.jsonl';
+          await writeLines(path, []);
+          await follow(world, agent.id, path);
+          events = [];
+          final watch = world.streams.watch(agent.chatId).listen(events.add);
+          addTearDown(watch.cancel);
+          await until(() => events.isNotEmpty, what: 'its chat watched');
+        });
+
+        test(
+          'when Claude queues it, its placeholder first, '
+          'then its queued message shows "[Image #2] is too dark", as you wrote it, and no image (S918).',
+          () async {
+            await appendLines(path, [
+              enqueueLine(
+                '[Image #1][Image #2] is too dark\n${askNote(noteWithImage)}',
+                DateTime.utc(2026, 11, 11, 16, 10),
+              ),
+            ]);
+            await until(
+              () => itemsOf(events).any((item) => item.queued),
+              what: 'its queued message',
+            );
+            final item = itemsOf(events).lastWhere((item) => item.queued);
+
+            expect([item.text, item.images], ['[Image #2] is too dark', null]);
+          },
+        );
       },
     );
 

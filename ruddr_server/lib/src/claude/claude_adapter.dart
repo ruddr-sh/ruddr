@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:ruddr_client/cli_answer.dart';
 
 import '../generated/protocol.dart';
@@ -343,14 +345,22 @@ final class ClaudeAdapter implements TranscriptAdapter {
     int images, {
     String? prompt,
   }) {
+    // An ask of yours and a routine's run read as they do with no image,
+    // whatever went in ahead of them (S918): their images are the ask's notes'
+    // (S900) or the run's instructions', never yours. What's left is that of a
+    // message of yours beside them.
+    final others = _withoutNoteImages(sentText(text), images: images);
+    final yours = [
+      for (var place = 0; place < images; place++)
+        if (!others.gone.contains(place)) place,
+    ];
+    final plain = messageEntry(id: id, at: at, text: others.text, joins: true);
+    if (yours.isEmpty || _isRuddrs(plain)) return plain;
+    text = others.text;
     // Without the note of a move that came ahead of it, never yours (S650).
     final sent = handoverNoteIn(
       sentText(text.replaceFirst(leadingImagePlaceholders, '')),
     ).words;
-    // An ask of yours, whose images are its notes', never yours (S900).
-    if (askIn(sent) != null || isAskNote(sent)) {
-      return messageEntry(id: id, at: at, text: sent, joins: true);
-    }
     // Joined in Claude's box to other messages (L103, S697): your words,
     // their placeholders before them when a note came first, or your images
     // alone, with no words, beside another agent's message.
@@ -367,12 +377,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
       id: id,
       kind: ChatItemKind.userText,
       at: at,
-      text: withImageMarks(words, images),
+      text: withImageMarks(words, yours.length),
     );
     final attached = MessageImages(
       words: words,
-      paths: List.filled(images, null),
+      paths: List.filled(yours.length, null),
       prompt: prompt,
+      places: yours.length == images ? null : yours,
     );
     if (joined == null) {
       return ItemEntry(your, images: attached, typedIn: true);
@@ -386,6 +397,79 @@ final class ClaudeAdapter implements TranscriptAdapter {
       images: attached,
     );
   }
+
+  /// Whether [entry] holds an ask as its box came or a routine's run, and no
+  /// words of yours, whose images they could be.
+  static bool _isRuddrs(TranscriptEntry entry) {
+    if (entry is! ItemEntry) return false;
+    final kinds = {
+      for (final it in [entry.item, ...entry.after]) it.kind,
+    };
+    return !kinds.contains(ChatItemKind.userText) &&
+        (kinds.contains(ChatItemKind.yourAsk) ||
+            kinds.contains(ChatItemKind.routineRun));
+  }
+
+  /// [text], a message of [images] when they're known, without the placeholders
+  /// of those that an ask of yours or a routine's run in it holds (S918), and
+  /// the places of the [gone] among its images. Claude writes a message's before
+  /// its words, a space between two and none after the last (S84's probe): so
+  /// they start the text, or follow what its box held before that message
+  /// (L103).
+  ///
+  /// Before an ask with words of yours, they're as many as its note names
+  /// ([imagesNamedIn]): any more is yours, as you wrote it there.
+  static ({String text, Set<int> gone}) _withoutNoteImages(
+    String text, {
+    int? images,
+  }) {
+    final gone = <int>{};
+    // How many of each ask's are still to go, by how far its note is from the
+    // text's end.
+    final left = <int, int>{};
+    final rest = text.replaceAllMapped(_messageMarks, (match) {
+      final marks = _mark.allMatches(match[0]!).toList();
+      final sent = sentWords(
+        text.substring((match as RegExpMatch).end).trimLeft(),
+      );
+      final int own;
+      if (_askStart.matchAsPrefix(sent) case final ask?) {
+        final note = sent.substring(ask.end);
+        own = ask[1] == null
+            ? marks.length
+            : left[note.length] ??= imagesNamedIn(
+                note.split('\n</ruddr-ask>').first,
+              );
+        if (ask[1] != null) left[note.length] = max(0, own - marks.length);
+      } else {
+        own = sent.startsWith('<ruddr-routine ') ? marks.length : 0;
+      }
+      final goes = [
+        own,
+        marks.length,
+        if (images != null) images - gone.length,
+      ].reduce(min);
+      final first = _mark.allMatches(text.substring(0, match.start)).length;
+      gone.addAll([for (var n = 0; n < goes; n++) first + n]);
+      return goes == marks.length ? '' : match[0]!.substring(marks[goes].start);
+    });
+    return (text: rest, gone: gone);
+  }
+
+  static final _mark = RegExp(r'\[Image #\d+\]');
+
+  /// The placeholders of one message, at its start.
+  static final _messageMarks = RegExp(
+    r'(?<=^|</(?:hc|ruddr-[a-z]+)>\s*)'
+    r'\[Image #\d+\](?: \[Image #\d+\])* ?',
+  );
+
+  /// The start of an ask of yours, as Ruddr sends it: words of yours, if any,
+  /// and its note on a line after them. What the box joins to a message has no
+  /// line between.
+  static final _askStart = RegExp(
+    r'((?:(?!</?(?:hc|ruddr-[a-z]+)[\s>])[\s\S])*\n)?<ruddr-ask>\n',
+  );
 
   /// Claude's line after a message it took at rest whose images came from
   /// paths (S72, probe 17): `[Image: source: <path>]`, a text block for
@@ -663,8 +747,10 @@ final class ClaudeAdapter implements TranscriptAdapter {
         final task = _wholeNotification.hasMatch(text);
         // Your words joined in Claude's box to other messages (L103, S697)
         // show queued alone, their placeholders first.
-        final marks = leadingImagePlaceholders.matchAsPrefix(text)?[0] ?? '';
-        final sent = text.substring(marks.length);
+        // Those of an ask or of a routine's run are never yours (S918).
+        final others = _withoutNoteImages(text).text;
+        final marks = leadingImagePlaceholders.matchAsPrefix(others)?[0] ?? '';
+        final sent = others.substring(marks.length);
         final joined = joinedIn(sent, withImages: marks.isNotEmpty);
         final mails = joined?.notes.any((note) => hcMessageIn(note) != null);
         // Your images alone, beside another agent's message or what Ruddr
@@ -677,12 +763,13 @@ final class ClaudeAdapter implements TranscriptAdapter {
           (:final notes, words: _) => notes.where(isTypedNote).toList(),
           null => [if (isTypedNote(sent)) sent],
         };
+        final ask = yours ? askAmong(others) : null;
         return Enqueued(
           text: text,
-          // An ask's images are its notes', never yours (S900).
-          yourWords: yours
-              ? '${askIn(sent) == null ? marks : ''}${joined.words}'
-              : null,
+          ask: ask,
+          // An ask's words hold none: what's left before them is as you wrote it.
+          asWritten: ask != null,
+          yourWords: yours ? '$marks${joined.words}' : null,
           joined: joined?.notes ?? const [],
           notes: typed,
           mails: [
@@ -703,7 +790,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
               task ||
               hcNoticeIn(text) != null ||
               isResumeNote(text) ||
-              routineRunIn(text) != null ||
+              routineRunIn(sent) != null ||
               joined != null && !yours,
           taskNotice: task,
           beginsNoTurn: task && _killedTask.hasMatch(text),

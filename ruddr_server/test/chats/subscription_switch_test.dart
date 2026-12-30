@@ -7,7 +7,8 @@ import 'package:ruddr_server/src/decisions/ask_sent.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
 import 'package:ruddr_server/src/machine/subscriptions.dart';
-import 'package:ruddr_server/src/transcripts/adapter.dart' show resumeNote;
+import 'package:ruddr_server/src/transcripts/adapter.dart'
+    show resumeNote, typedNote;
 import 'package:test/test.dart';
 
 import '../decisions/support/asks.dart';
@@ -1229,6 +1230,72 @@ void main() {
               expect(world.typedInto(back), [
                 resumeNote,
                 askTyped(words, [url]),
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main at work, whose account reads its week all used until Nov 27 at 09:00, with your "[Image #2] is too dark" asked of PR #11, your note there with an image, in Claude\'s own queue, joined in its box to a unit\'s step before it,',
+        () {
+          const url = 'https://github.com/acme/harbor/pull/11';
+          const words = '[Image #2] is too dark';
+          final step = typedNote(['unit S1 is yours']);
+          final note = ChatImages.watchLineWith(
+            'pr-harbor-11 note n1 on lib/dock.dart:1 · “Too long”',
+            ['/scratch/dock.png'],
+            1,
+          ).split('\n').first;
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            (:world, second: _, :agent) = await onMain(
+              's918-ask',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.status(agent.agentId, 'working');
+            final (:yours, :after) = askSent(
+              words,
+              boxes: const {},
+              rest: [url, note],
+            );
+            await world.chats.agents.typeFor(agent.chatId, step);
+            await world.chats.agents.sendToChat(
+              agent.chatId,
+              yours,
+              after: after,
+            );
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                '$step[Image #1]$yours$after',
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveTerminal?.queued ?? false,
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          test(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, and its new process goes on with its session, '
+            'then the step and the ask each go into its new process once, the ask whole, after "Continue where you stopped." (S918).',
+            () async {
+              final back = await goneOn(world, agent, session: 's918-ask');
+              await typedAgain(world, agent.chatId, 2);
+
+              expect(world.typedInto(back), [
+                resumeNote,
+                step,
+                askTyped(words, [url, note]),
               ]);
             },
           );

@@ -107,6 +107,8 @@ final class QueuedMessage {
     this.joined = const [],
     this.from = QueuedFrom.unknown,
     this.place,
+    this.ask,
+    this.asWritten = false,
   });
 
   /// Where its enqueue stands (S674).
@@ -140,10 +142,13 @@ final class QueuedMessage {
   List<String> get others =>
       item == null && joined.isEmpty ? typedNotesIn(text) : joined;
 
-  /// Whether it's an ask of yours, with what went with it ([askIn]; S900):
-  /// a restart types it into its agent again whole, as it was sent, never its
-  /// parts by themselves.
-  bool get asked => item != null && askIn(text) != null;
+  /// The ask of yours in it, with words of your own and the note that went with
+  /// them ([Enqueued.ask]; S900); null for none: a restart types it into its
+  /// agent again whole, as it was sent, never its parts by themselves.
+  final ({String whole, String note})? ask;
+
+  /// As [Enqueued.asWritten].
+  final bool asWritten;
 
   /// Its queued item, for one of yours; null for another agent's, or a
   /// notice, a background task's or hc's, or the server's typed note, or
@@ -166,8 +171,9 @@ final class QueuedMessage {
 /// in the order the server typed them, as the tail queues each, and keeps
 /// them for the line that draws one Claude took mid-turn.
 abstract interface class QueuedImages {
-  /// [item], your message queued by the line at [place], showing its images.
-  ChatItem queued(ChatItem item, TranscriptPlace? place);
+  /// [item], your message queued by the line at [place], showing its images;
+  /// [asWritten], as [Enqueued.asWritten].
+  ChatItem queued(ChatItem item, TranscriptPlace? place, {bool asWritten});
 
   /// Your message queued as [item] left the queue, as [by] tells.
   void left(ChatItem item, Dequeued by);
@@ -438,13 +444,15 @@ final class TailSwitched extends TailEvent {
 }
 
 /// Whether Ruddr typed the message whose enqueue recorded [words] at [at],
-/// its line at [place] ([ChatTail.typedByRuddr]).
+/// its line at [place] ([ChatTail.typedByRuddr]); [asWritten], as
+/// [Enqueued.asWritten].
 typedef TypedByRuddr =
     bool Function(
       String words,
       DateTime at,
-      TranscriptPlace place,
-    );
+      TranscriptPlace place, {
+      bool asWritten,
+    });
 
 /// The live tail of one chat: its current transcript's new lines as chat
 /// events, through its agent's adapter, moving to each new transcript.
@@ -1249,13 +1257,22 @@ final class ChatTail {
         _queued[index] = QueuedMessage(
           text: message.text,
           at: message.at,
-          item: _marked(queuedImages?.queued(item, message.place) ?? item),
+          item: _marked(
+            queuedImages?.queued(
+                  item,
+                  message.place,
+                  asWritten: message.asWritten,
+                ) ??
+                item,
+          ),
           taskNotice: message.taskNotice,
           beginsNoTurn: message.beginsNoTurn,
           boxLines: message.boxLines,
           joined: message.joined,
           from: message.from,
           place: message.place,
+          ask: message.ask,
+          asWritten: message.asWritten,
         );
       }
     }
@@ -1295,13 +1312,24 @@ final class ChatTail {
       at: enqueued.at,
       item: item == null
           ? null
-          : _marked(showing ? queuedImages?.queued(item, place) ?? item : item),
+          : _marked(
+              showing
+                  ? queuedImages?.queued(
+                          item,
+                          place,
+                          asWritten: enqueued.asWritten,
+                        ) ??
+                        item
+                  : item,
+            ),
       taskNotice: enqueued.taskNotice,
       beginsNoTurn: enqueued.beginsNoTurn,
       boxLines: enqueued.boxLines,
       joined: enqueued.joined,
       from: from,
       place: place,
+      ask: item == null ? null : enqueued.ask,
+      asWritten: enqueued.asWritten,
     );
     _queued.add(message);
     return message;
@@ -1316,7 +1344,8 @@ final class ChatTail {
     if (enqueued.notice || enqueued.typedNote) return QueuedFrom.ruddr;
     final typed = typedByRuddr;
     final words = enqueued.yourWords ?? enqueued.text;
-    return typed != null && typed(words, enqueued.at, place)
+    return typed != null &&
+            typed(words, enqueued.at, place, asWritten: enqueued.asWritten)
         ? QueuedFrom.you
         : QueuedFrom.unknown;
   }

@@ -315,11 +315,28 @@ TranscriptEntry inTranscript(TranscriptEntry entry, String key) {
 /// line of its own after it, [ImageSources] with the same [prompt]; one it
 /// took mid-turn has no [prompt], and its paths are named nowhere.
 final class MessageImages {
-  const MessageImages({required this.words, required this.paths, this.prompt});
+  const MessageImages({
+    required this.words,
+    required this.paths,
+    this.prompt,
+    this.places,
+  });
 
   final String words;
   final List<String?> paths;
   final String? prompt;
+
+  /// Where they stand among all the images its line holds, when an ask's or a
+  /// routine's run's stand there too (S918); null for all of them.
+  final List<int>? places;
+
+  /// Those of [all], one for each image the line holds, that are its own.
+  List<T?> ownOf<T>(List<T?> all) => switch (places) {
+    final places? => [
+      for (final place in places) place < all.length ? all[place] : null,
+    ],
+    null => all,
+  };
 }
 
 /// Claude's line after a message it took at rest whose images came from
@@ -723,6 +740,8 @@ final class Enqueued extends TranscriptEntry {
     this.typedNote = false,
     this.boxLines = 1,
     this.yourWords,
+    this.asWritten = false,
+    this.ask,
     this.joined = const [],
     this.notes = const [],
     this.mails = const [],
@@ -735,6 +754,15 @@ final class Enqueued extends TranscriptEntry {
   /// box joined other messages to them (L103, S697): what its queued item
   /// shows then, in place of [text].
   final String? yourWords;
+
+  /// Whether [yourWords] stand as you wrote them, with no placeholder of an
+  /// image's before them (S918): what reads as one is your own words.
+  final bool asWritten;
+
+  /// The ask of yours in it, with words of your own ([askAmong]): [whole] as it
+  /// was sent, with none of its images' placeholders, and its [note]; null for
+  /// none (S900, S918).
+  final ({String whole, String note})? ask;
 
   /// What Claude's box joined into it, each message but your words as it
   /// was sent: what Up types back into the agent, as it would each alone

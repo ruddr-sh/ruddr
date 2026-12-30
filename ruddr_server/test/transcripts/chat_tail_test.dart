@@ -72,7 +72,7 @@ void main() {
         adapter: claude,
         key: 'twice',
         path: path,
-        typedByRuddr: (words, at, place) {
+        typedByRuddr: (words, at, place, {bool asWritten = false}) {
           told.add('asks of $words');
           return true;
         },

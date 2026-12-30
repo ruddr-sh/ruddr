@@ -35,8 +35,9 @@ final class PullWorld {
       int chatId,
       String words,
       DateTime at,
-      TranscriptPlace place,
-    )?
+      TranscriptPlace place, {
+      bool asWritten,
+    })?
     typedByRuddr,
     DateTime Function()? now,
     bool holdsReads = false,

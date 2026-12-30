@@ -128,13 +128,18 @@ Future<File> appendLines(String path, Iterable<String> lines) => File(
 /// Ruddr's typings as a tail asks of them (S220; ChatTail.typedByRuddr),
 /// when Ruddr typed each message queued: as the probes typed theirs,
 /// through hc, the server's way.
-bool typedThroughHc(String words, DateTime at, TranscriptPlace place) => true;
+bool typedThroughHc(
+  String words,
+  DateTime at,
+  TranscriptPlace place, {
+  bool asWritten = false,
+}) => true;
 
 /// Ruddr's typings as a tail asks of them (S220; ChatTail.typedByRuddr),
 /// when Ruddr typed [typed] alone, each by its words as Claude's queue
 /// records them.
 TypedByRuddr typedByRuddr(Set<String> typed) =>
-    (words, at, place) => typed.contains(words);
+    (words, at, place, {asWritten = false}) => typed.contains(words);
 
 /// Ruddr's typings as the transcript service asks of them (S220;
 /// TranscriptService.typedByRuddr), when Ruddr typed each message queued in
@@ -144,12 +149,19 @@ bool typedThroughHcIn(
   int chatId,
   String words,
   DateTime at,
-  TranscriptPlace place,
-) => true;
+  TranscriptPlace place, {
+  bool asWritten = false,
+}) => true;
 
 /// Ruddr's typings as the transcript service asks of them (S220;
 /// TranscriptService.typedByRuddr), when Ruddr typed [typed] alone, in any
 /// chat, each by its words as Claude's queue records them.
-bool Function(int chatId, String words, DateTime at, TranscriptPlace place)
+bool Function(
+  int chatId,
+  String words,
+  DateTime at,
+  TranscriptPlace place, {
+  bool asWritten,
+})
 typedByRuddrIn(Set<String> typed) =>
-    (chatId, words, at, place) => typed.contains(words);
+    (chatId, words, at, place, {asWritten = false}) => typed.contains(words);

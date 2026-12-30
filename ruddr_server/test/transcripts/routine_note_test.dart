@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ruddr_server/src/agents/taught_skills.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_adapter.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
@@ -11,7 +12,8 @@ import 'package:ruddr_server/src/transcripts/entry.dart';
 import 'package:ruddr_server/src/transcripts/page_lead.dart';
 import 'package:test/test.dart';
 
-import '../chats/support/compaction_world.dart' show claudePrompt;
+import '../chats/support/compaction_world.dart'
+    show claudeEnqueue, claudeImagePrompt, claudePrompt;
 
 /// A run of a routine, typed in as one `<ruddr-routine>` message (S682;
 /// routines.md, *A run*), reads the same from each agent's transcript: its
@@ -162,6 +164,52 @@ void main() {
       );
 
       expect(drawnOf(entry), drawn);
+    },
+  );
+
+  test(
+    'Given a run Claude took, its instructions naming an image by its path, '
+    'when its line is read, the image attached, '
+    'then it is the run\'s, with the routine\'s name and instructions (S918).',
+    () {
+      final entry = const ClaudeAdapter().parse(
+        claudeImagePrompt('p1', '[Image #1]$typed', at, images: 1),
+      );
+
+      expect(drawnOf(entry), drawn);
+    },
+  );
+
+  test(
+    'Given a run Claude took behind Ruddr\'s line on a changed skill, its instructions naming an image by its path, '
+    'when its line is read, the image attached, '
+    'then it is the run\'s, with the routine\'s name and instructions (S918).',
+    () {
+      final changed = typedNote([TaughtSkills.changedLine('ruddr')]);
+
+      final entry = const ClaudeAdapter().parse(
+        claudeImagePrompt('p1', '[Image #1]$changed\n$typed', at, images: 1),
+      );
+
+      expect(drawnOf(entry), drawn);
+    },
+  );
+
+  test(
+    'Given a run typed into a Claude at work, its instructions naming an image by its path, '
+    'when its enqueue is read, '
+    'then it waits as Ruddr\'s, never as a message of yours (S918).',
+    () {
+      final entry = const ClaudeAdapter().parse(
+        claudeEnqueue('[Image #1]$typed', at),
+      );
+
+      expect(
+        entry,
+        isA<Enqueued>()
+            .having((it) => it.notice, 'whether it is Ruddr\'s', isTrue)
+            .having((it) => it.yourWords, 'what shows as yours', isNull),
+      );
     },
   );
 
