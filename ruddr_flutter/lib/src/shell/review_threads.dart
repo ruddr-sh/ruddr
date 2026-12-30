@@ -458,8 +458,10 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
 /// The last word of GitHub's [thread] (review/A197's ruling; A205's), of
 /// its comments and its note's entries together: a comment's author, you
 /// by [of]'s login; your words, the agent's replies, and a draft for
-/// GitHub, yours or the agent's. The entry it is while it is one of its
-/// note's, none for a comment; null for no word at all.
+/// GitHub, yours or the agent's. A note begun there with no words, as your
+/// Resolve and Comment begin one, is none ([PageEntry.givesNothing]). The
+/// entry it is while it is one of its note's, none for a comment; null for no
+/// word at all.
 ({DateTime at, bool yours, PageEntry? entry})? lastWordIn(
   ReviewThread thread,
   ReviewGitHub? of,
@@ -476,7 +478,7 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
   }
   for (final entry in thread.note?.thread ?? const <PageEntry>[]) {
     switch (entry.kind) {
-      case PageEntryKind.note || PageEntryKind.write:
+      case PageEntryKind.note || PageEntryKind.write when !entry.givesNothing:
         heard(entry.at, true, entry);
       case PageEntryKind.reply:
         heard(entry.at, false, entry);
@@ -489,13 +491,14 @@ CodeLines? reviewThreadWrittenOf(ReviewThread thread) {
   return last;
 }
 
-/// Whether [thread]'s folded row says Draft (A205's ruling): its note's
-/// draft for GitHub ([reviewDraftsOf]) is its last word ([lastWordIn]), of
-/// GitHub's comments, [of] telling yours, and its note's entries. A write
-/// of yours after it, or a comment, has the row stand as they say.
+/// Whether [thread]'s folded row says Draft (A205's ruling), GitHub's and your
+/// note's on the PR's lines alike (A715): its note's draft for GitHub
+/// ([reviewDraftsOf]) is its last word ([lastWordIn]), of GitHub's comments,
+/// [of] telling yours, and its note's entries. A write of yours after it, or a
+/// comment, has the row stand as they say.
 bool reviewThreadDrafted(ReviewThread thread, ReviewGitHub? of) {
   final note = thread.note;
-  if (thread.github == null || note == null) return false;
+  if (note == null) return false;
   final draft = reviewDraftsOf(note.thread)[note.id];
   return draft != null && lastWordIn(thread, of)?.entry?.id == draft.id;
 }

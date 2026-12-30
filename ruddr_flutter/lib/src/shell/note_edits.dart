@@ -142,7 +142,7 @@ final class WaitingOnDecision extends WaitingNote {
 /// was never given it.
 WaitingNote? waitingNoteOf(AgentPage page, ToSend each) => switch (each) {
   NoteToSend(:final entry)
-      when entry.id != null && entryNumberOf(entry.id) > page.sentUpTo =>
+      when entry.id != null && page.takesEdits(entryNumberOf(entry.id)) =>
     WaitingOnPage(page.id, entry, chat: page.chat),
   QuestionToSend(:final question, :final entry)
       when entry.id != null && entry.kind == DecisionEntryKind.note =>

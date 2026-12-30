@@ -25,6 +25,8 @@ import 'package:ruddr_flutter/src/shell/review_list.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
 import 'package:ruddr_flutter/src/shell/review_tests.dart' show ReviewTestsView;
 import 'package:ruddr_flutter/src/shell/window_frame.dart' show WindowFrame;
+import 'package:ruddr_flutter/src/shell/decision_thread.dart'
+    show WaitingToSend;
 import 'package:ruddr_flutter/src/shell/decision_view.dart' show ChoiceMark;
 import 'package:ruddr_flutter/src/shell/info_run.dart' show FileName;
 import 'package:ruddr_flutter/src/theme/motion.dart' show Motion;
@@ -141,6 +143,15 @@ Finder get listButton => inReview(
 
 /// What [finder] finds in the review's pane.
 Finder inReview(Finder finder) => descendant(of: theReview, matching: finder);
+
+/// Your words [words] in a thread of the review, where they can wait for Send
+/// notes or Ask an agent.
+Finder reviewThreadWords(String words) => inReview(
+  find.descendant(
+    of: find.byType(WaitingToSend),
+    matching: find.textContaining(words),
+  ),
+);
 
 /// The review's list, and what [finder] finds in it.
 Finder get reviewList => inReview(find.byType(ReviewList));
@@ -477,6 +488,11 @@ List<String> reviewListed(WidgetTester tester) => [
           text.data ?? text.textSpan!.toPlainText(includePlaceholders: false),
       },
 ];
+
+/// What the review's list says of the threads under [heading], and of those
+/// after them: the heading, how many stand there, then each one's texts.
+List<String> listedUnder(WidgetTester tester, String heading) =>
+    reviewListed(tester).skipWhile((each) => each != heading).toList();
 
 /// Whether [text] is cut to its width as a file's folder is, any
 /// [MiddleCut]'s but a [FileName]'s name, which the lists read whole.

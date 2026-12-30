@@ -743,7 +743,7 @@ List<ToSend> toSendOn(
   Iterable<(Decision, List<DecisionEntry>)> questions,
 ) => switch (page) {
   AgentPage(unheldReview: true) => [
-    for (final entry in view?.notGivenOn(page) ?? const <PageEntry>[])
+    for (final entry in view?.waitingOn(page) ?? const <PageEntry>[])
       NoteToSend(entry),
   ],
   AgentPage(notes: PageNotes.together) => [

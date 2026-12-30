@@ -509,16 +509,12 @@ String reviewThreadStandsOf(
 };
 
 /// `Not sent` or `Queued` while [last], a thread's last word, is words of
-/// yours that wait for Send notes on [page], or went to its agent not yet
-/// given them; else [note]'s replies.
+/// yours that wait to go on [page] ([AgentPage.waitsToGo]), or went to its
+/// agent not yet given them; else [note]'s replies.
 String _standsBy(PageEntry? last, PageNote note, AgentPage? page) =>
     switch ((last, page)) {
-      (final last?, final page?)
-          when last.yours && page.waits(entryNumberOf(last.id)) =>
-        'Not sent',
-      (final last?, final page?)
-          when last.yours && page.queued(entryNumberOf(last.id)) =>
-        'Queued',
+      (final last?, final page?) when page.waitsToGo(last) => 'Not sent',
+      (final last?, final page?) when page.queued(last) => 'Queued',
       _ => repliesOf(note),
     };
 

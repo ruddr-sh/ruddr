@@ -9371,7 +9371,7 @@ class FakeBackend implements Backend {
     final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
-    if (!page.waits(entryNumberOf(note))) {
+    if (!page.takesEdits(entryNumberOf(note))) {
       throw Refused(
         '${page.topic}/$note went to its agent: only one that waits is '
         'deleted',
@@ -9415,7 +9415,7 @@ class FakeBackend implements Backend {
     final page = _pageNamed(id);
     final view = _pageViews[id];
     if (page == null || view == null) throw Refused('no page ${id.value}');
-    if (!page.waits(entryNumberOf(note))) {
+    if (!page.takesEdits(entryNumberOf(note))) {
       throw Refused(
         '${page.topic}/$note went to its agent: only one that waits is '
         'edited',

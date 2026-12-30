@@ -12,7 +12,6 @@ import 'package:pasteboard/pasteboard.dart';
 import 'package:ruddr_client/pictures.dart';
 
 import '../backend/backend.dart';
-import '../model/chat.dart';
 import '../model/phone_platform.dart';
 import '../model/picture.dart';
 import '../model/thread.dart';
@@ -378,13 +377,14 @@ Picture? boxPictureOf(WidgetRef ref, YourImage image, PictureRoom room) =>
     };
 
 /// Chat [chat]'s images [ids], which words of yours carried and the server
-/// keeps, as they wait in a box again, each named as it was sent, in order.
+/// keeps [at] their place, as they wait in a box again, each named as it was
+/// sent, in order.
 /// One known by what it holds waits by its id, and goes again by it, none of
 /// it read (A585); one from before is read back through [backend], whole. At
 /// once where nothing is to be read.
 FutureOr<List<YourImage>> keptImagesOf(
   Backend backend,
-  ChatId chat,
+  PictureAt at,
   List<String> ids,
 ) {
   final images = <FutureOr<YourImage>>[
@@ -392,7 +392,7 @@ FutureOr<List<YourImage>> keptImagesOf(
       if (pictureKeyOf(id) != null)
         YourImage.kept(id: id, name: imageNameOf(id))
       else
-        switch (backend.readPicture(id, InChat(chat))) {
+        switch (backend.readPicture(id, at)) {
           final Picture read => _asSent(id, read),
           final Future<Picture> read => read.then((it) => _asSent(id, it)),
         },

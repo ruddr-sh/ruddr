@@ -9,6 +9,7 @@ import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/picture.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
 import '../theme/palette.dart';
@@ -160,7 +161,7 @@ class DecisionThread extends HookConsumerWidget {
               // question's element carries them (S191).
               images: () => keptImagesOf(
                 ref.read(backendProvider),
-                decision.chat,
+                InChat(decision.chat),
                 entry.images,
               ),
               keep: (words, images, chips) => ref
@@ -522,6 +523,7 @@ class WaitingToSend extends HookConsumerWidget {
   const WaitingToSend({
     super.key,
     required this.waits,
+    this.waitsLine = line,
     this.onDelete,
     required this.child,
     this.edit,
@@ -533,8 +535,12 @@ class WaitingToSend extends HookConsumerWidget {
   /// another pick replaces.
   final NoteEdit? edit;
 
-  /// Whether they wait for their page's Send notes.
+  /// Whether they wait for their page's Send notes, or for Ask an agent on a
+  /// review no agent holds.
   final bool waits;
+
+  /// What the line says while they do: [line], or [askLine].
+  final String waitsLine;
 
   /// What the line says once they went and their agent wasn't given them
   /// yet ([queuedLabel]); null once it was.
@@ -553,6 +559,10 @@ class WaitingToSend extends HookConsumerWidget {
 
   /// What its line says while they wait for Send notes.
   static const line = 'Waits for Send notes';
+
+  /// What it says on a review no agent holds, whose Send notes is Ask an agent
+  /// ([AgentPage.unheldReview]).
+  static const askLine = 'Waits for Ask an agent';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -575,7 +585,7 @@ class WaitingToSend extends HookConsumerWidget {
     // Edited only while they wait: once they went, they stand as sent.
     final edits = editing.value && waits && edit != null;
     final dims = !edits && (waits || queued != null);
-    final said = waits ? line : (saysQueued ? queued : null);
+    final said = waits ? waitsLine : (saysQueued ? queued : null);
     // The box empties as it closes, the images Edit read back into it
     // going with its words, and why an edit wasn't kept, as it opens again
     // (S191).
