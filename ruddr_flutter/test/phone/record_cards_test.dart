@@ -1,18 +1,21 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
+import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadsFilter;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
 
+import '../shell/chat_pages_test.dart' show headingsAndRows;
 import '../shell/decision_view_test.dart' show rowsBuilt;
 import '../shell/page_margin_test.dart' show webWith;
 import '../shell/page_notes_test.dart' show inSendNotes;
 import '../shell/page_threads_wait_test.dart' show holdPageViews;
-import 'page_screen_test.dart' show pressAndroidBack;
+import 'page_screen_test.dart' show listPagesFromAppBar, pressAndroidBack;
+import 'page_threads_filter_test.dart' show choose, openOnPhone, rowsShown;
 import 'threads_test.dart' show pressBack;
 import '../shell/record_cards_test.dart'
-    show n4Again, threadsCounted, v1Replied;
+    show n4Again, oneOpen, threadsCounted, v1Replied;
 import '../support/app.dart' show holdDecisionViews, showChat;
 import '../support/card_comes.dart' show openDesignPagesOnPhone;
 import '../support/decision_fixtures.dart';
@@ -21,7 +24,8 @@ import '../support/motion.dart' show settle;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
-import '../support/reviews.dart';
+import '../support/reviews.dart' hide openOnPhone;
+import '../support/same_threads.dart';
 import '../support/phone_decision.dart'
     show
         onDecision,
@@ -156,6 +160,55 @@ void main() {
             findsOneWidget,
           );
         },
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages on the phone holding the decisions page, two of its threads settled and one open, your words in that one waiting to be sent, '
+    'when Design pages opens, '
+    "then the page's card says 1 note to send (S1007).",
+    (tester) async {
+      await showDesignPages(tester, pageWith(oneOpen));
+
+      expect(
+        find.descendant(
+          of: find.byType(PageCardView),
+          matching: find.text('1 note to send'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given Design pages open on the phone holding the decisions page, two of its threads settled and one open, your words in that one waiting to be sent, '
+    'when its Pages is tapped, '
+    "then the page's row says 1 note to send (S1007).",
+    (tester) async {
+      await showDesignPages(tester, pageWith(oneOpen));
+
+      await listPagesFromAppBar(tester);
+
+      expect(headingsAndRows(tester), [
+        'WAITING ON YOU',
+        'Decisions page · v1 · 1 note to send',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Given the decisions page open on the phone, two of its threads settled and one open, your words in that one waiting to be sent, its Threads up, '
+    'when All is tapped, '
+    'then its sheet lists all three, the open one first (S1007).',
+    (tester) async {
+      await openOnPhone(tester, oneOpen);
+
+      await choose(tester, ThreadsFilter.all);
+
+      expect(
+        rowsShown(tester),
+        'Keep the dates short. / Round the corners. / Shorten the title.',
       );
     },
   );

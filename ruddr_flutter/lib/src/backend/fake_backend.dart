@@ -1202,23 +1202,28 @@ class FakeBackend implements Backend {
   }
 
   /// The decisions [items] hold, by a card or a line, and those asked on
-  /// [pages], as they stand: each with its view, or with one made of its
-  /// row where none is set.
+  /// [pages] that their pages count ([FakeCards.counts]; S1007), or that the
+  /// stream they're for told already, [held], as they stand: each with its
+  /// view, or with one made of its row where none is set.
   Map<DecisionId, ChatDecision> _decisionsIn(
     List<ThreadItem> items,
-    Map<PageId, ChatPageState> pages,
-  ) {
+    Map<PageId, ChatPageState> pages, {
+    Iterable<DecisionId> held = const [],
+  }) {
     final ids = <DecisionId>{
       for (final item in items)
         if (item
             case DecisionCard(:final decision) || DecisionLine(:final decision))
           decision,
-      for (final page in pages.values) ...page.questions,
     };
+    final asked = {for (final page in pages.values) ...page.questions};
     return {
-      for (final id in ids)
+      for (final id in {...ids, ...asked})
         if (_decisions.where((each) => each.id == id).firstOrNull
-            case final decision?)
+            case final decision?
+            when ids.contains(id) ||
+                held.contains(id) ||
+                FakeCards.counts(decision, _views[id]?.thread ?? const []))
           id: ChatDecision(
             decision,
             _views[id] ??
@@ -1839,10 +1844,15 @@ class FakeBackend implements Backend {
     tellHeld = (chat) {
       // Its records follow: none comes until they're read.
       if (modelFollows[chat]?.contains(ModelPart.records) ?? false) return;
-      final (decisions, pages) = told[chat] ?? (const {}, const {});
+      final (decisions, pages) =
+          told[chat] ??
+          (const <DecisionId, ChatDecision>{}, const <PageId, ChatPageState>{});
       final turn = turnOf(chat);
       final heldPages = _pagesIn(turn.items, of: chat);
-      final now = (_decisionsIn(turn.items, heldPages), heldPages);
+      final now = (
+        _decisionsIn(turn.items, heldPages, held: decisions.keys),
+        heldPages,
+      );
       // Each as its card, one it held already as what moved of it (S527).
       for (final MapEntry(key: id, value: held) in now.$1.entries) {
         final was = decisions[id];
@@ -2986,8 +2996,9 @@ class FakeBackend implements Backend {
   /// What the server keeps of [project] (S171, S173): every artifact its
   /// chats list in [chatLinks], each naming its chat, the newest first, and
   /// every page of its chats that its agent hasn't dropped, archived
-  /// chats' too, with the questions asked on them, each as a chat's model
-  /// holds it. Then again each time that changes: as a chat comes or goes,
+  /// chats' too, none a review or an issue's, which no list of pages shows,
+  /// with the questions asked on them, each as a chat's model holds it
+  /// (S1007). Then again each time that changes: as a chat comes or goes,
   /// [tellArtifacts] tells it, or a page, its view, a decision or its view
   /// moves.
   @override
@@ -2996,10 +3007,13 @@ class FakeBackend implements Backend {
   ) {
     artifactsWatched.add(project);
     artifactsFollowed.add(project);
+    ProjectKept? told;
     ProjectKept now() {
       final pages = <PageId, ChatPageState>{
         for (final page in _pages)
-          if (page.project == project && !page.dropped)
+          if (page.project == project &&
+              page.kind == PageKind.file &&
+              !page.dropped)
             page.id: _pageStateOf(page),
       };
       return ProjectKept(
@@ -3020,11 +3034,14 @@ class FakeBackend implements Backend {
           ]..sort(newestArtifactFirst),
         ),
         pages: Map.unmodifiable(_pageCardsOf(pages)),
-        questions: Map.unmodifiable(_cardsOf(_decisionsIn(const [], pages))),
+        questions: Map.unmodifiable(
+          _cardsOf(
+            _decisionsIn(const [], pages, held: [...?told?.questions.keys]),
+          ),
+        ),
       );
     }
 
-    ProjectKept? told;
     void tell() {
       final kept = now();
       if (told case final was? when _sameKept(kept, was)) return;
@@ -17254,10 +17271,11 @@ class _TerminalMaps<K> {
   final news = StreamController<(K, TerminalEvent)>.broadcast();
 }
 
-/// What a card reads of a decision or a page before it's opened, as the
-/// server's `RecordCards` cuts each record for a stream that names cards
-/// (S527; chat-open/p2 A), and what moved of one since a stream told it:
-/// the fake's streams tell the app what the server's tell it.
+/// What a card or a list reads of a decision or a page before it's opened,
+/// as the server's `RecordCards` and `HeldPage` cut each record for a stream
+/// that names cards (S527, S1007; chat-open/p2 A), and what moved of one
+/// since a stream told it: the fake's streams tell the app what the server's
+/// tell it.
 abstract final class FakeCards {
   /// [whole] as its card reads it: its row; its version's question, its
   /// options' ids, titles and marks, a check's context and code lines and
@@ -17294,9 +17312,23 @@ abstract final class FakeCards {
     captures: whole.captures,
   );
 
+  /// Whether [question]'s page counts it, on its card and in the lists it's
+  /// in (S1007), its thread [thread]: while it's open, or holds words of yours
+  /// its agent wasn't given, which may wait to be sent. Any other is read as
+  /// it's opened.
+  static bool counts(Decision question, List<DecisionEntry> thread) =>
+      question.turn != null ||
+      thread.any(
+        (entry) =>
+            (entry.kind == DecisionEntryKind.note ||
+                entry.kind == DecisionEntryKind.answer) &&
+            !question.given(entryNumberOf(entry.id)),
+      );
+
   /// [whole] as its card reads it: its row, its questions, a review's head,
-  /// and its thread with none of its words, as a review's has no version;
-  /// neither its version nor its notes unread, which its pane reads.
+  /// and of its thread, with none of its words, when its latest version came
+  /// and each thread that counts ([_threadsOf]), whole; neither its version
+  /// nor its notes unread, which its pane reads.
   static ChatPageState page(ChatPageState whole) => ChatPageState(
     whole.page,
     view: switch (whole.view) {
@@ -17304,13 +17336,56 @@ abstract final class FakeCards {
         page: view.page,
         version: 0,
         file: '',
-        thread: [for (final entry in view.thread) _cutPage(entry)],
+        thread: _onCard(whole, view.thread),
       ),
       null => null,
     },
     questions: whole.questions,
     review: whole.review,
   );
+
+  /// The entries of [thread], [whole]'s, on its card.
+  static List<PageEntry> _onCard(ChatPageState whole, List<PageEntry> thread) {
+    final threads = _threadsOf(whole);
+    final version = thread.lastIndexWhere(
+      (entry) => entry.kind == PageEntryKind.version,
+    );
+    return [
+      for (final (index, entry) in thread.indexed)
+        if (index == version || _isIn(threads, entry)) _cutPage(entry),
+    ];
+  }
+
+  /// [whole]'s threads its card holds, by the notes that start them (S1007):
+  /// those with words of yours its agent wasn't given; and, but for a review,
+  /// whose card counts no more, those open.
+  static Set<String> _threadsOf(ChatPageState whole) => {
+    if (whole.view case final view?) ...{
+      if (!whole.page.review)
+        for (final note in view.notes)
+          if (note.standing != Standing.settled) note.id,
+      for (final entry in view.thread)
+        if (entry.yours && entryNumberOf(entry.id) > whole.page.watchedUpTo)
+          ?(entry.note ?? entry.id),
+    },
+  };
+
+  /// Whether [entry] is in one of [threads].
+  static bool _isIn(Set<String> threads, PageEntry entry) =>
+      switch (entry.kind) {
+        PageEntryKind.note ||
+        PageEntryKind.agentNote ||
+        PageEntryKind.finding => threads.contains(entry.note ?? entry.id),
+        PageEntryKind.write ||
+        PageEntryKind.reply ||
+        PageEntryKind.draft ||
+        PageEntryKind.discard ||
+        PageEntryKind.posted ||
+        PageEntryKind.resolve ||
+        PageEntryKind.reopen => threads.contains(entry.note),
+        PageEntryKind.version => entry.answers.any(threads.contains),
+        _ => false,
+      };
 
   /// What moved of decision [now] since [was], as the stream told it, as
   /// its card reads it; null when nothing did. A thread that isn't
@@ -17343,22 +17418,33 @@ abstract final class FakeCards {
   }
 
   /// What moved of page [now] since [was], as [decisionMoved] of a
-  /// decision.
+  /// decision: of its thread, a version and what's in the threads its card
+  /// held or holds. [card] again, too, for one where a thread its card didn't
+  /// hold counts again, as your words in a settled one make it (S1007).
   static ({ChatPageState? card, PageMove? move}) pageMoved(
     ChatPageState was,
     ChatPageState now,
   ) {
-    final after = _after(
-      was.view?.thread ?? const [],
-      now.view?.thread ?? const [],
-    );
-    if (after == null) return (card: page(now), move: null);
+    final before = was.view?.thread ?? const <PageEntry>[];
+    final after = _after(before, now.view?.thread ?? const []);
+    final told = _threadsOf(was);
+    final threads = _threadsOf(now);
+    final came = threads.difference(told);
+    if (after == null || before.any((entry) => came.contains(entry.id))) {
+      return (card: page(now), move: null);
+    }
+    final shown = {...told, ...threads};
+    final entries = [
+      for (final entry in after)
+        if (entry.kind == PageEntryKind.version || _isIn(shown, entry))
+          _cutPage(entry),
+    ];
     final row = now.page == was.page ? null : now.page;
     final questions = listEquals(now.questions, was.questions)
         ? null
         : now.questions;
     final review = identical(now.review, was.review) ? null : now.review;
-    if (row == null && questions == null && review == null && after.isEmpty) {
+    if (row == null && questions == null && review == null && entries.isEmpty) {
       return (card: null, move: null);
     }
     return (
@@ -17366,7 +17452,7 @@ abstract final class FakeCards {
       move: PageMove(
         now.page.id,
         page: row,
-        entries: [for (final entry in after) _cutPage(entry)],
+        entries: entries,
         questions: questions,
         review: review,
       ),
