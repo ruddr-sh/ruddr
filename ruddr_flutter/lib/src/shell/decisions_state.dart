@@ -61,6 +61,7 @@ import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
 import 'review_steps.dart' show reviewAskedAtProvider;
+import 'frame_change.dart' show laneFitsProvider;
 import 'side_widths.dart' show PanelSize;
 import 'time.dart' show clockProvider;
 import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
@@ -558,29 +559,30 @@ class CodeHeld {
 /// A chat's Find as its panel holds it (A550), over what it showed, which it
 /// gives back as Find closes: the chat it looks through, [of]; whether the
 /// chat shows at one it found, as a tap on it on the phone has it, its head
-/// keeping the words there ([inChat]); and whether the panel had the window
-/// before ([wasExpanded]), docked by Find for the chat to show beside it.
+/// keeping the words there ([inChat]); and which side had the window before
+/// ([hadWindow]; [SidePanel.hasWindow]), docked by Find for the chat to show
+/// beside it.
 @immutable
 class FindHeld {
-  const FindHeld(this.of, {this.inChat = false, this.wasExpanded = false});
+  const FindHeld(this.of, {this.inChat = false, this.hadWindow});
 
   final ChatId of;
   final bool inChat;
-  final bool wasExpanded;
+  final ActedIn? hadWindow;
 
   /// It with the chat at one it found, or its list again.
   FindHeld showing({required bool inChat}) =>
-      FindHeld(of, inChat: inChat, wasExpanded: wasExpanded);
+      FindHeld(of, inChat: inChat, hadWindow: hadWindow);
 
   @override
   bool operator ==(Object other) =>
       other is FindHeld &&
       other.of == of &&
       other.inChat == inChat &&
-      other.wasExpanded == wasExpanded;
+      other.hadWindow == hadWindow;
 
   @override
-  int get hashCode => Object.hash(of, inChat, wasExpanded);
+  int get hashCode => Object.hash(of, inChat, hadWindow);
 }
 
 /// Where a page in the panel stands (A54): its state, by its address, as
@@ -603,6 +605,30 @@ class PageSpot {
 
   @override
   int get hashCode => Object.hash(address, y, listOpen);
+}
+
+/// Threads beside what its panel holds, in a lane of its own between the
+/// chat and the panel, on a window with room for it (threads.md, *A lane on
+/// a wide window*; threads-lane/p1 A; [laneFitsProvider]).
+@immutable
+class ThreadsLane {
+  const ThreadsLane({this.waits = false, this.expanded = false});
+
+  /// Whether the window has no room for it now: Threads shares the panel
+  /// until it has, over what the panel held ([SidePanel.over]).
+  final bool waits;
+
+  /// Whether Expand gave it the whole window.
+  final bool expanded;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThreadsLane &&
+      other.waits == waits &&
+      other.expanded == expanded;
+
+  @override
+  int get hashCode => Object.hash(waits, expanded);
 }
 
 /// What the side panel shows (shell.md, *One side panel*; navigation.md):
@@ -640,6 +666,8 @@ class SidePanel {
     this.threadsOf,
     this.threadShows = const ThreadList(),
     this.threadsOpen = const {},
+    this.lane,
+    this.over,
     this.code = const CodeHeld(),
     this.terminalsOf,
     this.routines,
@@ -728,6 +756,15 @@ class SidePanel {
   /// leave Threads. The phone, which opens one at a time, shows none.
   final Set<ChatThreadId> threadsOpen;
 
+  /// Threads' lane beside the panel, where Threads opened with room for it;
+  /// null where it's closed, or opened in the panel ([laneOpen]).
+  final ThreadsLane? lane;
+
+  /// The kind Threads took the place of as it opened in the panel, which
+  /// shows again once Threads stands in its lane, or closes having come from
+  /// there; null for none.
+  final PanelKind? over;
+
   /// What Code holds (A156): a chat's code, a review, and the opening of
   /// one the server is answering (A132; loading.md), over what Code held,
   /// which shows again should the server refuse it, its chat's agent's
@@ -784,6 +821,9 @@ class SidePanel {
   /// rest of it docked as it stood ([givenBy]; A353).
   bool get whole => expanded || givenBy != null;
 
+  /// Whether the panel has the whole window, or Threads' lane does.
+  bool get fillsWindow => open && whole || laneOpen && lane!.expanded;
+
   /// The chat whose code shows, its work, its files or the file a name
   /// opened, while Code does with no review over it, nor one on its way.
   ChatId? get codeShown =>
@@ -830,8 +870,53 @@ class SidePanel {
   /// Whether Decisions has something: a decision, or a chat's list.
   bool get hasDecisions => decision != null || decisionsOf != null;
 
-  /// Whether Threads has something: a chat's threads.
-  bool get hasThreads => threadsOf != null;
+  /// Whether Threads has something in the panel: a chat's threads, but in
+  /// their lane.
+  bool get hasThreads => threadsOf != null && !laneOpen;
+
+  /// Whether Threads stands in its lane, beside the panel or a panel closed.
+  bool get laneOpen => threadsOf != null && lane != null && !lane!.waits;
+
+  /// Whether what the panel holds, given the window, covers the lane.
+  bool get _coversLane => open && whole && !lane!.expanded;
+
+  /// Whether the lane, given the window, covers what the panel holds.
+  bool get _laneCovers => laneOpen && lane!.expanded;
+
+  /// The side Expand gave the window, the panel or Threads ([ActedIn.lane]),
+  /// in its lane or sharing the panel; null for none. While a chat's Find
+  /// shows over them, the one that had it as that opened.
+  ActedIn? get hasWindow => _laneCovers
+      ? ActedIn.lane
+      : find != null
+      ? find!.hadWindow
+      : !open || !expanded
+      ? null
+      : shows == PanelKind.threads
+      ? ActedIn.lane
+      : ActedIn.panel;
+
+  /// Threads as its lane shows it, a panel that holds nothing else; null
+  /// while it's closed.
+  SidePanel? get laneShown => laneOpen
+      ? SidePanel(
+          kind: PanelKind.threads,
+          threadsOf: threadsOf,
+          threadShows: threadShows,
+          threadsOpen: threadsOpen,
+          expanded: lane!.expanded,
+        )
+      : null;
+
+  /// It without what stands in its lane, as the panel beside it shows.
+  SidePanel get besideLane => laneOpen ? _withoutThreads() : this;
+
+  /// It closed, what stands in its lane staying there.
+  SidePanel get closed =>
+      laneOpen ? const SidePanel()._threadsFrom(this) : const SidePanel();
+
+  /// Whether anything of it shows: the panel, or Threads' lane.
+  bool get stands => open || laneOpen;
 
   /// Whether Code has something: a chat's code, a review, or one on its
   /// way.
@@ -882,8 +967,13 @@ class SidePanel {
     _ => PanelKind.decisions,
   };
 
-  /// The chat whose threads show, while Threads does.
-  ChatId? get threadsShown => shows == PanelKind.threads ? threadsOf : null;
+  /// The chat whose threads show, while Threads does, in the panel or in its
+  /// lane, unless what the panel holds covers that.
+  ChatId? get threadsShown => laneOpen
+      ? (_coversLane ? null : threadsOf)
+      : shows == PanelKind.threads
+      ? threadsOf
+      : null;
 
   /// The chat whose terminals show, while Terminals does.
   ChatId? get terminalsShown =>
@@ -898,7 +988,10 @@ class SidePanel {
 
   /// It as it was before the chat's Find opened over it.
   SidePanel get underFind => switch (find) {
-    final find? => _finding(null, expanded: find.wasExpanded),
+    final find? => _finding(
+      null,
+      expanded: false,
+    )._givingWindow(find.hadWindow),
     null => this,
   };
 
@@ -1024,7 +1117,7 @@ class SidePanel {
         left._showing(kind: PanelKind.pages),
       (PlaceKind.routine, final String name) when left.routines?.name == name =>
         left._showing(kind: PanelKind.routines),
-      _ => const SidePanel(),
+      _ => closed,
     };
   }
 
@@ -1056,6 +1149,8 @@ class SidePanel {
       ThreadFocus(panel: false) when left => const ThreadList(),
       final shows => shows,
     },
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -1084,6 +1179,8 @@ class SidePanel {
       other.threadsOf == threadsOf &&
       other.threadShows == threadShows &&
       setEquals(other.threadsOpen, threadsOpen) &&
+      other.lane == lane &&
+      other.over == over &&
       other.code == code &&
       other.terminalsOf == terminalsOf &&
       other.routines == routines &&
@@ -1111,6 +1208,8 @@ class SidePanel {
     Object.hash(
       threadShows,
       Object.hashAllUnordered(threadsOpen),
+      lane,
+      over,
       code,
       terminalsOf,
       routines,
@@ -1267,6 +1366,8 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
 
     ref.listen(agentPagesProvider, (_, _) => heldAnew());
     ref.listen(heldPagesProvider, (_, _) => heldAnew());
+    // Threads takes its lane, or shares the panel, as the window has room.
+    ref.listen(laneFitsProvider, (_, _) => heldAnew());
     // Nor is an issue (A751): one held as a page goes, once its row comes, the
     // one in front of you on to its issue.
     ref.listen(issuePagesProvider, (_, _) => heldAnew());
@@ -1333,7 +1434,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     });
     return {
       for (final MapEntry(key: owner, value: panel) in start.entries)
-        owner: _asCode(panel),
+        owner: _asCode(panel)._laidIn(fits: ref.read(laneFitsProvider)),
     };
   }
 
@@ -1356,13 +1457,16 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   /// ([_onItsPage]), a review it holds as a page under Code ([_asCode]), and no
   /// issue ([_withoutIssue]); one that holds nothing goes.
   void _put(Object? owner, SidePanel given) {
-    final panel = _withoutIssue(owner, _asCode(_onItsPage(owner, given)));
+    final panel = _withoutIssue(
+      owner,
+      _asCode(_onItsPage(owner, given)),
+    )._laidIn(fits: ref.read(laneFitsProvider));
     if (state[owner] == panel) return;
     ref.read(trailProvider.notifier).holds(owner, panel.things);
     state = {
       for (final MapEntry(:key, :value) in state.entries)
         if (key != owner) key: value,
-      if (panel.open) owner: panel,
+      if (panel.stands) owner: panel,
     };
   }
 
@@ -1602,7 +1706,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     _put(
       owner,
       panel.shows == PanelKind.terminals
-          ? const SidePanel()
+          ? panel.closed
           : panel._withoutTerminals(),
     );
   }
@@ -1615,7 +1719,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     _put(
       owner,
       panel.shows == PanelKind.routines
-          ? const SidePanel()
+          ? panel.closed
           : panel._withoutRoutines(),
     );
   }
@@ -1760,6 +1864,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// What the panel belongs to.
   Object? get _owner => ref.read(panelOwnerProvider);
 
+  /// The panel as what you open in it finds it, in front of you: where Threads'
+  /// lane has the window, it docks, the panel given the window in its place, as
+  /// it stays whatever it goes to show (threads.md, *A lane on a wide window*).
+  /// It's where the keys act from then on ([actedInProvider]).
+  SidePanel _inFront() {
+    ref.read(actedInProvider.notifier).acted(ActedIn.panel);
+    return state._laneDocked(given: true);
+  }
+
   /// [thing] opens in the panel [from] a place, which its ‹ and Escape go
   /// back to ([trailProvider]): from the chat area for null.
   void _opens(Place thing, Place? from) => ref
@@ -1842,6 +1955,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       PlaceKind.decision,
       decision,
     ), how);
+    final state = _inFront();
     _panel = SidePanel(
       decision: decision,
       expanded: state.expanded,
@@ -1863,6 +1977,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       webFrom: state.webFrom,
       threadsOf: state.threadsOf,
       threadShows: state.threadShows,
+      threadsOpen: state._openInLane,
+      lane: state.lane,
+      over: state.over,
       code: state.code,
       terminalsOf: state.terminalsOf,
       routines: state.routines,
@@ -2004,27 +2121,32 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Pages holding the web page at [url] from [from], beside the page of
   /// Ruddr's it holds when it [keepsPage]; or, with no [url], a new page
   /// asked for alone in [from], what Decisions and Threads hold kept.
-  void _web(Uri? url, ChatId? from, {required bool keepsPage}) =>
-      _panel = keepsPage
-      ? state._showingSite(url, from: from)
-      : SidePanel(
-          decision: state.decision,
-          expanded: state.expanded,
-          thread: state.thread,
-          seenAtOpen: state.seenAtOpen,
-          page: state.page,
-          version: state.version,
-          kind: PanelKind.pages,
-          pageGoes: state.pageGoes,
-          webPage: url,
-          webFrom: from,
-          decisionsOf: state.decisionsOf,
-          threadsOf: state.threadsOf,
-          threadShows: state.threadShows,
-          code: state.code,
-          terminalsOf: state.terminalsOf,
-          routines: state.routines,
-        );
+  void _web(Uri? url, ChatId? from, {required bool keepsPage}) {
+    final state = _inFront();
+    _panel = keepsPage
+        ? state._showingSite(url, from: from)
+        : SidePanel(
+            decision: state.decision,
+            expanded: state.expanded,
+            thread: state.thread,
+            seenAtOpen: state.seenAtOpen,
+            page: state.page,
+            version: state.version,
+            kind: PanelKind.pages,
+            pageGoes: state.pageGoes,
+            webPage: url,
+            webFrom: from,
+            decisionsOf: state.decisionsOf,
+            threadsOf: state.threadsOf,
+            threadShows: state.threadShows,
+            threadsOpen: state._openInLane,
+            lane: state.lane,
+            over: state.over,
+            code: state.code,
+            terminalsOf: state.terminalsOf,
+            routines: state.routines,
+          );
+  }
 
   /// Keeps [url] as where the web page it holds is, as its own links took
   /// it, for Reopen to hand over.
@@ -2094,12 +2216,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// the page it held (design page 9, *The chat's pages*, How it behaves
   /// 1).
   void listPages(ChatId chat) =>
-      ref.opening(() => _panel = state._listing(chat, expanded: false));
+      ref.opening(() => _panel = _inFront()._listing(chat, expanded: false));
 
   /// Lists [chat]'s decisions under Decisions, in place of the decision it
   /// held (navigation.md, *A door is its list*).
   void listDecisions(ChatId chat) =>
-      ref.opening(() => _panel = state._listingDecisions(chat));
+      ref.opening(() => _panel = _inFront()._listingDecisions(chat));
 
   /// Goes through [kind]'s door in [chat]'s header (navigation.md, *A door
   /// is its list, with your place kept*): from the other kind, back to where
@@ -2108,9 +2230,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// resolved, else to its list; within it, or with the panel closed, to
   /// its list.
   void door(ChatId chat, PanelKind kind) {
-    ref.read(actedInPanelProvider.notifier).acted(inPanel: true);
     final shown = state;
-    final within = shown.open && shown.shows == kind;
+    final within = kind == PanelKind.threads
+        ? shown.threadsShown == chat
+        : shown.open && !shown._laneCovers && shown.shows == kind;
     final kept =
         !within &&
         switch (kind) {
@@ -2155,7 +2278,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// *In its chat*).
   void showRoutines(ChatId chat, {String? name}) {
     if (name != null) _opens((PlaceKind.routine, name), null);
-    _panel = state._routining(chat, name);
+    _panel = _inFront()._routining(chat, name);
   }
 
   /// Opens the routine named [name] of those Routines lists, the panel as
@@ -2173,18 +2296,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// own, over the chat.
   void openFind(ChatId chat) {
     ref.opening(
-      () => _panel = switch (state.find) {
-        FindHeld(:final of) when of == chat => state._finding(
-          state.find!.showing(inChat: false),
-          expanded: state.expanded,
-        ),
-        _ => state._finding(
-          FindHeld(chat, wasExpanded: state.expanded),
-          expanded: false,
-        ),
-      },
+      () => _panel = state._laneDocked()._finding(
+        FindHeld(chat, hadWindow: state.hasWindow),
+        expanded: state.findShown == chat && state.expanded,
+      ),
     );
-    ref.read(actedInPanelProvider.notifier).acted(inPanel: false);
+    ref.read(actedInProvider.notifier).acted(ActedIn.chat);
     ref.read(chatFindProvider(chat).notifier).ask();
   }
 
@@ -2196,16 +2313,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       ref.read(openChatIdProvider.notifier).open(chat);
       final Object? owner = chat;
       final held = ref.read(sidePanelsProvider)[owner] ?? const SidePanel();
-      _panel = held._finding(
+      _panel = held._laneDocked()._finding(
         FindHeld(
           chat,
           inChat: ref.read(phoneFrameProvider).stands,
-          wasExpanded: held.find?.wasExpanded ?? held.expanded,
+          hadWindow: held.hasWindow,
         ),
         expanded: false,
       );
     }, thread: chat);
-    ref.read(actedInPanelProvider.notifier).acted(inPanel: false);
+    ref.read(actedInProvider.notifier).acted(ActedIn.chat);
     ref.read(chatFindProvider(chat).notifier).lookAt(words, to);
   }
 
@@ -2272,12 +2389,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// Shows [chat]'s terminals under Terminals, the tab you left showing
   /// ([shownTerminalsProvider]), docked beside the chat (A257; terminal.md,
   /// *A chat's own terminals*).
-  void showTerminals(ChatId chat) => _panel = state._terminals(chat);
+  void showTerminals(ChatId chat) => _panel = _inFront()._terminals(chat);
 
   /// Shows [chat]'s code under Code, its work or its files as you left
   /// them, docked beside the chat, in place of the review it held (A156).
   void listCode(ChatId chat) => ref.opening(
-    () => _panel = state._showing(
+    () => _panel = _inFront()._showing(
       kind: PanelKind.code,
       expanded: false,
       code: state.code._listing(chat),
@@ -2305,7 +2422,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         .openNamed(file, line: line, from: over);
     final here =
         shown != null && shown.project == file.project && over!.shows(file);
-    if (here && state.find == null) return go(shown);
+    if (here && state.find == null && !state._laneCovers) return go(shown);
     ref.opening(() {
       final files = here ? shown : _filesNaming(file, chat);
       if (!here) {
@@ -2319,7 +2436,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         );
       }
       go(files);
-      _panel = state._showing(
+      _panel = _inFront()._showing(
         kind: PanelKind.code,
         expanded: false,
         code: state.code._fronting(files),
@@ -2370,7 +2487,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ref.read(sidePanelsProvider.notifier).staysOn(review);
     ref.opening(() {
       _opens((PlaceKind.page, review), from);
-      _panel = state._showing(
+      _panel = _inFront()._showing(
         kind: PanelKind.code,
         code: state.code._reviewing(review, shows: shows),
       );
@@ -2532,29 +2649,30 @@ class SidePanelNotifier extends Notifier<SidePanel> {
 
   /// Shows chat [chat]'s threads, as a page's margin (threads.md).
   void listThreads(ChatId chat) =>
-      ref.opening(() => _panel = state._threading(chat, const ThreadList()));
+      ref.opening(() => _threads(chat, const ThreadList()));
+
+  /// Shows what [shows] says of chat [chat]'s threads, in their lane where the
+  /// window has room for it (threads.md, *A lane on a wide window*). They're
+  /// where the keys act from then on ([actedInProvider]).
+  void _threads(ChatId chat, ThreadShows shows) {
+    ref.read(actedInProvider.notifier).acted(ActedIn.lane);
+    _panel = state._threading(chat, shows, fits: ref.read(laneFitsProvider));
+  }
 
   /// Shows [thread], chat [chat]'s, whole in its card, from its line in
   /// the chat, its head or a line in it; or, [panel], given the whole panel.
   void openThread(ChatId chat, ChatThreadId thread, {bool panel = false}) =>
-      ref.opening(
-        () =>
-            _panel = state._threading(chat, ThreadFocus(thread, panel: panel)),
-      );
+      ref.opening(() => _threads(chat, ThreadFocus(thread, panel: panel)));
 
   /// Puts a new thread's card on top of chat [chat]'s threads, from its
   /// message [from], by its id: Reply in thread's, or Start a thread's on
   /// the [words] you selected in it (docs.md, *A note on words*).
   void replyInThread(ChatId chat, String from, {QuotedWords? words}) =>
-      ref.opening(
-        () => _panel = state._threading(chat, ThreadReply(from, words: words)),
-      );
+      ref.opening(() => _threads(chat, ThreadReply(from, words: words)));
 
   /// Shows what [shows] says of the threads Threads holds.
   void showThreads(ThreadShows shows) {
-    if (state.threadsOf case final chat?) {
-      _panel = state._threading(chat, shows);
-    }
+    if (state.threadsOf case final chat?) _threads(chat, shows);
   }
 
   /// Folds the cards of [threads] alone, in a chat's Threads in the side
@@ -2563,12 +2681,12 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   void foldThreads(Set<ChatThreadId> threads) {
     final chat = state.threadsOf;
     if (chat == null) return;
-    final shown = switch (state.threadShows) {
-      ThreadFocus(:final thread) when threads.contains(thread) =>
-        state._threading(chat, const ThreadList()),
-      _ => state,
-    };
-    _panel = shown._showing(threadsOpen: shown.threadsOpen.difference(threads));
+    if (state.threadShows case ThreadFocus(
+      :final thread,
+    ) when threads.contains(thread)) {
+      _threads(chat, const ThreadList());
+    }
+    _panel = state._showing(threadsOpen: state.threadsOpen.difference(threads));
   }
 
   /// Whether page [page] is still among the pages, not dropped (S83).
@@ -2613,7 +2731,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     final thing = state.thingShown;
     final from = thing == null ? areaOf(_owner) : _from(thing);
     final back = thing == null
-        ? const SidePanel()
+        ? state.closed
         : _withoutPassed(thing).backTo(from);
     final wide =
         thing != null &&
@@ -2621,6 +2739,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         ref.read(wayBackProvider((holder: _owner, thing: thing))).expanded;
     final next = wide ? back._showing(expanded: true) : back;
     if (next.code.review != state.code.review) _closeReviewCard();
+    ref
+        .read(actedInProvider.notifier)
+        .acted(from.$1 == PlaceKind.threads ? ActedIn.lane : ActedIn.panel);
     _panel = next;
     if (from case (
       PlaceKind.chat,
@@ -2702,14 +2823,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       // panel back into its card, a card back among the others
       // (threads.md).
       case PanelKind.threads:
-        switch (shown.threadShows) {
-          case ThreadFocus(:final thread, panel: true):
-            collapseOr(() => showThreads(ThreadFocus(thread)));
-          case ThreadFocus() || ThreadReply():
-            collapseOr(() => showThreads(const ThreadList()));
-          case ThreadList():
-            collapseOr(close);
-        }
+        _upThreads(collapseOr, close);
       // Find gives back what it stands over, the chat where you were
       // reading.
       case PanelKind.find:
@@ -2724,6 +2838,46 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         _out(_back);
     }
   }
+
+  /// Takes a press of Escape for [side], the panel or Threads' lane, which
+  /// goes up one level: with both open, for the one that has the window, else
+  /// the chat's Find in the panel, or the one you last acted in, and in the
+  /// chat, the one that stands there since last, which hears it first
+  /// ([EscapeOrder]).
+  void escape(ActedIn side) {
+    final acted = ref.read(actedInProvider);
+    final to = !state.open || !state.laneOpen
+        ? side
+        : state._laneCovers
+        ? ActedIn.lane
+        : state.whole || acted == ActedIn.chat && state.find != null
+        ? ActedIn.panel
+        : acted == ActedIn.chat
+        ? side
+        : acted;
+    to == ActedIn.lane ? upInLane() : up();
+  }
+
+  /// Goes up one level in Threads' lane, as [up] does in the panel (threads.md,
+  /// *A lane on a wide window*).
+  void upInLane() => _upThreads(
+    (go) => (state.laneShown?.expanded ?? false) ? collapseLane() : go(),
+    closeLane,
+  );
+
+  /// [up] from what Threads shows: what goes calls [collapseOr] first, and
+  /// from its list, [close].
+  void _upThreads(
+    void Function(VoidCallback go) collapseOr,
+    VoidCallback close,
+  ) => switch (state.threadShows) {
+    ThreadFocus(:final thread, panel: true) => collapseOr(
+      () => showThreads(ThreadFocus(thread)),
+    ),
+    ThreadFocus() ||
+    ThreadReply() => collapseOr(() => showThreads(const ThreadList())),
+    ThreadList() => collapseOr(close),
+  };
 
   /// [up] from a page or a review showing [shows] beside it, its threads in
   /// the margin while [threads].
@@ -2837,19 +2991,50 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     if (_isReview(page)) return openReview(page, shows: shows, from: from);
     ref.read(sidePanelsProvider.notifier).staysOn(page);
     _opens((PlaceKind.page, page), from);
-    _panel = state._opening(page, shows: shows);
+    _panel = _inFront()._opening(page, shows: shows);
   }
 
   /// Shows what [kind] holds, while it has something.
-  void choose(PanelKind kind) =>
-      ref.opening(() => _panel = state._showing(kind: kind));
+  void choose(PanelKind kind) => ref.opening(
+    () => switch ((kind, state.threadsOf)) {
+      (PanelKind.threads, final chat?) => _threads(chat, state.threadShows),
+      _ => _panel = _inFront()._showing(kind: kind),
+    },
+  );
 
   /// Closes the panel, docked again for the next one it shows; Find alone
   /// while it shows, the chat staying where it took you ([closeFind]).
+  /// Threads' lane beside it stays, and Threads that shares the panel for
+  /// want of room gives it back to what it stood over.
   void close() {
     if (state.find != null) return closeFind();
+    if (state.shows == PanelKind.threads && (state.lane?.waits ?? false)) {
+      _panel = state._underThreads();
+      return;
+    }
     _closeReviewCard();
-    _panel = const SidePanel();
+    _panel = state.closed;
+  }
+
+  /// Closes Threads' lane alone, what the panel holds staying as it is.
+  void closeLane() {
+    if (state.laneOpen) _panel = state._withoutThreads();
+  }
+
+  /// Gives Threads' lane the whole window.
+  void expandLane() => _laneAs(const ThreadsLane(expanded: true));
+
+  /// Docks Threads in its lane again.
+  void collapseLane() => _laneAs(const ThreadsLane());
+
+  void _laneAs(ThreadsLane lane) {
+    if (!state.laneOpen) return;
+    _panel = state._threadsAs(
+      state.threadsOf,
+      shows: state.threadShows,
+      open: state.threadsOpen,
+      lane: lane,
+    );
   }
 
   /// Holds [chat]'s review under Code while the server opens it (A132,
@@ -2870,6 +3055,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   }) {
     ref.opening(() {
       _opens((PlaceKind.reviewAsked, null), from);
+      final state = _inFront();
       _panel = state._showing(
         kind: PanelKind.code,
         expanded: expand || state.expanded,
@@ -2926,7 +3112,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     };
     ref
         .read(sidePanelsProvider.notifier)
-        ._put(asked.key, landed.open ? landed : const SidePanel());
+        ._put(asked.key, landed.open ? landed : landed.closed);
     if (page != null && note != null) {
       ref.read(reviewCardProvider(page).notifier).open(ReviewThreadCard(note));
     }
@@ -2948,11 +3134,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// that door, docked beside the chat, as it stands, the project's Code's
   /// panel closing (A156; review.md, *Round 4*, rule 2: "collapse brings it
   /// back beside the chat").
+  ///
+  /// Threads' lane where that has the window.
   void collapse() {
+    if (state.laneShown?.expanded ?? false) return collapseLane();
     final held = state.code;
     if (state.givenBy case final chat?) {
       final review = held.review;
-      _panel = const SidePanel();
+      _panel = state.closed;
       ref.read(openChatIdProvider.notifier).open(chat);
       if (review == null) return;
       final Object? owner = chat;
@@ -3052,6 +3241,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: CodeHeld(
       of: code.of,
       shows: code.shows,
@@ -3117,6 +3309,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3142,6 +3337,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3163,6 +3361,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3170,29 +3371,189 @@ extension _Changes on SidePanel {
 
   /// It showing chat [chat]'s threads as [shows] says, the one you were in
   /// left open as you open another ([threadsOpen]), the rest as it was.
-  SidePanel _threading(ChatId chat, ThreadShows shows) => SidePanel(
+  ///
+  /// With room for its lane, where [fits], it stands there, and the panel stays
+  /// as it is, but one given the window, which docks as Threads takes the
+  /// window in its place.
+  SidePanel _threading(ChatId chat, ThreadShows shows, {required bool fits}) =>
+      fits
+      ? _threadsAs(
+          chat,
+          shows: shows,
+          open: _leftOpen(chat, shows),
+          lane: open && whole
+              ? const ThreadsLane(expanded: true)
+              : laneOpen
+              ? lane
+              : const ThreadsLane(),
+          expanded: false,
+        )
+      : SidePanel(
+          decision: decision,
+          expanded: expanded,
+          thread: thread,
+          seenAtOpen: seenAtOpen,
+          page: page,
+          version: version,
+          agentPage: agentPage,
+          kind: PanelKind.threads,
+          pageShows: pageShows,
+          pageGoes: pageGoes,
+          pageThreads: pageThreads,
+          pagesOf: pagesOf,
+          webPage: webPage,
+          webFrom: webFrom,
+          decisionsOf: decisionsOf,
+          threadsOf: chat,
+          threadShows: shows,
+          threadsOpen: _leftOpen(chat, shows),
+          lane: lane,
+          over: _overOf(PanelKind.threads),
+          code: code,
+          terminalsOf: terminalsOf,
+          routines: routines,
+        );
+
+  /// It with [chat]'s threads as given in place of its own, none for null,
+  /// and with nothing else of it changed but how wide it is, where [expanded]
+  /// says.
+  SidePanel _threadsAs(
+    ChatId? chat, {
+    ThreadShows shows = const ThreadList(),
+    Set<ChatThreadId> open = const {},
+    ThreadsLane? lane,
+    PanelKind? over,
+    PanelKind? kind,
+    bool? expanded,
+  }) => SidePanel(
     decision: decision,
-    expanded: expanded,
+    expanded: expanded ?? this.expanded,
     thread: thread,
     seenAtOpen: seenAtOpen,
     page: page,
     version: version,
     agentPage: agentPage,
-    kind: PanelKind.threads,
+    kind: kind ?? this.kind,
     pageShows: pageShows,
     pageGoes: pageGoes,
     pageThreads: pageThreads,
     pagesOf: pagesOf,
+    spot: spot,
     webPage: webPage,
     webFrom: webFrom,
     decisionsOf: decisionsOf,
     threadsOf: chat,
     threadShows: shows,
-    threadsOpen: _leftOpen(chat, shows),
+    threadsOpen: open,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    find: find,
   );
+
+  /// It without its chat's threads, the rest as it was.
+  SidePanel _withoutThreads() => _threadsAs(null);
+
+  /// It with the window [side]'s again, which Expand had given it, where that
+  /// still stands: the panel's or Threads', in its lane or in the panel.
+  SidePanel _givingWindow(ActedIn? side) => switch (side) {
+    ActedIn.lane when laneOpen => _threadsAs(
+      threadsOf,
+      shows: threadShows,
+      open: threadsOpen,
+      lane: const ThreadsLane(expanded: true),
+    ),
+    ActedIn.lane => _threadsAs(
+      threadsOf,
+      shows: threadShows,
+      open: threadsOpen,
+      lane: lane,
+      over: over,
+      expanded: shows == PanelKind.threads,
+    ),
+    ActedIn.panel => _finding(find, expanded: true),
+    ActedIn.chat || null => this,
+  };
+
+  /// It with its lane docked, where that has the window, which the panel has
+  /// in its place when [given] it.
+  SidePanel _laneDocked({bool given = false}) => !_laneCovers
+      ? this
+      : _threadsAs(
+          threadsOf,
+          shows: threadShows,
+          open: threadsOpen,
+          lane: const ThreadsLane(),
+          expanded: given ? true : null,
+        );
+
+  /// It with [other]'s threads, in their lane as there, the rest as it was.
+  SidePanel _threadsFrom(SidePanel other) => _threadsAs(
+    other.threadsOf,
+    shows: other.threadShows,
+    open: other.threadsOpen,
+    lane: other.lane,
+  );
+
+  /// The cards that stand open in the lane, which stay so as the panel beside
+  /// it goes on to something else; those in the panel fold as you leave
+  /// Threads.
+  Set<ChatThreadId> get _openInLane => laneOpen ? threadsOpen : const {};
+
+  /// The kind [kind] takes the place of as it comes to show: what shows, for
+  /// Threads ([over]); else as it was.
+  PanelKind? _overOf(PanelKind? kind) {
+    final under = underFind;
+    return kind != PanelKind.threads || under.shows == PanelKind.threads
+        ? over
+        : under.open
+        ? under.shows
+        : null;
+  }
+
+  /// What it shows once its Threads goes, standing over the rest of it: the
+  /// kind it stood over ([over]), docked, or nothing.
+  SidePanel _underThreads() {
+    final rest = _withoutThreads();
+    final kind = over;
+    if (kind != null && rest.underFind.held.contains(kind)) {
+      return rest._threadsAs(null, kind: kind, expanded: false);
+    }
+    return const SidePanel()._finding(find, expanded: false);
+  }
+
+  /// It as a window stands it, with room for Threads' lane where [fits]
+  /// (threads.md, *A lane on a wide window*). Threads that shows in the panel
+  /// takes its lane, what it stood over showing again beside it, and one that
+  /// waited for room goes back to it; without room, Threads stands in the
+  /// panel over what that held, unless you were in that, given the window.
+  SidePanel _laidIn({required bool fits}) {
+    if (fits) {
+      if (threadsOf == null || laneOpen) return this;
+      final shown = underFind.shows == PanelKind.threads;
+      if (!shown && lane == null) return this;
+      return (shown ? _underThreads() : _withoutThreads())._threadsAs(
+        threadsOf,
+        shows: threadShows,
+        open: threadsOpen,
+        lane: ThreadsLane(expanded: find == null && shown && expanded),
+      );
+    }
+    if (!laneOpen) return this;
+    final under = underFind;
+    final covered = under._coversLane;
+    return _threadsAs(
+      threadsOf,
+      shows: threadShows,
+      open: threadsOpen,
+      lane: const ThreadsLane(waits: true),
+      over: under.open ? under.shows : null,
+      kind: covered ? null : PanelKind.threads,
+      expanded: find == null ? covered || lane!.expanded : expanded,
+    );
+  }
 
   /// Which of chat [chat]'s threads stand open beside what [shows] names, as
   /// it takes [threadShows]' place: those that did, and the one you were in
@@ -3252,7 +3613,11 @@ extension _Changes on SidePanel {
       threadShows: threadShows,
       threadsOpen:
           threadsOpen ??
-          (kind == null || kind == this.kind ? this.threadsOpen : const {}),
+          (laneOpen || kind == null || kind == this.kind
+              ? this.threadsOpen
+              : const {}),
+      lane: lane,
+      over: _overOf(kind),
       code: code ?? this.code,
       terminalsOf: terminalsOf,
       routines: routines,
@@ -3281,6 +3646,8 @@ extension _Changes on SidePanel {
     threadsOf: threadsOf,
     threadShows: threadShows,
     threadsOpen: threadsOpen,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3306,6 +3673,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: chat,
     routines: routines,
@@ -3349,6 +3719,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3375,6 +3748,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     routines: routines,
     find: find,
@@ -3399,6 +3775,9 @@ extension _Changes on SidePanel {
     decisionsOf: decisionsOf,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3422,6 +3801,9 @@ extension _Changes on SidePanel {
     decisionsOf: chat,
     threadsOf: threadsOf,
     threadShows: threadShows,
+    threadsOpen: _openInLane,
+    lane: lane,
+    over: over,
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
@@ -3470,7 +3852,7 @@ extension _Changes on SidePanel {
 
   /// It at the kind that shows of what it still holds, or closed with
   /// nothing.
-  SidePanel _orClosed() => open ? _showing(kind: shows) : const SidePanel();
+  SidePanel _orClosed() => open ? _showing(kind: shows) : closed;
 }
 
 /// What you're about to give a decision from its field (the decisions

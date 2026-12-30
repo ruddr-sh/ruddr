@@ -185,9 +185,7 @@ class HeldPlaces extends Notifier<Map<ChatThreadId, ListPlace>> {
   @override
   Map<ChatThreadId, ListPlace> build() {
     final showing = ref.watch(
-      sidePanelProvider.select(
-        (panel) => panel.open && panel.threadsShown == chat,
-      ),
+      sidePanelProvider.select((panel) => panel.threadsShown == chat),
     );
     // As they stood while it slides out, or another screen of the phone's
     // slides in over it.

@@ -21,7 +21,7 @@ import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
 import 'keys_sheet.dart' show KeysDoor, keysAsksProvider;
-import 'last_acted.dart' show actedInPanelProvider;
+import 'last_acted.dart' show ActedIn, actedInProvider;
 import 'live_pages.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'new_chat.dart';
@@ -564,25 +564,35 @@ void openDoor(WidgetRef ref, PanelKind kind) {
 /// Does what Ctrl+F does in the window ([Keys.find]; A550; design page 129):
 /// opens the rail's Find once you clicked in the rail ([findInRail]), else the
 /// Find of the chat it shows, over what its panel held; but where you last
-/// acted in the panel, or it has the window, and it shows a list with a Find
-/// of its own, puts the cursor in that one, as in any other list
-/// ([actedInPanelProvider]; doors/p1 A).
+/// acted in the panel or in Threads' lane, or it has the window, and it shows a
+/// list with a Find of its own, puts the cursor in that one, as in any other
+/// list ([actedInProvider]; doors/p1 A).
 void findHere(WidgetRef ref) {
   ref.read(keysAsksProvider).close();
   if (findInRail(ref)) return;
   final panel = ref.read(sidePanelProvider);
+  final within = panel.whole
+      ? ActedIn.panel
+      : panel.fillsWindow
+      ? ActedIn.lane
+      : switch (ref.read(actedInProvider)) {
+          // Threads, which shares the panel now.
+          ActedIn.lane when !panel.laneOpen => ActedIn.panel,
+          final acted => acted,
+        };
   if (ref.read(panelOwnerProvider) case final ChatId chat
       when ref.read(openScreenProvider) != chat &&
-          (panel.findShown == chat ||
-              !FindKeys.inPanel ||
-              !(panel.whole || ref.read(actedInPanelProvider))) &&
+          (within == ActedIn.chat ||
+              // The chat's Find in the panel, not Threads beside it.
+              within == ActedIn.panel && panel.findShown == chat ||
+              !FindKeys.showsIn(within)) &&
           (!ref.read(phoneFrameProvider).stands ||
               ref.read(phoneTopProvider).place.$1 == PlaceKind.chat)) {
     ref.read(phoneFrameProvider).closeOver();
     ref.read(sidePanelProvider.notifier).openFind(chat);
     return;
   }
-  FindKeys.find();
+  FindKeys.find(within: within);
 }
 
 /// The window's keys, wherever the focus is under [child]: a new chat, Find,

@@ -121,7 +121,7 @@ void landOnCard(
       if (page != null) panel.bringPage(page, shows: was.pageShows);
     }
     final now = ref.read(sidePanelProvider);
-    if (now.expanded) panel.collapse();
+    if (now.fillsWindow) panel.collapse();
   }
   ref
       .read(threadLandingProvider.notifier)

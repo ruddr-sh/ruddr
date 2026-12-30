@@ -3,18 +3,55 @@ import 'dart:ui' show FlutterView;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/misc.dart' show ProviderListenable;
 
+import '../shell.dart' show Shell;
 import '../theme/form_factor.dart';
 import 'chat_area.dart' show ChatArea;
 import 'decisions_state.dart';
 import 'keys_place.dart';
 import 'pages_state.dart' show pageSpotsProvider;
 import 'side_panel.dart' show sideWidthsProvider;
+import 'side_widths.dart' show SideWidths;
 import 'trail.dart';
+import 'window_frame.dart' show windowFrameProvider;
 
 /// The window as wide and as tall as it is: the frame it takes, and how wide
 /// it is between Android's bars, in its own pixels.
 typedef WindowRoom = ({FormFactor frame, double width});
+
+/// Whether the window has room for Threads' lane between a chat and its panel
+/// (threads.md, *A lane on a wide window*; [SideWidths.laneFitsIn]): from the
+/// window as it opens, then as it changes size ([FrameChange]) and as the rail
+/// does. Never in the phone's frame.
+final laneFitsProvider = NotifierProvider<LaneFits, bool>(LaneFits.new);
+
+class LaneFits extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.watch(sideWidthsProvider.select((widths) => widths.rail));
+    final view = WidgetsBinding.instance.platformDispatcher.implicitView;
+    if (view == null) return false;
+    return _laneFitsIn(
+      ref.read,
+      roomOf(view, onPhone: ref.read(onPhoneProvider)),
+    );
+  }
+
+  /// The window changed: whether it [fits] now.
+  void fits(bool fits) => state = fits;
+}
+
+/// Whether a window of [room] has room for Threads' lane, as [read] reads the
+/// rail's width and whether the app draws bigger there, as on a desktop.
+bool _laneFitsIn(
+  T Function<T>(ProviderListenable<T> provider) read,
+  WindowRoom room,
+) {
+  if (room.frame == FormFactor.phone) return false;
+  final zoom = read(windowFrameProvider) == null ? 1 : Shell.zoom;
+  return read(sideWidthsProvider).laneFitsIn(room.width / zoom);
+}
 
 /// Keeps what you're in in front as the window changes size (A543), whichever
 /// way it goes, and the keys with it ([KeysPlace]). Where a chat and its side
@@ -44,6 +81,12 @@ class FrameChange {
     _was = now;
     if (was == null || was == now) return;
     _ref.read(keysPlaceProvider).windowChanges();
+    // A lane that no longer fits puts Threads in the panel before that may
+    // wait behind the chat, and one that fits again takes Threads from the
+    // panel that came back.
+    final lane = _ref.read(laneFitsProvider.notifier);
+    final fits = _laneFitsIn(_ref.read, now);
+    if (!fits) lane.fits(fits);
     switch ((_holdsBoth(was), _holdsBoth(now))) {
       case (true, false):
         _keepsChat();
@@ -51,6 +94,7 @@ class FrameChange {
         _panelComesBack();
       case _:
     }
+    lane.fits(fits);
   }
 
   /// Whether a window of [room] holds a chat and its panel side by side, as

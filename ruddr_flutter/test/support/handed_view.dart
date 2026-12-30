@@ -16,8 +16,9 @@ import 'package:ruddr_flutter/src/shell/view_keeper.dart';
 import 'package:ruddr_flutter/src/shell/window_frame.dart';
 
 import 'app.dart';
-import 'captures.dart' show setDesktopDrawingSize;
+import 'captures.dart' show desktopDrawing;
 import 'pages.dart';
+import 'phone.dart' show setWindowSize;
 
 /// The file a computer's window keeps its view in for the next start, in
 /// memory, as it writes and reads it, so that a test starts the window
@@ -83,8 +84,8 @@ class SlowServer extends FakeBackend {
 
 /// Starts Ruddr on a computer as `main` starts it with [args], on
 /// [backend], in place of any window there was, its view kept in [kept],
-/// its pages on [web], in a window of [frame] with any other [overrides],
-/// and lets what the server lists come and settle.
+/// its pages on [web], in a window of [frame], [size] large, with any other
+/// [overrides], and lets what the server lists come and settle.
 Future<void> startRuddr(
   WidgetTester tester,
   FakeBackend backend, {
@@ -92,9 +93,10 @@ Future<void> startRuddr(
   List<String> args = const [],
   FakePageWeb? web,
   WindowFrame? frame,
+  Size size = desktopDrawing,
   List<Override> overrides = const [],
 }) async {
-  setDesktopDrawingSize(tester);
+  setWindowSize(tester, size);
   await tester.pumpWidget(const SizedBox());
   final start = await HandedView.startOf(args, kept);
   await pumpApp(
