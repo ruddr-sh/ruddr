@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 import '../routines/routine_step.dart' as _ifi82znp;
 import '../transcripts/goal_actor.dart' as _igggh86p;
 
@@ -19,9 +20,10 @@ import '../transcripts/goal_actor.dart' as _igggh86p;
 /// changed, turned off or on, or deleted ([ChatItemKind.routine]), or a
 /// run of it, which opens its turn ([ChatItemKind.routineRun]). Every
 /// field but its name is nullable (SPEC §12.1).
+@_isc.immutable
 abstract class RoutineLine
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  RoutineLine._({
+  const RoutineLine._({
     required this.name,
     this.step,
     this.by,
@@ -31,7 +33,7 @@ abstract class RoutineLine
     this.dueAt,
   });
 
-  factory RoutineLine({
+  const factory RoutineLine({
     required String name,
     _ifi82znp.RoutineStep? step,
     _igggh86p.GoalActor? by,
@@ -67,28 +69,28 @@ abstract class RoutineLine
 
   /// Its routine's name, which is one routine's in its chat and never
   /// changes: a click opens the one so named, or nothing once it's gone.
-  String name;
+  final String name;
 
   /// What became of it; null for a run's line.
-  _ifi82znp.RoutineStep? step;
+  final _ifi82znp.RoutineStep? step;
 
   /// Who did it, its agent or you; null for a run's line.
-  _igggh86p.GoalActor? by;
+  final _igggh86p.GoalActor? by;
 
   /// When it runs, in words, as it was then; null for a cron with no
   /// words, and for a run's line.
-  String? runs;
+  final String? runs;
 
   /// The days those words name, and each time of day, in minutes after
   /// midnight on the PC's clock, as a routine has them ([Routine.days]);
   /// null where they name none.
-  String? days;
+  final String? days;
 
-  List<int>? times;
+  final List<int>? times;
 
   /// A run's: when it was due, in UTC, for one that ran at another moment,
   /// as after your PC was off or your pause; null for one on its time.
-  DateTime? dueAt;
+  final DateTime? dueAt;
 
   /// Returns a shallow copy of this [RoutineLine]
   /// with some or all fields replaced by the given arguments.
@@ -102,6 +104,64 @@ abstract class RoutineLine
     List<int>? times = const _isc.$UndefinedList<int>(),
     DateTime? dueAt = const _isc.$UndefinedDateTime(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is RoutineLine &&
+            (identical(
+                  other.name,
+                  name,
+                ) ||
+                other.name == name) &&
+            (identical(
+                  other.step,
+                  step,
+                ) ||
+                other.step == step) &&
+            (identical(
+                  other.by,
+                  by,
+                ) ||
+                other.by == by) &&
+            (identical(
+                  other.runs,
+                  runs,
+                ) ||
+                other.runs == runs) &&
+            (identical(
+                  other.days,
+                  days,
+                ) ||
+                other.days == days) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.times,
+              times,
+            ) &&
+            (identical(
+                  other.dueAt,
+                  dueAt,
+                ) ||
+                other.dueAt == dueAt);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      name,
+      step,
+      by,
+      runs,
+      days,
+      const _iss.DeepCollectionEquality().hash(times),
+      dueAt,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -139,7 +199,7 @@ abstract class RoutineLine
 class _Undefined {}
 
 class _RoutineLineImpl extends RoutineLine {
-  _RoutineLineImpl({
+  const _RoutineLineImpl({
     required String name,
     _ifi82znp.RoutineStep? step,
     _igggh86p.GoalActor? by,

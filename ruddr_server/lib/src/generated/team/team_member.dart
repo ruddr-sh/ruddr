@@ -14,14 +14,15 @@ import 'package:serverpod/serverpod.dart' as _is;
 
 /// One member of a coordinator's team, on the coordinator's row (SPEC §19,
 /// §20): its chat and its name in the team.
+@_is.immutable
 abstract class TeamMember
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  TeamMember._({
+  const TeamMember._({
     required this.chatId,
     required this.name,
   });
 
-  factory TeamMember({
+  const factory TeamMember({
     required int chatId,
     required String name,
   }) = _TeamMemberImpl;
@@ -33,9 +34,9 @@ abstract class TeamMember
     );
   }
 
-  int chatId;
+  final int chatId;
 
-  String name;
+  final String name;
 
   /// Returns a shallow copy of this [TeamMember]
   /// with some or all fields replaced by the given arguments.
@@ -44,6 +45,35 @@ abstract class TeamMember
     int? chatId,
     String? name,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is TeamMember &&
+            (identical(
+                  other.chatId,
+                  chatId,
+                ) ||
+                other.chatId == chatId) &&
+            (identical(
+                  other.name,
+                  name,
+                ) ||
+                other.name == name);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      chatId,
+      name,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -69,7 +99,7 @@ abstract class TeamMember
 }
 
 class _TeamMemberImpl extends TeamMember {
-  _TeamMemberImpl({
+  const _TeamMemberImpl({
     required int chatId,
     required String name,
   }) : super._(

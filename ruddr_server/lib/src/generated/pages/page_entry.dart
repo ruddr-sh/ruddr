@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../pages/markdown_change.dart' as _i721k7ri;
 import '../pages/page_entry_kind.dart' as _isn2ijo8;
@@ -19,9 +20,10 @@ import '../threads/quoted_words.dart' as _ie4r0r7s;
 
 /// One entry of a page's thread, `thread.jsonl` in its folder, in the
 /// order the server took them (decisions.md, A page in the app).
+@_is.immutable
 abstract class PageEntry
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  PageEntry._({
+  const PageEntry._({
     this.id,
     required this.kind,
     required this.at,
@@ -57,7 +59,7 @@ abstract class PageEntry
     this.goneAt,
   });
 
-  factory PageEntry({
+  const factory PageEntry({
     String? id,
     required _isn2ijo8.PageEntryKind kind,
     required DateTime at,
@@ -171,127 +173,127 @@ abstract class PageEntry
 
   /// A note's, a write's or a reply's id in its page, `n1`, `n2`… in the
   /// order they came; null for a resolve, a version and a read.
-  String? id;
+  final String? id;
 
-  _isn2ijo8.PageEntryKind kind;
+  final _isn2ijo8.PageEntryKind kind;
 
   /// When the server took it, in UTC.
-  DateTime at;
+  final DateTime at;
 
   /// A write's, a reply's, a resolve's, a read's or a delete's note: the
   /// id of the note whose thread it is in.
-  String? note;
+  final String? note;
 
   /// A delete's: the id of the note or write it deletes (S81).
-  String? deletes;
+  final String? deletes;
 
   /// An edit's (S136): the id of the note or write it edits, whose words
   /// and images it replaces with its [text] and [images] while it waits.
-  String? edits;
+  final String? edits;
 
   /// A note's version: the one you saw when you wrote it. A version's:
   /// its number.
-  int? version;
+  final int? version;
 
   /// A note's element, as the app's path finds it on the page. A review's
   /// note's file and lines at its commit (S115), as
   /// `lib/src/sync_streams.dart:58-60`.
-  String? path;
+  final String? path;
 
   /// A note's element's text, as the page showed it. A review's note's
   /// lines' text at its commit, as the server read them (S115).
-  String? element;
+  final String? element;
 
   /// A note's page address with its state, as `#d-card`; null for none.
   /// A review's note's commit, the one it was written on, and a commit's
   /// (S115).
-  String? address;
+  final String? address;
 
   /// A note's words you selected in its element (S409; docs.md, A note on
   /// words), its line to its agent quoting them; null for a note on the
   /// whole element, and for one written before S409.
-  _ie4r0r7s.QuotedWords? words;
+  final _ie4r0r7s.QuotedWords? words;
 
   /// Your words in a note or a write, as you wrote them, or a reply's
   /// Markdown. A close's (S291): how its review closed, `merged` or
   /// `closed` (ReviewClose).
-  String? text;
+  final String? text;
 
   /// The skills and files you picked in a note's or a write's [text]
   /// (S230; shortcuts.md, What the agent gets), as you picked them, an
   /// edit's replacing its note's: the agent holding the page gets each in
   /// its own form when it's given the note, whichever agent held the page
   /// when you wrote it. Null for none.
-  List<_ilm8ku4h.MessageChip>? chips;
+  final List<_ilm8ku4h.MessageChip>? chips;
 
   /// The images your note or write carried (S84), kept with the page's
   /// chat's: their ids, in order, the names `chat.image` serves them by.
   /// Its text holds `[image 1]` where each stood, and its agent got each
   /// one's path after the words. Null for none.
-  List<String>? images;
+  final List<String>? images;
 
   /// A version's notes it answers, by id, each resolving its thread.
-  List<String>? answers;
+  final List<String>? answers;
 
   /// A version's questions: the codes of the page's questions opened
   /// since the version before it, in the order they were opened. A
   /// drop's: the codes of the open questions it withdrew (S83).
-  List<String>? questions;
+  final List<String>? questions;
 
   /// A version's files the page names that weren't there to keep, as
   /// paths from the repository's root.
-  List<String>? missing;
+  final List<String>? missing;
 
   /// A resolve's or a version's: the latest of your notes and writes its
   /// agent had been given then. It closes a note only up to that: words
   /// that came after it leave the note open. A read's: the latest reply
   /// in its note's thread it reads, as 5 for n5. A send's: the latest of
   /// your notes and writes it sent (S81).
-  int? upTo;
+  final int? upTo;
 
   /// A resolve's: true for yours, from its card's head in the app (L117),
   /// which closes every word of yours in its thread; null for its agent's
   /// (`ruddr note resolve`). A version's: true for one you saved where you
   /// read it (S408), with its [changes]; null for one its agent published.
-  bool? yours;
+  final bool? yours;
 
   /// A move's (S114): the chat it left, whose line there says to which
   /// chat it went.
-  int? fromChatId;
+  final int? fromChatId;
 
   /// A move's (S114): the chat it came to, whose line there, on the page's
   /// card, says from which chat it came.
-  int? toChatId;
+  final int? toChatId;
 
   /// A finding's (S131): the reviewer who gave it, and the unit's round.
-  String? by;
+  final String? by;
 
-  int? round;
+  final int? round;
 
   /// Its agent's own note's (S333), or a draft's an agent wrote (S709):
   /// the chat whose agent it was, whose face it keeps wherever the page
   /// goes after; null for a draft of yours.
-  int? byChatId;
+  final int? byChatId;
 
   /// Your note's or write's in a review that asks its agent for your
   /// reply on GitHub, Draft comment (S258): true; null for any other.
-  bool? draft;
+  final bool? draft;
 
   /// A review's note in a thread of GitHub's (S258): that thread, by its
   /// first comment's id on GitHub. A posted's: its own comment there, a
   /// reply or one on lines, whatever review it went in; null for your
   /// summary's, which is its review's words, and until a read of GitHub
   /// names it (A724).
-  int? github;
+  final int? github;
 
   /// A posted's (S258): the page on GitHub of what it sent. A close's
   /// (S291): its PR's, when its PR's close closed the review; null for
   /// its agent's.
-  String? url;
+  final String? url;
 
   /// A posted's (S258): the id of the draft it sent, so a draft written
   /// in its note's thread while it went stays the thread's draft.
-  String? sent;
+  final String? sent;
 
   /// Whose word a draft is in its note's thread, where its writer doesn't
   /// say it (A717), true for yours: one you made of its agent's reply, Make
@@ -299,31 +301,31 @@ abstract class PageEntry
   /// and one your Undo put back (S709), as its thread stood before you
   /// discarded it. Neither is a new word to read. Null for its writer's, as
   /// any other entry is.
-  bool? yourWord;
+  final bool? yourWord;
 
   /// A version's that you saved where you read it, the version you edited
   /// taking your changes (S408; docs.md, Read, Edit, Markdown): each change
   /// that saved, with the lines it took the place of and where its lines
   /// start in the file as saved, which the page outlines; null for one its
   /// agent published.
-  List<_i721k7ri.MarkdownChange>? changes;
+  final List<_i721k7ri.MarkdownChange>? changes;
 
   /// Your note or write's, or your resolve's (S714), sent with the app's id
   /// for it (S491): that id, so the app knows the entry its send took. A
   /// send of an id taken before writes nothing and is answered with it, as
   /// a chat's send is (S301). Null for any other entry.
-  String? sendId;
+  final String? sendId;
 
   /// A note's on an issue's words (S591): where they start now in their
   /// post or comment, found again after an edit on GitHub; null where
   /// they stand as written, or are gone.
-  int? movedTo;
+  final int? movedTo;
 
   /// A note's on an issue's words that are gone from GitHub (S591), or
   /// whose comment is: when they were found so, in UTC. Its thread stays,
   /// and says so. A posted's, the same, for a comment of yours deleted on
   /// GitHub (A724). Null while they're there.
-  DateTime? goneAt;
+  final DateTime? goneAt;
 
   /// Returns a shallow copy of this [PageEntry]
   /// with some or all fields replaced by the given arguments.
@@ -365,6 +367,215 @@ abstract class PageEntry
     int? movedTo,
     DateTime? goneAt = const _is.$UndefinedDateTime(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is PageEntry &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.at,
+                  at,
+                ) ||
+                other.at == at) &&
+            (identical(
+                  other.note,
+                  note,
+                ) ||
+                other.note == note) &&
+            (identical(
+                  other.deletes,
+                  deletes,
+                ) ||
+                other.deletes == deletes) &&
+            (identical(
+                  other.edits,
+                  edits,
+                ) ||
+                other.edits == edits) &&
+            (identical(
+                  other.version,
+                  version,
+                ) ||
+                other.version == version) &&
+            (identical(
+                  other.path,
+                  path,
+                ) ||
+                other.path == path) &&
+            (identical(
+                  other.element,
+                  element,
+                ) ||
+                other.element == element) &&
+            (identical(
+                  other.address,
+                  address,
+                ) ||
+                other.address == address) &&
+            (identical(
+                  other.words,
+                  words,
+                ) ||
+                other.words == words) &&
+            (identical(
+                  other.text,
+                  text,
+                ) ||
+                other.text == text) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.chips,
+              chips,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.images,
+              images,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.answers,
+              answers,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.questions,
+              questions,
+            ) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.missing,
+              missing,
+            ) &&
+            (identical(
+                  other.upTo,
+                  upTo,
+                ) ||
+                other.upTo == upTo) &&
+            (identical(
+                  other.yours,
+                  yours,
+                ) ||
+                other.yours == yours) &&
+            (identical(
+                  other.fromChatId,
+                  fromChatId,
+                ) ||
+                other.fromChatId == fromChatId) &&
+            (identical(
+                  other.toChatId,
+                  toChatId,
+                ) ||
+                other.toChatId == toChatId) &&
+            (identical(
+                  other.by,
+                  by,
+                ) ||
+                other.by == by) &&
+            (identical(
+                  other.round,
+                  round,
+                ) ||
+                other.round == round) &&
+            (identical(
+                  other.byChatId,
+                  byChatId,
+                ) ||
+                other.byChatId == byChatId) &&
+            (identical(
+                  other.draft,
+                  draft,
+                ) ||
+                other.draft == draft) &&
+            (identical(
+                  other.github,
+                  github,
+                ) ||
+                other.github == github) &&
+            (identical(
+                  other.url,
+                  url,
+                ) ||
+                other.url == url) &&
+            (identical(
+                  other.sent,
+                  sent,
+                ) ||
+                other.sent == sent) &&
+            (identical(
+                  other.yourWord,
+                  yourWord,
+                ) ||
+                other.yourWord == yourWord) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.changes,
+              changes,
+            ) &&
+            (identical(
+                  other.sendId,
+                  sendId,
+                ) ||
+                other.sendId == sendId) &&
+            (identical(
+                  other.movedTo,
+                  movedTo,
+                ) ||
+                other.movedTo == movedTo) &&
+            (identical(
+                  other.goneAt,
+                  goneAt,
+                ) ||
+                other.goneAt == goneAt);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      id,
+      kind,
+      at,
+      note,
+      deletes,
+      edits,
+      version,
+      path,
+      element,
+      address,
+      words,
+      text,
+      const _iss.DeepCollectionEquality().hash(chips),
+      const _iss.DeepCollectionEquality().hash(images),
+      const _iss.DeepCollectionEquality().hash(answers),
+      const _iss.DeepCollectionEquality().hash(questions),
+      const _iss.DeepCollectionEquality().hash(missing),
+      upTo,
+      yours,
+      fromChatId,
+      toChatId,
+      by,
+      round,
+      byChatId,
+      draft,
+      github,
+      url,
+      sent,
+      yourWord,
+      const _iss.DeepCollectionEquality().hash(changes),
+      sendId,
+      movedTo,
+      goneAt,
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -462,7 +673,7 @@ class _UndefinedPageEntry$words extends _is.UndefinedSentinel
 }
 
 class _PageEntryImpl extends PageEntry {
-  _PageEntryImpl({
+  const _PageEntryImpl({
     String? id,
     required _isn2ijo8.PageEntryKind kind,
     required DateTime at,

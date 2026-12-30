@@ -18,9 +18,10 @@ import '../chats/interruption_cause.dart' as _ip0x67ji;
 /// A chat's line of a stop of its agent, once it's over (S747; chat.md),
 /// from the server's records (ChatStop), as its card said it: "Stopped on an
 /// error", "Its program exited". Every field is nullable (SPEC §12.1).
+@_is.immutable
 abstract class StopLine
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  StopLine._({
+  const StopLine._({
     this.kind,
     this.cause,
     this.model,
@@ -28,7 +29,7 @@ abstract class StopLine
     this.startLimitSeconds,
   });
 
-  factory StopLine({
+  const factory StopLine({
     _idkavrtn.AgentStop? kind,
     _ip0x67ji.InterruptionCause? cause,
     String? model,
@@ -57,21 +58,21 @@ abstract class StopLine
   }
 
   /// Why it stopped; null for one its [cause] says.
-  _idkavrtn.AgentStop? kind;
+  final _idkavrtn.AgentStop? kind;
 
   /// The interruption that waited for you, for a model its plan leaves out
   /// (S506); null for a stop of its [kind].
-  _ip0x67ji.InterruptionCause? cause;
+  final _ip0x67ji.InterruptionCause? cause;
 
   /// That model, as the agent names it.
-  String? model;
+  final String? model;
 
   /// The agent that stopped, whose name its line says, whatever its chat
   /// runs now (S650).
-  _i36msw6e.AgentKind? agentKind;
+  final _i36msw6e.AgentKind? agentKind;
 
   /// How long its start was given, in seconds, for one that told nothing.
-  int? startLimitSeconds;
+  final int? startLimitSeconds;
 
   /// Returns a shallow copy of this [StopLine]
   /// with some or all fields replaced by the given arguments.
@@ -83,6 +84,53 @@ abstract class StopLine
     _i36msw6e.AgentKind? agentKind,
     int? startLimitSeconds,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is StopLine &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.cause,
+                  cause,
+                ) ||
+                other.cause == cause) &&
+            (identical(
+                  other.model,
+                  model,
+                ) ||
+                other.model == model) &&
+            (identical(
+                  other.agentKind,
+                  agentKind,
+                ) ||
+                other.agentKind == agentKind) &&
+            (identical(
+                  other.startLimitSeconds,
+                  startLimitSeconds,
+                ) ||
+                other.startLimitSeconds == startLimitSeconds);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      kind,
+      cause,
+      model,
+      agentKind,
+      startLimitSeconds,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -116,7 +164,7 @@ abstract class StopLine
 class _Undefined {}
 
 class _StopLineImpl extends StopLine {
-  _StopLineImpl({
+  const _StopLineImpl({
     _idkavrtn.AgentStop? kind,
     _ip0x67ji.InterruptionCause? cause,
     String? model,

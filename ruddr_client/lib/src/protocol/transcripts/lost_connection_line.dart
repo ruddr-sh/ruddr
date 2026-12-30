@@ -23,9 +23,10 @@ import '../transcripts/lost_connection_end.dart' as _ij9x8tw6;
 /// "Claude is at capacity at 03:31 · 5 tries"; once a try got through,
 /// "Lost connection from 03:31 to 05:49 · back on the 12th try". Every
 /// field is nullable (SPEC §12.1).
+@_isc.immutable
 abstract class LostConnectionLine
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  LostConnectionLine._({
+  const LostConnectionLine._({
     this.cause,
     this.since,
     this.tries,
@@ -37,7 +38,7 @@ abstract class LostConnectionLine
     this.endedFor,
   });
 
-  factory LostConnectionLine({
+  const factory LostConnectionLine({
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     int? tries,
@@ -81,33 +82,33 @@ abstract class LostConnectionLine
 
   /// Why its turn stopped, as its latest failure tells it: a lost
   /// connection or capacity.
-  _ip0x67ji.InterruptionCause? cause;
+  final _ip0x67ji.InterruptionCause? cause;
 
   /// When the turn stopped: the first failure of the run.
-  DateTime? since;
+  final DateTime? since;
 
   /// How many tries Ruddr made so far.
-  int? tries;
+  final int? tries;
 
   /// The agent's own words of the run's latest failure, whole: its tip.
   /// Null for none told.
-  String? words;
+  final String? words;
 
   /// When the agent told them.
-  DateTime? wordsAt;
+  final DateTime? wordsAt;
 
   /// Once a try got through: when that try went in, and which try it was.
-  DateTime? backAt;
+  final DateTime? backAt;
 
-  int? backOn;
+  final int? backOn;
 
   /// When the run ended, a try that got through included; null while
   /// Ruddr tries.
-  DateTime? endedAt;
+  final DateTime? endedAt;
 
   /// Why it ended: `back` for a try that got through; null while Ruddr
   /// tries.
-  _ij9x8tw6.LostConnectionEnd? endedFor;
+  final _ij9x8tw6.LostConnectionEnd? endedFor;
 
   /// Returns a shallow copy of this [LostConnectionLine]
   /// with some or all fields replaced by the given arguments.
@@ -123,6 +124,77 @@ abstract class LostConnectionLine
     DateTime? endedAt = const _isc.$UndefinedDateTime(),
     _ij9x8tw6.LostConnectionEnd? endedFor,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is LostConnectionLine &&
+            (identical(
+                  other.cause,
+                  cause,
+                ) ||
+                other.cause == cause) &&
+            (identical(
+                  other.since,
+                  since,
+                ) ||
+                other.since == since) &&
+            (identical(
+                  other.tries,
+                  tries,
+                ) ||
+                other.tries == tries) &&
+            (identical(
+                  other.words,
+                  words,
+                ) ||
+                other.words == words) &&
+            (identical(
+                  other.wordsAt,
+                  wordsAt,
+                ) ||
+                other.wordsAt == wordsAt) &&
+            (identical(
+                  other.backAt,
+                  backAt,
+                ) ||
+                other.backAt == backAt) &&
+            (identical(
+                  other.backOn,
+                  backOn,
+                ) ||
+                other.backOn == backOn) &&
+            (identical(
+                  other.endedAt,
+                  endedAt,
+                ) ||
+                other.endedAt == endedAt) &&
+            (identical(
+                  other.endedFor,
+                  endedFor,
+                ) ||
+                other.endedFor == endedFor);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      cause,
+      since,
+      tries,
+      words,
+      wordsAt,
+      backAt,
+      backOn,
+      endedAt,
+      endedFor,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -164,7 +236,7 @@ abstract class LostConnectionLine
 class _Undefined {}
 
 class _LostConnectionLineImpl extends LostConnectionLine {
-  _LostConnectionLineImpl({
+  const _LostConnectionLineImpl({
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     int? tries,

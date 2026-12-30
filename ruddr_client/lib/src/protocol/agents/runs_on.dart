@@ -16,15 +16,16 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 /// name its card shows (`Opus`, `terra`), its version the server's
 /// settings' (config/models.yaml), or the id a role's file or its session
 /// names when no listed model is it; and an effort (`high`).
+@_isc.immutable
 abstract class RunsOn
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  RunsOn._({
+  const RunsOn._({
     this.id,
     required this.model,
     required this.effort,
   });
 
-  factory RunsOn({
+  const factory RunsOn({
     String? id,
     required String model,
     required String effort,
@@ -38,15 +39,15 @@ abstract class RunsOn
     );
   }
 
-  String model;
+  final String model;
 
-  String effort;
+  final String effort;
 
   /// The id of the model it is, against its agent's lists as they stand
   /// ([ModelLists.modelIdOf]): a model is its id (L428), so a card marks
   /// and a pick compares by it, never by [model], its label. Null from a
   /// server before L428, whose app compares by [model].
-  String? id;
+  final String? id;
 
   /// Returns a shallow copy of this [RunsOn]
   /// with some or all fields replaced by the given arguments.
@@ -56,6 +57,41 @@ abstract class RunsOn
     String? model,
     String? effort,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is RunsOn &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.model,
+                  model,
+                ) ||
+                other.model == model) &&
+            (identical(
+                  other.effort,
+                  effort,
+                ) ||
+                other.effort == effort);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      id,
+      model,
+      effort,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -85,7 +121,7 @@ abstract class RunsOn
 class _Undefined {}
 
 class _RunsOnImpl extends RunsOn {
-  _RunsOnImpl({
+  const _RunsOnImpl({
     String? id,
     required String model,
     required String effort,

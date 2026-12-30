@@ -2,6 +2,7 @@
 ### (decisions.md, One thread, each note pinned), in the order the server
 ### took them.
 class: DecisionEntry
+immutable: true
 fields:
   ### A note's, an answer's or a reply's id in its decision, `n1`, `n2`…
   ### in the order they came; null for a patch, the settle and a link.

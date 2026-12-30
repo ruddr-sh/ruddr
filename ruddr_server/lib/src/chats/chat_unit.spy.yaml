@@ -1,6 +1,7 @@
 ### The unit a member's agent is on, as its row tells it (A480; shell.md,
 ### *A project's Overview*).
 class: ChatUnit
+immutable: true
 fields:
   ### Its name, as `S79`.
   name: String

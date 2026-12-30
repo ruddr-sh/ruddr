@@ -21,9 +21,10 @@ import '../machine/usage_window_kind.dart' as _i5itut1t;
 /// up again, and told on its row (ChatListRow.interruption), where the
 /// app's working line, its row, the status bar's end and the Pause all
 /// panel read it. Every field is nullable (SPEC §12.1).
+@_is.immutable
 abstract class Interruption
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  Interruption._({
+  const Interruption._({
     this.cause,
     this.since,
     this.lastAt,
@@ -46,7 +47,7 @@ abstract class Interruption
     this.resumesAt,
   });
 
-  factory Interruption({
+  const factory Interruption({
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,
@@ -129,45 +130,45 @@ abstract class Interruption
   }
 
   /// Why its turn ended.
-  _ip0x67ji.InterruptionCause? cause;
+  final _ip0x67ji.InterruptionCause? cause;
 
   /// When the first end of this run of them was read: the 6 hours of a
   /// lost connection or of capacity count from it.
-  DateTime? since;
+  final DateTime? since;
 
   /// When the latest was read.
-  DateTime? lastAt;
+  final DateTime? lastAt;
 
   /// How long of the time since [since] the computer slept or was off, in
   /// milliseconds (S866): time asleep isn't time spent trying, so the 6
   /// hours, and how long it was tried, leave it out. Null for none.
-  int? asleepMs;
+  final int? asleepMs;
 
   /// How many resumes Ruddr typed in since [since]; 0 before the first.
-  int? attempt;
+  final int? attempt;
 
   /// How many of those the waits between tries leave out, as they begin
   /// again each time the computer wakes (S866): those that went in before,
   /// and the one it's tried with as it wakes. Null while it never slept.
-  int? triedBeforeSleep;
+  final int? triedBeforeSleep;
 
   /// When Ruddr tries next, "Continue where you stopped."; null while it
   /// waits for your login, or for you.
-  DateTime? nextTryAt;
+  final DateTime? nextTryAt;
 
   /// A usage limit's reset, as the agent named it, else as the Providers
   /// panel reads its window; null for the other causes, or none known.
-  DateTime? resetsAt;
+  final DateTime? resetsAt;
 
   /// When it came to wait for you: 6 hours of a lost connection or of
   /// capacity without getting through. The chat goes to Needs you then,
   /// with Resume; null before.
-  DateTime? waitsForYouSince;
+  final DateTime? waitsForYouSince;
 
   /// The login's check this chat opened, "Log Claude in" or "Log Codex
   /// in", by its decision's row id: the first chat a login stopped opens
   /// it, and settles it once the login works again.
-  int? checkId;
+  final int? checkId;
 
   /// A usage limit's, when another of Claude's subscriptions has room
   /// (S204; subscriptions.md, The switch, at the limit): the one its chat
@@ -176,7 +177,7 @@ abstract class Interruption
   /// it ran, then types "Continue where you stopped.", at once. The app's
   /// working line and the chat's row say "Switching session to `Second`
   /// subscription…" while it does; null for every other.
-  String? switchingTo;
+  final String? switchingTo;
 
   /// A usage limit's, when no subscription has room (S182; agents.md,
   /// Auto resume): when Ruddr answered the agent's limit question for
@@ -184,55 +185,55 @@ abstract class Interruption
   /// holds its turn and goes on by itself, so Ruddr's own try waits
   /// until 5 minutes past the reset, and the app's lines say it goes on
   /// at the reset; null while none was answered.
-  DateTime? answeredAt;
+  final DateTime? answeredAt;
 
   /// A usage limit's (S219): which window of its subscription ran out, as
   /// the agent's limit named it, else as that subscription's windows
   /// read; null for the other causes, or none known.
-  _i5itut1t.UsageWindowKind? window;
+  final _i5itut1t.UsageWindowKind? window;
 
   /// A usage limit's (L239; team/p21 A): its report of what ran out, by
   /// that report's own row (SubscriptionLimit), as its first evidence
   /// wrote it. Later evidence of the limit corrects that report alone,
   /// never one another limit wrote. Below 0 for a report no store kept,
   /// this run's alone; null for the other causes.
-  int? limitReport;
+  final int? limitReport;
 
   /// A usage limit's, while it holds the chat and no move is under way
   /// (S219; subscriptions.md, The switch, at the limit): what it waits
   /// for, the window's reset where it runs, another subscription's five
   /// hours to move there, or room. Null while it moves, and for the other
   /// causes.
-  _izyc8b3z.LimitWait? waitsFor;
+  final _izyc8b3z.LimitWait? waitsFor;
 
   /// The subscription it waits for, by its name: where it runs for
   /// `itsReset`, the one it moves to for `moveAt`; null for `room`, which
   /// names none, however many there are.
-  String? waitsOn;
+  final String? waitsOn;
 
   /// When it goes on: the window's reset where it runs, the other one's
   /// five hours' reset, or the first week known to reset; null for none
   /// known.
-  DateTime? goesOnAt;
+  final DateTime? goesOnAt;
 
   /// The window it waits for (S221), of [waitsOn]: for `itsReset`, the one
   /// that holds it out where it runs until [goesOnAt], its week before its
   /// five hours, whichever the limit named; for `moveAt`, the other one's
   /// five hours; null for `room`, and while none is known.
-  _i5itut1t.UsageWindowKind? waitsWindow;
+  final _i5itut1t.UsageWindowKind? waitsWindow;
 
   /// A usage limit's (S502): the model whose own week [window] or
   /// [waitsWindow] is, when either is `model`, by the name that week goes
   /// by, as Fable. A model not in the plan's (S506): that model, as the
   /// agent names it, as "GPT-6 Luna". Null for the others.
-  String? model;
+  final String? model;
 
   /// When its agent resumes, as every place says it (S855; L619): the
   /// minute of Ruddr's next try, or the reset where its limit's question
   /// was answered, as its agent goes on by itself then. While a limit's
   /// try goes in, the minute it went in at. The app says it as it is. Null
   /// while it waits for you or your login, or for none known.
-  DateTime? resumesAt;
+  final DateTime? resumesAt;
 
   /// Returns a shallow copy of this [Interruption]
   /// with some or all fields replaced by the given arguments.
@@ -259,6 +260,143 @@ abstract class Interruption
     String? model,
     DateTime? resumesAt = const _is.$UndefinedDateTime(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is Interruption &&
+            (identical(
+                  other.cause,
+                  cause,
+                ) ||
+                other.cause == cause) &&
+            (identical(
+                  other.since,
+                  since,
+                ) ||
+                other.since == since) &&
+            (identical(
+                  other.lastAt,
+                  lastAt,
+                ) ||
+                other.lastAt == lastAt) &&
+            (identical(
+                  other.asleepMs,
+                  asleepMs,
+                ) ||
+                other.asleepMs == asleepMs) &&
+            (identical(
+                  other.attempt,
+                  attempt,
+                ) ||
+                other.attempt == attempt) &&
+            (identical(
+                  other.triedBeforeSleep,
+                  triedBeforeSleep,
+                ) ||
+                other.triedBeforeSleep == triedBeforeSleep) &&
+            (identical(
+                  other.nextTryAt,
+                  nextTryAt,
+                ) ||
+                other.nextTryAt == nextTryAt) &&
+            (identical(
+                  other.resetsAt,
+                  resetsAt,
+                ) ||
+                other.resetsAt == resetsAt) &&
+            (identical(
+                  other.waitsForYouSince,
+                  waitsForYouSince,
+                ) ||
+                other.waitsForYouSince == waitsForYouSince) &&
+            (identical(
+                  other.checkId,
+                  checkId,
+                ) ||
+                other.checkId == checkId) &&
+            (identical(
+                  other.switchingTo,
+                  switchingTo,
+                ) ||
+                other.switchingTo == switchingTo) &&
+            (identical(
+                  other.answeredAt,
+                  answeredAt,
+                ) ||
+                other.answeredAt == answeredAt) &&
+            (identical(
+                  other.window,
+                  window,
+                ) ||
+                other.window == window) &&
+            (identical(
+                  other.limitReport,
+                  limitReport,
+                ) ||
+                other.limitReport == limitReport) &&
+            (identical(
+                  other.waitsFor,
+                  waitsFor,
+                ) ||
+                other.waitsFor == waitsFor) &&
+            (identical(
+                  other.waitsOn,
+                  waitsOn,
+                ) ||
+                other.waitsOn == waitsOn) &&
+            (identical(
+                  other.goesOnAt,
+                  goesOnAt,
+                ) ||
+                other.goesOnAt == goesOnAt) &&
+            (identical(
+                  other.waitsWindow,
+                  waitsWindow,
+                ) ||
+                other.waitsWindow == waitsWindow) &&
+            (identical(
+                  other.model,
+                  model,
+                ) ||
+                other.model == model) &&
+            (identical(
+                  other.resumesAt,
+                  resumesAt,
+                ) ||
+                other.resumesAt == resumesAt);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      cause,
+      since,
+      lastAt,
+      asleepMs,
+      attempt,
+      triedBeforeSleep,
+      nextTryAt,
+      resetsAt,
+      waitsForYouSince,
+      checkId,
+      switchingTo,
+      answeredAt,
+      window,
+      limitReport,
+      waitsFor,
+      waitsOn,
+      goesOnAt,
+      waitsWindow,
+      model,
+      resumesAt,
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -321,7 +459,7 @@ abstract class Interruption
 class _Undefined {}
 
 class _InterruptionImpl extends Interruption {
-  _InterruptionImpl({
+  const _InterruptionImpl({
     _ip0x67ji.InterruptionCause? cause,
     DateTime? since,
     DateTime? lastAt,

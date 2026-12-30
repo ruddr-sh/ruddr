@@ -14,9 +14,10 @@ import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../approvals/approval_kind.dart' as _i0hur6u6;
 
 /// A pending approval (SPEC §10).
+@_isc.immutable
 abstract class ApprovalRequest
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  ApprovalRequest._({
+  const ApprovalRequest._({
     required this.id,
     required this.agentId,
     required this.kind,
@@ -26,7 +27,7 @@ abstract class ApprovalRequest
     this.forward,
   });
 
-  factory ApprovalRequest({
+  const factory ApprovalRequest({
     required String id,
     required String agentId,
     required _i0hur6u6.ApprovalKind kind,
@@ -55,23 +56,23 @@ abstract class ApprovalRequest
   /// What it's known by from its card's coming until it went: the hook's
   /// request id, or `dialog:<agent>:<turn>` for one that came as the
   /// agent's own dialog, which a new dialog changes.
-  String id;
+  final String id;
 
-  String agentId;
+  final String agentId;
 
-  _i0hur6u6.ApprovalKind kind;
+  final _i0hur6u6.ApprovalKind kind;
 
-  String tool;
+  final String tool;
 
-  String summary;
+  final String summary;
 
-  DateTime requestedAt;
+  final DateTime requestedAt;
 
   /// A member's Allow? as you have it (S55): its coordinator's note when it
   /// forwarded it, or the server's reason when its coordinator isn't
   /// running; null while it's its coordinator's, and for a chat that's no
   /// member's.
-  String? forward;
+  final String? forward;
 
   /// Returns a shallow copy of this [ApprovalRequest]
   /// with some or all fields replaced by the given arguments.
@@ -85,6 +86,65 @@ abstract class ApprovalRequest
     DateTime? requestedAt,
     String? forward,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ApprovalRequest &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.agentId,
+                  agentId,
+                ) ||
+                other.agentId == agentId) &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.tool,
+                  tool,
+                ) ||
+                other.tool == tool) &&
+            (identical(
+                  other.summary,
+                  summary,
+                ) ||
+                other.summary == summary) &&
+            (identical(
+                  other.requestedAt,
+                  requestedAt,
+                ) ||
+                other.requestedAt == requestedAt) &&
+            (identical(
+                  other.forward,
+                  forward,
+                ) ||
+                other.forward == forward);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      id,
+      agentId,
+      kind,
+      tool,
+      summary,
+      requestedAt,
+      forward,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -122,7 +182,7 @@ abstract class ApprovalRequest
 class _Undefined {}
 
 class _ApprovalRequestImpl extends ApprovalRequest {
-  _ApprovalRequestImpl({
+  const _ApprovalRequestImpl({
     required String id,
     required String agentId,
     required _i0hur6u6.ApprovalKind kind,

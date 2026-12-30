@@ -3,6 +3,7 @@
 ### it from the agent's lines in order, live, after a restart and from any
 ### page alike.
 class: ChatStep
+immutable: true
 fields:
   kind: ChatStepKind
   ### Its words, for [ChatStepKind.words]; the command a poll waits on, for

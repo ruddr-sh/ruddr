@@ -1,5 +1,6 @@
 ### What the agent says it is doing (SPEC §12.2).
 class: AgentStatusView
+immutable: true
 fields:
   state: AgentState
   ### The agent's own word.

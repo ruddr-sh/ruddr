@@ -14,9 +14,10 @@ import 'package:serverpod/serverpod.dart' as _is;
 import '../agents/agent_state.dart' as _iz3n5u8f;
 
 /// What the agent says it is doing (SPEC §12.2).
+@_is.immutable
 abstract class AgentStatusView
     implements _is.SerializableModel, _is.ProtocolSerialization {
-  AgentStatusView._({
+  const AgentStatusView._({
     required this.state,
     required this.word,
     this.blockKind,
@@ -25,7 +26,7 @@ abstract class AgentStatusView
     this.since,
   });
 
-  factory AgentStatusView({
+  const factory AgentStatusView({
     required _iz3n5u8f.AgentState state,
     required String word,
     String? blockKind,
@@ -49,20 +50,20 @@ abstract class AgentStatusView
     );
   }
 
-  _iz3n5u8f.AgentState state;
+  final _iz3n5u8f.AgentState state;
 
   /// The agent's own word.
-  String word;
+  final String word;
 
   /// permission, question or auth, when blocked says why.
-  String? blockKind;
+  final String? blockKind;
 
-  String? message;
+  final String? message;
 
-  int? progress;
+  final int? progress;
 
   /// When the word last changed.
-  DateTime? since;
+  final DateTime? since;
 
   /// Returns a shallow copy of this [AgentStatusView]
   /// with some or all fields replaced by the given arguments.
@@ -75,6 +76,59 @@ abstract class AgentStatusView
     int? progress,
     DateTime? since = const _is.$UndefinedDateTime(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is AgentStatusView &&
+            (identical(
+                  other.state,
+                  state,
+                ) ||
+                other.state == state) &&
+            (identical(
+                  other.word,
+                  word,
+                ) ||
+                other.word == word) &&
+            (identical(
+                  other.blockKind,
+                  blockKind,
+                ) ||
+                other.blockKind == blockKind) &&
+            (identical(
+                  other.message,
+                  message,
+                ) ||
+                other.message == message) &&
+            (identical(
+                  other.progress,
+                  progress,
+                ) ||
+                other.progress == progress) &&
+            (identical(
+                  other.since,
+                  since,
+                ) ||
+                other.since == since);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      state,
+      word,
+      blockKind,
+      message,
+      progress,
+      since,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -110,7 +164,7 @@ abstract class AgentStatusView
 class _Undefined {}
 
 class _AgentStatusViewImpl extends AgentStatusView {
-  _AgentStatusViewImpl({
+  const _AgentStatusViewImpl({
     required _iz3n5u8f.AgentState state,
     required String word,
     String? blockKind,

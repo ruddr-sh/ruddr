@@ -3,6 +3,7 @@
 ### run of it, which opens its turn ([ChatItemKind.routineRun]). Every
 ### field but its name is nullable (SPEC §12.1).
 class: RoutineLine
+immutable: true
 fields:
   ### Its routine's name, which is one routine's in its chat and never
   ### changes: a click opens the one so named, or nothing once it's gone.

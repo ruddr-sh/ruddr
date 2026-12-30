@@ -21,16 +21,17 @@ import '../agents/message_chip_kind.dart' as _itpmrhqi;
 /// skill's or the command's name with no mark, or the file's path: from
 /// its project's top, or from `/` or `~/` for one outside it. The agent
 /// gets the path, never the file's contents.
+@_isc.immutable
 abstract class MessageChip
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  MessageChip._({
+  const MessageChip._({
     required this.kind,
     required this.start,
     required this.end,
     required this.value,
   });
 
-  factory MessageChip({
+  const factory MessageChip({
     required _itpmrhqi.MessageChipKind kind,
     required int start,
     required int end,
@@ -48,13 +49,13 @@ abstract class MessageChip
     );
   }
 
-  _itpmrhqi.MessageChipKind kind;
+  final _itpmrhqi.MessageChipKind kind;
 
-  int start;
+  final int start;
 
-  int end;
+  final int end;
 
-  String value;
+  final String value;
 
   /// Returns a shallow copy of this [MessageChip]
   /// with some or all fields replaced by the given arguments.
@@ -65,6 +66,47 @@ abstract class MessageChip
     int? end,
     String? value,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is MessageChip &&
+            (identical(
+                  other.kind,
+                  kind,
+                ) ||
+                other.kind == kind) &&
+            (identical(
+                  other.start,
+                  start,
+                ) ||
+                other.start == start) &&
+            (identical(
+                  other.end,
+                  end,
+                ) ||
+                other.end == end) &&
+            (identical(
+                  other.value,
+                  value,
+                ) ||
+                other.value == value);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(
+      runtimeType,
+      kind,
+      start,
+      end,
+      value,
+    );
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -94,7 +136,7 @@ abstract class MessageChip
 }
 
 class _MessageChipImpl extends MessageChip {
-  _MessageChipImpl({
+  const _MessageChipImpl({
     required _itpmrhqi.MessageChipKind kind,
     required int start,
     required int end,

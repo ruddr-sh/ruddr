@@ -8,6 +8,7 @@
 ### message it started on ([words]), its file in the server's data
 ### directory, `threads/<chat>/t<number>.jsonl`.
 class: ChatThread
+immutable: true
 table: chat_thread
 fields:
   ### The chat it is in, whose agent answers in it.

@@ -2,6 +2,7 @@
 ### moves to another agent*): "Switched from Claude to `Codex` · sol,
 ### high". [from] wrote what's above it, and [to] what's below.
 class: AgentSwitch
+immutable: true
 fields:
   from: AgentKind
   to: AgentKind

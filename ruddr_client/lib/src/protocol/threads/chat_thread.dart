@@ -23,9 +23,10 @@ import '../threads/quoted_words.dart' as _ie4r0r7s;
 /// transcripts ([ThreadSpan]), its agent's replies, and the words of its
 /// message it started on ([words]), its file in the server's data
 /// directory, `threads/<chat>/t<number>.jsonl`.
+@_isc.immutable
 abstract class ChatThread
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  ChatThread._({
+  const ChatThread._({
     this.id,
     required this.chatId,
     required this.number,
@@ -55,7 +56,7 @@ abstract class ChatThread
        lastByAgent = lastByAgent ?? false,
        yoursIn = yoursIn ?? false;
 
-  factory ChatThread({
+  const factory ChatThread({
     int? id,
     required int chatId,
     required int number,
@@ -146,26 +147,26 @@ abstract class ChatThread
   /// The database id, set if the object has been inserted into the
   /// database or if it has been fetched from the database. Otherwise,
   /// the id will be null.
-  int? id;
+  final int? id;
 
   /// The chat it is in, whose agent answers in it.
-  int chatId;
+  final int chatId;
 
   /// Its number in its chat, as 4 for `t4`: one more each new one, never
   /// reused.
-  int number;
+  final int number;
 
   /// Its topic: the title you gave it, else your first words; its agent's
   /// `--topic`.
-  String topic;
+  final String topic;
 
   /// The chat's item it started from (Reply in thread), by its id; null
   /// for one started from nothing.
-  String? fromItem;
+  final String? fromItem;
 
   /// When that item came: its line in the chat stands under it there.
   /// Null for one started from nothing, whose line stands at [openedAt].
-  DateTime? fromAt;
+  final DateTime? fromAt;
 
   /// The words you selected in that item that it started on (S409;
   /// docs.md, A note on words): its card's head quotes them, and its
@@ -174,76 +175,76 @@ abstract class ChatThread
   /// the message's words, which the database never holds (SPEC §6): they
   /// are kept in its file, `threads/<chat>/t<number>.jsonl`, and read
   /// from there into the row each time it is sent.
-  _ie4r0r7s.QuotedWords? words;
+  final _ie4r0r7s.QuotedWords? words;
 
   /// Whether its agent started it (`ruddr thread open`), else you did.
-  bool byAgent;
+  final bool byAgent;
 
   /// When it was started, in UTC.
-  DateTime openedAt;
+  final DateTime openedAt;
 
   /// How many messages it holds after where it started: yours, each turn
   /// of its agent's that answered in it, and each of its agent's replies.
-  int replies;
+  final int replies;
 
   /// When its latest message came, in UTC; null for none.
-  DateTime? lastAt;
+  final DateTime? lastAt;
 
   /// Whether its latest message is its agent's.
-  bool lastByAgent;
+  final bool lastByAgent;
 
   /// Whether you wrote in it: started it, or sent a message in it.
-  bool yoursIn;
+  final bool yoursIn;
 
   /// When its agent's latest message in it came, in UTC; null for none.
-  DateTime? agentAt;
+  final DateTime? agentAt;
 
   /// Up to when you read its agent's messages (threads.read): the time of
   /// the latest one when the app showed it whole; null for none.
-  DateTime? readAt;
+  final DateTime? readAt;
 
   /// When it was resolved, in UTC; null while it is open. Writing in it,
   /// yours or its agent's, opens it again.
-  DateTime? resolvedAt;
+  final DateTime? resolvedAt;
 
   /// Whether its agent resolved it, else you did; null while it is open.
-  bool? resolvedByAgent;
+  final bool? resolvedByAgent;
 
   /// Files' note on lines (S132; review.md, Round 3, Files): the
   /// worktree it's on, by its full path, its file from there, and its
   /// first and last line, from 1, as the file had them as you wrote.
   /// Null for a thread on no file's lines.
-  String? folder;
+  final String? folder;
 
-  String? path;
+  final String? path;
 
-  int? firstLine;
+  final int? firstLine;
 
-  int? lastLine;
+  final int? lastLine;
 
   /// Whether it waits on you, as the Threads door counts it: open, you
   /// wrote in it, and its latest message is its agent's, one you haven't
   /// read ([unread]; L163). Read from the row each time it is sent, never
   /// kept.
-  bool? waitsOnYou;
+  final bool? waitsOnYou;
 
   /// Whether a message of its agent's in it is newer than [readAt] and
   /// than your last one there. Read from the row each time it is sent,
   /// never kept.
-  bool? unread;
+  final bool? unread;
 
   /// The id the app sent your start of it with (S629; threads.start):
   /// a start of that id sent again starts no other, and the app knows by
   /// it the thread it already shows. Null for one its agent started, one
   /// started with no id, and one from before it. Last, as a migration
   /// adds its column.
-  String? sendId;
+  final String? sendId;
 
   /// The id the app sent your latest Resolve of it with (S629;
   /// threads.resolve), through its opening again: a Resolve of that id
   /// sent again changes nothing. Null for none sent with one. Last, as a
   /// migration adds its column.
-  String? resolveSendId;
+  final String? resolveSendId;
 
   /// Returns a shallow copy of this [ChatThread]
   /// with some or all fields replaced by the given arguments.
@@ -275,6 +276,173 @@ abstract class ChatThread
     String? sendId,
     String? resolveSendId,
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatThread &&
+            (identical(
+                  other.id,
+                  id,
+                ) ||
+                other.id == id) &&
+            (identical(
+                  other.chatId,
+                  chatId,
+                ) ||
+                other.chatId == chatId) &&
+            (identical(
+                  other.number,
+                  number,
+                ) ||
+                other.number == number) &&
+            (identical(
+                  other.topic,
+                  topic,
+                ) ||
+                other.topic == topic) &&
+            (identical(
+                  other.fromItem,
+                  fromItem,
+                ) ||
+                other.fromItem == fromItem) &&
+            (identical(
+                  other.fromAt,
+                  fromAt,
+                ) ||
+                other.fromAt == fromAt) &&
+            (identical(
+                  other.words,
+                  words,
+                ) ||
+                other.words == words) &&
+            (identical(
+                  other.byAgent,
+                  byAgent,
+                ) ||
+                other.byAgent == byAgent) &&
+            (identical(
+                  other.openedAt,
+                  openedAt,
+                ) ||
+                other.openedAt == openedAt) &&
+            (identical(
+                  other.replies,
+                  replies,
+                ) ||
+                other.replies == replies) &&
+            (identical(
+                  other.lastAt,
+                  lastAt,
+                ) ||
+                other.lastAt == lastAt) &&
+            (identical(
+                  other.lastByAgent,
+                  lastByAgent,
+                ) ||
+                other.lastByAgent == lastByAgent) &&
+            (identical(
+                  other.yoursIn,
+                  yoursIn,
+                ) ||
+                other.yoursIn == yoursIn) &&
+            (identical(
+                  other.agentAt,
+                  agentAt,
+                ) ||
+                other.agentAt == agentAt) &&
+            (identical(
+                  other.readAt,
+                  readAt,
+                ) ||
+                other.readAt == readAt) &&
+            (identical(
+                  other.resolvedAt,
+                  resolvedAt,
+                ) ||
+                other.resolvedAt == resolvedAt) &&
+            (identical(
+                  other.resolvedByAgent,
+                  resolvedByAgent,
+                ) ||
+                other.resolvedByAgent == resolvedByAgent) &&
+            (identical(
+                  other.folder,
+                  folder,
+                ) ||
+                other.folder == folder) &&
+            (identical(
+                  other.path,
+                  path,
+                ) ||
+                other.path == path) &&
+            (identical(
+                  other.firstLine,
+                  firstLine,
+                ) ||
+                other.firstLine == firstLine) &&
+            (identical(
+                  other.lastLine,
+                  lastLine,
+                ) ||
+                other.lastLine == lastLine) &&
+            (identical(
+                  other.waitsOnYou,
+                  waitsOnYou,
+                ) ||
+                other.waitsOnYou == waitsOnYou) &&
+            (identical(
+                  other.unread,
+                  unread,
+                ) ||
+                other.unread == unread) &&
+            (identical(
+                  other.sendId,
+                  sendId,
+                ) ||
+                other.sendId == sendId) &&
+            (identical(
+                  other.resolveSendId,
+                  resolveSendId,
+                ) ||
+                other.resolveSendId == resolveSendId);
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      id,
+      chatId,
+      number,
+      topic,
+      fromItem,
+      fromAt,
+      words,
+      byAgent,
+      openedAt,
+      replies,
+      lastAt,
+      lastByAgent,
+      yoursIn,
+      agentAt,
+      readAt,
+      resolvedAt,
+      resolvedByAgent,
+      folder,
+      path,
+      firstLine,
+      lastLine,
+      waitsOnYou,
+      unread,
+      sendId,
+      resolveSendId,
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -353,7 +521,7 @@ class _UndefinedChatThread$words extends _isc.UndefinedSentinel
 }
 
 class _ChatThreadImpl extends ChatThread {
-  _ChatThreadImpl({
+  const _ChatThreadImpl({
     int? id,
     required int chatId,
     required int number,

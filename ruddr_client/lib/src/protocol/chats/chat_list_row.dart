@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import 'package:serverpod_serialization/serverpod_serialization.dart' as _iss;
 import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/agent_status_view.dart' as _ig4x8yqr;
 import '../agents/agent_stop.dart' as _idkavrtn;
@@ -31,9 +32,10 @@ import '../transcripts/chat_item.dart' as _icynvqfu;
 
 /// One row of the rail (SPEC §12.3; shell.md, One list by activity and
 /// Quiet marks). Read from the transcript's tail and kept in memory only.
+@_isc.immutable
 abstract class ChatListRow
     implements _isc.SerializableModel, _isc.ProtocolSerialization {
-  ChatListRow._({
+  const ChatListRow._({
     required this.chatId,
     this.name,
     required this.avatarSeed,
@@ -113,7 +115,7 @@ abstract class ChatListRow
     this.issues,
   });
 
-  factory ChatListRow({
+  const factory ChatListRow({
     required int chatId,
     String? name,
     required String avatarSeed,
@@ -444,21 +446,21 @@ abstract class ChatListRow
     );
   }
 
-  int chatId;
+  final int chatId;
 
   /// The agent's title for the chat (Claude's latest ai-title).
-  String? name;
+  final String? name;
 
   /// The seed its avatar is drawn from (Chat.avatarSeed).
-  String avatarSeed;
+  final String avatarSeed;
 
   /// The chat's folder.
-  String cwd;
+  final String cwd;
 
-  _i36msw6e.AgentKind agentKind;
+  final _i36msw6e.AgentKind agentKind;
 
   /// Its agent's hc address while it has one.
-  String? agentId;
+  final String? agentId;
 
   /// Whether its chat has had a terminal (S32), from the chat's persisted
   /// columns: true once hc answered its launch or its terminal joined
@@ -466,9 +468,9 @@ abstract class ChatListRow
   /// its launch is unanswered and no terminal came. A member whose terminal
   /// went before its transcript had anything reads ended, not just started,
   /// on any device and after a restart.
-  bool? hadTerminal;
+  final bool? hadTerminal;
 
-  _ig4x8yqr.AgentStatusView? status;
+  final _ig4x8yqr.AgentStatusView? status;
 
   /// Why its agent stopped, as its machine has it (S213; AgentMachine.stopOf),
   /// never guessed from hc's word: an error, a start that told nothing for
@@ -476,7 +478,7 @@ abstract class ChatListRow
   /// exit its program made itself, or a block no Allow? answers (ownDialog)
   /// until it goes on. Any other end reads exited while hc lists its terminal:
   /// it has none to watch. Null while it runs, pauses or moves.
-  _idkavrtn.AgentStop? stopped;
+  final _idkavrtn.AgentStop? stopped;
 
   /// When its stop began (S747), an interruption that waits for you among
   /// them for a model its plan leaves out: the time its line in its chat has
@@ -484,28 +486,28 @@ abstract class ChatListRow
   /// once for a clean end, by whose id its card gives way to it. Null
   /// with none it keeps, as a lost connection it gave up on, whose own line
   /// says so (S244), and from a server before it.
-  DateTime? stoppedAt;
+  final DateTime? stoppedAt;
 
-  List<_icl7p5qt.ApprovalRequest> pendingApprovals;
+  final List<_icl7p5qt.ApprovalRequest> pendingApprovals;
 
   /// A member's stop as you have it (S55), as ApprovalRequest.forward is:
   /// its coordinator's note, or the server's reason; null otherwise.
-  String? stopForward;
+  final String? stopForward;
 
   /// Its latest message, yours or the agent's.
-  String? latestMessage;
+  final String? latestMessage;
 
-  DateTime? latestMessageAt;
+  final DateTime? latestMessageAt;
 
   /// When the agent last wrote anything to its transcript.
-  DateTime? latestLineAt;
+  final DateTime? latestLineAt;
 
   /// The tool call running now, as its card names it, and since when:
   /// while a poll of a command its agent left running runs, that command,
   /// as its live line names it (S336).
-  String? runningCommand;
+  final String? runningCommand;
 
-  DateTime? runningSince;
+  final DateTime? runningSince;
 
   /// Whether [runningCommand] is code (S426; other-agents.md, *A call's
   /// name*), as its call's adapter marks its words
@@ -514,7 +516,7 @@ abstract class ChatListRow
   /// sets it as code, else in Geist, as the agent's words. False for a
   /// call named by its tool alone. Null with no [runningCommand], for one
   /// whose mark no reading kept, and from a server before S426.
-  bool? runningCommandCode;
+  final bool? runningCommandCode;
 
   /// What names its live line while its agent works on a turn (S336;
   /// chat.md, *One machine decides it*): its words, a call, a poll's
@@ -523,54 +525,54 @@ abstract class ChatListRow
   /// while its agent rests, or an Allow? or a question waits, and from a
   /// server before it. status.message carries the words too, for an app
   /// from before.
-  _ig7xoirr.ChatStep? step;
+  final _ig7xoirr.ChatStep? step;
 
-  DateTime createdAt;
+  final DateTime createdAt;
 
   /// A member's coordinator (Chat.coordinatorChatId), and its name in its
   /// team (Chat.memberName).
-  int? coordinatorChatId;
+  final int? coordinatorChatId;
 
-  String? memberName;
+  final String? memberName;
 
   /// A coordinator's members, the oldest first, ended ones too; empty for
   /// a chat that started none. Each member has its own row, with its
   /// status.
-  List<_i293g6mk.TeamMember>? members;
+  final List<_i293g6mk.TeamMember>? members;
 
   /// The agent's context now, in tokens, and the window it is measured
   /// against (SPEC §22; ChatEvent.contextTokens); null when unknown.
-  int? contextTokens;
+  final int? contextTokens;
 
-  int? contextWindow;
+  final int? contextWindow;
 
   /// When the agent's last turn ended, and until when Claude's cache is
   /// warm, an hour after its latest request; null for Codex's.
-  DateTime? lastTurnEndedAt;
+  final DateTime? lastTurnEndedAt;
 
-  DateTime? cacheWarmUntil;
+  final DateTime? cacheWarmUntil;
 
   /// Whether the idle rule compacts its agent (Chat.autoCompact, or the
   /// agent's default).
-  bool? autoCompact;
+  final bool? autoCompact;
 
   /// When the idle rule will send its agent `/compact` (SPEC §22): null
   /// whenever it won't, as below its threshold, with the rule off, once
   /// it ran in this idle stretch, or while its agent works.
-  DateTime? compactsAt;
+  final DateTime? compactsAt;
 
   /// Its project (Chat.projectId): the Overview's tree is its project's
   /// rows, coordinators with their members under them (SPEC §19).
-  int? projectId;
+  final int? projectId;
 
   /// When its agent paused (SPEC §21), its terminal gone and its session
   /// kept; null while it runs, or once it ended.
-  DateTime? pausedAt;
+  final DateTime? pausedAt;
 
   /// Whether its agent is pausing now (SPEC §21): from the request, through
   /// its turn's end, its compaction and its terminal's end, until it is
   /// paused. A pause that can't finish leaves it as it was.
-  bool? pausing;
+  final bool? pausing;
 
   /// When a `/compact` the server typed went in (SPEC §22), whatever its
   /// cause (idle, yours, a pause's), until its compaction line, its
@@ -578,36 +580,36 @@ abstract class ChatListRow
   /// terminal's end or its pause's; null otherwise, as for one typed in
   /// the terminal. With pausing and its status, it tells a pause's steps
   /// apart (S50): its turn ending, compacting, then stopping.
-  DateTime? compactingSince;
+  final DateTime? compactingSince;
 
   /// Whether its agent is resuming now (SPEC §21): from Resume's mark until
   /// a terminal joins the chat.
-  bool? resuming;
+  final bool? resuming;
 
   /// Whether Pause all holds it (S95; Chat.inPauseAll): pausing with
   /// everything else, or paused so, until its agent is back. Pause all's
   /// bar counts these rows, and its sheet shows their steps.
-  bool? inPauseAll;
+  final bool? inPauseAll;
 
   /// Whether its agent is at rest with no process (S783): Pause all or a
   /// restart ended it with nothing under way, so its chat reads as it did
   /// before, at rest, though pausedAt is set, which an app before this reads
   /// as Paused. It starts as work comes for it, or as you resume it. Null
   /// from a server before it.
-  bool? asleep;
+  final bool? asleep;
 
   /// When its agent's session began, the first time its newest transcript
   /// tells (S95): how long it has run, on Pause all's sheet; null while
   /// unread.
-  DateTime? sessionSince;
+  final DateTime? sessionSince;
 
   /// Its headline (quiet.md, The row shows the headline): the latest line
   /// of its state's `now` block, and when that was written, in UTC; null
   /// for none. The app shows it whenever it's newer than latestMessageAt;
   /// it moves no row on the rail.
-  String? headline;
+  final String? headline;
 
-  DateTime? headlineAt;
+  final DateTime? headlineAt;
 
   /// The line its row names at rest (S380; shell.md, *Changed by Quiet
   /// chats*), as its thread draws it: the newest of your words and its
@@ -621,12 +623,12 @@ abstract class ChatListRow
   /// queued message, another agent's, a progress note and its agent's
   /// calls never count. Null for none, and from a server before it;
   /// latestMessage and headline still carry theirs.
-  _icynvqfu.ChatItem? line;
+  final _icynvqfu.ChatItem? line;
 
   /// When you last saw the chat (S82; Chat.seenAt): the server's clock at
   /// the latest `chats.seen`, from any device, as a chat shows and as it
   /// stops showing, in UTC; null for one never seen. Kept across restarts.
-  DateTime? seenAt;
+  final DateTime? seenAt;
 
   /// When its agent last answered you (S82): the end of the latest turn a
   /// message of yours started, or that took one while it worked, with the
@@ -634,7 +636,7 @@ abstract class ChatListRow
   /// times are; in UTC. Another agent's mail's turn, a job's or a watch
   /// line's never sets it, and a message of yours still unanswered leaves
   /// it as it was. Null for none.
-  DateTime? answeredAt;
+  final DateTime? answeredAt;
 
   /// When it last had something for you (S89, S211; Chat.newsAt), in
   /// UTC, never going back: the time the list orders by. Each event for
@@ -645,7 +647,7 @@ abstract class ChatListRow
   /// resume or a compaction, at rest or in a run, never moves it. A chat
   /// from before it reads answeredAt, else createdAt. A member's row has
   /// its own. Null from a server before it.
-  DateTime? newsAt;
+  final DateTime? newsAt;
 
   /// When you last wrote in it (S292; shell.md, Focus's recent chats;
   /// Chat.wroteAt), in UTC: your last message, typed, queued or held, as
@@ -653,28 +655,28 @@ abstract class ChatListRow
   /// answer, another agent's message, its being made alone or brought in
   /// never set it. Null before your first message, and from a server
   /// before it.
-  DateTime? wroteAt;
+  final DateTime? wroteAt;
 
   /// The role its agent started in, as `coordinator` (S85; picker.md, its
   /// avatar's tip); null for none.
-  String? role;
+  final String? role;
 
   /// What its agent runs on as its session runs (S85; picker.md): what the
   /// server keeps of its launch or its last handover, then what its
   /// session names as it runs (Claude's status line, Codex's thread
   /// settings), the model by its name in the agent's list. Null while the
   /// server knows no model or effort for it.
-  _iqoq7scq.RunsOn? runsOn;
+  final _iqoq7scq.RunsOn? runsOn;
 
   /// What you picked for it that waits (S85; picker.md, When a pick
   /// applies): for its agent's idle moment, where the server types it in,
   /// or its resume; null with none waiting.
-  _iqoq7scq.RunsOn? pick;
+  final _iqoq7scq.RunsOn? pick;
 
   /// The role you gave it that waits for its agent's next launch (S133;
   /// Chat.takesRole): at its idle moment, or its resume; its role null
   /// for no role. Null with none waiting (L215).
-  _ip9uheh9.TakenRole? takesRole;
+  final _ip9uheh9.TakenRole? takesRole;
 
   /// Another agent you, or its coordinator, picked to take it over with
   /// its next message (S650; other-agents.md, *A chat moves to another
@@ -682,20 +684,20 @@ abstract class ChatListRow
   /// server chose where the pick left it out. It waits until a message
   /// moves it, and goes once its agent is in. Null with none waiting, and
   /// from a server before it.
-  _isjar5um.NextAgent? nextAgent;
+  final _isjar5um.NextAgent? nextAgent;
 
   /// Whether it moves to another agent now (S650; A525): from the message
   /// that moves it, while the agent it had ends its turn, until the next
   /// one is in, or its move failed. What's held for it waits for the next
   /// one, and [nextAgent] may have gone, as it does once that one's launch
   /// begins. Null from a server before it.
-  bool? handsOver;
+  final bool? handsOver;
 
   /// The thread whose news the row's line names until you read it (S94;
   /// threads.md, The list's dot): the latest with a message of its
   /// agent's you haven't read, in a thread you wrote in or one its agent
   /// started; null for none.
-  _i9mwe651.ChatThread? newsThread;
+  final _i9mwe651.ChatThread? newsThread;
 
   /// The threads where its agent answered words of yours, and you haven't
   /// read its answer (S356; threads.md, A reply to your note says where it
@@ -703,16 +705,16 @@ abstract class ChatListRow
   /// newest answer first, as [newsThread]'s kin. The row's line names the
   /// newest until you read it. Empty for none; null from a server before
   /// it.
-  List<_iogibpsd.AnsweredThread>? answeredThreads;
+  final List<_iogibpsd.AnsweredThread>? answeredThreads;
 
   /// How its session, brought in, is coming (S100; Chat.comingIn): it
   /// waits where it runs; null once hc runs its agent here, and for every
   /// other chat.
-  _i9s76aw9.ComingIn? comingIn;
+  final _i9s76aw9.ComingIn? comingIn;
 
   /// When you archived it (S101; Chat.archivedAt): it waits at the list's
   /// foot, the latest archived first; null for every chat not archived.
-  DateTime? archivedAt;
+  final DateTime? archivedAt;
 
   /// Whether its agent's record holds an artifact (S113; pages.md, its
   /// Pages door with no page): as the server keeps what it read of it for
@@ -721,7 +723,7 @@ abstract class ChatListRow
   /// first artifact goes by in its tail; never false again once true. A
   /// listing reads no record. Null until the server has read it since it
   /// started, and from a server before it.
-  bool? hasArtifacts;
+  final bool? hasArtifacts;
 
   /// Whether it has a thread, open or resolved, and how many of its
   /// threads wait on you, as its Threads door counts them (S377;
@@ -731,16 +733,16 @@ abstract class ChatListRow
   /// connection has it from its first frame. Told again as a thread
   /// starts, its agent's word comes, you read it or it's resolved. Null
   /// from a server before it.
-  bool? hasThreads;
+  final bool? hasThreads;
 
-  int? threadsWaiting;
+  final int? threadsWaiting;
 
   /// Whether its agent has a routine set, on or off (S682; routines.md, *In
   /// its chat*): what its Routines door stands on until `routines.watch`
   /// brings them, so a chat opened on a fresh connection has it from its
   /// first frame. False while it's archived, as its routines stop. Null
   /// from a server before it.
-  bool? hasRoutines;
+  final bool? hasRoutines;
 
   /// Its agent's turn that ended short and Ruddr resumes (S146;
   /// Chat.interruption): why, since when, how many tries, the next try,
@@ -749,25 +751,25 @@ abstract class ChatListRow
   /// the status bar's end and the Pause all panel show. While Ruddr
   /// resumes it, its agent's error is no stop that needs you; once it
   /// waits for you, it is one. Null for none, and from a server before it.
-  _ihnyul6m.Interruption? interruption;
+  final _ihnyul6m.Interruption? interruption;
 
   /// The version of Claude Code or Codex its live agent runs (S147;
   /// agents.md, Onto a new Claude Code or Codex): what its transcript's
   /// newest line names, once its terminal wrote one, else what was
   /// installed as its terminal started, else its transcript's. Null with
   /// no live agent, or none known.
-  String? agentVersion;
+  final String? agentVersion;
 
   /// The newer version installed that its agent moves to at its next rest
   /// (S147), or that it couldn't move to ([moveFailure]); null while it
   /// runs the installed one, or neither is known. The rows with one, by
   /// agentKind, are the fleet's view the Pause all panel shows.
-  String? newVersion;
+  final String? newVersion;
 
   /// Why its agent couldn't come back on [newVersion] (S147), paused on
   /// its session since, which your message or Resume brings back; null
   /// otherwise.
-  String? moveFailure;
+  final String? moveFailure;
 
   /// When its newest event for you came (S211; shell.md, One event for
   /// you), in UTC, as its agent's record keeps it, written once: your
@@ -779,7 +781,7 @@ abstract class ChatListRow
   /// it; the app's dot is it after seenAt. Null for none since the chat
   /// was made, as a chat's start is no event, and from a server before
   /// it.
-  DateTime? forYouAt;
+  final DateTime? forYouAt;
 
   /// Whether its agent is at work (S211; chat-list/p2 A), live and after
   /// a restart alike: Starting and Moving from their stands; Running or
@@ -790,7 +792,7 @@ abstract class ChatListRow
   /// or not, never decide it (runningCommand names them); a compaction at
   /// rest, a block on you, an interruption, a stop and a pause aren't.
   /// Null from a server before it.
-  bool? atWork;
+  final bool? atWork;
 
   /// Whether its agent's turn is open, as its machine knows it (S379; the
   /// coordinator's ruling): at work, and pausing while its pause waits
@@ -798,7 +800,7 @@ abstract class ChatListRow
   /// whatever hc says; nothing else sets it. Where a message sent then
   /// goes, the live line and its Stop, the composer and the team strip's
   /// word read it. Null from a server before it.
-  bool? turnOpen;
+  final bool? turnOpen;
 
   /// Whether its agent's turn waits on you, on an Allow?, a question or a
   /// sign-in, as its machine knows it (L603): neither at work nor at rest,
@@ -807,7 +809,7 @@ abstract class ChatListRow
   /// right after you answer, while the Allow? is gone and its agent isn't
   /// at work yet, a call of its turn never reads as a command it left
   /// running. Null from a server before it.
-  bool? waitsOnYou;
+  final bool? waitsOnYou;
 
   /// While its turn is open (turnOpen), when its agent went to work on it,
   /// as its machine knows it (S404; chat.md, Its next step, 4): the turn's
@@ -817,35 +819,35 @@ abstract class ChatListRow
   /// other word of hc's moves it, so a turn hc reports idle before its
   /// transcript ends it, as a pause waits on, keeps its count. Null while
   /// no turn is open, and from a server before it.
-  DateTime? turnSince;
+  final DateTime? turnSince;
 
   /// Since when its agent starts, whichever launch it's on, a first one, a
   /// resume or a fresh start (S677; SPEC §8.3): until it's in, asks
   /// something, ends, or is called for telling nothing. Null otherwise, as
   /// while a session waits to come in where it runs (comingIn), and from a
   /// server before it.
-  DateTime? startingSince;
+  final DateTime? startingSince;
 
   /// How long a start that tells nothing is given before it's called, in
   /// seconds, while it starts (startingSince) and once it stopped so
   /// (stopped, noStatus); null otherwise, and from a server before it,
   /// whose limit was 20 s.
-  int? startLimitSeconds;
+  final int? startLimitSeconds;
 
   /// The subscription its agent's process runs on, by its name (S221;
   /// subscriptions.md, Pin a subscription): its card's Subscription row.
   /// Null for an agent that takes no subscription, and from a server
   /// before it.
-  String? subscription;
+  final String? subscription;
 
   /// The subscription you, or its coordinator, picked for it to move to
   /// at its next rest, by its name: "Switching session to `Main`
   /// subscription…" while its relaunch runs; null with none waiting.
-  String? subscriptionPick;
+  final String? subscriptionPick;
 
   /// When you pinned it to its subscription (Chat.pinnedAt); null while
   /// unpinned.
-  DateTime? pinnedAt;
+  final DateTime? pinnedAt;
 
   /// Where what waits in pick, or takesRole, stands as it applies (S237;
   /// polish.md, A model or effort on its way): compacting while the
@@ -853,31 +855,31 @@ abstract class ChatListRow
   /// that applies it is open; null while it waits, and with none
   /// waiting. It goes with its move or its compaction: a pick its session
   /// never names is refused, and its move ends with it.
-  _iv0m2jqd.PickPhase? pickStep;
+  final _iv0m2jqd.PickPhase? pickStep;
 
   /// When its newest turn was over, however it ended (A480; shell.md, *A
   /// project's Overview*): at its own end, or, which [lastTurnEndedAt]
   /// leaves out, at an interrupt of yours or a failure, as its machine
   /// knows them. How long it has been at rest counts from it. Null before
   /// its first turn's end, and from a server before it.
-  DateTime? turnOverAt;
+  final DateTime? turnOverAt;
 
   /// The unit it has in hand (A480; shell.md, *A project's Overview*), as
   /// `ruddr agent ls` names it: one it fixes, else one it works on or
   /// reviews. Told again as a step of its unit's changes it, and by no
   /// other. Null for none, for a chat that's no member, and from a server
   /// before it.
-  _i6c9t18e.ChatUnit? unit;
+  final _i6c9t18e.ChatUnit? unit;
 
   /// The id the app sent its launch with (S629; agents.launch): by it the
   /// app knows, before the launch answers, the chat it already shows.
   /// Null for one launched with none, and from a server before it.
-  String? sendId;
+  final String? sendId;
 
   /// The numbers of its project's issues started in it (S579; github.md,
   /// *Issues*, Start), oldest first, which its head names: null or empty
   /// for none. Sent again as a link starts or ends.
-  List<int>? issues;
+  final List<int>? issues;
 
   /// Returns a shallow copy of this [ChatListRow]
   /// with some or all fields replaced by the given arguments.
@@ -964,6 +966,481 @@ abstract class ChatListRow
     String? sendId,
     List<int>? issues = const _isc.$UndefinedList<int>(),
   });
+  @override
+  bool operator ==(Object other) {
+    return identical(
+          other,
+          this,
+        ) ||
+        other.runtimeType == runtimeType &&
+            other is ChatListRow &&
+            (identical(
+                  other.chatId,
+                  chatId,
+                ) ||
+                other.chatId == chatId) &&
+            (identical(
+                  other.name,
+                  name,
+                ) ||
+                other.name == name) &&
+            (identical(
+                  other.avatarSeed,
+                  avatarSeed,
+                ) ||
+                other.avatarSeed == avatarSeed) &&
+            (identical(
+                  other.cwd,
+                  cwd,
+                ) ||
+                other.cwd == cwd) &&
+            (identical(
+                  other.agentKind,
+                  agentKind,
+                ) ||
+                other.agentKind == agentKind) &&
+            (identical(
+                  other.agentId,
+                  agentId,
+                ) ||
+                other.agentId == agentId) &&
+            (identical(
+                  other.hadTerminal,
+                  hadTerminal,
+                ) ||
+                other.hadTerminal == hadTerminal) &&
+            (identical(
+                  other.status,
+                  status,
+                ) ||
+                other.status == status) &&
+            (identical(
+                  other.stopped,
+                  stopped,
+                ) ||
+                other.stopped == stopped) &&
+            (identical(
+                  other.stoppedAt,
+                  stoppedAt,
+                ) ||
+                other.stoppedAt == stoppedAt) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.pendingApprovals,
+              pendingApprovals,
+            ) &&
+            (identical(
+                  other.stopForward,
+                  stopForward,
+                ) ||
+                other.stopForward == stopForward) &&
+            (identical(
+                  other.latestMessage,
+                  latestMessage,
+                ) ||
+                other.latestMessage == latestMessage) &&
+            (identical(
+                  other.latestMessageAt,
+                  latestMessageAt,
+                ) ||
+                other.latestMessageAt == latestMessageAt) &&
+            (identical(
+                  other.latestLineAt,
+                  latestLineAt,
+                ) ||
+                other.latestLineAt == latestLineAt) &&
+            (identical(
+                  other.runningCommand,
+                  runningCommand,
+                ) ||
+                other.runningCommand == runningCommand) &&
+            (identical(
+                  other.runningSince,
+                  runningSince,
+                ) ||
+                other.runningSince == runningSince) &&
+            (identical(
+                  other.runningCommandCode,
+                  runningCommandCode,
+                ) ||
+                other.runningCommandCode == runningCommandCode) &&
+            (identical(
+                  other.step,
+                  step,
+                ) ||
+                other.step == step) &&
+            (identical(
+                  other.createdAt,
+                  createdAt,
+                ) ||
+                other.createdAt == createdAt) &&
+            (identical(
+                  other.coordinatorChatId,
+                  coordinatorChatId,
+                ) ||
+                other.coordinatorChatId == coordinatorChatId) &&
+            (identical(
+                  other.memberName,
+                  memberName,
+                ) ||
+                other.memberName == memberName) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.members,
+              members,
+            ) &&
+            (identical(
+                  other.contextTokens,
+                  contextTokens,
+                ) ||
+                other.contextTokens == contextTokens) &&
+            (identical(
+                  other.contextWindow,
+                  contextWindow,
+                ) ||
+                other.contextWindow == contextWindow) &&
+            (identical(
+                  other.lastTurnEndedAt,
+                  lastTurnEndedAt,
+                ) ||
+                other.lastTurnEndedAt == lastTurnEndedAt) &&
+            (identical(
+                  other.cacheWarmUntil,
+                  cacheWarmUntil,
+                ) ||
+                other.cacheWarmUntil == cacheWarmUntil) &&
+            (identical(
+                  other.autoCompact,
+                  autoCompact,
+                ) ||
+                other.autoCompact == autoCompact) &&
+            (identical(
+                  other.compactsAt,
+                  compactsAt,
+                ) ||
+                other.compactsAt == compactsAt) &&
+            (identical(
+                  other.projectId,
+                  projectId,
+                ) ||
+                other.projectId == projectId) &&
+            (identical(
+                  other.pausedAt,
+                  pausedAt,
+                ) ||
+                other.pausedAt == pausedAt) &&
+            (identical(
+                  other.pausing,
+                  pausing,
+                ) ||
+                other.pausing == pausing) &&
+            (identical(
+                  other.compactingSince,
+                  compactingSince,
+                ) ||
+                other.compactingSince == compactingSince) &&
+            (identical(
+                  other.resuming,
+                  resuming,
+                ) ||
+                other.resuming == resuming) &&
+            (identical(
+                  other.inPauseAll,
+                  inPauseAll,
+                ) ||
+                other.inPauseAll == inPauseAll) &&
+            (identical(
+                  other.asleep,
+                  asleep,
+                ) ||
+                other.asleep == asleep) &&
+            (identical(
+                  other.sessionSince,
+                  sessionSince,
+                ) ||
+                other.sessionSince == sessionSince) &&
+            (identical(
+                  other.headline,
+                  headline,
+                ) ||
+                other.headline == headline) &&
+            (identical(
+                  other.headlineAt,
+                  headlineAt,
+                ) ||
+                other.headlineAt == headlineAt) &&
+            (identical(
+                  other.line,
+                  line,
+                ) ||
+                other.line == line) &&
+            (identical(
+                  other.seenAt,
+                  seenAt,
+                ) ||
+                other.seenAt == seenAt) &&
+            (identical(
+                  other.answeredAt,
+                  answeredAt,
+                ) ||
+                other.answeredAt == answeredAt) &&
+            (identical(
+                  other.newsAt,
+                  newsAt,
+                ) ||
+                other.newsAt == newsAt) &&
+            (identical(
+                  other.wroteAt,
+                  wroteAt,
+                ) ||
+                other.wroteAt == wroteAt) &&
+            (identical(
+                  other.role,
+                  role,
+                ) ||
+                other.role == role) &&
+            (identical(
+                  other.runsOn,
+                  runsOn,
+                ) ||
+                other.runsOn == runsOn) &&
+            (identical(
+                  other.pick,
+                  pick,
+                ) ||
+                other.pick == pick) &&
+            (identical(
+                  other.takesRole,
+                  takesRole,
+                ) ||
+                other.takesRole == takesRole) &&
+            (identical(
+                  other.nextAgent,
+                  nextAgent,
+                ) ||
+                other.nextAgent == nextAgent) &&
+            (identical(
+                  other.handsOver,
+                  handsOver,
+                ) ||
+                other.handsOver == handsOver) &&
+            (identical(
+                  other.newsThread,
+                  newsThread,
+                ) ||
+                other.newsThread == newsThread) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.answeredThreads,
+              answeredThreads,
+            ) &&
+            (identical(
+                  other.comingIn,
+                  comingIn,
+                ) ||
+                other.comingIn == comingIn) &&
+            (identical(
+                  other.archivedAt,
+                  archivedAt,
+                ) ||
+                other.archivedAt == archivedAt) &&
+            (identical(
+                  other.hasArtifacts,
+                  hasArtifacts,
+                ) ||
+                other.hasArtifacts == hasArtifacts) &&
+            (identical(
+                  other.hasThreads,
+                  hasThreads,
+                ) ||
+                other.hasThreads == hasThreads) &&
+            (identical(
+                  other.threadsWaiting,
+                  threadsWaiting,
+                ) ||
+                other.threadsWaiting == threadsWaiting) &&
+            (identical(
+                  other.hasRoutines,
+                  hasRoutines,
+                ) ||
+                other.hasRoutines == hasRoutines) &&
+            (identical(
+                  other.interruption,
+                  interruption,
+                ) ||
+                other.interruption == interruption) &&
+            (identical(
+                  other.agentVersion,
+                  agentVersion,
+                ) ||
+                other.agentVersion == agentVersion) &&
+            (identical(
+                  other.newVersion,
+                  newVersion,
+                ) ||
+                other.newVersion == newVersion) &&
+            (identical(
+                  other.moveFailure,
+                  moveFailure,
+                ) ||
+                other.moveFailure == moveFailure) &&
+            (identical(
+                  other.forYouAt,
+                  forYouAt,
+                ) ||
+                other.forYouAt == forYouAt) &&
+            (identical(
+                  other.atWork,
+                  atWork,
+                ) ||
+                other.atWork == atWork) &&
+            (identical(
+                  other.turnOpen,
+                  turnOpen,
+                ) ||
+                other.turnOpen == turnOpen) &&
+            (identical(
+                  other.waitsOnYou,
+                  waitsOnYou,
+                ) ||
+                other.waitsOnYou == waitsOnYou) &&
+            (identical(
+                  other.turnSince,
+                  turnSince,
+                ) ||
+                other.turnSince == turnSince) &&
+            (identical(
+                  other.startingSince,
+                  startingSince,
+                ) ||
+                other.startingSince == startingSince) &&
+            (identical(
+                  other.startLimitSeconds,
+                  startLimitSeconds,
+                ) ||
+                other.startLimitSeconds == startLimitSeconds) &&
+            (identical(
+                  other.subscription,
+                  subscription,
+                ) ||
+                other.subscription == subscription) &&
+            (identical(
+                  other.subscriptionPick,
+                  subscriptionPick,
+                ) ||
+                other.subscriptionPick == subscriptionPick) &&
+            (identical(
+                  other.pinnedAt,
+                  pinnedAt,
+                ) ||
+                other.pinnedAt == pinnedAt) &&
+            (identical(
+                  other.pickStep,
+                  pickStep,
+                ) ||
+                other.pickStep == pickStep) &&
+            (identical(
+                  other.turnOverAt,
+                  turnOverAt,
+                ) ||
+                other.turnOverAt == turnOverAt) &&
+            (identical(
+                  other.unit,
+                  unit,
+                ) ||
+                other.unit == unit) &&
+            (identical(
+                  other.sendId,
+                  sendId,
+                ) ||
+                other.sendId == sendId) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.issues,
+              issues,
+            );
+  }
+
+  @override
+  int get hashCode {
+    return Object.hashAll([
+      runtimeType,
+      chatId,
+      name,
+      avatarSeed,
+      cwd,
+      agentKind,
+      agentId,
+      hadTerminal,
+      status,
+      stopped,
+      stoppedAt,
+      const _iss.DeepCollectionEquality().hash(pendingApprovals),
+      stopForward,
+      latestMessage,
+      latestMessageAt,
+      latestLineAt,
+      runningCommand,
+      runningSince,
+      runningCommandCode,
+      step,
+      createdAt,
+      coordinatorChatId,
+      memberName,
+      const _iss.DeepCollectionEquality().hash(members),
+      contextTokens,
+      contextWindow,
+      lastTurnEndedAt,
+      cacheWarmUntil,
+      autoCompact,
+      compactsAt,
+      projectId,
+      pausedAt,
+      pausing,
+      compactingSince,
+      resuming,
+      inPauseAll,
+      asleep,
+      sessionSince,
+      headline,
+      headlineAt,
+      line,
+      seenAt,
+      answeredAt,
+      newsAt,
+      wroteAt,
+      role,
+      runsOn,
+      pick,
+      takesRole,
+      nextAgent,
+      handsOver,
+      newsThread,
+      const _iss.DeepCollectionEquality().hash(answeredThreads),
+      comingIn,
+      archivedAt,
+      hasArtifacts,
+      hasThreads,
+      threadsWaiting,
+      hasRoutines,
+      interruption,
+      agentVersion,
+      newVersion,
+      moveFailure,
+      forYouAt,
+      atWork,
+      turnOpen,
+      waitsOnYou,
+      turnSince,
+      startingSince,
+      startLimitSeconds,
+      subscription,
+      subscriptionPick,
+      pinnedAt,
+      pickStep,
+      turnOverAt,
+      unit,
+      sendId,
+      const _iss.DeepCollectionEquality().hash(issues),
+    ]);
+  }
+
   @override
   Map<String, dynamic> toJson() {
     return {
@@ -1199,7 +1676,7 @@ class _UndefinedChatListRow$unit extends _isc.UndefinedSentinel
 }
 
 class _ChatListRowImpl extends ChatListRow {
-  _ChatListRowImpl({
+  const _ChatListRowImpl({
     required int chatId,
     String? name,
     required String avatarSeed,

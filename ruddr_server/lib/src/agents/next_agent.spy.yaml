@@ -3,6 +3,7 @@
 ### waits with the chat, on every device and across a restart, and starts
 ### nothing until a message goes.
 class: NextAgent
+immutable: true
 fields:
   agentKind: AgentKind
   ### Its model, by its name in its agent's list, and its effort, both

@@ -215,6 +215,24 @@ void main() {
           );
 
           test(
+            'when it\'s told that no compaction is under way, as its row says already, and after it that one is since 09:05, '
+            'then its row changes for the second alone.',
+            () async {
+              final changes = <DateTime?>[];
+              // Each change is told as it's made, so none of another read's
+              // comes between the two.
+              final listening = world.list.changes.listen(
+                (event) => changes.add(event.row?.compactingSince),
+              );
+              world.list.compactingFrom(chatId, null);
+              world.list.compactingFrom(chatId, at(5));
+              await listening.cancel();
+
+              expect(changes, [at(5)]);
+            },
+          );
+
+          test(
             'when its agent says "Done with the parser." at 52,000 tokens as the server is down, and the server starts again, '
             'then the app, back on your chats, hears its words, its context and when it wrote them.',
             () async {

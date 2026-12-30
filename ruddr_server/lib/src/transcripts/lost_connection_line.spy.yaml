@@ -8,6 +8,7 @@
 ### "Lost connection from 03:31 to 05:49 · back on the 12th try". Every
 ### field is nullable (SPEC §12.1).
 class: LostConnectionLine
+immutable: true
 fields:
   ### Why its turn stopped, as its latest failure tells it: a lost
   ### connection or capacity.

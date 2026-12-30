@@ -7,6 +7,7 @@
 ### its project's top, or from `/` or `~/` for one outside it. The agent
 ### gets the path, never the file's contents.
 class: MessageChip
+immutable: true
 fields:
   kind: MessageChipKind
   start: int

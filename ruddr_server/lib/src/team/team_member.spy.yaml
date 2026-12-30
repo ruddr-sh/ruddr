@@ -1,6 +1,7 @@
 ### One member of a coordinator's team, on the coordinator's row (SPEC §19,
 ### §20): its chat and its name in the team.
 class: TeamMember
+immutable: true
 fields:
   chatId: int
   name: String

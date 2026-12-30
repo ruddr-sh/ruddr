@@ -3,6 +3,7 @@
 ### each chat something was lost in. The words are the client library's
 ### (disk_words.dart).
 class: DiskTrouble
+immutable: true
 fields:
   kind: DiskTroubleKind
   ### When it began, as Ruddr knows: the first of its own writes that failed,
