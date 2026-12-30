@@ -27,12 +27,14 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/among_words.dart';
 import '../widgets/control.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/glyph.dart';
+import '../widgets/middle_click.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart' show Popover, PopoverAsks;
 import '../widgets/state_fade.dart';
@@ -5245,6 +5247,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           },
           // A PR's Post review, last (S258; review.md, *Its head*); a closed
           // review's Reopen in its place (S334).
+          onGitHub: _onGitHub(stands),
           post: review != null && (review.ofPull || review.closed != null)
               ? ReviewPostPlace(page: widget.page)
               : null,
@@ -5336,6 +5339,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         },
         review: stands,
         author: pull?.author,
+        onGitHub: _onGitHub(stands),
         now: ref.read(clockProvider).now(),
         onSince: places.showSince,
         shows: showsNow,
@@ -5753,7 +5757,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // A closed PR's Conversation stays on GitHub, a click away
             // (review/p7 A).
             onConversation: stands.closed != null
-                ? () => _openOnGitHub(stands)
+                ? _onGitHub(stands)
                 : () {
                     places.showConversation();
                     _foldBesideChat();
@@ -6081,6 +6085,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         onList: _toThreads,
         noting: _composing && _newOnItself,
         onNoting: page?.dropped ?? false ? null : _noteOnItself,
+        onGitHub: _onGitHub(stands),
         // What stands over its list, a file or a lens, is a step of its own
         // over it, as a file is over its tree: ← goes back to the list, or
         // from the list over it back to it, the sheet over it put away, as the
@@ -6192,6 +6197,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         _CodeHead(
           tests: _testsHeadOf(shows),
           review: stands,
+          onGitHub: _onGitHub(stands),
           now: ref.read(clockProvider).now(),
           onSince: ref
               .read(reviewPlaceProvider(widget.page).notifier)
@@ -6831,18 +6837,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
   }
 
-  /// Opens [review]'s PR on GitHub, in the browser, where a closed PR's
-  /// Conversation stays (review/p7 A).
-  void _openOnGitHub(Review review) {
-    if (review.url case final url?) {
-      unawaited(
-        ref.read(launchLinkProvider)(
-          Uri.parse(url),
-          mode: LaunchMode.externalApplication,
-        ),
-      );
-    }
-  }
+  /// What opens [review]'s PR on GitHub ([_opensPull]), where a closed PR's
+  /// Conversation stays too (review/p7 A).
+  VoidCallback? _onGitHub(Review? review) => _opensPull(ref, review);
 
   /// A closed review's code's place (S291; review/p7 A: "Opening it from
   /// Reviewed shows its threads, each with the lines it kept, as an
@@ -7519,6 +7516,7 @@ class PullOpening extends HookConsumerWidget {
                 _CodeHead(
                   review: stands,
                   author: pull.author,
+                  onGitHub: _opensPull(ref, stands),
                   now: ref.read(clockProvider).now(),
                   shows: const ReviewConversationShows(),
                   sections: const [],
@@ -7567,6 +7565,7 @@ class PullOpening extends HookConsumerWidget {
                   onTitle: null,
                   toSend: 0,
                   title: titleRunsOf(pull.title),
+                  onGitHub: _opensPull(ref, stands),
                   comes: true,
                 ),
                 Expanded(
@@ -7598,6 +7597,18 @@ class PullOpening extends HookConsumerWidget {
     );
   }
 }
+
+/// What opens [review]'s PR on GitHub, in the browser, as its row in its
+/// project's list does (L753); null for a review of no PR.
+VoidCallback? _opensPull(WidgetRef ref, Review? review) => switch (review) {
+  Review(ofPull: true, :final url?) => () => unawaited(
+    ref.read(launchLinkProvider)(
+      Uri.parse(url),
+      mode: LaunchMode.externalApplication,
+    ),
+  ),
+  _ => null,
+};
 
 /// The room at a thread alone's sides, and over and under it, in the
 /// code's place (round 5's `.tplace`).
@@ -7700,9 +7711,14 @@ class _CodeHead extends StatelessWidget {
     this.alone,
     this.tests,
     this.author,
+    this.onGitHub,
   });
 
   final Review? review;
+
+  /// Opens the review's PR on GitHub, from its number in Conversation's head
+  /// (L753); null for one of no PR.
+  final VoidCallback? onGitHub;
 
   /// Who opened its pull request, whom Conversation's head names until
   /// GitHub says who spoke there.
@@ -7782,6 +7798,7 @@ class _CodeHead extends StatelessWidget {
     final ({String name, TextStyle style, String rest})? what;
     ({String what, ValueChanged<bool> onMark})? mark;
     ({int? count, VoidCallback onPressed})? news;
+    ({String words, VoidCallback onPressed})? link;
     String? symbol;
     switch (shows) {
       case ReviewFileShows(:final path):
@@ -7921,17 +7938,17 @@ class _CodeHead extends StatelessWidget {
         what = (
           name: 'Conversation',
           style: strong.copyWith(fontFamily: Fonts.ui),
-          rest: [
-            if (pullNumberOf(review?.url) case final number?)
-              '#$number on GitHub',
-            if (switch (talkersOf(review?.github)) {
-                  [] => [?author],
-                  final people => people,
-                }
-                case final people when people.isNotEmpty)
-              namesLabel(people),
-          ].join(' · '),
+          rest: switch (talkersOf(review?.github)) {
+            [] => author ?? '',
+            final people => namesLabel(people),
+          },
         );
+        if ((pullNumberOf(review?.url), onGitHub) case (
+          final number?,
+          final onGitHub?,
+        )) {
+          link = (words: '#$number on GitHub', onPressed: onGitHub);
+        }
       case null:
         what = null;
     }
@@ -8032,7 +8049,20 @@ class _CodeHead extends StatelessWidget {
                           TextSpan(
                             children: [
                               TextSpan(text: what.name, style: what.style),
-                              TextSpan(text: '  ${what.rest}'),
+                              const TextSpan(text: '  '),
+                              if (link case final link?) ...[
+                                AmongWords(
+                                  alignment: PlaceholderAlignment.baseline,
+                                  baseline: TextBaseline.alphabetic,
+                                  child: _HeadLink(
+                                    link.words,
+                                    onPressed: link.onPressed,
+                                  ),
+                                ),
+                                if (what.rest.isNotEmpty)
+                                  const TextSpan(text: ' · '),
+                              ],
+                              TextSpan(text: what.rest),
                               if (symbol != null)
                                 TextSpan(
                                   text: '  $symbol',
@@ -8146,6 +8176,39 @@ class _CodeHead extends StatelessWidget {
 
   /// How tall it stands on the phone (round 2's `.phone .cd-h`).
   static const _phoneHeight = 36.0;
+}
+
+/// A link among the words of the code's head, underlined as a message's are,
+/// its words' ink darker while the pointer rests on it, or the keyboard is on
+/// it ([Control]).
+class _HeadLink extends StatelessWidget {
+  const _HeadLink(this.words, {required this.onPressed});
+
+  final String words;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return MiddleClick(
+      onPressed: onPressed,
+      child: Control(
+        says: ControlSays.label,
+        label: OnGitHubMark.opens,
+        value: words,
+        onTap: onPressed,
+        builder: (context, look, _) => Text(
+          words,
+          style: TextStyle(
+            fontSize: FontSizes.s,
+            color: Color.lerp(palette.ink2, palette.ink, look.hover),
+            decoration: TextDecoration.underline,
+            decorationColor: palette.accent,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The mark at the end of the code's head: Mark file reviewed, or a commit's

@@ -44,9 +44,14 @@ class PageBar extends StatelessWidget {
     this.backTip = 'Back',
     this.listShown = false,
     this.onShownList,
+    this.onGitHub,
     this.post,
     this.comes = false,
   });
+
+  /// Opens a PR's review's PR on GitHub, in the browser (L753; github.md,
+  /// *Pull requests*): GitHub's door, before Note; null for a bar with none.
+  final VoidCallback? onGitHub;
 
   /// Whether it's a PR's review whose page isn't known yet (design page 138,
   /// *At the click*): its switch, Ask an agent and Note stand in their
@@ -242,6 +247,7 @@ class PageBar extends StatelessWidget {
                   onList: onList,
                   noting: noting,
                   onNoting: onNoting,
+                  onGitHub: onGitHub,
                   post: post,
                   comes: comes,
                 ),
@@ -453,15 +459,16 @@ String _sinceYouLooked(int count) =>
 /// switch, and Send notes after it while notes wait (S81), its words given
 /// the window; Threads, the page's one, which counts its questions and
 /// threads that wait on you, in the accent, and opens the margin and puts
-/// it away, its icon alone docked; and Note, which turns note mode on and
-/// off; then [post], as a PR's review's Post review. A bar with no
-/// [onList] has no Threads, and one with no [onNoting] no Note.
+/// it away, its icon alone docked; GitHub's door, on a PR's review (L753);
+/// and Note, which turns note mode on and off; then [post], as a PR's
+/// review's Post review. A bar with no [onList] has no Threads, one with no
+/// [onGitHub] no door, and one with no [onNoting] no Note.
 ///
 /// As the head's sites do in a narrow panel (live.md; page-bar/p1 A), past
 /// the room for their words they stand as their icons, with their tips;
 /// past the room for those, they fold into ⋯ at their end, as far as the
-/// width needs, in one order: Note, Send notes, Seen, the notes' switch,
-/// then Threads, which you open most ([FoldingRow]). Each is its item
+/// width needs, in one order: GitHub's door, Note, Send notes, Seen, the
+/// notes' switch, then Threads, which you open most ([FoldingRow]). Each is its item
 /// there by its name, the switch with its check while notes go together,
 /// Threads with its count. ⋯ stands only while it holds one. On a review no
 /// chat holds, Ask an agent stands in Send notes' place, and folds there
@@ -478,6 +485,7 @@ class _PageButtons extends HookConsumerWidget {
     required this.onList,
     required this.noting,
     required this.onNoting,
+    this.onGitHub,
     this.post,
     this.comes = false,
     this.headFolds,
@@ -494,6 +502,9 @@ class _PageButtons extends HookConsumerWidget {
   final VoidCallback? onList;
   final bool noting;
   final VoidCallback? onNoting;
+
+  /// [PageBar.onGitHub].
+  final VoidCallback? onGitHub;
   final Widget? post;
 
   /// [PageBar.comes].
@@ -507,11 +518,12 @@ class _PageButtons extends HookConsumerWidget {
   final RowFolds? folds;
 
   /// Where each tool folds into ⋯, the first to fold first.
-  static const _noteFolds = 1;
-  static const _sendFolds = 2;
-  static const _seenFolds = 3;
-  static const _notesFolds = 4;
-  static const _threadsFolds = 5;
+  static const _gitHubFolds = 1;
+  static const _noteFolds = 2;
+  static const _sendFolds = 3;
+  static const _seenFolds = 4;
+  static const _notesFolds = 5;
+  static const _threadsFolds = 6;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -540,6 +552,20 @@ class _PageButtons extends HookConsumerWidget {
     final sends =
         !asks && page != null && page.notes == PageNotes.together && toSend > 0;
     final headFolds = this.headFolds;
+    final onGitHub = this.onGitHub;
+    final door = onGitHub == null
+        ? null
+        : Folds(
+            at: _gitHubFolds,
+            child: MiddleClick(
+              onPressed: onGitHub,
+              child: IconButtonGhost(
+                glyph: Glyphs.external,
+                label: OnGitHubMark.opens,
+                onPressed: onGitHub,
+              ),
+            ),
+          );
     return FoldingRow(
       folds: folds,
       moreStands: headFolds != null,
@@ -602,6 +628,7 @@ class _PageButtons extends HookConsumerWidget {
               ),
             ),
           ),
+          ?door,
           const Folds(
             at: _noteFolds,
             child: _BarButton(
@@ -625,6 +652,7 @@ class _PageButtons extends HookConsumerWidget {
               onPressed: onList,
             ),
           ),
+        if (!comes) ?door,
         if (onNoting != null)
           Folds(
             at: _noteFolds,
@@ -721,6 +749,12 @@ class _PageButtons extends HookConsumerWidget {
                               ? null
                               : BarCount(threads, you: true, on: false),
                           onTap: then(onList),
+                        ),
+                      if (onGitHub != null && folded.contains(_gitHubFolds))
+                        MenuItem(
+                          glyph: Glyphs.external,
+                          label: OnGitHubMark.opens,
+                          onTap: then(onGitHub),
                         ),
                       if (onNoting != null && folded.contains(_noteFolds))
                         MenuItem(
@@ -1460,7 +1494,8 @@ class _TitleLink extends StatelessWidget {
 /// the page's questions and threads wait on you, as docked, which brings
 /// them up in the sheet and puts them away. A review's (A103) is its own [title] over
 /// its [detail], its project, and has Note before Threads, its icon with
-/// its tip, which writes a note on the review itself (A159).
+/// its tip, which writes a note on the review itself (A159); a PR's, ⋮ at its
+/// end, whose menu opens it on GitHub (L753).
 ///
 /// Once a version came since the one you saw, Seen stands first, its icon
 /// with its tip, as the desktop's bar has Seen (L262). While your notes on
@@ -1486,6 +1521,7 @@ class PagePhoneBar extends ConsumerWidget {
     this.noting = false,
     this.onNoting,
     this.onSeen,
+    this.onGitHub,
   });
 
   final AgentPage? page;
@@ -1501,6 +1537,10 @@ class PagePhoneBar extends ConsumerWidget {
   /// Seen, which tells the server you saw the version it shows; null while
   /// nothing changed since the one you saw, and for a bar with no Seen.
   final VoidCallback? onSeen;
+
+  /// Opens a PR's review's PR on GitHub, from the menu of a ⋮ at its end, as
+  /// a decision's bar has one (L753); null for a bar with no ⋮.
+  final VoidCallback? onGitHub;
 
   /// What it holds before Threads, as a file's Wrap (review-speed/p4 n3).
   final List<Widget> actions;
@@ -1721,6 +1761,31 @@ class PagePhoneBar extends ConsumerWidget {
             ),
           ],
         ),
+        if (onGitHub case final onGitHub?)
+          Popover(
+            toEnd: true,
+            anchor: (context, toggle) => IconButtonGhost(
+              glyph: Glyphs.more,
+              label: 'More',
+              small: false,
+              onPressed: toggle,
+            ),
+            panel: (context, close) => MenuPanel(
+              sheetTitle: SheetTitle(
+                title: Text(runs.map((run) => run.words).join()),
+              ),
+              children: [
+                MenuItem(
+                  glyph: Glyphs.external,
+                  label: OnGitHubMark.opens,
+                  onTap: () {
+                    close();
+                    onGitHub();
+                  },
+                ),
+              ],
+            ),
+          ),
       ],
     );
   }
