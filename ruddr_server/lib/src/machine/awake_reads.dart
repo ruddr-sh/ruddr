@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../agents/agent_machine.dart' show isSubagentTask;
 import '../agents/agent_service.dart';
 import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
@@ -15,8 +16,9 @@ import 'awake.dart';
 ///   a command running, has a goal under way, or owes a line of Ruddr's; a
 ///   message is on its way to it, typed and not yet read as taken, or held
 ///   until it can go in; or a land of its team's is under way ([landsFor]).
-///   Stopped by an interruption, as at a usage limit, a command still running
-///   alone counts: the rest waits with it.
+///   Stopped by an interruption, as at a usage limit, only what it left running
+///   counts; and while it waits for you, only a command it left running, for as
+///   long as that runs (S1014): the rest waits with it.
 /// - **Waiting for you:** on an Allow?, a question, a stop that needs you, or a
 ///   decision; a member's own only once its coordinator passed it on to you,
 ///   as it's that one's until then. By the latest of them, as each is its own
@@ -121,6 +123,7 @@ final class AwakeReads {
     final paused =
         row.inPauseAll == true ||
         (row.pausedAt != null && row.asleep != true && row.resuming != true);
+    final running = live?.tasks ?? const <String>{};
     // What it goes on with by itself. Where an interruption stops it, as a
     // usage limit, that all waits with it, and its next try says until when.
     final takesUp =
@@ -139,9 +142,9 @@ final class AwakeReads {
           row.startingSince != null ||
           row.resuming == true ||
           row.compactingSince != null ||
-          !onYou &&
-              ((live?.tasks.isNotEmpty ?? false) ||
-                  row.interruption == null && takesUp),
+          // A subagent may be what waits for you; a command never is.
+          running.any((task) => !isSubagentTask(task)) ||
+          !onYou && (running.isNotEmpty || row.interruption == null && takesUp),
       waits: waits.lastOrNull,
       resumes: _resumesOf(row, now, wakes: live?.wakes ?? const {}),
       paused: paused && row.pausing != true,
