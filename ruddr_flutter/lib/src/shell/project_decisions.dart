@@ -545,6 +545,9 @@ class _RowLook {
   /// The decision the side panel shows, whose row is selected.
   final DecisionId? selected;
 
+  bool isChosen(Widget row) =>
+      row is _DecisionRow && row.decision.id == selected;
+
   /// What Find looks for, marked where a row shows it; empty while it
   /// doesn't look.
   final String find;
@@ -603,6 +606,7 @@ class _DecisionList extends ConsumerWidget {
       stretch: 480,
       sliver: GlideList(
         rows: rows,
+        chosen: look.isChosen,
         children: _grouped(
           ref,
           listed,
@@ -895,6 +899,7 @@ class _FoundList extends ConsumerWidget {
       indent: indent,
     );
     return GlideList(
+      chosen: look.isChosen,
       children: [
         if (found.isEmpty)
           NoneFound(

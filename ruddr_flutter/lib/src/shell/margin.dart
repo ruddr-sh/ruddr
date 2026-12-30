@@ -21,6 +21,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/giving_head.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show NoKeyStop;
 import '../widgets/hover_rest.dart';
 import '../widgets/least_height.dart';
 import '../widgets/avatar.dart';
@@ -1238,9 +1239,11 @@ class _MarginCardsState extends State<MarginCards>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onTapAround,
+              NoKeyStop(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onTapAround,
+                ),
               ),
               if (keys.isEmpty) ?widget.empty,
               ClipRect(
@@ -1554,6 +1557,7 @@ class BackToThreads extends StatelessWidget {
       child: Semantics(
         button: true,
         label: 'Back to the threads',
+        onTap: onTap,
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,

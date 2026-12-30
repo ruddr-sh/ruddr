@@ -41,6 +41,9 @@ class MenuKeys {
   /// to what the item opened.
   static LogicalKeyboardKey? _held;
 
+  /// [key] pressed something: held, it's nothing to what that opened.
+  static void hold(LogicalKeyboardKey key) => _held = key;
+
   /// Its items, as they stand in the tree.
   final _entries = <_MenuEntryState>{};
 

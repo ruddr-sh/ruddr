@@ -76,6 +76,7 @@ class StagedTab extends HookConsumerWidget {
     Widget tab(VoidCallback toggle) => Semantics(
       button: true,
       label: 'Staged: $count',
+      onTap: () => notifier.bringBack(chat),
       excludeSemantics: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

@@ -30,6 +30,7 @@ import '../widgets/fold.dart';
 import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/none_found.dart';
 import '../widgets/out_of_sight.dart';
@@ -1079,7 +1080,7 @@ class FilesTreeList extends ConsumerWidget {
               ref.read(listSpotsProvider).scrollOf(chat, CodeShows.files),
             null => null,
           },
-          child: GlideColumn(children: rows),
+          child: KeyList.whole(child: GlideColumn(children: rows)),
         ),
       ),
     );

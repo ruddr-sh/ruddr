@@ -7426,6 +7426,7 @@ class _BarLens extends StatelessWidget {
       button: true,
       toggled: on,
       label: count == null ? label : '$label, $count',
+      onTap: onTap,
       excludeSemantics: true,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

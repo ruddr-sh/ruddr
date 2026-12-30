@@ -19,6 +19,7 @@ import '../widgets/buttons.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show TakesKeys;
 import '../widgets/keys_ask.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/key_layout.dart';
@@ -968,36 +969,39 @@ class KeyedTerminal extends HookConsumerWidget {
       answer: onAnswer,
     );
 
-    return Focus(
-      focusNode: selected,
-      onKeyEvent: (node, event) => keyboard.copies(event)
-          ? KeyEventResult.handled
-          : KeyEventResult.ignored,
+    return TakesKeys.byEnter(
+      onEnter: onClick,
       child: Focus(
-        focusNode: focus,
-        onKeyEvent: (node, event) => keyboard.hears(event),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            TerminalScreen(
-              terminal: terminal,
-              fontSize: 12.5,
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
-              focus: focus,
-              onClick: onClick,
-              controller: selection,
-            ),
-            Positioned(
-              top: 8,
-              right: 12,
-              child: TerminalNotes(
+        focusNode: selected,
+        onKeyEvent: (node, event) => keyboard.copies(event)
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored,
+        child: Focus(
+          focusNode: focus,
+          onKeyEvent: (node, event) => keyboard.hears(event),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              TerminalScreen(
                 terminal: terminal,
-                keys: keys,
-                giveBack:
-                    'Press ${keyName(Keys.terminal)} to give the input back.',
+                fontSize: 12.5,
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+                focus: focus,
+                onClick: onClick,
+                controller: selection,
               ),
-            ),
-          ],
+              Positioned(
+                top: 8,
+                right: 12,
+                child: TerminalNotes(
+                  terminal: terminal,
+                  keys: keys,
+                  giveBack:
+                      'Press ${keyName(Keys.terminal)} to give the input back.',
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

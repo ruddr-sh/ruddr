@@ -1606,7 +1606,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             around: around,
             pinned: _pinnedOver,
           )
-        : Focus(
+        : KeysTaken(
             focusNode: _focus,
             onKeyEvent: (_, event) =>
                 _focus.hasPrimaryFocus && _keyed(event, diff)

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'key_stops.dart' show NoKeyStop;
 
 // A Glance's frame (live.md, *A Glance*; github-prs/p4 A; lifted from the
 // live panel's Glance for an issue's, A397): what stands over a place,
@@ -53,12 +54,14 @@ class GlanceFrame extends StatelessWidget {
         Positioned.fill(
           child: IgnorePointer(
             ignoring: closing,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: leaving ? null : onClose,
-              child: ColoredBox(
-                color: palette.scrim.withValues(
-                  alpha: palette.scrim.a * grown * shown,
+            child: NoKeyStop(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: leaving ? null : onClose,
+                child: ColoredBox(
+                  color: palette.scrim.withValues(
+                    alpha: palette.scrim.a * grown * shown,
+                  ),
                 ),
               ),
             ),

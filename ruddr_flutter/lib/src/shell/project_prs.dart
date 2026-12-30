@@ -650,6 +650,7 @@ class _Lane extends HookConsumerWidget {
             project: project,
             tab: lane,
             label: "The project's PRs",
+            chosen: (row) => row is PullRequestTile && (row.selected ?? false),
             names: columns?.row(
               face: const SizedBox.shrink(),
               pullRequest: const ColumnName('Pull request'),

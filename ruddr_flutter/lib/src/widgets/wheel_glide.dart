@@ -1587,6 +1587,22 @@ class KeptInSight extends StatefulWidget {
   final ({RenderBox field, Rect line})? Function()? caret;
   final Widget child;
 
+  /// Scrolls what [context] is in as little as brings it into sight, at once,
+  /// its start where it's larger than what shows.
+  static void show(BuildContext context) {
+    void show() {
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ]) {
+        Scrollable.ensureVisible(context, alignmentPolicy: policy);
+      }
+    }
+
+    final position = Scrollable.maybeOf(context)?.position;
+    position is WheelGlidePosition ? position.itself(show) : show();
+  }
+
   @override
   State<KeptInSight> createState() => _KeptInSightState();
 }
@@ -1670,16 +1686,8 @@ class _KeptInSightState extends State<KeptInSight> {
   void _show(Duration at) {
     final box = context.findRenderObject();
     if (box is _RenderSight) return _showOver(box, at);
-    void show() {
-      if (widget.under > 0) return _showWithRoom(box! as RenderBox);
-      for (final policy in [
-        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-      ]) {
-        Scrollable.ensureVisible(context, alignmentPolicy: policy);
-      }
-    }
-
+    if (widget.under <= 0) return KeptInSight.show(context);
+    void show() => _showWithRoom(box! as RenderBox);
     final position = Scrollable.maybeOf(context)?.position;
     position is WheelGlidePosition ? position.itself(show) : show();
   }

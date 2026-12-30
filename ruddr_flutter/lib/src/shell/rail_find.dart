@@ -86,7 +86,7 @@ class RailFindNotifier extends Notifier<RailFind?> {
 
   /// The keys, which it only borrows while it's open: what had them, a box,
   /// a terminal or a code, has them again as Escape or × closes it.
-  late final _lent = LentKeys(within: () => rail);
+  late final _lent = LentKeys(within: () => rail, tab: TabStays.nowhere);
 
   /// Whether the last click in the window was in the rail, which has the
   /// keys then, unless a box took them ([RailKeys]), until the window shows

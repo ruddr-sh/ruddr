@@ -713,34 +713,35 @@ class AnswersLine extends ConsumerWidget {
         child: words,
       );
     }
-    return Semantics(
-      button: true,
-      label: name == null
-          ? 'Choose which chat answers'
-          : '$name answers: choose another',
-      excludeSemantics: true,
-      child: Popover(
-        anchor: (context, toggle) => GestureDetector(
+    return Popover(
+      anchor: (context, toggle) => Semantics(
+        button: true,
+        label: name == null
+            ? 'Choose which chat answers'
+            : '$name answers: choose another',
+        onTap: toggle,
+        excludeSemantics: true,
+        child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: toggle,
           child: MouseRegion(cursor: SystemMouseCursors.click, child: words),
         ),
-        panel: (context, close) => MenuPanel(
-          sheetTitle: const SheetTitle(title: Text('Who answers')),
-          children: [
-            for (final each in chats)
-              MenuItem(
-                key: ValueKey(each.id),
-                label: each.name,
-                chosen: each.id == id,
-                lead: (size) => ChatAvatar(chat: each, size: size, dot: false),
-                onTap: () {
-                  close();
-                  onPick(each.id);
-                },
-              ),
-          ],
-        ),
+      ),
+      panel: (context, close) => MenuPanel(
+        sheetTitle: const SheetTitle(title: Text('Who answers')),
+        children: [
+          for (final each in chats)
+            MenuItem(
+              key: ValueKey(each.id),
+              label: each.name,
+              chosen: each.id == id,
+              lead: (size) => ChatAvatar(chat: each, size: size, dot: false),
+              onTap: () {
+                close();
+                onPick(each.id);
+              },
+            ),
+        ],
       ),
     );
   }

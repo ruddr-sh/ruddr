@@ -21,6 +21,7 @@ import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart' show Tabs;
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeysTaken;
 import '../widgets/middle_cut.dart' show lineWidthIn;
 import '../widgets/state_fade.dart';
 import '../widgets/whole_line.dart';
@@ -1440,7 +1441,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     // On the code's ground, in the code's place, as page 94's `.tv` stands
     // (`--cg`), a test's lines in their box on it.
     final ground = palette.codeInks.ground;
-    final view = Focus(
+    final view = KeysTaken(
       focusNode: _focus,
       onKeyEvent: (_, event) => _keyed(event, left, keyed)
           ? KeyEventResult.handled

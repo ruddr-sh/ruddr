@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/buttons.dart' show paletteOf;
+import '../support/key_stops.dart' show tabTo;
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart';
 import '../support/release_fixtures.dart';
@@ -325,7 +326,7 @@ void main() {
           "then the rest's changes open.", (tester) async {
         await startWith(tester, changes);
 
-        await pressKey(tester, LogicalKeyboardKey.tab);
+        await tabTo(tester, inSheet('3 smaller changes'));
         await pressKey(tester, LogicalKeyboardKey.enter);
         await settle(tester);
 
@@ -336,7 +337,7 @@ void main() {
           "then the rest's changes are folded again.", (tester) async {
         await startWith(tester, changes);
 
-        await pressKey(tester, LogicalKeyboardKey.tab);
+        await tabTo(tester, inSheet('3 smaller changes'));
         await pressKey(tester, LogicalKeyboardKey.space);
         await settle(tester);
         final opened = linesIn(tester).length;
@@ -355,7 +356,7 @@ void main() {
         final line = inSheet('3 smaller changes');
         final resting = tester.widget<Text>(line).style?.color;
 
-        await pressKey(tester, LogicalKeyboardKey.tab);
+        await tabTo(tester, inSheet('3 smaller changes'));
         await settle(tester);
 
         final palette = paletteOf(tester, line);
@@ -472,7 +473,7 @@ void main() {
             await pressKey(tester, LogicalKeyboardKey.pageDown);
             await settle(tester);
           }
-          await pressKey(tester, LogicalKeyboardKey.tab);
+          await tabTo(tester, find.byType(RestLine));
           await pressKey(tester, LogicalKeyboardKey.enter);
           await settle(tester);
           await pressKey(tester, LogicalKeyboardKey.pageDown);

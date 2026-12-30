@@ -8,6 +8,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import '../theme/motion.dart';
 import 'fold.dart';
 import 'glide_items.dart';
+import 'key_stops.dart' show KeyList;
 import 'leaving.dart';
 import 'opens_in_sight.dart';
 import 'out_of_sight.dart';
@@ -63,6 +64,7 @@ class GlideList extends StatefulWidget {
     this.gapOverFirst = true,
     this.selected,
     this.selection,
+    this.chosen,
     this.keepsAlive = false,
     this.whole = const {},
     this.keeps,
@@ -129,6 +131,10 @@ class GlideList extends StatefulWidget {
 
   /// What marks the selected child, drawn under it at its size.
   final Decoration? selection;
+
+  /// Whether a child is the one chosen, where its own row marks it: asked as
+  /// Tab comes on the list, which goes to it, built or not ([KeyList]).
+  final bool Function(Widget child)? chosen;
 
   /// Whether what it builds past what shows comes in the frame that scrolls
   /// or folds to it, as in a view as tall as its list, a layout of which
@@ -424,42 +430,53 @@ class _GlideListState extends State<GlideList> with TickerProviderStateMixin {
       // which builds what shows and a little past it; each child's own box
       // is the list's, so that it glides where the list lays it out, its
       // place kept by its key as the children move.
-      sliver: SuperSliverList(
-        listController: _controller,
-        initialIndex: switch (widget.opensAt) {
-          final key? => switch (items.indexWhere((item) => item.key == key)) {
-            final at when at >= 0 => at,
-            _ => null,
+      // One stop of Tab's, its rows by the arrows (A681).
+      sliver: KeyList(
+        controller: _controller,
+        count: items.length,
+        chosenAt: () => items.indexWhere(
+          (item) =>
+              !item.leaving &&
+              (item.key == widget.selected ||
+                  (widget.chosen?.call(item.child) ?? false)),
+        ),
+        child: SuperSliverList(
+          listController: _controller,
+          initialIndex: switch (widget.opensAt) {
+            final key? => switch (items.indexWhere((item) => item.key == key)) {
+              final at when at >= 0 => at,
+              _ => null,
+            },
+            null => null,
           },
-          null => null,
-        },
-        extentEstimation: switch (extentOf) {
-          final extentOf? => (index, _) {
-            // None for the list as a whole, so that it asks for each.
-            if (index == null || index >= items.length) return 0;
-            final item = items[index];
-            final whole = extentOf(item.key);
-            return whole == null
-                ? _unknownExtent
-                : (widget.gap + whole) * item.size.value;
+          extentEstimation: switch (extentOf) {
+            final extentOf? => (index, _) {
+              // None for the list as a whole, so that it asks for each.
+              if (index == null || index >= items.length) return 0;
+              final item = items[index];
+              final whole = extentOf(item.key);
+              return whole == null
+                  ? _unknownExtent
+                  : (widget.gap + whole) * item.size.value;
+            },
+            null => null,
           },
-          null => null,
-        },
-        // The list keeps how tall each child stood by its place, so it reads
-        // them again as one that folded away goes too, which moves up those
-        // under it and is no change of the children's own.
-        estimationKey: extentOf == null
-            ? null
-            : (_motion.items.changes, items.length),
-        delayPopulatingCacheArea: !widget.fillsAtOnce,
-        delegate: _Rows(
-          (context, index) => rowOf(items[index]),
-          childCount: items.length,
-          findChildIndexCallback: placeOf,
-          wrapped: _wrapped,
-          addAutomaticKeepAlives: selecting || widget.keepsAlive,
-          addRepaintBoundaries: false,
-          addSemanticIndexes: false,
+          // The list keeps how tall each child stood by its place, so it reads
+          // them again as one that folded away goes too, which moves up those
+          // under it and is no change of the children's own.
+          estimationKey: extentOf == null
+              ? null
+              : (_motion.items.changes, items.length),
+          delayPopulatingCacheArea: !widget.fillsAtOnce,
+          delegate: _Rows(
+            (context, index) => rowOf(items[index]),
+            childCount: items.length,
+            findChildIndexCallback: placeOf,
+            wrapped: _wrapped,
+            addAutomaticKeepAlives: selecting || widget.keepsAlive,
+            addRepaintBoundaries: false,
+            addSemanticIndexes: false,
+          ),
         ),
       ),
     );

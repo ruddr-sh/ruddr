@@ -37,6 +37,7 @@ import '../widgets/tip.dart';
 import '../widgets/wheel_glide.dart';
 import 'chat_avatar.dart';
 import 'code_blame.dart' show CodeBlameEnd, landedFaceOf;
+import '../widgets/key_stops.dart' show KeysTaken;
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_path.dart' show FileMark;

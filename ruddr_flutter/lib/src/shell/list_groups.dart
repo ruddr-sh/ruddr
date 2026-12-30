@@ -244,12 +244,11 @@ class ListButton extends StatelessWidget {
     this.expanded,
     required this.onTap,
     required Widget this.child,
-  }) : builder = null,
-       byKeyboard = false;
+  }) : builder = null;
 
-  /// One a keyboard reaches too ([Control.byKeyboard]), which draws itself
-  /// by how far the pointer's or the keyboard's rest on it has come.
-  const ListButton.byKeyboard({
+  /// One which draws itself by how far the pointer's or the keyboard's rest on
+  /// it has come.
+  const ListButton.drawn({
     super.key,
     required String this.label,
     this.value,
@@ -259,8 +258,7 @@ class ListButton extends StatelessWidget {
     this.builder,
   }) : hovered = null,
        selected = null,
-       child = null,
-       byKeyboard = true;
+       child = null;
 
   final ValueNotifier<bool>? hovered;
 
@@ -272,7 +270,6 @@ class ListButton extends StatelessWidget {
   final VoidCallback onTap;
   final Widget? child;
   final Widget Function(BuildContext context, ControlLook look)? builder;
-  final bool byKeyboard;
 
   @override
   Widget build(BuildContext context) => Control(
@@ -282,7 +279,6 @@ class ListButton extends StatelessWidget {
       null => null,
     },
     restsOnMove: true,
-    byKeyboard: byKeyboard,
     says: label == null ? ControlSays.button : ControlSays.label,
     label: label,
     value: value,

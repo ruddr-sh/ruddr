@@ -17,6 +17,7 @@ import 'package:ruddr_flutter/src/theme/motion.dart';
 
 import '../support/app.dart';
 import '../support/decision_panel.dart';
+import '../support/key_stops.dart' show tab, tabTo;
 import '../support/motion.dart';
 import '../support/option_pictures.dart';
 import '../support/page_fixtures.dart';
@@ -943,12 +944,9 @@ void main() {
     Future<FakeBackend> show(WidgetTester tester) async {
       final backend = picturedBackend(options);
       await showPictured(tester, backend, size: _theirs);
-      Focus.of(
-        tester.element(
-          find.descendant(of: wellOf('B'), matching: find.byType(AspectRatio)),
-        ),
-      ).requestFocus();
-      await tester.pump();
+      // On its option first, which holds it.
+      await tabTo(tester, wellOf('B'));
+      await tab(tester);
       return backend;
     }
 

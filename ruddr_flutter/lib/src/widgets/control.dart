@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import 'first_click.dart';
+import 'key_stops.dart' show KeyPressed;
 import 'menu_keys.dart' show MenuEntry;
 import 'shown_fade.dart';
 import 'state_fade.dart';
@@ -15,7 +16,8 @@ import 'unselected.dart';
 /// screen readers ([says]), its tap, secondary tap and long press, and the
 /// hover's ground and its other state, [on], each eased in and out over a
 /// small change of state's time (motion.md) for [builder] to draw its face
-/// by. A mouse's drag that starts on it selects nothing ([Unselected]), and
+/// by. Tab comes on it, where Enter and Space do what a click does, and it
+/// looks there as it does under the pointer ([KeyStops]). A mouse's drag that starts on it selects nothing ([Unselected]), and
 /// the words on it stand apart from a selection around it, or join it, as
 /// its [words] say.
 ///
@@ -54,7 +56,6 @@ class Control extends StatefulWidget {
     this.words = ControlWords.join,
     this.opaque = false,
     this.touches = true,
-    this.byKeyboard = false,
     this.least = minTouch,
     this.reach = EdgeInsets.zero,
     this.near,
@@ -161,11 +162,6 @@ class Control extends StatefulWidget {
   /// while it's open, takes none.
   final bool touches;
 
-  /// Whether a keyboard reaches it: Tab comes to it, Enter and Space do
-  /// what a click does, and while a keyboard has it there it looks as it
-  /// does under the pointer, as a release's rest (changelog.md, *Releases*).
-  final bool byKeyboard;
-
   /// Its touch room: [TouchTarget.least], [TouchTarget.reach] and
   /// [TouchTarget.near].
   final double least;
@@ -249,7 +245,9 @@ class ControlLook {
   }
 }
 
-class _ControlState extends State<Control> with TickerProviderStateMixin {
+class _ControlState extends State<Control>
+    with TickerProviderStateMixin
+    implements KeyPressed {
   late final EasedState _hover;
   late final EasedState _on;
   late final EasedState _lit;
@@ -260,8 +258,24 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
 
   var _hovered = false;
 
-  /// Whether a keyboard has it ([Control.byKeyboard]).
+  /// Whether the keyboard is on it.
   var _reached = false;
+
+  @override
+  VoidCallback? get keyPress => widget.onTap;
+
+  @override
+  bool get keyChosen => widget.selected ?? false;
+
+  @override
+  bool get keyHidden => !(widget.shown ?? true);
+
+  @override
+  void keyReached({required bool reached}) {
+    if (!mounted) return;
+    _reached = reached;
+    _easeLook();
+  }
 
   /// The states its face read as it was last built, which it draws by.
   final _drawn = <EasedState>{};
@@ -501,21 +515,6 @@ class _ControlState extends State<Control> with TickerProviderStateMixin {
         ),
       ),
     };
-    if (widget.byKeyboard) {
-      control = FocusableActionDetector(
-        enabled: enabled,
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) => widget.onTap?.call(),
-          ),
-        },
-        onShowFocusHighlight: (reached) {
-          _reached = reached;
-          _easeLook();
-        },
-        child: control,
-      );
-    }
     if (widget.onPress case final press?) {
       control = Listener(
         onPointerDown: (event) {

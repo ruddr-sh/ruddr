@@ -22,6 +22,7 @@ import '../widgets/escape_order.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glide_width.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyArea;
 import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/whole_pixels.dart';
@@ -588,7 +589,7 @@ class WindowBody extends HookConsumerWidget {
               child: const LeastHeight(
                 least: _railLeast,
                 alignment: Alignment.topCenter,
-                child: Rail(),
+                child: KeyArea(child: Rail()),
               ),
             ),
           ),
@@ -601,7 +602,7 @@ class WindowBody extends HookConsumerWidget {
                 opacity: shownPreview == null
                     ? kAlwaysCompleteAnimation
                     : previewOut,
-                child: const ChatArea(),
+                child: const KeyArea(child: ChatArea()),
               ),
             ),
           ),

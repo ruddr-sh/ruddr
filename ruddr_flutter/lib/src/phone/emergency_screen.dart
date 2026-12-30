@@ -18,6 +18,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/key_stops.dart' show TakesKeys;
 import '../widgets/least_height.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
@@ -345,46 +346,50 @@ class PhoneTerminal extends HookConsumerWidget {
       typesInField: true,
     );
     final field = useMemoized(GlobalKey<EditableTextState>.new);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        TerminalScreen(
-          terminal: terminal,
-          fontSize: 11,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          controller: selection,
-          // The keyboard comes up, again when it was put away.
-          onClick: () => field.currentState?.requestKeyboard(),
-        ),
-        Positioned(
-          top: 8,
-          left: 8,
-          right: 8,
-          child: TerminalNotes(
+    // The keyboard comes up, again when it was put away.
+    void takesThem() => field.currentState?.requestKeyboard();
+    return TakesKeys.byEnter(
+      onEnter: takesThem,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          TerminalScreen(
             terminal: terminal,
-            keys: yours,
-            giveBack: giveBack,
+            fontSize: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            controller: selection,
+            onClick: takesThem,
           ),
-        ),
-        Positioned(
-          left: 0,
-          top: 0,
-          width: 1,
-          height: 1,
-          child: Focus(
-            canRequestFocus: false,
-            skipTraversal: true,
-            includeSemantics: false,
-            onKeyEvent: (_, event) => keyboard.hears(event),
-            child: KeyboardKeys(
-              field: field,
-              focus: typing,
-              waiting: asking || !takes,
-              onKey: (key) => onKey(pressOf(key)),
+          Positioned(
+            top: 8,
+            left: 8,
+            right: 8,
+            child: TerminalNotes(
+              terminal: terminal,
+              keys: yours,
+              giveBack: giveBack,
             ),
           ),
-        ),
-      ],
+          Positioned(
+            left: 0,
+            top: 0,
+            width: 1,
+            height: 1,
+            child: Focus(
+              canRequestFocus: false,
+              skipTraversal: true,
+              includeSemantics: false,
+              onKeyEvent: (_, event) => keyboard.hears(event),
+              child: KeyboardKeys(
+                field: field,
+                focus: typing,
+                waiting: asking || !takes,
+                onKey: (key) => onKey(pressOf(key)),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

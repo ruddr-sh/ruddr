@@ -16,6 +16,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_ground.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
@@ -341,28 +342,30 @@ class ProjectList extends HookConsumerWidget {
         : found.putAway;
     final opened = useState(false);
     final selected = looks ? picked ?? open?.id : open?.id;
-    Widget rows(List<Project> projects) => GlideColumn(
-      gap: 1,
-      selected: projects.any((each) => each.id == selected)
-          ? ValueKey(selected)
-          : null,
-      selection: const _RailSelection(),
-      children: [
-        for (final project in projects)
-          ProjectRow(
-            key: ValueKey(project.id),
-            project: project,
-            open: project.id == open?.id,
-            folded: folded,
-            needsYou: needing.contains(project.id),
-            foldedNeeding: project.id == open?.id && folded ? count : 0,
-            onTap: project.id == open?.id
-                ? ref.read(railChoicesProvider.notifier).fold
-                : () => ref
-                      .read(railProvider.notifier)
-                      .pickProject(project.id, overview: !phone),
-          ),
-      ],
+    Widget rows(List<Project> projects) => KeyList.whole(
+      child: GlideColumn(
+        gap: 1,
+        selected: projects.any((each) => each.id == selected)
+            ? ValueKey(selected)
+            : null,
+        selection: const _RailSelection(),
+        children: [
+          for (final project in projects)
+            ProjectRow(
+              key: ValueKey(project.id),
+              project: project,
+              open: project.id == open?.id,
+              folded: folded,
+              needsYou: needing.contains(project.id),
+              foldedNeeding: project.id == open?.id && folded ? count : 0,
+              onTap: project.id == open?.id
+                  ? ref.read(railChoicesProvider.notifier).fold
+                  : () => ref
+                        .read(railProvider.notifier)
+                        .pickProject(project.id, overview: !phone),
+            ),
+        ],
+      ),
     );
     return Semantics(
       container: true,

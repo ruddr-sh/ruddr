@@ -51,6 +51,7 @@ class GitHubList extends ConsumerWidget {
     required this.label,
     required this.names,
     required this.since,
+    this.chosen,
     required this.rows,
   });
 
@@ -67,6 +68,9 @@ class GitHubList extends ConsumerWidget {
   final String label;
   final Widget? names;
   final DateTime? since;
+
+  /// Whether a row is the one that shows beside it ([GlideList.chosen]).
+  final bool Function(Widget row)? chosen;
   final List<Widget> rows;
 
   /// The room at its sides, which on the phone stands its rows' faces where
@@ -115,6 +119,7 @@ class GitHubList extends ConsumerWidget {
             ),
           GlideList(
             rows: narrowed ? null : spots.projectRowsOf(project.id, listed),
+            chosen: chosen,
             children: [
               if (since case final since?)
                 GitHubOutOfReach(

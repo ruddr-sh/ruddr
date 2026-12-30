@@ -18,11 +18,28 @@ import 'package:flutter/widgets.dart';
 /// - What had them has gone meanwhile: what shows now has them, on the
 ///   desktop ([lenderGone]).
 class LentKeys {
-  LentKeys({required this.within});
+  LentKeys({required this.within, this.tab = TabStays.inside});
 
   /// What has the focus while any part of what opened does; null for a route
   /// of its own, which tells that by itself.
   final FocusNode? Function()? within;
+
+  /// Where Tab goes while it's open.
+  final TabStays tab;
+
+  /// Whether Tab stays in it now.
+  bool get holdsTab => switch (tab) {
+    TabStays.inside => true,
+    TabStays.whileThere => switch (FocusManager.instance.primaryFocus) {
+      final now? => _has(now),
+      null => false,
+    },
+    TabStays.nowhere => false,
+  };
+
+  /// Whether something open gives the keys back to [node] as it closes.
+  static bool lends(FocusNode node) =>
+      _open.any((each) => identical(each._from, node));
 
   /// Those open, the last to open last.
   static final _open = <LentKeys>[];
@@ -182,6 +199,19 @@ class LentKeys {
     _hears = null;
     _from = null;
   }
+}
+
+/// Where Tab goes while something is open over the window ([KeyStops]).
+enum TabStays {
+  /// Through what's in it alone, as in a sheet.
+  inside,
+
+  /// Through what's in it, while the keys are there: what stands beside the
+  /// rest of the window, which goes on working, as the note's dialog.
+  whileThere,
+
+  /// Through the window as ever, which it's a part of, as the rail's Find.
+  nowhere,
 }
 
 class _LenderGone extends ChangeNotifier {

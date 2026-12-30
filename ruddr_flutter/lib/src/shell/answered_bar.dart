@@ -259,6 +259,7 @@ class AnsweredChip extends HookConsumerWidget {
       child: Semantics(
         button: true,
         label: "$name: a reply you haven't read",
+        onTap: () => openAnswered(context, ref, thread),
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,

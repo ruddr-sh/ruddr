@@ -1030,6 +1030,7 @@ class _Drop extends StatelessWidget {
     child: Semantics(
       button: true,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: FirstClickOnly(
         child: MouseRegion(

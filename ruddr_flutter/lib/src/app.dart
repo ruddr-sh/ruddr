@@ -30,6 +30,7 @@ import 'theme/sizes.dart';
 import 'theme/text_size.dart';
 import 'theme/theme.dart';
 import 'widgets/escape_order.dart';
+import 'widgets/key_stops.dart' show KeyStops;
 import 'widgets/menu_keys.dart' show HearsMenuKeys;
 import 'widgets/first_click.dart';
 import 'widgets/heard_anew.dart';
@@ -127,7 +128,8 @@ class _Frame extends HookConsumerWidget {
 /// app shows, its frames and whatever opens over them ([_WindowType]); and
 /// the desktop window's zoom, [Shell.zoom], over everything it draws, its
 /// menus and tips included, and Escape's order under it ([EscapeKeys]), and
-/// before that the keys of the menu that's open ([HearsMenuKeys]). It
+/// before that the keys of the menu that's open ([HearsMenuKeys]), and Tab,
+/// which goes through every button of them ([KeyStops]). It
 /// tells whether the window
 /// has the focus, the desktop window's own, and on the phone, which has none,
 /// while the app is in front, and whether somebody has touched it lately
@@ -252,7 +254,10 @@ class AppRoot extends HookConsumerWidget {
                                 child: FrameKeepsKeys(
                                   child: SystemBars(
                                     child: HearsMenuKeys(
-                                      child: EscapeKeys(child: child),
+                                      // Tab, through every button (A681).
+                                      child: KeyStops(
+                                        child: EscapeKeys(child: child),
+                                      ),
                                     ),
                                   ),
                                 ),

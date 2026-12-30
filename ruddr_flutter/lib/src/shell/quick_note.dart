@@ -429,7 +429,10 @@ class _QuickNoteCornerState extends ConsumerState<QuickNoteCorner>
   var _typeIn = KeysAsk();
 
   /// The keys, lent to the dialog while it's open by what had them.
-  late final _lent = LentKeys(within: () => _focus.within);
+  late final _lent = LentKeys(
+    within: () => _focus.within,
+    tab: TabStays.whileThere,
+  );
 
   /// Leaves [EscapeOrder], which it joins while the dialog is open.
   VoidCallback? _leaveEscapes;
