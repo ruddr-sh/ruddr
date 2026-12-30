@@ -24,6 +24,9 @@ values:
   - projectList
   ### A chat's state.
   - state
+  ### A phone's screen that Android's swipe back moves, from the finger's
+  ### start until it's gone or back in its place.
+  - swipeBack
   ### Any other of the app's, as the decisions, Settings or What's new.
   - other
   - unknown

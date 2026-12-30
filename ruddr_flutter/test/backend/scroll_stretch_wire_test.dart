@@ -59,6 +59,28 @@ void main() {
     },
   );
 
+  test('Given a swipe back that ten frames drew, two of them late, '
+      'when the app tells the server of it, '
+      'then the server gets it by its own name (A789).', () async {
+    final api = FakeApi();
+
+    await backendOver(api).tellScrolled(const [
+      ScrollStretch(
+        view: ScrolledView.swipeBack,
+        refreshRate: 120,
+        frames: 10,
+        late: 2,
+        took: Duration(milliseconds: 300),
+      ),
+    ]);
+
+    final told = api.scrolled.single.stretches.single;
+    expect(
+      (view: told.view, frames: told.frames, late: told.late),
+      (view: wire.ScrolledView.swipeBack, frames: 10, late: 2),
+    );
+  });
+
   test("Given a scroll of a page's, whose web view tells no build, "
       'when the app tells the server of it, '
       'then the server gets none for it.', () async {

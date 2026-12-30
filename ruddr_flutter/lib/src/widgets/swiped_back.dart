@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 /// What Android's swipe back moves under the finger, before you let go and it
 /// says whether Back goes (A587; small-r9/p1 A): the phone's screen that
 /// shows, or a sheet over it. What Back then does is Back's own, from where
@@ -20,4 +22,15 @@ abstract interface class SwipedBack {
   /// The finger went back to its edge, so you stay: it settles back in its
   /// place.
   void swipeStays();
+}
+
+/// Android's swipe back moves the phone's screen at [at] in the next frame,
+/// under the finger or on from where it let go; or the screen has [settled],
+/// gone or back in its place, and the swipe is over. The count of late frames
+/// hears it (A746; A789).
+class ScreenSwiped extends Notification {
+  const ScreenSwiped(this.at, {required this.settled});
+
+  final BuildContext at;
+  final bool settled;
 }

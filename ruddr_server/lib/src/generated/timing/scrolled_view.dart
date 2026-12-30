@@ -43,6 +43,10 @@ enum ScrolledView implements _is.SerializableModel {
   /// A chat's state.
   state,
 
+  /// A phone's screen that Android's swipe back moves, from the finger's
+  /// start until it's gone or back in its place.
+  swipeBack,
+
   /// Any other of the app's, as the decisions, Settings or What's new.
   other,
   unknown;
@@ -71,6 +75,8 @@ enum ScrolledView implements _is.SerializableModel {
         return ScrolledView.projectList;
       case 'state':
         return ScrolledView.state;
+      case 'swipeBack':
+        return ScrolledView.swipeBack;
       case 'other':
         return ScrolledView.other;
       case 'unknown':

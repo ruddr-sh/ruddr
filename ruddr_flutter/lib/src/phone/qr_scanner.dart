@@ -6,6 +6,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../widgets/stays_live.dart';
+
 /// What Scan can show about the camera.
 enum ScanCamera { waiting, ready, refused, missing, busy, failed }
 
@@ -109,15 +111,17 @@ class _CameraView extends HookWidget {
           _ => ScanCamera.waiting,
         };
     return builder(
-      MobileScanner(
-        controller: controller,
-        useAppLifecycleState: false,
-        onDetect: (capture) {
-          for (final code in capture.barcodes) {
-            if (code.rawValue case final words?) onRead(words);
-          }
-        },
-        errorBuilder: (context, error) => const SizedBox.expand(),
+      StaysLive(
+        child: MobileScanner(
+          controller: controller,
+          useAppLifecycleState: false,
+          onDetect: (capture) {
+            for (final code in capture.barcodes) {
+              if (code.rawValue case final words?) onRead(words);
+            }
+          },
+          errorBuilder: (context, error) => const SizedBox.expand(),
+        ),
       ),
       camera,
     );

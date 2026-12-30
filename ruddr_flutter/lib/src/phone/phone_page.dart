@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui show Image;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -135,8 +137,40 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
   var _byFinger = false;
 
   /// How Android's swipe draws it back, until it has settled; null while none
-  /// does.
-  _DrawnBack? _drawn;
+  /// does. Until then the screen is one picture of itself ([_picture]).
+  _DrawnBack? get _drawn => _drawnBack;
+  _DrawnBack? _drawnBack;
+  set _drawn(_DrawnBack? drawn) {
+    final was = _drawnBack;
+    _drawnBack = drawn;
+    // One Back took off the stack is gone by the time it has settled.
+    if (navigator == null) return;
+    _picture.allowSnapshotting = drawn != null;
+    if (was == null || drawn != null) return;
+    _rests.value = false;
+    _tellSwiped(settled: true);
+  }
+
+  /// Whether the screen is drawn as a picture of itself, by [_drawer]: at
+  /// another size in each frame, a phone would make all of a chat's letters
+  /// anew each time, and come late (A789).
+  final _picture = SnapshotController();
+  late final _drawer = _DrawnBackPainter(onPicture: _pictured);
+
+  /// Whether what's in it rests, as its picture alone is seen: nothing in it
+  /// moves or hears of what it shows changing, as what a chat does as Back
+  /// leaves it, until it's live again. One that can't be a picture goes on.
+  final _rests = ValueNotifier(false);
+
+  void _pictured() {
+    if (_rests.value) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (_drawn != null && navigator != null) _rests.value = true;
+    });
+  }
+
+  /// What moves it, or has it rest.
+  late final _shifts = Listenable.merge([animation, _rests]);
 
   static final _fromTheRight = Tween(
     begin: const Offset(1, 0),
@@ -171,6 +205,26 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
 
   /// What it opened by ([PhonePage.opens]); null for none.
   Opening? _opening;
+
+  @override
+  void install() {
+    super.install();
+    controller!.addListener(_moved);
+  }
+
+  /// Android's swipe moves it, or it settles from there.
+  void _moved() {
+    if (_drawn == null) return;
+    _tellSwiped(settled: false);
+    // One Back took off the stack goes with its last frame.
+    if (!_held.value && !controller!.isAnimating) _tellSwiped(settled: true);
+  }
+
+  void _tellSwiped({required bool settled}) {
+    if (subtreeContext case final at?) {
+      ScreenSwiped(at, settled: settled).dispatch(at);
+    }
+  }
 
   @override
   TickerFuture didPush() {
@@ -525,7 +579,7 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
     child: _EdgeSwipe(
       route: this,
       child: ListenableBuilder(
-        listenable: animation,
+        listenable: _shifts,
         // Kept, once it has gone it is still and unseen, and as it goes it
         // takes no key or tap and is absent from the semantics tree.
         builder: (context, child) {
@@ -533,7 +587,7 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
           return Offstage(
             offstage: out,
             child: TickerMode(
-              enabled: !out,
+              enabled: !out && !_rests.value,
               child: ExcludeSemantics(
                 excluding: _hidden,
                 child: ExcludeFocus(
@@ -569,11 +623,18 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
 
   /// [child], the screen, as Android's swipe draws it back while it stands
   /// [at], over what's under it, dimmed; as it is while none does.
+  ///
+  /// The swipe moves and shrinks it as a widget, so that what asks where a
+  /// thing in it stands is told so, and [_drawer] draws the rest.
   Widget _drawBack(BuildContext context, double at, Widget child) {
     final drawn = _drawn;
     final by = drawn?.by(at) ?? 0;
     final gone = drawn?.gone(at) ?? 0;
-    final corners = _DrawnBack.cornersOf(context) * math.min(1, by * 1.6);
+    _drawer.draws(
+      by: by,
+      gone: gone,
+      corners: _DrawnBack.cornersOf(context) * math.min(1, by * 1.6),
+    );
     return ColoredBox(
       color: const Color(
         0xFF000000,
@@ -581,26 +642,14 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
       child: Transform(
         alignment: Alignment.center,
         transform: drawn?.moved(by, gone) ?? Matrix4.identity(),
-        child: Opacity(
-          opacity: 1 - gone,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: corners,
-              boxShadow: [
-                if (by > 0)
-                  const BoxShadow(
-                    color: Color(0x47000000),
-                    offset: Offset(0, 10),
-                    blurRadius: 34,
-                  ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: corners,
-              clipBehavior: by > 0 ? Clip.antiAlias : Clip.none,
-              child: child,
-            ),
-          ),
+        child: SnapshotWidget(
+          controller: _picture,
+          painter: _drawer,
+          // One that holds a web view or the camera can't be a picture, which
+          // would have a hole in their place: it stays live.
+          mode: SnapshotMode.permissive,
+          autoresize: true,
+          child: child,
         ),
       ),
     );
@@ -612,6 +661,9 @@ class PhoneRoute extends PageRoute<void> implements SwipedBack {
     _cover.dispose();
     _sliding?.dispose();
     _held.dispose();
+    _rests.dispose();
+    _picture.dispose();
+    _drawer.dispose();
     super.dispose();
   }
 }
@@ -698,6 +750,133 @@ class _DrawnBack {
         final own? => own / Zoom.factorOf(context),
         null => const BorderRadius.all(Radius.circular(Radii.screen)),
       };
+}
+
+/// Draws a screen as Android's swipe has it ([_DrawnBack]), but for where it
+/// stands and its size: its corners, its shadow, and how it fades as it leaves.
+/// Its picture takes them as it's drawn; one that stays live, in layers of its
+/// own.
+class _DrawnBackPainter extends SnapshotPainter {
+  _DrawnBackPainter({required this.onPicture});
+
+  /// Told as it draws the screen from its picture.
+  final VoidCallback onPicture;
+
+  var _by = 0.0;
+  var _gone = 0.0;
+  BorderRadius _corners = BorderRadius.zero;
+
+  final _fades = LayerHandle<OpacityLayer>();
+  final _rounds = LayerHandle<ClipRRectLayer>();
+
+  static const _shadow = BoxShadow(
+    color: Color(0x47000000),
+    offset: Offset(0, 10),
+    blurRadius: 34,
+  );
+
+  /// Draws it back [by], and [gone], its corners as round as [corners].
+  void draws({
+    required double by,
+    required double gone,
+    required BorderRadius corners,
+  }) {
+    if (by == _by && gone == _gone && corners == _corners) return;
+    _by = by;
+    _gone = gone;
+    _corners = corners;
+    notifyListeners();
+  }
+
+  /// [_shadow] of [shape], [seen] of it.
+  void _casts(Canvas canvas, RRect shape, {double seen = 1}) =>
+      canvas.drawRRect(
+        shape.shift(_shadow.offset),
+        _shadow.toPaint()
+          ..color = _shadow.color.withValues(alpha: _shadow.color.a * seen),
+      );
+
+  @override
+  void paintSnapshot(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    ui.Image image,
+    Size sourceSize,
+    double pixelRatio,
+  ) {
+    onPicture();
+    final canvas = context.canvas;
+    final room = offset & size;
+    final shape = _corners.toRRect(room);
+    final seen = 1 - _gone;
+    if (_by > 0) {
+      canvas.save();
+      // As it fades, its shadow isn't seen through it.
+      if (_gone > 0) {
+        canvas.clipPath(
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(room.inflate(_shadow.blurRadius * 3))
+            ..addRRect(shape),
+        );
+      }
+      _casts(canvas, shape, seen: seen);
+      canvas
+        ..restore()
+        ..save()
+        ..clipRRect(shape);
+    }
+    canvas.drawImageRect(
+      image,
+      Offset.zero & sourceSize,
+      room,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..color = Color.fromRGBO(0, 0, 0, seen),
+    );
+    if (_by > 0) canvas.restore();
+  }
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset,
+    Size size,
+    PaintingContextCallback painter,
+  ) {
+    if (_by == 0 && _gone == 0) {
+      _fades.layer = null;
+      _rounds.layer = null;
+      return painter(context, offset);
+    }
+    _fades.layer = context.pushOpacity(
+      offset,
+      Color.getAlphaFromOpacity(1 - _gone),
+      (context, offset) {
+        if (_by > 0) _casts(context.canvas, _corners.toRRect(offset & size));
+        _rounds.layer = context.pushClipRRect(
+          true,
+          offset,
+          Offset.zero & size,
+          _corners.toRRect(Offset.zero & size),
+          painter,
+          oldLayer: _rounds.layer,
+        );
+      },
+      oldLayer: _fades.layer,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DrawnBackPainter oldPainter) => oldPainter != this;
+
+  @override
+  void dispose() {
+    _fades.layer = null;
+    _rounds.layer = null;
+    super.dispose();
+  }
 }
 
 /// Says which screen of the phone's what's in it is in ([PhoneRoute.of]).

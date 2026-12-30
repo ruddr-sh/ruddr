@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../shell/scrollbar_test.dart' show daysOfMessages;
 import '../support/app.dart';
+import '../support/back_swipe.dart';
 import '../support/drawn_frames.dart';
 import '../support/fixtures.dart';
 import '../support/long_rail.dart';
@@ -154,6 +155,80 @@ void main() {
             (view: ScrolledView.chat, sheet: null, frames: 4, late: 0),
             (view: ScrolledView.home, sheet: null, frames: 3, late: 0),
           ]);
+        },
+      );
+
+      testWidgets(
+        'when a finger swipes the chat back over four frames, the second of them drawn in 40 ms, and lets go, and a minute passes, '
+        'then the server is told of one swipe back, the frames it left in among them, one late (A789).',
+        (tester) async {
+          await show(tester);
+
+          await holdBack(tester, left: true, across: .33);
+          await letGoBack(tester);
+          await settle(tester);
+          drawn.tell([frameOf(2, raster: 40)]);
+          await letAMinutePass(tester);
+
+          final told = backend.scrolled.single.stretches.single;
+          expect(
+            (
+              view: told.view,
+              leavesToo: told.frames > 4,
+              late: told.late,
+              raster: told.longestRaster,
+            ),
+            (
+              view: ScrolledView.swipeBack,
+              leavesToo: true,
+              late: 1,
+              raster: const Duration(milliseconds: 40),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a finger swipes the chat back to the edge and lets go there, then swipes it so again at once, and a minute passes, '
+        'then the server is told of two swipes back.',
+        (tester) async {
+          await show(tester);
+
+          await holdBack(tester, left: true, across: .33);
+          await goOnBack(tester, left: true, from: .33, to: 0);
+          await letGoToStay(tester);
+          await holdBack(tester, left: true, across: .33);
+          await goOnBack(tester, left: true, from: .33, to: 0);
+          await letGoToStay(tester);
+          drawn.tell();
+          await letAMinutePass(tester);
+
+          expect(
+            [for (final told in scrollsTold(backend)) told.view],
+            [ScrolledView.swipeBack, ScrolledView.swipeBack],
+          );
+        },
+      );
+
+      testWidgets(
+        'when a finger swipes the chat back, rests there for five seconds, goes on and lets go, and a minute passes, '
+        'then the server is told of one swipe back.',
+        (tester) async {
+          await show(tester);
+
+          await holdBack(tester, left: true, across: .2);
+          drawn.tell();
+          await tester.pump(const Duration(seconds: 5));
+          await goOnBack(tester, left: true, from: .2, to: .33);
+          await letGoBack(tester);
+          await settle(tester);
+          drawn.tell();
+          await letAMinutePass(tester);
+
+          expect(
+            [for (final told in scrollsTold(backend)) told.view],
+            [ScrolledView.swipeBack],
+          );
         },
       );
 
