@@ -101,6 +101,24 @@ void main() {
       what: 'its agent ready',
     );
 
+    /// Waits until the session chat [chatId] brings in is in: its question
+    /// answered, which comes a while after its launch returns, then loaded,
+    /// and its agent at its prompt.
+    Future<void> untilIn(ChatWorld world, int chatId) async {
+      await until(
+        () => world.terminals.pressed.isNotEmpty,
+        what: 'its question answered',
+      );
+      await until(
+        () => switch (world.list.rowOf(chatId)) {
+          final row? => row.comingIn == null,
+          null => false,
+        },
+        what: 'its session in',
+      );
+      await untilReady(world, chatId);
+    }
+
     group('Given a home in no repository,', () {
       late String home;
       late ChatWorld world;
@@ -230,11 +248,15 @@ void main() {
                 stop: true,
               ),
             );
+            await untilIn(world, agent.chatId);
           });
 
           test('then it comes in, Yes chosen in its terminal once.', () {
             expect(
-              [agent.live, world.terminals.pressed],
+              [
+                world.agents.agentOf(agent.chatId)?.live,
+                world.terminals.pressed,
+              ],
               [
                 true,
                 ['${agent.id} down enter'],
@@ -292,10 +314,7 @@ void main() {
               procStart: process.procStart,
               status: 'idle',
             );
-            await until(
-              () => world.terminals.pressed.isNotEmpty,
-              what: 'its question answered',
-            );
+            await untilIn(world, chatId);
 
             expect(world.terminals.pressed, [
               '${world.agents.agentOf(chatId)!.id} down enter',
@@ -350,10 +369,7 @@ void main() {
               procStart: process.procStart,
               status: 'idle',
             );
-            await until(
-              () => after.terminals.pressed.isNotEmpty,
-              what: 'its question answered',
-            );
+            await untilIn(after, chatId);
 
             expect(after.terminals.pressed, [
               '${after.agents.agentOf(chatId)!.id} down enter',
