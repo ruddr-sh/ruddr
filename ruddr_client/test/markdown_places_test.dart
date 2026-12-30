@@ -100,19 +100,46 @@ void main() {
     ]);
   });
 
-  test('Given links and an image, '
+  test('Given links, '
       'when the file is read, '
       'then the words alone are its letters, and an address as it is.', () {
     const file =
-        'See [the **map**](https://example.com/a "Map"), ![a chart](c.png), '
+        'See [the **map**](https://example.com/a "Map"), '
         '<https://example.com/b> and https://example.com/c';
 
     final places = paragraphIn(file);
 
     expect(
       written(file, places).join(),
-      'See the map, a chart, https://example.com/b and https://example.com/c',
+      'See the map, https://example.com/b and https://example.com/c',
     );
+  });
+
+  test('Given a picture named by words of its own among words, '
+      'when the file is read, '
+      "then each letter of its name takes all that's written of it.", () {
+    const file = 'See ![bar](a.png) now';
+
+    final places = paragraphIn(file);
+
+    expect(written(file, places), [
+      ...['S', 'e', 'e', ' '],
+      ...['![bar](a.png)', '![bar](a.png)', '![bar](a.png)'],
+      ...[' ', 'n', 'o', 'w'],
+    ]);
+  });
+
+  test('Given a picture among words, a line break in the ones that name it, '
+      'when the file is read, '
+      "then a letter of its name takes all that's written of it.", () {
+    const file = 'one ![two  \nthree](tide.png) four';
+
+    final places = paragraphIn(file);
+
+    expect(places.rangeOf(4, 5), (
+      from: file.indexOf('!'),
+      to: file.indexOf(' four'),
+    ));
   });
 
   test('Given a picture with no words of its own among words, '

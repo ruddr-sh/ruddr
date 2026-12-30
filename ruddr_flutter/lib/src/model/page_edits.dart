@@ -479,8 +479,23 @@ Typed? erasedBefore(TypedCaret caret) {
   }
   if (at == 0) return null;
   final over = rows[at - 1];
-  // A picture over it stays.
-  if (over.fields.isEmpty) return null;
+  // A picture or a drawing over it is taken first, and goes by the next.
+  if (over.fields.isEmpty) {
+    if (page.thingsOf(over).firstOrNull
+        case (:final from, :final to, each: _, first: _)?) {
+      final (base, extent) = (PagePlace.written(from), PagePlace.written(to));
+      if (!row.isMade || row.fields.first.length > 0) {
+        return Typed(text, base, extent);
+      }
+      final end = page.endOf(row.first - _blanksOf(caret, row));
+      return Typed(
+        text.replaceRange(end, page.endOf(row.first), ''),
+        base,
+        extent,
+      );
+    }
+    return null;
+  }
   final last = over.fields.last;
   final to = last.placeAt(last.length);
   if (over.isShut || row.isShut && !over.isMade) {
@@ -544,14 +559,31 @@ Typed? erasedAfter(TypedCaret caret) {
     return _put(text, field.fromOf(letter), field.toOf(last), '');
   }
   if (row.kind == TypedKind.cells) return null;
-  if (at + 1 == rows.length || rows[at + 1].fields.isEmpty) return null;
+  if (at + 1 == rows.length) return null;
+  final under = rows[at + 1];
+  final thing = under.fields.isEmpty ? page.thingsOf(under).firstOrNull : null;
+  if (under.fields.isEmpty && thing == null) return null;
   if (row.isMade && field.length == 0) {
     final from = page.starts[row.first - 1];
     final last = row.first - 1 + _blanksOf(caret, row);
     if (last >= page.starts.length) return null;
     final by = page.starts[last] - from;
-    final next = rows[at + 1].fields.first.fileAt(0);
+    if (thing != null) {
+      return Typed(
+        text.replaceRange(from, from + by, ''),
+        PagePlace.written(thing.from - by),
+        PagePlace.written(thing.to - by),
+      );
+    }
+    final next = under.fields.first.fileAt(0);
     return _put(text, from, from + by, '', caret: PagePlace.written(next - by));
+  }
+  if (thing != null) {
+    return Typed(
+      text,
+      PagePlace.written(thing.from),
+      PagePlace.written(thing.to),
+    );
   }
   final made = erasedBefore(TypedCaret(page, rows, at + 1, 0, 0));
   // The caret stays where it stood, wherever the next block's words went.

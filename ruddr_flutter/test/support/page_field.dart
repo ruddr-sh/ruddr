@@ -16,6 +16,8 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
 import 'package:ruddr_flutter/src/widgets/wheel_glide.dart';
 
+import 'descendant.dart';
+
 // The Markdown page you type in, on the screen ([PageField]; docs.md, *You type
 // into the page*; A757).
 
@@ -70,13 +72,14 @@ Future<ScrollController> showPageField(
         scroll: scroll,
         focus: focus,
         autofocus: autofocus,
-        list: (rows, bodyOf, {glides = true}) => PageRows(
+        list: (rows, bodyOf, {glides = true, floats}) => PageRows(
           rows: rows,
           places: places,
           scroll: scroll,
           bodyOf: bodyOf,
           pictures: pictures,
           glides: glides,
+          floats: floats,
         ),
         changes: changes,
         onDid: said?.add,
@@ -87,12 +90,19 @@ Future<ScrollController> showPageField(
   return scroll;
 }
 
-/// The words drawn that read [text], a row's or a cell's.
+/// The words drawn in the page that read [text], letter by letter, a row's or a
+/// cell's: what's round the page may say them too, as the phone's head does a page's
+/// title.
 RenderParagraph wordsDrawn(WidgetTester tester, String text) =>
     tester.renderObject(
-      find.byWidgetPredicate(
-        (widget) => widget is RichText && widget.text.toPlainText() == text,
-        description: 'the words "$text"',
+      descendant(
+        of: find.byType(PageBody),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is RichText &&
+              widget.text.toPlainText(includeSemanticsLabels: false) == text,
+          description: 'the words "$text"',
+        ),
       ),
     );
 

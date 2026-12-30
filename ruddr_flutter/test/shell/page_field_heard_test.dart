@@ -1,12 +1,17 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/shell/diagram.dart' show DiagramRead;
 import 'package:ruddr_flutter/src/shell/page_field.dart' show PageField;
+import 'package:ruddr_flutter/src/shell/page_texts.dart' show picturesBeside;
 
 import '../support/motion.dart' show settle;
 import '../support/page_field.dart';
 import '../support/page_typing.dart';
+import '../support/readme_page.dart' show dial;
 import '../support/semantics.dart';
 
 // What a screen reader hears of a Markdown page as you type in it (docs.md, *You type
@@ -16,6 +21,16 @@ import '../support/semantics.dart';
 /// What was said aloud since it was last asked.
 List<String> _said(WidgetTester tester) => [
   for (final each in tester.takeAnnouncements()) each.message,
+];
+
+/// The names of what a screen reader hears has the keys.
+List<String> _withKeys() => [
+  for (final node in screenReaderNodes())
+    if (node.getSemanticsData() case SemanticsData(
+      :final label,
+      :final flagsCollection,
+    ) when flagsCollection.isFocused == Tristate.isTrue)
+      label,
 ];
 
 /// Has a screen reader do [action], with [args], on the field that has the keys.
@@ -338,6 +353,46 @@ void main() {
       expect(written(typing), '# Ti¦des\n\nHigh water at noon.');
     },
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
+  testWidgets(
+    'Given the caret at the start of the words under a Mermaid drawing, '
+    'when Backspace is pressed, which selects it, '
+    'then the drawing is the one thing with the keys, heard as a diagram.',
+    (tester) async {
+      final typing = typingIn(
+        'one\n\n```mermaid\nflowchart LR\n  disk --> copy\n```\n\n¦two',
+        draws: DiagramRead.draws,
+      );
+      await showPageField(tester, typing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+
+      expect(_withKeys(), ['Diagram']);
+    },
+  );
+
+  testWidgets(
+    "Given the caret at the start of the words under a picture, "
+    'when Backspace is pressed, which selects it, '
+    'then the picture is the one thing with the keys, heard by its own words.',
+    (tester) async {
+      final typing = typingIn('one\n\n![The tide at noon](tide.png)\n\n¦two');
+      final pictures = picturesBeside(
+        'README.md',
+        at: '1',
+        read: (_) async => dial,
+      );
+      addTearDown(pictures.dispose);
+      await showPageField(tester, typing, pictures: pictures);
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+      await tester.pump();
+
+      expect(_withKeys(), ['The tide at noon']);
+    },
   );
 
   testWidgets('Given a page whose paragraph you changed and a line you added, '

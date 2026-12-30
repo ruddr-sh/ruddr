@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/markdown_file.dart' show FileLines, MarkdownCode;
 
 import 'markdown_edits.dart';
 import 'page_edits.dart';
@@ -12,7 +13,8 @@ import 'page_text.dart';
 // and a screen reader make the same calls, and each says what it did ([PageDid]).
 
 /// The page's text at one moment, what's selected of it, from [base] to [extent],
-/// the caret's, and the blank lines you [made], each of which has a row. With
+/// the caret's, the blank lines you [made], each of which has a row, and the lines you
+/// [opened] to write a picture in as the file has it, until the caret leaves them. With
 /// [ends], the caret stands at the end of the line over its letter's, where one
 /// goes on under it with no room between them.
 @immutable
@@ -23,6 +25,7 @@ final class PageTyped {
     this.extent, {
     this.ends = false,
     this.made = const {},
+    this.opened,
   });
 
   final String text;
@@ -31,6 +34,9 @@ final class PageTyped {
   final bool ends;
   final Set<int> made;
 
+  /// A drawing's are open while the caret is in them, with none here (A760).
+  final PageOpened? opened;
+
   @override
   bool operator ==(Object other) =>
       other is PageTyped &&
@@ -38,10 +44,12 @@ final class PageTyped {
       other.base == base &&
       other.extent == extent &&
       other.ends == ends &&
-      setEquals(other.made, made);
+      setEquals(other.made, made) &&
+      other.opened == opened;
 
   @override
-  int get hashCode => Object.hash(text, base, extent, ends, made.length);
+  int get hashCode =>
+      Object.hash(text, base, extent, ends, made.length, opened);
 }
 
 /// A Markdown page you type in, over your changes to it ([MarkdownEdits]), whose
@@ -90,6 +98,46 @@ class PageTyping extends ValueNotifier<PageTyped> {
     };
   }
 
+  /// The lines that [now] has opened, with all of the blocks they've come to reach
+  /// into; none once both of its ends are elsewhere.
+  PageOpened? _openIn(PageTyped now) {
+    if (now.opened case (:final lines, :final held)?) {
+      final whole = _page.wholeLines(lines);
+      if (!_isOn(whole, now.base) && !_isOn(whole, now.extent)) return null;
+      return (
+        lines: whole,
+        held: (
+          was: held.was,
+          most: math.max(held.most, _page.longestIn(whole)),
+        ),
+      );
+    }
+    return null;
+  }
+
+  bool _isOn(FileLines lines, PagePlace place) {
+    final line = _page.lineOf(place.offset);
+    return line >= lines.first && line <= lines.last;
+  }
+
+  /// The lines opened as they are in [text], what the page becomes; none where what
+  /// changes goes out of them.
+  PageOpened? _openedAs(String text) {
+    final opened = value.opened;
+    if (opened == null || text == value.text) return opened;
+    final was = _page;
+    final (:start, :end) = changedIn(was.text, text);
+    final (from, to) = (was.lineOf(start), was.lineOf(was.text.length - end));
+    final (lines: (:first, :last), :held) = opened;
+    if (from > last) return opened;
+    final by = TextLines(text).starts.length - was.starts.length;
+    if (to < first) {
+      return (lines: (first: first + by, last: last + by), held: held);
+    }
+    if (from < first || to > last) return null;
+    return (lines: (first: first, last: last + by), held: held);
+  }
+
   /// Your changes, with all you've typed.
   MarkdownEdits get edits => _edits;
   MarkdownEdits _edits;
@@ -113,6 +161,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
         moved(was.base),
         moved(was.extent),
         made: _madeIn(was, text),
+        opened: _openedAs(text),
       );
     } else {
       notifyListeners();
@@ -147,18 +196,216 @@ class PageTyping extends ValueNotifier<PageTyped> {
     // you leave it.
     _page = _page.settled(but: _page.placeOf(now.extent.offset)?.$1.card);
     final closed = _closedFor(now);
-    if (identical(_page, was) &&
-        setEquals(now.made, value.made) &&
-        mapEquals(closed, _closed)) {
-      super.value = now;
-      return;
+    final opened = _openIn(now);
+    if (!identical(_page, was) ||
+        !setEquals(now.made, value.made) ||
+        !mapEquals(closed, _closed) ||
+        opened != value.opened) {
+      _closed = closed;
+      _takesRows(now.made, opened);
     }
-    _closed = closed;
-    final rows = _page.rowsWith(now.made, closed: closed);
+    super.value = _shown(now, opened);
+  }
+
+  void _takesRows(Set<int> made, PageOpened? opened) {
+    final rows = _page.rowsWith(made, closed: _closed, opened: opened);
     _names = _namesOf(rows);
     _rows = rows;
-    super.value = now;
   }
+
+  // One thing drawn in place of what the file writes for it (A760).
+
+  /// [now], its lines [opened]. A caret where the page draws a picture or a drawing
+  /// would be seen nowhere, and what's typed would go in what the file writes for it:
+  /// that one is taken whole instead.
+  PageTyped _shown(PageTyped now, PageOpened? opened) {
+    final PageTyped(:text, :base, :extent, :ends, :made) = now;
+    final on = base.offset == extent.offset ? _thingOn(extent.offset) : null;
+    if (on == null && opened == now.opened) return now;
+    return PageTyped(
+      text,
+      on == null ? base : PagePlace.written(on.thing.from),
+      on == null ? extent : PagePlace.written(on.thing.to),
+      ends: ends && on == null,
+      made: made,
+      opened: opened,
+    );
+  }
+
+  /// The thing that the page draws where the file has [offset], and its row, where no
+  /// caret can be seen: at the edges of one that stands alone too.
+  ({int at, PageThing thing})? _thingOn(int offset) {
+    final line = _page.lineOf(offset);
+    for (final (at, row) in _rows.indexed) {
+      // A drawing's fences stand over its first line and under its last.
+      if (row.last < line - 1) continue;
+      if (row.first > line + 1) return null;
+      for (final thing in _page.thingsOf(row)) {
+        final (:from, :to, each: _, :first) = thing;
+        if (first == null
+            ? from <= offset && offset <= to
+            : from < offset && offset < to) {
+          return (at: at, thing: thing);
+        }
+      }
+    }
+    return null;
+  }
+
+  /// The one that stands alone where the caret's end of what's selected is.
+  ({int at, PageThing thing})? get _caretOn =>
+      switch (_thingOn(value.extent.offset)) {
+        final on? when on.thing.first == null => on,
+        _ => null,
+      };
+
+  /// Whether the caret's end of what's selected is at a picture or a drawing that
+  /// stands alone, with no letter there to go on from.
+  bool get isOnThing => _caretOn != null;
+
+  /// The thing selected, whole and alone, and the row that draws it; null for
+  /// anything else.
+  ({int at, PageThing thing})? get taken {
+    if (identical(_takenFor, value)) return _taken;
+    _takenFor = value;
+    return _taken = selects ? _thingFrom(selected) : null;
+  }
+
+  PageTyped? _takenFor;
+  ({int at, PageThing thing})? _taken;
+
+  ({int at, PageThing thing})? _thingFrom(
+    ({PagePlace from, PagePlace to}) all,
+  ) {
+    final (from: PagePlace(offset: from), to: PagePlace(offset: to)) = all;
+    final line = _page.lineOf(from);
+    for (final (at, row) in _rows.indexed) {
+      // The first of a drawing's lines stands under its fence.
+      if (row.first > line + 1) return null;
+      if (row.last < line) continue;
+      for (final thing in _page.thingsOf(row)) {
+        if (thing.from == from && thing.to == to) return (at: at, thing: thing);
+      }
+    }
+    return null;
+  }
+
+  /// That one, where its row has no other words, so that no caret stands beside it.
+  ({int at, PageThing thing})? get takenAlone => switch (taken) {
+    final taken? when taken.thing.first == null => taken,
+    _ => null,
+  };
+
+  /// Opens the lines that the file writes [thing] of the row [at] on, to type in them
+  /// as they are until the caret leaves them: a drawing's as the code block they are,
+  /// the caret in its first, and any other's the caret before it.
+  void open(int at, PageThing thing) {
+    final row = _rows[at];
+    if (row.isDiagram) {
+      final lines = _page.diagrams[row.card]?.rows ?? const [];
+      final first = lines.expand((line) => line.fields).firstOrNull;
+      if (first != null) moveTo(first.placeAt(0));
+      return;
+    }
+    final lines = _page.wholeLines((first: row.first, last: row.last));
+    final to = PagePlace.written(thing.from);
+    _next = null;
+    value = PageTyped(
+      value.text,
+      to,
+      to,
+      made: value.made,
+      opened: (lines: lines, held: _page.heldAt(lines)),
+    );
+  }
+
+  /// Leaves the lines you opened, as Escape does: what they write is drawn again, and
+  /// selected whole; with nothing of theirs to draw, the caret goes on from them.
+  /// Whether it was in any.
+  bool leave() {
+    final row = caret.row;
+    if (row.isOpened) {
+      shut();
+      return true;
+    }
+    final code = row.card;
+    final draws = this.draws;
+    if (!row.asLines || draws == null || code is! MarkdownCode) return false;
+    if (draws(_page.diagrams[code]?.words ?? '')) {
+      final (:from, :to, each: _, first: _) = _page.thingOn((
+        first: code.lines.first + row.lineBy,
+        last: code.lines.last + row.lineBy,
+      ));
+      select(PagePlace.written(from), PagePlace.written(to));
+      return true;
+    }
+    final at = caret.at;
+    bool isElse(TypedRow row) =>
+        row.fields.isNotEmpty && !identical(row.card, code);
+    if (_rows.skip(at).where(isElse).firstOrNull case final under?) {
+      moveTo(under.fields.first.placeAt(0));
+    } else if (_rows.take(at).where(isElse).lastOrNull case final over?) {
+      moveTo(over.fields.last.placeAt(over.fields.last.length));
+    }
+    return true;
+  }
+
+  /// Draws again what the lines you opened write: what's selected in them is selected
+  /// as the page draws it, a picture whole, and the caret stands at the letter it was
+  /// at, or takes the picture it was on.
+  void shut() {
+    if (value.opened == null) return;
+    final (:from, :to) = selected;
+    _takesRows(value.made, null);
+    final (start, end) = (_drawnAt(from.offset), _drawnAt(to.offset));
+    _next = null;
+    value = PageTyped(value.text, start.from, end.to, made: value.made);
+  }
+
+  /// Where the page shows what the file has at [offset], anywhere in what it writes for
+  /// it: a letter's place, or the ends of the picture there.
+  ({PagePlace from, PagePlace to}) _drawnAt(int offset) {
+    final line = _page.lineOf(offset);
+    for (final row in _rows) {
+      if (row.first > line || row.last < line) continue;
+      for (final (:from, :to, each: _, first: _) in _page.thingsOf(row)) {
+        if (from <= offset && offset <= to) {
+          return (from: PagePlace.written(from), to: PagePlace.written(to));
+        }
+      }
+    }
+    final TypedCaret(:field, :letter) = caretAt(PagePlace.written(offset));
+    final place = field.placeAt(letter);
+    return (from: place, to: place);
+  }
+
+  /// Whether both ends of what's selected are in the lines you opened, which are typed
+  /// in as the file has them.
+  bool get _isRaw => switch (value.opened) {
+    (:final lines, held: _)? =>
+      _isOn(lines, value.base) && _isOn(lines, value.extent),
+    null => false,
+  };
+
+  /// [put] in the place of the file's from [from] up to [to], as it is: in the lines you
+  /// opened, which have as many more or fewer as it brings.
+  PageDid? _raw(int from, int to, String put) {
+    final text = _page.text;
+    int breaksIn(String words) => '\n'.allMatches(words).length;
+    final by = breaksIn(put) - breaksIn(text.substring(from, to));
+    return _make(
+      Typed.written(text.replaceRange(from, to, put), from + put.length),
+      opened: switch (value.opened) {
+        (lines: (:final first, :final last), :final held)? => (
+          lines: (first: first, last: last + by),
+          held: held,
+        ),
+        null => null,
+      },
+    );
+  }
+
+  static final _lead = RegExp(r'^[ \t>]*');
 
   /// What names each of [rows]: at the head of the page and at its foot, those
   /// drawn as they were keep theirs; between the two, they keep them in order,
@@ -237,22 +484,70 @@ class PageTyping extends ValueNotifier<PageTyped> {
   }
 
   /// The place a letter on from the caret's, or [back]: into the row beside at an
-  /// end of its words.
-  PagePlace beside({required bool back}) {
-    final TypedCaret(:at, :each, :field, :letter) = caret;
-    if (letter != (back ? 0 : field.length)) {
-      return field.placeAt(back ? field.before(letter) : field.after(letter));
-    }
+  /// end of its words, and past one picture or drawing that stands alone, as past a
+  /// letter ([nextFrom]). From one taken whole, that's the one it goes past, but with
+  /// [extend], where it stays selected.
+  PagePlace beside({required bool back, bool extend = false}) {
     final by = back ? -1 : 1;
-    var row = at;
-    var next = each + by;
-    while (next < 0 || next >= _rows[row].fields.length) {
-      row += by;
-      if (row < 0 || row >= _rows.length) return value.extent;
-      next = back ? _rows[row].fields.length - 1 : 0;
+    final int from;
+    PageThing? past, over;
+    if (_caretOn case (:final at, :final thing)?) {
+      final offset = value.extent.offset;
+      if (takenAlone != null) {
+        (from, past, over) = (at + by, thing, extend ? null : thing);
+      } else if (back ? offset <= thing.from : offset >= thing.to) {
+        (from, past) = (at + by, thing);
+      } else {
+        from = at;
+      }
+    } else {
+      final TypedCaret(:at, :row, :each, :field, :letter) = caret;
+      if (letter != (back ? 0 : field.length)) {
+        return field.placeAt(back ? field.before(letter) : field.after(letter));
+      }
+      final next = each + by;
+      if (next >= 0 && next < row.fields.length) {
+        final beside = row.fields[next];
+        return beside.placeAt(back ? beside.length : 0);
+      }
+      from = at + by;
     }
-    final beside = _rows[row].fields[next];
-    return beside.placeAt(back ? beside.length : 0);
+    final (:row, :on) = nextFrom(from, back: back, past: past, over: over);
+    if (on != null) return on;
+    if (row < 0 || row >= _rows.length) return value.extent;
+    final fields = _rows[row].fields;
+    return back
+        ? fields.last.placeAt(fields.last.length)
+        : fields.first.placeAt(0);
+  }
+
+  /// The first row with words from the row [from] on, or [back], past one picture or
+  /// drawing that stands alone at most. Where another comes next, or nothing, there's no
+  /// place for a caret after that one: [on] is the next one's near edge, or its own far
+  /// one, and a caret there takes the one it's at whole ([_shown]).
+  ///
+  /// [past] is left behind already; and [over] is the one it went past.
+  ({int row, PagePlace? on}) nextFrom(
+    int from, {
+    required bool back,
+    PageThing? past,
+    PageThing? over,
+  }) {
+    var row = from;
+    for (; row >= 0 && row < _rows.length; back ? row-- : row++) {
+      if (_rows[row].fields.isNotEmpty) return (row: row, on: null);
+      final thing = _page.thingsOf(_rows[row]).firstOrNull;
+      // Each line of a drawing says the one it is.
+      if (thing == null || thing == past || thing == over) continue;
+      if (over != null) {
+        return (row: row, on: PagePlace.written(back ? thing.to : thing.from));
+      }
+      over = thing;
+    }
+    return (
+      row: row,
+      on: over == null ? null : PagePlace.written(back ? over.from : over.to),
+    );
   }
 
   /// Puts the caret at [place], or, with [extend], takes what's selected there.
@@ -270,7 +565,14 @@ class PageTyping extends ValueNotifier<PageTyped> {
 
   void select(PagePlace base, PagePlace extent, {bool ends = false}) {
     _next = null;
-    value = PageTyped(value.text, base, extent, ends: ends, made: value.made);
+    value = PageTyped(
+      value.text,
+      base,
+      extent,
+      ends: ends,
+      made: value.made,
+      opened: value.opened,
+    );
   }
 
   void selectAll() =>
@@ -279,7 +581,10 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// What's selected, as Markdown; null for nothing.
   String? get copied {
     final (:from, :to) = selected;
-    return selects ? markdownOf(_page, from.offset, to.offset) : null;
+    if (!selects) return null;
+    return _isRaw || taken != null
+        ? _page.text.substring(from.offset, to.offset)
+        : markdownOf(_page, from.offset, to.offset);
   }
 
   // What a key does.
@@ -287,6 +592,9 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// [put] typed, or pasted, at the caret or in the place of what's selected.
   PageDid? type(String put) {
     final (from: PagePlace(offset: from), to: PagePlace(offset: to)) = selected;
+    if (_isRaw || takenAlone != null) {
+      return selects || put.isNotEmpty ? _raw(from, to, put) : null;
+    }
     if (!selects && caret.row.isShut) return null;
     if (put.isEmpty) return selects ? _make(cut(_page, from, to)) : null;
     if (!selects) {
@@ -322,6 +630,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// The letters from [first] up to [last] of the caret's words replaced by
   /// [put]: what a keyboard that spells a letter in several goes says.
   PageDid? retype(int first, int last, String put) {
+    if (takenAlone != null) return type(put);
     final field = caret.field;
     if (first < last) {
       final next = _next;
@@ -330,6 +639,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
         PagePlace.written(field.fromOf(first)),
         PagePlace.written(field.toOf(last - 1)),
         made: value.made,
+        opened: value.opened,
       );
       _next = next;
     }
@@ -376,7 +686,23 @@ class PageTyping extends ValueNotifier<PageTyped> {
   }
 
   /// Enter, or, [soft], Shift+Enter.
+  ///
+  /// With one thing taken that stands alone, a line under it, as no caret stands beside
+  /// it to start one from.
   PageDid? enter({bool soft = false}) {
+    if (_isRaw) {
+      final (:from, :to) = selected;
+      final lead = _lead.stringMatch(_page.lineAt(_page.lineOf(from.offset)))!;
+      return _raw(from.offset, to.offset, '\n$lead');
+    }
+    if (takenAlone case (at: _, :final thing)?) {
+      return _make(
+        Typed.written(
+          _page.text.replaceRange(thing.to, thing.to, '\n\n'),
+          thing.to + 2,
+        ),
+      );
+    }
     if (selects) type('');
     final at = caret;
     final TypedCaret(:field, :letter, :offset) = at;
@@ -390,10 +716,12 @@ class PageTyping extends ValueNotifier<PageTyped> {
   }
 
   /// Tab, or, [back], Shift+Tab.
-  PageDid? tab({bool back = false}) => _make(tabbed(caret, isBack: back));
+  PageDid? tab({bool back = false}) =>
+      _isRaw || takenAlone != null ? null : _make(tabbed(caret, isBack: back));
 
   /// Whether [tab] does anything where the caret is.
   bool tabs({bool back = false}) {
+    if (_isRaw || takenAlone != null) return false;
     final Typed(:text, :base, :extent) = tabbed(caret, isBack: back);
     return text != value.text || base != value.extent || extent != value.extent;
   }
@@ -403,11 +731,19 @@ class PageTyping extends ValueNotifier<PageTyped> {
   PageDid? erase({bool forward = false}) {
     if (selects) return type('');
     final TypedCaret(:row, :field, :letter) = caret;
+    if (_isRaw && letter == (forward ? field.length : 0)) {
+      // The line's own end, but for the one the first begins after, and the last's.
+      final (:first, :last) = value.opened!.lines;
+      if (row.first == (forward ? last : first)) return null;
+      final at = value.extent.offset;
+      return forward ? _raw(at, at + 1, '') : _raw(at - 1, at, '');
+    }
     if (row.isShut && (forward ? letter == 0 : letter > 0)) return null;
     if (forward ? letter < field.length : letter > 0) {
       final first = forward ? letter : field.before(letter);
       final end = forward ? field.after(letter) : letter;
-      return _make(cut(_page, field.fromOf(first), field.toOf(end - 1)));
+      final (from, to) = (field.fromOf(first), field.toOf(end - 1));
+      return _isRaw ? _raw(from, to, '') : _make(cut(_page, from, to));
     }
     final made = forward ? erasedAfter(caret) : erasedBefore(caret);
     return made == null ? null : _make(made);
@@ -418,11 +754,22 @@ class PageTyping extends ValueNotifier<PageTyped> {
     if (selects) return type('');
     final (at, offset) = (value.extent.offset, place.offset);
     if (offset == at) return null;
-    return _make(cut(_page, math.min(offset, at), math.max(offset, at)));
+    final (from, to) = (math.min(offset, at), math.max(offset, at));
+    if (_isRaw) {
+      return _isOn(value.opened!.lines, place) ? _raw(from, to, '') : null;
+    }
+    // One that stands alone on the way is taken first, as by the key for a letter.
+    final isPast = _rows.any(
+      (row) =>
+          row.fields.isEmpty &&
+          _page.thingsOf(row).any((it) => from <= it.from && it.to <= to),
+    );
+    return isPast ? erase(forward: offset > at) : _make(cut(_page, from, to));
   }
 
   /// Ctrl+B, or Ctrl+I where not [bold]: what's selected, or what's typed next.
   PageDid? mark({required bool bold}) {
+    if (_isRaw || takenAlone != null) return null;
     if (selects) {
       final (:from, :to) = selected;
       final made = toggled(_page, from.offset, to.offset, isBold: bold);
@@ -456,6 +803,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
       value.extent,
       ends: value.ends,
       made: value.made,
+      opened: _openedAs(made.text),
     );
     return made.did;
   }
@@ -479,17 +827,20 @@ class PageTyping extends ValueNotifier<PageTyped> {
       moved(value.extent),
       ends: value.ends,
       made: _madeIn(value, text),
+      opened: _openedAs(text),
     );
   }
 
-  /// [left] is a line that all its words left, whose row stays.
-  PageDid? _make(Typed made, {int? left}) {
+  /// [left] is a line that all its words left, whose row stays; [opened] the lines you
+  /// opened, where the text can't tell, as of two line breaks in a row, which came.
+  PageDid? _make(Typed made, {int? left, PageOpened? opened}) {
     _next = null;
     value = PageTyped(
       made.text,
       made.base,
       made.extent,
       made: _madeIn(value, made.text, caret: made.extent.offset, left: left),
+      opened: opened ?? _openedAs(made.text),
     );
     return made.did;
   }

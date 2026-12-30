@@ -1,11 +1,12 @@
 part of 'page_field.dart';
 
 // What a finger does in the page you type in (docs.md, *You type into the page*;
-// design page 151; A762): a tap puts the caret where you touch, a second one or a
-// hold takes the word there, and a drag scrolls the page. The handles under the
-// caret and at the ends of what's selected, the lens over a moving one and the menu
+// design page 151; A762): a tap puts the caret where you touch, or takes a picture or
+// a drawing whole (A760), a second one or a hold takes the word there, and a drag
+// scrolls the page. The handles under the caret and at the ends of what's selected, but
+// for one thing taken whole, which has its ring, the lens over a moving one and the menu
 // are the system's own, as in a field of the app's ([SelectionOverlay]); what each
-// takes is what a click takes ([_PageFieldState._takenAt]).
+// takes is what a click takes ([_PageFieldState._takeAt]).
 
 /// Whether [kind] touches the page, as a finger or a pen does.
 bool _touches(PointerDeviceKind? kind) => switch (kind) {
@@ -73,13 +74,13 @@ class _Fingers {
       _field._do(() => _typing.tick(row), follows: false);
       return;
     }
-    final to = _field._takenAt(global, 1);
-    if (to == null) return _field._asksKeys();
-    final wasThere =
-        _field.widget.focus.hasFocus &&
-        !_typing.selects &&
-        _typing.value.extent == to.from;
-    _act(() => _typing.moveTo(to.from, ends: to.ends));
+    final had = _field.widget.focus.hasFocus;
+    final PageTyped(base: wasBase, extent: wasExtent) = _typing.value;
+    var takes = false;
+    _act(() => takes = _field._takeAt(global, clicks: 1, extend: false));
+    if (!takes) return _field._asksKeys();
+    final PageTyped(:base, :extent) = _typing.value;
+    final wasThere = had && base == wasBase && extent == wasExtent;
     _field._asksKeys();
     _stand();
     if (wasThere) _togglesMenu();
@@ -87,9 +88,10 @@ class _Fingers {
 
   /// A second tap where the first one was, or a third.
   void tapAgain(Offset global, int taps) {
-    final taken = _field._takenAt(global, taps);
-    if (taken == null || !_field.widget.focus.hasFocus) return;
-    _act(() => _typing.select(taken.from, taken.to));
+    if (!_field.widget.focus.hasFocus) return;
+    var takes = false;
+    _act(() => takes = _field._takeAt(global, clicks: taps, extend: false));
+    if (!takes) return;
     _stand();
     _opensMenu();
   }
@@ -98,7 +100,7 @@ class _Fingers {
   /// where it goes.
   void held(Offset global) {
     if (_isTaken()) return;
-    final taken = _field._takenAt(global, 2);
+    final taken = _field._rangeAt(global, 2);
     if (taken == null) return;
     unawaited(Feedback.forLongPress(_field.context));
     _drags = null;
@@ -134,6 +136,12 @@ class _Fingers {
   /// The handle a finger drags: the end that stays, and whether the one it drags is
   /// the first; none that stays, for the caret's own. Null while it drags none.
   ({PagePlace? stays, bool isStart})? _drags;
+
+  /// Whether that's the caret's own.
+  bool get dragsCaret => switch (_drags) {
+    (:final stays, isStart: _) => stays == null,
+    null => false,
+  };
 
   /// How far over the finger the letters are that its handle hangs from.
   var _lift = Offset.zero;
@@ -182,7 +190,7 @@ class _Fingers {
 
   /// Where the handles are in the row [name], in its own pixels.
   _HandlesIn standsIn(Object name) {
-    if (!holds.value) return (start: null, end: null);
+    if (!holds.value || _typing.taken != null) return (start: null, end: null);
     Offset? at(PagePlace place, {required bool ends}) {
       final caret = _typing.caretAt(place);
       if (_field._places[name] != caret.at) return null;
@@ -203,8 +211,13 @@ class _Fingers {
   }
 
   /// Where a caret stands at each end of what's selected, in the list's view: the
-  /// same twice for the caret alone. None where its row isn't laid out.
+  /// same twice for the caret alone, and for one thing taken whole, where it's drawn.
+  /// None where its row isn't laid out.
   ({Rect? start, Rect? end}) get _ends {
+    if (_typing.taken != null) {
+      final thing = _field._takenInView;
+      return (start: thing, end: thing);
+    }
     if (!_typing.selects) {
       final caret = _field._caretInView;
       return (start: caret, end: caret);
@@ -245,8 +258,9 @@ class _Fingers {
         caret != null &&
         caret.bottom > 0 &&
         caret.bottom <= view.size.height + _past;
-    _startShows.value = isInSight(start);
-    _endShows.value = isInSight(end);
+    final stand = _typing.taken == null;
+    _startShows.value = stand && isInSight(start);
+    _endShows.value = stand && isInSight(end);
     final selects = _typing.selects;
     over
       ..startHandleType = selects
@@ -316,7 +330,10 @@ class _Fingers {
     final view = _field._viewBox;
     final own = _field.context.findRenderObject();
     final caret = _field._caretInView;
-    if (view == null || own is! RenderBox || caret == null) {
+    if (view == null ||
+        own is! RenderBox ||
+        caret == null ||
+        _typing.takenAlone != null) {
       return MagnifierInfo.empty;
     }
     // As the lens has a selection area's ([phoneReadingLens]).

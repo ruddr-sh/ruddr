@@ -467,13 +467,13 @@ void main() {
   });
 
   group(
-    'Given a paragraph whose letters have no place that can be told, a line break in the words of its picture,',
+    "Given a table's row whose letters have no place that can be told, its task's box on the same line,",
     () {
       test(
         'when it is read to type in, '
         'then it stands as the file writes it, and a caret goes from one edge to the other.',
         () {
-          final typing = typingIn('¦one ![two  \nthree](tide.png) four');
+          final typing = typingIn('¦- [ ] | Near | Deep |\n  |---|---|');
 
           typing.moveTo(typing.beside(back: false));
 
@@ -485,8 +485,8 @@ void main() {
             ),
             (
               kind: TypedKind.shut,
-              shown: 'one ![two  \nthree](tide.png) four',
-              after: 'one ![two  \nthree](tide.png) four¦',
+              shown: '- [ ] | Near | Deep |',
+              after: '- [ ] | Near | Deep |¦\n  |---|---|',
             ),
           );
         },
@@ -494,24 +494,24 @@ void main() {
 
       test('when a letter is typed at its end and Backspace pressed, '
           'then the file stays as it is.', () {
-        final typing = typingIn('one ![two  \nthree](tide.png) four¦');
+        final typing = typingIn('- [ ] | Near | Deep |¦\n  |---|---|');
 
         typing
           ..type('x')
           ..erase();
 
-        expect(written(typing), 'one ![two  \nthree](tide.png) four¦');
+        expect(written(typing), '- [ ] | Near | Deep |¦\n  |---|---|');
       });
 
-      test('when Enter is pressed at its end and a letter typed, '
-          'then that one starts a paragraph after it.', () {
-        final typing = typingIn('one ![two  \nthree](tide.png) four¦');
+      test('when Enter is pressed at its start and a letter typed, '
+          'then that one starts a paragraph over it.', () {
+        final typing = typingIn('¦- [ ] | Near | Deep |\n  |---|---|');
 
         typing
           ..enter()
           ..type('x');
 
-        expect(written(typing), 'one ![two  \nthree](tide.png) four\n\nx¦');
+        expect(written(typing), 'x¦\n\n- [ ] | Near | Deep |\n  |---|---|');
       });
     },
   );
