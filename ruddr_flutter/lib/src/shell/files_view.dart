@@ -1392,6 +1392,10 @@ class _FilesCodeState extends ConsumerState<FilesCode>
   late final _marginIn = AnimationController(vsync: this);
   late final _marginInCurved = Motion.curved(_marginIn);
   bool _marginInSet = false;
+
+  /// Whether its cards stood beside the Markdown as it came to read: until its
+  /// page has told where its blocks are, each stays where it was by its lines.
+  bool _cardsStay = false;
   final _codeFocus = FocusNode();
   final _noteFocus = FocusNode();
 
@@ -1650,6 +1654,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       _comeBack(place);
       _modeWas = editing.mode;
       _rested.addListener(_putLayerSoon);
+      // Once the margin is out, nothing beside the page follows where its
+      // blocks stand (A742).
+      _marginIn.addStatusListener((status) {
+        if (status.isDismissed && mounted) setState(() {});
+      });
       editing
         ..actions = this
         ..addListener(_editingMoved);
@@ -1710,11 +1719,11 @@ class _FilesCodeState extends ConsumerState<FilesCode>
 
   /// Where the blocks of its notes stand on its page moved, to [places]: a new
   /// note's card follows its block as the page scrolls, and stays where the
-  /// block last showed as it scrolls out of sight, as a page's does.
-  void _pagePlaced(PagePlaces places) {
-    if (places.notes[_newNoteKey] case final rect? when rect != _clickedAt) {
-      setState(() => _clickedAt = rect);
-    }
+  /// block last showed as it scrolls out of sight, as a page's does. The cards
+  /// come once they [waited] for it.
+  void _pagePlaced(PagePlaces places, {required bool waited}) {
+    final rect = places.notes[_newNoteKey] ?? _clickedAt;
+    if (waited || rect != _clickedAt) setState(() => _clickedAt = rect);
   }
 
   /// The file's threads on its lines, as Files reads them now.
@@ -1781,6 +1790,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
       ],
       ring: ringed == null ? null : (path: '', text: ''),
       ringLines: ringed,
+      follows: _host!.follows,
     );
   }
 
@@ -2454,7 +2464,20 @@ class _FilesCodeState extends ConsumerState<FilesCode>
     );
     final under = widget.under;
     final shows = keepsMargin && under == null;
+    final stood = _marginInSet && !_marginIn.isDismissed;
     _moveMargin(shows);
+    // Its cards follow where the blocks of a Markdown file's page are while it
+    // reads, until it has slid out (A742). In Markdown they're by its lines.
+    if (_host case final host?) {
+      final follows = !_inCode && (shows || !_marginIn.isDismissed);
+      if (follows && !host.follows) _cardsStay = stood;
+      host
+        ..comes =
+            (_page!.failure ?? host.life.failure) == null &&
+            ref.watch(pagesRefusedProvider) == null
+        ..follow(on: follows);
+    }
+    final waits = !_inCode && (_host?.waits ?? false);
     _marginBeside = keepsMargin && !_inCode;
     // Its page's layer follows the threads, the card focused and a new
     // note's (A301).
@@ -2843,6 +2866,8 @@ class _FilesCodeState extends ConsumerState<FilesCode>
                       placeOf: _inCode
                           ? _codePlaceOf
                           : (key, _, _) => _pagePlaceOf(key, width: codeWidth),
+                      waits: waits && !_cardsStay,
+                      stays: waits && _cardsStay,
                       composer: switch (_new) {
                         final on? => (
                           on: on,
@@ -3220,6 +3245,8 @@ class _FilesMargin extends ConsumerStatefulWidget {
     required this.inCode,
     required this.relayout,
     required this.placeOf,
+    required this.waits,
+    required this.stays,
     required this.composer,
     required this.onClose,
     this.onLevel,
@@ -3257,6 +3284,11 @@ class _FilesMargin extends ConsumerStatefulWidget {
   /// Where the card [key]'s lines, first to last, stand, from the top of
   /// the code or the page beside it; null for lines that don't show.
   final Rect? Function(String key, int first, int last) placeOf;
+
+  /// Whether the page is yet to tell where they stand ([MarginCards.waits]),
+  /// or each card [stays] where it stood until then.
+  final bool waits;
+  final bool stays;
   final FilesComposer? composer;
   final VoidCallback onClose;
 
@@ -3352,6 +3384,8 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
       :inCode,
       :relayout,
       :placeOf,
+      :waits,
+      :stays,
       :composer,
       :onClose,
       :onLevel,
@@ -3490,12 +3524,16 @@ class _FilesMarginState extends ConsumerState<_FilesMargin>
                     top: foot + marginSide,
                     headFoot: foot,
                     elementOf: elementOf,
+                    waits: waits,
                     levels: (path, notes, inCode),
                     relayout: relayout,
                     rects: rects,
                     resting: rested,
                     cards: cards,
                     held: {
+                      if (stays)
+                        for (final MarginCard(:key) in cards)
+                          key: ?rects.value[key]?.top,
                       for (final MapEntry(:key, :value) in leaving.entries)
                         key: value.top,
                     },

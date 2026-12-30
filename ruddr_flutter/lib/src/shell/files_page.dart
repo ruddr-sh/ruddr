@@ -178,7 +178,8 @@ class FilesPage extends ChangeNotifier {
   }
 
   Future<void> _putNow() async {
-    if (_gone || _layering || life.shown == null) return;
+    if (life.shown == null) return life.opensWith(_layer);
+    if (_gone || _layering) return;
     final (layer, ownBar, going) = (_layer, _ownBar, _going);
     if (layer == life.put && going == null && ownBar == life.ownBar) return;
     _layering = true;

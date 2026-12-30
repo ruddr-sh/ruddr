@@ -457,6 +457,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   late final _marginInCurved = Motion.curved(_marginIn);
   bool _marginInSet = false;
 
+  /// Whether the line from what the phone's sheet holds to its element stands,
+  /// or fades out still ([PageThreadLine.onGone]).
+  bool _sheetLine = false;
+
   /// How wide the margin is, one for every page (L95): as the window keeps
   /// it, set as a drag on the line between it and the page follows the
   /// pointer, and brought to the width kept as that changes, as a double
@@ -504,6 +508,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     _views = ref.read(pageViewsProvider);
     final (life, left) = _views.take(widget.owner, widget.page);
     _life = life;
+    // Once the margin is out, nothing beside the page follows where its notes
+    // stand (A742).
+    _marginIn.addStatusListener((status) {
+      if (status.isDismissed && mounted) setState(() {});
+    });
     _host = PageHost(
       life,
       hears: _hear,
@@ -694,10 +703,18 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Takes up where the preview left the page, which showed it while its
   /// panel was away: moving only what moved there.
   void _catchUp(_Left left) {
+    // Lent, its page told the preview what that follows, which is nothing where
+    // its margin was put away: what follows here is asked for anew.
+    if (_host.follows) {
+      _host
+        ..follow(on: false)
+        ..follow(on: true);
+    }
     _host.places.value = left.places;
     _host.scroll.value = left.scroll;
     _element.value = (at: _element.value.at, viewport: left.viewport);
-    if (!identical(left.showingNotes, _showingNotes) ||
+    if (_host.waits ||
+        !identical(left.showingNotes, _showingNotes) ||
         !identical(left.showingQuestions, _showingQuestions)) {
       setState(() {
         _showingNotes = left.showingNotes;
@@ -889,7 +906,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   bool get _phone => FormFactor.of(context) == FormFactor.phone;
 
   void _hear(PageEvent event) {
-    if (event is PageReady || event is PageAt || event is PagePlaces) {
+    if (event is PageReady ||
+        event is PageAt ||
+        event is PagePlaces ||
+        event is PageDepth) {
       _spots.moved();
     }
     final reading = ref.read(pageReadingProvider(widget.page).notifier);
@@ -966,21 +986,23 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageFailed() || PageTitled() || PageAside():
         break;
       // Its host keeps them ([_placesMoved]).
-      case PagePlaces():
+      case PagePlaces() || PageDepth():
         break;
     }
   }
 
   /// Where the page's notes and questions stand moved, to [places]: the cards
-  /// follow the page in layout alone, but for one that comes or goes.
-  void _placesMoved(PagePlaces places) {
+  /// follow the page in layout alone, but for one that comes or goes, and as
+  /// they come, once they [waited] for it.
+  void _placesMoved(PagePlaces places, {required bool waited}) {
     Set<String> showing(Map<String, Rect?> places) => {
       for (final MapEntry(:key, :value) in places.entries)
         if (value != null) key,
     };
     final showingNotes = showing(places.notes);
     final showingQuestions = showing(places.questions);
-    if (!setEquals(showingNotes, _showingNotes) ||
+    if (waited ||
+        !setEquals(showingNotes, _showingNotes) ||
         !setEquals(showingQuestions, _showingQuestions)) {
       setState(() {
         _showingNotes = showingNotes;
@@ -988,6 +1010,12 @@ class _PagePaneState extends ConsumerState<PagePane>
       });
     }
   }
+
+  /// The phone's sheet's line has gone: the page tells no more where it goes,
+  /// but where another came meanwhile. Told as it builds, it's heard after.
+  void _sheetLineGone() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _sheetLine) setState(() => _sheetLine = false);
+  });
 
   /// Keeps where the layer found each note and question, as the list and
   /// the questions' order read them, and what each question's element is
@@ -1126,7 +1154,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   }
 
   Future<void> _sync() async {
-    if (!_here || _life.shown == null || _putting) return;
+    if (!_here) return;
+    if (_life.shown == null) return _life.opensWith(_wanted);
+    if (_putting) return;
     // One scrollbar beside the margin, the app's at its end (L95).
     final ownBar = !_margin;
     if (ownBar != _life.ownBar) {
@@ -1614,6 +1644,30 @@ class _PagePaneState extends ConsumerState<PagePane>
     // Escape's place, as the phone's sheet comes up or goes (A79): what it
     // takes is as it builds.
     _orderEscape();
+    // In the sheet, the thread or the question it holds draws its line.
+    final sheetThread = !_sheeted || !_listOpen || _composing
+        ? null
+        : switch (widget.shows) {
+            PageNoteShows(:final note) => '$_noteKey$note',
+            PageQuestionShows(:final question) when _questionRings =>
+              '$_questionKey${question.value}',
+            PageQuestionShows() || PageList() => null,
+          };
+    // On a Linux that has the app draw no pages, its page went to your browser
+    // (A485).
+    final elsewhere = ref.watch(pagesRefusedProvider) != null;
+    // The margin's cards and its line follow where the page's notes and
+    // questions are, until it has slid out, and the sheet's line until it has
+    // faded out: with none, the page tells none of it (A742).
+    _host
+      ..comes = viewWait == null && _life.failure == null && !elsewhere
+      ..follow(
+        on: _sheeted
+            ? sheetThread != null || _sheetLine
+            : margin || !_marginIn.isDismissed,
+      );
+    final sheetLine = _host.waits ? null : sheetThread;
+    if (sheetLine != null) _sheetLine = true;
     _wanted = PageLayer(
       notes: [
         for (final note in notes)
@@ -1674,6 +1728,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       // under its end, so that a go takes its last blocks above the sheet
       // too, as a Markdown file's in Files (A340; L435).
       under: _sheetUp ? sheetShareIn(context, _pageRoom) : 0,
+      follows: _host.follows,
     );
     _scheduleSync();
 
@@ -1840,10 +1895,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                   // what its view shows of that, as a web view's own error
                   // page (L256); else its page on its way into its view, a
                   // wait like the others, which keeps the face its reading
-                  // showed (L308; loading.md). On a Linux that has the app
-                  // draw none, it went to your browser, and its place says
+                  // showed (L308; loading.md). [elsewhere], its place says
                   // so (A485).
-                  final elsewhere = ref.watch(pagesRefusedProvider) != null;
                   final wait =
                       viewWait ??
                       pageFailedWait(
@@ -1950,17 +2003,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                             id: question,
                           ),
                         };
-                  // In the sheet, the thread or the question it holds draws
-                  // its line.
-                  final sheetThread = !_sheeted || !_listOpen || _composing
-                      ? null
-                      : switch (widget.shows) {
-                          PageNoteShows(:final note) => '$_noteKey$note',
-                          PageQuestionShows(:final question)
-                              when _questionRings =>
-                            '$_questionKey${question.value}',
-                          PageQuestionShows() || PageList() => null,
-                        };
                   return Stack(
                     fit: StackFit.expand,
                     // The phone's sheet runs under the system's bar (L128).
@@ -2029,7 +2071,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                               : widget.shows is PageList,
                           takesAll: _sheetTakesAll,
                           line: (sheetAt, moving) => PageThreadLine(
-                            card: sheetThread,
+                            card: sheetLine,
                             cards: _cards,
                             places: _host.places,
                             element: null,
@@ -2039,6 +2081,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                             sheetFirst: _sheetFirstLineIn(context),
                             moving: moving,
                             moment: _moments,
+                            onGone: _sheetLineGone,
                           ),
                           child: switch (heldInSheet(sheet)) {
                             final held? => ReadSelection(child: held),
@@ -2075,6 +2118,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     page: widget.page,
                                     shows: widget.shows,
                                     places: _host.places,
+                                    waits: _host.waits,
                                     showingNotes: _showingNotes,
                                     showingQuestions: _showingQuestions,
                                     pageWidth: pageWidth,
@@ -2123,7 +2167,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                             ),
                           ),
                         ),
-                      if (besideMargin)
+                      // Once its cards are at their elements.
+                      if (besideMargin && !_host.waits)
                         Positioned.fill(
                           child: IgnorePointer(
                             // As the pointer rests on a card, and as the

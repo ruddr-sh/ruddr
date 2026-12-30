@@ -451,6 +451,25 @@ class AgentPageLife extends PageLife<PageSurface> {
   PageLayer? get put => _put;
   PageLayer? _put;
 
+  /// The layer its page is to show with, as its pane wants it while it shows
+  /// none yet: what follows where its notes are has that from the frame that
+  /// shows it (A742).
+  void opensWith(PageLayer layer) => _opensWith = layer;
+  PageLayer? _opensWith;
+
+  /// The layer the view shown took before it showed, until its pane puts its
+  /// own, which has it answered from here where it's the same ([layer]): the
+  /// page is asked once (A742).
+  _LaidFirst? _laid;
+
+  void _setLaid(_LaidFirst? laid) {
+    _laid?.drop();
+    _laid = laid;
+  }
+
+  /// The layer its page wears, whether its pane put it or it came with it.
+  PageLayer? get _worn => _put ?? _laid?.layer;
+
   /// The view a newer version loads in, beside the one shown, until it
   /// takes its place.
   PageSurface? _beside;
@@ -561,7 +580,7 @@ class AgentPageLife extends PageLife<PageSurface> {
           switch (event) {
             case PageReady(:final address) || PageAt(:final address):
               _address = address;
-            case PagePlaces(:final y):
+            case PagePlaces(:final y) || PageDepth(:final y):
               _y = y;
             // As its view tells it, after its script was ready too, as on
             // what WebView2 shows for an error (L256).
@@ -691,15 +710,25 @@ class AgentPageLife extends PageLife<PageSurface> {
     // it, and the layer goes on it anew.
     _ownBar = true;
     _put = null;
-    await _dressView(surface, layer: false);
+    _setLaid(null);
+    await _dressView(surface);
     if (_stale(surface)) return;
     if (y != null) {
       await surface.scrollTo(y);
       _y = y;
     }
-    // Under the well, it shows once its view draws it there.
-    if (_well) await surface.drawn();
-    if (_stale(surface)) return;
+    PageLayer? opens;
+    do {
+      opens = _opensWith;
+      if (opens != null && opens.follows) {
+        final laid = await _layFirst(surface, opens);
+        if (_stale(surface)) return laid.drop();
+        _setLaid(laid);
+      }
+      // Under the well, it shows once its view draws it there.
+      if (_well) await surface.drawn();
+      if (_stale(surface)) return;
+    } while (_opensWith != opens);
     _shown = view.version;
     _well = false;
     _told();
@@ -715,6 +744,7 @@ class AgentPageLife extends PageLife<PageSurface> {
   Future<void> _loadBeside(PageVersion view) async {
     final shown = _surface;
     final beside = _fresh();
+    _LaidFirst? laid;
     _beside = beside;
     _besideAway = _paused || view.version == _awayVersion;
     if (_paused) beside.pause();
@@ -725,7 +755,8 @@ class AgentPageLife extends PageLife<PageSurface> {
       if (_stale(shown)) return;
       await beside.load(url);
       if (_stale(shown)) return;
-      await _dressView(beside, layer: true);
+      await _dressView(beside);
+      PageLayer? worn;
       double y, stood;
       while (true) {
         if (_stale(shown)) return;
@@ -738,9 +769,19 @@ class AgentPageLife extends PageLife<PageSurface> {
         y = await shown.scrollY();
         if (_stale(shown)) return;
         stood = await _standAs(shown, beside, view.version, y);
+        if (_stale(shown)) return;
+        // Once, where nothing moved meanwhile: what follows where its notes
+        // are has them as it stands now.
+        final last = worn;
+        worn = _worn;
+        if (worn != null && (worn.follows || worn != last)) {
+          laid?.drop();
+          laid = await _layFirst(beside, _layerIn(worn, view.version));
+          if (_stale(shown)) return;
+        }
         await beside.drawn();
         if (_stale(shown)) return;
-        if (_address == at && await shown.scrollY() == y) {
+        if (_address == at && _worn == worn && await shown.scrollY() == y) {
           if (!_holds) break;
           await (_letGo ??= Completer<void>()).future;
         }
@@ -751,8 +792,9 @@ class AgentPageLife extends PageLife<PageSurface> {
       _hear();
       _shown = view.version;
       _y = stood;
-      // Its layer goes on anew, for the places it finds in this version.
+      // Its pane puts its layer anew, for the places it finds in this version.
       _put = null;
+      _setLaid(laid);
       // A version that came while you were away fades in over the one
       // shown, while its view stands in the window (L260).
       if (_besideAway && _shownIn != null) {
@@ -762,7 +804,10 @@ class AgentPageLife extends PageLife<PageSurface> {
         shown.dispose();
       }
       _told();
+      // What follows where its notes are has that in the frame that shows it.
+      if (laid?.places case final places?) _events.add(places);
     } finally {
+      if (!identical(laid, _laid)) laid?.drop();
       if (identical(_beside, beside)) {
         _beside = null;
         beside.dispose();
@@ -791,9 +836,34 @@ class AgentPageLife extends PageLife<PageSurface> {
     return y;
   }
 
+  /// Puts [layer] on [surface], which shows none of its page yet, and waits
+  /// for it to tell where its notes are, where something follows them.
+  static Future<_LaidFirst> _layFirst(
+    PageSurface surface,
+    PageLayer layer,
+  ) async {
+    final laid = _LaidFirst(layer, surface);
+    try {
+      laid.found = await surface.layer(layer);
+      if (layer.follows) await laid.told;
+      return laid;
+    } catch (_) {
+      laid.drop();
+      rethrow;
+    }
+  }
+
+  /// [layer] as version [version] has it: a file's notes on their lines there
+  /// ([_stands]).
+  PageLayer _layerIn(PageLayer layer, int version) =>
+      switch (version == _shown ? null : _stands) {
+        final stands? => layer.movedAs((lines) => stands(lines, version)),
+        null => layer,
+      };
+
   /// Puts what it's dressed in on [surface]: the app's colours, Note, notes
-  /// on lines, its scrollbar and Ctrl+Enter; and its layer, once [layer].
-  Future<void> _dressView(PageSurface surface, {required bool layer}) async {
+  /// on lines, its scrollbar and Ctrl+Enter.
+  Future<void> _dressView(PageSurface surface) async {
     if (_colors case final colors?) await surface.theme(colors);
     await surface.noting(_noting);
     if (onLines) await surface.onLines(true);
@@ -801,9 +871,6 @@ class AgentPageLife extends PageLife<PageSurface> {
     if (_sendKey) await surface.sendKey(true);
     if (_editDressNow case final dress when dress.on || dress.saves) {
       await surface.edit(on: dress.on, saves: dress.saves);
-    }
-    if (layer) {
-      if (_put case final put?) await surface.layer(put);
     }
   }
 
@@ -850,10 +917,16 @@ class AgentPageLife extends PageLife<PageSurface> {
   ]);
 
   /// Puts [layer] on its page, in place of the one before, and what the
-  /// layer found there.
-  Future<LayerFound> layer(PageLayer layer) {
+  /// layer found there: what it found already, where its view took the same
+  /// one before it showed, telling again where that is, as its pane may not
+  /// have heard.
+  Future<LayerFound> layer(PageLayer layer) async {
     _put = layer;
-    return _surface.layer(layer);
+    final laid = _laid;
+    _setLaid(null);
+    if (laid == null || laid.layer != layer) return _surface.layer(layer);
+    if (laid.places case final places?) _events.add(places);
+    return laid.found;
   }
 
   /// Its view's renderer went, as Android ends it under memory pressure
@@ -881,6 +954,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _shown = null;
     _ctrl = false;
     _put = null;
+    _setLaid(null);
     _failed = null;
     _failure = null;
     _well = _y > 0;
@@ -918,6 +992,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       unawaited(heard.cancel());
     }
     unawaited(_events.close());
+    _setLaid(null);
     _leaveHeld();
     editing
       ..removeListener(_edited)
@@ -926,6 +1001,36 @@ class AgentPageLife extends PageLife<PageSurface> {
     _beside = null;
     _goOn();
   }
+}
+
+/// A layer a view took before it showed its page ([AgentPageLife._laid]): what
+/// it found there and where, each as the page told it last.
+class _LaidFirst {
+  _LaidFirst(this.layer, PageSurface surface) {
+    _hears = surface.events.listen((event) {
+      switch (event) {
+        case PagePlaces():
+          places = event;
+          _tells();
+        case PageFound(:final found):
+          this.found = found;
+        default:
+      }
+    }, onDone: _tells);
+  }
+
+  final PageLayer layer;
+  var found = const LayerFound();
+  PagePlaces? places;
+
+  /// Once its page has told where its notes are, or its view has gone.
+  Future<void> get told => _told.future;
+  final _told = Completer<void>();
+  void _tells() => _told.isCompleted ? null : _told.complete();
+
+  late final StreamSubscription<PageEvent> _hears;
+
+  void drop() => unawaited(_hears.cancel());
 }
 
 /// A site's view's life, a web page by its address (live.md): made as its

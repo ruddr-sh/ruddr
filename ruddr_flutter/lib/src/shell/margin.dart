@@ -367,7 +367,12 @@ class MarginCards extends StatefulWidget {
     this.resting,
     this.onLevel,
     this.headFoot = 0,
+    this.waits = false,
   });
+
+  /// Whether where the elements are is on its way still: until it's here, no
+  /// card is drawn, so that each shows first at its own (A742).
+  final bool waits;
 
   final ValueChanged<double>? onLevel;
 
@@ -1247,68 +1252,71 @@ class _MarginCardsState extends State<MarginCards>
                 ),
               ),
               if (keys.isEmpty) ?widget.empty,
-              ClipRect(
-                clipper: _UnderHead(widget.headFoot),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    CustomMultiChildLayout(
-                      delegate: _MarginLayout(
-                        top: widget.top,
-                        elementOf: widget.elementOf,
-                        levels: widget.levels,
-                        relayout: widget.relayout,
-                        keys: keys,
-                        pinned: widget.pinned,
-                        composerTop: composer?.top,
-                        held: widget.held,
-                        cards: widget.rects,
-                        topPile: _topPile,
-                        footPile: _footPile,
-                        piles: _piles,
-                        moving: _moving,
-                        movedFrom: _movedFrom,
-                        whole: widget.whole,
-                        anchor: _anchor,
-                        folding: _folding,
-                        fit: _fit,
-                        laid: _laid,
-                        clicked: _clicked,
+              Offstage(
+                offstage: widget.waits,
+                child: ClipRect(
+                  clipper: _UnderHead(widget.headFoot),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CustomMultiChildLayout(
+                        delegate: _MarginLayout(
+                          top: widget.top,
+                          elementOf: widget.elementOf,
+                          levels: widget.levels,
+                          relayout: widget.relayout,
+                          keys: keys,
+                          pinned: widget.pinned,
+                          composerTop: composer?.top,
+                          held: widget.held,
+                          cards: widget.rects,
+                          topPile: _topPile,
+                          footPile: _footPile,
+                          piles: _piles,
+                          moving: _moving,
+                          movedFrom: _movedFrom,
+                          whole: widget.whole,
+                          anchor: _anchor,
+                          folding: _folding,
+                          fit: _fit,
+                          laid: _laid,
+                          clicked: _clicked,
+                        ),
+                        children: children,
                       ),
-                      children: children,
-                    ),
-                    // Each pile's rows at its ends, where the margin laid them,
-                    // each a chevron toward the cards it counts.
-                    _AfterLayout(
-                      told: _rows,
-                      builder: (context, rows) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          for (final (row, pile, up) in [
-                            (rows.topFar, _topPile, true),
-                            (rows.topNear, _topPile, false),
-                            (rows.footNear, _footPile, true),
-                            (rows.footFar, _footPile, false),
-                          ])
-                            if (row case (
-                              :final row,
-                              :final more,
-                              :final most,
-                              :final out,
-                            ))
-                              Positioned.fromRect(
-                                rect: row,
-                                child: _PileMore(
-                                  count: more,
-                                  up: up,
-                                  onStep: () =>
-                                      _step(pile, out: out, most: most),
+                      // Each pile's rows at its ends, where the margin laid them,
+                      // each a chevron toward the cards it counts.
+                      _AfterLayout(
+                        told: _rows,
+                        builder: (context, rows) => Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            for (final (row, pile, up) in [
+                              (rows.topFar, _topPile, true),
+                              (rows.topNear, _topPile, false),
+                              (rows.footNear, _footPile, true),
+                              (rows.footFar, _footPile, false),
+                            ])
+                              if (row case (
+                                :final row,
+                                :final more,
+                                :final most,
+                                :final out,
+                              ))
+                                Positioned.fromRect(
+                                  rect: row,
+                                  child: _PileMore(
+                                    count: more,
+                                    up: up,
+                                    onStep: () =>
+                                        _step(pile, out: out, most: most),
+                                  ),
                                 ),
-                              ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

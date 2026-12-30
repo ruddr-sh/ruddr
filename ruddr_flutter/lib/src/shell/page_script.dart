@@ -58,11 +58,14 @@ import '../widgets/primary_key.dart';
 /// - **The layer:** the app's own, in a shadow root outside the page's
 ///   body, which the page's styles never reach: the ring on what you have
 ///   open, which glides to the next as that changes, and the outlines of
-///   what changed since you last looked. No dots or markers (L47): it tells
-///   the app `ruddrPlaces`, where each note's and question's element is in
-///   the page's window, or that it doesn't show, for the cards the app sets
-///   level with them. It follows scroll, resize, the page's own changes and
-///   its states, and finds each element again as the page changes, by its
+///   what changed since you last looked. No dots or markers (L47): while
+///   something in the app follows them (`follows`), it tells `ruddrPlaces`,
+///   where each note's and question's element is in the page's window, or that
+///   it doesn't show, for the cards the app sets level with them: all of them
+///   at once as the app puts the layer, then as they move (A742). While
+///   nothing does, it tells `ruddrDepth` alone, how far down the page is, once
+///   as it comes to rest. It follows scroll, resize, the page's own changes
+///   and its states, and finds each element again as the page changes, by its
 ///   text first, then its path, telling the app `ruddrFound` when what it
 ///   finds changes, with each question's element's words.
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
@@ -492,12 +495,19 @@ const _script = r'''
   // may build a state anew, with the same path and text. A note, the ring
   // and the anchor on words find their words in it too, and stand where
   // the words stand.
-  const layer = { notes: [], marks: [], changes: [], ring: null, anchor: null, anchorRect: '' };
+  // [follows] says whether something in the app follows those places.
+  const layer = { notes: [], marks: [], changes: [], ring: null, anchor: null, anchorRect: '', follows: false };
   // Whether the page changed since the layer's elements were found, and
   // what the app was last told it found, and where.
   let stale = false;
   let foundSaid = '';
   let placesSaid = '';
+  // How far down the page the app was last told it is.
+  let depthSaid = null;
+  // Whether the page scrolled since its last frame, and whether it had by
+  // that one: at rest, neither.
+  let scrolled = false;
+  let moving = false;
   function orderOf() {
     const order = new Map();
     let i = 0;
@@ -576,17 +586,39 @@ const _script = r'''
     const said = JSON.stringify(places);
     if (said === placesSaid) return;
     placesSaid = said;
+    depthSaid = places.y;
     send('ruddrPlaces', places);
   }
+  // With nothing that follows its places, how far down the page is, alone.
+  function tellDepth() {
+    if (scrollY === depthSaid) return;
+    depthSaid = scrollY;
+    send('ruddrDepth', { y: scrollY });
+  }
   let placing = 0;
+  // Each frame that draws the layer. After a scroll there's one more, with
+  // none since the last, at which the page is at rest.
   function place() {
     placing = 0;
+    moving = scrolled;
+    scrolled = false;
+    stand();
+    if (moving) soon();
+  }
+  // Has the layer stand where its elements are now, and tells the app; as
+  // it's just [put], whatever it told before.
+  function stand(put) {
     fresh();
     for (const c of layer.changes) boxOver(c, 3);
     ringed();
     outlined();
     chipped();
-    tellPlaces();
+    if (layer.follows) {
+      if (put) placesSaid = '';
+      tellPlaces();
+    } else if (!scrolled && !moving) {
+      tellDepth();
+    }
     if (layer.anchor) {
       const rect = placeOf(layer.anchor);
       const said = JSON.stringify(rect);
@@ -597,7 +629,7 @@ const _script = r'''
     }
   }
   const soon = () => { if (!placing) placing = requestAnimationFrame(place); };
-  addEventListener('scroll', soon, { capture: true, passive: true });
+  addEventListener('scroll', () => { scrolled = true; soon(); }, { capture: true, passive: true });
   addEventListener('resize', soon);
   // Every image loads as the page does (L177): one the page loads lazily,
   // as you scroll near it, with no size given, moved all under it by its
@@ -1801,7 +1833,8 @@ const _script = r'''
       return state.ctrl;
     },
     // Puts the layer as the app has it: each note's element and each
-    // question's, whose places it tells, the outlines of what changed, by
+    // question's, whose places it tells while the app [follows] them, all
+    // of them now to begin with; the outlines of what changed, by
     // their paths as rendered, and the ring; a note and the ring on words
     // with them; and room under the page's end while a sheet stands over
     // its foot. Says which it found, and where each is in the page's
@@ -1824,9 +1857,10 @@ const _script = r'''
         ? { path: spec.ring.path, text: spec.ring.text, words: spec.ring.words || null,
           lines: spec.ring.lines || null, lands: true, moment: spec.ring.moment ?? null, el: null, range: null }
         : null;
+      layer.follows = !!spec.follows;
       const out = refind();
       foundSaid = JSON.stringify(out);
-      place();
+      stand(true);
       return out;
     },
     // Goes to [address], as the page's own links do, then brings the
@@ -1869,7 +1903,7 @@ const _script = r'''
         }
       }
       await new Promise((r) => requestAnimationFrame(r));
-      place();
+      stand();
       return { found: !!el, shows: shows(el) };
     },
     // The first change, brought to the window's middle.
@@ -1886,7 +1920,7 @@ const _script = r'''
       layer.anchor = path ? { path, text, words: words || null, el: null, range: null } : null;
       if (layer.anchor) refound(layer.anchor);
       layer.anchorRect = '';
-      place();
+      stand();
       return !!(layer.anchor && layer.anchor.el);
     },
     names(addresses) {

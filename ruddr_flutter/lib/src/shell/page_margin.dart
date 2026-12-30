@@ -90,11 +90,15 @@ class PageMargin extends ConsumerStatefulWidget {
     required this.onClose,
     this.composer,
     this.onLevel,
+    this.waits = false,
   });
 
   final PageId page;
   final PageShows shows;
   final ValueListenable<PagePlaces?> places;
+
+  /// Whether [places] are on their way still ([MarginCards.waits]).
+  final bool waits;
   final Set<String> showingNotes;
   final Set<String> showingQuestions;
 
@@ -245,6 +249,7 @@ class _PageMarginState extends ConsumerState<PageMargin> {
                                 composer: composer,
                                 filter: _filter,
                                 onLevel: widget.onLevel,
+                                waits: widget.waits,
                               ),
                             ),
                             Positioned(
@@ -688,6 +693,7 @@ class _MarginCards extends ConsumerStatefulWidget {
     required this.filter,
     this.composer,
     this.onLevel,
+    required this.waits,
   });
 
   final PageId page;
@@ -700,6 +706,7 @@ class _MarginCards extends ConsumerStatefulWidget {
   final ValueChanged<double>? onLevel;
 
   final ValueListenable<PagePlaces?> places;
+  final bool waits;
   final Set<String> showingNotes;
   final Set<String> showingQuestions;
   final double pageWidth;
@@ -848,6 +855,7 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
         null => null,
       },
       elementOf: elementOf,
+      waits: widget.waits,
       levels: (places, pageWidth),
       relayout: places,
       pinned: pinned,

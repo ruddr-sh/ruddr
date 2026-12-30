@@ -102,8 +102,10 @@ const movedCardRule = 'main > ul > li > ul > li:nth-child(2)';
 
 /// The layer as the app puts it while note n1, on "opens from its chat's
 /// card" in [markdownDependsOn]'s rule "The card opens the decision", is
-/// open: the note, and the ring on its words.
+/// open beside the page: the note, whose place it follows, and the ring on its
+/// words.
 const noteOnWords = <String, Object?>{
+  'follows': true,
   'notes': [
     {
       'id': 'n1',
