@@ -13,27 +13,32 @@ import '../backend/backend.dart'
         chatDecisionActs,
         chatsProvider,
         serverToldProvider;
+import '../model/box_draft.dart' show DraftPlace, DraftPlaceKind;
 import '../model/chat.dart' show ChatId;
 import '../model/decision.dart' show DecisionEntry;
-import '../model/page.dart' show PageEntry, PageId;
+import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
 import '../model/pull_request.dart' show issueNotePath;
 import '../model/review.dart' show ReviewBox, reviewDraftsOf;
 import '../model/state.dart' show StateEntry;
 import 'box_lists.dart' show givenPicksProvider;
 import 'changes_state.dart' show changesProvider;
 import 'chat_threads.dart' show threadGoesOn;
-import 'composer.dart' show composerDraftsProvider;
+import 'composer.dart' show composerDraftsProvider, composerNotSentProvider;
+import 'composer_images.dart' show composerImagesProvider;
 import 'decisions_state.dart';
 import 'draft_sync.dart' show draftSyncProvider;
-import 'issue_glance.dart' show issueBoxSideProvider;
+import 'image_marks.dart' show sentForm;
+import 'issue_glance.dart' show IssueReplyBox, issueBoxSideProvider;
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
 import 'machine_state.dart' show machineCalledProvider;
 import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart' show newChatDraftsProvider;
 import 'note_boxes.dart' show noteSyncProvider;
+import 'note_on.dart' show NoteOn;
 import 'page_pane.dart' show replyDraft, resolvingHere;
 import 'pages_state.dart';
+import 'review_code.dart' show CodeLines;
 import 'review_conversation.dart' show summaryAsk;
 import 'send_to.dart';
 import 'sent_once.dart';
@@ -41,6 +46,7 @@ import 'staged.dart' show stagedProvider;
 import 'state_strip.dart' show stateEntrySent;
 import 'thread_acts.dart' show resolving;
 import 'thread_state.dart';
+import 'time.dart' show clockProvider;
 
 /// Sends what waited for the server as the window last closed on (A515,
 /// A517; chat.md, *Your message shows as you send it*), in the order you
@@ -279,6 +285,27 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       final ToIssueReply to => throw Refused(
         closedFirst(ref.read(machineCalledProvider), to),
       ),
+      // Back in its box, for your next press: with others written there since,
+      // those stand alone, and one of no words has none to give back, so its
+      // id alone waits for the same press (A646).
+      final ToPress to => Future.sync(() {
+        final old =
+            ref.read(clockProvider).now().difference(kept.at) > KeptSend.lasts;
+        final held = _goesFrom(ref, box);
+        if (kept.words.isEmpty && !old) return;
+        if (kept.words.isEmpty || held.isNotEmpty && held != kept.words) {
+          return keeps.letGo(kept.sendId);
+        }
+        throw Refused(
+          old
+              ? KeptSend.tooOld
+              : closedFirst(
+                  ref.read(machineCalledProvider),
+                  to,
+                  firstNote: _notesIssue(box),
+                ),
+        );
+      }),
       // Its note's Post as an issue says it, as it next opens, and your Post
       // sends it under the id it had (A640).
       ToNewIssue() => Future.sync(() => keeps.keepNotSent(kept)),
@@ -292,9 +319,12 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
     _back(ref, kept, box, refused.reason);
     if ((box, kept.to) case (
       final KeptBox box,
-      ToNewNote(goesByItself: false) && final to,
+      (ToNewNote(goesByItself: false) || ToPress()) && final to,
     )) {
       ref.read(postsOnceProvider).wentAs(box, to, kept.words, kept.sendId);
+      if (to is ToNewNote && refused.reason == postUnconfirmed) {
+        _settlesOncePosted(ref, box, to.page, kept);
+      }
     }
   } catch (error, stack) {
     FlutterError.reportError(
@@ -307,6 +337,15 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
     );
   }
 }
+
+/// Whether [box] is one you write a note on an issue in, on the whole of it or
+/// on words of it: what you pressed there is your first note, which its Start
+/// gave a chat.
+bool _notesIssue(Object? box) => switch (box) {
+  IssueReplyBox() => true,
+  KeptBox(place: DraftPlace(kind: DraftPlaceKind.page, key: '')) => true,
+  _ => false,
+};
 
 /// Why what GitHub would have got at once is back in its box after a
 /// restart: the server hadn't got it, or GitHub hadn't answered yet.
@@ -370,6 +409,94 @@ Future<PageEntry> _issueNoteGoes(
 /// since.
 enum _Single { notTaken, unconfirmed, done }
 
+/// The single comment [kept], back in its [box] while GitHub hadn't answered yet,
+/// is settled as [page] says that it's posted: GitHub's answer goes to the send
+/// that Ruddr closed on, and the server empties the box of that one's draft
+/// alone, never of the words that came back to it since (S832). What it said of
+/// them goes, but not what a send since says; and they go, unless you wrote on
+/// or took them to other lines. It's heard while either stands, and until its
+/// draft on the page is discarded.
+void _settlesOncePosted(Ref ref, KeptBox box, PageId page, KeptSend kept) {
+  final on = _notedOn(ref, box);
+  bool stands() {
+    final now = _notedOn(ref, box);
+    return ref.read(composerDraftsProvider)[box] == kept.words &&
+        (now == null || now == on);
+  }
+
+  bool warns() => ref.read(composerNotSentProvider)[box] == postUnconfirmed;
+  late final ProviderSubscription<_Draft> draft;
+  final heard = <ProviderSubscription<Object?>>[];
+  var over = false;
+  void look() {
+    if (over) return;
+    final now = draft.read();
+    if (now == _Draft.waits && (stands() || warns())) return;
+    over = true;
+    for (final each in heard) {
+      each.close();
+    }
+    if (now != _Draft.posted) return;
+    final goes = stands();
+    if (goes || warns()) ref.read(composerNotSentProvider.notifier).sent(box);
+    if (!goes) return;
+    ref.read(postsOnceProvider).took(box, kept.sendId);
+    ref.read(draftSyncProvider).empties(box, kept.words);
+  }
+
+  draft = ref.listen(
+    pageViewProvider(
+      page,
+    ).select((view) => _draftIn(view.value?.thread ?? const [], kept.sendId)),
+    (_, _) => look(),
+  );
+  heard.addAll([
+    draft,
+    ref.listen(composerDraftsProvider.select((all) => all[box]), (_, _) {
+      look();
+    }),
+    ref.listen(composerNotSentProvider.select((all) => all[box]), (_, _) {
+      look();
+    }),
+  ]);
+  look();
+}
+
+/// What the note in [box] is on, by its lines and their commit, whatever it
+/// noted of their text since; null for one put away.
+({CodeLines lines, String? at})? _notedOn(Ref ref, KeptBox box) =>
+    switch (NoteOn.ofKept(
+      ref.read(boxBesideProvider.notifier).of(box, noteOn),
+    )) {
+      NoteOn(:final lines, :final at) => (lines: lines, at: at),
+      null => null,
+    };
+
+/// What became of a single comment's draft on its page: it waits for GitHub, or
+/// for the page to say; GitHub has it; or it's discarded, or another took its
+/// place.
+enum _Draft { waits, posted, gone }
+
+/// What [thread] says of the draft of the single comment [sendId].
+_Draft _draftIn(List<PageEntry> thread, String sendId) {
+  final draft = thread
+      .where(
+        (entry) => entry.sendId == sendId && entry.kind == PageEntryKind.draft,
+      )
+      .lastOrNull;
+  if (draft == null) return _Draft.waits;
+  final posted = thread.any(
+    (entry) =>
+        entry.kind == PageEntryKind.posted &&
+        entry.note == draft.note &&
+        (entry.sent ?? draft.id) == draft.id,
+  );
+  if (posted) return _Draft.posted;
+  return reviewDraftsOf(thread)[draft.note]?.id == draft.id
+      ? _Draft.waits
+      : _Draft.gone;
+}
+
 /// How far the single comment [sendId] on [page] got, as the server tells
 /// the page now: it drafts your words there before GitHub gets them, and
 /// says there once they're posted (S516).
@@ -419,6 +546,13 @@ Object? _boxOf(Ref ref, KeptSend kept) => switch (kept.box) {
   null => null,
 };
 
+/// What would go from [box] as it stands, as its send's words went
+/// ([sentForm]).
+String _goesFrom(Ref ref, Object? box) => sentForm(
+  ref.read(composerDraftsProvider)[box] ?? '',
+  ref.read(composerImagesProvider)[box] ?? const [],
+).text;
+
 /// [kept] comes back to its [box], saying [why], with what the box kept
 /// beside its words, as an answer's picks or what a new note is on, unless
 /// you wrote there since: its words are the box's own again, which this
@@ -445,13 +579,17 @@ void _back(Ref ref, KeptSend kept, Object? box, String why) {
   // Words for your agent, never up for Post; and your reply, on its own side.
   final side = switch (kept.to) {
     ToIssue() => ReviewBox.note,
+    ToPress() when box is IssueReplyBox => ReviewBox.note,
     ToIssueReply() => ReviewBox.comment,
     _ => null,
   };
   if (side != null) {
     ref.read(issueBoxSideProvider(box).notifier).choose(side);
   }
-  drafts.restore(box, kept.words, images: kept.images, at: kept.at);
+  // A sheet's box, which stood with them as they went, may hold them still.
+  if (kept.to is! ToPress || _goesFrom(ref, box) != kept.words) {
+    drafts.restore(box, kept.words, images: kept.images, at: kept.at);
+  }
   drafts.notSent(box, why);
   ref.read(boxesToldProvider.notifier).back();
 }

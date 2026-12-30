@@ -64,16 +64,22 @@ final class KeptSends {
 
 /// Why what waited for [pc] over a restart is back in its box, where [pc] may
 /// take one twice: it says to check where [to] would stand first, an issue, a
-/// note or a file where there's no chat.
-String closedFirst(String pc, SendTo to) {
+/// note or a file where there's no chat. An ask or a report has nothing to
+/// check, since the same words count once ([ToPress]; A646); but your
+/// [firstNote] on an issue has, as the issue has its chat once [pc] took it,
+/// and the same words then go to that chat as another note.
+String closedFirst(String pc, SendTo to, {bool firstNote = false}) {
+  final closed = 'Ruddr closed before $pc answered.';
+  if (to is ToPress && !firstNote) {
+    return '$closed You can send it again: it counts once.';
+  }
   final where = switch (to) {
-    ToIssueReply() || ToIssue() => 'issue',
+    ToIssueReply() || ToIssue() || ToPress() => 'issue',
     ToNote() || ToNewIssue() => 'note',
     ToFileLines(drawnIn: null) => 'file',
     _ => 'chat',
   };
-  return 'Ruddr closed before $pc answered. '
-      'Check the $where before you send it again.';
+  return '$closed Check the $where before you send it again.';
 }
 
 /// The file this device keeps what waits for the server in: there only
@@ -313,6 +319,13 @@ class KeepsSends {
   List<KeptSend> issuesOf(String note) => [
     for (final send in _sends.values)
       if (send.to case ToNewIssue(note: final posted) when posted == note) send,
+  ]..sort((a, b) => a.at.compareTo(b.at));
+
+  /// What you pressed in the box at [place] that nothing answered (A646), in
+  /// the order you pressed it.
+  List<KeptSend> pressedIn(DraftPlace? place) => [
+    for (final send in _sends.values)
+      if (send.to is ToPress && place != null && send.box == place) send,
   ]..sort((a, b) => a.at.compareTo(b.at));
 
   /// What of [project]'s notes you posted as issues goes with each of them the

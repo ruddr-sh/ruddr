@@ -18,7 +18,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_note_card_test.dart'
     show clickInNewNote, inNewNote, newNoteBox, writeInNewNote;
-import 'review_notes_test.dart' show ctrlClick, line44;
+import 'review_notes_test.dart' show ctrlClick, line42, line44, newNote;
 
 // Add single comment posts on GitHub at once, so it goes by your press alone
 // (A517; chat.md, *Your message shows as you send it*: "What posts on GitHub
@@ -252,6 +252,28 @@ void main() {
         },
       );
 
+      testWidgets(
+        "when the comment's own thread opens over its box, "
+        "then the box stands whole in the code's view, saying why, its line above it.",
+        (tester) async {
+          await addAndLose(tester);
+
+          await tester.pump(const Duration(seconds: 1));
+
+          final view = tester.getRect(reviewCodeView);
+          final box = tester.getRect(newNote);
+          final line = tester.getRect(codeLine(line44));
+          expect(
+            (
+              threads: noteCardOf('n1').evaluate().length,
+              boxInside: view.top <= box.top && box.bottom <= view.bottom,
+              lineAbove: view.top <= line.top && line.bottom <= box.top,
+            ),
+            (threads: 1, boxInside: true, lineAbove: true),
+          );
+        },
+      );
+
       testWidgets('when Add single comment is pressed again, '
           'then GitHub still has the one, and the box is gone.', (
         tester,
@@ -286,6 +308,8 @@ void main() {
       await closeWindow(tester);
 
       await openPicker(tester, backend, sends);
+      await settle(tester);
+      await tester.ensureVisible(inNewNote(find.text('Add single comment')));
       await settle(tester);
       await addSingle(tester);
 
@@ -448,6 +472,52 @@ void main() {
           await settle(tester);
 
           expect(leftOf(tester, backend), (posted: 1, box: '', why: null));
+        },
+      );
+
+      testWidgets(
+        'when Ruddr starts again, "Keep it once, please." is written in its place and GitHub answers that it took it, '
+        'then the box keeps what you wrote, saying nothing of what went before.',
+        (tester) async {
+          final gitHub = Completer<void>();
+          await closeOnIt(tester, gitHub);
+          await openPicker(tester, backend, sends);
+          await settle(tester);
+
+          await writeInNewNote(tester, 'Keep it once, please.');
+          await tester.pump(const Duration(seconds: 2));
+          gitHub.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          expect(leftOf(tester, backend), (
+            posted: 1,
+            box: 'Keep it once, please.',
+            why: null,
+          ));
+        },
+      );
+
+      testWidgets(
+        'when Ruddr starts again, its words are taken to line 42 and GitHub answers that it took it, '
+        "then line 42's box keeps them, saying nothing of what went before.",
+        (tester) async {
+          final gitHub = Completer<void>();
+          await closeOnIt(tester, gitHub);
+          await openPicker(tester, backend, sends);
+          await settle(tester);
+
+          await ctrlClick(tester, line42);
+          await tester.pump(const Duration(seconds: 2));
+          gitHub.complete();
+          await deliver(tester);
+          await settle(tester);
+
+          expect(leftOf(tester, backend), (
+            posted: 1,
+            box: 'Keep it once.',
+            why: null,
+          ));
         },
       );
     },

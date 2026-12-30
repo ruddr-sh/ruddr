@@ -125,6 +125,7 @@ class DraftSync {
         _ref.read(clockProvider).now(),
         held: _ref.read(backendProvider).reach.value.lost,
       );
+    if (writes.early) _letGo(key);
     _writesSoon(key, writes);
     _putsUp(key);
   }
@@ -316,10 +317,15 @@ class DraftSync {
   }
 
   /// What was in the box known by [key] went, so that this device keeps no
-  /// more of it, but for what you typed there since.
+  /// more of it, but for what you typed there since. What it kept ahead of the
+  /// pause ([_Writes.early]) is none of that: typing lets go of it.
   void went(Object? key) {
     final writes = _composers[key];
-    if (writes != null && (writes.typed || writes.writing > 0)) return;
+    if (writes != null &&
+        !writes.early &&
+        (writes.typed || writes.writing > 0)) {
+      return;
+    }
     _letGo(key);
   }
 
@@ -974,7 +980,9 @@ class DraftSync {
         );
     // Kept by another place before its chat started.
     if (writes.here case final was? when was != place) _letGo(key);
-    writes.here = place;
+    writes
+      ..here = place
+      ..early = false;
   }
 
   /// The server has what the box known by [key] holds: this device keeps
@@ -998,7 +1006,9 @@ class DraftSync {
     final writes = _composers[key];
     final here = writes?.here;
     if (writes == null || here == null) return;
-    writes.here = null;
+    writes
+      ..here = null
+      ..early = false;
     _ref.read(keptSendsProvider).letBoxGo(here);
   }
 
@@ -1024,6 +1034,19 @@ class DraftSync {
         .read(keptSendsFileProvider)
         ?.written
         .timeout(_endWaits, onTimeout: () {});
+  }
+
+  /// This device keeps what the box known by [key] holds from now on, where the
+  /// server doesn't have it, with no wait for its pause: Ruddr may end within
+  /// it, as by a crash. As you type there, or it goes, that's let go of at once,
+  /// for older words never to come back in the place of what you did since; but
+  /// where this device kept the box before, it goes on as it did.
+  void keepsNow(Object? key) {
+    if (_composers[key] case final writes? when writes.typed) {
+      final early = writes.early || writes.here == null;
+      _keepsHere(key, writes);
+      writes.early = early && writes.here != null;
+    }
   }
 
   /// What you typed in the box known by [key] that the server doesn't have
@@ -1563,6 +1586,10 @@ class _Writes {
   /// The place this device keeps it by, as the server doesn't have it
   /// ([DraftSync._keepsHere]); null while it keeps none.
   DraftPlace? here;
+
+  /// Whether this device keeps it ahead of the pause after what you typed, as it
+  /// stood then ([DraftSync.keepsNow]).
+  var early = false;
 
   /// The wait for its last write's answer, past which this device keeps it.
   Timer? slow;

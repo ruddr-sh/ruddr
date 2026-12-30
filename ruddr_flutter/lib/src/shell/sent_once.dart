@@ -12,13 +12,18 @@ import '../backend/server_api.dart' show isUnreached;
 import '../model/shortcuts.dart' show MessageChip;
 import '../model/thread.dart';
 import 'changes_state.dart' show changesProvider, installedBuildNumberProvider;
-import 'draft_sync.dart' show newSendId;
+import 'composer.dart' show composerDraftsProvider;
+import 'composer_images.dart' show composerImagesProvider;
+import 'draft_sync.dart' show BoxSends, draftSyncProvider, newSendId;
+import 'image_marks.dart' show sentForm;
 import 'kept_boxes.dart' show KeptBox, boxBesideProvider;
 import 'kept_sends.dart';
 import 'machine_state.dart' show machineCalledProvider;
+import 'mentions.dart' show mentionMarksProvider;
 import 'older_ruddr.dart';
 import 'pc_press.dart' show pcPressProvider;
 import 'send_to.dart';
+import 'time.dart' show clockProvider;
 
 // The one way a send of yours goes to the server (A338; startup.md, *A
 // message is on its way until a caught-up server confirms or refuses it*):
@@ -311,42 +316,14 @@ Future<T> sendUnderId<T>(
   ))!.made;
 }
 
-/// The sends of yours whose answer was lost, each to go again under its own
-/// id by your next press alone (A509), for as long as the window stands,
-/// whichever sheet or form it went from has gone since.
-final unansweredProvider = Provider<Unanswered>((_) => Unanswered._());
-
-class Unanswered {
-  Unanswered._();
-
-  /// The id each went under, by what it is.
-  final _ids = <Object, String>{};
-
-  /// Gives [call] the id [what] goes under: the one it went under before,
-  /// while no answer to it came, else a new one. [what] is where it goes and
-  /// all it says, so that one you changed since is another. An answer lets go
-  /// of its id, the server's refusal too, as [Refused].
-  Future<T> send<T>(Object what, Future<T> Function(String sendId) call) async {
-    final sendId = _ids[what] ??= newSendId();
-    final T made;
-    try {
-      made = await call(sendId);
-    } on Refused {
-      _ids.remove(what);
-      rethrow;
-    }
-    _ids.remove(what);
-    return made;
-  }
-}
-
 /// Why what GitHub gets at once is back in its box as [pc]'s answer to it was
 /// lost.
 String postUnanswered(String pc) =>
     "$pc didn't answer, so it may have posted it.";
 
 /// The one way a new note's words go ([PostsOnce.send]), so that GitHub gets
-/// a review's Add single comment by your press alone, and once.
+/// a review's Add single comment by your press alone, and once; and the way of
+/// an ask you give an agent and of an answer you report ([PostsOnce.press]).
 final postsOnceProvider = Provider<PostsOnce>(PostsOnce.new);
 
 class PostsOnce {
@@ -354,35 +331,46 @@ class PostsOnce {
 
   final Ref _ref;
 
-  /// What a box keeps beside its words once they went to GitHub with no
+  /// What a box keeps beside its words once they went by your press with no
   /// answer: the id they went under, where to, and what they were. It goes
   /// with them wherever they go, over a restart and to your other devices.
   static const _went = 'went';
 
+  /// Where [to] goes, by which the same press again is known.
+  static Map<String, Object?> _where(SendTo to) => switch (to) {
+    ToNewNote(:final path, :final address) => {
+      'path': path,
+      'address': address,
+    },
+    ToPress(:final what) => {'what': what},
+    _ => const {},
+  };
+
   /// The id [words] went from [box] to [to] under, with no answer since; null
   /// for none, as once you changed them.
-  String? _idOf(KeptBox box, ToNewNote to, String words) =>
+  String? _idOf(KeptBox box, SendTo to, String words) =>
       switch (_ref.read(boxBesideProvider.notifier).of(box, _went)) {
-        {
-          'sendId': final String sendId,
-          'path': final path,
-          'address': final address,
-          'words': final went,
-        }
-            when path == to.path && address == to.address && went == words =>
+        {'sendId': final String sendId, 'words': final went} &&
+                final Map<Object?, Object?> kept
+            when went == words &&
+                _where(
+                  to,
+                ).entries.every((where) => kept[where.key] == where.value) =>
           sendId,
         _ => null,
       };
 
   /// [words] went from [box] to [to] under [sendId], with no answer: your
-  /// next press sends them under that.
-  void wentAs(KeptBox box, ToNewNote to, String words, String sendId) =>
-      _ref.read(boxBesideProvider.notifier).put(box, _went, {
-        'sendId': sendId,
-        'path': to.path,
-        'address': to.address,
-        'words': words,
-      });
+  /// next press sends them under that. This device keeps it at once, as nothing
+  /// else holds the id once its send is let go of.
+  void wentAs(KeptBox box, SendTo to, String words, String sendId) {
+    _ref.read(boxBesideProvider.notifier).put(box, _went, {
+      'sendId': sendId,
+      ..._where(to),
+      'words': words,
+    });
+    _ref.read(draftSyncProvider).keepsNow(box);
+  }
 
   /// What went from [box] under [sendId] was answered.
   void _answered(KeptBox box, String sendId) {
@@ -391,6 +379,97 @@ class PostsOnce {
       beside.put(box, _went, null);
     }
   }
+
+  /// GitHub has what went from [box] under [sendId], as its page says, though
+  /// the answer came to no send of this window's, as Ruddr had closed on it.
+  void took(KeptBox box, String sendId) => _answered(box, sendId);
+
+  /// Sends [words], those [box] holds, by your press, which does [what] with
+  /// them ([ToPress]), with [go]: under the id they went under before, while
+  /// nothing answered that, else a new one, so that the server takes them once
+  /// however often you press (A509), over a restart and from another device
+  /// too (A646). [go] is given what goes from its box, which empties it. An
+  /// answer lost throws, for the sheet to say, and nothing goes again by
+  /// itself. This device keeps them while they're on their way, so that
+  /// they're back in the box, which says so, once Ruddr closed on them. With
+  /// their answer lost they're the box's own again, their id beside them, so
+  /// that what you write there since, or clear, is what stands after a
+  /// restart; with no words, the send itself keeps the id.
+  Future<T> press<T>(
+    KeptBox box, {
+    required String what,
+    required String words,
+    required Future<T> Function(BoxSends sends, String sendId) go,
+  }) async {
+    final keeps = _ref.read(keptSendsProvider);
+    final to = ToPress(what);
+    final sent = sentForm(
+      words,
+      _ref.read(composerImagesProvider)[box] ?? const [],
+    );
+    final now = _ref.read(clockProvider).now();
+    final waiting = keeps.pressedIn(box.place);
+    final kept = waiting
+        .where(
+          (send) =>
+              (send.to as ToPress).what == what &&
+              send.words == sent.text &&
+              now.difference(send.at) < KeptSend.lasts,
+        )
+        .lastOrNull;
+    final before = kept?.sendId ?? _idOf(box, to, sent.text);
+    // What you pressed there before with other words is another.
+    for (final other in waiting) {
+      if (other.sendId != before && !keeps.isGoing(other.sendId)) {
+        keeps.letGo(other.sendId);
+      }
+    }
+    final send =
+        kept ??
+        keeps.made(
+          to,
+          from: box,
+          words: sent.text,
+          images: sent.images,
+          chips: _ref.read(mentionMarksProvider).chipsIn(sent.text),
+          sendId: before,
+        );
+    final sends = _ref
+        .read(draftSyncProvider)
+        .sending(box, wentBefore: before != null);
+    try {
+      final made = (await keeps.until(
+        send,
+        (_) => go(sends, send.sendId),
+        from: box,
+        draft: sends.draft,
+        stays: sent.text.isEmpty,
+      ))!.made;
+      _answered(box, send.sendId);
+      return made;
+    } on Refused {
+      _answered(box, send.sendId);
+      rethrow;
+    } catch (_) {
+      // Words its sheet starts from, which you never typed, are its box's
+      // too now, for the id to go with them to your other devices.
+      if ((_ref.read(composerDraftsProvider)[box] ?? '').isEmpty) {
+        _ref.read(composerDraftsProvider.notifier).write(box, words);
+      }
+      wentAs(box, to, sent.text, send.sendId);
+      rethrow;
+    }
+  }
+
+  /// Whether [words], as [box] holds them, went from it with no answer since:
+  /// they stay there, with the id they went under, until your next press. The
+  /// window gone, as you quit, holds none.
+  bool waitsIn(KeptBox box, String words) =>
+      _ref.mounted &&
+      switch (_ref.read(boxBesideProvider.notifier).of(box, _went)) {
+        {'words': final went} => went == words,
+        _ => false,
+      };
 
   /// Sends [words], written in [box], to [to] with [send]. What GitHub gets
   /// at once ([SendTo.goesByItself]) goes under the id it went under before

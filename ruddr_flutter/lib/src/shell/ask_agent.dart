@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -33,7 +34,7 @@ import 'box_first.dart';
 import 'box_lists.dart';
 import 'composer.dart';
 import 'composer_images.dart' show composerImagesProvider;
-import 'draft_sync.dart' show draftSyncProvider;
+import 'draft_sync.dart' show BoxSends, draftSyncProvider;
 import 'image_marks.dart' show MarkedImage, sentForm;
 import 'issue_glance.dart' show issueBoxSideProvider;
 import 'mentions.dart';
@@ -47,7 +48,7 @@ import '../model/review.dart' show notesGoLine;
 import 'kept_boxes.dart';
 import 'review_state.dart';
 import 'send_note.dart';
-import 'sent_once.dart' show Unanswered, unansweredProvider;
+import 'sent_once.dart' show PostsOnce, postsOnceProvider;
 import 'time.dart';
 
 // Ask an agent (github.md, *Pull requests, Collaborators*; design page 98
@@ -106,13 +107,15 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   /// Starts its chat on [kind], from [draft]'s picks, [ask] the message it
   /// makes its first, as the server makes it.
   ///
-  /// With [sendId], the app's id for it, it starts once (S591): a try
-  /// again under it answers as the first did and starts nothing.
+  /// Under [sendId], the app's id for it, it starts once (S591): a try
+  /// again under it answers as the first did and starts nothing. It goes
+  /// from its box by [sends], which empties it.
   Future<void> launched(
     AgentKind kind,
     String ask,
     NewChat draft, {
-    String? sendId,
+    required BoxSends sends,
+    required String sendId,
   });
 
   /// The picks among [chips] that the agent it starts, on [kind] from
@@ -173,10 +176,10 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
   /// project, on the card's picks, [ask] its first message as the server
   /// makes it. Pressed while the roles are read, it starts once they are,
   /// on what its role names. Whether it started one. Its answer lost, the
-  /// same ask on the same picks starts none again ([Unanswered]; S591).
-  Future<bool> start(String ask, {required Object box}) async {
+  /// same ask on the same picks starts none again ([PostsOnce.press]; S591).
+  Future<bool> start(String ask, {required KeptBox box}) async {
     if (state == null) return false;
-    final unanswered = ref.read(unansweredProvider);
+    final posts = ref.read(postsOnceProvider);
     // On the role's agent, model and effort, once its roles are read.
     await _rolesRead;
     if (!ref.mounted) return false;
@@ -184,14 +187,18 @@ abstract class AskDraft extends Notifier<NewChat?> with NewChatPicks {
     if (draft == null) return false;
     final kind = await launchAgentOf(ref, draft.kind);
     final stands = draft.on(ref.read(agentsProvider).value);
-    await unanswered.send((
+    await posts.press(
       box,
-      ask,
-      kind,
-      stands.role,
-      stands.pickedModel,
-      stands.pickedEffort,
-    ), (sendId) => launched(kind, ask, stands, sendId: sendId));
+      what: jsonEncode({
+        'starts': kind.name,
+        'role': ?stands.role,
+        'model': ?stands.pickedModel,
+        'effort': ?stands.pickedEffort,
+      }),
+      words: ask,
+      go: (sends, sendId) =>
+          launched(kind, ask, stands, sends: sends, sendId: sendId),
+    );
     return true;
   }
 
@@ -243,32 +250,31 @@ class ReviewerDraft extends AskDraft {
     AgentKind kind,
     String ask,
     NewChat draft, {
-    String? sendId,
+    required BoxSends sends,
+    required String sendId,
   }) {
     final backend = ref.read(backendProvider);
     final effort = draft.effortNamed(listsNow(ref, kind));
     final picks = _taken(_pickedIn(ask), kind, draft);
     // Your notes go with it, as you've just edited them.
     final edits = ref.read(pageActionsProvider).keepEdits(key.page);
-    return ref.read(draftSyncProvider).sending(askDraftOf(key.page, key.about))(
-      (box) async {
-        if (edits != null) await edits;
-        await backend.startReviewer(
-          key.page,
-          kind: kind,
-          ask: ask,
-          chips: await picks,
-          seed: draft.seed,
-          role: draft.role,
-          // As a new chat's start names them ([NewChat.effortNamed]).
-          model: draft.pickedModel,
-          effort: effort,
-          keepAsk: key.about == null,
-          sendId: sendId,
-          box: box,
-        );
-      },
-    );
+    return sends((box) async {
+      if (edits != null) await edits;
+      await backend.startReviewer(
+        key.page,
+        kind: kind,
+        ask: ask,
+        chips: await picks,
+        seed: draft.seed,
+        role: draft.role,
+        // As a new chat's start names them ([NewChat.effortNamed]).
+        model: draft.pickedModel,
+        effort: effort,
+        keepAsk: key.about == null,
+        sendId: sendId,
+        box: box,
+      );
+    });
   }
 }
 
@@ -416,8 +422,14 @@ class AskSheet extends HookConsumerWidget {
 
   /// Gives the ask, [words], to [chat], under its [sendId], the same for a
   /// try again of the same words to that chat once its answer was lost
-  /// ([Unanswered]; S591).
-  final Future<void> Function(Chat chat, String words, {String? sendId}) give;
+  /// ([PostsOnce.press]; S591), from its box by [sends], which empties it.
+  final Future<void> Function(
+    Chat chat,
+    String words, {
+    required BoxSends sends,
+    required String sendId,
+  })
+  give;
 
   /// Tells where the ask went, the chat named [to], with [words].
   final void Function(String to, String words) sent;
@@ -516,15 +528,17 @@ class AskSheet extends HookConsumerWidget {
       if (to != null) sent(to, said);
     }
 
-    final unanswered = ref.read(unansweredProvider);
+    final posts = ref.read(postsOnceProvider);
 
     void giveTo(Chat chat) => unawaited(
       ask((words) async {
-        await unanswered.send((
+        await posts.press(
           draftKey,
-          chat.id,
-          words,
-        ), (sendId) => give(chat, words, sendId: sendId));
+          what: jsonEncode({'to': chat.id.value}),
+          words: words,
+          go: (sends, sendId) =>
+              give(chat, words, sends: sends, sendId: sendId),
+        );
         return chat.name;
       }),
     );
@@ -841,16 +855,18 @@ class _AskSheetBody extends HookConsumerWidget {
     final given = ref.read(givenPicksProvider);
     final marks = ref.read(mentionMarksProvider);
     final acts = ref.read(pageActionsProvider);
+    final posts = ref.read(postsOnceProvider);
     final box = askDraftOf(page, about);
     useEffect(
       () => () {
         final ask = written.value;
         if (keeps && ask != (keptNow.value ?? reviewAskOf(number))) {
           unawaited(
-            // The review keeps it now, and its box starts from it next.
-            backend
-                .setReviewAsk(page, ask)
-                .then((_) => sync.empties(box, ask), onError: (_) {}),
+            // The review keeps it now, and its box starts from it next, but
+            // for one that nothing answered, which stays there (A646).
+            backend.setReviewAsk(page, ask).then((_) {
+              if (!posts.waitsIn(box, ask)) sync.empties(box, ask);
+            }, onError: (_) {}),
           );
         }
       },
@@ -877,11 +893,11 @@ class _AskSheetBody extends HookConsumerWidget {
         final title? => startedNameOf(title),
         null => reviewAskOf(number),
       },
-      give: (chat, words, {sendId}) {
+      give: (chat, words, {required sends, required sendId}) {
         final picks = given.takenIn(chat.id, marks.chipsIn(words));
         // Your notes go with it, as you've just edited them.
         final edits = acts.keepEdits(page);
-        return sync.sending(box)((box) async {
+        return sends((box) async {
           if (edits != null) await edits;
           await backend.giveReview(
             page,
@@ -1260,12 +1276,13 @@ class CoordinatorDraft extends AskDraft {
     AgentKind kind,
     String ask,
     NewChat draft, {
-    String? sendId,
+    required BoxSends sends,
+    required String sendId,
   }) {
     final backend = ref.read(backendProvider);
     final effort = draft.effortNamed(listsNow(ref, kind));
     final picks = _taken(_pickedIn(ask), kind, draft);
-    return ref.read(draftSyncProvider).sending(issueAskDraft(key))(
+    return sends(
       (box) async => backend.startIssueCoordinator(
         key.$1,
         key.$2,
@@ -1356,7 +1373,8 @@ class FirstNoteDraft extends AskDraft {
     AgentKind kind,
     String ask,
     NewChat draft, {
-    String? sendId,
+    required BoxSends sends,
+    required String sendId,
   }) {
     final backend = ref.read(backendProvider);
     final issueAsk = ref.read(issueAskProvider((key.$1, key.$2)));
@@ -1368,7 +1386,7 @@ class FirstNoteDraft extends AskDraft {
       ref.read(mentionMarksProvider),
     );
     final notePicks = _taken(note.chips, kind, draft);
-    return ref.read(draftSyncProvider).sending(key.$3.draft)(
+    return sends(
       (box) async => backend.startIssueCoordinator(
         key.$1,
         key.$2,
@@ -1427,7 +1445,6 @@ class StartIssueSheet extends ConsumerWidget {
     final drafts = ref.read(composerDraftsProvider.notifier);
     final images = ref.read(composerImagesProvider.notifier);
     final previews = ref.read(boxPreviewsProvider.notifier);
-    final sync = ref.read(draftSyncProvider);
     final given = ref.read(givenPicksProvider);
     final marks = ref.read(mentionMarksProvider);
     final side = first == null
@@ -1445,10 +1462,10 @@ class StartIssueSheet extends ConsumerWidget {
           : firstNoteDraftProvider((project, number, first)),
       project: project,
       started: startedNameOf(title),
-      give: (chat, words, {sendId}) {
+      give: (chat, words, {required sends, required sendId}) {
         if (first == null) {
           final picks = given.takenIn(chat.id, marks.chipsIn(words));
-          return sync.sending(issueAskDraft(key))(
+          return sends(
             (box) async => backend.giveIssue(
               project,
               number,
@@ -1467,7 +1484,7 @@ class StartIssueSheet extends ConsumerWidget {
           marks,
         );
         final picks = given.takenIn(chat.id, note.chips);
-        return sync.sending(first.draft)(
+        return sends(
           (box) async => backend.noteToIssue(
             box: box,
             project,

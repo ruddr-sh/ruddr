@@ -131,6 +131,7 @@ final _everyKind = <SendTo>[
     noted: '9f86d081',
     holdsPictures: true,
   ),
+  const ToPress('{"to":4}'),
 ];
 
 /// Everything [send] holds, in words.
