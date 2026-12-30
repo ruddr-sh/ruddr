@@ -37,11 +37,14 @@ final accountProvider = StreamProvider<Account>(
 /// once, as the app opens and each time it comes to the front (S784), its
 /// window on a PC, whatever its size, and the app on a phone: a sign-in or a
 /// checkout the server waits for, whichever window started it, and on the
-/// phone from the link the desktop's R gives.
+/// phone from the link the desktop's R gives; and, signed in with no plan, or
+/// once it ended, a plan that began another way, as a gift, on the site or by
+/// a card that took its time (S891; payments.md, *What the R shows, your
+/// server holds*), which the server asks for once a minute at most.
 ///
 /// It reads where the account stands then, once, from the server, as what a
 /// phone knew of it is from before it went behind ([accountProvider]); and
-/// it asks ruddr.sh nothing while the server waits for nothing. It asks until
+/// it asks nothing signed out, nor while a plan is held. It asks until
 /// the server answers ([askUntilAnswered]; A609): an ask the connection lost,
 /// as a phone's that changes networks, goes again once the server is reached,
 /// by where the account stands by then. An older server doesn't say that it
@@ -61,7 +64,8 @@ final accountAtFrontProvider = Provider<void>((ref) {
 
   bool waits(Account account) => switch (account) {
     SigningIn() => true,
-    SignedIn(:final looksForPlan) => looksForPlan ?? checkoutHere(),
+    final SignedIn account =>
+      !account.holdsPlan || (account.looksForPlan ?? checkoutHere()),
     SignedOut() || AccountUnknown() => false,
   };
 
@@ -82,7 +86,7 @@ final accountAtFrontProvider = Provider<void>((ref) {
         unawaited(standing.cancel());
         if (!waiting) return;
         asks = true;
-        await backend.readPlan();
+        await backend.readPlan(atFront: true);
       },
       ended: ended,
       again: () => asks,

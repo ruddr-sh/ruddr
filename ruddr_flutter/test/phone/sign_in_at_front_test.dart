@@ -14,7 +14,8 @@ import '../support/machine.dart' show showPhone;
 import '../support/system.dart' show moveAppTo;
 
 // What your PC waits for, finished in the phone's browser from the link the
-// PC gives (S784): the phone shows nothing of your account (payments.md,
+// PC gives (S784), or a plan that began another way (S891): the phone shows
+// nothing of your account (payments.md,
 // *The phone*), and has the PC's server ask ruddr.sh of it at once as you
 // come back to Ruddr, whatever the phone's size. It reads where the account
 // stands then, once. An ask the connection loses, as a phone's that changes
@@ -38,7 +39,8 @@ const bought = HeldPlan(
 );
 
 /// Shows the phone on [backend] and goes to its browser, your account then
-/// standing at [account].
+/// standing at [account], and [FakeBackend.accountCalls] holding what's asked
+/// from there on, not what Ruddr asked as it opened.
 Future<void> goToBrowser(
   WidgetTester tester,
   FakeBackend backend, {
@@ -46,7 +48,9 @@ Future<void> goToBrowser(
 }) async {
   await showPhone(tester, backend);
   await moveAppTo(tester, AppLifecycleState.paused);
-  backend.account = account;
+  backend
+    ..accountCalls.clear()
+    ..account = account;
 }
 
 /// Comes back to Ruddr, its PC lost once Ruddr asked of your account, and
@@ -120,19 +124,21 @@ void main() {
     });
 
     testWidgets(
-      'when Ruddr comes back to the front, '
-      'then nothing is asked of ruddr.sh, and no more watches of your account stand open than before.',
+      'when Anywhere is given to your account on the site, and Ruddr comes back to the front, '
+      'then your account holds Anywhere, and no more watches of it stand open than before (payments.md, What the R shows, your server holds).',
       (tester) async {
         await showPhone(tester, backend);
+        await deliver(tester);
         final before = backend.accountWatches;
         await moveAppTo(tester, AppLifecycleState.paused);
 
+        backend.heldAtCloud = bought;
         await moveAppTo(tester, AppLifecycleState.resumed);
         await deliver(tester);
 
         expect(
-          [backend.accountCalls, backend.accountWatches],
-          [isEmpty, before],
+          [(backend.account as SignedIn).plan, backend.accountWatches],
+          ['anywhere', before],
         );
       },
     );
@@ -141,13 +147,8 @@ void main() {
       'when a checkout starts on the PC, and Ruddr comes back to the front, '
       'then the server is asked at once whether it bought a plan.',
       (tester) async {
-        await showPhone(tester, backend);
-        await moveAppTo(tester, AppLifecycleState.paused);
+        await goToBrowser(tester, backend, account: checkingOut);
 
-        backend.account = const SignedIn(
-          email: 'you@example.com',
-          looksForPlan: true,
-        );
         await moveAppTo(tester, AppLifecycleState.resumed);
         await deliver(tester);
 
@@ -157,10 +158,13 @@ void main() {
 
     testWidgets(
       'when Ruddr comes back to the front, and its PC is lost and reached again 5 s later, '
-      'then nothing is asked of ruddr.sh.',
+      'then the server is asked for a plan as it comes back, and not again (S891).',
       (tester) async {
-        await showPhone(tester, backend);
-        await moveAppTo(tester, AppLifecycleState.paused);
+        await goToBrowser(
+          tester,
+          backend,
+          account: const SignedIn(email: 'you@example.com'),
+        );
 
         await moveAppTo(tester, AppLifecycleState.resumed);
         await deliver(tester);
@@ -169,7 +173,7 @@ void main() {
         backend.reachServer();
         await deliver(tester);
 
-        expect(backend.accountCalls, isEmpty);
+        expect(backend.accountCalls, ['readPlan']);
       },
     );
   });
@@ -252,6 +256,7 @@ void main() {
           await comeBackLosingTheAsk(tester, backend);
           backend.account = const SignedIn(
             email: 'you@example.com',
+            plan: 'anywhere',
             held: bought,
             looksForPlan: false,
           );
@@ -344,7 +349,7 @@ void main() {
       );
 
       testWidgets(
-        'when Ruddr comes back to the front, its ask lost with the PC, which another device signs in before it is reached again, '
+        'when Ruddr comes back to the front, its ask lost with the PC, which another device signs in to an account that holds Anywhere before it is reached again, '
         'then nothing more is asked.',
         (tester) async {
           await goToBrowser(tester, backend, account: signingIn);
@@ -352,6 +357,8 @@ void main() {
           await comeBackLosingTheAsk(tester, backend);
           backend.account = const SignedIn(
             email: 'you@example.com',
+            plan: 'anywhere',
+            held: bought,
             looksForPlan: false,
           );
           await tester.pump(const Duration(seconds: 5));

@@ -504,23 +504,26 @@ void main() {
 
         test(
           'when the server stops at 09:00:10, and starts again on its data folder at 09:31, '
-          'then it looks for the plan no more, only the next renewal waiting.',
+          'then it reads the account once, and looks for the plan no more, only the next renewal waiting, a day from then.',
           () async {
             await world.passesUntil(DateTime.utc(2026, 12, 10, 9, 0, 10));
             await world.account.close();
             world.clock.moveTo(DateTime.utc(2026, 12, 10, 9, 31));
             final stopped = world.cloud.calls.length;
+            final due = DateTime.utc(2026, 12, 11, 9, 0, 3);
             await world.serverStarts(dataFolder: world.dataFolder);
             await until(
-              () => world.cloud.calls.length > stopped,
-              what: 'the plan read as the server starts',
+              () =>
+                  world.cloud.calls.length > stopped &&
+                  !world.clock.waiting.contains(due),
+              what: 'the account read as the server starts',
             );
 
             expect(
               [world.cloud.calls.sublist(stopped), world.clock.waiting],
               [
-                ['machine.plan'],
-                [DateTime.utc(2026, 12, 11, 9, 0, 3)],
+                ['machine.account', 'machine.plan'],
+                [DateTime.utc(2026, 12, 11, 9, 31)],
               ],
             );
           },

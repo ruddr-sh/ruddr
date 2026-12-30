@@ -48,13 +48,22 @@ import 'browser_asks.dart';
 ///   cloud says to sign in again, and so does any call of the cloud's that
 ///   carries it.
 /// - **The plan** its account holds (S419; payments.md, Your plan, in the app),
-///   as the app's R reads it: read from the cloud with each renewal, once what
-///   the account holds is in or failed, the one right after signing in among
-///   them, as the server starts signed in unless its renewal is due then, and
-///   as the app asks ([readPlan]). One read that failed leaves the last, until
-///   the next; one asked before another already shown is dropped. It is never
-///   kept in the file. [siteLink] gives a link to the site signed in, and a
-///   sign-in may start for a plan's checkout.
+///   as the app's R reads it, is never kept in the file. One read that failed
+///   leaves the last, until the next; one asked before another already shown
+///   is dropped. [siteLink] gives a link to the site signed in, and a sign-in
+///   may start for a plan's checkout.
+/// - **One read of the account** ([_readAccount]; S891; payments.md, *What the
+///   R shows, your server holds*), whoever asks: a renewal, the server as it
+///   starts, the R as it opens ([readPlan]), your return to the window with no
+///   plan held ([cameToFront]), a checkout's look that finds a plan. What the
+///   account holds is asked and kept, then its plan, shown only once what's
+///   held says the same. So a plan the R shows is one all the server holds by,
+///   and one that ended is held no more as the R says so.
+/// - **What holds by it** hears each change from [watch]: Anywhere's endpoint
+///   (AnywhereEndpoint.follow), Anywhere's record, which tells ruddr.sh the
+///   keys and the home relay (AnywhereRecord), and every app; a pairing
+///   ticket reads it as it's made ([sendPairingTicket]). A push asks the
+///   cloud, which checks the plan itself.
 /// - **A checkout** started from this machine (A438; payments.md, The
 ///   paywall), by a sign-in for a plan once collected, or a link to the
 ///   checkout signed in, is looked for: what the account holds is asked, as
@@ -118,6 +127,7 @@ final class CloudAccount {
       later: Duration(seconds: 30),
     ),
     this.lookFor = const Duration(minutes: 30),
+    this.frontEvery = const Duration(minutes: 1),
     this.priceKeptFor = const Duration(hours: 1),
     void Function(String message)? log,
   }) : _random = random ?? Random.secure(),
@@ -153,6 +163,10 @@ final class CloudAccount {
 
   /// How long a checkout is looked for, from its start, at most.
   final Duration lookFor;
+
+  /// How long after your return asked of the account the next one's ask may
+  /// go ([cameToFront]).
+  final Duration frontEvery;
 
   /// How long Anywhere's price is kept once read, before it's read again.
   final Duration priceKeptFor;
@@ -201,12 +215,17 @@ final class CloudAccount {
   /// How many plan reads were asked, and which of them was shown last.
   var _planAsks = 0;
   var _planShown = 0;
+
+  /// When your last return asked of the account ([cameToFront]), and the ask
+  /// that waits for [frontEvery] from it.
+  DateTime? _frontAsked;
+  Timer? _frontNext;
   var _closed = false;
 
   /// Reads what was kept, as the server starts: the account signed in, its
   /// email, what it holds kept until its end, and its renewal due as it was,
   /// or now when that's past, or when a server from before S678 wrote the
-  /// file; its plan read then, or now when its renewal isn't due, without
+  /// file; the account read then, or now when its renewal isn't due, without
   /// waiting for it. With nothing kept, it's signed out.
   Future<void> start() async {
     final kept = await _readKept();
@@ -345,16 +364,47 @@ final class CloudAccount {
     }
   }
 
-  /// Reads the plan the account holds again, as the app asks once its R
-  /// opens: [watch] tells it once read. While a sign-in is under way, or a
-  /// checkout looked for, it's collected, or looked for, at once, as the app
-  /// asks once it comes to the front (S784; [BrowserAsks.atFront]). Nothing
-  /// happens while it's signed out; a read that failed is logged, and leaves
-  /// the plan as it was.
+  /// Reads the account again, as the app asks once its R opens: [watch] tells
+  /// what it holds and its plan once read ([_readAccount]). While a sign-in is
+  /// under way, or a checkout looked for, it's collected, or looked for, at
+  /// once (S784; [BrowserAsks.atFront]). Nothing happens while it's signed
+  /// out; a read that failed is logged, and leaves all as it was.
   Future<void> readPlan() async {
     if (_asks case final asks?) return asks.atFront();
-    if (_stage case _SignedIn(:final credential)) await _showPlan(credential);
+    if (_stage case final _SignedIn asked) await _readNow(asked);
   }
+
+  /// Has the cloud asked as you come back to Ruddr: of what waits on your
+  /// browser, a sign-in or a checkout, at once, as [readPlan] does; else, while
+  /// no plan is held, of the account, since a gift, the site or a card that
+  /// took its time may have brought one (S891), [frontEvery] after your last
+  /// return's ask at the soonest: one that comes before is asked then, never
+  /// dropped. Nothing is asked while a plan is held, nor while signed out.
+  Future<void> cameToFront() async {
+    if (_asks case final asks?) return asks.atFront();
+    final asked = _unheld;
+    if (asked == null) return;
+    final now = _now();
+    final soonest = _frontAsked?.add(frontEvery);
+    if (soonest == null || !now.isBefore(soonest)) {
+      _frontAsked = now;
+      return _readNow(asked);
+    }
+    _frontNext ??= _timer(soonest.difference(now), () {
+      _frontNext = null;
+      if (_unheld case final asked? when _asks == null) {
+        _frontAsked = _now();
+        unawaited(_readNow(asked));
+      }
+    });
+  }
+
+  /// Where the machine stands while it's signed in with no plan held; null
+  /// otherwise.
+  _SignedIn? get _unheld => switch (_stage) {
+    final _SignedIn signedIn when signedIn.holds == null => signedIn,
+    _ => null,
+  };
 
   /// Anywhere's price by the month, as ruddr.sh sells it (A438; payments.md,
   /// The paywall), for the app's offer: the cloud's `plans.prices`, which
@@ -639,6 +689,7 @@ final class CloudAccount {
   Future<void> close() async {
     _closed = true;
     _cancelTimers();
+    _frontNext?.cancel();
     _asks?.stop();
     await _writes.idle;
     client.close();
@@ -777,20 +828,49 @@ final class CloudAccount {
     return true;
   }
 
-  /// Renews the account of the machine signed in, as its renewal comes due:
-  /// its email and what it holds, then its plan ([_thenPlan]). Nothing
-  /// happens while it isn't signed in, nor while its credential's renewal is
-  /// under way, which is its only one; another credential's, as after signing
-  /// out and in again, goes on beside it.
+  /// Renews the account of the machine signed in, as its renewal comes due
+  /// ([_readAccount]), then has the next one due: [renewEvery] from then, or
+  /// [retryAfter] when what it holds couldn't be read. Nothing happens while
+  /// it isn't signed in, nor while its credential's renewal is under way,
+  /// which is its only one; another credential's, as after signing out and in
+  /// again, goes on beside it.
   void _renew() {
     final asked = _stage;
     if (asked is! _SignedIn || !_renewing.add(asked.credential)) return;
     unawaited(
-      _thenPlan(
+      _readNow(
         asked,
-        _askHeld(asked),
+        renews: true,
       ).whenComplete(() => _renewing.remove(asked.credential)),
     );
+  }
+
+  /// Reads [asked]'s account ([_readAccount]), and, once what it holds was
+  /// read, has the next renewal due [renewEvery] from now, whoever asked. One
+  /// that [renews] and couldn't is due again after [retryAfter]. What fails is
+  /// logged.
+  Future<void> _readNow(_SignedIn asked, {bool renews = false}) async {
+    try {
+      final held = await _readAccount(asked);
+      final failed = held == _Renewal.failed;
+      if (failed && !renews) return;
+      if (_heldNow(asked.credential) case final now?) {
+        _enter(
+          now.copy(renewAt: _now().add(failed ? retryAfter : renewEvery)),
+        );
+      }
+    } on Object catch (error) {
+      _log('the account\'s work failed: ${_why(error)}');
+    }
+  }
+
+  /// One read of [asked]'s account (S891): its email and what it holds, kept
+  /// at once ([_askHeld]), then its plan, shown once that agrees ([_showPlan]).
+  /// How the ask of what it holds went.
+  Future<_Renewal> _readAccount(_SignedIn asked) async {
+    final held = await _askHeld(asked);
+    if (held != _Renewal.forgotten) await _showPlan(asked.credential);
+    return held;
   }
 
   /// Asks for the email of [asked]'s account and what it holds, kept at once
@@ -835,29 +915,6 @@ final class CloudAccount {
     return _Renewal.answered;
   }
 
-  /// Once [renewal], the ask of what [asked]'s account holds, is done, whatever
-  /// it did: its plan read and shown, then its next renewal due [renewEvery]
-  /// from now, or [retryAfter] when [renewal] failed. Nothing more once the
-  /// sign-in is forgotten. What fails is logged.
-  Future<void> _thenPlan(_SignedIn asked, Future<_Renewal> renewal) async {
-    try {
-      final renewed = await renewal;
-      if (renewed == _Renewal.forgotten) return;
-      await _showPlan(asked.credential);
-      if (_heldNow(asked.credential) case final now?) {
-        _enter(
-          now.copy(
-            renewAt: _now().add(
-              renewed == _Renewal.failed ? retryAfter : renewEvery,
-            ),
-          ),
-        );
-      }
-    } on Object catch (error) {
-      _log('the account\'s work failed: ${_why(error)}');
-    }
-  }
-
   /// A checkout started now, whose plan is looked for from here on (A438).
   _Checkout _started() {
     _log(
@@ -886,7 +943,7 @@ final class CloudAccount {
     if (asked == null) return true;
     if (!_now().isBefore(checkout.startedAt.add(lookFor))) {
       _ended(credential, checkout);
-      if (atFront) await _showPlan(credential);
+      if (atFront) await _readNow(asked);
       return true;
     }
     _Renewal? looked;
@@ -949,18 +1006,39 @@ final class CloudAccount {
   }
 
   /// Reads [credential]'s plan, and shows it while [credential] is held,
-  /// unless a read asked after it was shown first. Whether it was read.
+  /// unless a read asked after it was shown first. Whether it was read, and
+  /// may be shown.
+  ///
+  /// The plan is read from the seller, which may tell the cloud what its
+  /// records lacked, as that a plan ended: one that says another than what's
+  /// held is shown only once what's held was asked again (S891), so that the R
+  /// shows nothing the server doesn't hold by.
   Future<bool> _showPlan(String credential) async {
     final ask = ++_planAsks;
     final read = await _readPlan(credential);
     if (read == null) return false;
     if (ask < _planShown) return true;
+    final now = _heldNow(credential);
+    if (now == null) return true;
+    if (_saysHeld(read.plan) case final held?
+        when held != (now.holds != null)) {
+      final again = await _askHeld(now, looking: true);
+      if (again != _Renewal.answered) return false;
+      if (ask < _planShown) return true;
+    }
     if (_heldNow(credential) case final now?) {
       _planShown = ask;
       _enter(now.copy(plan: read.plan));
     }
     return true;
   }
+
+  /// Whether [plan], as the cloud read it, holds now; null where it doesn't
+  /// say, as with none, or a status a later cloud gives.
+  static bool? _saysHeld(cloud.MachinePlan? plan) => switch (plan?.status) {
+    null || cloud.MachinePlanStatus.unknown => null,
+    final status => status != cloud.MachinePlanStatus.ended,
+  };
 
   /// The credential the machine is signed in with now.
   ///

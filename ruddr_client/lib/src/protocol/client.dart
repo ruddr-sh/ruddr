@@ -319,16 +319,23 @@ class EndpointAccount extends _isc.EndpointRef {
     {},
   );
 
-  /// Reads the plan your account holds again, as the R opens: [watch]
-  /// tells it once read. While a sign-in is under way, or a checkout looked
-  /// for, Ruddr's cloud is asked of it at once, as the app asks once it
-  /// comes to the front (S784). Nothing happens while the machine is signed
-  /// out; a read that failed leaves the plan as it was.
-  _ida.Future<void> readPlan() => caller.callServerEndpoint<void>(
-    'account',
-    'readPlan',
-    {},
-  );
+  /// Reads your account again, as the R opens: [watch] tells what it holds and
+  /// its plan once read, and all the server does by the plan goes by it from
+  /// then on (S891). While a sign-in is under way, or a checkout looked for,
+  /// Ruddr's cloud is asked of it at once. Nothing happens while the machine
+  /// is signed out; a read that failed leaves all as it was.
+  ///
+  /// [atFront], as Ruddr comes to the front, it's read only while a sign-in or
+  /// a checkout is waited for (S784), or no plan is held, once a minute at
+  /// most: one that comes sooner is read then. Null, or false, as the R opens
+  /// and from an app before S891, which asks at the front only for what's
+  /// waited for.
+  _ida.Future<void> readPlan({bool? atFront}) =>
+      caller.callServerEndpoint<void>(
+        'account',
+        'readPlan',
+        {'atFront': atFront},
+      );
 
   /// Anywhere's price by the month, as ruddr.sh sells it, for the offer in
   /// the R (A438; payments.md, The paywall): read from Ruddr's cloud, which

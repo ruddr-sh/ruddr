@@ -422,6 +422,17 @@ void main() {
         );
 
         test(
+          'when Ruddr comes to the front, '
+          'then the cloud is asked nothing, as a plan is held (S891).',
+          () async {
+            final before = world.cloud.calls.length;
+            await endpoints.account.readPlan(builder, atFront: true);
+
+            expect(world.cloud.calls.sublist(before), isEmpty);
+          },
+        );
+
+        test(
           'when the app asks for the plan with the cloud refusing the credential, '
           'then the app reads it signed out, and its file is gone.',
           () async {
@@ -459,9 +470,12 @@ void main() {
             });
 
             test(
-              'then the cloud was asked the plan alone, its renewal due a day after the last.',
+              'then the cloud was asked what the account holds, then its plan (payments.md, What the R shows, your server holds).',
               () {
-                expect(world.cloud.calls.sublist(before), ['machine.plan']);
+                expect(world.cloud.calls.sublist(before), [
+                  'machine.account',
+                  'machine.plan',
+                ]);
               },
             );
           },

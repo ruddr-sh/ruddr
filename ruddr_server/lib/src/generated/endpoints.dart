@@ -381,13 +381,22 @@ class Endpoints extends _is.EndpointDispatch {
         ),
         'readPlan': _is.MethodConnector(
           name: 'readPlan',
-          params: {},
+          params: {
+            'atFront': _is.ParameterDescription(
+              name: 'atFront',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
+          },
           call:
               (
                 _is.Session session,
                 Map<String, dynamic> params,
-              ) async => (endpoints['account'] as _it9bm8zx.AccountEndpoint)
-                  .readPlan(session),
+              ) async =>
+                  (endpoints['account'] as _it9bm8zx.AccountEndpoint).readPlan(
+                    session,
+                    atFront: params['atFront'],
+                  ),
         ),
         'price': _is.MethodConnector(
           name: 'price',

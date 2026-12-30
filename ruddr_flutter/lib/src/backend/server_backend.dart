@@ -5557,7 +5557,8 @@ final class ServerBackend implements Backend {
   Future<void> signOut() => _refusedIn(_api.signOut);
 
   @override
-  Future<void> readPlan() => _refusedIn(_api.readPlan);
+  Future<void> readPlan({bool atFront = false}) =>
+      _refusedIn(() => _api.readPlan(atFront: atFront));
 
   @override
   Future<String> planPageLink() =>

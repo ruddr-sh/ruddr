@@ -2351,12 +2351,15 @@ abstract interface class Backend {
   /// [watchAccount] reads it signed out.
   Future<void> signOut();
 
-  /// Reads the plan your account holds again, as the R opens (S419):
-  /// [watchAccount] tells it once read. While a sign-in is under way, or a
-  /// checkout waited for, the server asks ruddr.sh of it at once, as Ruddr
-  /// comes to the front (S784). Nothing happens while the machine is signed
-  /// out, and a read that failed leaves the plan as it was.
-  Future<void> readPlan();
+  /// Reads your account again, as the R opens (S419): [watchAccount] tells
+  /// its plan once read, and the server goes by it from then on (S891). While
+  /// a sign-in is under way, or a checkout waited for, the server asks
+  /// ruddr.sh of it at once. Nothing happens while the machine is signed out,
+  /// and a read that failed leaves all as it was.
+  ///
+  /// [atFront], as Ruddr comes to the front, the server asks for what's waited
+  /// for (S784), and, while no plan is held, for one, once a minute at most.
+  Future<void> readPlan({bool atFront = false});
 
   /// A link that opens your plan's page on Ruddr's site once, signed in as
   /// your account (S419's `siteLink`), for Manage your plan and Update

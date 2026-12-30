@@ -495,6 +495,8 @@ void main() {
         "then the server is asked for Anywhere's checkout each month, your browser opens at it, and the menu waits with the link to copy.",
         (tester) async {
           await startOn(tester, backend, links: links);
+          // What it asked as it opened, with no plan held (S891).
+          backend.accountCalls.clear();
           await clickAndSettle(tester, theR);
 
           await tester.tap(offerButton('Start 7 days free'));
@@ -666,6 +668,8 @@ void main() {
         'then the menu offers Anywhere again, and the server is asked nothing more.',
         (tester) async {
           await startOn(tester, backend, links: links);
+          // What it asked as it opened, with no plan held (S891).
+          backend.accountCalls.clear();
           await clickAndSettle(tester, theR);
           await tester.tap(offerButton('Start 7 days free'));
           await tester.pump();
@@ -727,6 +731,8 @@ void main() {
         "then the server is asked for Anywhere's checkout each year, the plan's own cycle, and your browser opens at it.",
         (tester) async {
           await startOn(tester, backend, links: links);
+          // What it asked as it opened, with no plan held (S891).
+          backend.accountCalls.clear();
           await clickAndSettle(tester, theR);
 
           await tester.tap(offerButton('Renew'));
