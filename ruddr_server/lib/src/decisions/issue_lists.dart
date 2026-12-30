@@ -18,7 +18,8 @@ part of 'decision_service.dart';
 /// and so has one whose count no longer matches the comments held, as
 /// for a comment deleted; no other issue's comments are read again. The
 /// copy is read as the first watch opens and every
-/// [DecisionService.pullEvery] while one is open, as the PRs are.
+/// [DecisionService.pullEvery] while one is open, as the PRs are. What you
+/// post from Ruddr is in it from the moment GitHub took it ([posted]; S985).
 ///
 /// **The rows** ([IssueRow]): who spoke last, its group by the PRs' own
 /// Collaborators list ([laneOf]), whether it's in Yours (opened by you or
@@ -730,6 +731,51 @@ final class _IssueLists {
     );
   }
 
+  /// GitHub took [comment], yours, on issue [number] of [repository], as it
+  /// answered it (S985): it's among the issue's in the copy from here on, once,
+  /// by GitHub's id, by which the next read finds it, and each watch is told
+  /// the issue's row. An issue the copy doesn't hold is read from GitHub, by its
+  /// glance or by the read under way, which takes it with it ([_kept]).
+  ///
+  /// How far the copy has read GitHub stays as it was, and so does what it says
+  /// of the issue itself: what others wrote before your words is still to be read.
+  Future<void> posted(
+    String repository,
+    int number,
+    Map<String, Object?> comment,
+  ) {
+    final name = repository.toLowerCase();
+    return _writes.run(name, () async {
+      final row = _commentRowOf(name, number, comment);
+      final copy = _copies[name]?..posted?[row.commentId] = row;
+      final issue = copy?.issues[number];
+      if (issue?.comments.containsKey(row.commentId) ?? false) return;
+      final kept = await _decisions.withSession<List<IssueCopyComment>>((
+        session,
+      ) async {
+        final held = copy == null
+            ? await IssueCopy.db.findFirstRow(
+                session,
+                where: (t) =>
+                    t.repository.equals(name) & t.number.equals(number),
+              )
+            : issue?.row;
+        if (held == null) return const [];
+        return IssueCopyComment.db.insert(
+          session,
+          [row],
+          ignoreConflicts: true,
+        );
+      });
+      if (issue == null || kept.isEmpty) return;
+      issue.comments[row.commentId] = kept.single;
+      issue.moved();
+      for (final projectId in _watchedOn(copy!)) {
+        _tellRow(projectId, _rowOf(projectId, issue));
+      }
+    });
+  }
+
   // ---- The copy's reads.
 
   /// Reads [copy] for project [projectId]'s first watch, its first read:
@@ -783,16 +829,21 @@ final class _IssueLists {
   Future<void> _read(_RepoCopy copy) async {
     if (_closed) return;
     final github = _decisions.github!;
-    final _ReadOut out;
+    copy.posted = {};
     try {
-      out = copy.read.since == null
-          ? await _readWhole(copy, github)
-          : await _readSince(copy, github);
-    } on GitHubException {
-      _reached(copy, false);
-      rethrow;
+      final _ReadOut out;
+      try {
+        out = copy.read.since == null
+            ? await _readWhole(copy, github)
+            : await _readSince(copy, github);
+      } on GitHubException {
+        _reached(copy, false);
+        rethrow;
+      }
+      await _keep(copy, out);
+    } finally {
+      copy.posted = null;
     }
-    await _keep(copy, out);
     _reached(copy, true);
     _reviews._closes.copyRead(copy.repository);
   }
@@ -921,9 +972,13 @@ final class _IssueLists {
     );
   }
 
-  /// Keeps [out], a read of [copy], in the database and in [copy], then
-  /// tells each watch the rows that changed, came or went.
-  Future<void> _keep(_RepoCopy copy, _ReadOut out) async {
+  /// Takes [out], a read of [copy], in its writes' turn ([_writes]), so against
+  /// what the copy holds as it's written, and writes it ([_write]): the issues
+  /// that left the copy, and those that moved in it.
+  Future<({Set<int> gone, Set<int> moved})> _kept(
+    _RepoCopy copy,
+    _ReadOut out,
+  ) async {
     final repository = copy.repository;
     final gone = <int>{
       ...out.closed.where(copy.issues.containsKey),
@@ -959,6 +1014,14 @@ final class _IssueLists {
         },
     };
     final comments = <IssueCopyComment>[];
+    // Yours, posted while it read: GitHub may have given these before it.
+    for (final row in copy.posted?.values ?? const <IssueCopyComment>[]) {
+      final ids = kept[row.number];
+      if (ids == null || !ids.add(row.commentId)) continue;
+      if (copy.issues[row.number]?.comments[row.commentId] != null) continue;
+      comments.add(row);
+      moved.add(row.number);
+    }
     void take(int number, Map<String, Object?> item) {
       later(item['updated_at'] as String?);
       final id = item['id'];
@@ -983,9 +1046,17 @@ final class _IssueLists {
         take(number, item);
       }
     }
-    await _writes.run(
+    await _write(copy, gone, issues, comments, kept, moved, since);
+    return (gone: gone, moved: moved);
+  }
+
+  /// Keeps [out], a read of [copy], in the database and in [copy], then
+  /// tells each watch the rows that changed, came or went.
+  Future<void> _keep(_RepoCopy copy, _ReadOut out) async {
+    final repository = copy.repository;
+    final (:gone, :moved) = await _writes.run(
       repository,
-      () => _write(copy, gone, issues, comments, kept, moved, since),
+      () => _kept(copy, out),
     );
     // What's yours in each keeps its title and its state (S709).
     _reviews._issueBoxes.issuesRead(
@@ -1689,6 +1760,16 @@ final class _IssueLists {
     await _feed.close();
   }
 
+  /// The order of an issue's comments, oldest first: by when each was written,
+  /// then by GitHub's id.
+  static int byTime(
+    ({DateTime at, int id}) a,
+    ({DateTime at, int id}) b,
+  ) {
+    final byTime = a.at.compareTo(b.at);
+    return byTime != 0 ? byTime : a.id.compareTo(b.id);
+  }
+
   // ---- GitHub's shapes.
 
   /// The open issues of a repository, 100 a page, each with what its row,
@@ -1929,6 +2010,10 @@ final class _RepoCopy {
   final issues = <int, _CopiedIssue>{};
   bool? reached;
 
+  /// Your comments posted since its read of GitHub under way began, by GitHub's
+  /// ids ([_IssueLists.posted]); null while none is.
+  Map<int, IssueCopyComment>? posted;
+
   /// Its looks, as the wire gives them.
   IssueLooks get looks => IssueLooks(
     yours: read.yours,
@@ -1977,12 +2062,13 @@ final class _CopiedIssue {
   _text;
 
   /// Its comments, oldest first.
-  List<IssueCopyComment> get inOrder =>
-      _inOrder ??= [...comments.values]
-        ..sort((a, b) {
-          final byTime = a.at.compareTo(b.at);
-          return byTime != 0 ? byTime : a.commentId.compareTo(b.commentId);
-        });
+  List<IssueCopyComment> get inOrder => _inOrder ??= [...comments.values]
+    ..sort(
+      (a, b) => _IssueLists.byTime(
+        (at: a.at, id: a.commentId),
+        (at: b.at, id: b.commentId),
+      ),
+    );
 
   /// What Find reads, in lower case: its title as it's drawn and as it was
   /// typed ([titleTextsOf]).

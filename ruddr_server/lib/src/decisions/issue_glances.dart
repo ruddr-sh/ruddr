@@ -40,6 +40,11 @@ final class _IssueGlances {
   /// none.
   final _replies = <_IssueKey, IssueReplyDraft?>{};
 
+  /// What you posted on each issue read now, in any project, since that read
+  /// began, for it to take in, as GitHub may have answered it before
+  /// ([_said]; S985).
+  final _postedMeanwhile = <_IssueKey, List<Map<String, Object?>>>{};
+
   /// How many streams watch each glance.
   final _watchers = <_IssueKey, int>{};
 
@@ -531,6 +536,28 @@ final class _IssueGlances {
     bool forPost = false,
     Map<String, Object?>? issue,
   }) async {
+    final posted = _postedMeanwhile[key] = [];
+    try {
+      await _readWith(
+        posted,
+        key,
+        repository,
+        forPost: forPost,
+        issue: issue,
+      );
+    } finally {
+      _postedMeanwhile.remove(key);
+    }
+  }
+
+  /// [_readNow], what it read taken with [posted], yours since it began.
+  Future<void> _readWith(
+    List<Map<String, Object?>> posted,
+    _IssueKey key,
+    String repository, {
+    required bool forPost,
+    required Map<String, Object?>? issue,
+  }) async {
     final number = key.number;
     final github = _decisions.github!;
     final path = '/repos/$repository/issues/$number';
@@ -581,12 +608,15 @@ final class _IssueGlances {
     await _replyOf(key);
     await _reviews._issueBoxes.of(key);
     await _reviews._issueBoxes.known(key, now, waits: _replies[key] != null);
-    final read = _read[key] = _IssueRead(
-      at: at,
-      repository: repository,
-      issue: now,
-      comments: [...comments.whereType<Map<String, Object?>>()],
-      login: login,
+    final read = _read[key] = posted.fold(
+      _IssueRead(
+        at: at,
+        repository: repository,
+        issue: now,
+        comments: [...comments.whereType<Map<String, Object?>>()],
+        login: login,
+      ),
+      (read, comment) => read.withComment(comment),
     );
     _tell(key);
     _reviews._issuePages.issueRead(key, read);
@@ -594,12 +624,26 @@ final class _IssueGlances {
 
   /// The copy of [repository]'s issues moved issue [number] (S579): each
   /// glance of it watched now takes it from there again, and its watches
-  /// are told.
+  /// are told. One nobody watches takes it at once, as an agent reads that
+  /// next ([held]; S985), but where the issue left the copy.
   void copyMoved(String repository, int number) {
+    final copied = _reviews._issueLists.copiedOf(repository, number);
     for (final MapEntry(key: key, value: read) in [..._read.entries]) {
-      if (key.number != number ||
-          key.repository != repository.toLowerCase() ||
-          (_watchers[key] ?? 0) == 0) {
+      if (key.number != number || key.repository != repository.toLowerCase()) {
+        continue;
+      }
+      if ((_watchers[key] ?? 0) == 0) {
+        // Post's own read may be from after the copy's.
+        if (copied != null &&
+            !_updatedOf(copied.issue).isBefore(_updatedOf(read.issue))) {
+          _read[key] = _IssueRead(
+            at: _decisions._now().toUtc(),
+            repository: read.repository,
+            issue: copied.issue,
+            comments: copied.comments,
+            login: read.login,
+          );
+        }
         continue;
       }
       unawaited(
@@ -659,8 +703,10 @@ final class _IssueGlances {
 
   /// Your reply to issue [key], [words], went to GitHub as [comment], as its
   /// API gives one: that, when, and where, is kept for your agent
-  /// ([_IssueBoxes.replied]; S979). It went all the same where that can't be.
+  /// ([_IssueBoxes.replied]; S979), and it's part of the issue wherever Ruddr
+  /// has it ([_said]). It went all the same where that can't be.
   Future<void> _replied(_IssueKey key, Object? comment, String words) async {
+    if (comment is Map<String, Object?>) await _said(key, comment);
     final said = comment is Map<String, Object?> ? comment : const {};
     try {
       await _reviews._issueBoxes.replied(
@@ -674,6 +720,33 @@ final class _IssueGlances {
       );
     } on Object catch (error) {
       _decisions._log('#${key.number}: where your reply went not kept: $error');
+    }
+  }
+
+  /// Your [comment] is part of issue [key] from here on (S985): of the copy
+  /// of its repository's issues, which later reads take it from
+  /// ([_IssueLists.posted]), of each other project's glance of it, and of the
+  /// first one a read under way makes ([_postedMeanwhile]).
+  Future<void> _said(_IssueKey key, Map<String, Object?> comment) async {
+    try {
+      await _reviews._issueLists.posted(key.repository, key.number, comment);
+    } on Object catch (error) {
+      _decisions._log(
+        '#${key.number}: your reply not in its repository\'s copy: $error',
+      );
+    }
+    bool isElsewhere(_IssueKey other) =>
+        other != key &&
+        other.number == key.number &&
+        other.repository == key.repository;
+    for (final MapEntry(key: other, value: posted)
+        in _postedMeanwhile.entries) {
+      if (isElsewhere(other)) posted.add(comment);
+    }
+    for (final MapEntry(key: other, value: read) in [..._read.entries]) {
+      if (!isElsewhere(other)) continue;
+      _read[other] = read.withComment(comment);
+      _tell(other);
     }
   }
 
@@ -995,16 +1068,27 @@ final class _IssueRead {
   final List<Map<String, Object?>> comments;
   final String login;
 
-  /// It with [comment], yours just posted, after its comments, as GitHub
-  /// answered it, until the next read gives them.
-  _IssueRead withComment(Map<String, Object?> comment) => _IssueRead(
-    at: at,
-    repository: repository,
-    issue: issue,
-    comments: [
-      ...comments.where((each) => each['id'] != comment['id']),
-      comment,
-    ],
-    login: login,
-  );
+  /// It with [comment], yours just posted, as GitHub answered it, among its
+  /// comments, oldest first ([_IssueLists.byTime]), until the next read gives
+  /// them; as it is where it was read since.
+  _IssueRead withComment(Map<String, Object?> comment) {
+    if (comments.any((each) => each['id'] == comment['id'])) return this;
+    return _IssueRead(
+      at: at,
+      repository: repository,
+      issue: issue,
+      comments: [...comments, comment]
+        ..sort((a, b) {
+          final (said, other) = (
+            _IssueGlances._commentOf(a),
+            _IssueGlances._commentOf(b),
+          );
+          return _IssueLists.byTime(
+            (at: said.at, id: said.id),
+            (at: other.at, id: other.id),
+          );
+        }),
+      login: login,
+    );
+  }
 }
