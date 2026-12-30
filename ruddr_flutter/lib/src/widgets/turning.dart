@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
 import 'loop_steps.dart';
+import 'under_sheet.dart';
 
 /// [child], turning while the work it asked for runs: an icon that asked
 /// for work turns until the work is done (motion.md, *Nothing else moves*),
@@ -14,7 +15,7 @@ import 'loop_steps.dart';
 /// loops' clock ([LoopSteps]), as a working avatar does, while it is in
 /// sight ([TickerMode]). Once the work ends it stands where it started, and
 /// under reduced motion it never turns.
-class Turning extends StatefulWidget {
+class Turning extends StatelessWidget {
   const Turning({super.key, required this.turning, required this.child});
 
   /// Whether the work it asked for runs.
@@ -22,11 +23,24 @@ class Turning extends StatefulWidget {
 
   final Widget child;
 
+  // Whole under a phone's sheet, it stands still, as out of sight (A647).
   @override
-  State<Turning> createState() => _TurningState();
+  Widget build(BuildContext context) => StillUnderSheet(
+    child: _Turns(turning: turning, child: child),
+  );
 }
 
-class _TurningState extends State<Turning> {
+class _Turns extends StatefulWidget {
+  const _Turns({required this.turning, required this.child});
+
+  final bool turning;
+  final Widget child;
+
+  @override
+  State<_Turns> createState() => _TurnsState();
+}
+
+class _TurnsState extends State<_Turns> {
   /// How far it has turned, in rounds, from 0 to 1: 0 at rest.
   final _round = ValueNotifier(0.0);
 
@@ -57,26 +71,27 @@ class _TurningState extends State<Turning> {
   }
 
   @override
-  void didUpdateWidget(Turning oldWidget) {
+  void didUpdateWidget(_Turns oldWidget) {
     super.didUpdateWidget(oldWidget);
     _move();
   }
 
-  /// Steps it while it turns in sight; stands it where it started once its
-  /// work ends.
+  /// Steps it while it turns in sight, from where the clock stands it by then;
+  /// stands it where it started once its work ends. Its turn starts with its
+  /// work, in sight or not (A647).
   void _move() {
     final turns = widget.turning && _turn > Duration.zero;
-    if (!turns) {
+    if (turns) {
+      _from ??= LoopSteps.instance.now;
+    } else {
       _from = null;
       _round.value = 0;
     }
     if (turns && (_inSight?.value.enabled ?? true)) {
       if (!_stepping) {
-        // Joined first, the clock stands at this frame when it starts with
-        // this loop.
         LoopSteps.instance.join(_step);
         _stepping = true;
-        _from ??= LoopSteps.instance.now;
+        _step();
       }
     } else if (_stepping) {
       LoopSteps.instance.leave(_step);

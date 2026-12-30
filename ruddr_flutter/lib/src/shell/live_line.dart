@@ -15,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/glyph.dart';
 import '../widgets/line_box.dart';
 import '../widgets/touch_target.dart';
+import '../widgets/under_sheet.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'context_donut.dart';
@@ -385,7 +386,7 @@ class LiveLine extends HookConsumerWidget {
           // own room sets it off (L94).
           if (since != null) ...[
             if (!stops) const SizedBox(width: 8),
-            _Elapsed(since),
+            StillUnderSheet(child: _Elapsed(since)),
           ],
         ],
       ),

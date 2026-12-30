@@ -165,10 +165,17 @@ void main() {
           await tester.drag(menu, const Offset(0, 24));
           await tester.pump();
           final settling = tester.getRect(menu).top;
-          final moved = await settle(tester);
+          // Its own way back alone, to the limit and no further: what it covers
+          // goes still once it's there.
+          const frames = 20;
+          for (var frame = 0; frame < frames; frame++) {
+            await tester.pump(motionLimit ~/ frames);
+          }
+          final atLimit = tester.getRect(menu);
+          await settle(tester);
 
           expect(settling, greaterThan(risen.top));
-          expect(moved, lessThanOrEqualTo(motionLimit));
+          expect(atLimit, risen);
           expect(tester.getRect(menu), risen);
         },
       );

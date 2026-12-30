@@ -1009,15 +1009,15 @@ void main() {
             pausingSheet,
             kind: PointerDeviceKind.touch,
           );
-          final moved = await settle(tester);
-
-          expect(
-            (
-              inTime: moved <= motionLimit,
-              sheet: pausingSheet.evaluate().length,
-            ),
-            (inTime: true, sheet: 1),
+          // Its own rise alone: what it covers goes still once it has risen.
+          final tops = await eachFrame(
+            tester,
+            motionLimit,
+            () => tester.getRect(pausingSheet).top,
           );
+          await settle(tester);
+
+          expect(tops.last, tester.getRect(pausingSheet).top);
         },
       );
     },
