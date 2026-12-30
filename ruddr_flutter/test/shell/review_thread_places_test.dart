@@ -435,8 +435,7 @@ void main() {
         await showThreads(tester);
         await clickThreadRow(tester, 'Lines 5–6  model_list.dart');
 
-        await tester.tap(inReviewList(find.text('Files')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Files');
         await tester.tap(inReviewList(find.text('picker.dart')));
         await letPageSettle(tester);
 

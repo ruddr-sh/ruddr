@@ -753,8 +753,7 @@ void main() {
         'then the code shows the picker alone, with no lens’s heads.',
         (tester) async {
           await openPicker(tester, backend);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await reviewCommitOf(tester, 'Keep the picked model once');
           await ctrlClickWord(tester, line42, 'model');
 

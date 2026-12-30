@@ -14,7 +14,6 @@ import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftedBy, YourReviewCard;
 import 'package:ruddr_flutter/src/shell/review_history.dart'
     show HistoryMark, HistoryMarkKind;
-import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PostReviewSheet;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
@@ -70,20 +69,23 @@ void main() {
 
     setUp(() => backend = PullReview.backend());
 
-    testWidgets('when it opens given the window, '
-        "then Conversation is its list's first row, above its progress.", (
-      tester,
-    ) async {
-      await startWithReview(tester, backend);
-      await openReviewExpanded(tester);
+    testWidgets(
+      'when it opens given the window, '
+      'then its list stands on Threads, Conversation first in it and the one row lit (review-list/p1 A).',
+      (tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
 
-      expect(
-        tester.getBottomLeft(conversationRow).dy,
-        lessThanOrEqualTo(
-          tester.getTopLeft(inReviewList(find.byType(ReviewProgress))).dy,
-        ),
-      );
-    });
+        expect(
+          (
+            key: reviewKeyChosen(tester),
+            first: reviewListed(tester)[5],
+            lit: reviewRowsLit(tester).join(', '),
+          ),
+          (key: 'Threads', first: 'Conversation', lit: 'Conversation'),
+        );
+      },
+    );
 
     testWidgets(
       "when its card's Open review is clicked in Design pages' chat, "

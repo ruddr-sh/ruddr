@@ -298,7 +298,7 @@ abstract final class CheckLogs {
   ]);
 }
 
-/// Opens PR #212's review of [backend] given a [window], on its checks.
+/// Opens PR #212's review of [backend] given a [window], its list on its checks.
 Future<void> openChecksOn(
   WidgetTester tester,
   FakeBackend backend, {
@@ -307,6 +307,29 @@ Future<void> openChecksOn(
   await startWithReview(tester, backend, size: window);
   await openReviewExpanded(tester);
   await openChecks(tester);
+}
+
+/// The same, then clicks the check that failed there ([CheckLogs.failed]), whose
+/// log opens in the code's place.
+Future<void> openLogOn(
+  WidgetTester tester,
+  FakeBackend backend, {
+  Size window = checksWindow,
+}) async {
+  await openChecksOn(tester, backend, window: window);
+  await pressOn(tester, checkLine(CheckLogs.failed.name));
+}
+
+/// From a check's log, opens the code from the review's list, whose Files hold
+/// it; and the log of the one that failed again, from its Checks.
+Future<void> openCodeFromList(WidgetTester tester) async {
+  await pressReviewKey(tester, 'Files');
+  await pressOn(tester, inReviewList(find.text('picker.dart')).first);
+}
+
+Future<void> openLogAgain(WidgetTester tester) async {
+  await openChecks(tester);
+  await pressOn(tester, checkLine(CheckLogs.failed.name));
 }
 
 /// The same on the phone, then taps the check [name] in its list.

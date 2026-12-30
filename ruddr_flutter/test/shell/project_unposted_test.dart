@@ -32,7 +32,7 @@ import '../support/pull_reviews.dart' show inPostSheet, postSheet;
 import '../support/repository_door.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart'
-    show inReviewCode, inReviewList, showReviewList;
+    show inReviewCode, inReviewList, pressReviewKey, showReviewList;
 import '../support/system.dart';
 import '../support/thread_cards.dart' show gitHubCardOfNote;
 import '../support/unposted.dart';
@@ -618,6 +618,7 @@ void main() {
           await tester.tap(unpostedRow(5602));
           await settle(tester);
           await showReviewList(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('picker.dart')).first);
           await settle(tester);
 

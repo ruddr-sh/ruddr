@@ -123,8 +123,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(historyListShown(tester), [
             [
@@ -193,8 +192,7 @@ void main() {
     (tester) async {
       await startWithReview(tester, ReviewPage.backend());
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
 
       await tester.tap(boxOn(pickBox));
       await letPageSettle(tester);
@@ -351,8 +349,7 @@ void main() {
         ),
       );
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
 
       await tester.tap(inReviewList(find.text('Not committed')));
       await letPageSettle(tester);
@@ -3027,8 +3024,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(historyRadiosShown(tester), [
             'on All changes 3',
@@ -3043,8 +3039,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('Since your review')));
           await letPageSettle(tester);
@@ -3161,8 +3156,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(historyRadiosShown(tester), [
             'on All changes 1',
@@ -3283,8 +3277,7 @@ void main() {
       );
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await tester.tap(inReviewList(find.text('Not committed')));
       await letPageSettle(tester);
 
@@ -3327,8 +3320,7 @@ void main() {
       );
       await startWithReview(tester, backend);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await tester.tap(inReviewList(find.text('Not committed')));
       await letPageSettle(tester);
       await tester.tap(reviewItsChanges);
@@ -3488,8 +3480,7 @@ void main() {
           await openReviewExpanded(tester);
           await tester.tap(find.bySemanticsLabel(CodeWrapButton.label));
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
           await tester.tap(historyFileRow(ReviewPage.picker));

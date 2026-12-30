@@ -5,7 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/project.dart';
 import '../model/unposted.dart';
-import '../theme/motion.dart';
+import '../widgets/chips.dart' show Tabs;
 import 'kept_follow.dart';
 
 // What you haven't posted on GitHub, as a project's PRs and Issues views
@@ -133,22 +133,11 @@ class UnpostedTab {
 UnpostedTab useUnpostedTab(BuildContext context, WidgetRef ref, UnpostedOf of) {
   final count = ref.watch(unpostedProvider(of).select((rows) => rows?.length));
   final waits = (count ?? 0) > 0;
-  final opens = useAnimationController(initialValue: waits ? 1 : 0)
-    ..duration = Motion.of(context).medium;
-  final open = useMemoized(() => Motion.curved(opens), [opens]);
-  useEffect(() => open.dispose, [open]);
   // What it last held, which it says as it folds away.
   final held = useRef(0);
   if (waits) held.value = count!;
-  final told = useRef(count != null);
-  useEffect(() {
-    if (!told.value) {
-      opens.value = waits ? 1 : 0;
-    } else {
-      waits ? opens.forward() : opens.reverse();
-    }
-    told.value = count != null;
-    return null;
-  }, [waits, count != null, of]);
-  return UnpostedTab(held.value, useAnimation(open));
+  return UnpostedTab(
+    held.value,
+    Tabs.useComes(context, stands: waits, told: count != null, of: of),
+  );
 }

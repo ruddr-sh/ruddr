@@ -130,8 +130,8 @@ void main() {
             ),
             (
               listed:
-                  '1 change to review / Files / Threads / Commits / WAITING ON YOU / 1 / '
-                  'picker.dart / 1 / In the review / 2 files · +7 −1 / '
+                  '1 of 3 changes to review / +7 −1 / Files 2 / Threads / Commits 2 / '
+                  'WAITING ON YOU / 1 / picker.dart / 1 / IN THE REVIEW / '
                   'ruddr_flutter / 1 / lib/src/shell / 1 / picker.dart / 1 / '
                   'test/shell / picker_test.dart',
               mark: 'green check',
@@ -147,8 +147,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(historyListShown(tester), [
             [
@@ -351,8 +350,8 @@ void main() {
           ),
           (
             listed:
-                '1 change to review / Files / Threads / Commits / In the review / '
-                '2 files · +7 −1 / ruddr_flutter / 1 / lib/src/shell / '
+                '1 of 3 changes to review / +7 −1 / Files 2 / Threads / Commits 2 / '
+                'ruddr_flutter / 1 / lib/src/shell / '
                 'picker.dart / test/shell / 1 / picker_test.dart / 1',
             mark: 'green check',
           ),
@@ -605,8 +604,7 @@ void main() {
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         await reviewCommitOf(tester, 'Pick a model by its name');
 
@@ -634,8 +632,7 @@ void main() {
           "then the server marks the commit's change.", (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await reviewCommitOf(tester, 'Pick a model by its name');
 
         await tester.tap(find.widgetWithText(Button, 'Mark commit reviewed'));

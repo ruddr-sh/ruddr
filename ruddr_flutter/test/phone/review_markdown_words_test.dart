@@ -211,8 +211,7 @@ void main() {
         tester,
         markdownReview(_changed, notes: [noteOnBackups('3')]),
       );
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await tester.tap(inReviewList(find.text('All changes')));
       await letPageSettle(tester);
 
@@ -271,8 +270,7 @@ void main() {
           'then the note is listed on line 3 of backups.md.', (tester) async {
         await openReviewOnPhone(tester, backend);
 
-        await tester.tap(inReviewList(find.text('Threads')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Threads');
 
         expect(
           inReviewList(

@@ -258,11 +258,10 @@ void main() {
 
             expect(reviewListed(tester), [
               '4 changes to review',
-              'Files',
+              '+4 −0',
+              'Files 4',
               'Threads',
-              'Commits',
-              'In the review',
-              '4 files · +4 −0',
+              'Commits 3',
               'kestrel · projects',
               'where it started · not committed',
               'docs',
@@ -297,10 +296,9 @@ void main() {
             await clickWorkLine(tester);
             await showReviewList(tester);
 
-            await tester.tap(inReviewList(find.text('Commits')));
-            await letPageSettle(tester);
+            await pressReviewKey(tester, 'Commits');
 
-            expect(reviewListed(tester).skip(9), [
+            expect(listedUnder(tester, 'COMMITS').skip(2), [
               'kestrel · projects',
               'where it started · not committed',
               'Not committed',
@@ -411,7 +409,7 @@ void main() {
             await clickWorkLine(tester);
             await showReviewList(tester);
 
-            expect(reviewListed(tester).skip(12), [
+            expect(listedUnder(tester, 'kestrel-optimizer · measure-tokens'), [
               'kestrel-optimizer · measure-tokens',
               '2 commits · a worktree it made · not committed',
               'ruddr_server',
@@ -498,8 +496,7 @@ void main() {
             await clickWorkLine(tester);
             await showReviewList(tester);
 
-            await tester.tap(inReviewList(find.text('Commits')));
-            await letPageSettle(tester);
+            await pressReviewKey(tester, 'Commits');
 
             expect(historyListShown(tester), [
               ['left', 'Not committed', '1'],

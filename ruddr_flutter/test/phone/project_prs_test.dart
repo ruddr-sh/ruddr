@@ -12,7 +12,6 @@ import 'package:ruddr_flutter/src/phone/page_screen.dart'
 import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/project_prs.dart';
-import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
@@ -30,7 +29,8 @@ import '../support/project_terminals.dart'
     show projectViewNamed, viewsRead, waitOutMotion;
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
-import '../support/pull_reviews.dart' show conversation, conversationRow;
+import '../support/pull_reviews.dart' show conversation;
+import '../support/reviews.dart' show reviewKeyChosen, reviewListed;
 import '../support/semantics.dart';
 import 'projects_test.dart' show screenTitle;
 import 'review_phone_test.dart' show phoneThreads;
@@ -325,19 +325,19 @@ void main() {
 
     testWidgets(
       "when you tap #5602's row, "
-      "then its review's list shows, Conversation its first row (design page 116).",
+      "then its review's list shows, on its Threads, Conversation first in it (review-list/p1 A).",
       (tester) async {
         await startOnHarborPhone(tester, backend);
 
         await openPullFromRow(tester, 5602);
 
-        final first = tester.getTopLeft(conversationRow).dy;
         expect(
           (
-            over: first < tester.getTopLeft(find.byType(ReviewProgress)).dy,
+            key: reviewKeyChosen(tester),
+            first: reviewListed(tester)[5],
             shown: conversation.evaluate().length,
           ),
-          (over: true, shown: 0),
+          (key: 'Threads', first: 'Conversation', shown: 0),
         );
       },
     );

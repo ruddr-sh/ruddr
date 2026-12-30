@@ -658,8 +658,7 @@ void main() {
             find.descendant(of: card, matching: find.byType(CardOn)),
           );
           await letPageSettle(tester);
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
 
           backend.tellReview(
             ReviewPage.atThird(

@@ -202,8 +202,7 @@ void main() {
             lines: codeShown(tester).join(' / '),
           );
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(
             (
@@ -224,8 +223,7 @@ void main() {
           await openItsFold(tester);
 
           final built = await builtOf<Widget>(() async {
-            await tester.tap(inReviewList(find.text('Commits')));
-            await letPageSettle(tester);
+            await pressReviewKey(tester, 'Commits');
           });
 
           expect(
@@ -284,8 +282,7 @@ void main() {
       await showReviewList(tester);
 
       final built = await builtOf<Widget>(() async {
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
       });
 
       expect(

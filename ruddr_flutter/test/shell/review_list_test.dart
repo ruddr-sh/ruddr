@@ -4,20 +4,18 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewFileCounts;
 
 import '../support/app.dart' show deliver, mouseIn;
-import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import '../support/system.dart';
 import 'review_code_test.dart' show firstWrote, lensHeads, pickBox, secondWrote;
 import 'review_generated_test.dart' show generatedHead;
 
-// The review's list as page 4 drew it (A135; review-speed/p1 (6)): its
-// progress at its top, how many changes are left to review over a bar of
-// those reviewed, generated code's left out; under Commits, History's head
-// and its radios, All changes a lens over every change, then History's
+// The review's list as page 4 drew it (A135; review-speed/p1 (6)), and page 155
+// since (A788; review-list/p1 A): how many changes are left to review at its top,
+// on one line with the lines it adds and removes, generated code's left out; under
+// Commits, History's row and its radios, All changes a lens over every change, then History's
 // line (A154), a commit on two lines, its type and subject over its sha
 // and date; and each file's changes left, its lines added and removed
 // while the pointer rests on it (A149), with no tip of its path, which the
@@ -31,53 +29,31 @@ void main() {
 
     setUp(() => backend = ReviewPage.backend());
 
-    testWidgets('when it opens, '
-        'then its progress reads 3 changes to review over an empty bar.', (
-      tester,
-    ) async {
-      await startWithReview(tester, backend);
-
-      await openReviewExpanded(tester);
-
-      expect(progressShown(tester), (words: '3 changes to review', filled: 0));
-    });
-
     testWidgets(
-      "when the box on the picker's first change is clicked, "
-      'then its progress reads 2 changes to review, a third of its bar filled.',
+      'when it opens, '
+      'then one line over its keys reads 3 changes to review, with the 7 lines it adds and the 1 it removes (review-list/p1 A).',
       (tester) async {
         await startWithReview(tester, backend);
+
         await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickBox));
-        await letPageSettle(tester);
-
         expect(progressShown(tester), (
-          words: '2 changes to review',
-          filled: 33,
+          words: '3 changes to review',
+          lines: '+7 −1',
         ));
       },
     );
 
-    testWidgets(
-      "when the box on the picker's first change is clicked and its motion is midway, "
-      'then its progress bar has filled part of the way to a third.',
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
+    testWidgets("when the box on the picker's first change is clicked, "
+        'then that line reads 2 of 3 changes to review.', (tester) async {
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
 
-        await tester.tap(boxOn(pickBox));
-        await tester.pump();
-        await tester.pump();
-        await tester.pump(midMotion);
+      await tester.tap(boxOn(pickBox));
+      await letPageSettle(tester);
 
-        final (:words, :filled) = progressShown(tester);
-        expect(
-          (words: words, partway: filled > 0 && filled < 33),
-          (words: '2 changes to review', partway: true),
-        );
-      },
-    );
+      expect(progressShown(tester).words, '2 of 3 changes to review');
+    });
 
     testWidgets(
       'when it opens, '
@@ -130,8 +106,7 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         expect(listRowOf(tester, 'Keep the picked model once'), [
           'fix',
@@ -150,14 +125,14 @@ void main() {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
 
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
-        expect(reviewListed(tester).sublist(1, 9), [
-          'Files',
+        expect(reviewListed(tester).sublist(2, 11), [
+          'Files 2',
           'Threads',
-          'Commits',
+          'Commits 2',
           'History',
+          '2',
           'All changes',
           '3',
           'COMMITS',
@@ -172,8 +147,7 @@ void main() {
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         await tester.tap(inReviewList(find.text('History')));
         await letPageSettle(tester);
@@ -203,8 +177,7 @@ void main() {
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('History')));
         await letPageSettle(tester);
 
@@ -229,8 +202,7 @@ void main() {
       (tester) async {
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
@@ -256,7 +228,7 @@ void main() {
   testWidgets(
     "Given the picker's review given the window, each of its 3 changes marked, "
     'when it opens, '
-    'then its progress reads All 3 reviewed over a full bar.',
+    'then the line over its keys reads All 3 reviewed.',
     (tester) async {
       await startWithReview(
         tester,
@@ -269,7 +241,7 @@ void main() {
 
       await openReviewExpanded(tester);
 
-      expect(progressShown(tester), (words: 'All 3 reviewed', filled: 100));
+      expect(progressShown(tester).words, 'All 3 reviewed');
     },
   );
 
@@ -282,7 +254,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then its progress reads the picker's and its test's 3 changes to review alone.",
+        "then the line over its keys reads the picker's and its test's 3 changes and their lines alone.",
         (tester) async {
           await startWithReview(tester, backend);
 
@@ -290,7 +262,7 @@ void main() {
 
           expect(progressShown(tester), (
             words: '3 changes to review',
-            filled: 0,
+            lines: '+7 −1',
           ));
         },
       );
@@ -302,8 +274,7 @@ void main() {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(listRowOf(tester, 'All changes'), ['All changes', '3']);
         },
@@ -339,8 +310,7 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
@@ -352,26 +322,9 @@ void main() {
   );
 
   testWidgets(
-    "Given the picker's review given the window, none of its 3 changes marked, the system's animations off, "
-    "when the box on the picker's first change is clicked, "
-    'then a third of its progress bar fills in the frame that marks it.',
-    (tester) async {
-      setReducedMotion(tester);
-      await startWithReview(tester, ReviewPage.backend());
-      await openReviewExpanded(tester);
-
-      await tester.tap(boxOn(pickBox));
-      await tester.pump();
-      await tester.pump();
-
-      expect(progressShown(tester), (words: '2 changes to review', filled: 33));
-    },
-  );
-
-  testWidgets(
     "Given the picker's review given the window, its first change of 3 marked, "
     'when an agent commits a fourth change and its reading comes, '
-    'then in the frame it comes its progress reads 3 changes to review over a quarter of its bar.',
+    'then in the frame it comes the line over its keys reads 3 of 4 changes to review, with the line it adds.',
     (tester) async {
       final backend = ReviewPage.backend(
         review: ReviewPage.reviewOf(state: ReviewPage.stateOf(marked: {'c1'})),
@@ -382,27 +335,9 @@ void main() {
       backend.tellReview(withFourthChange());
       await deliver(tester);
 
-      expect(progressShown(tester), (words: '3 changes to review', filled: 25));
-    },
-  );
-
-  testWidgets(
-    "Given the picker's review given the window beside a file of 98 more changes, none of the 101 marked, "
-    "when the box on the picker's first change is clicked, "
-    'then its progress bar fills by its 1 percent.',
-    (tester) async {
-      await startWithReview(
-        tester,
-        ReviewPage.backend(review: withManyChanges(98)),
-      );
-      await openReviewExpanded(tester);
-
-      await tester.tap(boxOn(pickBox));
-      await letPageSettle(tester);
-
       expect(progressShown(tester), (
-        words: '100 changes to review',
-        filled: 1,
+        words: '3 of 4 changes to review',
+        lines: '+8 −1',
       ));
     },
   );
@@ -449,55 +384,6 @@ Review withFourthChange() {
           group: ReviewGroup.toReview,
           changes: 1,
         ),
-      ],
-      commits: review.state.commits,
-    ),
-  );
-}
-
-/// The picker's review with a file beside the picker and its test,
-/// `lib/models.dart`, whose [count] changes, of the second commit, each
-/// add one line; none of its changes marked.
-Review withManyChanges(int count) {
-  final review = ReviewPage.reviewOf();
-  const path = 'lib/models.dart';
-  return Review(
-    page: review.page,
-    branch: review.branch,
-    baseBranch: review.baseBranch,
-    base: review.base,
-    head: review.head,
-    files: [
-      ...review.files,
-      ReviewFile(
-        path: path,
-        changes: [
-          for (var at = 1; at <= count; at++)
-            ReviewChange(
-              id: 'm$at',
-              oldStart: at * 10 - at,
-              newStart: at * 10,
-              newCount: 1,
-              commits: const [ReviewPage.second],
-              lines: [
-                ReviewLine(
-                  kind: ReviewLineKind.added,
-                  newLine: at * 10,
-                  text: 'final model$at = Model($at);',
-                  commit: ReviewPage.second,
-                ),
-              ],
-            ),
-        ],
-      ),
-    ],
-    commits: review.commits,
-    state: ReviewState(
-      head: review.state.head,
-      seenHead: review.state.seenHead,
-      files: [
-        ...review.state.files,
-        ReviewRow(key: path, group: ReviewGroup.toReview, changes: count),
       ],
       commits: review.state.commits,
     ),

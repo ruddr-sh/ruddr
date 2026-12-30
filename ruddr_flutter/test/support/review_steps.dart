@@ -7,15 +7,20 @@ import 'package:ruddr_flutter/src/model/page.dart' show PageId;
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/review_arrival.dart';
 import 'package:ruddr_flutter/src/shell/review_pane.dart';
+import 'package:ruddr_flutter/src/shell/review_state.dart' show ReviewKey;
 import 'package:ruddr_flutter/src/shell/review_steps.dart';
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced, Tabs;
 import 'package:ruddr_flutter/src/widgets/said_aloud.dart' show SaidAloud;
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
+import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'
+    show GlideScrollView;
 
 import 'app.dart' show deliver;
 import 'keys.dart' show shownTip;
 import 'project_terminals.dart' show waitOutMotion;
 import 'pull_asks.dart';
 import 'pull_requests.dart' show faceIn, prRow;
+import 'reviews.dart' show keysReadIn;
 
 // A review as it comes, step by step (S875; A662; github.md, *Its steps stand
 // in its list*; design page 138), PR #5602's unless a test names another: what
@@ -136,6 +141,40 @@ Finder inOpened(Finder finder) =>
 Future<void> openComing(WidgetTester tester) async {
   await tester.tap(faceIn(prRow(5602)));
   await waitOutMotion(tester);
+}
+
+/// What the keys over its list read, at the click or since ([reviewKeysRead]).
+List<String> openedKeys(WidgetTester tester) =>
+    keysReadIn(tester, reviewOpened);
+
+/// The key [name] over its list.
+Finder openedKey(String name) => inOpened(
+  find.byWidgetPredicate((widget) => widget is TabFaced && widget.name == name),
+);
+
+/// Presses the key [name] over its list, and lets what that moves end.
+Future<void> pressOpenedKey(WidgetTester tester, String name) async {
+  await tester.tap(openedKey(name));
+  await waitOutMotion(tester);
+}
+
+/// What its list shows: the key it's on, and whether its Conversation's row, its
+/// steps, and Find a check stand in it.
+({String key, bool conversation, bool steps, bool find}) openedList(
+  WidgetTester tester,
+) {
+  final keys = inOpened(find.byType(Tabs<ReviewKey>));
+  final list = find
+      .ancestor(of: keys, matching: find.byType(GlideScrollView))
+      .first;
+  bool holds(Finder finder) =>
+      find.descendant(of: list, matching: finder).evaluate().isNotEmpty;
+  return (
+    key: tester.widget<Tabs<ReviewKey>>(keys).chosen.label,
+    conversation: holds(find.text('Conversation')),
+    steps: holds(find.byType(ReviewSteps)),
+    find: inOpened(find.text('Find a check')).evaluate().isNotEmpty,
+  );
 }
 
 /// Its steps, wherever they stand.

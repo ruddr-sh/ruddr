@@ -27,7 +27,8 @@ import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
 import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/pull_reviews.dart' show conversation, inConversation;
-import '../support/reviews.dart' show codeLine, inReviewList, showReviewList;
+import '../support/reviews.dart'
+    show codeLine, inReviewList, pressReviewKey, showReviewList;
 import '../support/threads.dart' show iconNamed;
 import 'review_beside_test.dart' show testLine, testRow;
 
@@ -182,6 +183,7 @@ void main() {
         await startOnHarbor(tester, backend);
         await openPullFromRow(tester, 5602);
         await showReviewList(tester);
+        await pressReviewKey(tester, 'Files');
         await tester.tap(testRow);
         await settle(tester);
         await tester.tap(findTip('Back to PRs'));
@@ -871,6 +873,7 @@ void main() {
 
           await openPullFromRow(tester, 5602);
           await showReviewList(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('picker.dart')));
           await settle(tester);
 
@@ -885,6 +888,7 @@ void main() {
           await startOnHarbor(tester, backend);
           await openPullFromRow(tester, 5602);
           await showReviewList(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('picker.dart')));
           await settle(tester);
 

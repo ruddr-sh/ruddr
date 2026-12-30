@@ -95,8 +95,7 @@ Future<void> _scrollThrough(WidgetTester tester, {required int last}) async {
 /// Opens the review given the window, on All changes.
 Future<void> _openAllChanges(WidgetTester tester) async {
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('All changes')));
   await letPageSettle(tester);
 }

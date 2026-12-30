@@ -70,8 +70,7 @@ Future<TestGesture> dragGutterOnto(
 
 /// Opens All changes in the review's list.
 Future<void> openAllChanges(WidgetTester tester) async {
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('All changes')));
   await letPageSettle(tester);
 }

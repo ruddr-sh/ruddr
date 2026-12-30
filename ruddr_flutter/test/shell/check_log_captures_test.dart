@@ -18,7 +18,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openChecksOn(tester, CheckLogs.backend());
+      await openLogOn(tester, CheckLogs.backend());
 
       final size = await captureWindow(tester, 'check-log.light');
 
@@ -32,7 +32,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openChecksOn(tester, CheckLogs.backend());
+      await openLogOn(tester, CheckLogs.backend());
 
       final size = await captureWindow(tester, 'check-log.dark');
 
@@ -53,6 +53,8 @@ void main() {
           lines: CheckLogs.lines,
         ),
       );
+      await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
+      await pressOn(tester, checkLine(CheckLogs.station1.name));
 
       final size = await captureWindow(tester, 'check-log-many.light');
 
@@ -73,6 +75,8 @@ void main() {
           lines: CheckLogs.lines,
         ),
       );
+      await pressOn(tester, inChecks(find.text(CheckLogs.kind)));
+      await pressOn(tester, checkLine(CheckLogs.station1.name));
 
       final size = await captureWindow(tester, 'check-log-many.dark');
 
@@ -124,7 +128,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openChecksOn(
+      await openLogOn(
         tester,
         CheckLogs.backend()..setCheck(
           CheckLogs.readOf(
@@ -146,7 +150,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openChecksOn(
+      await openLogOn(
         tester,
         CheckLogs.backend()..setCheck(
           CheckLogs.readOf(
@@ -168,7 +172,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await openChecksOn(tester, CheckLogs.backend());
+      await openLogOn(tester, CheckLogs.backend());
       await pressOn(tester, logButton('Find in this log'));
       await findInLog(tester, 'part 5');
 
@@ -184,7 +188,7 @@ void main() {
     'then the capture is the size of that window.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await openChecksOn(tester, CheckLogs.backend());
+      await openLogOn(tester, CheckLogs.backend());
       await pressOn(tester, logButton('Find in this log'));
       await findInLog(tester, 'part 5');
 

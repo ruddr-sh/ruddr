@@ -754,6 +754,12 @@ final class ThreadsPlaced {
   /// How many wait on you, as the list's Threads counts them.
   int? get waiting => standing[Standing.waiting]?.length;
 
+  /// How many are open: all the list's Threads holds but Resolved's.
+  int get open => [
+    for (final MapEntry(key: group, value: held) in standing.entries)
+      if (group != Standing.settled) held.length,
+  ].fold(0, (all, each) => all + each);
+
   /// The key of the first thread as the list's Threads holds them, Waiting
   /// on you's first, then Answered's, then Resolved's; none for a review
   /// with none.

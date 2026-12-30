@@ -200,8 +200,7 @@ void main() {
           backend.reviewChangesWait.add(held.future);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
@@ -225,8 +224,7 @@ void main() {
           backend.reviewChangesWait.add(held.future);
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
           await tester.tap(inReviewList(find.text('All changes')));
           await letPageSettle(tester);
           await tester.pump(onItsWayAfter);
@@ -588,8 +586,7 @@ void main() {
         backend.reviewChangesWait.addAll([held.future, held.future]);
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
         await tester.pump(onItsWayAfter);
@@ -620,8 +617,7 @@ void main() {
         backend.reviewChangesWait.addAll([held.future, held.future]);
         await startWithReview(tester, backend);
         await openReviewExpanded(tester);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
         await tester.pump(onItsWayAfter);

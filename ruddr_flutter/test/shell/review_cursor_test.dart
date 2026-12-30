@@ -1451,8 +1451,7 @@ void main() {
     (tester) async {
       await startWithReview(tester, NestedCode.reviewBackend());
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
       await tester.tap(inReviewList(find.text('All changes')));
       await letPageSettle(tester);
       await clickWord(tester, reviewCode, NestedCode.line(1), 'Picker');

@@ -151,8 +151,7 @@ bool projectsShow(WidgetTester tester) =>
     containerOf(tester).read(railProvider).view == RailView.projects;
 
 /// Whether the review's list shows, its Commits in reach of a tap.
-bool listShows() =>
-    inReviewList(find.text('Commits')).hitTestable().evaluate().isNotEmpty;
+bool listShows() => reviewKey('Commits').hitTestable().evaluate().isNotEmpty;
 
 void main() {
   readsSemantics();

@@ -92,22 +92,27 @@ void main() {
     );
 
     testWidgets(
-      'when it opens and A110 is clicked in its list, '
+      'when it opens, and A110 and then Files are clicked in its list, '
       'then the list has no Tests row, A110 changing no test (review.md, A unit scopes the review).',
       (tester) async {
         await openTeamReview(tester, backend);
 
         await clickInList(tester, 'A110 A card opens around your pointer');
+        await pressReviewKey(tester, 'Files');
 
-        expect(testsListRow, findsNothing);
+        expect(
+          (key: reviewKeyChosen(tester), tests: testsListRow.evaluate().length),
+          (key: 'Files', tests: 0),
+        );
       },
     );
 
     testWidgets(
-      'when it opens, Tests is clicked, and S128 makes its patch again, rewording its test, the team\'s head where it stood, '
+      'when it opens, Files and then Tests are clicked, and S128 makes its patch again, rewording its test, the team\'s head where it stood, '
       'then the Tests view reads the test\'s new title.',
       (tester) async {
         await openTeamReview(tester, backend);
+        await pressReviewKey(tester, 'Files');
         await tester.tap(testsListRow);
         await letPageSettle(tester);
 

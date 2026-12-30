@@ -108,8 +108,7 @@ void main() {
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 41  picker.dart');
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           backend.tellReview(pushedTo44());
           await settle(tester);
 
@@ -237,8 +236,7 @@ void main() {
         await openReviewExpanded(tester);
         await clickRowInThreads(tester, 'Line 41  picker.dart');
 
-        await tester.tap(inReviewList(find.text('Files')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Files');
         await tester.tap(inReviewList(find.text('helpers.dart')));
         await settle(tester);
 
@@ -258,8 +256,7 @@ void main() {
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 41  picker.dart');
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('helpers.dart')));
           await settle(tester);
           backend.tellReview(pushedTo44());
@@ -347,8 +344,7 @@ void main() {
           await openReviewExpanded(tester);
           await clickRowInThreads(tester, 'Line 41  picker.dart');
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           final mouse = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
           );
@@ -540,8 +536,7 @@ void main() {
       );
       await startWithReview(tester, backend, size: short);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Files')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Files');
       await tester.tap(inReviewList(find.text('helpers.dart')));
       await letPageSettle(tester);
 
@@ -597,8 +592,7 @@ void main() {
       )..sendsStaged = true;
       await startWithReview(tester, backend, size: short);
       await openReviewExpanded(tester);
-      await tester.tap(inReviewList(find.text('Files')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Files');
       await tester.tap(inReviewList(find.text('helpers.dart')));
       await letPageSettle(tester);
 
@@ -1339,8 +1333,7 @@ void main() {
           backend.tellReview(PullReview.atThird());
           await settle(tester);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('picker.dart')));
           await settle(tester);
 

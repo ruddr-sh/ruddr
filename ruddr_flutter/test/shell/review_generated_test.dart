@@ -168,10 +168,11 @@ void main() {
 
           expect(reviewListed(tester), [
             '1 change to review',
-            'Units',
-            'Files',
+            '+1 −0',
+            'Units 2',
+            'Files 1',
             'Threads',
-            'Commits',
+            'Commits 2',
             'TO REVIEW',
             '1',
             'S147 One stream of every chat',
@@ -191,7 +192,7 @@ void main() {
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(9), [
+          expect(listedUnder(tester, 'GENERATED'), [
             'GENERATED',
             '1',
             'S150 The protocol regenerated',
@@ -246,12 +247,9 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
 
-          expect(reviewListed(tester).skip(5), [
-            'In the review',
-            '1 file · +1 −0',
+          expect(reviewListed(tester).skip(6), [
             'S147',
             '· One stream of every chat',
             'lib/src/chats',
@@ -270,12 +268,11 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(generatedHead);
           await letPageSettle(tester);
 
-          expect(reviewListed(tester).skip(13), [
+          expect(listedUnder(tester, 'GENERATED'), [
             'GENERATED',
             '2',
             'S147',
@@ -296,8 +293,7 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(generatedHead);
           await letPageSettle(tester);
           await tester.tap(inReviewList(find.text('chat_list_row.dart')));
@@ -324,8 +320,7 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(historyListShown(tester), [
             ['left', 'S147, its patch', 'c1c1c1c', 'Nov 14', '1'],
@@ -410,8 +405,7 @@ void main() {
         (tester) async {
           await openTeamReview(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           await tester.tap(inReviewList(find.text('chat_list.dart')));
           await letPageSettle(tester);
           await tester.tap(
@@ -584,8 +578,7 @@ void main() {
         'then midway its mark is fading in.',
         (tester) async {
           await openTeamReview(tester, backend);
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           final pointer = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
           );
@@ -615,8 +608,7 @@ void main() {
         "then the generated files' changes are marked, and they stand under Generated still, checked.",
         (tester) async {
           await openTeamReview(tester, backend);
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           final pointer = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
           );
@@ -633,7 +625,7 @@ void main() {
           expect(
             [
               [for (final mark in backend.reviewMarks) mark.changes],
-              reviewListed(tester).skip(13),
+              reviewListed(tester).skip(12),
               [
                 for (final mark in tester.widgetList<ReviewFileMark>(
                   inReviewList(find.byType(ReviewFileMark)),
@@ -692,8 +684,7 @@ void main() {
         (tester) async {
           setReducedMotion(tester);
           await openTeamReview(tester, backend);
-          await tester.tap(inReviewList(find.text('Files')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Files');
           final pointer = await tester.createGesture(
             kind: PointerDeviceKind.mouse,
           );
@@ -1039,7 +1030,7 @@ void main() {
               backend.reviewChangesRead,
             ],
             [
-              ['Units', 'Files', 'Threads', 'Commits', 'GENERATED', '1'],
+              ['Units 1', 'Files', 'Threads', 'Commits 1', 'GENERATED', '1'],
               <String>[],
               <String>[],
             ],
@@ -1056,8 +1047,7 @@ void main() {
 Future<void> showGeneratedFile(WidgetTester tester, FakeBackend backend) async {
   setDesktopDrawingSize(tester);
   await openTeamReview(tester, backend);
-  await tester.tap(inReviewList(find.text('Files')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Files');
   await tester.tap(generatedHead);
   await letPageSettle(tester);
   await tester.tap(inReviewList(find.text('chat_list_row.dart')));

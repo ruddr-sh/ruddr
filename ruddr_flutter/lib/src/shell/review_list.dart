@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/find_words.dart';
 
 import '../backend/backend.dart' show chatsProvider;
 import '../model/count_label.dart';
@@ -24,34 +25,38 @@ import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/control.dart';
+import '../widgets/found_words.dart' show FoundScope;
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/kept_heads.dart';
 import '../widgets/middle_cut.dart' show StartCut;
 import '../widgets/popover.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_line.dart';
 import 'begun_notes.dart';
 import 'chat_avatar.dart';
+import 'check_log_state.dart' show checkLogProvider, checkLogsLackProvider;
 import 'code_path.dart' show FileMark;
+import 'find_field.dart' show FindField;
 import 'info_run.dart' show FileName;
 import 'list_groups.dart';
-import '../widgets/share_bar.dart';
 import 'files_state.dart' show FilesTree;
 import 'page_pane.dart' show ThreadEnd, threadSaysOf;
 import 'pages_state.dart' show agentPageProvider, noteStandingOf;
 import 'path_tree.dart';
 import 'project_prs.dart' show checksOf;
 import 'review_begun.dart';
-import 'review_checks.dart' show CheckMark;
+import 'review_checks.dart';
 import 'review_code.dart' show CodeLines, ReviewCheck, pathsIn;
 import 'review_history.dart';
 import 'review_conversation.dart' show DraftChip, useNoteBoxAtTop;
 import 'review_state.dart';
-import 'review_steps.dart' show ReviewPackagesLine, reviewStepsProvider;
+import 'review_steps.dart'
+    show ReviewPackagesLine, ReviewSteps, reviewStepsProvider;
 import 'review_tests.dart' show reviewScopedTestsProvider;
 import 'review_threads.dart';
 import 'side_widths.dart' show SideWidths;
@@ -60,9 +65,9 @@ import 'thread_row.dart';
 import 'time.dart';
 
 // A review's list, a column at its code's left (review.md, *Its list, a
-// column at the code's left*; round 2's `.ct`, p2 A): its keys, Files,
-// Threads and Commits, then its three groups, as every list in the app; a
-// chat's work's
+// column at the code's left*; round 2's `.ct`, p2 A): what's left and its keys,
+// Files, Threads, Commits and a pull request's Checks, each page of the review
+// first under its own (review-list/p1 A; design page 155); a chat's work's rows
 // in each of its folders (round 3, *A chat's review holds every folder*); a
 // team's, Units first, a row per unit (round 3, *A team's work*).
 
@@ -72,15 +77,16 @@ const _phoneRow = 14.0;
 const _phoneFile = 13.5;
 
 /// A review's list (round 2's `.ct`): its progress first, how many of its
-/// changes are left to review over a bar of those reviewed (page 4's
-/// `.rsum`; A135), then Files and Commits as its keys, the Commits key's
-/// views under it, History and All changes with how many changes it holds
-/// (page 4's `.pmenu`).
+/// changes are left to review and the lines it adds and removes, on one line
+/// ([ReviewProgress]); then its keys ([_ReviewKeys]). A key changes the list, and
+/// a row what stands at the right: each page of the review is the first row of
+/// its key's list, Conversation in Threads, Tests in Files and History in
+/// Commits, and one row alone is lit, the one that's open (review-list/p1 A;
+/// design page 155).
 ///
 /// Its Files as the review's first design draws them (round 4, *Files*; A149):
-/// Waiting on you's first, each on its row; then In the review, how many files
-/// it holds and the lines they add and remove, over the tree of every file but
-/// generated code's, built from the review's flat list as every tree of paths
+/// Tests' row, Waiting on you's, each on its own; then, under In the review where
+/// those stand over it, the tree of every file but generated code's, built from the review's flat list as every tree of paths
 /// is ([walkTree]): folders first, a folder holding one folder alone joined to
 /// it, each folder's line closing on its last row; every folder open as the
 /// review opens, a click folding it as long as the review stays open. Then, at
@@ -110,18 +116,23 @@ const _phoneFile = 13.5;
 /// ([standsOf]), or its check once resolved; the one open, [openNote], is
 /// selected, and a click opens it, [onThread]. The box of a new note on the
 /// review itself, [newNote], stands first while it's written. The key says
-/// how many wait on you after its name. It's the one list of them, on the
+/// how many wait on you, or how many are open. It's the one list of them, on the
 /// phone too, where Send notes and the notes' switch stand first in it
 /// ([notesHead]), and with none it says how to start one ([noThreads];
 /// A500).
 ///
-/// Its Commits (round 4; A154): History's head
+/// Its Commits (round 4; A154): History's row
 /// ([onHistory]), All changes or Since your review ([onAll], [onSince]),
 /// then the commits on one line, newest first ([historyListRows]), a click
 /// on one opening it in History ([onCommit]). Generated code is in no count
 /// of the progress or All changes. A team's units stand in Waiting on you,
 /// To review and Reviewed, each under its heading with how many it holds,
 /// Reviewed folded until a click opens it, then Generated, folded too.
+///
+/// Its Checks, a pull request's: what failed first, then what was cancelled, what
+/// runs, and the rest folded, a click on one opening its log, [onCheck]
+/// ([checkRowsOf]); over more than twenty, Find a check stands under the keys,
+/// where the phone's one Find finds them.
 ///
 /// A chat's work's rows, and its trees, stand by their folder, under its
 /// head ([ReviewFolderHead]), each folder's tree from its files' paths in
@@ -172,10 +183,11 @@ class ReviewList extends HookConsumerWidget {
     this.newNote,
     this.newNoteFocus,
     this.noThreads,
-    this.yourMarks = 0,
+    this.alone = false,
     this.onConversation,
-    this.onChecks,
     this.onTests,
+    required this.checks,
+    required this.onCheck,
     this.footRoom = 0,
     this.steps,
     this.checksKept,
@@ -184,8 +196,9 @@ class ReviewList extends HookConsumerWidget {
   final Review review;
 
   /// Its steps while its files are on their way, where they'll stand (design
-  /// page 138): [review] holds then what came of it so far. Null once they're
-  /// in, and its packages alone may go on, at the list's foot.
+  /// page 138), under every key but Checks, and under Conversation's row in
+  /// Threads: [review] holds then what came of it so far. Null once they're in,
+  /// and its packages alone may go on, at the list's foot.
   final Widget? steps;
 
   /// How its checks stand as its row in its project's PRs has them, until
@@ -199,19 +212,20 @@ class ReviewList extends HookConsumerWidget {
   /// Brings the team's review back whole, as the unit's chip's × does.
   final VoidCallback? onUnscope;
 
-  /// A PR's Conversation, its row first in the list (S258; review.md, *The
+  /// A PR's Conversation, its row first in Threads (S258; review.md, *The
   /// list*), which shows it in the code's place.
   final VoidCallback? onConversation;
 
-  /// A PR's checks, a row under Conversation in the lane's own words
-  /// ([checksOf]; github-prs/p5 A), which shows them in the code's place; a PR
-  /// with none has no row, nor has one whose checks were never read.
-  final VoidCallback? onChecks;
-
-  /// The review's Tests, its row above the keys (A364; review.md, *Tests
+  /// The review's Tests, its row first in Files (A364; review.md, *Tests
   /// as sentences*), which shows them in the code's place; a review with
   /// no tests a reader reads has no row.
   final VoidCallback? onTests;
+
+  /// What you left of a PR's checks, whose list stands under their own key
+  /// ([checkRowsOf]), and what opens the log of one, by its row's id. A PR with
+  /// none has no such key, nor has one whose checks were never read.
+  final ChecksLeft checks;
+  final ValueChanged<String> onCheck;
 
   /// The room it leaves under its rows for what stands over its foot, as
   /// Post review on the phone (round 2's `pfoot`).
@@ -232,19 +246,17 @@ class ReviewList extends HookConsumerWidget {
   final String? noThreads;
 
   /// Opens the thread of the note it names, as a click on its row in
-  /// Threads does; and the one open now.
+  /// Threads does; and the one open now, [alone] in the code's place, over what
+  /// [shows], or where it stands in it.
   final ValueChanged<String>? onThread;
   final String? openNote;
+  final bool alone;
 
   /// Opens the first thread that waits on you of the file at the path it's
   /// given, whose row under Waiting on you is clicked (A215); with none,
   /// its file, as [onFile] does.
   final ValueChanged<String>? onWaiting;
 
-  /// How many times you marked its changes, or took a mark back: a move
-  /// of its progress after one of them is yours, and glides (A135's
-  /// ruling).
-  final int yourMarks;
   final ReviewShows? shows;
   final ValueChanged<ReviewKey> onKey;
   final ValueChanged<String> onFile;
@@ -274,8 +286,11 @@ class ReviewList extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    useListenable(checks);
     final keyed = ref.watch(
-      reviewPlaceProvider(review.page).select((place) => place.keyedIn(review)),
+      reviewPlaceProvider(
+        review.page,
+      ).select((place) => place.keyedIn(review, ask: checks.asking)),
     );
     // A commit's date takes its year on New Year's Day.
     final now = useTime(
@@ -325,6 +340,21 @@ class ReviewList extends HookConsumerWidget {
     // commit of one file makes that file's and its folders' alone (A475).
     final files = keyed == ReviewKey.files;
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final hasTests = onTests != null && (tests?.all ?? 0) > 0;
+    final testsRows = useMemoized(
+      () => files && hasTests
+          ? _ListRows([
+              _PageRow(
+                key: const ValueKey('tests'),
+                page: const ReviewTestsShows(),
+                name: 'Tests',
+                glyph: Glyphs.tests,
+                count: tests!.all,
+              ),
+            ])
+          : null,
+      [files, hasTests, tests?.all],
+    );
     final filesRows = useMemoized(
       () => files ? _FilesRows(review, turn: turn, phone: phone) : null,
       [
@@ -343,13 +373,16 @@ class ReviewList extends HookConsumerWidget {
       (before) => filesRows?.waitingOnYou(waiting, before),
       [filesRows, waiting],
     );
+    // The tree has a heading where rows stand over it under one of their own.
+    final headed = waiting.all.isNotEmpty;
     final treeRows = _useMadeOver<_TreeRows>(
       (before) => filesRows?.inTree(
         but: generated,
+        headed: headed,
         folded: folds.folders,
         before: before,
       ),
-      [filesRows, generated, folds.folders],
+      [filesRows, generated, headed, folds.folders],
     );
     final generatedRows = _useMadeOver<_ListRows>(
       (before) => filesRows?.generated(
@@ -360,8 +393,8 @@ class ReviewList extends HookConsumerWidget {
       [filesRows, generated, folds.generated],
     );
     final filesParts = useMemoized(
-      () => [?waitingRows, ?treeRows, ?generatedRows],
-      [waitingRows, treeRows, generatedRows],
+      () => [?testsRows, ?waitingRows, ?treeRows, ?generatedRows],
+      [testsRows, waitingRows, treeRows, generatedRows],
     );
     final named = useMemoized(
       () =>
@@ -420,16 +453,73 @@ class ReviewList extends HookConsumerWidget {
     }
 
     final progress = progressOf(review);
-    // Your marks move it within its head; a new head, as an agent's commit
-    // brings, came on its own, whatever you marked as it came.
-    final progressCause = useShareCause(
-      (head: review.head, progress: progress),
-      yourMarks,
-      ownable: (was, now) => was.head == now.head,
+    final (files: fileCount, :added, :removed) = useMemoized(
+      () => inReviewOf(review),
+      [review.listed],
     );
+    // One row alone is lit, the one that's open at the right (review-list/p1 A):
+    // a thread that stands alone there covers what else it shows, and one that
+    // stands in Conversation is Conversation's.
+    final lit = alone ? null : shows;
+    // Its checks, and how they stand as its row in its project had them until
+    // they're read; its server may read no logs.
+    final checksNow = review.ofPull && review.closed == null
+        ? review.checks ?? checksKept
+        : null;
+    final onChecks = keyed == ReviewKey.checks;
+    final flat = onChecks && ref.watch(checkLogsLackProvider);
+    final shownCheck = switch (lit) {
+      ReviewChecksShows(:final check) => check,
+      _ => null,
+    };
+    if (onChecks && !flat) {
+      // What failed first is read ahead, as you go to it next.
+      if (review.checks case final read?) {
+        if (firstFailedOf(read) case final first?) {
+          ref.watch(checkLogProvider((page: review.page, check: first)));
+        }
+      }
+    }
+    final checkRows = onChecks
+        ? checkRowsOf(
+            review,
+            checks: review.checks,
+            left: checks,
+            flat: flat,
+            phone: phone,
+            shown: shownCheck,
+            onCheck: flat ? null : onCheck,
+          )
+        : null;
+    // Its key comes as the first of them does, and goes with the last, or once
+    // you've asked about one.
+    final hasChecks = onChecks || (checksNow?.checks ?? 0) > 0;
+    final checksCome = Tabs.useComes(
+      context,
+      stands: hasChecks,
+      told: checksNow != null,
+      of: review.page,
+    );
+    // What its key said last, as it folds away.
+    final checksHeld = useRef(checksNow);
+    if (hasChecks) checksHeld.value = checksNow;
+    final steps = this.steps;
     final List<Widget> parts;
-    if (keyed == ReviewKey.threads) {
+    if (steps != null && !onChecks) {
       parts = [
+        if (keyed == ReviewKey.threads) ?_conversationRow(),
+        Padding(
+          key: const ValueKey(ReviewSteps),
+          padding: EdgeInsets.only(top: phone ? 14 : 12),
+          child: steps,
+        ),
+      ];
+    } else if (keyed == ReviewKey.threads) {
+      parts = [
+        // A PR's Conversation first (S258), how many comments and reviews it
+        // holds at its end; a closed one's a link to its PR on GitHub, where it
+        // stays (review/p7 A).
+        ?_conversationRow(),
         if (notesHead case final head?)
           KeyedSubtree(key: const ValueKey(('threads', 'notes')), child: head),
         if (newNote case final box?)
@@ -498,9 +588,11 @@ class ReviewList extends HookConsumerWidget {
         ...historyListRows(
           review,
           now: now,
-          open: switch (shows) {
-            ReviewHistoryShows(:final commit) =>
-              commit ?? newestCommitOf(review),
+          // The one you opened there, or whose changes alone show: with none of
+          // them, History's own row is lit.
+          open: switch (lit) {
+            ReviewHistoryShows(:final commit) => commit,
+            ReviewCommitShows(:final commit) => commit,
             _ => null,
           },
           onCommit: onCommit,
@@ -520,6 +612,9 @@ class ReviewList extends HookConsumerWidget {
           ),
         ),
       ];
+    } else if (onChecks) {
+      // Made above, with what each stands under.
+      parts = const [];
     } else {
       // Its units, by where each stands, as its files' rows do, in the order
       // they were added.
@@ -568,15 +663,20 @@ class ReviewList extends HookConsumerWidget {
       ];
     }
 
-    final listed = files
+    final listed = files && steps == null
         ? filesParts
         : [
+            if (checkRows case (:final rows, :final heads)?)
+              _ListRows(rows, heads: heads),
             _ListRows([
-              // History's head and its radios (round 4's `.hs-h`, `.rds`).
-              if (keyed == ReviewKey.commits) ...[
-                HistoryListHead(
+              // History's row and its radios (round 4's `.rds`).
+              if (keyed == ReviewKey.commits && steps == null) ...[
+                _PageRow(
                   key: const ValueKey(('history', 'head')),
-                  onTap: onHistory,
+                  page: const ReviewHistoryShows(),
+                  name: 'History',
+                  glyph: Glyphs.history,
+                  count: review.commits.length,
                 ),
                 // Since your review's count, its lenses read as it shows.
                 AsksLenses(
@@ -601,18 +701,22 @@ class ReviewList extends HookConsumerWidget {
     // The rows, by their keys, the heads each stands under, and the list
     // that glides them: one list while its rows are the ones they were.
     final fileShown = useRef<String?>(null);
-    fileShown.value = switch (shows) {
+    fileShown.value = switch (lit) {
       ReviewFileShows(:final path) => path,
       _ => null,
     };
+    // Its files' rows are another view than its steps, as another key's are.
+    final view = (keyed, steps != null && keyed != ReviewKey.threads);
     final (:rowOfKey, :headsOver, :list) = useMemoized(() {
       final rowOfKey = _OfRows([for (final rows in listed) rows.byKey]);
       return (
         rowOfKey: rowOfKey,
         headsOver: _OfRows([for (final rows in listed) rows.heads]),
         list: GlideList(
-          key: ValueKey((keyed, review.scope)),
+          key: ValueKey((view, review.scope)),
           rows: stood.rows,
+          selected: shownCheck == null ? null : checkKeyOf(shownCheck),
+          selection: ControlDecoration(color: palette.hoverRaised),
           chosen: (row) =>
               row is _FileInReview && row.file.path == fileShown.value,
           holdsSight: true,
@@ -625,7 +729,7 @@ class ReviewList extends HookConsumerWidget {
           children: [for (final rows in listed) ...rows.all],
         ),
       );
-    }, [listed, stood.rows, keyed, review.scope]);
+    }, [listed, stood.rows, view, review.scope, shownCheck, palette]);
     final scroll = useWheelGlideController(spot: stood.spot);
     useNoteBoxAtTop(
       ref,
@@ -645,21 +749,8 @@ class ReviewList extends HookConsumerWidget {
     );
     // Another key's rows are another view: they come whole, where you left
     // them, fading in (motion.md, *The rule*); and so do its files, where its
-    // steps stood.
-    final comes = useAnimationController(
-      duration: Motion.of(context).short,
-      initialValue: 1,
-    );
-    comes.duration = Motion.of(context).short;
-    final came = useMemoized(() => Motion.curved(comes), [comes]);
-    useEffect(() => came.dispose, [came]);
-    final showed = (keyed, steps != null);
-    final showedWas = useRef(showed);
-    useEffect(() {
-      if (showedWas.value != showed) comes.forward(from: 0);
-      showedWas.value = showed;
-      return null;
-    }, [showed]);
+    // steps stood. Under Threads its steps fold away, Conversation staying.
+    final came = _useComes(context, view);
     Widget inset(Widget head, {double top = 0}) => Padding(
       padding: EdgeInsets.fromLTRB(_listSide, top, _listSide, 0),
       child: head,
@@ -670,233 +761,343 @@ class ReviewList extends HookConsumerWidget {
     // first row and folds away with its last, and Reviewed's rows open
     // downward from its heading and fold back into it, as a folder's rows
     // open in under it and fold back into it.
+    final looked = FindWords.of(checks.typed);
     return Semantics(
       container: true,
       label: "The review's list",
       // It builds only the rows that show, however many files and commits
       // it holds (L236).
       child: _ThreadOpen(
-        open: openNote,
+        open: !alone && shows is ReviewConversationShows ? null : openNote,
         onThread: onThread,
         child: _FilesStand(
           review: review,
-          shown: switch (shows) {
-            ReviewFileShows(:final path) => path,
-            _ => null,
-          },
+          shown: fileShown.value,
           threads: threadsOn,
           onFile: onFile,
           onWaiting: onWaiting,
           onMark: onMark,
           onMarkFile: onMarkFile,
-          child: _OverPackages(
-            page: review.page,
-            footRoom: footRoom,
-            child: GlideScrollView.slivers(
-              controller: scroll,
-              slivers: [
-                // What's left, Tests and the keys stay over the list as it
-                // scrolls, on every key, and on a view too short for them the
-                // keys alone (review.md, *The list's head stays too*).
-                PinnedHead(
-                  room: heads,
-                  ground: palette.page,
-                  first: inset(
-                    top: 6,
-                    GlideColumn(
-                      children: [
-                        // A PR's Conversation first (S258; round 4's `.lv`), how many
-                        // comments and reviews it holds at its end; a closed one's a
-                        // link to its PR on GitHub, where it stays (review/p7 A).
-                        if (review.ofPull)
-                          if (onConversation case final onConversation?)
-                            ReviewConversationRow(
-                              key: const ValueKey('conversation'),
-                              said: review.github?.said ?? 0,
-                              closedUrl: review.closed == null
-                                  ? null
-                                  : (review.url ?? '',),
-                              selected: shows is ReviewConversationShows,
-                              onTap: onConversation,
-                            ),
-                        // Its checks under it (A488; page 98's `.ckr`), how many
-                        // failed in the negative's ink.
-                        if (onChecks case final onChecks?)
-                          if (review.checks ?? checksKept case final checks?
-                              when checks.checks > 0)
-                            ReviewChecksLine(
-                              key: const ValueKey('checks'),
-                              checks: checks,
-                              selected: shows is ReviewChecksShows,
-                              onTap: onChecks,
-                            ),
-                        // The unit it's narrowed to, over its progress and its keys
-                        // (A297; page 72's `.scope`).
-                        if (review.scope case final scope?)
-                          if (review.unitOf(scope) case final unit?)
-                            ReviewScopeChip(
-                              key: const ValueKey(ReviewScopeChip),
-                              review: review,
-                              unit: unit,
-                              onUnscope: onUnscope,
-                            ),
-                        if (progress.all > 0)
-                          ReviewProgress(
-                            key: const ValueKey(ReviewProgress),
-                            left: progress.left,
-                            all: progress.all,
-                            cause: progressCause,
-                          ),
-                        // Tests, above the keys (page 94's `.tsr`): what the
-                        // review's tests add and change.
-                        if (onTests case final onTests?)
-                          if (tests case final tests? when tests.all > 0)
-                            _Row(
-                              key: const ValueKey('tests'),
-                              label: 'Tests',
-                              group: null,
-                              selected: shows is ReviewTestsShows,
-                              onTap: onTests,
-                              leading: Glyph(
-                                Glyphs.tests,
-                                size: 14,
-                                color: palette.ink2,
-                              ),
-                              trailing: Text(
-                                '${tests.all}',
-                                style: TextStyle(
-                                  fontFamily: Fonts.mono,
-                                  fontSize: FontSizes.xs,
-                                  color: palette.ink3,
+          child: _OpenPage(
+            lit: lit,
+            onOpen: (page) => switch (page) {
+              ReviewConversationShows() => onConversation?.call(),
+              ReviewTestsShows() => onTests?.call(),
+              _ => onHistory(),
+            },
+            child: FoundScope(
+              words: onChecks && !looked.isEmpty ? looked : null,
+              child: _OverPackages(
+                page: review.page,
+                footRoom: footRoom,
+                child: GlideScrollView.slivers(
+                  controller: scroll,
+                  slivers: [
+                    // What's left and the keys stay over the list as it scrolls,
+                    // on every key, and on a view too short for them the keys alone
+                    // (review.md, *The list's head stays too*).
+                    PinnedHead(
+                      room: heads,
+                      ground: palette.page,
+                      first: inset(
+                        top: 6,
+                        GlideColumn(
+                          children: [
+                            // The unit it's narrowed to, over its progress and its keys
+                            // (A297; page 72's `.scope`).
+                            if (review.scope case final scope?)
+                              if (review.unitOf(scope) case final unit?)
+                                ReviewScopeChip(
+                                  key: const ValueKey(ReviewScopeChip),
+                                  review: review,
+                                  unit: unit,
+                                  onUnscope: onUnscope,
                                 ),
+                            // Its room kept while its files are on their way.
+                            if (progress.all > 0 || steps != null)
+                              ReviewProgress(
+                                key: const ValueKey(ReviewProgress),
+                                left: progress.left,
+                                all: progress.all,
+                                added: added,
+                                removed: removed,
                               ),
-                              child: Text(
-                                'Tests',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: palette.ink,
-                                ),
-                              ),
-                            ),
-                      ],
-                    ),
-                  ),
-                  last: steps != null
-                      ? const SizedBox.shrink()
-                      : inset(
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              _keysSide,
-                              4,
-                              _keysSide,
-                              6,
-                            ),
-                            // Across the list's width, each as wide, where every key's
-                            // words hold whole at it; else each as wide as its words
-                            // from the start, none of them ever cut (round 5's n3).
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: _keysOf(
-                                context,
-                                review,
-                                chosen: keyed,
-                                // How many threads wait on you, as the bar's Threads
-                                // counted them.
-                                waiting: placed.waiting,
-                                onKey: onKey,
-                              ),
-                            ),
-                          ),
+                          ],
                         ),
-                ),
-                // While its files are on their way, its steps stand where they
-                // will (design page 138, 1).
-                if (steps case final steps?)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      _listSide,
-                      phone ? 14 : 12,
-                      _listSide,
-                      12 + footRoom,
-                    ),
-                    sliver: SliverToBoxAdapter(child: steps),
-                  )
-                else
-                  KeptHeads(
-                    room: heads,
-                    ground: palette.page,
-                    rows: stood.rows,
-                    heads: headsOver,
-                    builder: (context, head, toRow) =>
-                        inset(switch (rowOfKey[head]) {
-                          final _FolderInReview folder => Builder(
-                            builder: (context) => ReviewKeptFolder(
-                              folder: folder.rowIn(context),
-                              onTap: toRow,
+                      ),
+                      last: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _ReviewKeys(
+                            review: review,
+                            chosen: keyed,
+                            holds: _KeysHold(
+                              units: whole.units.length,
+                              files: steps == null ? fileCount : null,
+                              commits: steps == null
+                                  ? review.commits.length
+                                  : null,
+                              waiting: placed.waiting ?? 0,
+                              open: placed.open,
+                              checks: checksHeld.value,
                             ),
+                            checksCome: checksCome,
+                            onKey: onKey,
                           ),
-                          final row? => row,
-                          null => const SizedBox.shrink(),
-                        }),
-                    list: SliverFadeTransition(
-                      opacity: came,
-                      sliver: SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          _listSide,
-                          0,
-                          _listSide,
-                          12 +
-                              footRoom +
-                              (packagesStand ? ReviewPackagesLine.height : 0),
-                        ),
-                        sliver: list,
+                          // The phone's one Find stands over the list, whichever key
+                          // it's on.
+                          // It stays while it holds words, however few a new
+                          // commit's checks are yet.
+                          if (onChecks &&
+                              !phone &&
+                              !flat &&
+                              (checksFound(checksNow) ||
+                                  checks.typed.isNotEmpty))
+                            FadeTransition(
+                              opacity: came,
+                              child: _CheckFind(
+                                words: checks.typed,
+                                onChanged: checks.look,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                  ),
-              ],
+                    KeptHeads(
+                      room: heads,
+                      ground: palette.page,
+                      rows: stood.rows,
+                      heads: headsOver,
+                      builder: (context, head, toRow) =>
+                          inset(switch (rowOfKey[head]) {
+                            final _FolderInReview folder => Builder(
+                              builder: (context) => ReviewKeptFolder(
+                                folder: folder.rowIn(context),
+                                onTap: toRow,
+                              ),
+                            ),
+                            final row? => row,
+                            null => const SizedBox.shrink(),
+                          }),
+                      list: SliverFadeTransition(
+                        opacity: came,
+                        sliver: SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            _listSide,
+                            0,
+                            _listSide,
+                            12 +
+                                footRoom +
+                                (packagesStand ? ReviewPackagesLine.height : 0),
+                          ),
+                          sliver: list,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  /// A PR's Conversation's row, first in Threads: how many comments and reviews
+  /// it holds, or, closed, that it's on GitHub, where it stays (review/p7 A).
+  Widget? _conversationRow() => !review.ofPull || onConversation == null
+      ? null
+      : _PageRow(
+          key: const ValueKey(('threads', 'conversation')),
+          page: const ReviewConversationShows(),
+          name: 'Conversation',
+          glyph: Glyphs.thread,
+          count: review.github?.said ?? 0,
+          closedUrl: review.closed == null ? null : (review.url ?? '',),
+        );
+}
+
+/// How much of a list's rows has come as [view], what they're of, changes: they
+/// fade in where the ones before them stood (motion.md, *The rule*), and stand
+/// whole as the list opens.
+Animation<double> _useComes(BuildContext context, Object view) {
+  final comes = useAnimationController(
+    duration: Motion.of(context).short,
+    initialValue: 1,
+  );
+  comes.duration = Motion.of(context).short;
+  final came = useMemoized(() => Motion.curved(comes), [comes]);
+  useEffect(() => came.dispose, [came]);
+  final showedWas = useRef(view);
+  useEffect(() {
+    if (showedWas.value != view) comes.forward(from: 0);
+    showedWas.value = view;
+    return null;
+  }, [view]);
+  return came;
+}
+
+/// Find a check, over the desktop's list of more than twenty ([checksFound]).
+class _CheckFind extends StatelessWidget {
+  const _CheckFind({required this.words, required this.onChanged});
+
+  final String words;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(_listSide, 0, _listSide, 4),
+    child: FindField(
+      hint: findACheck,
+      text: words,
+      maxWidth: double.infinity,
+      onChanged: onChanged,
+    ),
+  );
 }
 
 /// A pull request's list at the click, before its review's page is known
-/// (design page 138, *At the click*): its Conversation, its [checks] as its
-/// row has them, and its [steps], as [ReviewList] has them until its files
-/// are in.
-class ReviewListOpening extends StatelessWidget {
+/// (design page 138, *At the click*): its keys, on [chosen], its [checks] as its
+/// row has them; and under each what [ReviewList] has there until its files are
+/// in, so that nothing moves as that takes its place: its [steps], under
+/// Conversation in Threads, and that its checks are read.
+class ReviewListOpening extends HookWidget {
   const ReviewListOpening({
     super.key,
+    required this.review,
+    required this.chosen,
+    required this.onKey,
     required this.checks,
     required this.steps,
   });
 
+  final Review review;
+  final ReviewKey chosen;
+  final ValueChanged<ReviewKey> onKey;
   final CheckCounts checks;
   final Widget steps;
 
   @override
   Widget build(BuildContext context) {
     final phone = FormFactor.of(context) == FormFactor.phone;
+    final left = useMemoized(ChecksLeft.new);
+    useEffect(() => left.dispose, [left]);
+    final came = _useComes(context, chosen);
+    final onChecks = chosen == ReviewKey.checks;
     return Semantics(
       container: true,
       label: "The review's list",
       child: GlideScrollView(
-        padding: EdgeInsets.fromLTRB(_listSide, 6, _listSide, 12),
+        padding: const EdgeInsets.only(top: 6, bottom: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ReviewConversationRow(selected: !phone, onTap: () {}),
-            if (checks.checks > 0)
-              ReviewChecksLine(checks: checks, selected: false, onTap: () {}),
-            SizedBox(height: phone ? 14 : 12),
-            steps,
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: _listSide),
+              child: ReviewProgress(left: 0, all: 0, added: 0, removed: 0),
+            ),
+            _ReviewKeys(
+              review: review,
+              chosen: chosen,
+              holds: _KeysHold(checks: checks),
+              checksCome: checks.checks > 0 ? 1 : 0,
+              onKey: onKey,
+            ),
+            FadeTransition(
+              opacity: came,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (onChecks && !phone && checksFound(checks))
+                    IgnorePointer(
+                      child: _CheckFind(words: '', onChanged: (_) {}),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _listSide),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: onChecks
+                          ? checkRowsOf(
+                              review,
+                              checks: null,
+                              left: left,
+                              flat: false,
+                              phone: phone,
+                              shown: null,
+                              onCheck: null,
+                            ).rows
+                          : [
+                              if (chosen == ReviewKey.threads)
+                                ReviewPageRow(
+                                  name: 'Conversation',
+                                  glyph: Glyphs.thread,
+                                  selected: !phone,
+                                  onTap: () {},
+                                ),
+                              Padding(
+                                key: const ValueKey(ReviewSteps),
+                                padding: EdgeInsets.only(top: phone ? 14 : 12),
+                                child: steps,
+                              ),
+                            ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// The page of the review open at the right, [lit], as the rows that open one read
+/// it ([_PageRow]), and what a click on one does, [onOpen].
+class _OpenPage extends InheritedWidget {
+  const _OpenPage({
+    required this.lit,
+    required this.onOpen,
+    required super.child,
+  });
+
+  final ReviewShows? lit;
+  final ValueChanged<ReviewShows> onOpen;
+
+  @override
+  bool updateShouldNotify(_OpenPage oldWidget) => oldWidget.lit != lit;
+}
+
+/// The row of a [page] of the review, first in its key's list (review-list/p1 A):
+/// Conversation in Threads, Tests in Files and History in Commits.
+class _PageRow extends StatelessWidget {
+  const _PageRow({
+    super.key,
+    required this.page,
+    required this.name,
+    required this.glyph,
+    required this.count,
+    this.closedUrl,
+  });
+
+  final ReviewShows page;
+  final String name;
+  final GlyphData glyph;
+  final int count;
+  final (String,)? closedUrl;
+
+  @override
+  Widget build(BuildContext context) => ReviewPageRow(
+    name: name,
+    glyph: glyph,
+    count: count,
+    closedUrl: closedUrl,
+    selected:
+        context.dependOnInheritedWidgetOfExactType<_OpenPage>()!.lit == page,
+    onTap: () =>
+        context.getInheritedWidgetOfExactType<_OpenPage>()!.onOpen(page),
+  );
 }
 
 /// [child], a review's list, with the line its packages go on in over its
@@ -935,13 +1136,15 @@ T? _useMadeOver<T>(T? Function(T? before) make, List<Object?> keys) {
 }
 
 /// Rows of a review's list, made together: all of them, each by its key, and
-/// the heads each stands under among them ([_headsOver]).
+/// the heads each stands under among them, as given, or as they say
+/// ([_headsOver]).
 class _ListRows {
-  _ListRows(this.all);
+  _ListRows(this.all, {this._heads});
 
   final List<Widget> all;
+  final Map<Key, RowHeads>? _heads;
   late final byKey = {for (final row in all) row.key!: row};
-  late final heads = _headsOver(all);
+  late final heads = _heads ?? _headsOver(all);
 }
 
 /// The rows of the tree of a review's list, and each folder's tree they were
@@ -1009,8 +1212,8 @@ class _Paths {
 }
 
 /// The rows of [review]'s Files (round 4, *Files*), a part at a time: Waiting
-/// on you's; In the review over the tree of each folder's files but generated
-/// code's; then Generated's. They hold nothing a mark moves: each reads it
+/// on you's; the tree of each folder's files but generated code's, under In the
+/// review where Waiting on you's stand over it; then Generated's. They hold nothing a mark moves: each reads it
 /// where it stands ([_FilesStand]).
 ///
 /// Each part is made over the rows it had before: a row that says what it
@@ -1046,9 +1249,11 @@ class _FilesRows {
   ]);
 
   /// In the review's rows: the tree of every file [but] those, its folders
-  /// open but those [folded], each by its folder's key and its path.
+  /// open but those [folded], each by its folder's key and its path, under its
+  /// heading where it's [headed].
   _TreeRows inTree({
     required _Paths but,
+    required bool headed,
     required Set<(String?, String)> folded,
     required _TreeRows? before,
   }) {
@@ -1069,17 +1274,14 @@ class _FilesRows {
         before,
       ),
     );
-    final lines = _allOf([for (final tree in trees.values) tree.linesIn('')]);
     return _TreeRows([
-      if (files.isNotEmpty) ...[
-        ReviewInReview(
-          key: const ValueKey(ReviewInReview),
-          files: files.length,
-          added: lines.added,
-          removed: lines.removed,
+      if (headed && files.isNotEmpty)
+        const ListSection(
+          'In the review',
+          null,
+          key: ValueKey(('tree', 'heading')),
         ),
-        ...rows,
-      ],
+      ...rows,
     ], trees);
   }
 
@@ -1757,8 +1959,7 @@ Map<Key, RowHeads> _headsOver(List<Widget> rows) {
   for (final row in rows) {
     final key = row.key!;
     switch (row) {
-      case ReviewInReview() ||
-          ListSection() ||
+      case ListSection() ||
           FoldingSection() ||
           _GeneratedHead() ||
           _GeneratedFiles():
@@ -2149,41 +2350,155 @@ const _keysSide = 4.0;
 /// The line at the list's end beside the code, a pixel at the most.
 const _listEdge = 1.0;
 
-/// [review]'s keys over its list (round 3; round 5's n3), [chosen] the one
-/// it shows, Threads saying how many threads wait on you, [waiting], which
-/// a click on another tells [onKey].
-Tabs<ReviewKey> _keysOf(
-  BuildContext context,
-  Review review, {
-  required ReviewKey chosen,
-  required int? waiting,
-  required ValueChanged<ReviewKey> onKey,
-}) => Tabs<ReviewKey>(
-  values: reviewKeysOf(review),
-  chosen: chosen,
-  even: true,
-  labelOf: (key) => key.label,
-  countOf: (key) => key == ReviewKey.threads ? waiting : null,
-  onChosen: onKey,
-  height: Tabs.heightOn(context),
-);
+/// What [_ReviewKeys] say each key holds: how many units, files and commits there
+/// are, null while they're read; how many threads wait on you, and how many are
+/// open; and how its checks stand, null for none read.
+class _KeysHold {
+  const _KeysHold({
+    this.units = 0,
+    this.files,
+    this.commits,
+    this.waiting = 0,
+    this.open = 0,
+    this.checks,
+  });
+
+  final int units;
+  final int? files;
+  final int? commits;
+  final int waiting;
+  final int open;
+  final CheckCounts? checks;
+}
+
+/// [review]'s keys over its list (review-list/p1 A; design page 155), [chosen]
+/// the one it shows, which a click on another tells [onKey]: an icon each, its
+/// name its tip, with how many it holds. Dim is how many files and commits there
+/// are, gold how many threads wait on you, or, dim, how many are open where none
+/// does. Checks says how a pull request's stand: red with how many failed, a mark
+/// that turns while they run, ✓ once all passed; it comes and goes with them, as
+/// far as [checksCome].
+///
+/// Across the list's width, each as wide, where every key's icon and count hold
+/// whole at it; else each as wide as they are, none of them ever cut (round 5's
+/// n3).
+class _ReviewKeys extends StatelessWidget {
+  const _ReviewKeys({
+    required this.review,
+    required this.chosen,
+    required this.holds,
+    required this.checksCome,
+    required this.onKey,
+  });
+
+  final Review review;
+  final ReviewKey chosen;
+  final _KeysHold holds;
+  final double checksCome;
+  final ValueChanged<ReviewKey> onKey;
+
+  /// The keys as tabs, as they stand in [context].
+  Tabs<ReviewKey> tabsIn(BuildContext context) {
+    final palette = Palette.of(context);
+    return Tabs<ReviewKey>(
+      values: reviewKeysOf(review, checks: checksCome > 0),
+      chosen: chosen,
+      even: true,
+      labelOf: (key) => key.label,
+      faceOf: (key) => switch (key) {
+        ReviewKey.units => _counted(Glyphs.stack, holds.units, 'unit'),
+        ReviewKey.files => _counted(Glyphs.pages, holds.files, 'file'),
+        ReviewKey.commits => _counted(Glyphs.commit, holds.commits, 'commit'),
+        ReviewKey.threads when holds.waiting > 0 => TabFace(
+          glyph: Glyphs.thread,
+          count: linesLabel(holds.waiting),
+          ink: palette.accent,
+          says: '${holds.waiting} waiting on you',
+        ),
+        ReviewKey.threads => TabFace(
+          glyph: Glyphs.thread,
+          count: holds.open > 0 ? linesLabel(holds.open) : null,
+          says: holds.open > 0 ? '${holds.open} open' : null,
+        ),
+        ReviewKey.checks => _checksFace(palette),
+      },
+      comesOf: (key) => key == ReviewKey.checks ? checksCome : 1,
+      onChosen: onKey,
+      height: Tabs.heightOn(context),
+    );
+  }
+
+  static TabFace _counted(GlyphData glyph, int? count, String one) => TabFace(
+    glyph: glyph,
+    count: count == null || count == 0 ? null : linesLabel(count),
+    says: count == null || count == 0 ? null : countLabel(count, one),
+  );
+
+  TabFace _checksFace(Palette palette) {
+    final checks = holds.checks;
+    final (stands, count) = switch (checks) {
+      null || CheckCounts(checks: 0) => (ReviewChecksState.neutral, 0),
+      CheckCounts(runningChecks: > 0, :final failedChecks) => (
+        ReviewChecksState.running,
+        failedChecks,
+      ),
+      CheckCounts(failedChecks: final failed && > 0) => (
+        ReviewChecksState.failed,
+        failed,
+      ),
+      CheckCounts(cancelledChecks: final cancelled && > 0) => (
+        ReviewChecksState.cancelled,
+        cancelled,
+      ),
+      _ => (ReviewChecksState.passed, 0),
+    };
+    return TabFace.marked(
+      mark: CheckMark(stands),
+      count: count > 0 ? linesLabel(count) : null,
+      ink: palette.negative,
+      ground: count > 0 ? palette.negativeSoft : null,
+      says: checks == null || checks.checks == 0 ? null : checksOf(checks).line,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      _listSide + _keysSide,
+      4,
+      _listSide + _keysSide,
+      6,
+    ),
+    child: Align(alignment: Alignment.centerLeft, child: tabsIn(context)),
+  );
+}
 
 /// How wide [review]'s list stands at its least beside its code: the
-/// rail's least, or, where its keys take more to hold every label whole,
-/// Threads saying [waiting], what they take with the room around them in
-/// it (review.md, *The code*: no key is ever cut).
+/// rail's least, or, where its keys take more to hold every icon and count
+/// whole, [waiting] and [open] its threads' and [checks] how its checks stand,
+/// what they take with the room around them in it (review.md, *The code*: no
+/// key is ever cut).
 double reviewListLeastIn(
   BuildContext context,
   Review review, {
-  required int? waiting,
+  required int waiting,
+  required int open,
+  required CheckCounts? checks,
 }) {
-  final keys = _keysOf(
-    context,
-    review,
+  final keys = _ReviewKeys(
+    review: review,
     chosen: ReviewKey.files,
-    waiting: waiting,
+    holds: _KeysHold(
+      units: review.units.length,
+      files: inReviewOf(review).files,
+      commits: review.commits.length,
+      waiting: waiting,
+      open: open,
+      checks: checks,
+    ),
+    checksCome: (checks?.checks ?? 0) > 0 ? 1 : 0,
     onKey: (_) {},
-  );
+  ).tabsIn(context);
   return math.max(
     SideWidths.railLeast,
     (keys.leastWidthIn(context) + 2 * (_listSide + _keysSide) + _listEdge)
@@ -2219,8 +2534,9 @@ Map<String, int> _threadsOn(
   return on;
 }
 
-/// How many files [review]'s tree holds, generated code's apart, and the
-/// lines they add and remove, as In the review counts them ([ReviewInReview]).
+/// How many files [review]'s tree holds, generated code's apart, and the lines
+/// they add and remove, as its list's Files key and the line over its keys say
+/// them ([ReviewProgress]).
 ({int files, int added, int removed}) inReviewOf(Review review) {
   final files = [
     for (final file in review.listed)
@@ -2228,64 +2544,6 @@ Map<String, int> _threadsOn(
   ];
   final lines = _allOf(files.map((file) => file.lines));
   return (files: files.length, added: lines.added, removed: lines.removed);
-}
-
-/// In the review, over its tree (round 4's `.inr`): how many [files] the
-/// tree holds, and the lines they add and remove, each once they have any.
-class ReviewInReview extends StatelessWidget {
-  const ReviewInReview({
-    super.key,
-    required this.files,
-    required this.added,
-    required this.removed,
-  });
-
-  final int files;
-  final int added;
-  final int removed;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final words = Text(
-      'In the review',
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 12, color: palette.ink3),
-    );
-    final counts = ChangedLines(
-      files: files,
-      added: added,
-      removed: removed,
-      style: TextStyle(
-        fontFamily: Fonts.mono,
-        fontSize: 10.5,
-        color: palette.ink3,
-      ),
-    );
-    // Its counts under it with the phone's text larger, which leaves it too
-    // little beside them (A497).
-    final under = TextSize.larger(context);
-    return Container(
-      height: under ? null : 28,
-      margin: const EdgeInsets.only(top: 6),
-      padding: EdgeInsets.fromLTRB(10, under ? 6 : 0, 8, under ? 6 : 0),
-      child: under
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [words, counts],
-            )
-          : Row(
-              spacing: 6,
-              children: [
-                Expanded(child: words),
-                counts,
-              ],
-            ),
-    );
-  }
 }
 
 /// How a row's counts read (round 4's `.lc`).
@@ -2789,7 +3047,8 @@ class ReviewFileCounts extends StatelessWidget {
 }
 
 /// How many of a review's changes are [left] to review of [all], its number
-/// [strong]: `347 changes to review`, or, once none is, `All 483 reviewed`.
+/// [strong]: `27 changes to review`, once some are read `18 of 27 changes to
+/// review`, or, once each is, `All 27 reviewed`.
 List<TextSpan> leftToReviewSpans({
   required int left,
   required int all,
@@ -2797,7 +3056,11 @@ List<TextSpan> leftToReviewSpans({
 }) => left > 0 || all == 0
     ? [
         TextSpan(text: '$left', style: strong),
-        TextSpan(text: ' ${nounOf(left, 'change')} to review'),
+        TextSpan(
+          text: left == all
+              ? ' ${nounOf(left, 'change')} to review'
+              : ' of $all changes to review',
+        ),
       ]
     : [
         const TextSpan(text: 'All '),
@@ -2805,20 +3068,24 @@ List<TextSpan> leftToReviewSpans({
         const TextSpan(text: ' reviewed'),
       ];
 
-/// A PR's Conversation, the first row of its review's list (S258; round 4's
-/// `.lv`): how many comments and reviews it holds, [said], at its end; or a
-/// closed one's link to its PR on GitHub, [closedUrl], where it stays
-/// (review/p7 A).
-class ReviewConversationRow extends StatelessWidget {
-  const ReviewConversationRow({
+/// The row of a page of a review, first in its key's list (design page 155's
+/// `.cr`; review-list/p1 A): its [glyph], its [name], and how many it holds,
+/// [count], at its end; or a closed pull request's Conversation's link to it on
+/// GitHub, [closedUrl], where it stays (review/p7 A).
+class ReviewPageRow extends StatelessWidget {
+  const ReviewPageRow({
     super.key,
-    this.said = 0,
+    required this.name,
+    required this.glyph,
+    this.count = 0,
     this.closedUrl,
     required this.selected,
     required this.onTap,
   });
 
-  final int said;
+  final String name;
+  final GlyphData glyph;
+  final int count;
   final (String,)? closedUrl;
   final bool selected;
   final VoidCallback onTap;
@@ -2826,12 +3093,17 @@ class ReviewConversationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final small = TextStyle(
+      fontSize: FontSizes.xs,
+      fontFeatures: const [FontFeature.tabularFigures()],
+      color: palette.ink3,
+    );
     return _Row(
-      label: 'Conversation',
+      label: name,
       group: null,
       selected: selected,
       onTap: onTap,
-      leading: Glyph(Glyphs.thread, size: 14, color: palette.ink3),
+      leading: Glyph(glyph, size: 14, color: palette.ink2),
       trailing: switch (closedUrl) {
         (final url,) => Row(
           mainAxisSize: MainAxisSize.min,
@@ -2841,96 +3113,36 @@ class ReviewConversationRow extends StatelessWidget {
             Text(switch (pullNumberOf(url)) {
               final number? => '#$number on GitHub',
               null => 'on GitHub',
-            }, style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3)),
+            }, style: small),
           ],
         ),
-        null when said > 0 => Text(
-          '$said',
-          style: TextStyle(
-            fontFamily: Fonts.mono,
-            fontSize: FontSizes.xs,
-            fontWeight: FontWeight.w500,
-            color: palette.ink4,
-          ),
-        ),
+        null when count > 0 => Text('$count', style: small),
         null => null,
       },
-      child: const Text('Conversation'),
+      child: Text(name),
     );
   }
 }
 
-/// A PR's checks, the row under its Conversation (A488; page 98's `.ckr`), in
-/// its lane's own words ([checksOf]), how many failed or were cancelled in the
-/// negative's ink.
-class ReviewChecksLine extends StatelessWidget {
-  const ReviewChecksLine({
-    super.key,
-    required this.checks,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final CheckCounts checks;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    return _Row(
-      label: 'Checks',
-      group: null,
-      selected: selected,
-      onTap: onTap,
-      // As wide as Conversation's glyph, so that the two names start as one.
-      leading: SizedBox(
-        width: 14,
-        child: Center(
-          child: CheckMark(
-            checks.failedChecks > 0
-                ? ReviewChecksState.failed
-                : checks.cancelledChecks > 0
-                ? ReviewChecksState.cancelled
-                : checks.runningChecks > 0
-                ? ReviewChecksState.running
-                : ReviewChecksState.passed,
-          ),
-        ),
-      ),
-      trailing: Text(
-        checksOf(checks).line,
-        style: TextStyle(
-          fontSize: phone ? 13 : FontSizes.xs,
-          color: checks.notSuccessful ? palette.negative : palette.ink3,
-        ),
-      ),
-      child: const Text('Checks'),
-    );
-  }
-}
-
-/// A review's progress at its list's top (page 4's `.rsum`): how many of
-/// its changes are [left] to review, strong, as `347 changes to review`,
-/// or, once none is, `All 483 reviewed` (A135's answer 4, the first design's
-/// words); then a bar filled with the share of them reviewed, as it is,
-/// never rounded to a whole percent, full once each is, filling to a new
-/// share as its [cause] says.
+/// A review's progress, one line over its list's keys (design page 155's `.rpg`):
+/// how many of its changes are [left] to review of [all] ([leftToReviewSpans]),
+/// and at its end the lines it [added] and [removed]. With the phone's text
+/// larger, which leaves them too little beside the words, those stand under them
+/// (A497). With none to count yet, as while its files are read, its room stands
+/// empty until they fade in.
 class ReviewProgress extends StatelessWidget {
   const ReviewProgress({
     super.key,
     required this.left,
     required this.all,
-    this.cause = ShareCause.itsOwn,
+    required this.added,
+    required this.removed,
   });
 
   final int left;
   final int all;
-
-  /// What moved it to where it stands: your marks glide its bar in, and a
-  /// reading that came on its own stands at once (A135's ruling).
-  final ShareCause cause;
+  final int added;
+  final int removed;
 
   @override
   Widget build(BuildContext context) {
@@ -2942,23 +3154,39 @@ class ReviewProgress extends StatelessWidget {
       color: palette.ink,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final words = Text.rich(
+      TextSpan(
+        children: leftToReviewSpans(left: left, all: all, strong: strong),
+      ),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+    );
+    final lines = ChangedLines(
+      added: added,
+      removed: removed,
+      style: const TextStyle(fontFamily: Fonts.mono, fontSize: 10.5),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 7,
-        children: [
-          Text.rich(
-            TextSpan(
-              children: leftToReviewSpans(left: left, all: all, strong: strong),
-            ),
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-          ),
-          ShareBar(share: (all - left) / all, cause: cause, height: 4),
-        ],
+      child: ShownFade(
+        shown: all > 0,
+        child: TextSize.larger(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 4,
+                children: [words, lines],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                spacing: 8,
+                children: [
+                  Expanded(child: words),
+                  lines,
+                ],
+              ),
       ),
     );
   }
@@ -3110,7 +3338,6 @@ class ReviewFolderHead extends StatelessWidget {
 /// [trailing], its member's face, at its end.
 class _Row extends HookWidget {
   const _Row({
-    super.key,
     required this.label,
     required this.group,
     required this.selected,

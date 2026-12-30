@@ -390,8 +390,7 @@ void main() {
             others: [_dart],
           ),
         );
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
       }

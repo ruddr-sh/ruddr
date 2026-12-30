@@ -189,8 +189,7 @@ void main() {
         await tester.tap(phoneNote);
         await letPageSettle(tester);
         final boxes = boxInList.hitTestable().evaluate().length;
-        await tester.tap(inReviewList(find.text('Files')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Files');
         backend.tellReview(ReviewPage.atThird());
         await settle(tester);
 

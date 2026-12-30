@@ -1065,13 +1065,17 @@ Set<String> foldedIdsOf(Review review) => {
     if (file.folded) ?file.changes.firstOrNull?.id,
 };
 
-/// The list's keys (review.md, *Its list*): a team's units (S131; round
-/// 3), its files, or its commits. Chains wait (the owner, 2026-11-15).
+/// The list's keys (review.md, *The list*; design page 155): a team's units
+/// (S131; round 3), its files, its threads, its commits, and a pull request's
+/// checks. Each page of the review stands under its key, one of its rows: a key
+/// changes the list, and a row the right side. Chains wait (the owner,
+/// 2026-11-15).
 enum ReviewKey {
   units('Units'),
   files('Files'),
   threads('Threads'),
-  commits('Commits');
+  commits('Commits'),
+  checks('Checks');
 
   const ReviewKey(this.label);
 
@@ -1079,13 +1083,19 @@ enum ReviewKey {
 }
 
 /// The keys [review]'s list has: a team's, Units first (round 3, A team's,
-/// by unit); then Files, Threads and Commits (round 4's *The list*); one
+/// by unit); then Files, Threads and Commits (round 4's *The list*), and Checks
+/// while it [checks], as a pull request with some does (review-list/p1 A); one
 /// closed, Threads alone (S291; review/p7 A).
-List<ReviewKey> reviewKeysOf(Review review) => review.closed != null
+List<ReviewKey> reviewKeysOf(Review review, {required bool checks}) =>
+    review.closed != null
     ? const [ReviewKey.threads]
-    : review.ofTeam
-    ? ReviewKey.values
-    : const [ReviewKey.files, ReviewKey.threads, ReviewKey.commits];
+    : [
+        if (review.ofTeam) ReviewKey.units,
+        ReviewKey.files,
+        ReviewKey.threads,
+        ReviewKey.commits,
+        if (checks) ReviewKey.checks,
+      ];
 
 /// What a review's code shows: a file's changes, a commit's changes alone,
 /// the changes since your review, or every change, each a lens but the
@@ -1224,11 +1234,10 @@ final class ReviewTestsShows extends ReviewShows {
   int get hashCode => (ReviewTestsShows).hashCode;
 }
 
-/// A PR's checks in the code's place (A488; github.md, *Pull requests,
-/// Collaborators*): what failed, what runs, and the rest folded; and the log of
-/// the [check] you picked, by its row's id, beside them or over them (A750): null
-/// for none, where the first that failed opens by itself if there's room for
-/// both.
+/// The log of a pull request's check in the code's place (A750; github.md, *Pull
+/// requests, Collaborators*), the [check] you picked in the list's Checks, by its
+/// row's id; or, for none, the first that failed once they're read, as a door
+/// that leads to them opens, and what the review opens on where none did.
 final class ReviewChecksShows extends ReviewShows {
   const ReviewChecksShows({this.check});
 
@@ -1349,11 +1358,24 @@ class ReviewPlace {
       Object.hash(key, shows, before, at, goes, view, waiting, scope, left);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
-  /// Units (S131), another's Files; one closed, Threads, its one key
-  /// ([reviewKeysOf]).
-  ReviewKey keyedIn(Review review) => review.closed != null
+  /// Units (S131), a pull request's Threads, whose first row is the
+  /// Conversation it opens on (L565), or its Files once something opened one of
+  /// them, and another's Files; one closed, Threads, its one key
+  /// ([reviewKeysOf]). Checks, once a pull request's are read, only while there
+  /// are some, or you [ask] about one: with none it stands as with no pick, until
+  /// the first comes.
+  ReviewKey keyedIn(Review review, {bool ask = false}) => review.closed != null
       ? ReviewKey.threads
-      : key ?? (review.ofTeam ? ReviewKey.units : ReviewKey.files);
+      : switch (key) {
+          final key?
+              when key != ReviewKey.checks ||
+                  review.ofPull && (ask || review.checks?.checks != 0) =>
+            key,
+          _ when review.ofTeam => ReviewKey.units,
+          _ when review.ofPull && (shows ?? left) is! ReviewFileShows =>
+            ReviewKey.threads,
+          _ => ReviewKey.files,
+        };
 }
 
 /// Where you stood in each review a window opens with, by its page, which
@@ -1471,20 +1493,35 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     ),
   );
 
-  /// Shows a PR's Conversation in the code's place (S258), the list's key
-  /// staying.
-  void showConversation() =>
-      _set(state._with(shows: const ReviewConversationShows(), goes: true));
+  /// Shows a PR's Conversation in the code's place (S258), the list on its
+  /// threads, where its row is.
+  void showConversation() => _set(
+    state._with(
+      key: ReviewKey.threads,
+      shows: const ReviewConversationShows(),
+      goes: true,
+    ),
+  );
 
-  /// Shows a PR's checks in the code's place (A488), [check]'s log with them
-  /// (A750), the list's key staying.
-  void showChecks({String? check}) =>
-      _set(state._with(shows: ReviewChecksShows(check: check), goes: true));
+  /// Shows [check]'s log in the code's place (A750), the list on a PR's checks;
+  /// with none, the first that failed ([ReviewChecksShows]).
+  void showChecks({String? check}) => _set(
+    state._with(
+      key: ReviewKey.checks,
+      shows: ReviewChecksShows(check: check),
+      goes: true,
+    ),
+  );
 
-  /// Shows the review's Tests in the code's place (A364), the list's key
-  /// staying.
-  void showTests() =>
-      _set(state._with(shows: const ReviewTestsShows(), goes: true));
+  /// Shows the review's Tests in the code's place (A364), the list on its
+  /// files, where their row is.
+  void showTests() => _set(
+    state._with(
+      key: ReviewKey.files,
+      shows: const ReviewTestsShows(),
+      goes: true,
+    ),
+  );
 
   /// Shows unit [unit]'s patch, its files each whole, the list on its
   /// units (S131), the review narrowed to it (A297), as its row and its
@@ -1590,16 +1627,6 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
         ? state._with(shows: state.before, goes: true)
         : state._with(shows: null),
   );
-
-  /// Goes up from a check's log to the list of checks it opened from (A750);
-  /// whether one was open.
-  bool backToChecks() {
-    if (state.shows case ReviewChecksShows(check: _?)) {
-      showChecks();
-      return true;
-    }
-    return false;
-  }
 
   /// Goes back to [place], where you stood before, as Back from the code does to
   /// what Post's sheet stood over (A725).
@@ -1781,8 +1808,16 @@ bool _has(Review review, ReviewShows shows) => switch (shows) {
 /// place (S291; review/p7 A).
 ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (review.closed != null) return null;
-  if (place.shows case final shows?) return showsNow(review, shows);
-  if (!whole) return null;
+  switch (place.shows) {
+    // On the phone a door to its checks leads to their list.
+    case ReviewChecksShows(check: null) when !whole:
+      return null;
+    case final shows?:
+      return showsNow(review, shows);
+    case null when !whole:
+      return null;
+    case null:
+  }
   if (place.left case final left? when _has(review, left)) {
     return showsNow(review, left);
   }

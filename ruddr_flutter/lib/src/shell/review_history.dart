@@ -646,52 +646,12 @@ final _notCommittedWords =
 /// [count] commits replaced, as a push's line says it.
 String _replacedLabel(int count) => '${countLabel(count, 'commit')} replaced';
 
-/// History's head in the list (round 4's `.hs-h`): its icon and its name,
-/// a click opening History in the code's place ([onTap]).
-class HistoryListHead extends HookWidget {
-  const HistoryListHead({super.key, required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final hovered = useState(false);
-    final height = FormFactor.of(context) == FormFactor.phone ? 40.0 : 30.0;
-    return ListButton(
-      hovered: hovered,
-      label: 'History',
-      onTap: onTap,
-      child: StateFade(
-        on: hovered.value,
-        builder: (context, t, _) => Container(
-          height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: palette.hover.withValues(alpha: palette.hover.a * t),
-            borderRadius: BorderRadius.circular(Radii.control(height)),
-          ),
-          child: Row(
-            spacing: 8,
-            children: [
-              Glyph(Glyphs.history, size: 14, color: palette.ink3),
-              Text(
-                'History',
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// All changes or Since your review (round 4's `.rds`): a radio each, with
 /// how many changes it holds, the one [since] picks on; Since your review
 /// only while something came since your review, [sinceCount] then, its
 /// count null until the lenses it counts are read (S224), null else
-/// ([sinceCountOf]).
+/// ([sinceCountOf]). It's a choice, no page of the review, so its ring alone says
+/// it's picked (review-list/p1 A).
 class HistoryRadios extends StatelessWidget {
   const HistoryRadios({
     super.key,
@@ -766,17 +726,14 @@ class _Radio extends HookWidget {
         child: ListButton(
           hovered: hovered,
           label: count == null ? name : '$name, $count',
-          selected: on,
           onTap: onTap,
           child: StateFade(
-            on: hovered.value || on,
+            on: hovered.value,
             builder: (context, t, _) => Container(
               height: height,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
-                color: on
-                    ? palette.hoverRaised
-                    : palette.hover.withValues(alpha: palette.hover.a * t),
+                color: palette.hover.withValues(alpha: palette.hover.a * t),
                 borderRadius: BorderRadius.circular(Radii.control(height)),
               ),
               child: Row(
@@ -809,7 +766,7 @@ class _Radio extends HookWidget {
                       name,
                       style: TextStyle(
                         fontSize: FontSizes.s,
-                        fontWeight: on ? FontWeight.w600 : null,
+                        fontWeight: on ? FontWeight.w500 : null,
                         color: on ? palette.ink : palette.ink2,
                       ),
                     ),

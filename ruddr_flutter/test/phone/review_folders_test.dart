@@ -164,7 +164,7 @@ void main() {
             (
               screen: 1,
               listed:
-                  '4 changes to review / Files / Threads / Commits / In the review / 4 files · +4 −0 / '
+                  '4 changes to review / +4 −0 / Files 4 / Threads / Commits 3 / '
                   'kestrel · projects / where it started · not committed / '
                   'docs / 1 / SAVINGS.md / 1 / '
                   'kestrel-optimizer · measure-tokens / 2 commits · a worktree it made / '

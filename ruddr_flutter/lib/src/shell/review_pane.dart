@@ -89,8 +89,6 @@ import 'composer.dart'
         composerDraftsProvider,
         composerNotSentProvider;
 import 'composer_images.dart' show noImagesOnGitHub;
-import 'check_log_state.dart'
-    show checkFindProvider, checkLogProvider, checkLogsLackProvider;
 import 'check_log_view.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
@@ -133,6 +131,7 @@ import 'warm_chat.dart' show WarmScope;
 import 'window_keys.dart' show Keys;
 import 'time.dart' show clockProvider, dayLabel;
 import 'on_its_way.dart';
+import 'check_log_state.dart' show checkFindProvider, checkLogProvider;
 
 /// A review, a page of its chat (review.md, *Round 2: Ruddr's own*; round 2
 /// of design page 4, A101), under the side panel's Pages: the page's bar,
@@ -585,7 +584,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         return false;
       case ReviewNoteBox() when _newInList:
         return (_besideNow ? _listShown : _listInPlace) &&
-            ref.read(reviewPlaceProvider(widget.page)).key == ReviewKey.threads;
+            ref.read(reviewPlaceProvider(widget.page)).keyedIn(review) ==
+                ReviewKey.threads;
       case ReviewNoteBox(:final onItself):
         return !_listInPlace &&
             conversation == onItself &&
@@ -1120,9 +1120,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// The check whose log took you to the code on the phone, which Back goes back
   /// to, until you leave the code.
   String? _underLog;
-
-  /// The check whose log you read last, which Checks opens on again beside them.
-  String? _checkRead;
 
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
   late final VoidCallback _leaveFinds = FindKeys.brings(_bringFind);
@@ -2483,6 +2480,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!_listShown) setState(() => _listBeside.chosen = true);
   }
 
+  /// What you pick from Threads leaves the list on it, where a pull request's
+  /// opened there with no pick of yours, or went there as its checks did
+  /// ([ReviewPlace.keyedIn]).
+  void _staysOnThreads() {
+    final review = _standing;
+    if (review == null || !review.ofPull) return;
+    final place = ref.read(reviewPlaceProvider(widget.page));
+    final unpicked =
+        place.key == null ||
+        place.key == ReviewKey.checks &&
+            place.keyedIn(review) == ReviewKey.threads;
+    if (!unpicked) return;
+    ref.read(reviewPlaceProvider(widget.page).notifier).pick(ReviewKey.threads);
+  }
+
   /// Opens [note]'s thread inline, [to] 1, or folds it, 0, a new note's box
   /// by none, from where it stands, on the code's one clock; at once under
   /// reduced motion. A new note's box gone, what it took goes too.
@@ -3080,19 +3092,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// review, its threads or the text's scale change. The list stands as
   /// wide as it's kept, at its least wider.
   double _listLeast = SideWidths.railLeast;
-  (Review, List<ReviewThread>, TextScaler)? _leastFor;
+  (Review, List<ReviewThread>, CheckCounts?, TextScaler)? _leastFor;
 
-  double _listLeastOf(Review? review, List<ReviewThread> threads) {
+  double _listLeastOf(
+    Review? review,
+    List<ReviewThread> threads,
+    CheckCounts? checksKept,
+  ) {
     if (review == null) return SideWidths.railLeast;
+    final checks = review.checks ?? checksKept;
     final scaler = MediaQuery.textScalerOf(context);
-    if (_leastFor case (final was, final wasThreads, final wasScaler)
+    if (_leastFor
+        case (final was, final wasThreads, final wasChecks, final wasScaler)
         when identical(was, review) &&
             identical(wasThreads, threads) &&
+            identical(wasChecks, checks) &&
             wasScaler == scaler) {
       return _listLeast;
     }
-    _leastFor = (review, threads, scaler);
-    return reviewListLeastIn(context, review, waiting: _threadsPlaced.waiting);
+    _leastFor = (review, threads, checks, scaler);
+    return reviewListLeastIn(
+      context,
+      review,
+      waiting: _threadsPlaced.waiting ?? 0,
+      open: _threadsPlaced.open,
+      checks: checks,
+    );
   }
 
   /// The head's list button: shows the list, or folds it.
@@ -3197,8 +3222,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Goes up from what the code shows, on the phone: to what Find found, over
   /// it, where it opened from there (A658), whatever a lens took the place of;
-  /// from a check's log to its list, and from the code a log took you to back to
-  /// it (A750); else as its place does ([ReviewPlaceNotifier.back]).
+  /// from the code a check's log took you to back to it (A750); else as its place
+  /// does ([ReviewPlaceNotifier.back]), as from a log to the list.
   void _upFromCode() {
     final place = ref.read(reviewPlaceProvider(widget.page));
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
@@ -3206,8 +3231,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       // A log's Find goes first, as an open Find does.
       final finds = checkFindProvider((page: widget.page, check: check));
       if (ref.read(finds).open) return ref.read(finds.notifier).close();
-      places.backToChecks();
-      return;
     }
     if (_underLog case final check? when !_listOver(place)) {
       _underLog = null;
@@ -3475,6 +3498,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _goToAsks.dispose();
     _post.dispose();
     _postAsks.dispose();
+    _checksLeft.dispose();
     _texts.removeListener(_textsCame);
     _texts.dispose();
     _pages
@@ -3543,15 +3567,26 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     return false;
   }
 
-  /// [review]'s checks, in the code's place, the log open that [shows] names
-  /// (A750).
-  Widget _checksOf(Review review, ReviewShows? shows) => ReviewChecksView(
+  /// The log of [check], one of [review]'s checks, in the code's place, or of the
+  /// first that failed, for none; what the review opens on takes its place where
+  /// none did (A750).
+  Widget _checkLogOf(Review review, String? check) => ReviewChecksView(
     review: review,
-    check: shows is ReviewChecksShows ? shows.check : null,
-    onCheck: (check) => ref
-        .read(reviewPlaceProvider(widget.page).notifier)
-        .showChecks(check: check),
-    onBack: ref.read(reviewPlaceProvider(widget.page).notifier).backToChecks,
+    check: check,
+    onCheck: (check) {
+      final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+      check == null ? places.back() : places.showChecks(check: check);
+    },
+    // The list its panel has no room for beside it, on the checks, whichever key
+    // it was on.
+    onBack: _phone || _besideNow
+        ? null
+        : () {
+            ref
+                .read(reviewPlaceProvider(widget.page).notifier)
+                .pick(ReviewKey.checks);
+            setState(() => _listBeside.chosen = true);
+          },
     files: this,
     left: _checksLeft,
   );
@@ -5941,7 +5976,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final placed = ref.watch(reviewScopedThreadsProvider(widget.page));
     ref.watch(reviewBegunProvider(widget.page));
     final threads = placed.all;
-    _listLeast = _listLeastOf(stands, threads);
+    _listLeast = _listLeastOf(stands, threads, pull);
     // On the desktop, the code shows whole, docked too, its list folded
     // into its button (A156); the phone's list comes first.
     final whole = !_phone;
@@ -6069,7 +6104,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _tellShown();
     final shows = place.shows;
     _scrollFor(shows);
-    if (shows case ReviewChecksShows(:final check)) _checkRead = check;
     _hearOnShow();
     _comeBack(review, shows, place.goes);
     if (review != null) _askLenses(review, shows);
@@ -6672,145 +6706,171 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ),
         ),
       );
-      return SizedBox(
-        width: width,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            head,
-            // A thread alone cross-fades in over what you picked, which
-            // stays as it stood, out of sight, and comes back so as its
-            // thread closes (review.md, *Round 5*'s *Threads*: "Opening a
-            // thread changes what's picked and nothing else").
-            Expanded(
-              child: KeptSwitcher(
-                keeps: threadAlone == null,
-                child: switch ((threadAlone, review)) {
-                  (final thread?, final review?) => KeyedSubtree(
-                    key: ValueKey(('alone', thread.key)),
-                    child: Listener(
-                      onPointerDown: _downInCode,
-                      onPointerUp: _upInCode,
-                      onPointerCancel: (_) => _downOutside = null,
-                      child: _aloneOf(review, thread),
-                    ),
+      final picked = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          head,
+          // A thread alone cross-fades in over what you picked, which
+          // stays as it stood, out of sight, and comes back so as its
+          // thread closes (review.md, *Round 5*'s *Threads*: "Opening a
+          // thread changes what's picked and nothing else").
+          Expanded(
+            child: KeptSwitcher(
+              keeps: threadAlone == null,
+              child: switch ((threadAlone, review)) {
+                (final thread?, final review?) => KeyedSubtree(
+                  key: ValueKey(('alone', thread.key)),
+                  child: Listener(
+                    onPointerDown: _downInCode,
+                    onPointerUp: _upInCode,
+                    onPointerCancel: (_) => _downOutside = null,
+                    child: _aloneOf(review, thread),
                   ),
-                  _ => KeyedSubtree(
-                    key: const ValueKey('picked'),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        // Each pick cross-fades in as the one before goes
-                        // (motion.md, *Side panel*). A click in it outside the
-                        // card open closes the card (A213).
-                        Listener(
-                          onPointerDown: _downInCode,
-                          onPointerUp: _upInCode,
-                          onPointerCancel: (_) => _downOutside = null,
-                          child: AnimatedSwitcher(
-                            duration: Motion.of(context).medium,
-                            switchInCurve: Motion.curve,
-                            switchOutCurve: Motion.reverseCurve,
-                            layoutBuilder: (current, previous) => Stack(
-                              fit: StackFit.expand,
-                              children: [...previous, ?current],
-                            ),
-                            child: KeyedSubtree(
-                              key: codeKey,
-                              // History lists the commits in the code's place.
-                              child: switch ((showsNow, stands)) {
-                                // A closed review's thread, its lines as
-                                // kept, in place of the code it keeps no
-                                // more (S291).
-                                (_, final review?) when review.closed != null =>
-                                  _closedOf(review, placed),
-                                (
-                                  ReviewHistoryShows(:final commit),
-                                  final review?,
-                                ) =>
-                                  _historyOf(
-                                    review,
-                                    commit,
-                                    threads: threads,
-                                    agent: agent,
-                                  ),
-                                // A PR's Conversation in the code's place
-                                // (S258).
-                                (ReviewConversationShows(), final stands?) =>
-                                  _conversationOf(
-                                    stands,
-                                    threads,
-                                    agent,
-                                    comes: review == null,
-                                    noted: notesRead.hasValue,
-                                    stopped: steps?.broke ?? false,
-                                    // The list in one line, where it's folded
-                                    // away (design page 138's `#narrow`).
-                                    over: _listShown
-                                        ? null
-                                        : ReviewOverTalk(
-                                            steps: steps,
-                                            review: stands,
-                                            onAgain: stepAgain,
-                                            onOpen: _toggleShownList,
-                                          ),
-                                  ),
-                                // A PR's checks in the code's place (A488).
-                                (ReviewChecksShows(), final review?) =>
-                                  _checksOf(review, shows),
-                                // Left on a file or a lens, its files not in:
-                                // its steps where its code will stand, with
-                                // no list beside it for them.
-                                (null, _)
-                                    when steps != null &&
-                                        steps.shows &&
-                                        !_listShown =>
-                                  GlideScrollView(
-                                    padding: const EdgeInsets.all(28),
-                                    child: ReviewSteps(
-                                      steps: steps,
-                                      where: ReviewStepsIn.card,
-                                      onAgain: stepAgain,
-                                    ),
-                                  ),
-                                // The review's Tests in the code's place
-                                // (A364).
-                                (ReviewTestsShows(), final review?) => _testsOf(
+                ),
+                _ => KeyedSubtree(
+                  key: const ValueKey('picked'),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Each pick cross-fades in as the one before goes
+                      // (motion.md, *Side panel*). A click in it outside the
+                      // card open closes the card (A213).
+                      Listener(
+                        onPointerDown: _downInCode,
+                        onPointerUp: _upInCode,
+                        onPointerCancel: (_) => _downOutside = null,
+                        child: AnimatedSwitcher(
+                          duration: Motion.of(context).medium,
+                          switchInCurve: Motion.curve,
+                          switchOutCurve: Motion.reverseCurve,
+                          layoutBuilder: (current, previous) => Stack(
+                            fit: StackFit.expand,
+                            children: [...previous, ?current],
+                          ),
+                          child: KeyedSubtree(
+                            key: codeKey,
+                            // History lists the commits in the code's place.
+                            child: switch ((showsNow, stands)) {
+                              // A closed review's thread, its lines as
+                              // kept, in place of the code it keeps no
+                              // more (S291).
+                              (_, final review?) when review.closed != null =>
+                                _closedOf(review, placed),
+                              (
+                                ReviewHistoryShows(:final commit),
+                                final review?,
+                              ) =>
+                                _historyOf(
                                   review,
+                                  commit,
+                                  threads: threads,
+                                  agent: agent,
                                 ),
-                                // Its lens on its way (S224): its agent's
-                                // face in the code's middle, its code
-                                // fading in as it comes (loading.md).
-                                _ => WaitsFor(
-                                  wait: lensWait,
-                                  chat: ofChat,
-                                  builder: (_) => _keptWhereItStands(code),
+                              // A PR's Conversation in the code's place
+                              // (S258).
+                              (ReviewConversationShows(), final stands?) =>
+                                _conversationOf(
+                                  stands,
+                                  threads,
+                                  agent,
+                                  comes: review == null,
+                                  noted: notesRead.hasValue,
+                                  stopped: steps?.broke ?? false,
+                                  // The list in one line, where it's folded
+                                  // away (design page 138's `#narrow`).
+                                  over: _listShown
+                                      ? null
+                                      : ReviewOverTalk(
+                                          steps: steps,
+                                          review: stands,
+                                          onAgain: stepAgain,
+                                          onOpen: _toggleShownList,
+                                        ),
                                 ),
-                              },
+                              // A check's log stands over the head too, its
+                              // own at its top (A750).
+                              (ReviewChecksShows(), _?) =>
+                                const SizedBox.shrink(),
+                              // Left on a file or a lens, its files not in:
+                              // its steps where its code will stand, with
+                              // no list beside it for them.
+                              (null, _)
+                                  when steps != null &&
+                                      steps.shows &&
+                                      !_listShown =>
+                                GlideScrollView(
+                                  padding: const EdgeInsets.all(28),
+                                  child: ReviewSteps(
+                                    steps: steps,
+                                    where: ReviewStepsIn.card,
+                                    onAgain: stepAgain,
+                                  ),
+                                ),
+                              // The review's Tests in the code's place
+                              // (A364).
+                              (ReviewTestsShows(), final review?) => _testsOf(
+                                review,
+                              ),
+                              // Its lens on its way (S224): its agent's
+                              // face in the code's middle, its code
+                              // fading in as it comes (loading.md).
+                              _ => WaitsFor(
+                                wait: lensWait,
+                                chat: ofChat,
+                                builder: (_) => _keptWhereItStands(code),
+                              ),
+                            },
+                          ),
+                        ),
+                      ),
+                      if (review != null && standing.left > 0)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: ReviewPill.fromFootOf(context),
+                          child: Center(
+                            child: ReviewPill(
+                              compact: width < ReviewPill.wordsFromIn(context),
+                              place: standing.place,
+                              left: standing.left,
+                              onStep: stepBy,
+                              onMarkAndGo: () => _markAndGo(review, counted),
                             ),
                           ),
                         ),
-                        if (review != null && standing.left > 0)
-                          Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: ReviewPill.fromFootOf(context),
-                            child: Center(
-                              child: ReviewPill(
-                                compact:
-                                    width < ReviewPill.wordsFromIn(context),
-                                place: standing.place,
-                                left: standing.left,
-                                onStep: stepBy,
-                                onMarkAndGo: () => _markAndGo(review, counted),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    ],
                   ),
-                },
+                ),
+              },
+            ),
+          ),
+        ],
+      );
+      // A check's log has the whole height, its own head at its top (design page
+      // 155's Checks), and cross-fades in over what showed, as each pick does.
+      return SizedBox(
+        width: width,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            picked,
+            AnimatedSwitcher(
+              duration: Motion.of(context).medium,
+              switchInCurve: Motion.curve,
+              switchOutCurve: Motion.reverseCurve,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, ?current],
               ),
+              child: switch ((showsNow, stands)) {
+                (ReviewChecksShows(:final check), final review?)
+                    when threadAlone == null && review.closed == null =>
+                  KeyedSubtree(
+                    key: const ValueKey(ReviewChecksShows),
+                    child: _checkLogOf(review, check),
+                  ),
+                _ => null,
+              },
             ),
           ],
         ),
@@ -6880,7 +6940,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             // until you choose another (S291).
             openNote:
                 _threadOpen ?? (stands.closed == null ? null : placed.first),
+            alone: threadAlone != null,
             onThread: (note) {
+              _staysOnThreads();
               // One you've begun opens its box, where it stands (A704).
               if (_begunNamed(note) case final begun?) {
                 return _openBegun(begun, goes: true);
@@ -6918,7 +6980,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 : null,
             newNoteFocus: _focus,
             newNote: _newInList ? _newInListOf(agent) : null,
-            yourMarks: _yourMarks,
             // A closed PR's Conversation stays on GitHub, a click away
             // (review/p7 A).
             onConversation: stands.closed != null
@@ -6927,18 +6988,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                     places.showConversation();
                     _foldBesideChat();
                   },
-            // A PR's checks under it, in the code's place (A488).
-            onChecks: !stands.ofPull || stands.closed != null
-                ? null
-                : () {
-                    // The log you read last, while it's of the commit you see.
-                    final read = stands.checks?.rows
-                        .where((row) => row.id == _checkRead)
-                        .firstOrNull;
-                    places.showChecks(check: _phone ? null : read?.id);
-                    _foldBesideChat();
-                  },
-            // Tests, above the keys, in the code's place (A364).
+            // A PR's check opens its log in the code's place (A750).
+            checks: _checksLeft,
+            onCheck: (check) {
+              places.showChecks(check: check);
+              _foldBesideChat();
+            },
+            // Tests, first in Files, in the code's place (A364).
             onTests: review == null || review.closed != null
                 ? null
                 : () {
@@ -7307,36 +7363,23 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         );
       },
     );
-    // A PR's checks stand on a screen of their own (A488; design page 116's
-    // `#ph-checks`): their name over how they stand and the commit they're
-    // of, ← back to the review's list, the bar crossing into it as the list
-    // does into them.
-    final onChecks = shows is ReviewChecksShows && stands != null;
-    // The check whose log is open over them (A750).
+    // A check's log stands on a screen of its own (A750), its bar its check's, ←
+    // back to the review's list, the one crossing into the other as the list does
+    // into the log.
+    final onLog = shows is ReviewChecksShows && stands != null;
     final logOf = switch (shows) {
-      ReviewChecksShows(:final check?) when !ref.watch(checkLogsLackProvider) =>
-        _checksLeft.rowOf(check, stands?.checks),
+      ReviewChecksShows(:final check) => _checksLeft.rowOf(
+        check,
+        stands?.checks,
+      ),
       _ => null,
     };
     final bar = AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
-      child: onChecks && !over && logOf != null
+      child: onLog && !over && logOf != null
           ? _logBar(stands, logOf)
-          : onChecks && !over
-          ? PhoneAppBar(
-              key: const ValueKey('checks'),
-              onBack: ref.read(reviewPlaceProvider(widget.page).notifier).back,
-              stays: true,
-              title: PhoneBarTitle(
-                title: 'Checks',
-                detail: switch (stands.checks) {
-                  final checks? => checksUnderOf(checks),
-                  null => null,
-                },
-              ),
-            )
           : reviewBar,
     );
     Widget crossFading(Widget? child) => AnimatedSwitcher(
@@ -7398,7 +7441,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (_wasInCode && !inCode || review != null && !waitsForPost) {
       _underPost = null;
     }
-    if (!inCode || onChecks) _underLog = null;
+    if (!inCode || onLog) _underLog = null;
     _wasInCode = inCode;
     final backToPost = _fromPost && inCode;
     final sheetUp =
@@ -7608,6 +7651,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         ? list
         : ReviewListFind(
             page: widget.page,
+            review: stands,
+            checks: _checksLeft,
             list: list,
             onPick: _goTo,
             footRoom: stands.ofPull || stands.closed != null
@@ -7648,10 +7693,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           child: crossFading(
             shows == null
                 ? listed
-                : onChecks
+                : onLog
                 ? KeyedSubtree(
                     key: const ValueKey('checks'),
-                    child: _checksOf(stands, shows),
+                    child: _checkLogOf(stands, shows.check),
                   )
                 : KeyedSubtree(key: const ValueKey('code'), child: code),
           ),
@@ -8310,7 +8355,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// What the code's place shows of [early], what came of the review before
-  /// its files: a pull request's checks where you picked them, else its
+  /// its files: the log of a pull request's check where you picked it, else its
   /// conversation, where it opens [whole], as on the desktop, or you picked
   /// it. Nothing where you had left a file's code: that comes with its files.
   static ReviewShows? _earlyShowsOf(
@@ -8321,7 +8366,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (!early.ofPull) return null;
     return switch (place.shows) {
       final ReviewConversationShows conversation => conversation,
-      final ReviewChecksShows checks => checks,
+      final ReviewChecksShows checks when whole || checks.check != null =>
+        checks,
       null when whole => const ReviewConversationShows(),
       _ => null,
     };
@@ -8334,6 +8380,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// the code goes to its lines, as it did before threads stood inline
   /// (A190), and the thread opens in the page's sheet over it.
   void _openGitHubThread(ReviewGitHubThread thread) {
+    _staysOnThreads();
     final key = _keyOf(gitHubThreadKey(thread.id));
     if (_phone) {
       final lines = reviewThreadLinesOf(
@@ -8753,24 +8800,6 @@ class PullOpening extends HookConsumerWidget {
     useEffect(() => width.dispose, [width]);
     final beside = useMemoized(ListBeside.new);
     final turns = useState(0);
-    final list = ReviewListOpening(
-      checks: pull,
-      steps: ReviewSteps(
-        steps: steps,
-        where: phone ? ReviewStepsIn.phone : ReviewStepsIn.list,
-      ),
-    );
-    if (phone) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          IgnorePointer(
-            child: ReviewFindBox(words: '', onChanged: (_) {}),
-          ),
-          Expanded(child: list),
-        ],
-      );
-    }
     final repository = ref
         .read(pullRequestsKeptProvider)[asked.project]
         ?.repository;
@@ -8786,7 +8815,41 @@ class PullOpening extends HookConsumerWidget {
       head: '',
       state: ReviewState(head: ''),
     );
-    final least = reviewListLeastIn(context, stands, waiting: null);
+    final keyed = useValueListenable(asked.picked) ?? ReviewKey.threads;
+    final list = ReviewListOpening(
+      review: stands,
+      chosen: keyed,
+      onKey: (key) => asked.picked.value = key,
+      checks: pull,
+      steps: ReviewSteps(
+        steps: steps,
+        where: phone ? ReviewStepsIn.phone : ReviewStepsIn.list,
+      ),
+    );
+    if (phone) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IgnorePointer(
+            child: ReviewFindBox(
+              hint: keyed == ReviewKey.checks
+                  ? findACheck
+                  : ReviewListFind.hint,
+              words: '',
+              onChanged: (_) {},
+            ),
+          ),
+          Expanded(child: list),
+        ],
+      );
+    }
+    final least = reviewListLeastIn(
+      context,
+      stands,
+      waiting: 0,
+      open: 0,
+      checks: pull,
+    );
     void turnList(bool shown) {
       beside.chosen = !shown;
       turns.value++;
@@ -9243,20 +9306,6 @@ class _CodeHead extends StatelessWidget {
             null => '',
           },
         );
-      // The commit a PR's checks are of, and how many failed and run (A488;
-      // page 98's `#pr-checks`).
-      case ReviewChecksShows():
-        what = (
-          name: 'Checks',
-          style: strong.copyWith(fontFamily: Fonts.ui),
-          rest: switch (review) {
-            Review(:final checks?, :final head) => checksHeadOf(
-              checks,
-              head: head,
-            ),
-            _ => '',
-          },
-        );
       case ReviewConversationShows():
         what = (
           name: 'Conversation',
@@ -9272,7 +9321,8 @@ class _CodeHead extends StatelessWidget {
         )) {
           link = (words: '#$number on GitHub', onPressed: onGitHub);
         }
-      case null:
+      // A check's log stands over it, its own head at its top.
+      case ReviewChecksShows() || null:
         what = null;
     }
     // History, Conversation and Checks stand in the code's place, with no code

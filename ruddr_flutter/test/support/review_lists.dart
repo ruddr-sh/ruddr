@@ -16,7 +16,6 @@ import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/widgets/facts_flow.dart';
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
-import 'package:ruddr_flutter/src/widgets/share_bar.dart';
 
 import 'captures.dart' show desktopDrawing;
 import 'pages.dart' show letPageSettle;
@@ -27,23 +26,14 @@ import 'reviews.dart';
 // The review's list as page 4 drew it (A135), as its tests read it on
 // either device.
 
-/// What the review's progress reads, and how much of its bar its fill
-/// covers as laid out now, in whole percent, rounded.
-({String words, int filled}) progressShown(WidgetTester tester) {
-  final progress = inReviewList(find.byType(ReviewProgress));
-  final words = tester.widget<Text>(
-    descendant(of: progress, matching: find.byType(Text)),
+/// What the line over the review's list's keys reads: how many changes are left
+/// to review, and the lines the review adds and removes, as `+5 −1`.
+({String words, String lines}) progressShown(WidgetTester tester) {
+  final [words, lines] = _textsIn(
+    tester,
+    inReviewList(find.byType(ReviewProgress)),
   );
-  final bar = descendant(of: progress, matching: find.byType(ShareBar));
-  final fill = descendant(
-    of: descendant(of: bar, matching: find.byType(FractionallySizedBox)),
-    matching: find.byType(DecoratedBox),
-  );
-  return (
-    words: words.data ?? words.textSpan!.toPlainText(),
-    filled: (tester.getSize(fill).width / tester.getSize(bar).width * 100)
-        .round(),
-  );
+  return (words: words, lines: lines);
 }
 
 /// Every text of [row]'s, in its order, but the empty ones and a file's
@@ -331,8 +321,7 @@ Future<void> openHistoryExpanded(
 }) async {
   await startWithReview(tester, backend, size: size, overrides: overrides);
   await openReviewExpanded(tester);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('History')));
   await letPageSettle(tester);
 }
@@ -345,8 +334,7 @@ Future<void> openHistoryOnPhone(
   FakeBackend backend,
 ) async {
   await openReviewOnPhone(tester, backend);
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
   await tester.tap(inReviewList(find.text('History')));
   await letPageSettle(tester);
 }
@@ -362,7 +350,10 @@ List<String> historyRadiosShown(WidgetTester tester) {
   return [
     for (final radio in radios.evaluate())
       [
-        if ((radio.widget as ListButton).selected ?? false) 'on' else 'off',
+        radio.findAncestorWidgetOfExactType<Semantics>()!.properties.checked ??
+                false
+            ? 'on'
+            : 'off',
         ..._textsIn(tester, itself(radio)),
       ].join(' '),
   ];

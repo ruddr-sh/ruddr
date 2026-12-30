@@ -6,15 +6,12 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/review_checks.dart' show CheckLine;
 import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
-import 'package:ruddr_flutter/src/shell/review_pane.dart' show ReviewPane;
-import 'package:ruddr_flutter/src/widgets/buttons.dart';
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/fixtures.dart' show MadeUp;
 import '../support/keys.dart' show pressKey;
 import '../support/links.dart';
 import '../support/list_find.dart' show findHasKeys;
-import '../support/motion.dart' show midMotion;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_asks.dart'
     show HarborAsk, clickInSheet, inAskSheet, openPullFromRow;
@@ -22,15 +19,13 @@ import '../support/pull_checks.dart';
 import '../support/pull_requests.dart'
     show rowMenu, startOnHarborPhone, tapInRowMenu;
 import '../support/pull_review_fixtures.dart' show PullReview;
-import '../support/pull_reviews.dart' show conversationRow;
-import '../support/review_find.dart' show reviewFind;
+import '../support/review_find.dart' show inReviewFind, reviewFind;
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 
-// A PR's checks in its review on the phone (A488; design page 116's
-// `#ph-open` and `#ph-checks`): the desktop's row in its list, and the
-// desktop's lines on a screen of their own, whose long press holds what the
-// desktop's shows on a rest.
+// A PR's checks in its review on the phone (A488, A788; review-list/p1 A; design
+// page 155): the desktop's key over its list, and the desktop's checks for its
+// list, whose long press holds what the desktop's shows on a rest.
 
 /// The bar on show: its title, and what stands under it.
 List<String> _barRead(WidgetTester tester) => [
@@ -39,14 +34,6 @@ List<String> _barRead(WidgetTester tester) => [
   ))
     ?text.data,
 ];
-
-/// ← in the bar on show.
-Finder get _back => find.descendant(
-  of: find.byType(PhoneAppBar),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is IconButtonGhost && widget.label == 'Back',
-  ),
-);
 
 /// Presses the check named [name] until its sheet stands.
 Future<void> _pressLong(WidgetTester tester, String name) async {
@@ -64,53 +51,50 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        'then Checks stands under Conversation in its list, reading 1 of 14 failed.',
+        'then its last key is Checks, a mark that turns with the 1 that failed so far (review-list/p1 A).',
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
-          expect(
-            (
-              under:
-                  tester.getTopLeft(checksRow).dy >=
-                  tester.getBottomLeft(conversationRow).dy,
-              read: checksRowRead(tester).join(' | '),
-            ),
-            (under: true, read: '✕ | Checks | 1 of 14 failed'),
-          );
+          expect(reviewKeysRead(tester), [
+            'Files 2',
+            'Threads 1',
+            'Commits 2',
+            'Checks ◌ 1',
+          ]);
         },
       );
 
+      testWidgets('when Checks is tapped, '
+          "then they are the review's list, under the PR's own bar.", (
+        tester,
+      ) async {
+        await openReviewOnPhone(tester, backend);
+        final own = _barRead(tester);
+
+        await openChecks(tester);
+
+        expect(
+          (
+            bar: _barRead(tester).join(' | '),
+            list: find.byType(ReviewList).evaluate().length,
+            lines: inReviewList(find.byType(CheckLine)).evaluate().length,
+          ),
+          (bar: own.join(' | '), list: 1, lines: 2),
+        );
+      });
+
       testWidgets(
-        'when Checks is tapped, '
-        "then they stand on a screen of their own, named Checks over how they stand and the commit they're of.",
+        'when Checks is tapped and Ctrl+F is pressed on a keyboard attached, '
+        "then the cursor is in the list's one Find, which finds a check (A658, A660; review-list/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
-
-          await openChecks(tester);
-
-          expect(
-            (
-              bar: _barRead(tester).join(' | '),
-              list: find.byType(ReviewList).evaluate().length,
-            ),
-            (bar: 'Checks | 1 failed, 1 running · c2c2c2c', list: 0),
-          );
-        },
-      );
-
-      testWidgets(
-        'when Checks is tapped, and Ctrl+F is pressed on a keyboard attached, '
-        "then the review's list stands over them, the cursor in its Find, its own title in the bar (A658, A660).",
-        (tester) async {
-          await openReviewOnPhone(tester, backend);
-          final own = _barRead(tester);
           await openChecks(tester);
 
           await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
           await letPageSettle(tester);
 
           expect(findHasKeys(tester, reviewFind), isTrue);
-          expect(_barRead(tester), own);
+          expect(inReviewFind(find.text('Find a check')), findsOneWidget);
         },
       );
 
@@ -123,11 +107,11 @@ void main() {
           await openChecks(tester);
 
           expect(checksRead(tester), [
-            'Failed',
+            'Failed | 1',
             'App tests · 3 of 4',
             '✕ | 6 min 12 s',
             'failed at Run the tests',
-            'Running',
+            'Running | 1',
             '◌ | Server tests · 2 of 2 | 4 min so far',
             '11 passed',
             '1 skipped',
@@ -156,7 +140,7 @@ void main() {
         await letPageSettle(tester);
 
         expect(checksRead(tester), [
-          'Failed',
+          'Failed | 1',
           'App tests · 3 of 4',
           '✕ | 6 min 12 s',
           'failed at Run the tests',
@@ -167,7 +151,7 @@ void main() {
 
       testWidgets(
         'when Checks is tapped and a new commit comes with none of its checks yet, '
-        'then No checks yet stands in their place, under Checks and d3d3d3d.',
+        'then its key goes, and the list goes to Threads (review-list/p1 A).',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openChecks(tester);
@@ -181,18 +165,18 @@ void main() {
 
           expect(
             (
-              bar: _barRead(tester).join(' | '),
-              none: inChecks(find.text('No checks yet')).evaluate().length,
+              keys: checksKey.evaluate().length,
               lines: find.byType(CheckLine).evaluate().length,
+              chosen: reviewKeyChosen(tester),
             ),
-            (bar: 'Checks | d3d3d3d', none: 1, lines: 0),
+            (keys: 0, lines: 0, chosen: 'Threads'),
           );
         },
       );
 
       testWidgets(
         'when Checks is tapped and a new commit comes before its checks are read, '
-        'then the ones on show stay, still said to be of c2c2c2c.',
+        'then the ones on show stay until they are.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openChecks(tester);
@@ -200,67 +184,9 @@ void main() {
           backend.tellReview(PullReview.atThird().withChecks(PullChecks.drawn));
           await letPageSettle(tester);
 
-          expect(
-            (
-              bar: _barRead(tester).join(' | '),
-              lines: find.byType(CheckLine).evaluate().length,
-            ),
-            (bar: 'Checks | 1 failed, 1 running · c2c2c2c', lines: 2),
-          );
+          expect(find.byType(CheckLine), findsNWidgets(2));
         },
       );
-
-      testWidgets(
-        'when Checks is tapped, '
-        'then the bar is on its way from the PR to Checks, and only Checks stays.',
-        (tester) async {
-          await openReviewOnPhone(tester, backend);
-
-          await tester.tap(checksRow);
-          await tester.pump();
-          await tester.pump(midMotion);
-          final midway = find.byType(PhoneAppBar).evaluate().length;
-          await letPageSettle(tester);
-
-          expect([midway, find.byType(PhoneAppBar).evaluate().length], [2, 1]);
-        },
-      );
-
-      testWidgets('when Checks is tapped and then ←, '
-          "then the review's list comes back.", (tester) async {
-        await openReviewOnPhone(tester, backend);
-        await openChecks(tester);
-
-        await tester.tap(_back);
-        await letPageSettle(tester);
-
-        expect(
-          [
-            find.byType(ReviewPane).evaluate().length,
-            checksRow.evaluate().length,
-            checksView.evaluate().length,
-          ],
-          [1, 1, 0],
-        );
-      });
-
-      testWidgets("when Checks is tapped and the system's Back comes, "
-          "then the review's list comes back.", (tester) async {
-        await openReviewOnPhone(tester, backend);
-        await openChecks(tester);
-
-        await tester.binding.handlePopRoute();
-        await letPageSettle(tester);
-
-        expect(
-          [
-            find.byType(ReviewPane).evaluate().length,
-            checksRow.evaluate().length,
-            checksView.evaluate().length,
-          ],
-          [1, 1, 0],
-        );
-      });
 
       testWidgets(
         'when Checks is tapped and what failed is pressed long, '
@@ -341,7 +267,7 @@ void main() {
   testWidgets(
     "Given PR #212's review on the phone, one of its 13 checks running and none failed, "
     'when it opens, '
-    'then Checks reads 12 of 13 done in its list, beside a ring that turns.',
+    'then its key is a mark that turns, with no count.',
     (tester) async {
       final backend = PullChecks.backend(
         PullChecks.of([
@@ -353,68 +279,48 @@ void main() {
 
       await openReviewOnPhone(tester, backend);
 
-      expect(checksRowRead(tester), ['◌', 'Checks', '12 of 13 done']);
+      expect(checksKeyRead(tester), '◌');
     },
   );
 
-  group(
-    "Given PR #212's review on the phone, 11 of its checks passed and one skipped,",
-    () {
-      late FakeBackend backend;
-
-      setUp(
-        () => backend = PullChecks.backend(
-          PullChecks.of([...PullChecks.passed, PullChecks.skipped]),
-        ),
+  testWidgets(
+    "Given PR #212's review on the phone, 11 of its checks passed and one skipped, "
+    'when it opens, '
+    'then its key is a ✓, with no count.',
+    (tester) async {
+      final backend = PullChecks.backend(
+        PullChecks.of([...PullChecks.passed, PullChecks.skipped]),
       );
 
-      testWidgets('when it opens, '
-          'then Checks reads Passed in its list, beside a ✓.', (tester) async {
-        await openReviewOnPhone(tester, backend);
+      await openReviewOnPhone(tester, backend);
 
-        expect(checksRowRead(tester), ['✓', 'Checks', 'Passed']);
-      });
-
-      testWidgets('when Checks is tapped, '
-          'then the bar says how they ended.', (tester) async {
-        await openReviewOnPhone(tester, backend);
-
-        await openChecks(tester);
-
-        expect(_barRead(tester), ['Checks', '11 passed, 1 skipped · c2c2c2c']);
-      });
+      expect(checksKeyRead(tester), '✓');
     },
   );
 
   testWidgets(
     "Given PR #212's review on the phone, its last commit with no checks, "
     'when it opens, '
-    'then its list has no Checks.',
+    'then its list has no Checks key.',
     (tester) async {
       final backend = PullChecks.backend(PullChecks.of(const []));
 
       await openReviewOnPhone(tester, backend);
 
-      expect(
-        [conversationRow.evaluate().length, checksRow.evaluate().length],
-        [1, 0],
-      );
+      expect(reviewKeysRead(tester), ['Files 2', 'Threads 1', 'Commits 2']);
     },
   );
 
   testWidgets(
     "Given PR #212's review on the phone, from a server that reads no checks, "
     'when it opens, '
-    'then its list has no Checks.',
+    'then its list has no Checks key.',
     (tester) async {
       final backend = PullChecks.backend(null);
 
       await openReviewOnPhone(tester, backend);
 
-      expect(
-        [conversationRow.evaluate().length, checksRow.evaluate().length],
-        [1, 0],
-      );
+      expect(reviewKeysRead(tester), ['Files 2', 'Threads 1', 'Commits 2']);
     },
   );
 

@@ -153,8 +153,7 @@ void main() {
       );
       await openReviewExpanded(tester);
 
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
 
       final choice = heardAs('All changes');
       expect(

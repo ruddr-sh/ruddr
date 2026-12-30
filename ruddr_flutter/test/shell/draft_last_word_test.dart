@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -10,6 +9,7 @@ import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show PendingReply;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadNote;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced;
 
 import '../support/app.dart' show drawingClock, holdPageActs;
 import '../support/drafts_in_place.dart';
@@ -35,17 +35,16 @@ import 'review_outdated_test.dart' show showThreads;
 /// When the review's window starts, after every word its thread holds.
 final _later = DateTime.utc(2026, 11, 24);
 
-/// The group of the review's list's Threads its one thread is under, and how
-/// many its key says wait on you.
+/// The group of the review's list's Threads its one thread is under, and what its
+/// key says of it: that it waits on you, or that it's open alone.
 ({String under, String key}) standsIn(WidgetTester tester) {
   final listed = reviewListed(tester);
-  final key = tester.widget<Text>(threadsKey);
   return (
     under: [
       for (final group in ['WAITING ON YOU', 'ANSWERED', 'RESOLVED'])
         if (listed.contains(group)) group,
     ].join(', '),
-    key: key.data ?? key.textSpan!.toPlainText(),
+    key: tester.widget<TabFaced>(threadsKey).face.says ?? '',
   );
 }
 
@@ -215,7 +214,10 @@ void main() {
       ) async {
         await openOnThreads(tester, backend, card: gitHubCard);
 
-        expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+        expect(standsIn(tester), (
+          under: 'WAITING ON YOU',
+          key: '1 waiting on you',
+        ));
       });
 
       testWidgets(
@@ -227,7 +229,7 @@ void main() {
 
           await _editTo(tester, gitHubCard, _onDraft('Edit'), 'Return first.');
 
-          expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
+          expect(standsIn(tester), (under: 'ANSWERED', key: '1 open'));
         },
       );
 
@@ -240,7 +242,10 @@ void main() {
 
           await _editTo(tester, gitHubCard, _onDraft('Edit'), 'Return first.');
 
-          expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+          expect(standsIn(tester), (
+            under: 'WAITING ON YOU',
+            key: '1 waiting on you',
+          ));
         },
       );
 
@@ -258,7 +263,10 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+          expect(standsIn(tester), (
+            under: 'WAITING ON YOU',
+            key: '1 waiting on you',
+          ));
         },
       );
 
@@ -278,7 +286,7 @@ void main() {
               asked: backend.reviewDraftsDiscarded.length,
               stands: standsIn(tester),
             ),
-            (drafts: 0, asked: 0, stands: (under: 'ANSWERED', key: 'Threads')),
+            (drafts: 0, asked: 0, stands: (under: 'ANSWERED', key: '1 open')),
           );
         },
       );
@@ -305,7 +313,7 @@ void main() {
             (
               drafts: 1,
               says: 'Delete / Its review is closed.',
-              stands: (under: 'WAITING ON YOU', key: 'Threads 1'),
+              stands: (under: 'WAITING ON YOU', key: '1 waiting on you'),
             ),
           );
         },
@@ -324,8 +332,8 @@ void main() {
         expect(
           (deleted: deleted, now: standsIn(tester)),
           (
-            deleted: (under: 'ANSWERED', key: 'Threads'),
-            now: (under: 'WAITING ON YOU', key: 'Threads 1'),
+            deleted: (under: 'ANSWERED', key: '1 open'),
+            now: (under: 'WAITING ON YOU', key: '1 waiting on you'),
           ),
         );
       });
@@ -341,7 +349,7 @@ void main() {
         );
         await letPageSettle(tester);
 
-        expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
+        expect(standsIn(tester), (under: 'ANSWERED', key: '1 open'));
       });
     },
   );
@@ -379,7 +387,7 @@ void main() {
           back: _draft.evaluate().length,
           stands: standsIn(tester),
         ),
-        (deleted: 0, back: 1, stands: (under: 'ANSWERED', key: 'Threads')),
+        (deleted: 0, back: 1, stands: (under: 'ANSWERED', key: '1 open')),
       );
     },
   );
@@ -416,8 +424,8 @@ void main() {
       expect(
         (before: before, now: standsIn(tester)),
         (
-          before: (under: 'ANSWERED', key: 'Threads'),
-          now: (under: 'WAITING ON YOU', key: 'Threads 1'),
+          before: (under: 'ANSWERED', key: '1 open'),
+          now: (under: 'WAITING ON YOU', key: '1 waiting on you'),
         ),
       );
     },
@@ -459,7 +467,7 @@ void main() {
       );
       await letPageSettle(tester);
 
-      expect(standsIn(tester), (under: 'RESOLVED', key: 'Threads'));
+      expect(standsIn(tester), (under: 'RESOLVED', key: ''));
     },
   );
 
@@ -474,7 +482,10 @@ void main() {
           'then the thread waits on you (A717).', (tester) async {
         await openOnThreads(tester, backend, card: gitHubCard);
 
-        expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+        expect(standsIn(tester), (
+          under: 'WAITING ON YOU',
+          key: '1 waiting on you',
+        ));
       });
 
       testWidgets(
@@ -491,7 +502,7 @@ void main() {
             'It keeps nothing.',
           );
 
-          expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
+          expect(standsIn(tester), (under: 'ANSWERED', key: '1 open'));
         },
       );
 
@@ -507,7 +518,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
+          expect(standsIn(tester), (under: 'ANSWERED', key: '1 open'));
         },
       );
     },
@@ -528,8 +539,8 @@ void main() {
       expect(
         (before: before, now: standsIn(tester)),
         (
-          before: (under: 'WAITING ON YOU', key: 'Threads 1'),
-          now: (under: 'ANSWERED', key: 'Threads'),
+          before: (under: 'WAITING ON YOU', key: '1 waiting on you'),
+          now: (under: 'ANSWERED', key: '1 open'),
         ),
       );
     },
@@ -562,8 +573,8 @@ void main() {
       expect(
         (before: before, now: standsIn(tester)),
         (
-          before: (under: 'WAITING ON YOU', key: 'Threads 1'),
-          now: (under: 'ANSWERED', key: 'Threads'),
+          before: (under: 'WAITING ON YOU', key: '1 waiting on you'),
+          now: (under: 'ANSWERED', key: '1 open'),
         ),
       );
     },
@@ -610,7 +621,7 @@ void main() {
 
         await _readBack(tester, backend, [_yourReply]);
 
-        expect(standsIn(tester), (under: 'RESOLVED', key: 'Threads'));
+        expect(standsIn(tester), (under: 'RESOLVED', key: ''));
       });
 
       testWidgets(
@@ -629,7 +640,10 @@ void main() {
             ),
           ]);
 
-          expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+          expect(standsIn(tester), (
+            under: 'WAITING ON YOU',
+            key: '1 waiting on you',
+          ));
         },
       );
     },
@@ -670,7 +684,10 @@ void main() {
 
       await _readBack(tester, backend, [_yourReply]);
 
-      expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
+      expect(standsIn(tester), (
+        under: 'WAITING ON YOU',
+        key: '1 waiting on you',
+      ));
     },
   );
 
@@ -728,8 +745,8 @@ void main() {
       expect(
         (before: before, now: standsIn(tester)),
         (
-          before: (under: 'ANSWERED', key: 'Threads'),
-          now: (under: 'WAITING ON YOU', key: 'Threads 1'),
+          before: (under: 'ANSWERED', key: '1 open'),
+          now: (under: 'WAITING ON YOU', key: '1 waiting on you'),
         ),
       );
     },

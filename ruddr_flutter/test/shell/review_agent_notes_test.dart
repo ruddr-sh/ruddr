@@ -473,7 +473,7 @@ void main() {
 
       expect(
         (
-          listed: reviewListed(tester).skip(4).join(' / '),
+          listed: listedUnder(tester, 'WAITING ON YOU').join(' / '),
           dots: countIn(reviewList, find.byType(UnreadDot)),
         ),
         (

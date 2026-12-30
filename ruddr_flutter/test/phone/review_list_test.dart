@@ -16,7 +16,8 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_phone_test.dart' show line10, removed12;
 
-// The review's list on the phone as page 4 drew it (A135): its progress,
+// The review's list on the phone as page 4 drew it (A135), and page 155 since
+// (A788): what's left,
 // a commit on two lines, History and All changes under Commits; and each
 // file's changes left, its lines added and removed never in their place,
 // the phone having no pointer to rest on its row (A149; round 4's *Files*).
@@ -31,21 +32,22 @@ void main() {
 
       setUp(() => backend = ReviewPage.backend());
 
-      testWidgets("when its card's Open review is tapped, "
-          'then its progress reads 3 changes to review over an empty bar.', (
-        tester,
-      ) async {
-        await openReviewOnPhone(tester, backend);
+      testWidgets(
+        "when its card's Open review is tapped, "
+        'then one line reads 3 changes to review, with the 7 lines it adds and the 1 it removes.',
+        (tester) async {
+          await openReviewOnPhone(tester, backend);
 
-        expect(progressShown(tester), (
-          words: '3 changes to review',
-          filled: 0,
-        ));
-      });
+          expect(progressShown(tester), (
+            words: '3 changes to review',
+            lines: '+7 −1',
+          ));
+        },
+      );
 
       testWidgets(
         "when Open review, the picker's row and its first change's box are tapped, and then Back, "
-        'then its progress reads 2 changes to review, a third of its bar filled.',
+        'then that line reads 2 of 3 changes to review.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openOnPhone(tester, 'picker.dart');
@@ -55,10 +57,7 @@ void main() {
           await tester.binding.handlePopRoute();
           await letPageSettle(tester);
 
-          expect(progressShown(tester), (
-            words: '2 changes to review',
-            filled: 33,
-          ));
+          expect(progressShown(tester).words, '2 of 3 changes to review');
         },
       );
 
@@ -75,8 +74,7 @@ void main() {
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           expect(listRowOf(tester, 'Keep the picked model once'), [
             'fix',
@@ -93,8 +91,7 @@ void main() {
         "then History lists the second commit open, its header saying who wrote it, when and its sha, then the first with its type and subject over its sha, who, when and its changes, and how many are left (round 5: a commit opens with its header).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
-          await tester.tap(inReviewList(find.text('Commits')));
-          await letPageSettle(tester);
+          await pressReviewKey(tester, 'Commits');
 
           await tester.tap(inReviewList(find.text('History')));
           await letPageSettle(tester);
@@ -123,8 +120,7 @@ void main() {
         tester,
       ) async {
         await openReviewOnPhone(tester, backend);
-        await tester.tap(inReviewList(find.text('Commits')));
-        await letPageSettle(tester);
+        await pressReviewKey(tester, 'Commits');
 
         await tester.tap(inReviewList(find.text('All changes')));
         await letPageSettle(tester);
@@ -145,8 +141,7 @@ void main() {
           await openReviewOnPhone(tester, backend);
 
           final built = await builtOf<Widget>(() async {
-            await tester.tap(inReviewList(find.text('Commits')));
-            await letPageSettle(tester);
+            await pressReviewKey(tester, 'Commits');
           });
 
           expect(
@@ -185,8 +180,7 @@ void main() {
           ],
         ),
       );
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
 
       await tester.tap(inReviewList(find.text('History')));
       await letPageSettle(tester);

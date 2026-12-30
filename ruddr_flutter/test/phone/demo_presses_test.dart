@@ -36,7 +36,13 @@ import '../support/messages_find.dart' show messageChats;
 import '../support/pages.dart' show doorTo, letPageSettle;
 import '../support/projects_away.dart' show chooseInProjectMenu, reopenInHead;
 import '../support/reviews.dart'
-    show inReview, inReviewList, phoneText, reviewListed, theReview;
+    show
+        inReview,
+        inReviewList,
+        phoneText,
+        pressReviewKey,
+        reviewListed,
+        theReview;
 import '../support/semantics.dart';
 import '../support/state_strip.dart'
     show barOf, onCard, openState, tapAndLetEnd;
@@ -231,8 +237,7 @@ void main() {
       await showChat(tester, DemoWorld.searchId);
       await tester.tap(find.text('Open review'));
       await letPageSettle(tester);
-      await tester.tap(inReviewList(find.text('Commits')));
-      await letPageSettle(tester);
+      await pressReviewKey(tester, 'Commits');
 
       await tester.tap(inReviewList(find.text('History')));
       await letPageSettle(tester);
@@ -287,7 +292,7 @@ void main() {
 
         expect(
           reviewListed(tester),
-          containsAllInOrder(['Units', 'A2 Sample layers']),
+          containsAllInOrder([startsWith('Units'), 'A2 Sample layers']),
         );
       },
     );

@@ -13,7 +13,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
-import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewInReview;
+import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewProgress;
 
 import '../../test/support/app.dart';
 import '../../test/support/fake_api.dart';
@@ -266,18 +266,15 @@ Future<void> timeShown(
     stream.add(whole ? told.whole : told.moved);
     await deliver(tester);
     took.add(watch.elapsedMicroseconds);
-    final shown = tester.widget<ReviewInReview>(
-      inReviewList(find.byType(ReviewInReview)),
+    final shown = tester.widget<ReviewProgress>(
+      inReviewList(find.byType(ReviewProgress)),
     );
+    final changes = [for (final file in review.view.files) ...file.changes];
     expect(
-      (shown.files, shown.added),
+      (shown.all, shown.added),
       (
-        review.view.files.length,
-        review.view.files.fold<int>(
-          0,
-          (all, file) =>
-              all + file.changes.fold(0, (all, change) => all + change.added),
-        ),
+        changes.length,
+        changes.fold<int>(0, (all, change) => all + change.added),
       ),
     );
     // What it glides is over before the next.

@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -7,10 +6,10 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/find_field.dart';
 import 'package:ruddr_flutter/src/shell/project_work.dart' show WorkRowTile;
-import 'package:ruddr_flutter/src/shell/review_list.dart' show ReviewList;
 import 'package:ruddr_flutter/src/theme/palette.dart';
-import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
+import 'package:ruddr_flutter/src/widgets/chips.dart' show TabFaced;
 
+import '../support/descendant.dart';
 import '../support/files_fixtures.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -82,33 +81,25 @@ FakeBackend teamReviewWaiting(int waiting) => TeamReview.backend(
   ),
 );
 
-/// How the review list's keys stand: their words in order, on how many
-/// rows, which of them their tabs cut short, and whether they end inside
-/// the list.
-({String words, int rows, String cut, bool inside}) keysRowOf(
+/// How the review list's keys stand: what each reads, in order ([reviewKeysRead]),
+/// on how many rows, whether each stands whole on its own ground, and whether they
+/// end inside the list.
+({String read, int rows, bool whole, bool inside}) keysRowOf(
   WidgetTester tester,
 ) {
-  final tabs = find.descendant(
-    of: find.byType(ReviewList),
-    matching: find.byWidgetPredicate((widget) => widget is Tabs),
-  );
-  final keys = find.descendant(of: tabs, matching: find.byType(RichText));
-  final words = [
-    for (final key in tester.widgetList<RichText>(keys)) key.text.toPlainText(),
+  final keys = [
+    for (final key in inReviewList(find.byType(TabFaced)).evaluate())
+      itself(key),
   ];
   return (
-    words: words.join(' '),
-    rows: {
-      for (final (at, _) in words.indexed) tester.getTopLeft(keys.at(at)).dy,
-    }.length,
-    cut: [
-      for (final (at, word) in words.indexed)
-        if (tester.renderObject<RenderParagraph>(keys.at(at)).didExceedMaxLines)
-          word,
-    ].join(', '),
+    read: reviewKeysRead(tester).join(' / '),
+    rows: {for (final key in keys) tester.getCenter(key).dy}.length,
+    whole: keys.every((key) {
+      final (face, ground) = (tester.getRect(key), tabRectOf(tester, key));
+      return face.left >= ground.left && face.right <= ground.right;
+    }),
     inside:
-        tester.getRect(tabs.first).right <=
-        tester.getRect(find.byType(ReviewList)).right,
+        tabRectOf(tester, keys.last).right <= tester.getRect(reviewList).right,
   );
 }
 
@@ -294,20 +285,16 @@ void main() {
 
       testWidgets(
         'when its list shows, '
-        "then its keys' Threads says the 1 waiting on you after its name, in the accent.",
+        "then its keys' Threads says the 1 waiting on you beside its icon, in the accent (review-list/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewExpanded(tester);
 
-          final words = tester.widget<Text>(threadsKey).textSpan!;
-          final count = (words as TextSpan).children!.single as TextSpan;
+          final count = descendant(of: threadsKey, matching: find.text('1'));
           expect(
-            (all: words.toPlainText(), countColour: count.style?.color),
-            (
-              all: 'Threads 1',
-              countColour: Palette.of(tester.element(threadsKey)).accent,
-            ),
+            tester.widget<Text>(count).style?.color,
+            Palette.of(tester.element(count)).accent,
           );
         },
       );
@@ -322,9 +309,9 @@ void main() {
       await openTeamReview(tester, teamReviewWaiting(0));
 
       expect(keysRowOf(tester), (
-        words: 'Units Files Threads Commits',
+        read: 'Units / Files / Threads / Commits',
         rows: 1,
-        cut: '',
+        whole: true,
         inside: true,
       ));
     },
@@ -338,9 +325,9 @@ void main() {
       await openTeamReview(tester, teamReviewWaiting(12));
 
       expect(keysRowOf(tester), (
-        words: 'Units Files Threads 12 Commits',
+        read: 'Units / Files / Threads 12 / Commits',
         rows: 1,
-        cut: '',
+        whole: true,
         inside: true,
       ));
     },
@@ -354,9 +341,9 @@ void main() {
       await openTeamReview(tester, teamReviewWaiting(123));
 
       expect(keysRowOf(tester), (
-        words: 'Units Files Threads 123 Commits',
+        read: 'Units / Files / Threads 123 / Commits',
         rows: 1,
-        cut: '',
+        whole: true,
         inside: true,
       ));
     },

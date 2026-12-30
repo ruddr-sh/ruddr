@@ -3,10 +3,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
-import 'package:ruddr_flutter/src/shell/check_log_view.dart' show CheckLogView;
 import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListButton;
 import 'package:ruddr_flutter/src/shell/review_checks.dart';
 import 'package:ruddr_flutter/src/widgets/buttons.dart';
+import 'package:ruddr_flutter/src/widgets/glide_list.dart' show GlideList;
 import 'package:ruddr_flutter/src/widgets/turning.dart' show TurningRing;
 
 import 'descendant.dart';
@@ -146,67 +146,57 @@ abstract final class PullChecks {
       PullReview.backend()..tellReview(reviewOf(checks));
 }
 
-/// Checks' row in the review's list.
-Finder get checksRow => find.ancestor(
-  of: inReviewList(find.text('Checks')),
-  matching: find.byType(ListButton),
-);
+/// Checks' key in the review's list, and what it reads, its mark first, ◌ for the
+/// ring, then how many failed, as `✕ 1`; nothing where the review has none.
+Finder get checksKey => reviewKey('Checks');
+String checksKeyRead(WidgetTester tester) => [
+  for (final key in reviewKeysRead(tester))
+    if (key.startsWith('Checks')) key.substring('Checks'.length).trim(),
+].join();
 
 /// How a mark that turns, a ring, reads beside ✕, ✓ and –.
 const _ring = '◌';
 
-/// What Checks' row in the list reads, its mark first, ◌ for the ring;
-/// nothing for none.
-List<String> checksRowRead(WidgetTester tester) => [
-  for (final widget in tester.widgetList(
-    find.descendant(
-      of: checksRow,
-      matching: find.byWidgetPredicate(
-        (widget) => widget is Text || widget is TurningRing,
-      ),
-    ),
-  ))
-    ?(widget is Text ? widget.data : _ring),
-];
+/// Presses Checks' key over the review's list, whose list is the checks then, and
+/// waits out what that moves.
+Future<void> openChecks(WidgetTester tester) =>
+    pressReviewKey(tester, 'Checks');
 
-/// Clicks Checks in the review's list, or taps it on the phone, and waits out
-/// what that moves.
-Future<void> openChecks(WidgetTester tester) async {
-  await tester.tap(checksRow);
-  await letPageSettle(tester);
-}
-
-/// The same where the server is from before logs: the log of what failed first
-/// opens beside the list, and goes as the server says it reads none.
+/// The same where the server is from before logs, once it has said that it reads
+/// none.
 Future<void> openChecksAlone(WidgetTester tester) async {
   await openChecks(tester);
   await letPageSettle(tester);
 }
 
-/// The PR's checks on show, and what [finder] finds in them.
+/// A check's log in the code's place, or on its own screen on the phone.
 Finder get checksView => find.byType(ReviewChecksView);
-Finder inChecks(Finder finder) => descendant(of: checksView, matching: finder);
+
+/// What [finder] finds among the rows of the review's list, on its Checks.
+Finder inChecks(Finder finder) =>
+    descendant(of: inReviewList(find.byType(GlideList)), matching: finder);
 
 /// The row of the check named [name].
-Finder checkLine(String name) => find.byWidgetPredicate(
-  (widget) => widget is CheckLine && widget.row.name == name,
+Finder checkLine(String name) => inChecks(
+  find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      CheckLine(:final row) => row.name == name,
+      ListButton(:final label?) => label.startsWith('$name, '),
+      _ => false,
+    },
+  ),
 );
 
 /// Each line of the checks' list, from the top down, as it reads from its
-/// start: its marks, ◌ for the ring, and its words, its buttons and the log
-/// beside it left out.
+/// start: its marks, ◌ for the ring, and its words, its buttons left out.
 List<String> checksRead(WidgetTester tester) {
-  Iterable<Element> listed(Type type) =>
-      inChecks(find.byType(type)).evaluate().where(
-        (element) =>
-            element.findAncestorWidgetOfExactType<CheckLogView>() == null,
-      );
   final words = <(Offset, String)>[
-    for (final element in listed(RichText))
+    for (final element in inChecks(find.byType(RichText)).evaluate())
       if (element.widget case final RichText text
           when !text.text.toPlainText().contains('\u{fffc}'))
         (_middleOf(element), text.text.toPlainText().trim()),
-    for (final element in listed(TurningRing)) (_middleOf(element), _ring),
+    for (final element in inChecks(find.byType(TurningRing)).evaluate())
+      (_middleOf(element), _ring),
   ]..sort((a, b) => a.$1.dy.compareTo(b.$1.dy));
   final lines = <List<(Offset, String)>>[];
   for (final word in words) {

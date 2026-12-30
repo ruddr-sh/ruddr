@@ -200,6 +200,5 @@ void main() {
 /// and All changes, and each commit on two lines.
 Future<void> showCommits(WidgetTester tester) async {
   await openReviewOnPhone(tester, phoneBackend());
-  await tester.tap(inReviewList(find.text('Commits')));
-  await letPageSettle(tester);
+  await pressReviewKey(tester, 'Commits');
 }

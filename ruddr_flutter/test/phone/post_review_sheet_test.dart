@@ -260,11 +260,9 @@ void main() {
           expect(
             (
               sheets: postSheet.evaluate().length,
-              file: inReviewList(
-                find.text('harbor.dart'),
-              ).hitTestable().evaluate().isNotEmpty,
+              list: reviewList.hitTestable().evaluate().length,
             ),
-            (sheets: 0, file: true),
+            (sheets: 0, list: 1),
           );
         },
       );

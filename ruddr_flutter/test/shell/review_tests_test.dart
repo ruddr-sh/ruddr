@@ -55,20 +55,17 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then its list's Tests row stands above its keys, reading the 7 tests it adds and changes (review-tests/p1 A).",
+        "then Tests stands first in its list's Files, reading the 7 tests it adds and changes (review-tests/p1 A; review-list/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
 
-          final listed = reviewListed(tester);
           expect(
             (
-              count: listed[listed.indexOf('Tests') + 1],
-              aboveKeys:
-                  tester.getRect(testsListRow).bottom <=
-                  tester.getRect(inReviewList(find.text('Files'))).top,
+              key: reviewKeyChosen(tester),
+              first: reviewListed(tester).skip(5).take(2).join(' '),
             ),
-            (count: '7', aboveKeys: true),
+            (key: 'Files', first: 'Tests 7'),
           );
         },
       );
@@ -806,7 +803,7 @@ void main() {
         expect(
           (
             tests: testsListRow.evaluate().length,
-            keys: inReviewList(find.text('Files')).evaluate().length,
+            keys: reviewKey('Files').evaluate().length,
           ),
           (tests: 0, keys: 1),
         );

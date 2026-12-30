@@ -56,7 +56,8 @@ import 'mentions.dart' show mentionMarksProvider;
 import 'message_text.dart' show launchLinkProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
-import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
+import 'review_state.dart'
+    show ReviewKey, ReviewThreadCard, reviewCardProvider, reviewPlaceProvider;
 import 'review_steps.dart' show reviewAskedAtProvider;
 import 'frame_change.dart' show laneFitsProvider;
 import 'side_widths.dart' show PanelSize;
@@ -410,6 +411,10 @@ final class ReviewAsked {
 
   /// When you asked for it, which its steps count from (A662).
   final DateTime at;
+
+  /// The key of its list you pressed before the server said which page it's on,
+  /// which its list goes on from there; null for none.
+  final picked = ValueNotifier<ReviewKey?>(null);
 }
 
 /// What a copy given nothing in a field's place keeps as it was.
@@ -3437,9 +3442,16 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     asked.end();
     final shown = ref.read(sidePanelsProvider)[asked.key] ?? const SidePanel();
     if (page != null) {
-      // Its steps go on from the click.
-      if (shown.code.reviewing case ReviewAsked(pull: _?, :final at)) {
+      // Its steps go on from the click, and its list from the key you pressed.
+      if (shown.code.reviewing case ReviewAsked(
+        pull: _?,
+        :final at,
+        :final picked,
+      )) {
         ref.read(reviewAskedAtProvider)[page] = at;
+        if (picked.value case final key?) {
+          ref.read(reviewPlaceProvider(page).notifier).pick(key);
+        }
       }
       ref
           .read(trailProvider.notifier)
