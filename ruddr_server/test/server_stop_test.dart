@@ -13,6 +13,7 @@ import 'package:test/test.dart';
 import 'chats/support/link_lines.dart' show claudeToolUse;
 import 'hc/support/fake_core.dart';
 import 'hc/support/waits.dart';
+import 'reviews/support/review_repos.dart' show commitChanges;
 import 'server_start_test.dart' show StartedServer;
 import 'support/answering_disk.dart';
 import 'support/scratch_files.dart';
@@ -212,6 +213,64 @@ void main() {
       final ended = await server.endsWithin(_gone);
 
       expect(ended, 0, reason: server.output);
+    },
+  );
+
+  test(
+    'Given a server with the review of a chat\'s work, which holds a file of 1,000,000 lines that its disk takes minutes to read, '
+    'when it\'s asked to end while it finds that file\'s lines for you, '
+    'then it lets go of that read, and is gone within 10 seconds, by itself.',
+    () async {
+      final tides = [
+        for (var line = 1; line <= 1000000; line++) 'tide $line comes in\n',
+      ].join();
+      await commitChanges(
+        harbor,
+        'feat: tides',
+        branch: 'tides',
+        at: '2026-12-29T09:00:00Z',
+        files: {'tides.txt': tides},
+      );
+      // Where the server leaves a long file's text, to read it there.
+      final scratch = await newScratch('left-texts');
+      final server = await _withAChat(
+        harbor,
+        record,
+        disk: disk,
+        core: core,
+        environment: {'CHAT_REVIEW': 'yes', 'TMPDIR': scratch},
+      );
+      addTearDown(server.stop);
+      await _projectOf(server);
+      final review = int.parse(
+        File('${server.folder}/review').readAsStringSync(),
+      );
+      final app = await _pairedWith(server);
+      disk.readsSlowly('/text', each: const Duration(milliseconds: 500));
+      final asked = app.reviews.lines(
+        review,
+        'tides.txt',
+        ReviewSide.head,
+        1,
+        10,
+      );
+      await _asks(app, asked);
+      await until(
+        () => Directory(scratch)
+            .listSync(recursive: true)
+            .whereType<File>()
+            .any((file) => file.lengthSync() == tides.length),
+        what: 'the file\'s text left on the disk',
+      );
+      await app.agents.descriptors();
+
+      final ended = await server.endsWithin(_gone);
+
+      expect(
+        (ended, server.output.contains('its stop waits no longer for')),
+        (0, false),
+        reason: server.output,
+      );
     },
   );
 

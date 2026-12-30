@@ -3714,6 +3714,18 @@ final class AgentService {
         }
       case m.Replay(:final attempt):
         await _launches(_runReplay(chatId, attempt));
+      case m.TypeIn(what: final what && (m.Typing.held || m.Typing.compact))
+          when ReadsOver.stands:
+        // Asked to end, the server types nothing more of what the next start
+        // types by itself (S983): what it holds, and a `/compact`, as the idle
+        // rule's, whose time may come as it stops. The ask stays open, never
+        // handed to hc, by which that start finds it ([m.AskRec.unhanded], S938;
+        // [m.CompactionRec.handed]).
+        _log(
+          'chat $chatId\'s '
+          '${what == m.Typing.held ? 'held messages wait' : '/compact waits'} '
+          'for the next start: the server is stopping',
+        );
       case m.TypeIn(:final terminal, :final what, :final attempt, :final ask):
         switch (what) {
           case m.Typing.message:

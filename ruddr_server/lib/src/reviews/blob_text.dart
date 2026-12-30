@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../reads_aside.dart' show readUntilStop;
 import 'review_generated.dart';
 
 /// The longest text the server holds as it reads its lines, in bytes: to
@@ -188,7 +188,7 @@ final class _DiskText implements BlobText {
   static Future<R> _taken<R>(Uint8List bytes, R Function(String text) take) {
     R taken() => take(_utf8.decode(bytes));
     return bytes.length > longText
-        ? Isolate.run(taken, debugName: 'a long line')
+        ? readUntilStop(taken)
         : Future.value(taken());
   }
 
@@ -197,8 +197,9 @@ final class _DiskText implements BlobText {
   static const _linesApart = 64;
   static const _bytesApart = 64 << 10;
 
+  /// However long the file, the server's stop ends it (S983).
   static Future<_Lines> _aside(String path) =>
-      Isolate.run(() => _linesOf(path), debugName: 'a long file\'s lines');
+      readUntilStop(() => _linesOf(path));
 
   /// Where the lines of the file at [path] are, read through one buffer.
   static _Lines _linesOf(String path) {

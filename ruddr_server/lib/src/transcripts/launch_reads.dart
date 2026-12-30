@@ -545,18 +545,12 @@ Iterable<String> Function()? firstReadApart;
 /// them.
 int get readsWaiting => _waiting.length;
 
-/// Those under way.
-final _reads = <ReadAlone<Object?>>{};
-
 /// Lets go of the reads of transcripts, as the server stops (S828): those
 /// apart under way end where they stand, however long their transcript is, and
 /// they, those that wait and any asked later throw [ReadsOver]; and so does
 /// one made on the server's loop, at its next part (S983).
 void stopReadsApart() {
-  ReadsOver.stands = true;
-  for (final read in _reads) {
-    read.end();
-  }
+  endReads();
   for (final (:turn, of: _) in _waiting) {
     turn.completeError(ReadsOver());
   }
@@ -599,12 +593,9 @@ Future<T> readApart<T>(FutureOr<T> Function() read, {String? of}) async {
       throw ReadsOver();
     }
   }
-  final alone = ReadAlone(read);
-  _reads.add(alone);
   try {
-    return await alone.answer;
+    return await readUntilStop(read);
   } finally {
-    _reads.remove(alone);
     _turnEnded();
   }
 }
