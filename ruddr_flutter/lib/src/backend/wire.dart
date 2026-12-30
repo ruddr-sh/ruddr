@@ -4165,6 +4165,18 @@ List<ThreadItem> itemsOf(List<wire.ChatItem>? items) => [
   for (final item in items ?? const <wire.ChatItem>[]) ?itemOf(item),
 ];
 
+/// What [turn] holds of its chat's threads that no page of them does, by the
+/// thread ([ChatModel.live]): the replies you queued there.
+Map<ChatThreadId, List<ThreadItem>> _liveInThreads(wire.ChatTurn turn) =>
+    Map.unmodifiable({
+      for (final MapEntry(key: thread, value: items) in byThreadOf(
+        turn.items,
+      ).threads.entries)
+        if (itemsOf(items).where(isLiveOnly).toList() case final live
+            when live.isNotEmpty)
+          thread: List<ThreadItem>.unmodifiable(live),
+    });
+
 /// [model], a chat as the server keeps it for the window (S154), as the
 /// window holds it: its turn, the chat's own, of which its threads'
 /// items leave; the decisions and pages it holds, each one the app can
@@ -4189,6 +4201,7 @@ ChatModel chatModelOf(wire.ChatModel model) => ChatModel(
   threads: List.unmodifiable([
     for (final thread in model.threads) chatThreadOf(thread),
   ]),
+  live: _liveInThreads(model.turn),
   answered: answeredThreadsOf(model.answeredThreads),
   expiry: HistoryExpiry(model.historyExpiresAt),
   fillKey: model.turn.fillKey,

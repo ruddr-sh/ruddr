@@ -403,45 +403,13 @@ final _heardProvider = Provider.autoDispose.family<_Heard, ChatId>((ref, chat) {
   return heard;
 });
 
-/// What the chat's live tail brings ([changes]), and what of it in each of
-/// the chat's threads no page holds, such as a reply you queued there, as
-/// it stands since the stream's last snapshot: a thread that opens after
-/// it came starts with it (the app-reviewer's A84 round 1).
+/// What the chat's live tail brings ([changes]). What of it stands in a thread
+/// that no page holds, the chat's model keeps ([ChatModel.live]; A739).
 class _Heard {
   final changes = StreamController<ThreadChange>.broadcast();
-  final _live = <ChatThreadId, Map<String, ThreadItem>>{};
 
-  /// What of [thread] only the live tail holds now, in the order it came.
-  List<ThreadItem> liveOf(ChatThreadId thread) => [...?_live[thread]?.values];
-
-  /// Keeps what of [change] no page holds, then tells it.
   void add(ThreadChange change) {
-    if (changes.isClosed) return;
-    _keep(change);
-    changes.add(change);
-  }
-
-  void _keep(ThreadChange change) {
-    if (change.dropped) return;
-    // A snapshot says again whole what is live.
-    if (change.start || change.resync) _live.clear();
-    final went = {...change.gone, ...change.pulled};
-    if (went.isNotEmpty) {
-      for (final items in _live.values) {
-        items.removeWhere((id, _) => went.contains(id));
-      }
-    }
-    for (final MapEntry(key: thread, value: items) in change.threaded.entries) {
-      final kept = _live.putIfAbsent(thread, () => {});
-      for (final item in items) {
-        if (ThreadNotifier._liveOnly(item)) {
-          kept[item.id] = item;
-        } else {
-          kept.remove(item.id);
-        }
-      }
-    }
-    _live.removeWhere((_, items) => items.isEmpty);
+    if (!changes.isClosed) changes.add(change);
   }
 
   Future<void> close() => changes.close();
@@ -780,21 +748,24 @@ class ThreadNotifier extends Notifier<Thread> {
           );
         }
       });
+      // What no page of it holds, as a reply you queued in it before it opened
+      // or as you were in another chat: the chat's model has it (A739).
+      final live = ref.read(chatModelsProvider)[chat]?.live[thread];
       if (kept != null && started == null) {
         final standing = [
           for (final item in kept.items)
-            if (!_onItsWay(item)) item,
+            if (!isLiveOnly(item)) item,
         ];
         ref.listen(threadProvider(chat), (_, _) {});
-        final live = heard.changes.stream.listen(
+        final comes = heard.changes.stream.listen(
           (change) => _arrive(_ownOf(change, thread)),
         );
-        ref.onDispose(live.cancel);
+        ref.onDispose(comes.cancel);
         unawaited(
           _readNewest(backend, known: standing, sent: const {}, news: false),
         );
         return Thread(
-          items: _place([...standing, ...heard.liveOf(thread)], _pieces),
+          items: _place([...standing, ...?live], _pieces),
           loaded: true,
           atStart: kept.atStart,
         );
@@ -802,17 +773,13 @@ class ThreadNotifier extends Notifier<Thread> {
       // What comes in it, the chat's live tail brings: the chat's thread
       // stays open while it does.
       ref.listen(threadProvider(chat), (_, _) {});
-      final live = heard.changes.stream.listen(
+      final comes = heard.changes.stream.listen(
         (change) => _arrive(_ownOf(change, thread)),
       );
-      ref.onDispose(live.cancel);
+      ref.onDispose(comes.cancel);
       unawaited(_readNewest(backend, known: const [], sent: const {}));
-      // A thread of the chat starts with what the live tail brought it
-      // that no page holds, as a reply you queued in it before it opened,
-      // after what you started it with, on its way.
-      return Thread(
-        items: _place([...?started, ...heard.liveOf(thread)], _pieces),
-      );
+      // After what you started it with, on its way.
+      return Thread(items: _place([...?started, ...?live], _pieces));
     }
     // The chat's Allow?s and its agent's stops are the window's own pieces
     // of the thread, kept as long as the window is.
@@ -840,13 +807,21 @@ class ThreadNotifier extends Notifier<Thread> {
             ),
           );
         // After a dropped stream, the chat's model whole again: what's
-        // queued now, then its turn, as after the chat's stream's resync.
+        // queued now, then its turn, as after the chat's stream's resync. Its
+        // open threads read their newest page again, which its turn doesn't
+        // hold: what their agent took or wrote meanwhile is there alone.
         case ChatModelWhole(:final model):
           if (state.rereads) state = state.copyWith(rereads: false);
           final (:page, :queued) = _split(model.turn);
           final resync = ThreadChange(
             items: queued,
+            threaded: {
+              for (final MapEntry(key: thread, value: items)
+                  in model.live.entries)
+                thread: items.where(isQueued).toList(),
+            },
             resync: true,
+            reread: true,
             expiry: model.expiry,
           );
           _arrive(resync);
@@ -1160,7 +1135,9 @@ class ThreadNotifier extends Notifier<Thread> {
         ThreadPage(
           items: [
             for (final item in now.items.sublist(from, end))
-              if (!_liveOnly(item) && !isWindows(item) && item is! ApprovalLine)
+              if (!isLiveOnly(item) &&
+                  !isWindows(item) &&
+                  item is! ApprovalLine)
                 item,
           ],
           before: before,
@@ -1285,15 +1262,6 @@ class ThreadNotifier extends Notifier<Thread> {
         ? 0
         : items.lastIndexWhere((item) => far.contains(item.id)) + 1,
   );
-
-  /// Whether no page holds [item], so that only the thread keeps it: a
-  /// message that waits for its agent ([isQueued]), one of yours on its way,
-  /// or a line only the live tail brings, such as the server's that the chat's
-  /// session waits to come in.
-  static bool _liveOnly(ThreadItem item) =>
-      isQueued(item) ||
-      (item is YourMessage && item.sending != null) ||
-      (item is Notice && item.live);
 
   /// Takes the chat's pieces as they changed: each that came opens in, once
   /// the newest page is in.
@@ -2049,7 +2017,7 @@ class ThreadNotifier extends Notifier<Thread> {
         continue;
       }
       if (restarts &&
-          !_liveOnly(item) &&
+          !isLiveOnly(item) &&
           !heard.contains(item.id) &&
           !far.contains(item.id)) {
         continue;
@@ -3427,7 +3395,7 @@ class ThreadNotifier extends Notifier<Thread> {
       for (final item in others)
         if (!ofPage(item)) item,
     ];
-    final strays = rest.takeWhile(_liveOnly).length;
+    final strays = rest.takeWhile(isLiveOnly).length;
     return withLines([
       ...merged([
         for (final item in standing)
@@ -3575,7 +3543,7 @@ class ThreadNotifier extends Notifier<Thread> {
 
   /// Whether [item] is of what pages hold, which the window's own pieces and
   /// what only the live tail brings are not.
-  static bool _paged(ThreadItem item) => !_liveOnly(item) && !isWindows(item);
+  static bool _paged(ThreadItem item) => !isLiveOnly(item) && !isWindows(item);
 
   /// Reads the page after what's read away from the foot (A106), as you
   /// scroll down to it: the next stretch of the chat's map, by its cursor,

@@ -3,11 +3,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show chatModelOf;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
+import 'package:ruddr_flutter/src/shell/chat_models.dart'
+    show chatModelsProvider;
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 
 import '../support/fake_api.dart';
@@ -399,6 +402,91 @@ void main() {
           contains(queuedInThread.id),
         );
       });
+    },
+  );
+
+  group(
+    "Given chat 3's stream bringing a reply you queued in thread 1 while neither the chat nor the thread is open,",
+    () {
+      late FakeApi api;
+      late ProviderContainer container;
+
+      setUp(() async {
+        api = FakeApi();
+        container = ProviderContainer(
+          overrides: [backendProvider.overrideWithValue(backendOver(api))],
+        );
+        addTearDown(container.dispose);
+        container.listen(chatModelsProvider, (_, _) {});
+        await pumpEventQueue();
+        await api.tell(
+          3,
+          wire.ChatEvent(
+            kind: wire.ChatEventKind.items,
+            items: [queuedInThread],
+          ),
+        );
+      });
+
+      test('when thread 1 opens, '
+          'then it holds the reply you queued (A739).', () async {
+        container.listen(chatThreadItemsProvider(thread1), (_, _) {});
+        await pumpEventQueue();
+
+        expect(
+          container
+              .read(chatThreadItemsProvider(thread1))
+              .items
+              .map((item) => item.id),
+          contains(queuedInThread.id),
+        );
+      });
+
+      test("when it leaves its agent's queue and thread 1 opens, "
+          'then the thread holds nothing of it (A739).', () async {
+        await api.tell(
+          3,
+          wire.ChatEvent(
+            kind: wire.ChatEventKind.items,
+            items: const [],
+            removedIds: [queuedInThread.id],
+          ),
+        );
+        container.listen(chatThreadItemsProvider(thread1), (_, _) {});
+        await pumpEventQueue();
+
+        expect(
+          container
+              .read(chatThreadItemsProvider(thread1))
+              .items
+              .map((item) => item.id),
+          isNot(contains(queuedInThread.id)),
+        );
+      });
+    },
+  );
+
+  test(
+    "Given a chat's model as the server tells it, its turn holding a reply you queued in thread 1, "
+    'when the app reads it, '
+    'then the thread has the reply, and the chat none (A739).',
+    () {
+      final model = chatModelOf(
+        wireModelOf(
+          3,
+          turn: wire.ChatTurn(items: [queuedInThread], before: null),
+        ),
+      );
+
+      expect(
+        (
+          thread: model.live[const ChatThreadId(1)]
+              ?.map((item) => item.id)
+              .join(),
+          chat: model.turn.items.length,
+        ),
+        (thread: queuedInThread.id, chat: 0),
+      );
     },
   );
 

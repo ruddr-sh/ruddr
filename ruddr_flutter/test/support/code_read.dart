@@ -369,8 +369,9 @@ Future<void> scrollPast(
   await settle(tester);
 }
 
-/// Scrolls the code until [what], in a thread under its lines, stands in the
-/// middle of its view, clear of the card's head that's kept over it.
+/// Scrolls what [what] is in until it stands in the middle of its view, clear
+/// of what's kept over either end of it, as a thread's head under the code's
+/// lines.
 Future<void> bringToMiddle(WidgetTester tester, Finder what) async {
   await Scrollable.ensureVisible(tester.element(what), alignment: .5);
   await settle(tester);

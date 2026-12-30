@@ -26,6 +26,7 @@ class ChatModel {
     this.map,
     this.state,
     this.threads = const [],
+    this.live = const {},
     this.answered = const [],
     this.expiry,
     this.fillKey,
@@ -67,6 +68,12 @@ class ChatModel {
 
   /// Its threads, in the order they were started (S94).
   final List<ChatThread> threads;
+
+  /// What stands in each of its [threads] that no page of it holds
+  /// ([isLiveOnly]), by the thread, each in the order it came, as a reply you
+  /// queued there: the chat's own [turn] leaves it out, and a thread that opens,
+  /// or opens again, starts with it (A739). None for a thread with none.
+  final Map<ChatThreadId, List<ThreadItem>> live;
 
   /// The threads where its agent answered words of yours, and you haven't
   /// read its answer (S356; threads.md, *A reply to your note says where it
@@ -130,6 +137,7 @@ class ChatModel {
     ChatMap? map,
     StateView? state,
     List<ChatThread>? threads,
+    Map<ChatThreadId, List<ThreadItem>>? live,
     List<AnsweredThread>? answered,
     HistoryExpiry? expiry,
     bool? caughtUp,
@@ -143,6 +151,7 @@ class ChatModel {
     map: map ?? this.map,
     state: state ?? this.state,
     threads: threads ?? this.threads,
+    live: live ?? this.live,
     answered: answered ?? this.answered,
     expiry: expiry ?? this.expiry,
     fillKey: fillKey,
@@ -151,6 +160,41 @@ class ChatModel {
     loop: loop,
     follows: follows ?? this.follows,
   );
+
+  /// What stands in its threads that no page holds ([live]) once the stream
+  /// brought [change]: the same where nothing of it moved.
+  Map<ChatThreadId, List<ThreadItem>> liveAfter(ThreadChange change) {
+    // A snapshot says again whole what is live.
+    final anew = change.start || change.resync;
+    final was = anew ? const <ChatThreadId, List<ThreadItem>>{} : live;
+    final went = {...change.gone, ...change.pulled};
+    if (!anew && change.threaded.isEmpty && (went.isEmpty || was.isEmpty)) {
+      return live;
+    }
+    final now = <ChatThreadId, Map<String, ThreadItem>>{
+      for (final MapEntry(key: thread, value: items) in was.entries)
+        thread: {
+          for (final item in items)
+            if (!went.contains(item.id)) item.id: item,
+        },
+    };
+    for (final MapEntry(key: thread, value: items) in change.threaded.entries) {
+      final stands = now.putIfAbsent(thread, () => {});
+      for (final item in items) {
+        if (isLiveOnly(item)) {
+          stands[item.id] = item;
+        } else {
+          stands.remove(item.id);
+        }
+      }
+    }
+    now.removeWhere((_, items) => items.isEmpty);
+    if (now.isEmpty && live.isEmpty) return live;
+    return Map.unmodifiable({
+      for (final MapEntry(key: thread, value: items) in now.entries)
+        thread: List<ThreadItem>.unmodifiable(items.values),
+    });
+  }
 
   /// Whether it draws as [other] did: each part of it the one [other] held,
   /// as of a chat that stood while its stream was away (A460), whether the
@@ -162,6 +206,7 @@ class ChatModel {
       identical(map, other.map) &&
       identical(state, other.state) &&
       identical(threads, other.threads) &&
+      identical(live, other.live) &&
       identical(answered, other.answered) &&
       draft?.version == other.draft?.version &&
       expiry == other.expiry &&
@@ -180,6 +225,7 @@ class ChatModel {
     map: map,
     state: state,
     threads: threads,
+    live: live,
     answered: answered,
     expiry: expiry,
     fillKey: fillKey,
@@ -201,6 +247,7 @@ class ChatModel {
     map: map,
     state: state,
     threads: threads,
+    live: live,
     answered: answered,
     expiry: expiry,
     fillKey: fillKey,

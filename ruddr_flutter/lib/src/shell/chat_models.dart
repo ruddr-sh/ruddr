@@ -1300,6 +1300,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     // ([_held]).
     return model.copyWith(
       turn: turns ? GrowingTurn.after(model.turn, change) : null,
+      live: model.liveAfter(change),
       draft: change.draft,
       map: switch (change.map) {
         final changed? => (model.map ?? const ChatMap()).changedFrom(

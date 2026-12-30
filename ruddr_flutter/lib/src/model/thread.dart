@@ -2662,6 +2662,14 @@ bool isQueued(ThreadItem item) => switch (item) {
   _ => false,
 };
 
+/// Whether no page holds [item], which the live stream alone brings: a message
+/// that waits for its agent ([isQueued]), one of yours on its way, or a line the
+/// server stands for a while, such as that the chat's session waits to come in.
+bool isLiveOnly(ThreadItem item) =>
+    isQueued(item) ||
+    (item is YourMessage && item.sending != null) ||
+    (item is Notice && item.live);
+
 bool _waitsAtFoot(ThreadItem item) => switch (item) {
   _ when isQueued(item) => true,
   YourMessage(:final sending) => sending != null,
