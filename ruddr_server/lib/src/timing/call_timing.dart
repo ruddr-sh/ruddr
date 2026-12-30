@@ -150,6 +150,10 @@ enum CallPart {
   /// (S871; holdWrites).
   update('the update'),
 
+  /// Waiting for the server's start to have read the chats, as it writes
+  /// (S901; chatsRead).
+  start('the start'),
+
   /// Waiting for its turn to read a long stretch of a transcript, behind
   /// the ones being read (L589; readApart).
   longRead('a long read\'s turn'),

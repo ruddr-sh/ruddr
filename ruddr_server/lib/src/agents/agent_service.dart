@@ -1163,6 +1163,19 @@ final class AgentService {
   /// Whether [load] has read the chat rows.
   bool get isLoaded => _isLoaded;
 
+  /// Ends the wait for the chat rows ([loaded]), where they aren't read, as the
+  /// server stops: before Serverpod waits for the calls under way, some of
+  /// which wait for them (S901).
+  void stopLoading() {
+    if (_loaded.isCompleted) return;
+    _loaded.completeError(
+      AgentException(
+        kind: AgentErrorKind.unavailable,
+        message: 'the server stopped before it read its chats',
+      ),
+    );
+  }
+
   /// Loads the chat rows ([load]) and starts following hc ([connect]).
   Future<void> start() async {
     await load();
@@ -4647,14 +4660,7 @@ final class AgentService {
         waiting.then<void>((_) {}, onError: (Object _) {}),
     ]);
     await Future.wait(_answerReads.values.toList());
-    if (!_loaded.isCompleted) {
-      _loaded.completeError(
-        AgentException(
-          kind: AgentErrorKind.unavailable,
-          message: 'the server stopped before it read its chats',
-        ),
-      );
-    }
+    stopLoading();
     await _changes?.cancel();
     // An end of what a terminal left, under way, goes on to its KILL.
     await _leftoversFollowed?.cancel();

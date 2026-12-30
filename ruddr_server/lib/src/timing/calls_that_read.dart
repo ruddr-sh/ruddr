@@ -1,6 +1,8 @@
 /// The calls and streams that only read your data (S871; `holdWrites`), each
 /// by its endpoint's name and its own: any other writes, as one that nobody
-/// said here is taken to.
+/// said here is taken to. As the server starts, each of these waits by itself
+/// for the read it answers from, where the others wait for them all (S901;
+/// `chatsRead`).
 ///
 /// One of these writes nothing that you or an agent would miss: at most what
 /// it found, which the next one finds again, as a project's repository, a
@@ -57,4 +59,16 @@ const callsThatRead = {
   'reviews.work', 'reviews.get', 'star.watch',
   // This computer and your account.
   'machine.watch', 'machine.watchDisk', 'account.watch', 'account.price',
+};
+
+/// The endpoints whose calls look in nothing that the server's start reads
+/// (S901; `chatsRead`): each asks the database, a file or ruddr.sh itself, so
+/// what you do there waits for no chat, as a phone that pairs.
+const endpointsWithNoChats = {
+  'account',
+  'pairing',
+  'devices',
+  'pictures',
+  'feedback',
+  'reportedAnswers',
 };
