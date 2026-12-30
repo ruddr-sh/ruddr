@@ -312,6 +312,17 @@ final class CommandLedger {
     switch (step) {
       case SubagentStep.completed || SubagentStep.interrupted:
         final started = _subagents.remove(thread)?.since;
+        // One at work since before S975 shows from here, its start not told.
+        _ran.startedBefore(
+          LeftRun(
+            id: thread,
+            kind: BackgroundRunKind.subagent,
+            words: name,
+            code: false,
+            since: at,
+            model: model,
+          ),
+        );
         if (step == SubagentStep.interrupted) _ran.wrote(id, thread);
         _ran.ended(
           thread,
@@ -648,7 +659,7 @@ final class CommandLedger {
       cells: cells,
       ended: {..._ended},
       scriptEnds: {..._scriptEnds},
-      ran: _ran.kept,
+      ran: _ran.keptWith(row),
     );
   }
 
@@ -673,7 +684,6 @@ final class CommandLedger {
   /// lines read up to there (S354): each command once, linked as it was.
   void restore(KeptScan row) {
     readTo = row.readTo;
-    _ran = RunLedger.of(row.ran);
     _subagents.clear();
     _tasks.clear();
     for (final scanned in row.commands) {
@@ -693,6 +703,7 @@ final class CommandLedger {
         _tasks.add(call);
       }
     }
+    _ran = RunLedger.keptIn(row, running: _subagents.values);
     final commands = [
       for (final scanned in row.commands.where((it) => it.subagent != true))
         _Command(

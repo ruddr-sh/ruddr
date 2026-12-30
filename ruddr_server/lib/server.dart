@@ -2618,6 +2618,7 @@ Future<Serverpod> _start(
   chatList.start();
   // How far what was said in each chat is kept, which a Find waits for; each
   // is brought up to now once the rows say which chat is the latest.
+  unawaited(scans.tellKept());
   unawaited(words.read(agents.chats.keys));
   unawaited(
     chatList.ready.then((_) async {

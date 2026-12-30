@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../agents/agent_programs.dart' show agentPrograms;
 import '../agents/agent_service.dart' show WithSession;
 import '../chats/beside_chats.dart';
 import '../generated/protocol.dart';
@@ -15,6 +16,9 @@ abstract interface class ScanKeeps {
 
   /// Keeps [scans], each in place of its transcript's before, all at once.
   Future<void> keep(List<KeptScan> scans);
+
+  /// How many are kept, by what read them ([KeptScan.reading]).
+  Future<Map<String, int>> counts();
 }
 
 /// The transcripts' scans in the database, in `transcript_scan`.
@@ -40,6 +44,17 @@ final class DatabaseScanKeeps implements ScanKeeps {
       chat: KeptScan.t.chatId,
       inPlaceOf: KeptScan.t.path,
     ),
+  );
+
+  @override
+  Future<Map<String, int>> counts() => withSession(
+    (session) async => {
+      for (final row in await session.db.unsafeQuery(
+        'SELECT "reading", COUNT(*) FROM "transcript_scan" '
+        'GROUP BY "reading" ORDER BY COUNT(*) DESC, "reading"',
+      ))
+        row[0] as String: row[1] as int,
+    },
   );
 }
 
@@ -77,6 +92,35 @@ final class KeptScans implements ScanKeeper {
   static const keepWithin = Duration(seconds: 10);
 
   final void Function(String message) _log;
+
+  /// Says once, as the server starts, how many of the scans kept are of a reading
+  /// this version takes up, by what read them, and how many of one it reads whole
+  /// again (S990): a whole read of a transcript a year old takes minutes, and
+  /// what asks for it waits. One whose transcript changed since is read whole
+  /// too, which its own read says.
+  Future<void> tellKept() async {
+    final Map<String, int> counts;
+    try {
+      counts = await keeps.counts();
+    } on Object catch (error) {
+      _log('could not count the scans kept: $error');
+      return;
+    }
+    final now = {
+      for (final program in agentPrograms)
+        program.backgroundReaderOf('').reading,
+    };
+    String told({required bool on}) => [
+      for (final MapEntry(key: reading, value: count) in counts.entries)
+        if (now.contains(reading) == on) '$count by $reading',
+    ].join(', ');
+    final (taken, whole) = (told(on: true), told(on: false));
+    _log(
+      'scans kept by a reading this version takes up: '
+      '${taken.isEmpty ? 'none' : taken}; '
+      'by one it reads whole again: ${whole.isEmpty ? 'none' : whole}',
+    );
+  }
 
   /// The readers whose scans moved since they were last kept, by path.
   final _moved = <String, BackgroundReader>{};

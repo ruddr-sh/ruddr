@@ -213,6 +213,20 @@ final class _CountedHandle implements RandomAccessFile {
   }
 
   @override
+  void setPositionSync(int position) {
+    _handle.setPositionSync(position);
+    _at = position;
+  }
+
+  @override
+  int readIntoSync(List<int> buffer, [int start = 0, int? end]) {
+    final read = _handle.readIntoSync(buffer, start, end);
+    _reads.ranges.add((path: path, start: _at, end: _at + read));
+    _at += read;
+    return read;
+  }
+
+  @override
   Future<int> readByte() async {
     final byte = await _handle.readByte();
     _reads.ranges.add((path: path, start: _at, end: _at + 1));

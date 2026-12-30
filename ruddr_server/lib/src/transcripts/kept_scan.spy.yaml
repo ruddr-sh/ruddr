@@ -65,9 +65,10 @@ fields:
   scriptEnds: Map<String, String>?
   ### What its agent ran beside its turns, from each start on, oldest first
   ### (S976; RunLedger): every subagent, and the newest commands left running.
+  ### One kept with another place than this scan's is older than it (S990).
   ### Null for a scan kept before S976, and for an agent whose transcript's
   ### scan keeps none.
-  ran: List<ScannedRun>?
+  ran: ScannedRuns?
   ### When it was kept, in UTC.
   at: DateTime
 indexes:

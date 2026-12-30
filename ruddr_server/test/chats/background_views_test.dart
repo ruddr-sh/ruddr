@@ -263,8 +263,8 @@ void main() {
             path = await claudeSession('subagents', 1000);
             chatId = (await withSession(world, AgentKind.claude, path)).chatId;
             await until(
-              () => world.list.rowOf(chatId)?.background != null,
-              what: 'its row to tell what runs',
+              () => world.list.runsOf(chatId)?.ran.isNotEmpty ?? false,
+              what: 'the server to know which subagents it started',
             );
           });
 
@@ -519,14 +519,26 @@ void main() {
           ]);
           await writeParserFile(path, isFinished: true);
           final agent = await withSession(world, AgentKind.claude, path);
+          final next = '${(await scratchFolder()).path}/next.jsonl';
+          final later = at.add(const Duration(hours: 1));
+          await writeLines(next, [
+            claudePrompt('u2', 'Have an agent read the note.', later),
+            claudeAgentCall('b1', 'Read the note', later),
+            claudeAgentStarted('b1', later),
+          ]);
           await world.labelSession(
             agent.id,
             sessionId: 'next',
-            path: '${(await scratchFolder()).path}/next.jsonl',
+            path: next,
             source: 'clear',
           );
           await until(
-            () => world.list.rowOf(agent.chatId)?.background?.isEmpty ?? false,
+            () =>
+                world.list
+                    .rowOf(agent.chatId)
+                    ?.background
+                    ?.any((run) => run.words == 'Read the note') ??
+                false,
             what: 'its row to be on its new session',
           );
 
@@ -617,7 +629,7 @@ void main() {
               final heard = Heard(
                 viewsOf(world).watchSubagent(agent.chatId, codexCounts),
               );
-              final opened = await heard.untilTold(
+              final opened = await heard.untilAnyTold(
                 (event) => event.run?.record == RunRecord.live,
                 'its run',
               );
@@ -633,7 +645,7 @@ void main() {
               final heard = Heard(
                 viewsOf(world).watchSubagent(agent.chatId, codexCounts),
               );
-              await heard.untilTold(
+              await heard.untilAnyTold(
                 (event) => event.page != null,
                 'its page',
               );
@@ -738,7 +750,8 @@ void main() {
             sessionId: codexParent,
           );
           await until(
-            () => world.list.rowOf(agent.chatId)?.background != null,
+            () =>
+                world.list.rowOf(agent.chatId)?.background?.isNotEmpty ?? false,
             what: 'its row to tell what runs',
           );
           final rollout = codexRecordingOf(codexCounts);
@@ -778,6 +791,35 @@ void main() {
           expect(
             (call.ran?.end?.how, call.ran?.end?.why, call.ran?.tokens),
             (RunEnding.failed, 'The model is at capacity.', 18899),
+          );
+        },
+      );
+
+      test(
+        'Given a Codex chat whose subagent count_txt ran to its end, its own rollout alone telling of it, as for one from before the server told subagents, '
+        'when you open its run, '
+        'then it says that it is done, and when (S990).',
+        () async {
+          final world = await ChatWorld.start(sessionBuilder);
+          final path = await codexSession(20, lines: {codexCounts: 51});
+          final agent = await withSession(
+            world,
+            AgentKind.codex,
+            path,
+            sessionId: codexParent,
+          );
+
+          final heard = Heard(
+            viewsOf(world).watchSubagent(agent.chatId, codexCounts),
+          );
+          final told = await heard.untilAnyTold(
+            (event) => event.run?.end != null,
+            'its end',
+          );
+
+          expect(
+            (told.run?.end?.how, told.run?.end?.at),
+            (RunEnding.done, DateTime.utc(2026, 12, 29, 18, 7, 35, 244)),
           );
         },
       );
@@ -1049,5 +1091,8 @@ void main() {
         },
       );
     },
+    // Each world's services write in the background, beside its test's own
+    // calls.
+    rollbackDatabase: RollbackDatabase.disabled,
   );
 }

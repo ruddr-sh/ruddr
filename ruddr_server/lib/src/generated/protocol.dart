@@ -563,6 +563,7 @@ import 'transcripts/map_stretch.dart' as _i39r3be9;
 import 'transcripts/scanned_call.dart' as _izp3iumo;
 import 'transcripts/scanned_command.dart' as _imas31zy;
 import 'transcripts/scanned_run.dart' as _iccn6c22;
+import 'transcripts/scanned_runs.dart' as _ie49zq19;
 import 'transcripts/scanned_script.dart' as _ix3g5ccn;
 import 'transcripts/scanned_skill.dart' as _iv1p218m;
 import 'transcripts/scanned_wake.dart' as _i47bjhfp;
@@ -1086,6 +1087,7 @@ export 'transcripts/map_stretch.dart';
 export 'transcripts/scanned_call.dart';
 export 'transcripts/scanned_command.dart';
 export 'transcripts/scanned_run.dart';
+export 'transcripts/scanned_runs.dart';
 export 'transcripts/scanned_script.dart';
 export 'transcripts/scanned_skill.dart';
 export 'transcripts/scanned_wake.dart';
@@ -1624,6 +1626,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izp3iumo.ScannedCall>,
           _is.getType<_imas31zy.ScannedCommand>,
           _is.getType<_iccn6c22.ScannedRun>,
+          _is.getType<_ie49zq19.ScannedRuns>,
           _is.getType<_ix3g5ccn.ScannedScript>,
           _is.getType<_iv1p218m.ScannedSkill>,
           _is.getType<_i47bjhfp.ScannedWake>,
@@ -2148,6 +2151,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_izp3iumo.ScannedCall?>,
           _is.getType<_imas31zy.ScannedCommand?>,
           _is.getType<_iccn6c22.ScannedRun?>,
+          _is.getType<_ie49zq19.ScannedRuns?>,
           _is.getType<_ix3g5ccn.ScannedScript?>,
           _is.getType<_iv1p218m.ScannedSkill?>,
           _is.getType<_i47bjhfp.ScannedWake?>,
@@ -2381,7 +2385,6 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<Map<String, _izp3iumo.ScannedCall>>,
           _is.getType<Map<String, _izp3iumo.ScannedCall>?>,
           _is.getType<List<_iccn6c22.ScannedRun>>,
-          _is.getType<List<_iccn6c22.ScannedRun>?>,
           _is.getType<List<_imflvbqj.LandPart>>,
           _is.getType<List<_imflvbqj.LandPart>?>,
           _is.getType<List<_igor8ojn.LandEntry>>,
@@ -2940,6 +2943,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'ScannedCall',
           'ScannedCommand',
           'ScannedRun',
+          'ScannedRuns',
           'ScannedScript',
           'ScannedSkill',
           'ScannedWake',
@@ -10438,7 +10442,7 @@ class Protocol extends _is.DatabaseSerializationManager
           name: 'ran',
           columnType: _isp.ColumnType.json,
           isNullable: true,
-          dartType: 'List<protocol:ScannedRun>?',
+          dartType: 'protocol:ScannedRuns?',
         ),
         _isp.ColumnDefinition(
           name: 'at',
@@ -13031,6 +13035,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iccn6c22.ScannedRun) {
       return _iccn6c22.ScannedRun.fromJson(data) as T;
     }
+    if (t == _ie49zq19.ScannedRuns) {
+      return _ie49zq19.ScannedRuns.fromJson(data) as T;
+    }
     if (t == _ix3g5ccn.ScannedScript) {
       return _ix3g5ccn.ScannedScript.fromJson(data) as T;
     }
@@ -14858,6 +14865,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _is.getType<_iccn6c22.ScannedRun?>()) {
       return (data != null ? _iccn6c22.ScannedRun.fromJson(data) : null) as T;
     }
+    if (t == _is.getType<_ie49zq19.ScannedRuns?>()) {
+      return (data != null ? _ie49zq19.ScannedRuns.fromJson(data) : null) as T;
+    }
     if (t == _is.getType<_ix3g5ccn.ScannedScript?>()) {
       return (data != null ? _ix3g5ccn.ScannedScript.fromJson(data) : null)
           as T;
@@ -16351,14 +16361,6 @@ class Protocol extends _is.DatabaseSerializationManager
               .toList()
           as T;
     }
-    if (t == _is.getType<List<_iccn6c22.ScannedRun>?>()) {
-      return (data != null
-              ? (data as List)
-                    .map((e) => deserialize<_iccn6c22.ScannedRun>(e))
-                    .toList()
-              : null)
-          as T;
-    }
     if (t == List<_imflvbqj.LandPart>) {
       return (data as List)
               .map((e) => deserialize<_imflvbqj.LandPart>(e))
@@ -17187,6 +17189,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _izp3iumo.ScannedCall => 'ScannedCall',
       _imas31zy.ScannedCommand => 'ScannedCommand',
       _iccn6c22.ScannedRun => 'ScannedRun',
+      _ie49zq19.ScannedRuns => 'ScannedRuns',
       _ix3g5ccn.ScannedScript => 'ScannedScript',
       _iv1p218m.ScannedSkill => 'ScannedSkill',
       _i47bjhfp.ScannedWake => 'ScannedWake',
@@ -18230,6 +18233,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ScannedCommand';
       case _iccn6c22.ScannedRun():
         return 'ScannedRun';
+      case _ie49zq19.ScannedRuns():
+        return 'ScannedRuns';
       case _ix3g5ccn.ScannedScript():
         return 'ScannedScript';
       case _iv1p218m.ScannedSkill():
@@ -19800,6 +19805,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ScannedRun') {
       return deserialize<_iccn6c22.ScannedRun>(data['data']);
+    }
+    if (dataClassName == 'ScannedRuns') {
+      return deserialize<_ie49zq19.ScannedRuns>(data['data']);
     }
     if (dataClassName == 'ScannedScript') {
       return deserialize<_ix3g5ccn.ScannedScript>(data['data']);
