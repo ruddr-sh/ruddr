@@ -13,6 +13,7 @@ import '../support/chat_menu.dart' show inMenuToast;
 import '../support/file_links.dart' show docOnScreen;
 import '../support/files_fixtures.dart' show CodeFiles;
 import '../support/fixtures.dart' show Projects;
+import '../support/issue_linked.dart';
 import '../support/markdown_review.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -24,7 +25,7 @@ import '../support/system.dart';
 // The links of a Markdown file's page in a review (A706; review.md, *A Markdown
 // file reads as its page*): one to a file of the repository opens it here, at
 // the heading it names, one outside the review in Files, and any other as a
-// message's. The phone's are in test/phone/review_markdown_links_test.dart.
+// site, an issue of the project's too (A753). The phone's are in test/phone/review_markdown_links_test.dart.
 
 const _restore = 'docs/restore.md';
 const _keys = 'docs/keys.md';
@@ -53,6 +54,12 @@ final MarkdownText _farRestore = (
 
 /// docs/restore.md, short, its heading Before you start on line 5.
 const _short = '# Restore\n\nTwo steps.\n\n## Before you start\n';
+
+/// What the side panel shows of the site and the issue a link leads to.
+({String? web, int? issue}) _siteAndIssue(WidgetTester tester) {
+  final panel = containerOf(tester).read(sidePanelProvider);
+  return (web: panel.webShown?.toString(), issue: panel.issueShown?.number);
+}
 
 void main() {
   readsSemantics();
@@ -328,6 +335,22 @@ void main() {
   );
 
   testWidgets(
+    "Given kestrel's review given the window, kestrel on GitHub at tide-dev/kestrel, docs/backups.md linking its #12, "
+    'when the link is clicked, '
+    'then the issue opens as a site, as any link of a file you review (A753).',
+    (tester) async {
+      final backend = markdownReview(_linking('$kestrelsIssue'))
+        ..projects = [kestrelOnGitHub];
+      await startWithReview(tester, backend, size: wideWindow);
+      await openReviewExpanded(tester);
+
+      await tapOnPage(tester, 'the guide');
+
+      expect(_siteAndIssue(tester), (web: '$kestrelsIssue', issue: null));
+    },
+  );
+
+  testWidgets(
     "Given kestrel's review given the window, a paragraph of docs/backups.md that linked ./old.md rewritten whole, "
     'when the link of the paragraph that went is clicked, '
     'then it is looked for as the repository was at the base.',
@@ -364,6 +387,25 @@ void main() {
       await openReviewExpanded(tester);
 
       expect(underlinedOnBlock(tester, 'Read the guide first.'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given History given the window, kestrel on GitHub at tide-dev/kestrel, the review's second commit writing docs/backups.md, which links its #12, "
+    'when docs/backups.md is clicked in its files and then the link, '
+    'then the issue opens as a site, as any link of a file you review (A753).',
+    (tester) async {
+      final backend = historyOfBackups(
+        '# Backups\n\nRead [the guide]($kestrelsIssue) first.\n',
+      )..projects = [kestrelOnGitHub];
+      await openHistoryExpanded(tester, backend);
+      await tester.tap(historyFileRow(BackupsPage.path));
+      await letPageSettle(tester);
+
+      await tapOnPage(tester, 'the guide');
+      await letPageSettle(tester);
+
+      expect(_siteAndIssue(tester), (web: '$kestrelsIssue', issue: null));
     },
   );
 

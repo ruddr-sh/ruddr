@@ -7,7 +7,7 @@ import '../model/page.dart' show PageId;
 import '../model/review.dart';
 import 'files_state.dart' show FilesAt, FilesOf, filesPlaceProvider;
 import 'menu_toast.dart' show menuToastProvider;
-import 'message_text.dart' show openLinked, opensLink;
+import 'message_text.dart' show openWebPage, opensLink;
 import 'page_reads.dart' show PagesRead;
 import 'review_code.dart' show CodeBlock;
 
@@ -35,9 +35,10 @@ bool _inFiles(String? address) =>
 /// Opens [address], a link's on the page of [from], a Markdown file of review
 /// [page] as it was [at] a commit, null for one with none before it: a file of
 /// the repository by [opens], where the server finds it there
-/// ([Backend.reviewLinked]), a heading of [from] itself with nothing asked; any
-/// other as a message's. One whose file isn't there opens nothing, and says so,
-/// by its own name. An answer that comes once it no longer [lands], as after a
+/// ([Backend.reviewLinked]), a heading of [from] itself with nothing asked; one
+/// to the web as a site ([openWebPage]), an issue of the project's too, since
+/// it's what you review, not what an agent tells you (A753). One whose file
+/// isn't there opens nothing, and says so, by its own name. An answer that comes once it no longer [lands], as after a
 /// click on another link or a move away, does neither (SPEC §12.5).
 Future<void> openPageLink(
   BuildContext context,
@@ -49,7 +50,7 @@ Future<void> openPageLink(
   required bool Function() lands,
   required void Function(ReviewLinked to) opens,
 }) async {
-  if (opensLink(address)) return openLinked(context, ref, Uri.parse(address));
+  if (opensLink(address)) return openWebPage(context, ref, Uri.parse(address));
   if (address.startsWith('#')) {
     return opens((
       path: from,
