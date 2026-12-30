@@ -48,6 +48,7 @@ import '../model/review.dart';
 import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
+import '../model/scroll_stretch.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -5628,6 +5629,12 @@ final class ServerBackend implements Backend {
     token,
     noteKey: (await _notePair())?.publicKey,
   );
+
+  @override
+  Future<void> tellScrolled(List<ScrollStretch> stretches, {String? version}) =>
+      _api.tellScrolled([
+        for (final stretch in stretches) scrollStretchFrom(stretch),
+      ], version: version);
 
   /// The note key pair this app registers (SPEC §24), read from its
   /// keychain or made and kept there once a run, so that the register as it

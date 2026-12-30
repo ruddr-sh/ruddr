@@ -372,6 +372,17 @@ final class PageDepth extends PageEvent {
   final double y;
 }
 
+/// What a scroll of yours drew on the page, told once it came to rest (A746):
+/// how many of its frames [stood] how long until the next, in milliseconds, and
+/// how long it [took], the last of them too. Its script's frames, which its web
+/// view may scroll ahead of.
+final class PageDrew extends PageEvent {
+  const PageDrew({required this.stood, required this.took});
+
+  final Map<int, int> stood;
+  final Duration took;
+}
+
 /// Where each note's element and each question's is now, in the page's
 /// window, which is [viewport] big, as the page scrolls, resizes and
 /// changes, while something in the app follows them ([PageLayer.follows]):
@@ -2528,6 +2539,21 @@ class _WebSurface implements PageSurface {
         if (!_events.isClosed) _events.add(const PageSendKey());
       });
     }
+    on(
+      'ruddrDrew',
+      (json) => PageDrew(
+        stood: {
+          if (json['stood'] case final Map<Object?, Object?> stood)
+            for (final MapEntry(:key, :value) in stood.entries)
+              if ((int.tryParse('$key'), value) case (
+                final long?,
+                final num frames,
+              ))
+                long: frames.toInt(),
+        },
+        took: Duration(milliseconds: (json['took'] as num?)?.round() ?? 0),
+      ),
+    );
     on('ruddrPlaces', (json) {
       Map<String, Rect?> rects(Object? json) => {
         if (json is Map)

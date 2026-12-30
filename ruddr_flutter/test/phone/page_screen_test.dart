@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/call.dart';
@@ -142,8 +143,9 @@ Future<void> openAtQuestion(
   WidgetTester tester,
   FakePageWeb web, {
   required FakeBackend backend,
+  List<Override> overrides = const [],
 }) async {
-  await startPhoneWithPage(tester, backend, web);
+  await startPhoneWithPage(tester, backend, web, overrides: overrides);
   await showChat(tester, PagesPage.chat.id);
   await tester.tap(find.text('Open page'));
   await letPageSettle(tester);
@@ -157,8 +159,14 @@ Future<void> openFromCard(
   WidgetTester tester,
   FakePageWeb web, {
   FakeBackend? backend,
+  List<Override> overrides = const [],
 }) async {
-  await openAtQuestion(tester, web, backend: backend ?? twoNotesBackend());
+  await openAtQuestion(
+    tester,
+    web,
+    backend: backend ?? twoNotesBackend(),
+    overrides: overrides,
+  );
   await backToTheList(tester);
 }
 

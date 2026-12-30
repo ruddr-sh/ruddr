@@ -9,6 +9,7 @@ import '../shell/files_view.dart' show ChatCode;
 import '../shell/on_show.dart';
 import '../shell/phone_line.dart';
 import '../shell/review_pane.dart';
+import '../widgets/scrolled_in.dart';
 import 'page_screen.dart' show ListScreen;
 
 // A chat's Code on the phone (A156; review.md, *Round 4*, Where a review
@@ -57,13 +58,16 @@ class ReviewScreen extends ConsumerWidget {
     // On show while nothing stands over it (A280).
     return OnShow(
       active: PanelHere.showsIn(context),
-      child: ReviewPane(
-        key: ValueKey(review),
-        page: review,
-        expanded: false,
-        threads: code.reviewThreads,
-        shows: code.reviewShows,
-        goes: code.reviewGoes,
+      child: ScrolledIn(
+        view: ScrolledView.reviewCode,
+        child: ReviewPane(
+          key: ValueKey(review),
+          page: review,
+          expanded: false,
+          threads: code.reviewThreads,
+          shows: code.reviewShows,
+          goes: code.reviewGoes,
+        ),
       ),
     );
   }

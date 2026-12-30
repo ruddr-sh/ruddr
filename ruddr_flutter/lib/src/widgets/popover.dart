@@ -27,6 +27,7 @@ import 'lent_keys.dart';
 import 'menu_keys.dart';
 import 'on_top.dart';
 import 'pointer_gate.dart';
+import 'scrolled_in.dart';
 import 'state_fade.dart';
 import 'swiped_back.dart';
 import 'system_bars.dart';
@@ -888,7 +889,9 @@ class _PopoverState extends State<Popover> implements TickerProvider {
               onTapOutside: (_) => _close(),
               child: PointerGate.around(
                 this.context,
-                _taking(_owned(widget.panel(context, _close))),
+                ScrolledInSheet(
+                  child: _taking(_owned(widget.panel(context, _close))),
+                ),
               ),
             ),
           ),
@@ -1919,7 +1922,9 @@ class _SheetPageState extends State<_SheetPage>
                     child: RowMenus(
                       child: MenuHeld(
                         keys: route._menu,
-                        child: route._buildPanel(context),
+                        child: ScrolledInSheet(
+                          child: route._buildPanel(context),
+                        ),
                       ),
                     ),
                   ),

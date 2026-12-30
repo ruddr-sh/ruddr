@@ -35,6 +35,7 @@ import '../widgets/none_found.dart';
 import '../widgets/out_of_sight.dart';
 import '../widgets/popover.dart';
 import '../widgets/reported.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/side_roll.dart' show EdgeFades;
 import '../widgets/switch_band.dart';
 import '../widgets/unread_dot.dart';
@@ -598,8 +599,10 @@ class ProjectFiles extends ConsumerWidget {
               ],
             )
           : null,
-      builder: (context) =>
-          _view(context, files, worktree, switchRow, chatOpen: chatOpen),
+      builder: (context) => ScrolledIn(
+        view: ScrolledView.files,
+        child: _view(context, files, worktree, switchRow, chatOpen: chatOpen),
+      ),
     );
   }
 

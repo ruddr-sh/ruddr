@@ -61,6 +61,7 @@ import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/reported.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/still_bars.dart';
 import '../widgets/swiped_back.dart';
 import '../widgets/buttons.dart';
@@ -1018,6 +1019,9 @@ class _PagePaneState extends ConsumerState<PagePane>
         break;
       // Its host keeps them ([_placesMoved]).
       case PagePlaces() || PageDepth():
+        break;
+      // Its life's, for the app's count.
+      case PageDrew():
         break;
       // Files' alone (A731).
       case PageFileLink():

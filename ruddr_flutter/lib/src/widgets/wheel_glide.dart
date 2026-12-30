@@ -514,6 +514,16 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
   bool get movesItself => _movesItself || headsToFoot;
   var _movesItself = false;
 
+  /// Whether a glide of the app's own moves it now, wherever to, even one that
+  /// took over a scroll of yours before it rested, which Flutter tells nobody
+  /// ([ScrollPosition.userScrollDirection] stays as you left it): neither your
+  /// finger's, nor the fling or the wheel's glide that you set off.
+  bool get glidesItself => switch (activity) {
+    DragScrollActivity() || BallisticScrollActivity() || _Glide() => false,
+    final activity? => activity.isScrolling,
+    null => false,
+  };
+
   /// Moves it by [move], none of it a scroll of yours ([movesItself]).
   void itself(VoidCallback move) {
     _movesItself = true;

@@ -29,6 +29,7 @@ import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/in_column.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_list.dart';
 import '../widgets/touch_target.dart';
@@ -884,14 +885,17 @@ class _ThreadColumn extends StatelessWidget {
         color: palette.page,
         border: PixelBorder.of(context, left: BorderSide(color: palette.line)),
       ),
-      child: FollowsFoot(
-        entries: entries,
-        calls: calls,
-        sends: sends,
-        toFoot: toFoot,
-        onToFoot: onToFoot,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-        child: child,
+      child: ScrolledIn(
+        view: ScrolledView.thread,
+        child: FollowsFoot(
+          entries: entries,
+          calls: calls,
+          sends: sends,
+          toFoot: toFoot,
+          onToFoot: onToFoot,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+          child: child,
+        ),
       ),
     );
   }

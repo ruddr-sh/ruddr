@@ -26,6 +26,7 @@ import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show KeyArea;
 import '../widgets/least_height.dart';
 import '../widgets/out_of_sight.dart';
+import '../widgets/scrolled_in.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../widgets/zoom.dart';
@@ -585,7 +586,9 @@ class WindowBody extends HookConsumerWidget {
               child: const LeastHeight(
                 least: _railLeast,
                 alignment: Alignment.topCenter,
-                child: KeyArea(child: Rail()),
+                child: KeyArea(
+                  child: ScrolledIn(view: ScrolledView.home, child: Rail()),
+                ),
               ),
             ),
           ),
@@ -2984,15 +2987,18 @@ class _CodeShows extends ConsumerWidget {
           child: PlaceHere(
             place: (PlaceKind.page, review),
             child: FacePlace(
-              child: ReviewPane(
-                key: ValueKey(review),
-                page: review,
-                expanded: shown.whole,
-                threads: code.reviewThreads,
-                shows: code.reviewShows,
-                goes: code.reviewGoes,
-                onBack: ref.read(sidePanelProvider.notifier).goBack,
-                backTip: ref.backTipOf(owner, (PlaceKind.page, review)),
+              child: ScrolledIn(
+                view: ScrolledView.reviewCode,
+                child: ReviewPane(
+                  key: ValueKey(review),
+                  page: review,
+                  expanded: shown.whole,
+                  threads: code.reviewThreads,
+                  shows: code.reviewShows,
+                  goes: code.reviewGoes,
+                  onBack: ref.read(sidePanelProvider.notifier).goBack,
+                  backTip: ref.backTipOf(owner, (PlaceKind.page, review)),
+                ),
               ),
             ),
           ),

@@ -95,6 +95,7 @@ import '../model/review.dart';
 import '../model/review_arrival.dart';
 import '../model/review_tests.dart';
 import '../model/role.dart';
+import '../model/scroll_stretch.dart';
 import '../model/shortcuts.dart';
 import '../model/state.dart';
 import '../model/thread.dart';
@@ -15788,6 +15789,16 @@ class FakeBackend implements Backend {
     }
     devices.add(token);
   }
+
+  /// What it was told of your scrolls, a call at a time, with the version that
+  /// told each.
+  final scrolled = <({List<ScrollStretch> stretches, String? version})>[];
+
+  @override
+  Future<void> tellScrolled(
+    List<ScrollStretch> stretches, {
+    String? version,
+  }) async => scrolled.add((stretches: stretches, version: version));
 
   /// Where this app stands with the server's pairing (S269): paired, as an
   /// app already is, unless a test sets another.

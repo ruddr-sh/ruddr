@@ -15,6 +15,7 @@ import 'shell/goes_on_closed.dart' show GoesOnClosed;
 import 'shell/key_layout_reader.dart' show KeyLayoutWatch;
 import 'shell/on_show.dart';
 import 'shell/page_web.dart';
+import 'shell/scroll_frames.dart' show ScrollFrames;
 import 'shell/sends_go_on.dart';
 import 'shell/sign_in_start.dart';
 import 'shell/system_drops.dart';
@@ -70,7 +71,10 @@ class RuddrApp extends ConsumerWidget {
         themeAnimationDuration: Duration.zero,
         // Every scroll view takes the app's one scrollbar (scroll.md).
         scrollBehavior: const AppScrollBehavior(),
-        builder: (context, child) => AppRoot(child: DropsHeard(child: child!)),
+        // Each scroll of yours tells how late its frames came (A746).
+        builder: (context, child) => ScrollFrames(
+          child: AppRoot(child: DropsHeard(child: child!)),
+        ),
         home: const _Frame(),
       ),
     );

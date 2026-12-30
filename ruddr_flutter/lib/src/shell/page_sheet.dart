@@ -426,7 +426,10 @@ class _PageSheetState extends State<PageSheet>
           ),
         );
         // What stands in it goes by its ground (L744).
-        final content = StandingOn(raised: true, child: holds);
+        final content = StandingOn(
+          raised: true,
+          child: ScrolledInSheet(child: holds),
+        );
         final beside = Sizes.of(context).besideSheet(
           room.maxWidth,
           ratio: MediaQuery.devicePixelRatioOf(context),

@@ -68,6 +68,8 @@ import '../widgets/primary_key.dart';
 ///   and its states, and finds each element again as the page changes, by its
 ///   text first, then its path, telling the app `ruddrFound` when what it
 ///   finds changes, with each question's element's words.
+/// - **What your scrolls draw:** `ruddrDrew`, once a scroll of yours has come to
+///   rest (A746): how many of its frames stood how long, and how long it took.
 /// - **Where the page is:** `ruddrAddress` as the page loads and at each
 ///   address it goes to, or writes itself as its tabs are picked, with the
 ///   state's name: the text of the page's tab for it (`[role=tab]`), as
@@ -654,8 +656,9 @@ const _script = r'''
   let placing = 0;
   // Each frame that draws the layer. After a scroll there's one more, with
   // none since the last, at which the page is at rest.
-  function place() {
+  function place(now) {
     placing = 0;
+    counts(now);
     moving = scrolled;
     scrolled = false;
     stand();
@@ -1892,6 +1895,64 @@ const _script = r'''
   let wheelTo = null;
   addEventListener('scrollend', () => { wheelTo = null; }, { passive: true });
 
+  // ---- What a scroll of yours draws (A746): by a finger, the wheel or a
+  // touchpad, never the app's own nor the page's. Each frame that scrolls
+  // counts, by how long it stood until the next, which the layer asks for after
+  // each ([place]): this asks for none. It's over once [restsAfter] ms went by
+  // with no scroll, as a finger's moves come further apart than a fast screen's
+  // frames; or once what isn't its own takes over, none of whose frames count.
+  const restsAfter = 150;
+  // How long after your hand's move, at the most, a scroll is still its own.
+  const handFor = 500;
+  let hand = -Infinity;
+  let run = null;
+  const byHand = () => { hand = performance.now(); };
+  addEventListener('scroll', () => {
+    const now = performance.now();
+    if (!run && now - hand < handFor) run = { began: null, at: null, until: 0, stood: {}, rest: 0, due: false, scrolledAt: 0 };
+    if (run) run.scrolledAt = now;
+  }, { capture: true, passive: true });
+  // The frame that scrolled last stood until [now].
+  function stoodUntil(now) {
+    if (run.at === null) return;
+    const ms = Math.round(now - run.at);
+    run.stood[ms] = (run.stood[ms] || 0) + 1;
+    run.until = now;
+    run.at = null;
+  }
+  function counts(now) {
+    if (!run) return;
+    stoodUntil(now);
+    if (!scrolled) {
+      if (run.due) rested();
+      return;
+    }
+    if (run.began === null) run.began = now;
+    run.at = now;
+    run.due = false;
+    clearTimeout(run.rest);
+    run.rest = setTimeout(timeUp, restsAfter);
+  }
+  // A page held longer than that hasn't drawn its next frame yet, which says
+  // whether it scrolls on.
+  function timeUp() {
+    if (run.at === null) rested();
+    else run.due = true;
+  }
+  // Your hand's move that scrolled it is spent with it; a newer one, whose scroll
+  // the browser is yet to tell, begins the next.
+  function rested() {
+    if (!run) return;
+    if (hand <= run.scrolledAt) hand = -Infinity;
+    stoodUntil(performance.now());
+    clearTimeout(run.rest);
+    const { began, until, stood } = run;
+    run = null;
+    if (began !== null) send('ruddrDrew', { stood, took: Math.round(until - began) });
+  }
+  // Out of sight, a page draws no frame.
+  document.addEventListener('visibilitychange', rested);
+
   // The frame that takes the page on after a flick over the app's margin
   // (A694); 0 once it stands. A touch, the wheel or a key on the page ends
   // it, as does each scroll the app asks for. While it goes, a notch of the
@@ -1899,13 +1960,19 @@ const _script = r'''
   // once, beside the script, and the flight's next frame took that back.
   let flight = 0;
   const wheelWaits = { capture: true, passive: false };
-  const lands = () => {
+  const stops = () => {
     cancelAnimationFrame(flight);
     flight = 0;
-    removeEventListener('wheel', lands, wheelWaits);
+    removeEventListener('wheel', stops, wheelWaits);
   };
+  const lands = () => { stops(); rested(); hand = -Infinity; };
   for (const own of ['pointerdown', 'touchstart', 'keydown']) {
     addEventListener(own, lands, { capture: true, passive: true });
+  }
+  // Your hand scrolls it, as the browser tells; the app's calls that take your
+  // hand's moves to the page say so themselves.
+  for (const own of ['wheel', 'touchmove']) {
+    addEventListener(own, (e) => { if (e.isTrusted) byHand(); }, { capture: true, passive: true });
   }
 
   let scalableText = false;
@@ -2101,8 +2168,9 @@ const _script = r'''
     // one takes the page, as Edge's do, not from where the page stands on
     // its way (L113).
     scrollDown(by, glides) {
-      lands();
+      stops();
       stir();
+      byHand();
       const root = document.scrollingElement;
       if (!glides) {
         wheelTo = null;
@@ -2118,8 +2186,9 @@ const _script = r'''
     // slowing as the app's own scrolls do (Flutter's
     // ClampingScrollSimulation), after a flick over the app's margin (A694).
     flyOn(by, speed) {
-      lands();
+      stops();
       stir();
+      byHand();
       wheelTo = null;
       const root = document.scrollingElement;
       const from = root.scrollTop;
@@ -2130,9 +2199,9 @@ const _script = r'''
         const t = Math.min(1, Math.max(0, now - began) / takes);
         root.scrollTo({ top: from + by * (1 - Math.pow(1 - t, slows)), behavior: 'instant' });
         if (t < 1) flight = requestAnimationFrame(frame);
-        else lands();
+        else stops();
       };
-      addEventListener('wheel', lands, wheelWaits);
+      addEventListener('wheel', stops, wheelWaits);
       flight = requestAnimationFrame(frame);
       return true;
     },
@@ -2151,8 +2220,9 @@ const _script = r'''
     // at once, as Edge follows the fingers. Where it lands on a whole
     // pixel short of or past the move, the difference goes with the next.
     pan(x, y, dx, dy) {
-      lands();
+      stops();
       stir();
+      byHand();
       const by = (el, left, top) => {
         const rest = panRests.get(el) || { left: 0, top: 0 };
         const want = { left: el.scrollLeft + left + rest.left, top: el.scrollTop + top + rest.top };
