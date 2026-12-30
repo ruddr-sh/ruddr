@@ -14,15 +14,16 @@ import '../serial.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
+import '../word_list.dart';
 import 'ci_deal.dart' show FlakesException;
 import 'dealt_here.dart';
 import 'landing.dart';
 import 'team_settings.dart' show LandTries;
+import 'test_names.dart';
 import 'try_deal.dart';
 import 'try_report.dart';
 import 'units.dart';
 import 'wakes.dart' show Wakes;
-import 'word_list.dart';
 
 /// The members' tests on GitHub's machines before a unit is handed in
 /// (S679; team/p33 A), for a project whose settings name the workflow that
@@ -788,7 +789,7 @@ final class Tries {
     if (!dealsHere(workflow)) return null;
     final held = {
       for (final file in await _landing.filesAt(folder, tree, const []))
-        if (file.endsWith('_test.dart')) file,
+        if (isNamedAsTest(file)) file,
     };
     try {
       return await dealtHere(folder, asked, held: held);

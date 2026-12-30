@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import '../word_list.dart';
 
 /// The blocks of a decision's Markdown, as its agent sends it on standard
 /// input (decisions.md, The decision's format): `q` is the `#` line, `ctx`
@@ -227,7 +228,7 @@ String _lineFed(String markdown) => markdown.replaceAll(RegExp('\r\n?'), '\n');
   if (named.length > 1 && written) {
     throw _invalid(
       'option "${option.group(1)}" names ${named.length} states, '
-      '${named.join(' and ')}: an option names the one it\'s drawn in, '
+      '${wordList(named)}: an option names the one it\'s drawn in, '
       'as {#a-optb}',
     );
   }

@@ -1866,11 +1866,11 @@ query($ids: [ID!]!) {
       } on GitHubException catch (error) {
         throw refusal(
           AgentErrorKind.failed,
-          '${went.isEmpty ? 'GitHub didn\'t take' : 'GitHub took ${went.join(' and ')}, but not'} '
+          '${went.isEmpty ? 'GitHub didn\'t take' : 'GitHub took ${wordList(went)}, but not'} '
           'your reply on $lines: ${error.message}. It and the replies '
           'after it stay drafts',
           says:
-              '${went.isEmpty ? '' : 'GitHub took ${went.join(' and ')}. '}${error.says} Your reply on $lines and the replies after it stay drafts.',
+              '${went.isEmpty ? '' : 'GitHub took ${wordList(went)}. '}${error.says} Your reply on $lines and the replies after it stay drafts.',
           at: error.until,
         );
       }
@@ -1878,7 +1878,7 @@ query($ids: [ID!]!) {
         throw AgentException(
           kind: AgentErrorKind.failed,
           message:
-              '${went.isEmpty ? '' : 'GitHub took ${went.join(' and ')}. '}'
+              '${went.isEmpty ? '' : 'GitHub took ${wordList(went)}. '}'
               'GitHub didn\'t answer, so it may have taken your reply on '
               '$lines. Your next Post review looks for it first, and the '
               'replies after it stay drafts',
@@ -2365,7 +2365,7 @@ query($ids: [ID!]!) {
       if (before[1] != after[1]) 'the PR\'s branch',
       if (before[2] != after[2]) 'your drafts',
     ];
-    return '${moved.join(' and ')} moved since you read '
+    return '${wordList(moved)} moved since you read '
         '${moved.length == 1 && moved.single == 'the PR\'s branch' ? 'it' : 'them'}';
   }
 
@@ -2704,10 +2704,7 @@ query($ids: [ID!]!) {
   /// [_quotedChars].
   static String _quoted(List<ReviewGitHubComment> comments) => [
     for (final comment in comments)
-      '@${comment.who}: ${switch (comment.body.replaceAll(RegExp(r'\s+'), ' ').trim()) {
-        final words when words.length > _quotedChars => '${words.substring(0, _quotedChars - 1)}…',
-        final words => words,
-      }}',
+      '@${comment.who}: ${onOneLine(comment.body, max: _quotedChars)}',
   ].join('\n');
 
   /// How many characters of a GitHub comment a note quotes.

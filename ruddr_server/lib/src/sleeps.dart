@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'agents/restart_words.dart' show clockWords;
 import 'machine/libc.dart' show macAwake;
+import 'said_time.dart';
 import 'server_clock.dart';
 import 'tells_in_order.dart';
 
@@ -124,8 +124,8 @@ final class Sleeps {
     if (asleep <= every) return false;
     _log(
       'the computer slept from '
-      '${clockWords(last.at.toLocal(), now: at.toLocal())} to '
-      '${clockWords(at.toLocal(), now: at.toLocal())}',
+      '${timeInWords(last.at.toLocal(), now: at.toLocal())} to '
+      '${timeInWords(at.toLocal(), now: at.toLocal())}',
     );
     final slept = (from: last.at, to: at, asleep: asleep);
     _past.add(slept);

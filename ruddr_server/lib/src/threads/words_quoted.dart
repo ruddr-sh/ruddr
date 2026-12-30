@@ -1,11 +1,11 @@
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../transcripts/adapter.dart' show imageMark, withImageMarks;
 
 /// [words], the words a note or a thread is on, as its line to its agent
 /// quotes them (S409; docs.md, A note on words): `the words “opens the
 /// page”`, whole, on one line, each run of whitespace one space.
-String wordsQuoted(QuotedWords words) =>
-    'the words “${words.text.replaceAll(RegExp(r'\s+'), ' ').trim()}”';
+String wordsQuoted(QuotedWords words) => 'the words “${onOneLine(words.text)}”';
 
 /// What a thread on [words] tells its agent after your words that start it
 /// (S409): an empty line, then `on the words “…”` ([wordsQuoted]); nothing

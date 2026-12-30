@@ -13,6 +13,7 @@ import '../generated/protocol.dart';
 import '../said_duration.dart';
 import '../serial.dart';
 import '../server_clock.dart';
+import '../word_list.dart';
 import 'endpoint_key.dart';
 
 /// Anywhere's endpoint on this server (S479; anywhere.md, How the two meet,
@@ -456,11 +457,11 @@ final class AnywhereEndpoint {
     _endpoint = endpoint;
     _log(
       'your phones reach this server through Anywhere as ${key.id}, '
-      'directly at ${endpoint.boundSockets.join(' and ')}'
-      '${dialed.isEmpty ? '' : ', and through ${dialed.join(' and ')}'}',
+      'directly at ${wordList(endpoint.boundSockets)}'
+      '${dialed.isEmpty ? '' : ', and through ${wordList(dialed)}'}',
     );
     if (dialed.isNotEmpty) {
-      _dialed = dialed.join(' and ');
+      _dialed = wordList(dialed);
       _lost();
       _relayStatus = endpoint.homeRelayStatus().listen(
         (statuses) => _told(endpoint, statuses),

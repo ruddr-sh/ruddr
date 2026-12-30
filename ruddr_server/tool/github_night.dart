@@ -50,6 +50,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/said_duration.dart';
+
 import 'ci_finding.dart';
 import 'test_batches.dart' show testFilesOn, testFilesTagged;
 
@@ -236,8 +238,8 @@ final class GitHubRuns {
       if (going >= longest || !started && going >= patience) {
         lateSince ??= now;
         final how = started
-            ? 'it was still going after ${_took(going)}'
-            : 'it never started: still $status after ${_took(going)}';
+            ? 'it was still going after ${saidDuration(going)}'
+            : 'it never started: still $status after ${saidDuration(going)}';
         Exception without(String why) =>
             started ? _Lost('$how, $why') : _Unstarted('$how, $why');
         // Else it would hold machines the day's checks need.
@@ -246,7 +248,7 @@ final class GitHubRuns {
         final failing = now.difference(lateSince);
         if (failing >= patience) {
           throw without(
-            'and gh run cancel failed for ${_took(failing)}, so it may '
+            'and gh run cancel failed for ${saidDuration(failing)}, so it may '
             'go on: ${_failed(cancel)}',
           );
         }
@@ -258,7 +260,7 @@ final class GitHubRuns {
         lateSince = null;
       }
       if (status != last || now.difference(said) >= sayEvery) {
-        say('${run.listed}: $status after ${_took(going)}');
+        say('${run.listed}: $status after ${saidDuration(going)}');
         last = status;
         said = now;
       }
@@ -314,7 +316,7 @@ final class GitHubRuns {
       final failing = _now().difference(since);
       final call = 'gh ${args.take(2).join(' ')}';
       final late = failing >= patience
-          ? '$call failed for ${_took(failing)}: $words'
+          ? '$call failed for ${saidDuration(failing)}: $words'
           : null;
       failed?.call(words, late: late);
       if (late != null) throw _Lost(late);
@@ -330,14 +332,6 @@ String _failed(({int exit, String out, String err}) ran) =>
       '' => 'exit ${ran.exit}',
       final words => words,
     };
-
-/// [took] in words, as a night's line says it: `6 h`, `1 h 24 min`,
-/// `12 min`.
-String _took(Duration took) => [
-  if (took.inHours > 0) '${took.inHours} h',
-  if (took.inHours == 0 || took.inMinutes % 60 > 0)
-    '${took.inMinutes % 60} min',
-].join(' ');
 
 String _oneLine(String words) => words.trim().replaceAll(RegExp(r'\s+'), ' ');
 

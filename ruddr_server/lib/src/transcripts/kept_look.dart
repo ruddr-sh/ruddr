@@ -1,11 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/find_words.dart';
 
+import '../reads_aside.dart';
 import 'said_words.dart';
 
 /// What a look through kept words is asked: the words, as you typed them; the
@@ -59,59 +59,17 @@ final class KeptLook {
     required void Function(List<LookTold> found, int through) told,
     required void Function(String? failed) over,
   }) {
-    final from = ReceivePort('look');
-    SendPort? stop;
-    var ended = false;
-    void end([String? failed]) {
-      from.close();
-      if (ended) return;
-      ended = true;
-      over(failed);
-    }
-
-    from.listen((said) {
-      switch (said) {
-        case final SendPort to:
-          stop = to;
-          if (!ended) return;
-          to.send(null);
-          from.close();
-        case (:final List<LookTold> found, :final int through):
-          if (!ended) told(found, through);
-        case true:
-          end();
-        case [final Object? error, _]:
-          end('$error'.split('\n').first.split(':').first);
-        case _:
-          end('it stopped');
-      }
-    });
-    unawaited(
-      Isolate.spawn(
-        _run,
-        (ask: ask, to: from.sendPort),
-        onError: from.sendPort,
-        onExit: from.sendPort,
-        debugName: 'look',
-      ).then<void>((_) {}, onError: (Object error) => end('$error')),
+    return readTelling<LookAsk, LookSaid>(
+      _run,
+      ask,
+      name: 'look',
+      told: (said) => told(said.found, said.through),
+      over: over,
     );
-    return () {
-      if (ended) return;
-      ended = true;
-      // Kept open until it can be told, where it isn't up yet.
-      if (stop case final stop?) {
-        stop.send(null);
-        from.close();
-      }
-    };
   }
 
-  static Future<void> _run(({LookAsk ask, SendPort to}) start) async {
-    final stop = ReceivePort('stop look');
-    var stopped = false;
-    stop.listen((_) => stopped = true);
-    start.to.send(stop.sendPort);
-    final (:words, :chats, :most) = start.ask;
+  static Future<void> _run(LookAsk ask, ReadTold<LookSaid> to) async {
+    final (:words, :chats, :most) = ask;
     final asked = FindWords.of(words);
     final look = SaidLook(asked);
     final buffer = Uint8List(_piece);
@@ -120,7 +78,7 @@ final class KeptLook {
     var (through, toldThrough) = (0, 0);
     void tell() {
       if (found.isEmpty && through == toldThrough) return;
-      start.to.send((found: found, through: through));
+      to.tell((found: found, through: through));
       found = [];
       toldThrough = through;
       since.reset();
@@ -137,25 +95,22 @@ final class KeptLook {
         continue;
       }
       try {
-        var to = size;
-        while (to > 0 && !stopped) {
-          to = _lookBefore(file, to, buffer, look, chat);
+        var before = size;
+        while (before > 0 && !to.stopped()) {
+          before = _lookBefore(file, before, buffer, look, chat);
           // What stops it comes between two pieces.
           await Future<void>.delayed(Duration.zero);
         }
       } finally {
         await file.close();
       }
-      if (stopped) break;
+      if (to.stopped()) return;
       if (chat.count > 0) found.add(chat.tells(asked));
       through = index + 1;
       if (since.elapsed >= tellsEvery) tell();
     }
     through = chats.length;
-    stop.close();
-    if (stopped) return;
     tell();
-    start.to.send(true);
   }
 
   /// Looks through the piece of [file] before [to], whole lines alone, for

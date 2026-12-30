@@ -5,6 +5,7 @@ import '../agents/taught_skills.dart' show TaughtSkills;
 import '../agents/unread_names.dart' show OnUnread, UnreadIn;
 import '../cron.dart' show localOffsetAt;
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import 'entry.dart';
 import 'handover_note.dart' show handoverNoteIn;
 import 'launch_reads.dart' show VersionNamed;
@@ -1205,16 +1206,6 @@ const toolTextLimit = 4096;
 /// and Codex's MCP calls, as Claude's do (L220).
 String firstStringOf(Map<dynamic, dynamic> input) =>
     oneLine(input.values.whereType<String>().firstOrNull ?? '');
-
-/// One line of at most [max] characters: the start of [text]'s first
-/// non-blank line.
-String oneLine(String text, {int max = 200}) {
-  final line = text
-      .split('\n')
-      .map((line) => line.trim())
-      .firstWhere((line) => line.isNotEmpty, orElse: () => '');
-  return line.length <= max ? line : '${line.substring(0, max - 1)}…';
-}
 
 /// [title], a chat's as its agent titled it or its first message names it,
 /// without the full stop that closes it (L605): a sentence's own, as a name

@@ -11,6 +11,7 @@ import '../serial.dart';
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
+import '../word_list.dart';
 import 'chat_list.dart';
 import 'compactions.dart';
 import 'pause_steps.dart';
@@ -1308,14 +1309,9 @@ final class Pauses {
 
   /// The names [chatIds] show, as a refusal tells them to a person (S839):
   /// `reviewer and tester`; an agent for a chat with no name yet.
-  String namesOf(Iterable<int> chatIds) {
-    final names = [
-      for (final chatId in chatIds) list.shownNameOf(chatId) ?? 'an agent',
-    ];
-    return names.length < 2
-        ? names.join()
-        : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-  }
+  String namesOf(Iterable<int> chatIds) => wordList([
+    for (final chatId in chatIds) list.shownNameOf(chatId) ?? 'an agent',
+  ]);
 
   /// Asks [move] of chat [chatId]'s record; its refusal is the record's
   /// log's, and a failure to store it is logged.

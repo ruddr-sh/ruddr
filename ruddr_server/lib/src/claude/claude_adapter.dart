@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:ruddr_client/cli_answer.dart';
 
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/handover_note.dart' show handoverNoteIn;

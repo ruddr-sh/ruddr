@@ -74,11 +74,11 @@ void main() {
       });
 
       test(
-        "then after 6 h it goes on without it, saying so, with the run's page.",
+        "then after 6h it goes on without it, saying so, with the run's page.",
         () {
           expect(
             (result.lost, result.url),
-            ('it was still going after 6 h, so it was cancelled', page),
+            ('it was still going after 6h, so it was cancelled', page),
           );
         },
       );
@@ -92,7 +92,7 @@ void main() {
   test(
     "Given GitHub, which takes the night's run and keeps it queued, "
     'when the night waits for it, '
-    'then after 1 h it cancels it and goes on, saying that it never started.',
+    'then after 1h it cancels it and goes on, saying that it never started.',
     () async {
       final (:result, :calls) = await followed(
         (call, after) => switch (call) {
@@ -105,7 +105,7 @@ void main() {
       expect(
         (result.unstarted, calls.last),
         (
-          'it never started: still queued after 1 h, so it was cancelled',
+          'it never started: still queued after 1h, so it was cancelled',
           'run cancel 7',
         ),
       );
@@ -134,7 +134,7 @@ void main() {
           calls.where((call) => call == 'run cancel 7').length,
         ),
         (
-          'it never started: still queued after 1 h 2 min, so it was cancelled',
+          'it never started: still queued after 1h 2m, so it was cancelled',
           3,
         ),
       );
@@ -144,7 +144,7 @@ void main() {
   test(
     "Given GitHub, which keeps the night's run queued and refuses to cancel it, "
     'when the night waits for it, '
-    "then after 1 h of trying it goes on, saying in gh's words that the run may go on, with its page.",
+    "then after 1h of trying it goes on, saying in gh's words that the run may go on, with its page.",
     () async {
       final (:result, calls: _) = await followed(
         (call, after) => switch (call) {
@@ -158,8 +158,8 @@ void main() {
       expect(
         (result.unstarted, result.url),
         (
-          'it never started: still queued after 2 h, and gh run cancel '
-              'failed for 1 h, so it may go on: HTTP 500: Internal Server '
+          'it never started: still queued after 2h, and gh run cancel '
+              'failed for 1h, so it may go on: HTTP 500: Internal Server '
               'Error',
           page,
         ),
@@ -216,7 +216,7 @@ void main() {
   test(
     'Given GitHub out of reach all night, '
     "when the night starts its run, "
-    'then it tries for 1 h and goes on without it, saying so in gh\'s words.',
+    'then it tries for 1h and goes on without it, saying so in gh\'s words.',
     () async {
       final (:result, calls: _) = await followed(
         (call, after) => throw _Fails(
@@ -228,7 +228,7 @@ void main() {
       expect(
         (result.unstarted, result.url),
         (
-          'gh workflow run failed for 1 h: error connecting to '
+          'gh workflow run failed for 1h: error connecting to '
               'api.github.com check your internet connection or '
               'https://githubstatus.com',
           null,

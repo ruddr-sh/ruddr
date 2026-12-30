@@ -11,6 +11,7 @@ import '../projects/ruddr_folder.dart';
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../serial.dart';
 import '../starts/limits.dart';
+import '../whole_file.dart';
 import 'packed_patches.dart';
 import 'team_settings.dart' show LandGenerator;
 
@@ -421,12 +422,11 @@ final class MigrationRemakeFolder {
   /// Keeps [verdict] for the patch whose sha256 is [sha], written whole
   /// first under a name of this folder's own, as the other folder of its
   /// repository may keep one for the same patch at once.
-  Future<void> keepVerdict(String sha, String verdict) async {
-    await Directory(_verdicts).create(recursive: true);
-    final part = File('$_verdicts/$sha.${path.hashCode}.part');
-    await part.writeAsString('$verdict\n', flush: true);
-    await part.rename('$_verdicts/$sha');
-  }
+  Future<void> keepVerdict(String sha, String verdict) => writeFileWhole(
+    '$_verdicts/$sha',
+    '$verdict\n',
+    part: '$_verdicts/$sha.${path.hashCode}.part',
+  );
 
   /// [run], once the makes before it in this folder ended.
   Future<T> locked<T>(Future<T> Function() run) =>

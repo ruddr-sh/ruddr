@@ -8,6 +8,7 @@ import 'package:yaml_edit/yaml_edit.dart';
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
 import '../languages/languages.dart';
+import '../whole_file.dart';
 import 'folder_paths.dart';
 import 'login_shell.dart';
 import 'programs.dart';
@@ -378,9 +379,12 @@ final class ThisMachine {
         default:
           throw MachineException('$path holds no settings by name');
       }
-      final part = File('${file.parent.path}/.$settingsName.part');
-      await part.writeAsString('$editor', flush: true);
-      await part.rename(path);
+      await writeFileWhole(
+        path,
+        '$editor',
+        makesFolder: false,
+        part: '${file.parent.path}/.$settingsName.part',
+      );
     } on FileSystemException catch (error) {
       throw MachineException(
         '$path can\'t be written: '

@@ -8,6 +8,7 @@ import 'package:yaml/yaml.dart';
 import '../agents/agent_programs.dart';
 import '../decisions/ref_follow.dart';
 import '../file_watch.dart';
+import '../front_matter.dart';
 import '../generated/protocol.dart';
 import '../held_read.dart';
 import '../refusals.dart';
@@ -1038,17 +1039,13 @@ String teamText(TeamTemplate template) {
 ///
 /// Throws [FormatException] for a text with no frontmatter.
 ({List<String> frontmatter, String body}) _split(String text) {
-  final lines = text.replaceAll('\r\n', '\n').split('\n');
-  if (lines.first.trimRight() != '---') {
-    throw const FormatException('no frontmatter: the file starts with ---');
+  if (frontMatterOf(text) case (:final lines, :final body)) {
+    return (frontmatter: lines, body: body);
   }
-  final end = lines.indexWhere((line) => line.trimRight() == '---', 1);
-  if (end < 0) {
-    throw const FormatException('its frontmatter has no closing ---');
-  }
-  return (
-    frontmatter: lines.sublist(1, end),
-    body: lines.sublist(end + 1).join('\n').trim(),
+  throw FormatException(
+    opensFrontMatter(text)
+        ? 'its frontmatter has no closing ---'
+        : 'no frontmatter: the file starts with ---',
   );
 }
 

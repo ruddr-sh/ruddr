@@ -216,7 +216,12 @@ final class ChatFinds {
       said.kind,
       said.at,
       said.excerpt,
-      by: typed ?? other?.memberName ?? other?.name ?? fromTerminal,
+      by:
+          typed ??
+          (other == null ? null : list?.shownNameOf(other.id!)) ??
+          other?.memberName ??
+          other?.name ??
+          fromTerminal,
       bySeed: other?.avatarSeed,
     );
   }

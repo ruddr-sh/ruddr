@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../agents/agent_program.dart';
+import '../agents/launch_choices.dart';
 import '../agents/left_out.dart';
 import '../agents/limit_questions.dart';
 import '../agents/trust_questions.dart';
@@ -133,28 +134,12 @@ final class ClaudeProgram extends AgentProgram {
   };
 
   @override
-  ({String? model, String? effort, String? permissionMode}) choicesIn(
-    List<String> argv,
-  ) {
-    String? model;
-    String? effort;
-    String? permissionMode;
-    for (var i = 0; i + 1 < argv.length; i++) {
-      final (flag, value) = (argv[i], argv[i + 1]);
-      switch (flag) {
-        case '--model':
-          model = value;
-        case '--effort':
-          effort = value;
-        case '--permission-mode':
-          permissionMode = value;
-        default:
-          continue;
-      }
-      i++;
-    }
-    return (model: model, effort: effort, permissionMode: permissionMode);
-  }
+  LaunchChoices choicesIn(List<String> argv) => launchChoicesIn(
+    argv,
+    model: const ['--model'],
+    effort: const ['--effort'],
+    permissionMode: const ['--permission-mode'],
+  );
 
   // 2. Its role and Ruddr's skills.
 

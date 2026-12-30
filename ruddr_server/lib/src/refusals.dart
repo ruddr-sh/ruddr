@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'agents/restart_words.dart' show clockWords;
 import 'generated/protocol.dart';
+import 'said_time.dart';
 
 /// What the words for a person call the machine the server runs on, as the
 /// app does (S839).
@@ -35,7 +35,7 @@ AgentException refusal(
 /// later, and maybe elsewhere (S846).
 String saysWhole(String says, DateTime? at) => at == null
     ? says
-    : says.replaceAll('{at}', clockWords(at.toLocal(), now: null));
+    : says.replaceAll('{at}', timeInWords(at.toLocal(), now: null));
 
 /// What a person reads of a refusal for what isn't there, whose [AgentException]
 /// has no words of its own for them.

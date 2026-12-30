@@ -7,6 +7,7 @@ import 'package:ruddr_client/message_words.dart'
 
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import 'entry.dart';
 import 'find_scan.dart' show SaidFound;
 import 'thread_routing.dart' show threadTagIn;
@@ -38,12 +39,6 @@ ChatFoundKind? foundAs(ChatItem item) => switch (item.kind) {
   return (kind: kind, words: onOneLine(messageWordsOf(said)));
 }
 
-/// [text] on one line, each run of spaces one, with none of the signs that
-/// end a line's words ([KeptSaid]).
-String onOneLine(String text) => text.replaceAll(_spaces, ' ').trim();
-
-final _spaces = RegExp(r'[\s\x00-\x1f]+');
-
 /// [text], a message of yours, without its images' paths and the marks
 /// that stand for them: they're no words of yours. A mark within your
 /// words, `[image 1]`, is one where your bubble draws the image there
@@ -73,7 +68,8 @@ final class KeptSaid {
     this.mail,
   });
 
-  /// On one line ([onOneLine]); the names of a message's images each apart
+  /// On one line, with none of the signs that end a line's words in the file
+  /// they're kept in ([onOneLine]); the names of a message's images each apart
   /// ([apart]), as a Find looks in one at a time.
   final String words;
   final ChatFoundKind kind;

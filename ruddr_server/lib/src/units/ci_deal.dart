@@ -8,6 +8,8 @@ import 'dart:io';
 
 import 'package:yaml/yaml.dart';
 
+import 'test_names.dart';
+
 /// The workflow whose jobs the hunt's machines are set up as.
 const ciWorkflow = '.github/workflows/ci.yml';
 
@@ -51,7 +53,7 @@ Map<String, List<String>> ciFilesByPart(
   for (final file in {...files}) {
     final part = partOf(file);
     if (part == null ||
-        !file.endsWith('_test.dart') ||
+        !isNamedAsTest(file) ||
         !File('$root/$file').existsSync()) {
       throw FlakesException(
         'no part runs $file: give a test file of a part\'s from the '

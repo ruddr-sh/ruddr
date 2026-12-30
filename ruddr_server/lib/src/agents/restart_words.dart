@@ -1,4 +1,6 @@
 import '../generated/protocol.dart' show ToolKind;
+import '../said_time.dart';
+import '../word_list.dart';
 import 'named_command.dart';
 
 /// hc's reason for a terminal its own stop ended, as by `hc server stop`
@@ -80,12 +82,12 @@ String restartLine({
   bool crons = false,
   String? waited,
 }) {
-  final clock = clockWords(at, now: now);
-  final ended = [
+  final clock = timeInWords(at, now: now);
+  final ended = wordList([
     // What it waited for says it was in its turn.
     if (turn && waited == null) 'your turn',
     if (commands.isNotEmpty) commandsWords(commands),
-  ].join(' and ');
+  ]);
   // One allowed or not beside it is a command too: "it" would be either.
   final looks = switch (commands.length) {
     0 => null,
@@ -157,7 +159,7 @@ String movedEndingLine({
   required List<String> commands,
   required bool before,
 }) {
-  final clock = clockWords(at, now: now);
+  final clock = timeInWords(at, now: now);
   if (before) {
     return from == null
         ? 'Your terminal ended at $clock, and with it '
@@ -170,17 +172,6 @@ String movedEndingLine({
     null => _countOf(commands, '${from ?? 'you'} had running'),
   };
   return 'As the chat moved at $clock, $names ended.';
-}
-
-/// [at]'s time, as `22:17`, with its day when that isn't [now]'s, as
-/// `01:10 on 23 December`; always with it where [now] is null, for words
-/// read on a day nobody knows yet.
-String clockWords(DateTime at, {required DateTime? now}) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  final today =
-      at.year == now?.year && at.month == now?.month && at.day == now?.day;
-  return '${two(at.hour)}:${two(at.minute)}'
-      '${today ? '' : ' on ${at.day} ${_months[at.month - 1]}'}';
 }
 
 /// The [commands] an agent had left running, by their names, the first
@@ -212,26 +203,10 @@ String? _namesOf(List<String> commands) {
   final more = commands.length - names.length;
   if (names.isEmpty) return null;
   if (more > 0) return '${names.join(', ')} and $more more';
-  if (names.length == 1) return names.single;
-  return '${names.take(names.length - 1).join(', ')} and ${names.last}';
+  return wordList(names);
 }
 
 /// [words] as they begin a line, hc's own name as hc writes it.
 String _first(String words) => words.startsWith('hc')
     ? words
     : '${words[0].toUpperCase()}${words.substring(1)}';
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];

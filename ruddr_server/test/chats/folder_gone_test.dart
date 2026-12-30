@@ -194,7 +194,7 @@ void main() {
                 owed.line,
             ],
             [
-              'your message to chat ${paused.chatId} didn\'t go in, $gone: '
+              'your message to New chat didn\'t go in, $gone: '
                   '"Look at the parser."',
             ],
           );

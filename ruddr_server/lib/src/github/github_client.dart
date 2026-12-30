@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart' show IOClient;
 import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 
+import '../one_line.dart';
 import '../refusals.dart';
 import '../server_clock.dart';
 import '../starts/limits.dart';
@@ -1005,7 +1006,7 @@ final class GitHubClient {
     } on FormatException {
       // Not JSON: the body itself.
     }
-    return response.body.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return onOneLine(response.body);
   }
 
   /// gh's token: asked now unless it's been given.

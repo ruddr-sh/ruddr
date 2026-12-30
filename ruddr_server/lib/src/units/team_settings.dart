@@ -6,8 +6,8 @@ import 'package:yaml_edit/yaml_edit.dart' show YamlEditor, wrapAsYamlNode;
 
 import '../generated/protocol.dart' show AgentRole;
 import '../team/branches.dart';
+import '../word_list.dart';
 import 'part_paths.dart' show partFilesEnding;
-import 'word_list.dart';
 
 export 'part_paths.dart' show partHas;
 

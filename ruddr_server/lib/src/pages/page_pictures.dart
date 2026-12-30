@@ -9,6 +9,7 @@ import '../generated/protocol.dart' show PageFilePart;
 import '../machine/disk_writes.dart';
 import '../machine/system_reader.dart';
 import '../reads_aside.dart';
+import '../whole_file.dart';
 import 'headless_chromium.dart';
 import 'page_shot.dart';
 import 'shared_chromium.dart';
@@ -317,9 +318,11 @@ final class PagePictures {
     for (final dark in [false, true]) {
       await tab.open(url, dark: dark);
       final bytes = await tab.picture(quality: quality);
-      final part = File('${fileOf(folder, dark: dark)}.part');
-      await part.writeAsBytes(bytes, flush: true);
-      await part.rename(fileOf(folder, dark: dark));
+      await writeBytesWhole(
+        fileOf(folder, dark: dark),
+        bytes,
+        makesFolder: false,
+      );
     }
     _log('pictured $folder in ${picturing.elapsedMilliseconds} ms');
   }

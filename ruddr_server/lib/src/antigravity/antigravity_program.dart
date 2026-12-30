@@ -3,6 +3,7 @@ import 'dart:math' show max;
 
 import '../agents/agent_program.dart';
 import '../agents/effort_slugs.dart';
+import '../agents/launch_choices.dart';
 import '../agents/left_out.dart';
 import '../agents/outside_sessions.dart';
 import '../agents/settings_file.dart';
@@ -145,15 +146,12 @@ final class AntigravityProgram extends AgentProgram {
   };
 
   @override
-  ({String? model, String? effort, String? permissionMode}) choicesIn(
-    List<String> argv,
-  ) {
-    for (var i = 0; i + 1 < argv.length; i++) {
-      if (argv[i] != '--model') continue;
-      final (:model, :effort) = EffortSlugs.split(argv[i + 1]);
-      return (model: model, effort: effort, permissionMode: null);
-    }
-    return (model: null, effort: null, permissionMode: null);
+  LaunchChoices choicesIn(List<String> argv) {
+    // Its effort is part of its model's name.
+    final slug = launchChoicesIn(argv, model: const ['--model']).model;
+    if (slug == null) return (model: null, effort: null, permissionMode: null);
+    final (:model, :effort) = EffortSlugs.split(slug);
+    return (model: model, effort: effort, permissionMode: null);
   }
 
   // 2. Its role and Ruddr's skills.

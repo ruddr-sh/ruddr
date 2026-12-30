@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:ruddr_client/find_words.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/one_line.dart';
 import 'package:ruddr_server/src/transcripts/said_words.dart';
 import 'package:test/test.dart';
 

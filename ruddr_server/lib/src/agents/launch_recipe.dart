@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart' show Uuid;
 import '../generated/protocol.dart';
 import '../machine/login_shell.dart';
 import '../machine/this_machine.dart';
+import '../transcripts/launch_reads.dart' show LaunchChoices;
 import 'agent_programs.dart';
 import 'left_out.dart';
 import 'no_effort.dart';
@@ -446,7 +447,7 @@ final class LaunchRecipe {
   /// `--permission-mode`, Codex's `-m`, `-c model_reasoning_effort=` and
   /// `-a`; null for one it didn't pass, and each for a kind the server
   /// doesn't know.
-  static ({String? model, String? effort, String? permissionMode}) choicesIn(
+  static LaunchChoices choicesIn(
     AgentKind kind,
     List<String> argv,
   ) =>

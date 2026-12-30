@@ -143,6 +143,95 @@ final class ReadAlone<R> {
   }
 }
 
+/// What a read made by [readTelling] is given as it goes: [tell] what it found,
+/// and whether it's to stop ([stopped]), which it learns between two waits.
+typedef ReadTold<T> = ({void Function(T told) tell, bool Function() stopped});
+
+/// Makes [read] of [ask] in an isolate of its own, which ends with it, for a
+/// long one that tells what it finds as it goes: each thing it tells goes to
+/// [told], and its end to [over], once, with why, by its kind alone, where it
+/// couldn't go on. Returns what stops it: nothing is told after.
+///
+/// It's asked to stop, never killed as [ReadAlone] is: it closes its file
+/// then, which an isolate killed as it reads would leave open. [read] is a
+/// function that holds nothing, and [ask] plain data, sent there; [name] is
+/// the isolate's.
+void Function() readTelling<A, T>(
+  FutureOr<void> Function(A ask, ReadTold<T> to) read,
+  A ask, {
+  required String name,
+  required void Function(T told) told,
+  required void Function(String? failed) over,
+}) {
+  final from = ReceivePort(name);
+  SendPort? stop;
+  var ended = false;
+  void end([String? failed]) {
+    from.close();
+    if (ended) return;
+    ended = true;
+    over(failed);
+  }
+
+  from.listen((said) {
+    switch (said) {
+      case final SendPort to:
+        stop = to;
+        if (!ended) return;
+        to.send(null);
+        from.close();
+      case (told: final T each):
+        if (!ended) told(each);
+      case true:
+        end();
+      // What it threw, by its kind alone: its words may be a chat's.
+      case [final Object? error, _]:
+        end('$error'.split('\n').first.split(':').first);
+      case _:
+        end('it stopped');
+    }
+  });
+  unawaited(
+    Isolate.spawn(
+      _readTelling<A, T>,
+      (read: read, ask: ask, to: from.sendPort),
+      onError: from.sendPort,
+      onExit: from.sendPort,
+      debugName: name,
+    ).then<void>((_) {}, onError: (Object error) => end('$error')),
+  );
+  return () {
+    if (ended) return;
+    ended = true;
+    // Kept open until it can be told, where it isn't up yet.
+    if (stop case final stop?) {
+      stop.send(null);
+      from.close();
+    }
+  };
+}
+
+/// The isolate's own.
+Future<void> _readTelling<A, T>(
+  ({FutureOr<void> Function(A ask, ReadTold<T> to) read, A ask, SendPort to})
+  start,
+) async {
+  final (:read, :ask, :to) = start;
+  final stop = ReceivePort('what stops it');
+  var stopped = false;
+  stop.listen((_) => stopped = true);
+  to.send(stop.sendPort);
+  try {
+    await read(ask, (
+      tell: (each) => to.send((told: each)),
+      stopped: () => stopped,
+    ));
+  } finally {
+    stop.close();
+  }
+  to.send(true);
+}
+
 /// One isolate of [ReadsAside]'s: it starts with its first read, and again
 /// with the next once it ended.
 final class _Reader {

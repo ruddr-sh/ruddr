@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:characters/characters.dart';
 import 'package:ruddr_client/push_note.dart';
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
@@ -326,10 +327,10 @@ final class FcmSender {
       if (PushNote.lengthOf(within) <= noteLimit) return within;
       final words = within[name];
       if (words == null) continue;
-      final characters = words.runes.toList();
+      final characters = words.characters.toList();
       Map<String, String> keeping(int count) => {
         ...within,
-        name: '${String.fromCharCodes(characters.take(count))}…',
+        name: '${characters.take(count).join()}…',
       };
       // The most characters that fit, by halves, below all of them, which
       // don't fit even without the ellipsis: none when the first doesn't.

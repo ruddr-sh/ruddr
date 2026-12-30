@@ -6,6 +6,7 @@ import '../files_at_once.dart';
 import '../generated/protocol.dart';
 import '../machine/folder_paths.dart';
 import '../machine/system_reader.dart';
+import '../one_line.dart';
 import '../serial.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
@@ -665,22 +666,13 @@ final class OutsideSessions {
   /// Throws [FormatException] for one that isn't UTF-8.
   List<String>? commandOf(int pid) => processes.commandOf(pid);
 
-  /// [text], a title or a first message, as it names its session: on one
-  /// line ([oneLine]), with no closing full stop ([withoutStop]; L605).
-  static String? _named(String text) => switch (oneLine(text)) {
-    final line? => withoutStop(line),
-    null => null,
+  /// [text], a title or a first message, as it names its session: all of it
+  /// on one line ([onOneLine]), with no closing full stop ([withoutStop];
+  /// L605).
+  static String? _named(String text) => switch (onOneLine(text, max: 200)) {
+    '' => null,
+    final line => withoutStop(line),
   };
-
-  /// [text] on one line, its spaces collapsed, at most 200 characters.
-  static String? oneLine(String text) {
-    final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (line.isEmpty) return null;
-    final runes = line.runes.toList();
-    return runes.length <= 200
-        ? line
-        : '${String.fromCharCodes(runes.take(199))}…';
-  }
 
   /// [file]'s lines from its start, up to [headBytes]; a line cut there
   /// comes as it is, and reads as no JSON.

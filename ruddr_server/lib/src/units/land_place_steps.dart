@@ -1,6 +1,7 @@
 import '../generated/protocol.dart';
 import 'land_steps.dart' show LandStep;
 import 'part_paths.dart' show partHas;
+import 'test_names.dart';
 
 /// The steps of a land at [place] whose patches touch [paths] (S469):
 /// with [project], its project's check; then each part one of them is in,
@@ -51,8 +52,7 @@ List<LandStep> landStepsOf(
               : null,
           changed: [
             for (final path in paths)
-              if (partHas(part.paths, path) && path.endsWith('_test.dart'))
-                path,
+              if (partHas(part.paths, path) && isNamedAsTest(path)) path,
           ],
           guard: _words(part.guard),
         ),

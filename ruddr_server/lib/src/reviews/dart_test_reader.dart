@@ -3,6 +3,7 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/source/line_info.dart';
 
+import '../units/test_names.dart';
 import 'test_outline.dart';
 
 /// Dart's reader of test files (S518; review-tests/p1 A): `test`,
@@ -15,7 +16,7 @@ final class DartTestReader implements TestReader {
   const DartTestReader();
 
   @override
-  bool reads(String path) => path.endsWith('_test.dart');
+  bool reads(String path) => isNamedAsTest(path);
 
   @override
   List<TestCall> outlineOf(String text) {

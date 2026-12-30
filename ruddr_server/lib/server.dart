@@ -190,6 +190,7 @@ import 'src/units/tries.dart';
 import 'src/units/wakes.dart';
 import 'src/pages/save_lines.dart';
 import 'src/agents/model_reads.dart';
+import 'src/word_list.dart';
 
 /// Builds the server and starts it on the loopback only, then follows hc.
 ///
@@ -857,11 +858,11 @@ Future<Serverpod> _start(
       '${pod.serverDirectory.path}/hooks',
     );
   } on FileSystemException catch (error) {
-    final taught = [
+    final taught = wordList([
       for (final program in agentPrograms)
         if (program.takesSkillsAsText || program.rulesFiles('') != null)
           program.name,
-    ].join(' and ');
+    ]);
     stderr.writeln(
       'agents: no skills for $taught agents: ${error.message}, '
       '${error.path}',
@@ -1549,7 +1550,7 @@ Future<Serverpod> _start(
   chatList.givenOf = decisions.reviews.givenTo;
   decisions.chatIssuesMoved = chatList.issuesMoved;
   // An issue's reply an agent drafted names its chat (S591).
-  decisions.chatName = ((chatId) => chatList.rowOf(chatId)?.name);
+  decisions.chatName = chatList.shownNameOf;
   // Every chat but an archived one keeps its current turn (S151): as the
   // server starts, each one's and its map are built in the background, for
   // its model (S154).
@@ -2115,7 +2116,7 @@ Future<Serverpod> _start(
   pod.experimental.shutdownTasks.addTask('Rows', rows.close);
   // A note an agent left names its chat as the rail does (S150).
   projects
-    ..chatName = ((chatId) => chatList.rowOf(chatId)?.name)
+    ..chatName = chatList.shownNameOf
     ..sendOnce = agents.sendOnce;
   // A planned stop says so (S301; startup.md): each machine watch hears
   // the server is restarting before the stop closes the streams.

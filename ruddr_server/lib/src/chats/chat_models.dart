@@ -6,6 +6,7 @@ import '../agents/agent_service.dart';
 import '../approvals/approval_lines.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../refusals.dart';
 import '../serial.dart';
 import '../server_clock.dart';
@@ -800,16 +801,9 @@ final class ChatModels {
     );
   }
 
-  /// [text]'s first [cutAt] characters, never between the halves of a
-  /// character outside the BMP; null for none.
-  static String? _cutText(String? text) {
-    if (text == null || text.length <= cutAt) return text;
-    final code = text.codeUnitAt(cutAt - 1);
-    return text.substring(
-      0,
-      code >= 0xD800 && code <= 0xDBFF ? cutAt - 1 : cutAt,
-    );
-  }
+  /// As much of [text] as [cutAt] holds, by whole characters; null for none.
+  static String? _cutText(String? text) =>
+      text == null ? null : startWithin(text, cutAt);
 
   // What each device's stream reads as it builds a model, and as its
   // chats move.

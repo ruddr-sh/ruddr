@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 import '../server_clock.dart';
+import '../whole_file.dart';
 import 'packed_patches.dart';
 
 /// A coordinator's units' files in the server's folder (S79; design page
@@ -182,11 +183,8 @@ final class UnitFiles {
     String key,
     List<int> bytes,
   ) async {
-    await Directory(folderOf(chatId)).create(recursive: true);
     final path = commitPatchOf(chatId, key);
-    final part = File('$path.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(path);
+    await writeBytesWhole(path, bytes);
     return (path: path, sha: sha256.convert(bytes).toString());
   }
 
@@ -232,9 +230,6 @@ final class UnitFiles {
     return found;
   }
 
-  static Future<void> _writeWhole(String path, String text) async {
-    final part = File('$path.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(path);
-  }
+  static Future<void> _writeWhole(String path, String text) =>
+      writeFileWhole(path, text, makesFolder: false);
 }

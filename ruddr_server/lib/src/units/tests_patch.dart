@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../reviews/review_diff.dart' show patchBlocksOf, patchedFilesOf;
+import 'test_names.dart';
 
 /// Why a reviewer's tests patch doesn't go with its unit's patch (S513):
 /// the file it names, and how.
@@ -30,10 +31,9 @@ bool isTestOrSupport(String path) {
   );
 }
 
-/// Whether [path] is a test file (S513): a `*_test.dart` under a `test` or
-/// `integration_test` folder ([isTestOrSupport]).
-bool isTestFile(String path) =>
-    path.endsWith('_test.dart') && isTestOrSupport(path);
+/// Whether [path], from the repository's top, is a test file (S513): one so
+/// named under a `test` or `integration_test` folder ([isTestOrSupport]).
+bool isTestFile(String path) => isNamedAsTest(path) && isTestOrSupport(path);
 
 /// The files [tests], a reviewer's tests patch, changes, from the
 /// repository's top, each before and after it, in its order (S513; the

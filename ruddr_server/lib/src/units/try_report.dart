@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show max;
 
+import '../one_line.dart';
 import 'landing.dart' show JobStop, JobStopWords, Landing;
 
 /// The artifact a try's run on GitHub leaves (S675; S679;
@@ -83,9 +84,7 @@ Future<String> tryWords(
   Map<String, JobStop> stops = const {},
 }) async => [
   for (final line in await _wordsIn(folder, where, stops))
-    line.length <= tryLineChars
-        ? line
-        : '${line.substring(0, tryLineChars - 1)}…',
+    cutWithin(line, tryLineChars),
 ].join('\n');
 
 /// [tryWords]' lines, each as long as it is.

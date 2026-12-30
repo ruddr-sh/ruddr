@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../chats/box_drafts.dart' show BoxSend;
 import '../timing/call_timing.dart';
+import '../whole_file.dart';
 
 /// A thread's file: a JSON line for each of its entries, in order, as a
 /// decision's and a page's `thread.jsonl` keep their notes and replies, and
@@ -117,7 +118,6 @@ final class ThreadFile {
     DateTime at,
   ) async {
     final file = File(path);
-    await file.parent.create(recursive: true);
     final before = await file.exists()
         ? await file.readAsBytes()
         : const <int>[];
@@ -125,15 +125,13 @@ final class ThreadFile {
       for (final entry in entries)
         {'kind': entry['kind'], 'at': at.toUtc().toIso8601String(), ...entry},
     ];
-    final part = File('$path.part');
     final lines = stamped.map((entry) => '${jsonEncode(entry)}\n').join();
     final after = BytesBuilder(copy: false)..add(before);
     if (before.isNotEmpty && before.last != _lineBreak) {
       after.addByte(_lineBreak);
     }
     after.add(utf8.encode(lines));
-    await part.writeAsBytes(after.takeBytes(), flush: true);
-    await part.rename(path);
+    await writeBytesWhole(path, after.takeBytes());
     return (before: _textOf(before), stamped: stamped);
   }
 

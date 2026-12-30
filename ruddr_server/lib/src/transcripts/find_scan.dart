@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/find_words.dart';
@@ -9,12 +8,14 @@ import 'package:ruddr_client/find_words.dart';
 import '../agents/agent_programs.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
+import '../reads_aside.dart';
 import 'adapter.dart';
 import 'entry.dart';
 import 'launch_reads.dart' show ScanNeedles;
 import 'packed_transcript.dart';
 import 'pager.dart';
-import 'said_words.dart' show KeptSaid, onOneLine, saidIn;
+import 'said_words.dart' show KeptSaid, saidIn;
 
 /// How a search reads and tells (S758).
 final class FindPace {
@@ -289,14 +290,18 @@ typedef FindScanStart =
 /// It's asked to stop between two windows, and closes its file then: an
 /// isolate killed as it reads would leave it open.
 final class FindScan {
-  FindScan._(this._ask, this._tell, {this._everything = false})
-    : _words = FindWords.of(_ask.words),
-      _needles = _ask.images.isEmpty
-          ? null
-          : ScanNeedles([
-              ..._ask.images.keys,
-              ..._ask.images.values.nonNulls,
-            ]);
+  FindScan._(
+    this._ask,
+    this._tell, {
+    this._everything = false,
+    this._stopped = _never,
+  }) : _words = FindWords.of(_ask.words),
+       _needles = _ask.images.isEmpty
+           ? null
+           : ScanNeedles([
+               ..._ask.images.keys,
+               ..._ask.images.values.nonNulls,
+             ]);
 
   /// Starts one for [ask], which tells each [SaidTold] to [told] until its
   /// last, or [failed], once, when it can't go on. Returns what stops it:
@@ -306,63 +311,23 @@ final class FindScan {
     required void Function(SaidTold told) told,
     required void Function(String error) failed,
   }) {
-    final from = ReceivePort('find');
-    SendPort? stop;
-    var over = false;
-    void end() {
-      over = true;
-      stop?.send(null);
-      // Kept open until the isolate can be told, where it isn't up yet.
-      if (stop != null) from.close();
-    }
-
-    void fail(String error) {
-      if (!over) failed(error);
-      over = true;
-      from.close();
-    }
-
-    from.listen((said) {
-      switch (said) {
-        case final SendPort to:
-          stop = to;
-          if (over) end();
-        case final SaidTold said when !over:
-          if (said.done) {
-            over = true;
-            from.close();
-          }
-          told(said);
-        // What it threw, by its kind alone: its words may be a chat's.
-        case [final Object? error, _]:
-          fail('$error'.split('\n').first.split(':').first);
-        case null:
-          fail('it stopped');
-      }
-    });
-    unawaited(
-      Isolate.spawn(
-        _run,
-        (ask: ask, to: from.sendPort),
-        onError: from.sendPort,
-        onExit: from.sendPort,
-        debugName: 'find',
-      ).then<void>((_) {}, onError: (Object error) => fail('$error')),
+    var done = false;
+    return readTelling<FindAsk, SaidTold>(
+      _run,
+      ask,
+      name: 'find',
+      told: (said) {
+        done = done || said.done;
+        told(said);
+      },
+      over: (error) {
+        if (!done) failed(error ?? 'it stopped');
+      },
     );
-    return end;
   }
 
-  static Future<void> _run(({FindAsk ask, SendPort to}) start) async {
-    final stop = ReceivePort('stop find');
-    final scan = FindScan._(start.ask, start.to.send);
-    stop.listen((_) => scan._stopped = true);
-    start.to.send(stop.sendPort);
-    try {
-      await scan._read();
-    } finally {
-      stop.close();
-    }
-  }
+  static Future<void> _run(FindAsk ask, ReadTold<SaidTold> to) =>
+      FindScan._(ask, to.tell, stopped: to.stopped)._read();
 
   /// All that was said in [file], the oldest first, each with all its words,
   /// as its chat's kept words have it (S836): each agent's [folders], and the
@@ -401,7 +366,9 @@ final class FindScan {
   /// What finds the images' ids, and their messages' lines; null for none.
   final ScanNeedles? _needles;
 
-  var _stopped = false;
+  final bool Function() _stopped;
+
+  static bool _never() => false;
 
   /// What it found since it last told, how many in all, and which, so that
   /// one a later line tells again is found once, as it was told last.
@@ -437,7 +404,7 @@ final class FindScan {
       return adapterFor(agent, home: folders?.home, logins: folders?.logins);
     });
     for (final file in _ask.files.reversed) {
-      if (_stopped || _full) break;
+      if (_stopped() || _full) break;
       final RandomAccessFile raf;
       try {
         raf = await transcriptAt(file.path).open();
@@ -455,7 +422,7 @@ final class FindScan {
         await raf.close();
       }
     }
-    if (_stopped) return;
+    if (_stopped()) return;
     _place = null;
     _takeRecorded();
     _say(done: true, more: _full);
@@ -470,7 +437,7 @@ final class FindScan {
     var size = _firstWindow < _ask.pace.window
         ? _firstWindow
         : _ask.pace.window;
-    while (stop > file.from && !_stopped && !_full) {
+    while (stop > file.from && !_stopped() && !_full) {
       final start = stop - size > file.from ? stop - size : file.from;
       // One byte before the window too: when it's a newline, the window
       // starts at a line's start.

@@ -2,8 +2,8 @@ import 'package:toml/toml.dart';
 
 import '../agents/settings_file.dart';
 import '../generated/protocol.dart' show KeptScan, ScannedCommand, ScannedWake;
-import '../transcripts/adapter.dart'
-    show entryTime, jsonObject, oneLine, stringOf;
+import '../one_line.dart';
+import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/entry.dart';

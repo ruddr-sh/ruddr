@@ -2,6 +2,8 @@
 /// lands.md): the words of its status, for anyone who reads its page.
 library;
 
+import '../one_line.dart';
+
 /// The most of a status's words GitHub takes.
 const _most = 140;
 
@@ -17,8 +19,7 @@ String passedStatus(int? tests) => switch (tests) {
 /// something else than tests, [words], what the land says of it.
 String failedStatus(int tests, String words) {
   if (tests > 0) return '${_grouped(tests)} failed';
-  final said = '${words[0].toUpperCase()}${words.substring(1)}';
-  return said.length <= _most ? said : '${said.substring(0, _most - 1)}…';
+  return cutWithin('${words[0].toUpperCase()}${words.substring(1)}', _most);
 }
 
 /// [count] with its thousands apart: `12,410`.

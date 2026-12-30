@@ -300,9 +300,7 @@ final class _Unposted {
     final kept = (await _decisions._gitHubWordsOf(key.projectId)(
       words,
     )).trim();
-    return kept.length <= _wordsMost
-        ? kept
-        : String.fromCharCodes(kept.runes.take(_wordsMost));
+    return startOf(kept, _wordsMost);
   }
 
   static bool _isYou(String author, String? you) =>

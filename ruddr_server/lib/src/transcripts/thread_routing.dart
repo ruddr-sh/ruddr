@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../threads/words_quoted.dart' show yourWordsIn;
 import 'adapter.dart';
 import 'entry.dart';

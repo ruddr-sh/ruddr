@@ -4884,7 +4884,7 @@ final class ReviewService {
             generators: generators,
             store: _store,
             message:
-                '${[for (final (unit: each, round: _, sha: _) in over) each.name].join(' and ')}, '
+                '${wordList([for (final (unit: each, round: _, sha: _) in over) each.name])}, '
                 'which ${unit.name} is built over',
             author: unit.member,
           );

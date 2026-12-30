@@ -816,7 +816,7 @@ final class FilesService {
         FilesWorktree(
           path: folder,
           name: _nameOf(folder),
-          branch: chat.name ?? 'chat $chatId',
+          branch: agents.nameTold(chatId),
           main: false,
           kind: FilesWorktreeKind.ruddr,
           within: main,

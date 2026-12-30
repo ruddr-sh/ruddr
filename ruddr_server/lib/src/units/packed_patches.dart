@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../file_bytes.dart';
 import '../serial.dart';
+import '../whole_file.dart';
 
 /// The units' patches once nobody works on them (S863): each stands packed
 /// beside where it was, as `<its name>.gz`, a fifth as long, and the plain one
@@ -82,9 +83,7 @@ abstract final class PackedPatches {
     }
     final bytes = await _packedOf(path);
     if (bytes == null) return false;
-    final part = File('$path.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(path);
+    await writeBytesWhole(path, bytes, makesFolder: false);
     return true;
   });
 

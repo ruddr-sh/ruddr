@@ -21,7 +21,7 @@ void main() {
   final at = DateTime.utc(2026, 12, 23, 14, 31);
   const note =
       'You take this chat over from Claude (Opus, high), which had it since '
-      '22 December, 21:40. The folder, the branch and the person you work '
+      '21:40 on 22 December. The folder, the branch and the person you work '
       'for are the same.\n'
       '\n'
       'Claude\'s own transcript, with every command\'s output:\n'

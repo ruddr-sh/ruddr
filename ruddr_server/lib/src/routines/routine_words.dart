@@ -1,5 +1,7 @@
 import '../agents/restart_words.dart' show commandsWords;
 import '../cron.dart';
+import '../said_time.dart';
+import '../word_list.dart';
 
 /// When a routine runs, in words, as its list, its thread's lines and its
 /// agent's calls say it (S682; routines.md, *Setting one*), on the PC's
@@ -21,7 +23,7 @@ String? wordsOfCron(Cron cron) {
   }
   if (hours.length > _listed) return null;
   return '$days$_at'
-      '${_listOf([for (final hour in hours) '${_two(hour)}:${_two(minute)}'])}';
+      '${wordList([for (final hour in hours) '${_two(hour)}:${_two(minute)}'])}';
 }
 
 /// Whether [cron]'s words name times of day, on the PC's clock, and not how
@@ -75,11 +77,11 @@ String? _daysOf(Cron cron) {
     ]..sort();
     if (weekdays.length == 7) return _everyDay;
     if (weekdays.join() == '12345') return 'Weekdays';
-    return _listOf([for (final day in weekdays) '${_weekdays[day - 1]}s']);
+    return wordList([for (final day in weekdays) '${_weekdays[day - 1]}s']);
   }
   // A day of the month beside one of the week has no words.
   if (!cron.everyWeekday || cron.days.length > _listed) return null;
-  return 'The ${_listOf([for (final day in cron.days) _nth(day)])} '
+  return 'The ${wordList([for (final day in cron.days) _nth(day)])} '
       'of each month';
 }
 
@@ -97,7 +99,7 @@ String nextWords(
   final clock = '${_two(next.hour)}:${_two(next.minute)}';
   final far = next.difference(today) > const Duration(days: 365);
   return [
-    'next on ${next.day} ${_months[next.month - 1]}',
+    'next on ${next.day} ${monthNames[next.month - 1]}',
     if (far) ' ${next.year}',
     if (words == null || !words.endsWith(' at $clock')) ' at $clock',
   ].join();
@@ -112,22 +114,18 @@ String nextWords(
 /// conversation. Stop what you no longer need, and the next run starts
 /// fresh."
 String notFreshWords(List<String> commands, {bool wakes = false}) {
-  final ends = [
+  final ends = wordList([
     if (wakes) 'the wake you set',
     if (commands.isNotEmpty || !wakes)
       commandsWords(
         commands.isEmpty ? const [''] : commands,
         running: 'you left running',
       ),
-  ].join(' and ');
+  ]);
   return 'You set this routine to start fresh, which would end $ends, so this '
       'run goes on in the conversation. Stop what you no longer need, and the '
       'next run starts fresh.';
 }
-
-String _listOf(List<String> words) => words.length == 1
-    ? words.single
-    : '${words.sublist(0, words.length - 1).join(', ')} and ${words.last}';
 
 String _nth(int day) => switch (day) {
   1 || 21 || 31 => '${day}st',
@@ -146,19 +144,4 @@ const _weekdays = [
   'Friday',
   'Saturday',
   'Sunday',
-];
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
 ];

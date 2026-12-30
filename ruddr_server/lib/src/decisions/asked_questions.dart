@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../generated/protocol.dart';
+import '../one_line.dart';
+import '../word_list.dart';
 import 'decision_markdown.dart';
 
 /// A decision one of Claude's AskUserQuestion questions opens (S66;
@@ -109,9 +111,8 @@ String askedReason(List<String> ids) {
         '${ids.single}, waiting in Needs you. Its answer comes typed into '
         'your chat, a line of a `<ruddr-watch>` message. $_askNothing';
   }
-  final named = '${ids.take(ids.length - 1).join(', ')} and ${ids.last}';
   return 'The owner answers in Ruddr: your questions are the decisions '
-      '$named, waiting in Needs you. Their answers come typed into your '
+      '${wordList(ids)}, waiting in Needs you. Their answers come typed into your '
       'chat, as lines of a `<ruddr-watch>` message. $_askNothing';
 }
 
@@ -131,10 +132,10 @@ AskedDecision _decisionOf(Object? question) {
     final kind = question['multiSelect'] == true
         ? DecisionKind.several
         : DecisionKind.one;
-    final lines = ['# ${_oneLine(text)}'];
+    final lines = ['# ${onOneLine(text)}'];
     for (final (index, option) in options.indexed) {
       if (option case {'label': final String label}) {
-        final (:title, :recommended) = _pickOf(_oneLine(label));
+        final (:title, :recommended) = _pickOf(onOneLine(label));
         lines.add(
           '## ${optionId(kind, index)}. $title${recommended ? ' {rec}' : ''}',
         );
@@ -153,7 +154,7 @@ AskedDecision _decisionOf(Object? question) {
           ]);
         }
       } else {
-        throw _invalid('an option of "${_oneLine(text)}" has no label');
+        throw _invalid('an option of "${onOneLine(text)}" has no label');
       }
     }
     final markdown = lines.join('\n');
@@ -181,9 +182,6 @@ AskedDecision _decisionOf(Object? question) {
       ? (title: label, recommended: false)
       : (title: title, recommended: true);
 }
-
-/// [text] on one line, each run of white space one space.
-String _oneLine(String text) => text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
 /// A fence for [code]: backticks, one more than its longest run of them,
 /// and at least three, so no line of it closes the block.

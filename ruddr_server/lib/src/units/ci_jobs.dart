@@ -2,9 +2,12 @@
 // and the tests each of the CI's parts runs (S466), as its script in tool/ci
 // lists them: what a pull request's first job deals by (tool/ci_touched.dart),
 // what a try's files are spread as (try_deal.dart), and what
-// tool/ci_parts.dart reads their reads by. It imports nothing beyond the SDK,
-// so that job, which every other waits for, starts at once.
+// tool/ci_parts.dart reads their reads by. Beyond the SDK it imports
+// test_names.dart alone, which imports nothing, so that job, which every other
+// waits for, starts at once.
 import 'dart:io';
+
+import 'test_names.dart';
 
 /// How many of the app's test files a machine runs: the 4 processes
 /// tool/ci/app.sh runs on GitHub's public runner, each a batch of the 24
@@ -114,7 +117,7 @@ List<String> ciPartFilesIn(String root, String part) => [
 /// The test files in [folder], from [root], sorted.
 List<String> ciTestsUnder(String root, String folder) => [
   for (final entry in Directory('$root/$folder').listSync(recursive: true))
-    if (entry is File && entry.path.endsWith('_test.dart'))
+    if (entry is File && isNamedAsTest(entry.path))
       entry.path.substring(root.length + 1),
 ]..sort();
 

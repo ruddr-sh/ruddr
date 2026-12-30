@@ -3,7 +3,7 @@ import 'dart:io';
 
 import '../said_duration.dart';
 import '../server_clock.dart';
-import 'disk_writes.dart';
+import '../whole_file.dart';
 import 'mac_reader.dart';
 
 /// A machine's boot: an id that tells one boot from another, and how long
@@ -229,15 +229,13 @@ final class LateStart {
   /// Keeps [boot] as the boot of this start, with [restartedAt], whole or
   /// not at all.
   Future<void> _keep(String boot) async {
-    final part = File('$record.part');
     try {
-      await part.writeAsString(
+      await writeFileWhole(
+        record,
         [boot, ?_restartedAt?.toIso8601String(), ''].join('\n'),
-        flush: true,
+        makesFolder: false,
       );
-      await part.rename(record);
     } on FileSystemException catch (error) {
-      DiskWrites.heard(error);
       _log("this start's boot couldn't be kept: ${error.message}");
     }
   }
