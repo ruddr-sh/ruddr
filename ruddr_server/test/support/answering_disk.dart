@@ -12,13 +12,15 @@ import 'scratch_files.dart' show newScratch;
 /// the disk writes all meet what a broken, read-only or full disk says, and
 /// SQLite makes of it what it made of real ones (a `tmpfs` filled, then made
 /// read-only, in a namespace of its own): 778, 8 and 13, its database opened
-/// and read all the same. It's a small library in C, built for each world of
-/// a test's, which the server's process loads first (`LD_PRELOAD`).
+/// and read all the same. It reads one file slowly too, as a long one's read
+/// takes minutes ([readsSlowly]). It's a small library in C, built for each
+/// world of a test's, which the server's process loads first (`LD_PRELOAD`).
 final class AnsweringDisk {
-  AnsweringDisk._(this._library, this._answer, this.runtime);
+  AnsweringDisk._(this._library, this._answer, this._slow, this.runtime);
 
   final File _library;
   final File _answer;
+  final File _slow;
 
   /// A folder off that disk, the server's `XDG_RUNTIME_DIR`, as the
   /// system's own memory holds it.
@@ -40,7 +42,12 @@ final class AnsweringDisk {
     ]);
     if (built.exitCode != 0) throw StateError('${built.stderr}');
     final runtime = await Directory('$folder/run').create();
-    return AnsweringDisk._(library, File('$folder/answer'), runtime.path);
+    return AnsweringDisk._(
+      library,
+      File('$folder/answer'),
+      File('$folder/slow'),
+      runtime.path,
+    );
   }
 
   /// What a server on this disk runs with ([StartedServer.start]), its folder
@@ -49,6 +56,7 @@ final class AnsweringDisk {
     'LD_PRELOAD': _library.path,
     'DISK_FOLDER': '/ruddr_server.',
     'DISK_ANSWER': _answer.path,
+    'DISK_SLOW': _slow.path,
     'XDG_RUNTIME_DIR': runtime,
   };
 
@@ -61,6 +69,11 @@ final class AnsweringDisk {
     if (_answer.existsSync()) _answer.deleteSync();
   }
 
+  /// From now on, each read of the file at [path] takes [each] more, however
+  /// much of it is asked for.
+  void readsSlowly(String path, {required Duration each}) =>
+      _slow.writeAsStringSync('${each.inMicroseconds} $path', flush: true);
+
   static const _source = r'''
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -71,6 +84,7 @@ final class AnsweringDisk {
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -135,6 +149,36 @@ static int to_open(int at, const char *path, int flags) {
     return 0;
   return to_folder(at, path);
 }
+
+/* Waits as long as a read of the open file fd takes more, by calls of the
+   system's that nothing here stands before. */
+static void slowly(int fd) {
+  const char *says = getenv("DISK_SLOW");
+  char link[64], path[4096] = {0}, text[4200] = {0}, *slow;
+  int was = errno;
+  long file = says ? syscall(SYS_openat, AT_FDCWD, says, O_RDONLY | O_CLOEXEC) : -1;
+  if (file >= 0) {
+    if (syscall(SYS_read, file, text, sizeof text - 1) > 0) {
+      useconds_t more = strtoul(text, &slow, 10);
+      snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+      if (readlink(link, path, sizeof path - 1) > 0 && !strcmp(path, slow + 1))
+        usleep(more);
+    }
+    syscall(SYS_close, file);
+  }
+  errno = was;
+}
+
+#define SLOWLY(name, types, args) \
+  ssize_t name types { \
+    slowly(fd); \
+    NEXT(name); \
+    return next args; \
+  }
+
+SLOWLY(read, (int fd, void *data, size_t size), (fd, data, size))
+SLOWLY(pread, (int fd, void *data, size_t size, off_t at), (fd, data, size, at))
+SLOWLY(pread64, (int fd, void *data, size_t size, off64_t at), (fd, data, size, at))
 
 #define ANSWERED(result, name, types, args, says) \
   result name types { \

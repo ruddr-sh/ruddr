@@ -157,6 +157,12 @@ sealed class AgentMove {
   /// The log keeps one only when it moves the record to another state.
   bool get turn => false;
 
+  /// Whether it says only what a read of its transcripts found, which the next
+  /// start would find there too (S983): refused once the server's stop cuts the
+  /// reads, as the one it was asked by may have been ([AgentMoves.ask]). Never
+  /// one that says too what hc told, or what Ruddr did.
+  bool get tellsRead => false;
+
   /// The pull of Pause all it was asked under ([AgentWorld.pull]; S776), for
   /// one that brings an agent back in its order, some time after what asked
   /// it: a later pull overtakes it. Null for any other.
@@ -376,6 +382,9 @@ final class SentAs extends TerminalMove {
 /// tell, and waits for its line no more ([AskRec.unread]).
 final class ReadToEnd extends TerminalMove {
   const ReadToEnd(super.terminal);
+
+  @override
+  bool get tellsRead => true;
 
   @override
   Cause get cause => const Cause(Asker.server, 'read to its end');
@@ -598,6 +607,9 @@ final class ErrorRead extends TerminalMove {
   const ErrorRead(super.terminal);
 
   @override
+  bool get tellsRead => true;
+
+  @override
   Cause get cause => const Cause(Asker.server, 'its transcript read');
 
   @override
@@ -725,6 +737,9 @@ final class Compacted extends TerminalMove {
 /// turn it had, is the rules' now, as a role's compaction waits for.
 final class TurnsRead extends TerminalMove {
   const TurnsRead(super.terminal);
+
+  @override
+  bool get tellsRead => true;
 
   @override
   Cause get cause => const Cause(Asker.server, 'transcripts read');
@@ -1628,6 +1643,9 @@ final class TranscriptsRead extends AgentMove {
   bool get turn => true;
 
   @override
+  bool get tellsRead => true;
+
+  @override
   Cause get cause => const Cause(Asker.server, 'transcripts read');
 
   @override
@@ -1646,6 +1664,9 @@ final class LossUnread extends AgentMove {
 
   @override
   bool get turn => true;
+
+  @override
+  bool get tellsRead => true;
 
   @override
   Cause get cause => const Cause(Asker.server, 'its loss unread');

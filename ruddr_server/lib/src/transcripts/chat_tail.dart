@@ -1117,6 +1117,11 @@ final class ChatTail {
       try {
         if (!fromStart) start = await _startOffset(path);
         if (from > 0 && from < start) start = from;
+      } on ReadsOver {
+        // The server stops before it's found: it follows nothing there, and
+        // tells of no switch (S983).
+        switched = null;
+        return;
       } finally {
         // Told once its start is fixed, found or not: a line written there
         // from then on is past it, for the tail to tell (S493).

@@ -37,6 +37,12 @@ final class CallTiming {
     _ => null,
   };
 
+  /// The calls running now by their names, each once: what a stop says it
+  /// no longer waits for (S983).
+  static Set<String> get underWay => {
+    for (final timing in _running.keys) ?timing.call,
+  };
+
   /// Done once no call works (S155): each call running now waits on
   /// something outside the server's work ([waiting]), as an approval
   /// waits for its agent's hook, or none runs. What the

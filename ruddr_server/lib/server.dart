@@ -77,6 +77,7 @@ import 'src/chats/relaunches.dart';
 import 'src/chats/skill_lines.dart';
 import 'src/decisions/decision_service.dart';
 import 'src/disk_turns.dart';
+import 'src/ends_in_time.dart';
 import 'src/feedback/answer_reports.dart';
 import 'src/feedback/reported_answers.dart';
 import 'src/files/files_service.dart';
@@ -117,6 +118,7 @@ import 'src/machine/disk_troubles.dart';
 import 'src/machine/disk_writes.dart';
 import 'src/machine/last_run.dart';
 import 'src/machine/late_start.dart';
+import 'src/machine/libc.dart' show exitNow;
 import 'src/machine/machine_holders.dart';
 import 'src/machine/login_folders.dart';
 import 'src/machine/machine_service.dart';
@@ -405,6 +407,8 @@ Future<Serverpod> _start(
   final writer = WriterTurns(loop: loop);
   // What the server writes for itself stands behind them all (S811).
   final ownWrites = OwnWrites(writer);
+  // What ends it in time however busy it is (S983), once it serves.
+  EndsInTime? inTime;
   // Its way back from an update, where it has one, below.
   WayBack? wayBack;
   final pod = _RuddrPod(
@@ -2173,7 +2177,8 @@ Future<Serverpod> _start(
   // Then nothing more is read (S828): what waits for a read is told so at once,
   // before Serverpod waits for the calls under way, some of them such reads;
   // and so is a call that waits for the update to be done (S871), or for the
-  // chats to be read (S901).
+  // chats to be read (S901). What Ruddr reads by itself, as what was said in
+  // each chat, ends with them (S983).
   pod.beforeShutdown = () async {
     try {
       await machine.restarting();
@@ -2182,6 +2187,8 @@ Future<Serverpod> _start(
       agents.stopLoading();
       transcripts.stopReading();
       stopReadsApart();
+      unawaited(words.close());
+      unawaited(finds.close());
       await Future.wait([
         warming.close(),
         readsAside.close(),
@@ -2190,17 +2197,25 @@ Future<Serverpod> _start(
       ]);
     }
   };
+  // What stands in memory alone is written as the stop begins, and a launch hc
+  // has by then is waited for, whose answer nothing tells again (S983): each
+  // again, or on its own, as the services close.
+  pod.drains = () => Future.wait([
+    agents.launchesAnswered,
+    chatList.keepNow(),
+    scans.keepNow(),
+  ]);
   // A Mac app newer than the server it carries asks it, once as it starts,
   // to restart from the app's binary (S309): a planned stop, then an end
   // its LaunchAgent starts again.
   final appRestart = RuddrServices.appRestart = AppRestart(
     carried: carried,
-    stop: () => pod.shutdown(exitProcess: false),
-    exit: (code) async {
-      await stdout.flush();
-      await stderr.flush();
-      exit(code);
+    stop: () {
+      inTime?.ends(AppRestart.exitCode);
+      return pod.shutdown(exitProcess: false);
     },
+    // Its stop flushed the log, or was past its time (S983).
+    exit: (code) async => exit(code),
   );
   // So does a server that opened its database while your PC's disk could
   // only be read, once it's back (S749).
@@ -2227,6 +2242,8 @@ Future<Serverpod> _start(
         isBack: gone.isBack,
         leaveAgents: () => leaveAgentHomes(thisMachine.homes, say),
         cli: CarriedServer.cliIn(environment['HOME'] ?? ''),
+        endsInTime: (within) =>
+            inTime?.ends(AppRestart.exitCode, within: within),
         stop: () => pod.shutdown(exitProcess: false),
         forgetBoot: lateStart.forget,
         letGo: () => carried
@@ -2255,6 +2272,9 @@ Future<Serverpod> _start(
     );
   }
   await onLoopbackOnly(pod.start);
+  // From here Serverpod hears a signal, and has it wait for its stop: before,
+  // one ends the process as it comes.
+  inTime = await EndsInTime.start();
   // Serverpod says that a migration failed, and serves on the data of the
   // version before: this server ends instead, that data as it was (S814).
   if (wayBack != null && await wayBack.migrates()) {
@@ -2381,7 +2401,7 @@ Future<Serverpod> _start(
   agents.mirrorComingIn = mirrors.comingIn;
   chatList.catchUp = mirrors.catchUp;
   // What Grok's chats missed while Cursor's SDK was away (S575).
-  grokSdk.came.listen((_) => unawaited(chatList.readMirrored()));
+  grokSdk.came.listen((_) => untilReadsOver(chatList.readMirrored()));
   pod.experimental.shutdownTasks.addTask('Status lines', linesGone.cancel);
   transcripts.start();
   approvals.start();
@@ -2690,21 +2710,57 @@ final class _RuddrPod extends Serverpod {
   /// [OwnServer]). Serverpod's own headers let any site read what it answers,
   /// so none of its servers sends them.
   @override
-  set server(Server made) => super.server = OwnServer(made);
+  set server(Server made) => super.server = OwnServer(
+    made,
+    drains: () async {
+      try {
+        await drains?.call();
+      } on Object catch (error) {
+        stderr.writeln('server: before its stop: $error');
+      }
+    },
+  );
+
+  /// What a stop has written first, beside the calls under way, with nothing
+  /// of the server closed yet (S983).
+  Future<void> Function()? drains;
 
   /// What it does first as it shuts down, before its streams close: the
   /// machine's watches told the server is restarting (S301; startup.md, *A
   /// planned stop says so*).
   Future<void> Function()? beforeShutdown;
 
+  /// How long a stop takes at most (S983), whatever the server was doing: an
+  /// update waits for it, and so do you. Past it the process ends with nothing
+  /// waited for, its log's last words neither: what the log needs is said by
+  /// then ([OwnServer.callsEndWithin]). What it hadn't written stands as a kill
+  /// leaves it. [EndsInTime] holds it to that where its loop can't.
+  static const endsWithin = EndsInTime.endsWithin;
+
   @override
-  Future<void> shutdown({bool exitProcess = true, int? signalNumber}) async {
-    try {
-      await beforeShutdown?.call();
-    } on Object catch (error) {
-      stderr.writeln('server: before its stop: $error');
+  Future<void> shutdown({bool exitProcess = true, int? signalNumber}) {
+    Future<void> stop() async {
+      try {
+        await beforeShutdown?.call();
+      } on Object catch (error) {
+        stderr.writeln('server: before its stop: $error');
+      }
+      await super.shutdown(
+        exitProcess: exitProcess,
+        signalNumber: signalNumber,
+      );
+      // Serverpod says it all before it ends the process itself; who ends it
+      // after a stop ends it at once.
+      await stdout.flush();
+      await stderr.flush();
     }
-    return super.shutdown(exitProcess: exitProcess, signalNumber: signalNumber);
+
+    return stop().timeout(
+      endsWithin,
+      onTimeout: () {
+        if (exitProcess) exitNow(0);
+      },
+    );
   }
 }
 

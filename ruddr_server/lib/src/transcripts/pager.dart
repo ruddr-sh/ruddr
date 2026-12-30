@@ -2247,8 +2247,12 @@ Stream<({int offset, String? text})> linesFrom(
   }
 }
 
+/// Every read back through a transcript, or on, comes here for each part of
+/// it, so one of gigabytes ends at its next as the server stops ([ReadsOver];
+/// S983).
 Future<Uint8List> _read(RandomAccessFile raf, int start, int end) async {
   if (end <= start) return Uint8List(0);
+  if (ReadsOver.stands) throw ReadsOver();
   await raf.setPosition(start);
   return raf.read(end - start);
 }

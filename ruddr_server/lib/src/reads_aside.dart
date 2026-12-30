@@ -25,7 +25,35 @@ Future<R> readOnLoop<R>(FutureOr<R> Function() read) async => read();
 /// never takes it for gone, nor makes it anew.
 final class ReadsOver extends StateError {
   ReadsOver() : super('no more is read');
+
+  /// Whether the server stops: from then on nothing reads a transcript on,
+  /// wherever it's read (S983; stopReadsApart).
+  static bool stands = false;
 }
+
+/// What [read] gives, by which its caller settles something for good, as whether
+/// a message went in; where it fails, what [failed] gives for its error. One the
+/// server's stop cut is neither, nor is it none found (S983): its [ReadsOver]
+/// goes on, so that nothing is settled by it, and the next start finds the same
+/// and reads it again. Whoever takes a failed read for nothing reads it so.
+Future<T> readToSettle<T>(
+  Future<T> Function() read, {
+  required T Function(Object error) failed,
+}) async {
+  try {
+    return await read();
+  } on ReadsOver {
+    rethrow;
+  } on Object catch (error) {
+    return failed(error);
+  }
+}
+
+/// [work], which nobody waits for: a read of it cut as the server stops ends it
+/// where it stands ([ReadsOver]; S983), and is told nobody.
+void untilReadsOver(Future<void> work) => unawaited(
+  work.catchError((Object _) {}, test: (error) => error is ReadsOver),
+);
 
 /// The reads you wait for that must be made as you ask, as a page of a
 /// chat's history or a page's picture (S808): each is made whole in an

@@ -235,9 +235,11 @@ final class _PackageFolder {
 /// agents' own files comes out of them ([leaveAgents]; L709); its command goes;
 /// the server stops, as a planned stop does; it forgets the boot it ran in
 /// ([forgetBoot]); and the system lets go of its service ([letGo]), so that
-/// nothing starts it for an app that isn't there. Your data stays, for the
-/// day Ruddr is put in again, and the pairing with it. hc, its core and your
-/// agents' own commands stay too: they're yours to use without Ruddr.
+/// nothing starts it for an app that isn't there. From its stop on it's gone
+/// [leavesWithin], however busy it is ([endsInTime]; S983). Your data stays,
+/// for the day Ruddr is put in again, and the pairing with it. hc, its core
+/// and your agents' own commands stay too: they're yours to use without
+/// Ruddr.
 ///
 /// An app put in again while the agents end, which can take minutes, finds
 /// its server there: where it [isBack] by then, the server stays, its agents
@@ -254,6 +256,7 @@ Future<bool> leaveWithApp({
   required Future<bool> Function() isBack,
   required Future<void> Function() leaveAgents,
   required String cli,
+  required void Function(Duration within) endsInTime,
   required Future<void> Function() stop,
   required Future<void> Function() forgetBoot,
   required Future<void> Function() letGo,
@@ -277,11 +280,18 @@ Future<bool> leaveWithApp({
     final file = File(cli);
     if (await file.exists()) await file.delete();
   });
+  endsInTime(leavesWithin);
   await step('stopping', stop);
   await step('forgetting the boot', forgetBoot);
   await step('leaving its service', letGo);
   return true;
 }
+
+/// How long a server that leaves with its app has from its stop on: the stop's
+/// own time ([EndsInTime.endsWithin]), then its system's to let go of its
+/// service ([answersWithin]). Past it, the process ends as one its service
+/// starts again, which finds its app gone still and leaves anew.
+const leavesWithin = Duration(seconds: 40);
 
 /// Has launchd let go of the server's job, [job], of [userId]'s own, which
 /// ends the process it runs, this one.

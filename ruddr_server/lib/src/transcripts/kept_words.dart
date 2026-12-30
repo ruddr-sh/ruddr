@@ -409,16 +409,20 @@ final class KeptWords {
     await _keeping;
   }
 
-  /// Stops, whatever is left: the next start goes on from there.
-  Future<void> close() async {
-    if (_closed) return;
+  /// Stops, whatever is left: the next start goes on from there. Its reads end
+  /// as it's called, before its first wait.
+  Future<void> close() => _closes ??= _close();
+  Future<void>? _closes;
+
+  Future<void> _close() async {
     _closing.complete();
     if (!_ready.isCompleted) _ready.complete();
     _settling?.cancel();
+    final aside = _aside.close();
     for (final subscription in _subscriptions) {
       await subscription.cancel();
     }
-    await _aside.close();
+    await aside;
     await _keeping;
   }
 }

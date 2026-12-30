@@ -26,7 +26,8 @@ import '../one_line.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../raw_columns.dart';
-import '../reads_aside.dart' show ReadAside, readOnLoop;
+import '../reads_aside.dart'
+    show ReadAside, ReadsOver, readOnLoop, readToSettle, untilReadsOver;
 import '../refusals.dart';
 import '../roles/roles.dart';
 import '../said_time.dart';
@@ -3327,7 +3328,7 @@ final class AgentService {
             (before!.asleep && now.cause == m.PauseCause.you))) {
       final pausing = _pausedNow(chatId, after);
       _pausesKept[chatId] = pausing;
-      unawaited(pausing);
+      untilReadsOver(pausing);
     }
     if (now is m.Ended && was is! m.Ended) {
       // Its move to another agent failed: what it held goes back to its box
@@ -3338,7 +3339,7 @@ final class AgentService {
     // One that couldn't come back stands paused (S770), and what waited for
     // it is left Not sent all the same (S766).
     if (now is m.Paused && _endedForGood(after) && !_endedForGood(before)) {
-      unawaited(_leaveNotSent(chatId, 'its agent ended'));
+      untilReadsOver(_leaveNotSent(chatId, 'its agent ended'));
     }
     // Lost as it rested or waited on you, it isn't brought back by itself:
     // what waits for it does, as at the server's start (Pauses.start; S766).
@@ -3351,7 +3352,7 @@ final class AgentService {
       _resumeLogged(chatId, why: m.ResumeCause.restart);
     }
     if (_archivedAway(after) && !_archivedAway(before)) {
-      unawaited(_leaveNotSent(chatId, 'its chat was archived'));
+      untilReadsOver(_leaveNotSent(chatId, 'its chat was archived'));
     }
     if (now is m.Pausing && was is! m.Pausing && after.openPause!.holdsTheirs) {
       _heldWaits(chatId);
@@ -3565,7 +3566,7 @@ final class AgentService {
         m.LaunchPhase.refused || m.LaunchPhase.notRun => _launchErrors[chatId],
         _ => null,
       };
-      unawaited(
+      untilReadsOver(
         _leaveNotSent(
           chatId,
           failed ?? stopped ?? 'its agent ended',
@@ -3644,6 +3645,9 @@ final class AgentService {
   Future<void> _runLogged(int chatId, m.AgentEffect effect) async {
     try {
       await _runEffect(chatId, effect);
+    } on ReadsOver {
+      // Its record's move stays open, for the next start to go on with (S983).
+      return;
     } on Object catch (error) {
       _log('chat $chatId\'s $effect failed: $error');
     }
@@ -3698,12 +3702,12 @@ final class AgentService {
         // inserts the chat ([_launch]), but a session's coming in that
         // Pause all let go of, which waits again where it runs (S696).
         if (launch.kind != m.LaunchKind.first) {
-          await _runLaunch(chatId, launch);
+          await _launches(_runLaunch(chatId, launch));
         } else if (_moves.recordOf(chatId)?.starting?.comingIn != null) {
           await _takeUpComing(chatId);
         }
       case m.Replay(:final attempt):
-        await _runReplay(chatId, attempt);
+        await _launches(_runReplay(chatId, attempt));
       case m.TypeIn(:final terminal, :final what, :final attempt, :final ask):
         switch (what) {
           case m.Typing.message:
@@ -3824,6 +3828,9 @@ final class AgentService {
       }
       final stopped = await _stopsTurn(chatId, terminal, record);
       _report(chatId, m.TurnCut(attempt, stopped: stopped, calls: calls));
+    } on ReadsOver {
+      // Its key wasn't pressed: the next start finds its pause as it stood.
+      return;
     } on Object catch (error) {
       _log('chat $chatId\'s turn wasn\'t stopped to compact it: $error');
       _report(chatId, m.TurnCut(attempt, stopped: false));
@@ -3878,8 +3885,8 @@ final class AgentService {
                 true))) {
       return const {};
     }
-    try {
-      return {
+    return await readToSettle(
+      () async => {
         for (final call
             in await callsAtEnd?.call(
                   chatId,
@@ -3888,11 +3895,12 @@ final class AgentService {
                 ) ??
                 const [])
           taskOf(call),
-      };
-    } on Object catch (error) {
-      _log('chat $chatId\'s calls at its end weren\'t read: $error');
-      return const {};
-    }
+      },
+      failed: (error) {
+        _log('chat $chatId\'s calls at its end weren\'t read: $error');
+        return const {};
+      },
+    );
   }
 
   /// What chat [chatId]'s resume asks of its agent, its interruption's try
@@ -4096,6 +4104,8 @@ final class AgentService {
       }
       text = loopCommandOf(loop);
       send = await sendOnce.loopSetAgain(chatId);
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('chat $chatId: could not set its loop again: $error');
       _report(chatId, m.NotTyped(terminal, ask: ask, waits: false));
@@ -4141,6 +4151,8 @@ final class AgentService {
         return;
       }
       send = await sendOnce.goalResumed(chatId);
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('chat $chatId: could not resume its goal: $error');
       _report(chatId, m.NotTyped(terminal, ask: ask));
@@ -4227,14 +4239,16 @@ final class AgentService {
     }
     final read = goalNow;
     if (read == null) return null;
-    try {
-      return _underWay((await read(chatId)).goal?.state) ||
+    return await readToSettle<bool?>(
+      () async =>
+          _underWay((await read(chatId)).goal?.state) ||
           (program.endPausesGoal &&
-              await goalActiveAtEnd?.call(chatId) != null);
-    } on Object catch (error) {
-      _log('chat $chatId\'s goal wasn\'t read: $error');
-      return null;
-    }
+              await goalActiveAtEnd?.call(chatId) != null),
+      failed: (error) {
+        _log('chat $chatId\'s goal wasn\'t read: $error');
+        return null;
+      },
+    );
   }
 
   /// Tells chat [chatId]'s record that its goal moved (S787;
@@ -4386,7 +4400,7 @@ final class AgentService {
         _settleAsk(chatId, terminal, ask);
         return;
       }
-      unawaited(() async {
+      untilReadsOver(() async {
         final handed = record!.compactions
             .where((it) => it.ask == ask)
             .firstOrNull;
@@ -4448,6 +4462,8 @@ final class AgentService {
         );
         return true;
       }
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcript to settle: $error');
     }
@@ -5263,6 +5279,8 @@ final class AgentService {
         if (await read(chatId, lost, on: on) case final found?) {
           left = _leftBy(chatId, lost, found).work;
         }
+      } on ReadsOver {
+        rethrow;
       } on Object catch (error) {
         // A read that failed tells nothing: its record's stands.
         _log('chat $chatId\'s work left running wasn\'t read: $error');
@@ -8487,17 +8505,19 @@ final class AgentService {
     } on Object catch (error) {
       _takingUp.remove(chatId);
       // Stopping again, the wait stays for the start after (S100).
-      if (!_closed) await _didNotComeIn(chatId, error);
+      if (!_closed && error is! ReadsOver) await _didNotComeIn(chatId, error);
       return;
     }
     try {
-      await _replay(
-        _chats[chatId]!,
-        LaunchRequest(kind: kind, cwd: chat.cwd, session: session),
-        session,
-        because:
-            'chat $chatId\'s session $session can come in now: '
-            'launching it',
+      await _launches(
+        _replay(
+          _chats[chatId]!,
+          LaunchRequest(kind: kind, cwd: chat.cwd, session: session),
+          session,
+          because:
+              'chat $chatId\'s session $session can come in now: '
+              'launching it',
+        ),
       );
     } on Object catch (error) {
       _loads.leave(chatId);
@@ -10520,7 +10540,8 @@ final class AgentService {
         } on Object catch (error) {
           found = null;
           _loads.leave(chatId);
-          if (_closed) rethrow;
+          // The wait stays for the next start (S100).
+          if (_closed || error is ReadsOver) rethrow;
           if (_moves.recordOf(chatId)?.comingPaused ?? false) {
             _log('chat $chatId\'s session waits for its resume: $error');
             continue;
@@ -13130,7 +13151,7 @@ final class AgentService {
     if (_chats[chatId] case final now?) _announce(now);
     // What was said, written as another agent is picked (S656), so the
     // message that moves the chat only tops it up with what came since.
-    if (choice != null) unawaited(_saidNow(chatId));
+    if (choice != null) untilReadsOver(_saidNow(chatId));
   }
 
   /// Whether [next] names what its agent runs on, its model, its effort or
@@ -13181,6 +13202,9 @@ final class AgentService {
       final from = row == null ? null : await FileTail.wholeToOf(row.path);
       if (from == null) return;
       await goesOn(chatId, session, from: from, at: _now().toUtc());
+    } on ReadsOver {
+      // Its launch is the next start's, which finds where it ends then.
+      rethrow;
     } on Object catch (error) {
       _log(
         'could not record where chat $chatId\'s session $session goes on: '
@@ -13192,14 +13216,13 @@ final class AgentService {
   /// Chat [chatId]'s file of what was said, brought up to now ([said]);
   /// null without it, or for one that couldn't be written, which is
   /// logged.
-  Future<SaidMark?> _saidNow(int chatId) async {
-    try {
-      return await said?.call(chatId);
-    } on Object catch (error) {
+  Future<SaidMark?> _saidNow(int chatId) => readToSettle(
+    () async => await said?.call(chatId),
+    failed: (error) {
       _log('could not write what was said in chat $chatId: $error');
       return null;
-    }
-  }
+    },
+  );
 
   /// [next], picked for [chat], as its record keeps it (S650; the
   /// coordinator's answer): each of its choices checked, and each it
@@ -13815,6 +13838,8 @@ final class AgentService {
             case final read?) {
           tasks = _leftBy(chatId, left.address, read).work.running;
         }
+      } on ReadsOver {
+        rethrow;
       } on Object catch (error) {
         // A read that failed tells nothing: its record's stands.
         _log('chat $chatId\'s work left running wasn\'t read: $error');
@@ -16236,7 +16261,7 @@ final class AgentService {
     final goesOn = after.stand is! m.Ended && after.stand is! m.Paused;
     if (untaken.isEmpty) {
       if (goesOn && held.any((it) => it.state != HeldState.waiting)) {
-        unawaited(_backToWaiting(chatId));
+        untilReadsOver(_backToWaiting(chatId));
       }
       return;
     }
@@ -16300,7 +16325,7 @@ final class AgentService {
         }
       }),
     );
-    if (goesOn) unawaited(_backToWaiting(chatId));
+    if (goesOn) untilReadsOver(_backToWaiting(chatId));
   }
 
   /// When and where [ask] was typed into [live], for the row that has its words
@@ -17075,12 +17100,13 @@ final class AgentService {
   ) async {
     final chat = _chats[chatId];
     if (chat == null) return;
-    LaunchChoices read = (model: null, effort: null, permissionMode: null);
-    try {
-      read = await launchNamedIn(chat.agentKind, path);
-    } on Object catch (error) {
-      _log('could not read the choices of chat $chatId\'s session: $error');
-    }
+    final read = await readToSettle<LaunchChoices>(
+      () => launchNamedIn(chat.agentKind, path),
+      failed: (error) {
+        _log('could not read the choices of chat $chatId\'s session: $error');
+        return (model: null, effort: null, permissionMode: null);
+      },
+    );
     final now = _chats[chatId];
     if (now == null) return;
     await _keepChosen(
@@ -17836,14 +17862,36 @@ final class AgentService {
         _modelId(chat.agentKind, model) != latest;
   }
 
+  /// The launches under way that no call waits for.
+  final _launching = <Future<void>>{};
+
+  /// [launch], among those a stop waits for ([launchesAnswered]).
+  Future<T> _launches<T>(Future<T> launch) {
+    final done = launch.then<void>((_) {}, onError: (Object _) {});
+    _launching.add(done);
+    unawaited(done.whenComplete(() => _launching.remove(done)));
+    return launch;
+  }
+
+  /// Done once each launch under way has hc's answer, and its record has it
+  /// (S983): what its chat's row takes with it, as where its transcript stood
+  /// before its agent wrote, stands in memory till then, and the next start,
+  /// which finds the terminal alone, can't tell it.
+  Future<void> get launchesAnswered async {
+    while (_launching.isNotEmpty) {
+      await Future.wait([..._launching]);
+    }
+  }
+
   /// Whether chat [chatId]'s launch is left to the next start, as the
   /// server stops (S662): a closing server runs no launch, its connection
-  /// to hc stopping or stopped, which hc would refuse as not connected. Its
-  /// move stays open, as a server that dies there leaves it, and the next
-  /// start's recovery runs it ([_runReplay]). Read with nothing awaited
-  /// before the run.
+  /// to hc stopping or stopped, which hc would refuse as not connected. Nor
+  /// does one asked to end ([ReadsOver.stands]; S983), which waits only for
+  /// hc's answer to those it has ([launchesAnswered]). Its move stays open,
+  /// as a server that dies there leaves it, and the next start's recovery
+  /// runs it ([_runReplay]). Read with nothing awaited before the run.
   bool _leftToNextStart(int chatId) {
-    if (!_closed) return false;
+    if (!_closed && !ReadsOver.stands) return false;
     _log(
       'chat $chatId\'s launch waits for the next start: the server is '
       'stopping',
@@ -18987,7 +19035,7 @@ final class AgentService {
     // while it runs, keeps what the records held meanwhile.
     final restart = !_recoveredOnce;
     _recoveredOnce = true;
-    if (restart) unawaited(_leaveEndedBefore());
+    if (restart) untilReadsOver(_leaveEndedBefore());
     final now = <int, m.AgentMove>{};
     final looksUp = <({int chatId, m.AgentRecord record, bool restarts})>[];
     for (final chatId in _moves.records.keys.toList()) {
@@ -19117,7 +19165,7 @@ final class AgentService {
         continue;
       }
       if (it.phase == m.CompactionPhase.typed) {
-        unawaited(_compactedSince(chatId, live.address, it));
+        untilReadsOver(_compactedSince(chatId, live.address, it));
       } else if (it.phase == m.CompactionPhase.asked &&
           ask != null &&
           record.asks.any((each) => each.id == ask && each.open)) {
@@ -20814,7 +20862,7 @@ final class AgentService {
           !(_moves.recordOf(chatId)?.boxMayBeRead ?? false)) {
         return;
       }
-      unawaited(_settleAll(chatId, agent));
+      untilReadsOver(_settleAll(chatId, agent));
     });
   }
 
@@ -20917,6 +20965,8 @@ final class AgentService {
       );
       await _moves.idleOf(chatId);
       return true;
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcript to settle: $error');
       return false;
@@ -21216,6 +21266,8 @@ final class AgentService {
         // One a server before S674 held has no place, and reads it all.
         after: held != null && sentAfter == null ? null : oldest?.place,
       );
+    } on ReadsOver {
+      rethrow;
     } on Object catch (error) {
       _log('could not read chat $chatId\'s transcripts back: $error');
       return held != null;
@@ -21908,16 +21960,21 @@ final class AgentService {
     ];
     // Its record's held batches go with them.
     _heldWent(chatId);
-    if (await _readBack(chatId)) {
-      for (final message in held) {
-        final still = _held[chatId]
-            ?.where((it) => it.id == message.id && it.sentAt == message.sentAt)
-            .firstOrNull;
-        if (still != null) left.add(_leftNotSent(still, why));
+    try {
+      if (await _readBack(chatId)) {
+        for (final message in held) {
+          final still = _held[chatId]
+              ?.where(
+                (it) => it.id == message.id && it.sentAt == message.sentAt,
+              )
+              .firstOrNull;
+          if (still != null) left.add(_leftNotSent(still, why));
+        }
+        _heldWent(chatId);
       }
-      _heldWent(chatId);
+    } finally {
+      await Future.wait(left);
     }
-    await Future.wait(left);
   }
 
   /// Leaves the messages a start found held for an agent that ended before

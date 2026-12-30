@@ -382,15 +382,15 @@ Iterable<String> Function()? firstReadApart;
 /// them.
 int get readsWaiting => _waiting.length;
 
-/// Those under way, and whether the server stops.
+/// Those under way.
 final _reads = <ReadAlone<Object?>>{};
-var _over = false;
 
-/// Lets go of the reads apart, as the server stops (S828): those under way end
-/// where they stand, however long their transcript is, and they, those that
-/// wait and any asked later throw [ReadsOver].
+/// Lets go of the reads of transcripts, as the server stops (S828): those
+/// apart under way end where they stand, however long their transcript is, and
+/// they, those that wait and any asked later throw [ReadsOver]; and so does
+/// one made on the server's loop, at its next part (S983).
 void stopReadsApart() {
-  _over = true;
+  ReadsOver.stands = true;
   for (final read in _reads) {
     read.end();
   }
@@ -423,7 +423,7 @@ void _turnEnded() {
 /// Throws [ReadsOver] once [stopReadsApart] was called, in the middle of it
 /// too.
 Future<T> readApart<T>(FutureOr<T> Function() read, {String? of}) async {
-  if (_over) throw ReadsOver();
+  if (ReadsOver.stands) throw ReadsOver();
   if (_apart < readsApart) {
     _apart++;
   } else {
@@ -431,7 +431,7 @@ Future<T> readApart<T>(FutureOr<T> Function() read, {String? of}) async {
     _waiting.add((turn: turn, of: of));
     await CallTiming.timed(CallPart.longRead, () => turn.future);
     // The server stopped as its turn came.
-    if (_over) {
+    if (ReadsOver.stands) {
       _apart--;
       throw ReadsOver();
     }

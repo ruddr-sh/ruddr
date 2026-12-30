@@ -5,6 +5,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import '../file_watch.dart';
+import '../reads_aside.dart' show ReadsOver;
 import '../said_duration.dart';
 import '../serial.dart';
 import 'entry.dart' show TranscriptEntry;
@@ -389,7 +390,9 @@ final class FileTail {
 
   /// Where [raf]'s last newline ends, read back from [size] to [after]:
   /// [found] past it, null for none there, with the bytes it was found in
-  /// and where they start; null when [budget] runs out first.
+  /// and where they start; null when [budget] runs out first. A last line
+  /// longer than one part is read back no further once the server stops
+  /// ([ReadsOver]; S983).
   static Future<({int? found, Uint8List? last, int lastAt})?> _lastLineEnd(
     RandomAccessFile raf,
     int size,
@@ -402,6 +405,7 @@ final class FileTail {
     var lastAt = 0;
     var stop = size;
     while (stop > after && found == null) {
+      if (stop < size && ReadsOver.stands) throw ReadsOver();
       var start = max(after, stop - _back);
       if (budget != null) {
         if (budget.spent) return null;

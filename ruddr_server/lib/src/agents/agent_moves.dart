@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../reads_aside.dart' show ReadsOver;
 import '../serial.dart';
 import '../tells_in_order.dart';
 import 'agent_machine.dart';
@@ -112,6 +113,14 @@ final class AgentMoves {
   /// ([keepUnread]).
   static const needsNewer = Refused('it needs a newer Ruddr');
 
+  /// Why it takes no move that says only what a read found, once the server's
+  /// stop cuts the reads ([AgentMove.tellsRead]; S983).
+  static const readsOver = Refused('the server stops, and no more is read');
+
+  /// Whether [move] is refused so. Asked in its chat's turn, right before it's
+  /// worked out, as one asked before the stop may wait there till after it.
+  static bool _isOver(AgentMove move) => move.tellsRead && ReadsOver.stands;
+
   /// Keeps [standIn], an agent at rest, as chat [chatId]'s record while its
   /// own, which its row holds, can't be read by this version, as a newer one
   /// wrote it (S888). It's read as any, and takes no move: each is refused, so
@@ -166,6 +175,7 @@ final class AgentMoves {
           return const Refused('no record', words: 'It\'s no longer there.');
         }
         if (isUnread(chatId)) return needsNewer;
+        if (_isOver(move)) return readsOver;
         final asked = _asked(chatId, before, move);
         if (asked case final Moved moved) {
           if (_toStore(chatId, before, move, moved) case final it?) {
@@ -255,7 +265,8 @@ final class AgentMoves {
     await _turns.runAll(moves.keys, () async {
       final taken = [
         for (final MapEntry(key: chatId, value: move) in moves.entries)
-          if (_records[chatId] case final before? when !isUnread(chatId))
+          if (_records[chatId] case final before?
+              when !isUnread(chatId) && !_isOver(move))
             if (_asked(chatId, before, move) case final Moved moved)
               (chatId: chatId, before: before, move: move, moved: moved),
       ];
