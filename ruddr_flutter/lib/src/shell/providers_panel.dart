@@ -7,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/acts.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
@@ -1413,70 +1412,13 @@ class _Remove extends ConsumerWidget {
   }
 }
 
-/// Sets the plans you pick on the tokens' rows (subscriptions.md,
-/// *Providers*), each an act of yours ([subscriptionActs]; A426): its
-/// chip, and all that weighs the subscription by its plan, read it from the
-/// frame you pick it, until the server answered it and its next reading
-/// tells it, or tells another plan since, as another device's. Picks go to
-/// the server in turn, so that the last one is the plan it keeps, however
-/// its answers come; one it refuses goes back, the toast saying why.
-final planPicksProvider = Provider<PlanPicks>(PlanPicks.new);
-
-class PlanPicks {
-  PlanPicks(this._ref);
-
-  final Ref _ref;
-
-  /// The last pick of each subscription sent in turn, which the next one
-  /// waits for, by its id.
-  final _turns = <int, Future<void>>{};
-
-  /// Sets the plan of subscription [id], [name], to [plan]
-  /// ([Backend.setSubscriptionPlan]).
-  void pick(int id, SubscriptionPlan plan, {required String name}) {
-    final before = _turns[id] ?? Future<void>.value();
-    late final Future<void> turn;
-    turn = _turns[id] = _ref
-        .read(actsProvider.notifier)
-        .act([
-          Touch<Subscription>(
-            subscriptionActs,
-            id,
-            makes: (held) => held.withPlan(plan),
-            shows: (held) => held.plan == plan,
-            reads: (held) => held.plan,
-          ),
-        ], () => before.then((_) => _send(id, plan)))
-        .then(
-          (_) {},
-          onError: (Object error, StackTrace stack) {
-            if (!_ref.mounted) return;
-            _ref
-                .read(pcPressProvider)
-                .failed(
-                  error,
-                  stack,
-                  "while setting a subscription's plan",
-                  of: name,
-                );
-          },
-        )
-        .whenComplete(() {
-          if (identical(_turns[id], turn)) _turns.remove(id);
-        });
-  }
-
-  Future<void> _send(int id, SubscriptionPlan plan) =>
-      _ref.read(backendProvider).setSubscriptionPlan(id, plan);
-}
-
 /// A token's plan on its subscription's head (subscriptions.md,
 /// *Providers*): a chip with no border, its words and its chevron, its
 /// ground showing as the pointer rests on it (design page 66), "No plan
 /// yet" while it has none, which opens Pro, Max and Ultra, its plan
 /// checked; a pick sets it on the server,
 /// which tells the machine's next reading. Your pick shows at once, and
-/// the menu checks it, from the frame you pick it ([planPicksProvider]).
+/// the menu checks it, from the frame you pick it ([machinePicksProvider]).
 class _PlanChip extends ConsumerWidget {
   const _PlanChip({
     required this.id,
@@ -1500,7 +1442,7 @@ class _PlanChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final shown = plan;
     // Its menu stands though the subscription goes from under it.
-    final picks = ref.watch(planPicksProvider);
+    final picks = ref.watch(machinePicksProvider);
     final press = ref.watch(pcPressProvider);
     return Popover(
       anchor: (context, toggle) => HeaderChip(
@@ -1521,7 +1463,7 @@ class _PlanChip extends ConsumerWidget {
               onTap: () {
                 if (each != shown && !press.reaches()) return;
                 close();
-                if (each != shown) picks.pick(id, each, name: name);
+                if (each != shown) picks.plan(id, each, name: name);
               },
             ),
         ],

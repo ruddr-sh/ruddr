@@ -38,6 +38,7 @@ class BarPanel extends StatelessWidget {
     this.trailing,
     required this.onClose,
     required this.children,
+    this.foot,
   });
 
   final String title;
@@ -65,6 +66,12 @@ class BarPanel extends StatelessWidget {
   final VoidCallback onClose;
 
   final List<Widget> children;
+
+  /// What stands at the desktop panel's foot, across it, whatever scrolls
+  /// over it, as what keeps the computer awake in Machine's (design page
+  /// 139's `.awr`). The phone's sheet, which scrolls whole, has its foot
+  /// among its [children].
+  final Widget? foot;
 
   /// How far it stands in from the window's edge.
   static const inset = 8.0;
@@ -182,6 +189,7 @@ class BarPanel extends StatelessWidget {
                   ),
                 ),
               ),
+              ?foot,
             ],
           ),
         ),

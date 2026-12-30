@@ -96,7 +96,20 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
     type.tell();
   }
 
-  /// The callbacks waiting for the next frame that asked for none.
+  /// What builds the app: the binding's own, but that it says when it's what
+  /// asks for a frame ([_Builds.takes]).
+  late final _builds = _Builds(focusManager: super.buildOwner!.focusManager);
+
+  @override
+  BuildOwner get buildOwner => _builds;
+
+  @override
+  FocusManager get focusManager => _builds.focusManager;
+
+  /// The callbacks waiting for the next frame that move nothing: those that
+  /// asked for none, and those of a [LayoutBuilder] that has something in it
+  /// to build anew, which waits for a frame of its own where a frame has just
+  /// ended.
   final _quiet = <int>{};
 
   /// Whether a frame was asked for since the last callback started waiting,
@@ -124,7 +137,7 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
     bool rescheduling = false,
     bool scheduleNewFrame = true,
   }) {
-    final asked = scheduleNewFrame || _asked;
+    final asked = !_builds.takes && (scheduleNewFrame || _asked);
     _asked = false;
     final id = super.scheduleFrameCallback(
       callback,
@@ -155,6 +168,24 @@ class MotionBinding extends AutomatedTestWidgetsFlutterBinding {
     // What the frame lays out floats after this, and asks for nothing.
     _asked = false;
     super.handleDrawFrame();
+  }
+}
+
+/// Builds the app as [BuildOwner] does, and says when it's taking something to
+/// build anew.
+class _Builds extends BuildOwner {
+  _Builds({super.focusManager});
+
+  var takes = false;
+
+  @override
+  void scheduleBuildFor(Element element) {
+    takes = true;
+    try {
+      super.scheduleBuildFor(element);
+    } finally {
+      takes = false;
+    }
   }
 }
 
