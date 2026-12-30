@@ -28,8 +28,7 @@ void main() {
             world = await UnitWorld.start(sessionBuilder, team: quietTeam);
             pauses = world.pausesNow();
             coordinator = await world.coordinator();
-            // It names its session, as an agent told anything does: a line of its
-            // members' may come before the pause, which then waits for it.
+            // It names its session, as an agent told anything does.
             await world.firstTurnEnds(coordinator);
             implementer = await world.member(
               coordinator,
@@ -41,6 +40,13 @@ void main() {
               'reviewer',
               name: 'server-reviewer',
             );
+            // Its implementer's rest is told it, and it takes that line: a pause
+            // waits for one typed and not taken yet (S853).
+            await world.watchWith(
+              coordinator,
+              'server-implementer rests with no unit',
+            );
+            await world.endTurn(coordinator);
             await pauses.pauseAll();
             for (final agent in [coordinator, implementer, reviewer]) {
               await world.untilPaused(agent);
@@ -157,6 +163,7 @@ void main() {
               brief: briefOf('S79', 'The first'),
             );
             await world.watchWith(implementer, 'unit S79 is yours');
+            await world.endTurn(implementer);
             await pauses.pauseAll();
             await world.untilPaused(coordinator);
             await world.untilPaused(implementer);

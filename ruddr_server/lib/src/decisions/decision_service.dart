@@ -301,6 +301,19 @@ final class DecisionService {
     ?notStarted,
   ];
 
+  /// Those of [_lineSources] that keep their lines on disk, each by the name a
+  /// chat's record knows it by ([_Gives]): a line kept in memory alone went with
+  /// the server that owed it, and its id is another's in the next.
+  late final Map<String, OwedLines> _keptSources = {
+    'asks': ?asks,
+    'units': ?units,
+    'freshes': ?freshes,
+    'handovers': ?handovers,
+    'notSent': ?notSent,
+    'wakes': ?wakes,
+    'saves': ?saves,
+  };
+
   /// The chats' images (S72): your notes' and answers' images, and your
   /// writes' on pages, are kept with those of the decision's or the
   /// page's chat (S84). Without it, one that carries images is refused.
@@ -2101,6 +2114,9 @@ final class DecisionService {
       return;
     }
     try {
+      if (agents.recordOf(chatId) != null) {
+        await _rememberOnce(chatId);
+      }
       // Whether it pauses, and takes yours alone (S685).
       var yoursAlone = false;
       final going = await _write<_Going?>(
@@ -2133,6 +2149,16 @@ final class DecisionService {
           return run ??
               (
                 text: () async => typedNote(owed.lines),
+                gives: _Gives(
+                  upTo: owed.upTo,
+                  pagesUpTo: owed.pagesUpTo,
+                  questionsUpTo: owed.questionsUpTo,
+                  lines: {
+                    for (final MapEntry(key: name, value: source)
+                        in _keptSources.entries)
+                      name: ?owed.asked[source],
+                  },
+                ),
                 given: () => _given(owed.upTo, owed.pagesUpTo),
                 linesGiven: () async {
                   await questions?.given(owed.questionsUpTo);
@@ -2149,7 +2175,12 @@ final class DecisionService {
         var taken = false;
         try {
           if (await going.text() case final text?) {
-            taken = await agents.typeFor(chatId, text, yours: yoursAlone);
+            taken = await agents.typeFor(
+              chatId,
+              text,
+              yours: yoursAlone,
+              gives: going.gives.written,
+            );
           }
         } on Object catch (error) {
           _log('chat $chatId\'s agent didn\'t take its notes: $error');
@@ -2165,6 +2196,7 @@ final class DecisionService {
             // it's kept, the chat is typed nothing more, so no line goes
             // twice.
             await linesGiven;
+            agents.marked(chatId, going.gives.written);
           }
         } finally {
           _typing.remove(chatId);
@@ -2190,10 +2222,61 @@ final class DecisionService {
     if (next == null) return null;
     return (
       text: () => runs!.textOf(next.id),
+      gives: _Gives(run: (id: next.id, due: next.at)),
       given: () async {},
       linesGiven: () => runs!.given([next.id]),
     );
   }
+
+  /// Marks given what a server before typed into chat [chatId]'s agent and was
+  /// killed before it marked (S853; [AgentService.givesOf]): it's its ask's from
+  /// there, whose line tells whether it went in, and which goes in again if it
+  /// didn't. So nothing is typed as owed a second time.
+  Future<void> _remember(int chatId) async {
+    final agents = this.agents!;
+    for (final written in agents.givesOf(chatId)) {
+      final gives = _Gives.read(written);
+      if (gives == null) continue;
+      Future<void>? linesGiven;
+      await _write(() async {
+        // None of a decision or a page deleted since.
+        await _given(
+          {...gives.upTo}..removeWhere((id, _) => !_rows.containsKey(id)),
+          {...gives.pagesUpTo}
+            ..removeWhere((id, _) => !pages._rows.containsKey(id)),
+        );
+        linesGiven = _linesGiven.run(() async {
+          await questions?.given(gives.questionsUpTo);
+          for (final MapEntry(key: name, value: ids) in gives.lines.entries) {
+            await _keptSources[name]?.given(ids);
+          }
+          if (gives.run case (:final id, :final due)) {
+            await runs?.given([id], due: due);
+          }
+        });
+      });
+      await linesGiven;
+      agents.marked(chatId, written);
+      _log(
+        'marked given what chat $chatId\'s agent was typed before the start',
+      );
+    }
+  }
+
+  /// [_remember] of chat [chatId], once in this server's life; one that failed,
+  /// as on a full disk, again before the next typing.
+  Future<void> _rememberOnce(int chatId) async {
+    final remembering = _remembered[chatId] ??= _remember(chatId);
+    try {
+      await remembering;
+    } on Object {
+      _remembered.removeWhere((_, it) => identical(it, remembering));
+      rethrow;
+    }
+  }
+
+  /// Each chat's [_remember] under way, or done.
+  final _remembered = <int, Future<void>>{};
 
   /// Whether nothing stands before typing chat [chatId]'s notes: none of
   /// them goes in now.
@@ -5373,11 +5456,79 @@ enum _Closing { settle, withdraw, reopen }
 /// the decisions' and the pages' rows keep of it, [given], in one of their
 /// writes; and what the sources of its other lines keep, [linesGiven],
 /// under locks of their own, beside the writes.
+///
+/// [gives] is all of it as a chat's record keeps it from before hc types it.
 typedef _Going = ({
   Future<String?> Function() text,
+  _Gives gives,
   Future<void> Function() given,
   Future<void> Function() linesGiven,
 });
+
+/// What a chat's agent is given as its notes go in ([DecisionService._typeOwed]),
+/// as its record keeps it until it's marked given (S853; AgentService.typeFor):
+/// by each decision's, each page's and each block's row, the latest of yours;
+/// the ids of each source's other lines, by its name; or the routine's run that
+/// goes by itself.
+final class _Gives {
+  const _Gives({
+    this.upTo = const {},
+    this.pagesUpTo = const {},
+    this.questionsUpTo = const {},
+    this.lines = const {},
+    this.run,
+  });
+
+  final Map<int, int> upTo;
+  final Map<int, int> pagesUpTo;
+  final Map<int, int> questionsUpTo;
+  final Map<String, List<int>> lines;
+  final ({int id, DateTime due})? run;
+
+  static const _by = 'decisions';
+
+  String get written => jsonEncode({
+    'by': _by,
+    if (upTo.isNotEmpty) 'upTo': _named(upTo),
+    if (pagesUpTo.isNotEmpty) 'pagesUpTo': _named(pagesUpTo),
+    if (questionsUpTo.isNotEmpty) 'questionsUpTo': _named(questionsUpTo),
+    if (lines.isNotEmpty) 'lines': lines,
+    if (run case (:final id, :final due))
+      'run': {'id': id, 'due': due.toUtc().toIso8601String()},
+  });
+
+  /// What [written] says; null for another's.
+  static _Gives? read(String written) => switch (jsonDecode(written)) {
+    {'by': _by} && final Map<String, Object?> json => _Gives(
+      upTo: _numbered(json['upTo']),
+      pagesUpTo: _numbered(json['pagesUpTo']),
+      questionsUpTo: _numbered(json['questionsUpTo']),
+      lines: {
+        if (json['lines'] case final Map<String, Object?> lines)
+          for (final MapEntry(:key, :value) in lines.entries)
+            key: (value! as List).cast<int>(),
+      },
+      run: switch (json['run']) {
+        {'id': final int id, 'due': final String due} => (
+          id: id,
+          due: DateTime.parse(due),
+        ),
+        _ => null,
+      },
+    ),
+    _ => null,
+  };
+
+  static Map<String, int> _named(Map<int, int> upTo) => {
+    for (final MapEntry(:key, :value) in upTo.entries) '$key': value,
+  };
+
+  static Map<int, int> _numbered(Object? json) => {
+    if (json case final Map<String, Object?> named)
+      for (final MapEntry(:key, :value) in named.entries)
+        int.parse(key): value! as int,
+  };
+}
 
 /// A caller of the CLI: its chat; its project, none for a chat in no
 /// project; its place, where what it opens is kept ([ChatPlace.place]);

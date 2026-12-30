@@ -67,6 +67,8 @@ final class AgentWorld {
     this.model,
     this.goalGoing = false,
     this.goalOutOfUsage = false,
+    this.marked = const {},
+    this.answering = const {},
     this.waits = const AgentWaits(),
   });
 
@@ -79,6 +81,14 @@ final class AgentWorld {
   /// Whether its session's goal stands stopped by its account's limit, which
   /// nobody paused (S534; GoalStands.outOfUsage).
   final bool goalOutOfUsage;
+
+  /// Its asks whose [AskRec.gives] is marked given by now (S853): whichever
+  /// move comes next lets it go, so no write is made for it.
+  final Set<int> marked;
+
+  /// Its terminals hc was given something to type into and hasn't answered
+  /// for yet: whoever typed it is told whether it went in.
+  final Set<String> answering;
 
   /// Where its chat's transcript was read to (S674): where what a move does
   /// stands among its lines, and a report no line of it tells. Null while
@@ -1083,6 +1093,13 @@ final class _Step {
         );
       }
     }
+    if (world.marked.isNotEmpty) {
+      for (final it in record.asks) {
+        if (it.gives != null && world.marked.contains(it.id)) {
+          ask(it.copyWith(marked: true));
+        }
+      }
+    }
     record = _kept(record);
     final from = before.stand;
     final to = record.stand;
@@ -1229,6 +1246,7 @@ AgentRecord _kept(AgentRecord record) {
   final asks = [
     for (final it in record.asks)
       if (it.open ||
+          it.gives != null ||
           it.id ==
               record.asks
                   .where((other) => other.what == it.what)

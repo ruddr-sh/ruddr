@@ -682,10 +682,11 @@ final class Routines implements OwedRuns {
   }
 
   @override
-  Future<void> given(Iterable<int> ids) => _lock.run(() async {
+  Future<void> given(Iterable<int> ids, {DateTime? due}) => _lock.run(() async {
     for (final id in ids) {
       final row = _rows[id];
       if (row?.dueAt == null) continue;
+      if (due != null && !row!.dueAt!.isAtSameMomentAs(due)) continue;
       _woke.removeWhere((it) => it.$1 == id);
       await _write(row!.copyWith(dueAt: null));
     }

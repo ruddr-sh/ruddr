@@ -722,6 +722,32 @@ void main() {
     },
   );
 
+  test(
+    'Given an agent on "t1" your message was typed into, hc answering it, no line of it read, and the server restarted with hc saying "t1" stopped on an error, '
+    'when its start reads its transcript after a turn\'s end a second after it, '
+    'then its ask is closed unproven: its box may be read as at rest (S853).',
+    () {
+      final run = AgentRun.restingOn('t1')..ask(const YourMessage());
+      final yours = run.lastAsk;
+      final asked = run.now;
+      run
+        ..askAll([
+          Sending('t1', ask: yours, form: 'your message'),
+          LaneAnswered('t1', ask: yours),
+        ])
+        ..pass(second)
+        ..restart([
+          HcTerminal('t1', createdAt: run.now, status: AgentState.error),
+        ])
+        ..ask(AsksRead('t1', endedAt: asked.add(second)));
+
+      expect(
+        run.record.asks.singleWhere((it) => it.id == yours).phase,
+        AskPhase.unproven,
+      );
+    },
+  );
+
   group(
     'Given an agent on "t1" your message was typed into, hc answering it, no line of it read, and the server restarted with hc saying "t1" is working,',
     () {

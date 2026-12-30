@@ -148,6 +148,45 @@ void main() {
         },
       );
 
+      test(
+        'Given a Claude chat on claude-opus-5-6, reporting session "s853-window", idle, launched while Claude\'s settings saved 600000 for claude-opus-5-6, whose box keeps what Ruddr types until another Enter comes, '
+        'when they save 100000, '
+        'then the Enter of /autocompact 100000 goes again (S853).',
+        () async {
+          final settings = await claudeSettings({
+            'modelSettings': {
+              opus: {'autoCompactWindow': 600000},
+            },
+          });
+          final world = await PauseWorld.start(
+            builder,
+            claudeSettings: settings,
+          );
+          final (agent, _) = await claudeChat(
+            world,
+            session: 's853-window',
+            model: opus,
+          );
+          world.terminals
+            ..answeringSend = (terminal, text) {
+              world.terminals.screens[terminal] = screenWith(text);
+            }
+            ..onKeys = (terminal, keys) {
+              world.terminals.screens[terminal] = screenWith('');
+            };
+          await save(settings, {opus: 100000});
+          await until(
+            () => world.terminals.pressed.isNotEmpty,
+            what: 'its Enter',
+          );
+
+          expect(
+            [...world.typedInto(agent.id), ...world.terminals.pressed],
+            ['/autocompact 100000', '${agent.id} enter'],
+          );
+        },
+      );
+
       group(
         'Given a Claude chat on claude-opus-5-6, reporting session "s596-set", idle, launched while Claude\'s settings saved 600000 for claude-opus-5-6, whose /autocompact 100000 was typed into its agent once they saved 100000,',
         () {

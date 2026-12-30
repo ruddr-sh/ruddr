@@ -323,7 +323,16 @@ abstract final class _Rules {
       for (final it in s.record.asks.toList()) {
         if (it.open && it.terminal == t.address) {
           if (it.isTurn && it.phase == AskPhase.asked) unknown = true;
-          s.ask(it.copyWith(phase: AskPhase.lost));
+          s.ask(
+            it.copyWith(
+              phase: AskPhase.lost,
+              // What it gives is owed still, until hc's answer tells who typed
+              // it that it went in: one refused goes in again (S853).
+              owed:
+                  it.phase == AskPhase.asked &&
+                  s.world.answering.contains(it.terminal),
+            ),
+          );
         }
       }
       for (final it in s.record.turns.toList()) {

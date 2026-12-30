@@ -63,6 +63,11 @@ abstract interface class OwedRuns implements OwedLines {
   /// (S705). Null when it doesn't go in now, as where its chat starts fresh
   /// first, whose new session takes it once it's ready.
   Future<String?> textOf(int id);
+
+  /// As [OwedLines.given]; with [due], of runs due then alone: one due since is
+  /// another run, owed still.
+  @override
+  Future<void> given(Iterable<int> ids, {DateTime? due});
 }
 
 /// The lines owed that say an agent's review can't be read (S712; Wakes):

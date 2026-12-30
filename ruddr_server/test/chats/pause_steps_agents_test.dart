@@ -729,6 +729,51 @@ void main() {
           expect(told, [withItsCommand, 'And the lexer.']);
         },
       );
+
+      test(
+        'Given an Antigravity chat running `sleep 600` in its turn, "And the lexer." from another chat\'s agent on its screen alone until that turn is over, '
+        'when Pause all\'s minute cuts it at 18:43, Resume all brings it back, at rest, and you send "Then stop.", '
+        'then that agent\'s message goes in once, between its line and yours (S853).',
+        () async {
+          final other = await world.atRest(
+            's853-agy-other',
+            kind: AgentKind.codex,
+            lines: [
+              codexPrompt('u1', 'Check the parser.', startedAt),
+              codexReply('r1', 'It reads each line.', startedAt),
+              codexTurnEnd(startedAt),
+            ],
+          );
+          final agent = await world.inTurn(
+            's853-agy-mail',
+            kind: AgentKind.antigravity,
+            lines: [
+              asks('Check it.'),
+              antigravityRuns(1, 'sleep 600', startedAt),
+            ],
+            screen: agyRuns,
+          );
+          await world.write(agent, 'And the lexer.', from: other);
+          await world.typedInto(agent, count: 1);
+          await world.pullAt(pulledAt);
+          world
+            ..writesAsItEnds(agent, [antigravityCutResult(2, minuteAt)])
+            ..moveTo(minuteAt);
+          await world.untilPaused(agent);
+          world.moveTo(backAt);
+          await world.resumeAll();
+          await world.write(agent, 'Then stop.');
+          final told = await world.toldBack(agent, count: 3);
+
+          expect(
+            [
+              for (final it in told)
+                it.contains('And the lexer.') ? 'the message' : it,
+            ],
+            [withItsCommand, 'the message', 'Then stop.'],
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

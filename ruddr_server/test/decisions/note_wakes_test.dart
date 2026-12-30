@@ -261,7 +261,12 @@ void main() {
             pin: 'A',
             text: 'Too small',
           );
-          await world.nextWatch(agent);
+          final note = await world.nextWatch(agent);
+          await world.working(
+            agent,
+            transcript,
+            '<ruddr-watch>\n$note\n</ruddr-watch>',
+          );
           await world.turnEnds(agent, transcript);
           ended = await world.markPause(agent, session: session);
         });

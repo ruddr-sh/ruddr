@@ -39,8 +39,7 @@ const docked =
 /// typed in counts as given once hc took it; a paused or pausing agent
 /// wakes for it, as for your message (S462), and gets it once it's back
 /// and ready, after what was held for it. Those hc refuses wait, and go in
-/// as you wrote them, ahead of a message you sent after them (review.md,
-/// Notes, through hc; S835).
+/// once, as you wrote them (review.md, Notes, through hc; S835).
 void main() {
   withServerpod('Your notes reach their agent', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -397,21 +396,26 @@ void main() {
             });
 
             test(
-              'then the notes go in once, in the order you wrote them, and your message after them (S835).',
+              'then the notes go in once, together, in the order you wrote them (S835).',
               () {
                 final at = draw.substring(0, 7);
 
-                expect(typed, [
+                expect(typed.where((text) => text.contains('ruddr-watch')), [
                   '<ruddr-watch>\n'
                       'review-picker page note n1 on lib/picker.dart:2 at $at · “Why two?”\n'
                       '  2 | line 2\n'
                       'review-picker page note n2 on lib/picker.dart:4 at $at · “And here?”\n'
                       '  4 | line 4\n'
                       '</ruddr-watch>',
-                  'Start with the picker.',
                 ]);
               },
             );
+
+            test('then your message goes in once, by itself.', () {
+              expect(typed.where((text) => !text.contains('ruddr-watch')), [
+                'Start with the picker.',
+              ]);
+            });
           },
         );
       },

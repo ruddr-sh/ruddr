@@ -141,6 +141,9 @@ final class AgentRun {
   /// Whether a rename holds its project.
   bool projectHeld = false;
 
+  /// Its terminals hc hasn't answered for yet ([AgentWorld.answering]).
+  Set<String> answering = const {};
+
   /// Whether its coordinator's pause takes its team.
   bool teamPausing = false;
 
@@ -209,6 +212,7 @@ final class AgentRun {
     readTo: _placeOf(at),
     transcripts: transcripts,
     projectHeld: projectHeld,
+    answering: answering,
     teamPausing: teamPausing,
     membersPausing: membersPausing,
     // It stands while it holds this one, whatever else it holds.

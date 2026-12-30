@@ -309,7 +309,72 @@ void main() {
       );
 
       group(
-        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers neither of the two reads of its screen that its hold, of half a second, asks for after "Look"\'s Enter,',
+        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core shows it there once before "Look"\'s Enter, and answers neither of the two reads its hold asks for after it,',
+        () {
+          late PullWorld world;
+          late Completer<void> answer;
+
+          setUpAll(() async {
+            world = await PullWorld.start(
+              sessionBuilder,
+              images: ChatImages(
+                directory: '${(await scratchFolder()).path}/images',
+              ),
+              pasteHold: const Duration(seconds: 2),
+            );
+            answer = Completer<void>();
+            addTearDown(() {
+              if (!answer.isCompleted) answer.complete();
+            });
+            world.showBox('[Image #1]Look');
+            // The look before its Enter and its hold's first read, each answered
+            // once both are asked: so that read is asked before the Enter.
+            var before = 0;
+            final both = Completer<void>();
+            var unanswered = 0;
+            world.chats.terminals.onPaste = (terminal, words) => before = 2;
+            world.chats.terminals.answeringSend = (terminal, text) {
+              if (text.startsWith('Look')) unanswered = 2;
+            };
+            final answers = world.chats.core.onCall;
+            world.chats.core.onCall = (method, params) {
+              if (method != 'terminal.read' ||
+                  params['terminal'] != world.agent.id) {
+                return answers(method, params);
+              }
+              if (unanswered > 0) {
+                unanswered--;
+                return answer.future.then((_) => answers(method, params));
+              }
+              if (before > 0) {
+                before--;
+                if (before == 0) both.complete();
+                return both.future.then((_) => answers(method, params));
+              }
+              return answers(method, params);
+            };
+          });
+
+          test(
+            'when you send it with the id app-1, and its hold ends, '
+            'then it never says Not sent, by what its box held before its Enter.',
+            () async {
+              await world.chats.agents.sendToChat(
+                world.agent.chatId,
+                'Look',
+                images: [ChatImage(name: 'blue.png', bytes: png)],
+                sendId: 'app-1',
+              );
+              final fate = await world.chats.agents.sendOnce.fateOf('app-1');
+
+              expect(fate.kind, SendFateKind.saved);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a working Claude chat whose agent holds "Look" with blue.png in its box, and whose core answers neither of the two reads of its screen that its hold, of two seconds, asks for after "Look"\'s Enter,',
         () {
           late PullWorld world;
           late Completer<void> reading;
@@ -321,7 +386,7 @@ void main() {
               images: ChatImages(
                 directory: '${(await scratchFolder()).path}/images',
               ),
-              pasteHold: const Duration(milliseconds: 500),
+              pasteHold: const Duration(seconds: 2),
             );
             reading = Completer<void>();
             answer = Completer<void>();
@@ -379,7 +444,6 @@ void main() {
             },
           );
         },
-        skip: 'S877 mends it',
       );
 
       group(

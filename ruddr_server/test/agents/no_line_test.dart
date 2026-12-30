@@ -1503,6 +1503,202 @@ void main() {
           },
         );
       });
+
+      group(
+        'Given a paused Codex chat, which keeps "/foo", no command of its own, in its box once it\'s back,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await server(
+              pasteHold: const Duration(milliseconds: 600),
+            );
+            agent = await codexIn(
+              world,
+              session: 's853-${clock.microsecondsSinceEpoch}',
+              state: 'idle',
+            );
+            await world.pauses.pause(agent.chatId);
+            world.terminals.answeringSend = (terminal, text) =>
+                world.terminals.screens[terminal] = codexScreen(text);
+          });
+
+          /// Sends it "/foo" with the id [sendId], and waits until hc typed it
+          /// into its agent, back for it (mechanics only).
+          Future<AgentView> sendsFoo(String sendId) async {
+            await look.run(
+              () => world.agents.sendToChat(
+                agent.chatId,
+                '/foo',
+                sendId: sendId,
+              ),
+            );
+            final back = await world.readyResumed(agent);
+            await untilHeld(builder, agent.chatId, [
+              ('/foo', HeldState.typed),
+            ]);
+            return back;
+          }
+
+          test(
+            'when you send it "/foo", hc shows no screen while the server watches it go in, and then the server looks, '
+            'then the app is told it wasn\'t sent.',
+            () async {
+              final screen = Completer<void>();
+              final shown = world.terminals.answeringSend!;
+              world.terminals.answeringSend = (terminal, text) {
+                world.terminals.answeringRead = (_) => screen.future;
+                return shown(terminal, text);
+              };
+              await sendsFoo('app-80');
+              // Once the server watches it no more.
+              await world.agents.sendOnce.fateOf('app-80');
+              screen.complete();
+              late SendFate fate;
+              await looksUntil(() async {
+                fate = await world.agents.sendOnce.fateOf('app-80');
+                return fate.kind != SendFateKind.saved;
+              }, what: 'what came of it');
+
+              expect(fate.kind, SendFateKind.none);
+            },
+          );
+
+          test(
+            'when you send it "/foo", the server stops at once, and it starts again and looks, '
+            'then the app is told it wasn\'t sent.',
+            () async {
+              await sendsFoo('app-81');
+              await world.close();
+              final again = await server(after: world);
+              late SendFate fate;
+              await looksUntil(() async {
+                fate = await again.agents.sendOnce.fateOf('app-81');
+                return fate.kind != SendFateKind.saved;
+              }, what: 'what came of it');
+
+              expect(fate.kind, SendFateKind.none);
+            },
+          );
+
+          test(
+            'when you send it "/foo", the server stops at once, and it starts again and looks, '
+            'then no Enter is pressed on it.',
+            () async {
+              await sendsFoo('app-82');
+              await world.close();
+              final before = world.terminals.pressed.length;
+              final again = await server(after: world);
+              await looksUntil(
+                () async =>
+                    world.terminals.pressed.length > before ||
+                    (await again.agents.sendOnce.fateOf('app-82')).kind !=
+                        SendFateKind.saved,
+                what: 'an Enter, or what came of it',
+              );
+
+              expect(world.terminals.pressed.skip(before), isEmpty);
+            },
+          );
+        },
+      );
+
+      test(
+        'Given a resting Codex chat whose box keeps Ruddr\'s own note "Main moved.", typed back into it as Up pulled it out of its queue, its Enter lost, '
+        'when the server looks, '
+        'then it presses that Enter.',
+        () async {
+          final world = await server(
+            pasteHold: const Duration(milliseconds: 600),
+          );
+          final agent = await codexIn(
+            world,
+            session: 's853-${clock.microsecondsSinceEpoch}',
+            state: 'idle',
+          );
+          final note = typedNote(['Main moved.']);
+          world.terminals
+            ..answeringSend = (terminal, text) {
+              world.terminals.screens[terminal] = codexScreen(text);
+            }
+            // Refused as it's typed back, so it's held for the next rest.
+            ..refuseSend = 'blocked';
+          await world.agents.typeBack(agent.chatId, agent.id, [note]);
+          world.terminals.refuseSend = null;
+          await world.status(agent.id, 'working');
+          await look.run(() => world.status(agent.id, 'idle'));
+          await until(
+            () => world.typedInto(agent.id).contains(note),
+            what: 'the note typed',
+          );
+          await looksUntil(
+            () => world.terminals.pressed.isNotEmpty,
+            what: 'its Enter',
+          );
+
+          expect(world.terminals.pressed, ['${agent.id} enter']);
+        },
+      );
+
+      group(
+        'Given a resting Codex chat whose box keeps what\'s typed into it, its Enter lost, until another comes,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+
+          setUp(() async {
+            world = await server();
+            agent = await codexIn(
+              world,
+              session: 's853-${clock.microsecondsSinceEpoch}',
+              state: 'idle',
+            );
+            world.terminals.answeringSend = (terminal, text) {
+              world.terminals.screens[terminal] = codexScreen(text);
+            };
+          });
+
+          test(
+            'when another agent sends it "Merge it.", and the server starts again and looks, '
+            'then it presses that Enter.',
+            () async {
+              await world.agents.sendToChat(
+                agent.chatId,
+                'Merge it.',
+                caller: 't7',
+              );
+              await world.close();
+              final again = await server(after: world);
+              await looksUntil(
+                () => again.terminals.pressed.isNotEmpty,
+                what: 'its Enter',
+              );
+
+              expect(again.terminals.pressed, ['${agent.id} enter']);
+            },
+          );
+
+          test(
+            'when Ruddr types what it\'s owed, "Main moved.", and looks, '
+            'then it presses that Enter.',
+            () async {
+              await look.run(
+                () => world.agents.typeFor(
+                  agent.chatId,
+                  typedNote(['Main moved.']),
+                ),
+              );
+              await looksUntil(
+                () => world.terminals.pressed.isNotEmpty,
+                what: 'its Enter',
+              );
+
+              expect(world.terminals.pressed, ['${agent.id} enter']);
+            },
+          );
+        },
+      );
     },
     rollbackDatabase: RollbackDatabase.disabled,
   );

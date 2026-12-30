@@ -9,6 +9,7 @@ import '../hc/support/fake_core.dart';
 import '../hc/support/unsure_answers.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/killed_server.dart';
 import '../team/support/team_support.dart';
 import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/decision_world.dart';
@@ -28,8 +29,9 @@ const tooSmall =
     'shell/p1 note n1 on A · “Too small”\n'
     '</ruddr-watch>';
 
-/// Your notes hc may have typed (S750), as on a slow disk, which can't tell
-/// or hasn't answered as the server stops: each reaches its agent once.
+/// Your notes and answers hc may have typed (S750), as on a slow disk, which
+/// can't tell or hasn't answered as the server stops, or is killed (S853): each
+/// reaches its agent once.
 void main() {
   withServerpod('A note hc may have typed', (sessionBuilder, _) {
     /// Opens shell/p1 [window] for [caller], waited for, and returns its
@@ -153,6 +155,81 @@ void main() {
             await again.chats.agents.typeFor(agent.chatId, 'Build passed.');
 
             expect(typed, [tooSmall, 'Build passed.']);
+          },
+        );
+
+        /// The server, killed as [killed] says, once it starts again.
+        Future<DecisionWorld> startsAgain(KilledServer killed) async {
+          await untilDone(killed.killed, 'the server to be killed');
+          await Future.wait([world.decisions.close(), world.chats.close()]);
+          await killed.restore();
+          return DecisionWorld.start(
+            sessionBuilder,
+            typesNotes: true,
+            settleAfter: const Duration(milliseconds: 200),
+            core: world.chats.core,
+            terminals: world.chats.terminals,
+            directory: world.directory,
+          );
+        }
+
+        /// Your answer A, then your note "Too small" on A once the server that
+        /// was killed as it typed the answer started again.
+        Future<void> answersThenNotes(KilledServer killed) async {
+          await world.decisions.answer(decisionId, version: 1, options: ['A']);
+          final again = await startsAgain(killed);
+          await until(() => typed.isNotEmpty, what: 'the answer typed');
+          final at = DateTime.now().toUtc();
+          await appendLines(path, [
+            claudePrompt('answer', typed.first, at),
+            claudeReply('answered', 'Docked.', at, tokens: 21000),
+            claudeTurnEnd('answer-end', at),
+          ]);
+          world.chats.terminals.status(agent.agent.id, 'idle');
+          await again.decisions.note(
+            decisionId,
+            version: 1,
+            pin: 'A',
+            text: 'Too small',
+          );
+          await until(() => typed.length > 1, what: 'the note typed');
+        }
+
+        test(
+          'when you answer it with A, the server is killed right after hc typed that, before it marked it given, and it starts again and types your note on A, '
+          'then your answer went in once, and the note by itself (S853).',
+          () async {
+            await answersThenNotes(
+              KilledServer.atNextTyping(
+                world.chats.core,
+                sessionBuilder.build,
+                typed: true,
+              ),
+            );
+
+            expect(typed, [
+              contains('answer n1'),
+              allOf(contains('note n2'), isNot(contains('answer n1'))),
+            ]);
+          },
+        );
+
+        test(
+          'when you answer it with A, the server is killed right before hc typed that, and it starts again and types your note on A, '
+          'then your answer goes in once, and the note by itself (S853).',
+          () async {
+            await answersThenNotes(
+              KilledServer.atNextTyping(
+                world.chats.core,
+                sessionBuilder.build,
+                typed: false,
+              ),
+            );
+
+            expect(typed, [
+              contains('answer n1'),
+              allOf(contains('note n2'), isNot(contains('answer n1'))),
+            ]);
           },
         );
       },

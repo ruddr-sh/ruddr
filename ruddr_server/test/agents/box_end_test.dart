@@ -1,19 +1,22 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart' show codexPrompt;
 import '../chats/support/pause_chats.dart' show holdNoChat;
 import '../chats/support/pause_world.dart';
 import '../chats/support/relaunch_fixtures.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/fixtures.dart' show appendLines;
 import 'support/agent_chat.dart';
 import 'support/pull_world.dart' show claudeScreen;
 import 'support/timer_gate.dart';
 
 /// What waits in an agent's box goes with its agent (S798): a message whose
 /// agent ends as it waits for a permission's answer is told at once as what
-/// couldn't go in, or goes to the agent that starts in its place. No wait of a
-/// minute ends in these tests, so what waits one out fails them.
+/// couldn't go in, or goes to the agent that starts in its place. So does one
+/// typed into it that no line shows it took (S853). No wait of a minute ends in
+/// these tests, so what waits one out fails them.
 void main() {
   late TimerGate minute;
 
@@ -496,6 +499,182 @@ void main() {
                 'And its tests.',
               ]);
             },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat at work that your "Fix the parser." was typed into, no line of it in its transcript,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String transcript;
+
+          setUp(() async {
+            world = await PauseWorld.start(builder);
+            agent = await codexIn(world, session: newSession(), state: 'idle');
+            transcript = transcriptOf(world, agent);
+            await world.status(agent.id, 'working');
+            await world.agents.sendToChat(
+              agent.chatId,
+              'Fix the parser.',
+              sendId: 's853-${agent.chatId}',
+            );
+          });
+
+          /// Writes its line, as Codex does once it takes it.
+          Future<void> writesItsLine() => appendLines(transcript, [
+            codexPrompt('its-line', 'Fix the parser.', DateTime.now().toUtc()),
+          ]);
+
+          test(
+            'when its agent crashes, '
+            'then it\'s Not sent, as its agent ended.',
+            () async {
+              world.terminals.exit(agent.id, exitCode: 1);
+              await until(
+                () => shownIn(world, agent.chatId).isNotEmpty,
+                what: 'what came of it',
+              );
+              final shown = await settledIn(world, agent.chatId);
+
+              expect(shown, [('Fix the parser.', 'its agent ended')]);
+            },
+          );
+
+          test(
+            'when its line is written as its agent crashes, '
+            'then it\'s known as sent, by that line.',
+            () async {
+              await writesItsLine();
+              world.terminals.exit(agent.id, exitCode: 1);
+              late SendFate fate;
+              await until(
+                () async {
+                  fate = await world.agents.sendOnce.fateOf(
+                    's853-${agent.chatId}',
+                  );
+                  return fate.kind != SendFateKind.saved;
+                },
+                what: 'what came of it',
+              );
+
+              expect(fate.kind, SendFateKind.typed);
+            },
+          );
+
+          test(
+            'when you start its agent afresh, '
+            'then it goes into the fresh one.',
+            () async {
+              final fresh = await world.agents.startFresh(agent.chatId);
+              await world.status(fresh.id, 'idle');
+              await until(
+                () => world.typedInto(fresh.id).isNotEmpty,
+                what: 'what goes into the fresh one',
+              );
+
+              expect(world.typedInto(fresh.id), ['Fix the parser.']);
+            },
+          );
+
+          test(
+            'when its terminal\'s holder dies, and its agent comes back by itself, '
+            'then it goes into the one that came back.',
+            () async {
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              await until(
+                () => world.typedInto(back.id).contains('Fix the parser.'),
+                what: 'it in the agent that came back',
+              );
+
+              expect(shownIn(world, agent.chatId), [
+                ('Fix the parser.', null),
+              ]);
+            },
+          );
+
+          test(
+            'when its line is written as its terminal\'s holder dies, and its agent comes back by itself and takes your "And its tests.", '
+            'then it isn\'t typed again.',
+            () async {
+              await writesItsLine();
+              world.terminals.finish(agent.id, reason: 'holder_lost');
+              final back = await world.readyResumed(agent);
+              await world.agents.sendToChat(agent.chatId, 'And its tests.');
+              await until(
+                () => world.typedInto(back.id).contains('And its tests.'),
+                what: 'your next message in',
+              );
+
+              expect(
+                world.typedInto(back.id),
+                isNot(contains('Fix the parser.')),
+              );
+            },
+          );
+
+          test(
+            'when the server stops, its terminal\'s holder dies, and the server starts, '
+            'then it goes into the agent that comes back.',
+            () async {
+              await world.close();
+              world.terminals.finishedAway(agent.id, reason: 'holder_lost');
+              final after = await PauseWorld.start(
+                builder,
+                core: world.core,
+                terminals: world.terminals,
+                settleAfter: Duration.zero,
+              );
+              final back = await after.readyResumed(agent);
+              await until(
+                () => after.typedInto(back.id).contains('Fix the parser.'),
+                what: 'it in the agent that came back',
+              );
+
+              expect(shownIn(after, agent.chatId), [
+                ('Fix the parser.', null),
+              ]);
+            },
+          );
+        },
+      );
+
+      test(
+        'Given a Codex chat at work that another chat\'s agent sent "The parser is fixed.", no line of it in its transcript, '
+        'when its agent crashes, '
+        'then its sender is told that it didn\'t go in.',
+        () async {
+          final world = await PauseWorld.start(builder);
+          final sender = await codexIn(
+            world,
+            session: newSession(),
+            state: 'idle',
+          );
+          final agent = await codexIn(
+            world,
+            session: newSession(),
+            state: 'idle',
+          );
+          await world.status(agent.id, 'working');
+          await world.agents.sendToChat(
+            agent.chatId,
+            'The parser is fixed.',
+            caller: sender.id,
+          );
+          world.terminals.exit(agent.id, exitCode: 1);
+          await until(
+            () => world.agents.notSentOwedTo(sender.chatId).isNotEmpty,
+            what: 'the line its sender is owed',
+          );
+
+          expect(
+            world.agents.notSentOwedTo(sender.chatId).single.line,
+            allOf(
+              contains('didn\'t go in, its agent ended'),
+              contains('"The parser is fixed."'),
+            ),
           );
         },
       );

@@ -293,16 +293,37 @@ final class NotTyped extends TerminalMove {
 /// answered. Its ask closes refused, and the turn its typing began, if
 /// open, ends with it; its message says Not sent.
 final class LeftInBox extends TerminalMove {
-  const LeftInBox(super.terminal, {required this.ask});
+  const LeftInBox(super.terminal, {required this.ask, this.again = false});
 
   /// The ask it resolves, as its [TypeIn] named it.
   final int ask;
+
+  /// Whether it went nowhere, and its words wait in a row to go in again (S853):
+  /// what they give goes with them ([AskRec.gives]), never owed a second time.
+  final bool again;
 
   @override
   Cause get cause => const Cause(Asker.server, 'left in its box');
 
   @override
   String get name => 'leftInBox';
+}
+
+/// What turn ask [ask] typed waits again, held for its agent's resume (S699,
+/// S853): a pause ends its terminal, and no line shows it took it. Its words
+/// are that held message's from here, so the ask closes as pulled back, and
+/// nothing takes them from it too once its terminal ended.
+final class WaitsAgain extends TerminalMove {
+  const WaitsAgain(super.terminal, {required this.ask});
+
+  /// The ask it closes, as its [TypeIn] named it.
+  final int ask;
+
+  @override
+  Cause get cause => const Cause(Asker.server, 'held for its resume');
+
+  @override
+  String get name => 'waitsAgain';
 }
 
 /// Its agent stands at rest since turn ask [ask] was typed, its box without
@@ -352,12 +373,16 @@ final class Sending extends TerminalMove {
     required this.ask,
     required this.form,
     this.send,
+    this.said,
     this.moveNote = false,
   });
 
   /// The ask it types, as its [TypeIn] named it.
   final int ask;
   final String form;
+
+  /// Its words, where nothing else keeps them ([AskRec.said]).
+  final Said? said;
 
   /// The id the app sent it with; null for none.
   final String? send;
@@ -1863,6 +1888,10 @@ final class YourNote extends AgentMove {
     this.sessionKept = false,
     this.handsOver = false,
     this.goesIn = false,
+    this.yours = true,
+    this.form,
+    this.said,
+    this.gives,
   });
 
   /// As [YourMessage.sessionKept].
@@ -1871,16 +1900,31 @@ final class YourNote extends AgentMove {
   /// As [YourMessage.handsOver].
   final bool handsOver;
 
-  /// Whether the server types it now into its agent, which pauses, short
-  /// of its mark (S685): as your message does, it goes in as an ask, whose
-  /// turn its pause waits for.
+  /// Whether the server types it now (AgentService.typeFor): as your message
+  /// does, it goes in as an ask, which its line proves (S853), and into an agent
+  /// that pauses, short of its mark, whose pause waits for its turn (S685).
   final bool goesIn;
+
+  /// Whether what [goesIn] is yours: a line of the server's, as a member's ask
+  /// or a routine's run, goes into no agent that pauses.
+  final bool yours;
+
+  /// All that the lane tells of a message as it types it ([Sending]), known by
+  /// now of one that [goesIn]: its line's form and its words. So one write goes
+  /// before hc types it, not two.
+  final String? form;
+  final Said? said;
+
+  /// As [AskRec.gives].
+  final String? gives;
 
   @override
   bool get bringsWork => true;
 
   @override
-  Cause get cause => const Cause(Asker.you, 'your note');
+  Cause get cause => yours
+      ? const Cause(Asker.you, 'your note')
+      : const Cause(Asker.server, 'a note');
 
   @override
   String get name => 'yourNote';

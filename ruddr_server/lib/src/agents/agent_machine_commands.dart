@@ -1419,27 +1419,12 @@ abstract final class _Commands {
   /// goes (S462; §21): it wakes what your message wakes, as your message
   /// does ([_wakeAsleep]), holding nothing. One awake takes it once it's
   /// ready, as it comes to be, or its resume brings it: the note shares
-  /// that, changing nothing. One that [YourNote.goesIn] goes into an agent
-  /// pausing short of its mark as your message does (S685), and wakes none;
-  /// one that [YourNote.handsOver] moves the chat to the agent picked for
-  /// it ([_handOverFor]; S650).
+  /// that, changing nothing. One that [YourNote.goesIn] goes in now
+  /// ([_noteGoesIn]), and wakes none; one that [YourNote.handsOver] moves the
+  /// chat to the agent picked for it ([_handOverFor]; S650).
   static Refused? _yourNote(_Step s, YourNote move) {
     if (_handsOver(s, move.handsOver)) return _handOverFor(s, move);
-    if (move.goesIn) {
-      if (s.record.openPause case final pause?
-          when !pause.marked &&
-              !pause.onItsWay &&
-              !(s.record.liveTerminal?.blockedOnYou ?? false) &&
-              !(s.record.liveTerminal?.awaitsWord ?? false) &&
-              s.record.heldYours == 0) {
-        _intoPause(s);
-        return null;
-      }
-      return const Refused(
-        'it takes nothing more before it pauses',
-        words: 'It\'s pausing. Send this once it has.',
-      );
-    }
+    if (move.goesIn) return _noteGoesIn(s, move);
     return switch (s.stand) {
       Pausing()
           when s.record.openPause!.marked || s.record.openPause!.onItsWay =>
@@ -1461,6 +1446,48 @@ abstract final class _Commands {
         kind: Refusal.shares,
       ),
     };
+  }
+
+  /// A note that [YourNote.goesIn] goes in now: as your message does into an
+  /// agent pausing short of its mark (S685), where it's yours, or the pause is
+  /// the weekly one, which any turn calls off; else typed as its agent stands,
+  /// where a message would be.
+  static Refused? _noteGoesIn(_Step s, YourNote move) {
+    final live = s.record.liveTerminal;
+    // Nor before its agent's first word (S899).
+    if (live?.awaitsWord ?? false) {
+      return const Refused('it takes no note before its first word');
+    }
+    final asks = live?.blockedOnYou ?? false;
+    if (s.record.openPause case final pause?) {
+      if (pause.holdsTheirs && !move.yours ||
+          pause.marked ||
+          pause.onItsWay ||
+          asks ||
+          s.record.heldYours > 0) {
+        return const Refused(
+          'it takes nothing more before it pauses',
+          words: 'It\'s pausing. Send this once it has.',
+        );
+      }
+      _intoPause(s);
+    } else {
+      final takes = switch (s.stand) {
+        Compacting(:final holds) => !holds,
+        Running() || Interrupted() || Stopped() => true,
+        _ => false,
+      };
+      if (!takes || live == null || s.record.heldNow > 0) {
+        return const Refused('it takes no note as it stands');
+      }
+      typeIn(s, live.address, Typing.message);
+    }
+    s.ask(
+      s.record.asks.last
+          .copyWith(form: move.form, said: move.said)
+          .giving(move.gives),
+    );
+    return null;
   }
 
   /// A mute agent starts again for your note, as for your message (S763).
