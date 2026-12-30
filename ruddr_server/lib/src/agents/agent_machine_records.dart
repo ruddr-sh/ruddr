@@ -2921,6 +2921,14 @@ final class VersionRec extends AgentRec {
   );
 }
 
+/// What a task that is a subagent's has after when it started, before its words
+/// ([TerminalRec.tasks]; S977): a version from before reads its words the same.
+const subagentTaskMark = '#subagent';
+
+/// Whether [task] is a subagent at work, and not a command (S977).
+bool isSubagentTask(String task) =>
+    task.split(' ').first.endsWith(subagentTaskMark);
+
 /// Whether version [a] is older than [b], as Claude Code's and Codex's
 /// versions read: their dotted numbers in order, a part with no number
 /// read as its text.

@@ -274,6 +274,9 @@ final class CodexProgram extends AgentProgram {
       CodexSubagents(transcript);
 
   @override
+  bool get subagentsMayEndUntold => true;
+
+  @override
   CommandRecord? commandRecordOf(String line) =>
       CodexAdapter.commandRecordOf(line);
 

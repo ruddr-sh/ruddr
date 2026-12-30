@@ -482,6 +482,11 @@ abstract base class AgentProgram {
   /// whose subagents' records aren't known, as Grok's and Antigravity's.
   SubagentRecords? subagentRecordsOf(String transcript) => null;
 
+  /// Whether a subagent's end may stand in its own transcript alone, its agent's
+  /// telling none, as of one of Codex's that failed (S977;
+  /// TranscriptService.leftRunning).
+  bool get subagentsMayEndUntold => false;
+
   /// The folder its program writes what a command it left running prints in,
   /// for the session whose transcript is [transcript], where the file [named]
   /// for one is under it by its path (S976; command_output.dart): one its

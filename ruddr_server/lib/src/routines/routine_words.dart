@@ -1,4 +1,4 @@
-import '../agents/restart_words.dart' show commandsWords;
+import '../agents/restart_words.dart' show commandsWords, subagentsWords;
 import '../cron.dart';
 import '../said_time.dart';
 import '../word_list.dart';
@@ -107,20 +107,27 @@ String nextWords(
 
 /// Why a run that starts its chat fresh goes on in the conversation
 /// instead, as its agent reads it (S705; routines.md, *A run*): a fresh
-/// start would end the wake it set, where it [wakes], or the [commands] it
-/// left running, one nothing names empty; and what lets the next run start
+/// start would end the wake it set, where it [wakes], the [commands] it left
+/// running, one nothing names empty, or the [subagents] it has at work (S977);
+/// and what lets the next run start
 /// fresh. "You set this routine to start fresh, which would end the command
 /// you left running, `npm run dev`, so this run goes on in the
 /// conversation. Stop what you no longer need, and the next run starts
 /// fresh."
-String notFreshWords(List<String> commands, {bool wakes = false}) {
+String notFreshWords(
+  List<String> commands, {
+  List<String> subagents = const [],
+  bool wakes = false,
+}) {
   final ends = wordList([
     if (wakes) 'the wake you set',
-    if (commands.isNotEmpty || !wakes)
+    if (commands.isNotEmpty || (!wakes && subagents.isEmpty))
       commandsWords(
         commands.isEmpty ? const [''] : commands,
         running: 'you left running',
       ),
+    if (subagents.isNotEmpty)
+      subagentsWords(subagents, atWork: 'you have at work'),
   ]);
   return 'You set this routine to start fresh, which would end $ends, so this '
       'run goes on in the conversation. Stop what you no longer need, and the '

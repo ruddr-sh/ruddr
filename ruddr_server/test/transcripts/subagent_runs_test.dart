@@ -276,6 +276,32 @@ void main() {
       );
 
       test(
+        'when its agent gives it another task as Ruddr restarts with the same Codex process, '
+        'then the reopened list dates count_txt from that new task.',
+        () async {
+          runs.close();
+          final again = fixtureLines('codex/subagent_again.jsonl');
+          await appendLines(path, [
+            again[30],
+            swapped(again[32], {
+              '01a2c310-d9b3-7cb0-917d-ab21cac536d9': codexCounts,
+            }),
+          ]);
+          final reopened = await codex(path);
+          final askedAt = DateTime.utc(2026, 12, 29, 18, 29, 56, 672);
+          await until(
+            () => reopened.all.singleOrNull?.since == askedAt,
+            what: 'count_txt to be listed since its new task',
+          );
+
+          expect(
+            (reopened.all.single.id, reopened.all.single.since),
+            (codexCounts, askedAt),
+          );
+        },
+      );
+
+      test(
         'when its agent gives it another task (subagent_again.jsonl, lines 31 and 33), '
         'then it\'s at work again, since that task.',
         () async {

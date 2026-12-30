@@ -343,7 +343,6 @@ final class CommandLedger {
             code: false,
             since: at,
             model: model ?? _ran.latest(thread)?.run.model,
-            counted: false,
           ),
         );
     }
@@ -689,7 +688,6 @@ final class CommandLedger {
           since: scanned.since,
           askedAt: scanned.askedAt,
           model: scanned.model,
-          counted: false,
         );
       } else if (scanned.call case final call?) {
         _tasks.add(call);

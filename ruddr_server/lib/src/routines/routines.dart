@@ -665,10 +665,12 @@ final class Routines implements OwedRuns {
         !(live.holdsLaunch || live.shells)) {
       return null;
     }
+    final (:commands, :subagents) = agents.workLeftBy(chatId);
     return _noteOf(
       row,
       notFresh: notFreshWords(
-        agents.backgroundRunning(chatId),
+        commands,
+        subagents: subagents,
         wakes: live.wakes.isNotEmpty,
       ),
     );

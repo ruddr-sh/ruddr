@@ -270,6 +270,20 @@ void main() {
   );
 
   test(
+    'Given an agent with its subagent "Check the parser" at work, '
+    'when why its run doesn\'t start fresh is said, '
+    'then it calls it a subagent (S977).',
+    () {
+      expect(
+        notFreshWords([], subagents: ['Check the parser']),
+        contains(
+          'would end the subagent you have at work, `Check the parser`, so',
+        ),
+      );
+    },
+  );
+
+  test(
     'Given an agent that left `npm run dev` running and set a wake, '
     'when why its run doesn\'t start fresh is said, '
     'then it names both.',

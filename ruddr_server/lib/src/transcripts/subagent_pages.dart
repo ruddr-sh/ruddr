@@ -232,7 +232,7 @@ extension SubagentPages on TranscriptService {
     if (chat == null) return null;
     return subagent.startedBy == null
         ? _ranAt(chat, subagent.startedIn)
-        : _readerOfSubagentAt(subagent.startedIn, subagent.agent).ran();
+        : readerOfSubagentAt(subagent.startedIn, subagent.agent).ran();
   }
 
   /// The subagents that chat [chatId]'s agent started last in its newest
@@ -591,18 +591,79 @@ extension SubagentPages on TranscriptService {
   }
 
   BackgroundReader _subagentReader(ChatSubagent subagent) =>
-      _readerOfSubagentAt(subagent.record.path, subagent.agent);
+      readerOfSubagentAt(subagent.record.path, subagent.agent);
 
   /// The reader of what a subagent of [agent]'s ran, by its own transcript at
   /// [path]: kept for a while, never its scan, which is read again in no time.
-  BackgroundReader _readerOfSubagentAt(String path, AgentKind agent) {
+  BackgroundReader readerOfSubagentAt(String path, AgentKind agent) {
     final reader =
         _subagentReaders.remove(path) ?? BackgroundReader.of(agent, path)!;
     _subagentReaders[path] = reader;
-    if (_subagentReaders.length > TranscriptService._keptReaders) {
+    if (_subagentReaders.length > TranscriptService._keptSubagentReaders) {
       _subagentReaders.remove(_subagentReaders.keys.first);
     }
     return reader;
+  }
+
+  /// [left], what the agent whose transcript is at [path] left running, without
+  /// each subagent whose own transcript tells that its turn was over since its
+  /// agent had it work, where its agent's may never say so (S977;
+  /// AgentProgram.subagentsMayEndUntold): it runs no more, so it holds no launch,
+  /// and no restart ended it. One given a task after that is at work since then.
+  Future<LeftRunning> _endedAsTheyTell(
+    LeftRunning left,
+    String path,
+    AgentKind agent,
+  ) async {
+    final program = programOf(agent);
+    if (program == null ||
+        !program.subagentsMayEndUntold ||
+        !left.runs.any((run) => run.isSubagent)) {
+      return left;
+    }
+    final records = program.subagentRecordsOf(path)!;
+    final runs = <LeftRun>[];
+    for (final run in left.runs) {
+      final over = run.isSubagent ? await _ownEndOf(run, records, agent) : null;
+      if (over == null || over.isBefore(run.since)) {
+        runs.add(run);
+      } else if (over.isBefore(run.newestAt)) {
+        runs.add(run.copyWith(since: run.newestAt));
+      }
+    }
+    return (
+      commands: [
+        for (final run in runs)
+          if (run.counted) run.command,
+      ],
+      wakes: left.wakes,
+      runs: runs,
+      ran: left.ran,
+      overAt: left.overAt,
+    );
+  }
+
+  /// When the newest turn of subagent [run] was over, by its own transcript;
+  /// null for one at work, or that can't be read.
+  Future<DateTime?> _ownEndOf(
+    LeftRun run,
+    SubagentRecords records,
+    AgentKind agent,
+  ) async {
+    final id = run.id;
+    if (id == null) return null;
+    try {
+      final path = _subagentPaths.remove(id) ?? (await records.of(run))?.path;
+      if (path == null) return null;
+      _subagentPaths[id] = path;
+      if (_subagentPaths.length > TranscriptService._ranKeptOf) {
+        _subagentPaths.remove(_subagentPaths.keys.first);
+      }
+      return (await readerOfSubagentAt(path, agent).left()).overAt;
+    } on FileSystemException catch (error) {
+      _log('could not read a subagent\'s end: $error');
+      return null;
+    }
   }
 
   /// Where [subagent]'s own lines begin in its transcript.

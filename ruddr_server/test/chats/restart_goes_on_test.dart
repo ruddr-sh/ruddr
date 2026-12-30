@@ -1959,6 +1959,76 @@ void main() {
       );
 
       group(
+        'Given a Codex chat of thread "s977-codex", at rest with its subagent count_txt at work (S975\'s probe to line 21, then its turn\'s end), as the server stopped at 18:08,',
+        () {
+          final beforeIt = DateTime.utc(2026, 12, 29, 18);
+          final back = DateTime.utc(2026, 12, 29, 18, 10);
+          late ResumeWorld before;
+          late _Agent agent;
+
+          setUpAll(() async {
+            before = await ResumeWorld.start(
+              builder,
+              clock: FakeClock(beforeIt),
+            );
+            // Its terminal made before the probe's lines, so its process
+            // started its subagent (S239; mechanics only).
+            before.chats.terminals.createdAt = beforeIt;
+            agent = await before.idleAgent(
+              's977-codex',
+              kind: AgentKind.codex,
+            );
+            final lines = fixtureLines('codex/subagents.jsonl');
+            await before.writes(agent.path, [...lines.take(21), lines[45]]);
+            await untilLeftRunning(before, agent);
+            before.clock.moveTo(DateTime.utc(2026, 12, 29, 18, 8));
+            await before.close();
+          });
+
+          group(
+            'when the server starts again in WSL at 18:10 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
+            'and its new terminal reports in at rest a second later,',
+            () {
+              const line =
+                  'WSL restarted at 18:10, ending the subagent you had at '
+                  'work, `count_txt`: look at what it had done before you '
+                  'start it again, and go on from there.';
+              late List<String> typed;
+
+              setUpAll(() async {
+                final world = await startedAgain(
+                  before,
+                  [agent],
+                  reason: 'stopped_by_restart',
+                  at: back,
+                  onWsl: true,
+                );
+                await until(
+                  () => runsFor(world, agent.chatId).length == 2,
+                  what: 'its resume',
+                );
+                final terminal = latestTerminalOf(world, agent.chatId);
+                world.clock.moveTo(back.add(const Duration(seconds: 1)));
+                await world.status(terminal, 'idle');
+                await until(
+                  () => world.typedInto(terminal).any(isResumeNote),
+                  what: 'its line',
+                );
+                typed = world.typedInto(terminal);
+              });
+
+              test(
+                'then its line names count_txt, as what the restart ended (S977).',
+                () {
+                  expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Grok chat of session "s453-grok" on grok-4.7 at low effort, at rest with `sleep 600; echo foxtrot` it left running in the background (S453\'s probe up to line 54, then the server\'s line of its fifth turn\'s end at 05:16:53), as the server stopped at 05:17,',
         () {
           final grokRested = DateTime.utc(2026, 12, 14, 5, 16, 53);
@@ -3312,9 +3382,9 @@ void main() {
             'and its new terminal reports in at rest at 14:35:01,',
             () {
               const line =
-                  'WSL restarted at 14:35, ending the command you had '
-                  'running, `Check the parser`: look at what it had done '
-                  'before you run it again, and go on from there.';
+                  'WSL restarted at 14:35, ending the subagent you had at '
+                  'work, `Check the parser`: look at what it had done '
+                  'before you start it again, and go on from there.';
               late ResumeWorld world;
               late List<String> resume;
               late List<String> typed;
@@ -3350,7 +3420,7 @@ void main() {
               );
 
               test(
-                'then "WSL restarted at 14:35, ending the command you had running, `Check the parser`: look at what it had done before you run it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
+                'then "WSL restarted at 14:35, ending the subagent you had at work, `Check the parser`: look at what it had done before you start it again, and go on from there." goes into its new terminal once, as Ruddr\'s.',
                 () {
                   expect(typed.where(isResumeNote), [resumeNoteOf(line)]);
                 },

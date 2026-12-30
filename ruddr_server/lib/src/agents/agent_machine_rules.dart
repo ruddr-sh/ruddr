@@ -2282,14 +2282,16 @@ abstract final class _Rules {
 
   /// Whether [live]'s agent's own work holds a fresh start of it, yours
   /// or its role's, for its end (compaction.md, *At rest*: background
-  /// shells must end; L445): a background task of its runs, or a wake it
+  /// shells must end; L445): a subagent of its at work, whichever agent it is
+  /// (S977); and a background task of its runs, or a wake it
   /// set is pending ([TerminalRec.holdsLaunch]), or this server hasn't read
   /// its tasks yet (S239), for an agent they bring back as they end,
-  /// Claude's. Any other's end with the session it leaves (S368;
+  /// Claude's. Any other's commands end with the session it leaves (S368;
   /// AgentProgram.commandsBringItBack).
   static bool _workHoldsFresh(AgentRecord record, TerminalRec live) =>
-      (programOf(record.kind)?.commandsBringItBack ?? true) &&
-      (!live.tasksRead || live.holdsLaunch);
+      live.tasks.any(isSubagentTask) ||
+      ((programOf(record.kind)?.commandsBringItBack ?? true) &&
+          (!live.tasksRead || live.holdsLaunch));
 
   /// Whether what comes for its agent, at rest, waits for the launch Ruddr
   /// has for it ([AgentRecord.launchesFirst]; S782): never while a rename
