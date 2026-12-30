@@ -9,7 +9,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/cross_fade.dart';
 import '../widgets/whole_pixels.dart';
-import 'side_scroll.dart';
+import '../widgets/wide_block.dart';
 
 // A Mermaid block as its diagram, wherever words are read: a message, a decision
 // and a note (decisions.md, *Embeds*; A346), and a Markdown page the app draws
@@ -23,12 +23,14 @@ final class DiagramRead {
   final mermaid.RenderScene? scene;
   final String? why;
 
-  /// How much room it takes, with that around it on its ground ([room]), before
-  /// the room it has scrolls it; null for one that isn't drawn.
-  Size? get size => switch (scene) {
-    final scene? => Size(
-      scene.size.width + 2 * room,
-      scene.size.height + 2 * room,
+  /// How big it stands, with the room around it on its ground ([room]), whole
+  /// across, and as tall as in a place [across] wide, where a wider one scrolls;
+  /// null for one that isn't drawn.
+  Size? sizeIn(double across) => switch (scene) {
+    final scene? => WideBlock.sizeOf(
+      Size(scene.size.width, scene.size.height),
+      across,
+      padding: const EdgeInsets.all(room),
     ),
     null => null,
   };
@@ -99,7 +101,7 @@ final class DiagramRead {
 /// A mermaid block drawn as its diagram (decisions.md, *Embeds*; A346), in
 /// the app's palette and type, on a code block's ground with room around
 /// it (the decisions page's `.ediag`), scrolling sideways when it is wider
-/// than the room it has, as a code block's lines do. Dagre lays out every
+/// than the room it has ([WideBlock]). Dagre lays out every
 /// diagram, one whose words ask for ELK too (mermaid/p1 A), and the app's
 /// palette colours every one, one whose words ask for a theme too
 /// ([_appDirective]). One the package can't read draws [asCode], as it did
@@ -197,15 +199,14 @@ class DiagramDrawn extends StatelessWidget {
         color: codeGroundOf(Palette.of(context), onPage: onPage),
         borderRadius: BorderRadius.circular(Radii.card),
       ),
-      child: SideScroll(
-        child: Padding(
-          padding: const EdgeInsets.all(DiagramRead.room),
-          child: CrossFade(
-            child: CustomPaint(
-              key: ValueKey(brightness),
-              painter: ScenePainter(scene),
-              size: Size(scene.size.width, scene.size.height),
-            ),
+      child: WideBlock(
+        padding: const EdgeInsets.all(DiagramRead.room),
+        fills: !onPage,
+        child: CrossFade(
+          child: CustomPaint(
+            key: ValueKey(brightness),
+            painter: ScenePainter(scene),
+            size: Size(scene.size.width, scene.size.height),
           ),
         ),
       ),

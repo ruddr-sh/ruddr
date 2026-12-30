@@ -7,8 +7,10 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
-import '../widgets/wheel_glide.dart';
+import '../widgets/table_columns.dart' show SharedColumnWidth;
 import '../widgets/whole_pixels.dart';
+import '../widgets/wide_block.dart';
+import 'code_lines.dart';
 import 'message_text.dart';
 import 'named_files.dart' show SaidIn;
 
@@ -263,11 +265,12 @@ class DecisionText extends StatelessWidget {
   );
 }
 
-/// A table in a decision (the decisions page's `.etbl`): as wide as the
-/// panel, each column's share as its words', its heading muted and small,
+/// A table in a decision (the decisions page's `.etbl`): as wide as its
+/// words, its columns sharing the panel's room by a message's table's rule
+/// where they need more ([SharedColumnWidth]), its heading muted and small,
 /// a line over each row, and the first column's words in ink, each cell's
-/// as its bubble reads them (A69). It scrolls sideways when its words need
-/// more room than the panel has.
+/// as its bubble reads them (A69). It scrolls sideways only past its longest
+/// words ([WideBlock]).
 class DecisionTable extends StatelessWidget {
   const DecisionTable(this.table, {super.key});
 
@@ -294,54 +297,47 @@ class DecisionTable extends StatelessWidget {
       color: palette.ink,
       fontWeight: FontWeight.w500,
     );
-    return LayoutBuilder(
-      builder: (context, room) => GlideScrollView(
-        scrollbar: true,
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: room.maxWidth),
-          child: Table(
-            defaultColumnWidth: const _WordsShare(),
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-            border: _RowTops(
-              BorderSide(color: palette.line),
-              ratio: MediaQuery.devicePixelRatioOf(context),
-            ),
+    return WideBlock(
+      child: Table(
+        defaultColumnWidth: const SharedColumnWidth(),
+        // A cell whose words wrap starts level with those beside it.
+        defaultVerticalAlignment: TableCellVerticalAlignment.top,
+        border: _RowTops(
+          BorderSide(color: palette.line),
+          ratio: MediaQuery.devicePixelRatioOf(context),
+        ),
+        children: [
+          TableRow(
             children: [
-              TableRow(
-                children: [
-                  for (final words in table.head)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
-                      child: MessageLine(
-                        words,
-                        inline: true,
-                        softWrap: false,
-                        style: head,
-                      ),
-                    ),
-                ],
-              ),
-              for (final row in table.rows)
-                TableRow(
-                  children: [
-                    for (var column = 0; column < row.length; column++)
-                      Container(
-                        height: TextSize.box(context, 26),
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        alignment: AlignmentDirectional.centerStart,
-                        child: MessageLine(
-                          row[column],
-                          inline: true,
-                          softWrap: false,
-                          style: column == 0 ? first : cell,
-                        ),
-                      ),
-                  ],
+              for (final words in table.head)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 0, 6, 4),
+                  child: MessageLine(words, inline: true, style: head),
                 ),
             ],
           ),
-        ),
+          for (final row in table.rows)
+            TableRow(
+              children: [
+                for (var column = 0; column < row.length; column++)
+                  Container(
+                    constraints: BoxConstraints(
+                      minHeight: TextSize.box(context, 26),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 5,
+                    ),
+                    alignment: AlignmentDirectional.centerStart,
+                    child: MessageLine(
+                      row[column],
+                      inline: true,
+                      style: column == 0 ? first : cell,
+                    ),
+                  ),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -397,30 +393,11 @@ class _RowTops extends TableBorder {
   int get hashCode => Object.hash(line, ratio);
 }
 
-/// A column as wide as its widest cell needs, and the room the table has
-/// left shared among the columns as their words' widths are, as a browser
-/// lays out a table as wide as its box.
-class _WordsShare extends TableColumnWidth {
-  const _WordsShare();
-
-  @override
-  double minIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
-      const IntrinsicColumnWidth().minIntrinsicWidth(cells, containerWidth);
-
-  @override
-  double maxIntrinsicWidth(Iterable<RenderBox> cells, double containerWidth) =>
-      const IntrinsicColumnWidth().maxIntrinsicWidth(cells, containerWidth);
-
-  @override
-  double? flex(Iterable<RenderBox> cells) =>
-      maxIntrinsicWidth(cells, double.infinity);
-}
-
 /// A code reference in a decision (the decisions page's `.cref`): its file
 /// and lines on the surface, over [code], its lines as the file had them
-/// when the agent wrote them, each with its number, in a box of its own
-/// that scrolls sideways when they're wider than it. One the server
-/// couldn't read shows its file and lines alone.
+/// when the agent wrote them, each with its number, as a message's code is
+/// drawn ([CodeBlock]). One the server couldn't read shows its file and lines
+/// alone.
 class CodeReference extends StatelessWidget {
   const CodeReference(this.reference, {super.key, this.code});
 
@@ -472,36 +449,14 @@ class CodeReference extends StatelessWidget {
               ),
             ),
             if (code != null && code.lines.isNotEmpty)
-              GlideScrollView(
-                scrollbar: true,
-                scrollDirection: Axis.horizontal,
+              CodeBlock(
+                lines: [for (final line in code.lines) TextSpan(text: line)],
+                type: (style: mono, strut: null),
+                ground: palette.page,
                 padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
-                child: Table(
-                  defaultColumnWidth: const IntrinsicColumnWidth(),
-                  // Its numbers' column, as wide as theirs needs, 26 at the
-                  // least.
-                  columnWidths: const {
-                    0: MaxColumnWidth(
-                      FixedColumnWidth(26),
-                      IntrinsicColumnWidth(),
-                    ),
-                  },
-                  children: [
-                    for (final (at, line) in code.lines.indexed)
-                      TableRow(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: Text(
-                              '${code.firstLine + at}',
-                              style: mono.copyWith(color: palette.ink3),
-                            ),
-                          ),
-                          Text(line, softWrap: false, style: mono),
-                        ],
-                      ),
-                  ],
-                ),
+                fills: true,
+                firstNumber: code.firstLine,
+                numbers: mono.copyWith(color: palette.ink3),
               ),
           ],
         ),

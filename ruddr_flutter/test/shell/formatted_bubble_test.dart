@@ -19,6 +19,7 @@ import '../support/pages.dart';
 import '../support/phone.dart';
 import '../support/phone_screen.dart';
 import '../support/system.dart';
+import '../support/wide_blocks.dart' show codeBlock, standsIn;
 
 /// The coordinator's reply, its words [text].
 AgentMessage answer(String text) => AgentMessage(
@@ -311,69 +312,18 @@ void main() {
   testWidgets(
     'Given the formatted state\'s answer ending Search\'s thread on the phone, '
     'when the chat opens, '
-    'then its code block keeps its line whole, wider than the block.',
+    'then its code block\'s line goes on in rows inside the block, two letters in (wide/p1 A).',
     (tester) async {
       setWindowSize(tester, phoneScreen);
       await pumpApp(tester, backend: searchWith([FormattedState.answer]));
 
       await showChat(tester, ChatState.search.id);
 
-      expect(
-        tester.getSize(wordsOf(codeLine)).width,
-        greaterThan(tester.getSize(scrollerOf(codeLine)).width),
-      );
-    },
-  );
-
-  testWidgets(
-    'Given the formatted state\'s answer open in Search\'s chat on the phone, '
-    'when its code block is dragged sideways, '
-    'then the block shows more of its line.',
-    (tester) async {
-      setWindowSize(tester, phoneScreen);
-      await pumpApp(tester, backend: searchWith([FormattedState.answer]));
-      await showChat(tester, ChatState.search.id);
-      final before = tester.getTopLeft(wordsOf(codeLine)).dx;
-
-      await tester.drag(wordsOf(codeLine), const Offset(-120, 0));
-      await tester.pump();
-      await tester.pump(motionLimit);
-
-      expect(tester.getTopLeft(wordsOf(codeLine)).dx, lessThan(before));
-    },
-  );
-
-  testWidgets(
-    'Given an answer whose table is wider than its bubble, open in Search\'s chat on the phone, '
-    'when the table is dragged sideways, '
-    'then the table shows more of its rows.',
-    (tester) async {
-      setWindowSize(tester, phoneScreen);
-      await pumpApp(
-        tester,
-        backend: searchWith([
-          answer(
-            '| Layout | Taps on the phone | Taps on the desktop | Field |\n'
-            '| --- | --- | --- | --- |\n'
-            '| Suggestions first | 2 | 1 | Under the thumb with no history |\n'
-            '| Recent searches first | 1 | 1 | Always under the thumb |',
-          ),
-        ]),
-      );
-      await showChat(tester, ChatState.search.id);
-      final before = tester.getTopLeft(wordsOf('Always under the thumb')).dx;
-
-      await tester.drag(
-        wordsOf('Recent searches first'),
-        const Offset(-120, 0),
-      );
-      await tester.pump();
-      await tester.pump(motionLimit);
-
-      expect(
-        tester.getTopLeft(wordsOf('Always under the thumb')).dx,
-        lessThan(before),
-      );
+      expect(standsIn(tester, codeBlock('flutter test')), (
+        goesOn: true,
+        inside: true,
+        after: 2,
+      ));
     },
   );
 

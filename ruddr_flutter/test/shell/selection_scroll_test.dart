@@ -5,6 +5,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 
 import '../support/motion.dart';
+import '../support/wide_blocks.dart' show answerOf, codeBlock, fenced, wideTree;
 import '../widgets/quiet_scrollbar_test.dart' show thumbRect;
 import 'copy_test.dart' show aMouse, pressCopy;
 import 'formatted_bubble_test.dart' show linesOf, scrollerOf;
@@ -15,22 +16,26 @@ import 'team_lines_test.dart' show clipboardOf;
 // A selection in a chat's thread leaves the thread where it is, however
 // far up it's scrolled, and takes the words you press and drag over, at
 // the thread's top as at its foot (A226): the window's zoom no longer
-// takes a press under the thread's top for one above it. A wide table's
-// sideways bar takes a press on its thumb alone, and its last row's
-// words take the rest.
+// takes a press under the thread's top for one above it. A tree wider than
+// the thread, its lines whole, takes them so too wherever it's scrolled
+// sideways, its last line's as its others', its bar in a lane under it
+// (wide/p1 A).
 
 /// Search's agent's answer that two parts are copied in, with a table of
-/// them wider than the thread.
+/// them.
 const tableAnswer =
     'Two parts are copied in, each under its own name:\n\n'
     '| Part | Copy of | What we changed |\n'
     '|---|---|---|\n'
     '| search_field_windows | 0.6.0 | the field keeps its hint while you '
-    'type, its clear button stands at its end, and the hint fades as the '
-    'first letter comes in, so the field never reads two things at once |\n'
-    '| search_field_android | 1.1.3 | it builds with the newer build tools, '
-    'the results list keeps its place as a filter changes, and a long press '
-    'on a result opens its menu where your finger is |';
+    'type |\n'
+    '| search_field_android | 1.1.3 | it builds with the newer build tools |';
+
+/// Search's agent's answer of where the two parts lie, a tree drawn with
+/// letters, wider than the thread.
+final treeAnswer = <ThreadItem>[
+  answerOf('This is where they lie:\n\n${fenced(wideTree)}'),
+];
 
 /// Search's agent's afternoon: forty answers a minute apart from 14:00,
 /// each a step of the filters, its cap on a line of its own, the command
@@ -99,9 +104,8 @@ Future<void> dragOver(WidgetTester tester, Offset from, Offset to) async {
 /// A frame's time.
 const frame = Duration(milliseconds: 16);
 
-/// The scroll of the wide table or code block that holds [words],
-/// sideways.
-ScrollPosition tableScroll(WidgetTester tester, String words) => tester
+/// The scroll of the wide block that holds [words], sideways.
+ScrollPosition wideScroll(WidgetTester tester, String words) => tester
     .state<ScrollableState>(
       find
           .descendant(of: scrollerOf(words), matching: find.byType(Scrollable))
@@ -111,7 +115,7 @@ ScrollPosition tableScroll(WidgetTester tester, String words) => tester
 
 void main() {
   group(
-    'Given Search on the desktop, scrolled 3,485 px up its afternoon of forty answers, a wide table in the seventh,',
+    'Given Search on the desktop, scrolled 3,485 px up its afternoon of forty answers, a table in the seventh,',
     () {
       testWidgets(
         "when you press at the end of step 5's cap line, just under the thread's top, hold it still, then drag to the line's start and copy, "
@@ -350,48 +354,48 @@ void main() {
   );
 
   testWidgets(
-    'Given Search on the desktop, its latest answer a table wider than the thread, scrolled 300 px across, '
-    'when you drag across words of its first row now in view and copy, '
+    'Given Search on the desktop, its latest answer a tree drawn with letters wider than the thread, scrolled 300 px across, '
+    'when you drag across words of its second line now in view and copy, '
     'then the clipboard holds those words.',
     (tester) async {
-      await openOnDesktop(tester, [afternoon[6]]);
-      tableScroll(tester, 'it builds').jumpTo(300);
+      await openOnDesktop(tester, treeAnswer);
+      wideScroll(tester, 'the copy of 1.1.3').jumpTo(300);
       await settle(tester);
       final copied = clipboardOf(tester);
 
       await dragOver(
         tester,
-        startOfWords('the hint fades as'),
-        startOfWords('as the first letter'),
+        startOfWords('its clear button drawn'),
+        startOfWords('drawn by us'),
       );
       await pressCopy(tester);
 
-      expect(copied.singleOrNull, 'the hint fades ');
+      expect(copied.singleOrNull, 'its clear button ');
     },
     variant: desktop,
   );
 
   group(
-    'Given Search on the desktop, its latest answer a table wider than the thread,',
+    'Given Search on the desktop, its latest answer a tree drawn with letters wider than the thread,',
     () {
       testWidgets(
-        "when you drag across the first words of its last row's last cell and copy, "
-        'then the clipboard holds those words, and the table stands where it was.',
+        'when you drag across the words "the copy of" of its last line and copy, '
+        'then the clipboard holds those words, and the tree stands where it was.',
         (tester) async {
-          await openOnDesktop(tester, [afternoon[6]]);
-          final table = tableScroll(tester, 'it builds');
+          await openOnDesktop(tester, treeAnswer);
+          final tree = wideScroll(tester, 'the copy of 1.1.3');
           final copied = clipboardOf(tester);
 
           await dragOver(
             tester,
-            startOfWords('it builds with'),
-            startOfWords('newer build tools'),
+            startOfWords('the copy of 1.1.3'),
+            startOfWords('1.1.3'),
           );
           await pressCopy(tester);
 
           expect(
-            (copied: copied.singleOrNull, table: table.pixels),
-            (copied: 'it builds with the ', table: 0.0),
+            (copied: copied.singleOrNull, tree: tree.pixels),
+            (copied: 'the copy of ', tree: 0.0),
           );
         },
         variant: desktop,
@@ -399,14 +403,14 @@ void main() {
 
       testWidgets(
         "when you press on its sideways bar's thumb and drag it right, "
-        'then the table slides across.',
+        'then the tree slides across.',
         (tester) async {
-          await openOnDesktop(tester, [afternoon[6]]);
-          final table = tableScroll(tester, 'it builds');
+          await openOnDesktop(tester, treeAnswer);
+          final tree = wideScroll(tester, 'the copy of 1.1.3');
           final mouse = await aMouse(tester);
-          await mouse.moveTo(startOfWords('it builds with'));
+          await mouse.moveTo(startOfWords('the copy of 1.1.3'));
           await tester.pump(midMotion);
-          final thumb = thumbRect(tester, scrollerOf('it builds')).center;
+          final thumb = thumbRect(tester, codeBlock('lib/src/search')).center;
 
           await mouse.moveTo(thumb);
           await tester.pump(midMotion);
@@ -418,7 +422,7 @@ void main() {
           await mouse.up();
           await settle(tester);
 
-          expect(table.pixels, greaterThan(0));
+          expect(tree.pixels, greaterThan(0));
         },
         variant: desktop,
       );

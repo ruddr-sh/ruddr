@@ -27,6 +27,7 @@ class SelectionLines extends StatefulWidget {
     this.held,
     this.says,
     this.keeps = false,
+    this.whole = false,
   });
 
   final Widget child;
@@ -50,6 +51,10 @@ class SelectionLines extends StatefulWidget {
   /// (`SliverChildBuilderDelegate.addAutomaticKeepAlives`).
   final bool keeps;
 
+  /// Whether it is one line that goes on in rows under itself, as a long line
+  /// of code does: three clicks on any of them take it whole.
+  final bool whole;
+
   @override
   State<SelectionLines> createState() => _SelectionLinesState();
 }
@@ -68,6 +73,7 @@ class _SelectionLinesState extends State<SelectionLines>
     _lines
       ..row = widget.row
       ..says = widget.says
+      ..whole = widget.whole
       ..addListener(_moved);
     widget.held?._lines = _lines;
   }
@@ -84,7 +90,8 @@ class _SelectionLinesState extends State<SelectionLines>
     super.didUpdateWidget(oldWidget);
     _lines
       ..row = widget.row
-      ..says = widget.says;
+      ..says = widget.says
+      ..whole = widget.whole;
     if (oldWidget.held != widget.held) {
       if (identical(oldWidget.held?._lines, _lines)) {
         oldWidget.held?._lines = null;
@@ -184,6 +191,71 @@ class _Lines extends StaticSelectionContainerDelegate {
 
   /// What it reads as ([SelectionLines.says]).
   String? Function()? says;
+
+  /// Whether three clicks take all it holds ([SelectionLines.whole]).
+  var whole = false;
+
+  @override
+  SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) {
+    if (!whole || event.absorb || selectables.isEmpty) {
+      return super.handleSelectParagraph(event);
+    }
+    for (final selectable in selectables) {
+      dispatchSelectionEventToChild(
+        selectable,
+        SelectParagraphSelectionEvent(
+          globalPosition: event.globalPosition,
+          absorb: true,
+        ),
+      );
+    }
+    currentSelectionStartIndex = 0;
+    currentSelectionEndIndex = selectables.length - 1;
+    didReceiveSelectionBoundaryEvents();
+    return SelectionResult.end;
+  }
+
+  /// Its parts in the order they read. Flutter orders two by the room each takes
+  /// whole, one whose room holds the other's first
+  /// (`MultiSelectableSelectionContainerDelegate._compareHorizontally`): of a page's
+  /// text, a [RichText] that a picture parts, the words after the picture came before
+  /// those before it where they go on to another line, and a selection across it lost
+  /// those. A [Text], as a chat's, orders its own. Where one's room holds the
+  /// other's, they're in the order they begin.
+  @override
+  Comparator<Selectable> get compareOrder => _compare;
+
+  int _compare(Selectable a, Selectable b) {
+    if (a.boundingBoxes.length > 1 || b.boundingBoxes.length > 1) {
+      final (one, other) = (_roomOf(a), _roomOf(b));
+      if (_holds(one.whole, other.whole) || _holds(other.whole, one.whole)) {
+        final (first, second) = (one.first, other.first);
+        if (first.bottom - second.top <= _slack) return -1;
+        if (second.bottom - first.top <= _slack) return 1;
+        return first.left.compareTo(second.left);
+      }
+    }
+    return super.compareOrder(a, b);
+  }
+
+  /// The room [part] takes in the window: its [first] line's, and its [whole].
+  static ({Rect first, Rect whole}) _roomOf(Selectable part) {
+    final toWindow = part.getTransformTo(null);
+    final boxes = part.boundingBoxes;
+    return (
+      first: MatrixUtils.transformRect(toWindow, boxes.first),
+      whole: MatrixUtils.transformRect(
+        toWindow,
+        boxes.reduce((all, box) => all.expandToInclude(box)),
+      ),
+    );
+  }
+
+  static bool _holds(Rect room, Rect other) =>
+      other.left - room.left >= -_slack &&
+      other.top - room.top >= -_slack &&
+      room.right - other.right >= -_slack &&
+      room.bottom - other.bottom >= -_slack;
 
   /// Where the selection's start and end were last put, as the base class
   /// keeps them.

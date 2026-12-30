@@ -133,27 +133,20 @@ TextSpan codeSpan(
   );
 }
 
-/// [text], lines of code, in [style], each line's [tokens], by its number
-/// from 1, in their kinds' colours, as [codeSpan] draws a line, as a
-/// message's code block is drawn (A272).
-TextSpan codeLinesSpan(
-  String text,
-  CodeTokens tokens,
-  TextStyle? style,
-  Palette palette,
-) {
-  if (tokens.isEmpty) return TextSpan(text: text, style: style);
-  final lines = text.split('\n');
-  return TextSpan(
-    style: style,
-    children: [
-      for (final (at, line) in lines.indexed) ...[
-        if (at > 0) const TextSpan(text: '\n'),
-        codeSpan(line, tokens[at + 1] ?? const [], const TextStyle(), palette),
-      ],
-    ],
-  );
-}
+/// Each line of [text], code, its [tokens], by its number from 1, in their
+/// kinds' colours, as [codeSpan] draws a line, as a message's code block is
+/// drawn (A272).
+List<TextSpan> codeLinesOf(String text, CodeTokens tokens, Palette palette) => [
+  for (final (at, line) in text.split('\n').indexed)
+    codeSpan(line, tokens[at + 1] ?? const [], const TextStyle(), palette),
+];
+
+/// The ground of the words a changed line changes, one [added] or removed,
+/// over its own (page 4's `--add-hi` and `--del-hi`; A136): the same colours,
+/// stronger.
+Color changedWordsGround(Palette palette, {required bool added}) => added
+    ? palette.positive.withValues(alpha: .28)
+    : palette.negative.withValues(alpha: .20);
 
 /// [pieces], in order along their line, cut at each of [brackets] that
 /// has a depth, which takes its depth's colour.

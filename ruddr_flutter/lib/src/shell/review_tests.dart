@@ -23,6 +23,7 @@ import '../widgets/chips.dart' show Tabs;
 import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show KeysTaken;
 import '../widgets/middle_cut.dart' show lineWidthIn;
+import '../widgets/side_roll.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/whole_line.dart';
@@ -2144,8 +2145,8 @@ class _Filters extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 10, 14, 6),
       child: FormFactor.of(context) == FormFactor.phone
-          ? SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
+          ? SideRoll(
+              opensAtEnd: false,
               child: Row(spacing: 12, children: [kinds, ways]),
             )
           : Row(children: [kinds, const Spacer(), ways]),

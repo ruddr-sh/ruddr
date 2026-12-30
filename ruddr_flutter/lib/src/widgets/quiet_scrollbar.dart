@@ -103,11 +103,7 @@ bool _fromEnd(ScrollMetrics metrics) =>
 /// every one marked, for each scroll to stay with what it began on
 /// ([ScrollsHeld]).
 class AppScrollBehavior extends MaterialScrollBehavior {
-  const AppScrollBehavior({this.thumbAlone = false});
-
-  /// Whether its bars across take a press on their thumbs alone, as a wide
-  /// table's does over its last row ([QuietScrollbar.thumbAlone]).
-  final bool thumbAlone;
+  const AppScrollBehavior();
 
   /// Marked here as in [buildScrollbar], as a scroll can ask for either alone:
   /// one with no scrollbar, or a field's with nothing past its end.
@@ -131,7 +127,6 @@ class AppScrollBehavior extends MaterialScrollBehavior {
     final controller => QuietScrollbar(
       controller: controller,
       axis: axisDirectionToAxis(details.direction),
-      thumbAlone: thumbAlone,
       child: child,
     ),
   });
@@ -195,7 +190,7 @@ class QuietScrollbar extends StatefulWidget {
     this.going,
     this.over,
     this.follows = false,
-    this.thumbAlone = false,
+    this.lane,
   });
 
   final ScrollController controller;
@@ -236,10 +231,12 @@ class QuietScrollbar extends StatefulWidget {
   /// only yours does otherwise.
   final bool follows;
 
-  /// Whether, across on the desktop, its band takes a press on its thumb as
-  /// drawn alone, where it lies over words, as a wide table's last row: a
-  /// press beside the thumb goes to the words, and none pages (A226).
-  final bool thumbAlone;
+  /// How tall a lane of its own it has at the foot of [child], across, under
+  /// all it holds, as a wide table's under its last row, so that it never lies
+  /// on words (scroll.md, *What's wider than its room*): its thumb stands in
+  /// the lane's middle, and what's over the lane keeps its pointer and its
+  /// touches. Null for one that lies over the scroll's edge.
+  final double? lane;
 
   /// How long the thumb stays after you stop (scroll.md: a second).
   static const stays = Duration(seconds: 1);
@@ -247,6 +244,9 @@ class QuietScrollbar extends StatefulWidget {
   /// The thumb's room along the edge: its band's width, how far in from
   /// the scroll's top and foot it runs, and its shortest.
   static const band = 16.0, inset = 6.0, shortest = 36.0;
+
+  /// How far in from its lane's sides its thumb runs (page 152's `.wln`).
+  static const laneInset = 10.0;
 
   /// How near a touch takes the phone's thumb while it shows (scroll.md,
   /// *The phone*): within this of the edge, and along it, on the thumb or
@@ -752,20 +752,25 @@ class _QuietScrollbarState extends State<QuietScrollbar>
   /// The thumb's band along the scroll's end, or its foot across: drawn
   /// as the scroll moves, and built once. On the desktop, it takes the
   /// pointer while the thumb shows, or as you reach for it, a click beside
-  /// the thumb paging, but on the thumb as drawn alone across a table
-  /// ([QuietScrollbar.thumbAlone]); on the phone, a touch within
+  /// the thumb paging; on the phone, a touch within
   /// [QuietScrollbar.phoneReach] of the edge, around the thumb, while it
   /// shows, before the scroll under it can (scroll.md, *The phone*). At
   /// rest, the pointer and the touch go through it to what's under it. Down a
-  /// scroll, it ends over what stands at its [foot].
+  /// scroll, it ends over what stands at its [foot]; with a lane of its own
+  /// ([QuietScrollbar.lane]), it's that lane.
   Widget _band({required bool phone, required double? foot}) {
     final down = widget.axis == Axis.vertical;
-    final band = phone ? QuietScrollbar.phoneReach : QuietScrollbar.band;
-    const inset = QuietScrollbar.inset;
+    final lane = widget.lane;
+    final band =
+        lane ?? (phone ? QuietScrollbar.phoneReach : QuietScrollbar.band);
+    final inset = lane == null
+        ? QuietScrollbar.inset
+        : QuietScrollbar.laneInset;
     final painter = ScrollThumbPainter._(
       this,
       down: down,
       phone: phone,
+      lane: lane,
       ink: Palette.of(context).ink,
       repaint: Listenable.merge([
         _showing,
@@ -775,22 +780,16 @@ class _QuietScrollbarState extends State<QuietScrollbar>
         _placed,
       ]),
     );
-    final thumbAlone = widget.thumbAlone && !down && !phone;
     bool shows() =>
         (_target?.scrolls ?? false) && (_show.value > 0 || _reaching);
     Widget thumb = CustomPaint(size: Size.infinite, painter: painter);
     thumb = _Gate(
-      open: switch ((phone, thumbAlone)) {
-        (true, _) => _touches,
-        (false, false) => (_, _) => shows(),
-        (false, true) =>
-          (at, size) => shows() && painter.thumbIn(size).contains(at),
-      },
+      open: phone ? _touches : (_, _) => shows(),
       drawn: (at, size) => painter.shapeIn(size).contains(at),
       child: _Takes(
         down: down,
         atOnce: phone,
-        onTrack: phone || thumbAlone
+        onTrack: phone
             ? null
             : (along, length) {
                 final place = _target;
@@ -1037,6 +1036,7 @@ class ScrollThumbPainter extends CustomPainter {
     this._bar, {
     required this.down,
     required this.phone,
+    required this.lane,
     required this.ink,
     required super.repaint,
   });
@@ -1044,6 +1044,10 @@ class ScrollThumbPainter extends CustomPainter {
   final _QuietScrollbarState _bar;
   final bool down;
   final bool phone;
+
+  /// The lane it stands in the middle of ([QuietScrollbar.lane]); null for
+  /// none.
+  final double? lane;
   final Color ink;
 
   /// How thick it's drawn (page 18's `.th`): at rest, reached for, or
@@ -1068,8 +1072,10 @@ class ScrollThumbPainter extends CustomPainter {
 
   /// How thick it's drawn, and how far in from the edge.
   double get thickness => lerpDouble(phone ? phoneThin : thin, reached, wide)!;
-  double get fromEdge =>
-      phone ? reachedIn : lerpDouble(restsIn, reachedIn, wide)!;
+  double get fromEdge => switch (lane) {
+    final lane? => (lane - thickness) / 2,
+    null => phone ? reachedIn : lerpDouble(restsIn, reachedIn, wide)!,
+  };
 
   /// How dark it's drawn: the ink's share.
   double get darkness =>
@@ -1106,7 +1112,12 @@ class ScrollThumbPainter extends CustomPainter {
     if (shown == 0 || !scrolls) return;
     if (!_bar._hasWay(down ? size.height : size.width)) return;
     if (wide > 0) {
-      const across = reachedIn + reached;
+      final across =
+          reached +
+          switch (lane) {
+            final lane? => (lane - reached) / 2,
+            null => reachedIn,
+          };
       final track = down
           ? Rect.fromLTWH(size.width - across, 0, reached, size.height)
           : Rect.fromLTWH(0, size.height - across, size.width, reached);
@@ -1125,7 +1136,8 @@ class ScrollThumbPainter extends CustomPainter {
   bool shouldRepaint(ScrollThumbPainter oldDelegate) =>
       oldDelegate.ink != ink ||
       oldDelegate.down != down ||
-      oldDelegate.phone != phone;
+      oldDelegate.phone != phone ||
+      oldDelegate.lane != lane;
 }
 
 /// What rides beside the thumb as you drag it (page 18's `.lab`): the

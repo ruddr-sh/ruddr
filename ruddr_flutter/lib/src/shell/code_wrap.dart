@@ -39,6 +39,7 @@ class CodeWrap {
     this.style,
     this.scaler = TextScaler.noScaling,
     this.zoom = 1,
+    this.hangs = 0,
   });
 
   /// Before its pane is laid out: each line one row, none measured.
@@ -55,22 +56,40 @@ class CodeWrap {
   final TextScaler scaler;
   final double zoom;
 
+  /// How many letters past its line's own indent a row that goes on stands:
+  /// none beside a gutter, whose numbers tell a line from a row, and two where
+  /// nothing else does, as in a message's code (scroll.md, *What's wider than
+  /// its room*).
+  final int hangs;
+
+  /// How far in the rows after its first stand, in letters, of a line that
+  /// starts with [indent] of them: past half the room, as far as they'd stand
+  /// with none, if any does.
+  int hangOf(int indent) {
+    for (final hang in [indent + hangs, hangs]) {
+      if (hang * 2 <= columns) return hang;
+    }
+    return 0;
+  }
+
   /// How many columns of its type a row holds: one at least.
   int get columns => advance <= 0 || !width.isFinite
       ? 1 << 30
       : math.max(1, (width / advance + 1e-6).floor());
 
   /// As it stands with its lines wrapped, whichever way they are.
-  CodeWrap get wrapped => wraps
-      ? this
-      : CodeWrap(
-          wraps: true,
-          width: width,
-          advance: advance,
-          style: style,
-          scaler: scaler,
-          zoom: zoom,
-        );
+  CodeWrap get wrapped => wraps ? this : wrappedAt(width);
+
+  /// As it stands with its lines wrapped at [width].
+  CodeWrap wrappedAt(double width) => CodeWrap(
+    wraps: true,
+    width: width,
+    advance: advance,
+    style: style,
+    scaler: scaler,
+    zoom: zoom,
+    hangs: hangs,
+  );
 
   /// As it wraps a row standing [inset] in from its pane's sides, in the
   /// pane's pixels ([CodeLine.inset]; A365): at the room the row leaves.
@@ -83,6 +102,7 @@ class CodeWrap {
           style: style,
           scaler: scaler,
           zoom: zoom,
+          hangs: hangs,
         );
 
   @override
@@ -93,10 +113,12 @@ class CodeWrap {
       other.advance == advance &&
       other.style == style &&
       other.scaler == scaler &&
-      other.zoom == zoom;
+      other.zoom == zoom &&
+      other.hangs == hangs;
 
   @override
-  int get hashCode => Object.hash(wraps, width, advance, style, scaler, zoom);
+  int get hashCode =>
+      Object.hash(wraps, width, advance, style, scaler, zoom, hangs);
 }
 
 /// A line's rows as its pane wraps it ([CodeWrap]): where each after its
@@ -163,7 +185,7 @@ CodeRows lineRowsOf(String text, CodeWrap wrap) {
   }
   final columns = wrap.columns;
   final indent = _indentOf(text);
-  final hang = indent * 2 <= columns ? indent : 0;
+  final hang = wrap.hangOf(indent);
   final starts = <int>[];
   var start = 0;
   var room = columns;
@@ -254,10 +276,7 @@ CodeRows _measuredRows(String text, CodeWrap wrap) {
   if (!wrap.wraps || width <= wrap.width) {
     return CodeRows(const [], width: width);
   }
-  final indent = _indentOf(text);
-  final hang = indent * wrap.advance * 2 <= wrap.width
-      ? indent * wrap.advance
-      : 0.0;
+  final hang = wrap.hangOf(_indentOf(text)) * wrap.advance;
   // Where each of [painter]'s lines after its first starts, [from] on.
   Iterable<int> breaks(TextPainter painter, String text, int from) sync* {
     var at = 0;

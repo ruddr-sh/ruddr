@@ -126,7 +126,7 @@ final class _Runs {
 
 Map<ReviewLine, List<WordRange>> _changedIn(List<ReviewLine> lines) {
   final changed = <ReviewLine, List<WordRange>>{};
-  final edits = wordEditsOf([
+  final ranges = wordsChangedIn([
     for (final line in lines)
       (
         side: switch (line.kind) {
@@ -137,7 +137,18 @@ Map<ReviewLine, List<WordRange>> _changedIn(List<ReviewLine> lines) {
         text: line.text,
       ),
   ]);
-  for (final edit in edits) {
+  for (final (at, words) in ranges.indexed) {
+    if (words.isNotEmpty) (changed[lines[at]] ??= []).addAll(words);
+  }
+  return changed;
+}
+
+/// The words each of [lines], a change's, changes, in order along it: each run
+/// of them with the spaces between them as one range; none for a line that
+/// changes none, and for those of a run that only removes or only adds lines.
+List<List<WordRange>> wordsChangedIn(List<EditLine> lines) {
+  final changed = [for (final _ in lines) <WordRange>[]];
+  for (final edit in wordEditsOf(lines)) {
     // A run's lines that go or come whole, and one past the diff's reach,
     // whose surviving words aren't known, mark none: their lines' grounds
     // alone say they changed.
@@ -151,18 +162,17 @@ Map<ReviewLine, List<WordRange>> _changedIn(List<ReviewLine> lines) {
 /// The ranges of an edit's [words] by their [lines]: words next to each
 /// other on a line, with only spaces between them, as one.
 void _rangesOf(
-  List<ReviewLine> lines,
+  List<EditLine> lines,
   List<EditWord> words,
-  Map<ReviewLine, List<WordRange>> changed,
+  List<List<WordRange>> changed,
 ) {
   EditWord? before;
   for (final word in words) {
-    final line = lines[word.line];
-    final ranges = changed.putIfAbsent(line, () => []);
+    final ranges = changed[word.line];
     final last = ranges.lastOrNull;
     if (last != null &&
         before?.line == word.line &&
-        line.text.substring(last.end, word.start).trim().isEmpty) {
+        lines[word.line].text.substring(last.end, word.start).trim().isEmpty) {
       ranges.last = (start: last.start, end: word.end);
     } else {
       ranges.add((start: word.start, end: word.end));

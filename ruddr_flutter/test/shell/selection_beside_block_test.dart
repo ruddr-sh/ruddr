@@ -7,6 +7,7 @@ import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
+import 'package:ruddr_flutter/src/widgets/wide_block.dart';
 
 import '../support/app.dart' show FakeFrame;
 import '../support/decision_fixtures.dart';
@@ -19,8 +20,8 @@ import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart'
     show cardOf, lineOf, startThreaded, tapThenSettle;
+import '../support/wide_blocks.dart' show codeBlock;
 import 'copy_test.dart' show pressCopy;
-import 'formatted_bubble_test.dart' show scrollerOf;
 import 'page_margin_test.dart' show n4Card, webWith;
 import 'selection_drag_test.dart' show desktop, openOnDesktop;
 import 'selection_scroll_test.dart' show dragOver, endOfWords, startOfWords;
@@ -43,26 +44,26 @@ const formatWords =
     '```text\ndart format lib/example.dart\n```\n\n'
     'The example is ready to read.';
 
-/// Where a press stands just left of the scroll view in [thread] that
-/// holds [block], a code block's or a table's, and of the start of the
-/// words [under] on their row below it.
+/// Where a press stands just left of the code block or the table in [thread]
+/// that holds [block], and of the start of the words [under] on their row
+/// below it.
 Offset leftOfBlock(
   WidgetTester tester, {
   required Finder thread,
   required String block,
   required String under,
 }) {
-  final scroller = find
+  final wide = find
       .ancestor(
         of: find.descendant(
           of: thread,
           matching: find.textContaining(block, findRichText: true),
         ),
-        matching: find.byType(SingleChildScrollView),
+        matching: find.byType(WideBlock),
       )
       .first;
   final row = startOfWords(under, within: thread);
-  return Offset(math.min(tester.getRect(scroller).left, row.dx) - 2, row.dy);
+  return Offset(math.min(tester.getRect(wide).left, row.dx) - 2, row.dy);
 }
 
 void main() {
@@ -78,7 +79,7 @@ void main() {
           await openOnDesktop(tester, formatAnswer);
           final copied = clipboardOf(tester);
           final press = Offset(
-            tester.getRect(scrollerOf('dart format lib/example.dart')).left - 1,
+            tester.getRect(codeBlock('dart format')).left - 1,
             startOfWords('The example is ready to read.').dy,
           );
 
@@ -97,7 +98,7 @@ void main() {
           await openOnDesktop(tester, formatAnswer);
           final copied = clipboardOf(tester);
           final end = Offset(
-            tester.getRect(scrollerOf('dart format lib/example.dart')).left - 1,
+            tester.getRect(codeBlock('dart format')).left - 1,
             startOfWords('The example is ready to read.').dy,
           );
 

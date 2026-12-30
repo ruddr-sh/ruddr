@@ -45,6 +45,7 @@ class CopyButton extends StatefulWidget {
     this.onCopied,
   }) : glyph = null,
        onPressed = null,
+       pressed = null,
        word = 'Copy';
 
   /// A message's action [label], drawn as Copy is with [glyph] still in
@@ -60,9 +61,10 @@ class CopyButton extends StatefulWidget {
     this.ghost = false,
     this.group,
     this.onHover,
+    this.pressed,
+    this.ground,
+    this.groundPast = 0,
   }) : text = '',
-       ground = null,
-       groundPast = 0,
        large = false,
        onCopied = null,
        word = label;
@@ -75,6 +77,12 @@ class CopyButton extends StatefulWidget {
   final GlyphData? glyph;
   final VoidCallback? onPressed;
   final String word;
+
+  /// For an action that turns something on and off, as a code block's Wrap,
+  /// whether it's on: it stands on the raised ground then, its glyph in ink, as
+  /// a toggle pressed does ([IconButtonGhost.pressed]). Null for one that's no
+  /// toggle.
+  final bool? pressed;
 
   /// What it does, which screen readers say of it (the page's `aria-label`),
   /// and its tip, as every icon's (navigation.md, *Doors, menus and keys*,
@@ -161,6 +169,9 @@ class _CopyButtonState extends State<CopyButton> {
     Widget glyphs(ControlLook look, Color? color) => look.crossed<GlyphData>(
       (glyph) => Glyph(glyph, size: glyphSize, color: color),
     );
+    // How far it stands on its raised ground: under the pointer, or pressed.
+    double lit(ControlLook look) =>
+        widget.pressed == null ? look.hover : look.lit;
     // A control's, by its height: the chip's 24, else its side.
     final corners = BorderRadius.circular(
       Radii.control(widget.chip ? 24 : side),
@@ -174,6 +185,8 @@ class _CopyButtonState extends State<CopyButton> {
       // Built while it shows and fades (A318): hidden, it is its node alone,
       // where it stands.
       rest: SizedBox.square(dimension: side),
+      on: widget.pressed ?? false,
+      toggled: widget.pressed,
       face: widget.glyph ?? (_copied ? Glyphs.check : Glyphs.copy),
       label: widget.label,
       tip: widget.label,
@@ -247,7 +260,7 @@ class _CopyButtonState extends State<CopyButton> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: palette.hoverRaised.withValues(
-                    alpha: palette.hoverRaised.a * look.hover,
+                    alpha: palette.hoverRaised.a * lit(look),
                   ),
                   borderRadius: corners,
                 ),
@@ -256,7 +269,7 @@ class _CopyButtonState extends State<CopyButton> {
                     look,
                     widget.ghost
                         ? palette.ink2
-                        : Color.lerp(palette.ink3, palette.ink, look.hover),
+                        : Color.lerp(palette.ink3, palette.ink, lit(look)),
                   ),
                 ),
               ),
