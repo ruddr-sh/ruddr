@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:test/test.dart';
 
 import '../../support/executables.dart' show writeExecutable;
+import '../../support/kernel_programs.dart';
 import 'kit.dart';
+import 'player.dart';
 
 /// A copy of the kits in a scratch folder, gone after the test or group,
 /// beside a `bin` whose claude says it's [version], and does nothing
@@ -49,9 +51,13 @@ Future<void> accountOf(
             (match) => '${match[1]}$used${match[2]}2100-01-01T00:00:00+00:00',
           ),
   );
-  final played =
-      "exec '${Platform.resolvedExecutable}' "
-      "'${File('test/contract/support/play_process.dart').absolute.path}'";
+  // Compiled ahead: the night waits for its answers against a clock (L716).
+  final player = await kernelProgram(
+    Player.processScript,
+    packages: '.dart_tool/package_config.json',
+    folder: kits.parent.path,
+  );
+  final played = "exec '${Platform.resolvedExecutable}' '$player'";
   writeExecutable(
     '${kits.parent.path}/bin/claude',
     '#!/bin/sh\n'

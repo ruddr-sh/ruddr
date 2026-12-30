@@ -27,9 +27,17 @@ import 'kit.dart';
 ///   the arguments it was given ([argsIn]), the environment it started in
 ///   ([environmentIn]) and what was typed into it ([typedIn]).
 final class Player {
-  Player(this.kit);
+  /// [kit]'s player, whose programs [process] plays: [processScript], or
+  /// that script compiled ahead (kernelProgram), for a suite whose server
+  /// waits so long and no longer for what a program answers (L716).
+  Player(this.kit, {String? process}) : _process = process ?? processScript;
 
   final Kit kit;
+  final String _process;
+
+  /// The program that plays a program's recording, play_process.dart.
+  static String get processScript =>
+      '${Directory.current.path}/test/contract/support/play_process.dart';
 
   /// The labels that tell which chat, agent and launch a terminal is
   /// Ruddr's: the replay's own, never the recording's.
@@ -223,7 +231,7 @@ final class Player {
   /// whole, though others write there at once (play_process.dart).
   List<String> program(String recording, {String? notes}) => [
     Platform.resolvedExecutable,
-    '${Directory.current.path}/test/contract/support/play_process.dart',
+    _process,
     kit.path(recording),
     ?notes,
   ];
