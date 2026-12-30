@@ -378,6 +378,10 @@ abstract base class AgentProgram {
   /// agent whose lines hold all that was said.
   String? get wordsInFileMark => null;
 
+  /// The field of its transcript's lines that says when each was written: its
+  /// first line's is when its session began (S1001; firstTimeIn).
+  String get timeField => 'timestamp';
+
   /// What [line] of its transcript tells of its work (S130; workOf).
   LineWork? workOf(String line);
 

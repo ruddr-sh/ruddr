@@ -40,7 +40,7 @@ import 'run_ledger.dart';
 import 'session_files.dart';
 import 'subagent_runs.dart' show SubagentRecord, SubagentRecords;
 import 'summary.dart'
-    show TranscriptSummary, summarize, summaryScan, titleAtStart;
+    show TranscriptSummary, firstTimeIn, summarize, summaryScan, titleAtStart;
 import 'tail_view.dart';
 import 'team_calls.dart';
 import 'thread_routing.dart';
@@ -773,6 +773,7 @@ final class TranscriptService {
       _maps.remove(chatId);
       _uncut.remove(chatId);
       _letGoNewest(chatId);
+      _starts.remove(chatId);
       await _keeper.forget(chatId);
       await _links.forget(chatId);
       await _work.forget(chatId);
@@ -839,6 +840,54 @@ final class TranscriptService {
       agents: _agentsOf(chat, transcripts),
     );
   }
+
+  /// When chat [chatId] began (S1001): with its first session's first line,
+  /// one brought in too, begun before its chat was made, and one that waited
+  /// its turn, begun after. Another agent, or a fresh start, begins none anew.
+  /// Where that line can't be read, as before its agent writes it, or once its
+  /// transcript went (§9.1): as the chat was made, or by the first its work
+  /// tells of, where that's earlier. Null for a chat this server doesn't have.
+  ///
+  /// Each transcript's first lines are read once, no more of it, and one that
+  /// isn't there is looked for again as it's asked next.
+  Future<DateTime?> beganAt(int chatId) async {
+    final chat = chatOf(chatId);
+    if (chat == null) return null;
+    final rows = await transcriptsOf(chatId);
+    final starts = _starts[chatId] ??= _SessionStarts();
+    for (final row in rows) {
+      if (starts.lines.containsKey(row.sessionId)) continue;
+      final program = programOf(row.writtenBy(chat.agentKind));
+      final first = await firstTimeIn(
+        row.path,
+        field: program?.timeField ?? 'timestamp',
+        window: 16 * 1024,
+        maxScan: 1024 * 1024,
+      );
+      if (first != null) starts.lines[row.sessionId] = first;
+    }
+    final first = rows.firstOrNull;
+    if (first != null &&
+        !starts.lines.containsKey(first.sessionId) &&
+        !starts.byWork) {
+      starts.byWork = true;
+      final told = await work(chatId);
+      for (final stay in [...told.touches, ...told.folders]) {
+        // One whose line named no time reads as 1970's.
+        if (stay.from.millisecondsSinceEpoch > 0) starts.stays.add(stay.from);
+      }
+    }
+    return [
+      ...starts.lines.values,
+      if (first == null || !starts.lines.containsKey(first.sessionId)) ...[
+        chat.createdAt.toUtc(),
+        ...starts.stays,
+      ],
+    ].reduce((first, at) => at.isBefore(first) ? at : first);
+  }
+
+  /// What was read of when each chat's sessions began ([beganAt]).
+  final _starts = <int, _SessionStarts>{};
 
   /// Chat [chatId]'s requests (S357; SPEC §20, `ruddr team report`): each
   /// one's tokens and when, the oldest first, read from all its
@@ -7517,6 +7566,17 @@ final class _NewestPage {
       ..clear()
       ..addAll({for (final (index, item) in items.indexed) item.id: index});
   }
+}
+
+/// What was read of when a chat's sessions began ([TranscriptService.beganAt]).
+final class _SessionStarts {
+  /// The time each session's first line tells, by its id.
+  final lines = <String, DateTime>{};
+
+  /// Whether the chat's work was asked for one whose line can't be read, and the
+  /// times it told.
+  var byWork = false;
+  final stays = <DateTime>[];
 }
 
 final class _TeamLinesAwaiting {

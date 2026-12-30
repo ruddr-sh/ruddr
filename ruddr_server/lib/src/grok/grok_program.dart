@@ -220,6 +220,9 @@ final class GrokProgram extends AgentProgram {
   @override
   TranscriptMirror get mirror => const GrokMirror();
 
+  @override
+  String get timeField => 'at';
+
   /// The files its calls wrote and the folders its shell ran in, as its
   /// reader's lines name them ([grokWork]).
   @override

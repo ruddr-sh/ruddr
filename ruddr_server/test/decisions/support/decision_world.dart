@@ -133,7 +133,11 @@ final class DecisionWorld {
   /// and typed in as `run` has them (S712); none without. Its pages' files
   /// are linked by [linkFile] (S788), as the disk does unless given. Its
   /// decisions hold their rows in [held]'s, and its pages theirs in
-  /// [heldPages]', each made at each start of them, when given (S859).
+  /// [heldPages]', each made at each start of them, when given (S859). With
+  /// [chatsBegin], what stood in a folder before a chat began isn't its work,
+  /// as `run` has it (S1001); without it, all that changed there is, whenever
+  /// it did, as before S1001: most scenarios commit their work, dated, before
+  /// their chats are made.
   static Future<DecisionWorld> start(
     TestSessionBuilder sessionBuilder, {
     WithSession? decisionSessions,
@@ -189,6 +193,7 @@ final class DecisionWorld {
     LinkFile linkFile = hardLink,
     TopicRows<Decision> Function()? held,
     TopicRows<Page> Function()? heldPages,
+    bool chatsBegin = false,
   }) async {
     late final DecisionWorld world;
     final projects = ProjectService(
@@ -264,7 +269,8 @@ final class DecisionWorld {
           .._wakes = wakes
           .._linkFile = linkFile
           .._held = held
-          .._heldPages = heldPages;
+          .._heldPages = heldPages
+          .._chatsBegin = chatsBegin;
     world.decisions = await world._decisionsOn(
       decisionSessions ?? <T>(action) => action(sessionBuilder.build()),
     );
@@ -344,6 +350,10 @@ final class DecisionWorld {
 
   /// What makes the pages' rows at each start, when given.
   TopicRows<Page> Function()? _heldPages;
+
+  /// Whether what stood in a folder before a chat began isn't its work, from
+  /// the next start on (S1001).
+  var _chatsBegin = false;
 
   /// The server's bound on the files its chats' models read at once
   /// (S352), when given; else the decisions' own.
@@ -444,6 +454,7 @@ final class DecisionWorld {
     // A chat's review reads its folders from its work, as `run` wires it
     // (S130).
     decisions.chatWork = chats.transcripts.work;
+    if (_chatsBegin) decisions.chatBegan = chats.transcripts.beganAt;
     // Undo of New reviewer deletes the chat it started, as `run` wires it
     // (S567).
     decisions.deleteChat = ChatDeletes(
@@ -475,17 +486,20 @@ final class DecisionWorld {
   /// directory, as a restart of the server does; with [pictures], the
   /// pages pictured by what it makes from then on, with [github], on that
   /// client of GitHub's from then on, and with [linkFile], its pages' files
-  /// linked by it from then on.
+  /// linked by it from then on; with [chatsBegin], as an update to S1001
+  /// starts on what a server before it kept.
   Future<void> restart({
     PagePictures Function()? pictures,
     GitHubClient? github,
     LinkFile? linkFile,
+    bool? chatsBegin,
   }) async {
     await _stop(decisions);
     await _wakesClosed?.call();
     if (pictures != null) _pictures = pictures;
     if (github != null) _github = github;
     if (linkFile != null) _linkFile = linkFile;
+    if (chatsBegin != null) _chatsBegin = chatsBegin;
     decisions = await _decisionsOn(
       <T>(action) => action(_sessionBuilder.build()),
     );

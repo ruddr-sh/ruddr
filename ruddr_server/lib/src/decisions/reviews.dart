@@ -198,6 +198,24 @@ final class ReviewService {
   /// The most characters [_commitFiles] keeps.
   static const _commitFilesMost = 1 << 20;
 
+  /// What is read once for all the chats that work in a folder, as no later
+  /// change moves it (S1001; [_once]): what the folder changed between two
+  /// commits ([_numstatOf]), where its branch stood, and what it held then
+  /// carried onto its base now ([_changedSince]). The least recently asked go
+  /// once those kept hold more than [_workFilesMost] files or places.
+  final _numstats = KeptBySize<String, Future<List<_FileCount>>>(
+    most: _workFilesMost,
+  );
+  final _stood = KeptBySize<String, Future<List<GitStood>>>(
+    most: _workFilesMost,
+  );
+  final _carriedOn =
+      KeptBySize<String, Future<({String tree, List<String> conflicts})>>(
+        most: _workFilesMost,
+      );
+
+  static const _workFilesMost = 1 << 14;
+
   /// Each review's read-aheads (S172; [definition], [hover]), by its
   /// page's id, its newest alone landing: a newer one drops the one before
   /// it (S185; [_askAhead]).
@@ -329,9 +347,9 @@ final class ReviewService {
   /// folder.
   final _away = <int, Map<String, ReviewFolder>>{};
 
-  /// The files another chat's tools wrote in each of a review's folders,
-  /// which it leaves out (S130; [_leftOutIn]), by its page's id, then by
-  /// the folder: their paths in it, and the base they were read since.
+  /// The files each of a review's folders holds that aren't its chat's, which
+  /// it leaves out ([_leftOutIn]), by its page's id, then by the folder: their
+  /// paths in it, and the base they were read since.
   final _leftOut = <int, Map<String, ({String base, Set<String> files})>>{};
 
   /// What each review's chat's work held as its folders were last read,
@@ -1169,7 +1187,8 @@ final class ReviewService {
       throw DecisionService._invalid(
         'no folder holds your work yet: a review opens once one you started '
         'in, wrote in or ran commands in holds a change of yours, on a '
-        'branch of your project\'s repository',
+        'branch of your project\'s repository; what stood there before your '
+        'chat began is its branch\'s: `ruddr review open --branch <name>`',
       );
     }
     final Review review;
@@ -2249,16 +2268,24 @@ final class ReviewService {
   /// Whether [folders], a chat's work's as read now, are each as its
   /// review [pageId] held it as it closed (S291): its head, and what
   /// wasn't committed. The work a closed review held is done, merged or
-  /// landed however its branch went in, and only what moved since is new.
+  /// landed however its branch went in, and only what moved since is new: one
+  /// at that head with nothing of its own left that isn't committed holds
+  /// nothing more, as where what it held of that stood there before its chat
+  /// began (S1001).
   bool _heldAtClose(int pageId, List<ReviewFolder> folders) {
     if (!_isClosed(pageId)) return false;
     final held = {
       for (final folder in _folders[pageId] ?? const <ReviewFolder>[])
-        (folder.folder, folder.head, folder.uncommitted),
+        folder.folder: folder,
     };
     return folders.every(
-      (folder) =>
-          held.contains((folder.folder, folder.head, folder.uncommitted)),
+      (folder) => switch (held[folder.folder]) {
+        final was? =>
+          was.head == folder.head &&
+              (folder.uncommitted == null ||
+                  folder.uncommitted == was.uncommitted),
+        null => false,
+      },
     );
   }
 
@@ -5438,7 +5465,8 @@ final class ReviewService {
   /// [anchor]'s first. One joins only on a branch of its project's
   /// repository (the same common git folder), outside Ruddr's own
   /// `.ruddr/` and any folder the working tree around it ignores
-  /// ([_ignoredIn]), and holding a change of its own ([_ownIn]):
+  /// ([_ignoredIn]), and holding a change of its own ([_ownIn]), made since
+  /// the chat began (S1001):
   /// scratchpads and temp folders, outside the repository, a detached
   /// worktree, one made in an ignored folder and one whose changes were
   /// dropped stay out, the one the chat started in too. What isn't
@@ -5461,6 +5489,7 @@ final class ReviewService {
         );
     if (chat == null) return const [];
     final work = await _decisions.chatWork?.call(chatId) ?? ChatWork.none();
+    read?.began = await _decisions.chatBegan?.call(chatId);
     final common = await _commonOf(chat, anchor);
     if (common == null) return const [];
     final tops = <String>{};
@@ -5504,23 +5533,28 @@ final class ReviewService {
             ? head
             : (await refs.baseOf(head, baseBranch))?.base;
         if (base == null) continue;
-        final leftOut = await _leftOutIn(
-          chatId,
-          chat.projectId,
-          top,
-          base,
-          work,
-        );
-        if (pageId != null) {
-          (_leftOut[pageId] ??= {})[top] = (base: base, files: leftOut);
-        }
-        // What isn't committed counts only where some of it is its own.
         var uncommitted = await _git.notCommitted(
           top,
           head,
           store: _store,
           paths: paths,
         );
+        final leftOut = await _leftOutIn(
+          chatId,
+          chat.projectId,
+          (
+            folder: top,
+            branch: branch,
+            base: base,
+            head: head,
+            uncommitted: uncommitted,
+          ),
+          work,
+        );
+        if (pageId != null) {
+          (_leftOut[pageId] ??= {})[top] = (base: base, files: leftOut);
+        }
+        // What isn't committed counts only where some of it is its own.
         if (uncommitted != null &&
             !await _ownIn(top, head, uncommitted, leftOut)) {
           uncommitted = null;
@@ -5647,7 +5681,7 @@ final class ReviewService {
     Set<String> leftOut,
   ) async {
     if (base == at) return false;
-    for (final file in await _git.numstat(folder, base, at)) {
+    for (final file in await _numstatOf(folder, base, at)) {
       if (!leftOut.contains(file.path) &&
           (file.from == null || !leftOut.contains(file.from))) {
         return true;
@@ -5656,20 +5690,50 @@ final class ReviewService {
     return false;
   }
 
-  /// The files in [folder] that another chat of project [projectId] wrote
-  /// with its tools since [base] was committed, and chat [chatId], whose
-  /// work is [mine], didn't (S130): by their paths in the folder. Every
-  /// other change there counts as [chatId]'s own, a command's, a
+  /// The files [folder] changes from [base] to [at], two commits or trees, with
+  /// their lines ([ReviewGit.numstat]).
+  Future<List<_FileCount>> _numstatOf(String folder, String base, String at) =>
+      _once(
+        _numstats,
+        [folder, base, at],
+        () => _git.numstat(folder, base, at),
+        (files) => files.length,
+      );
+
+  /// What [read] gives, kept in [kept] by all it's read [of], [sizeOf] it big,
+  /// and never read twice while it's kept.
+  static Future<T> _once<T>(
+    KeptBySize<String, Future<T>> kept,
+    List<String> of,
+    Future<T> Function() read,
+    int Function(T) sizeOf,
+  ) {
+    final key = of.join('\x00');
+    if (kept.asked(key) case final held?) return held;
+    final reading = read();
+    kept.keep(key, reading, reading.then((told) => sizeOf(told) + 1));
+    return reading;
+  }
+
+  /// The files at [ends] that aren't the work of chat [chatId], whose work is
+  /// [mine], by their paths in the folder:
+  /// - those another chat of project [projectId] wrote with its tools since
+  ///   the base was committed, and this one didn't (S130);
+  /// - those that stood there, committed or not, as the chat began, and
+  ///   nothing changed since ([_stoodIn]; S1001).
+  ///
+  /// Every other change there counts as [chatId]'s own, a command's, a
   /// generator's and a `git mv`'s among them, and yours too.
   Future<Set<String>> _leftOutIn(
     int chatId,
     int? projectId,
-    String folder,
-    String base,
+    _FolderEnds ends,
     ChatWork mine,
   ) async {
     final chatWork = _decisions.chatWork;
     if (chatWork == null || projectId == null) return {};
+    final folder = ends.folder;
+    final base = ends.base;
     final since = _committedAt.containsKey(base)
         ? _committedAt[base]
         : _committedAt[base] = await _git.committedAt(folder, base);
@@ -5685,7 +5749,96 @@ final class ReviewService {
         }
       }
     }
-    return left;
+    return left..addAll(await _stoodIn(chatId, ends, mine));
+  }
+
+  /// The files at [ends] that stood there, as they stand, before chat
+  /// [chatId], whose work is [mine], began (S1001; the owner, 2026-12-29:
+  /// "Why two?", of 197 files weeks older than their chat): none of its tools
+  /// wrote them, the branch holds them as it did then ([_changedSince]), and
+  /// where they aren't committed, nothing touched them on the disk since. One
+  /// changed before and since is its own, whole. So is one that nothing tells
+  /// of. None where the chat's start isn't known ([DecisionService.chatBegan]).
+  Future<Set<String>> _stoodIn(
+    int chatId,
+    _FolderEnds ends,
+    ChatWork mine,
+  ) async {
+    final began = await _decisions.chatBegan?.call(chatId);
+    if (began == null) return const {};
+    final (:folder, branch: _, :base, :head, :uncommitted) = ends;
+    final at = uncommitted ?? head;
+    final loose = uncommitted == null
+        ? const <_FileCount>[]
+        : await _numstatOf(folder, head, uncommitted);
+    final touched = loose.isEmpty
+        ? const <String, DateTime?>{}
+        : await _git.touchedAt(folder, {
+            for (final file in loose) ...[file.path, ?file.from],
+          });
+    bool isSince(String path) => switch (touched[path]) {
+      final at? => !at.isBefore(began),
+      // The disk tells nothing of it.
+      null => true,
+    };
+    final changed = {
+      ...await _changedSince(ends, began),
+      for (final (:path, :from, added: _, removed: _) in loose)
+        if (isSince(path) || from != null && isSince(from)) ...[path, ?from],
+    };
+    final stood = <String>{};
+    final own = <String>{};
+    for (final (:path, :from, added: _, removed: _) in [
+      if (base != at) ...await _numstatOf(folder, base, at),
+      ...loose,
+    ]) {
+      final isOwn =
+          changed.contains(path) ||
+          changed.contains(from) ||
+          mine.wrote.containsKey('$folder/$path');
+      (isOwn ? own : stood).addAll([path, ?from]);
+    }
+    // One of its own that was renamed keeps the name it had.
+    return stood.difference(own);
+  }
+
+  /// The files that [ends]'s branch holds otherwise than it did before [began]
+  /// (S1001), by each name of one renamed: what it held then is carried onto
+  /// its base now, as a clean rebase or a merge of its default branch does
+  /// ([ReviewGit.carriedOnto]), and compared with its head. So what counts is
+  /// what stands there now, however it came: a commit, one amended, dropped or
+  /// brought in since. One that git can't carry with no conflict counts.
+  Future<Set<String>> _changedSince(_FolderEnds ends, DateTime began) async {
+    final (:folder, :branch, :base, :head, uncommitted: _) = ends;
+    if (base == head) return const {};
+    // Git keeps whole seconds.
+    final second = DateTime.fromMillisecondsSinceEpoch(
+      began.millisecondsSinceEpoch ~/ 1000 * 1000,
+      isUtc: true,
+    );
+    final stood = await _once(
+      _stood,
+      // A branch that left its head and came back to it stood elsewhere since.
+      [folder, branch, base, head, await _git.reflogOf(folder, branch)],
+      () => _git.stoodAs(folder, branch, base: base, head: head),
+      (stood) => stood.length,
+    );
+    final was =
+        stood.where((it) => it.at.isBefore(second)).firstOrNull?.head ?? base;
+    if (was == head) return const {};
+    final (:tree, :conflicts) = await _once(
+      _carriedOn,
+      [folder, base, was],
+      () => _git.carriedOnto(folder, base, was, store: _store),
+      (carried) => carried.conflicts.length,
+    );
+    return {
+      ...conflicts,
+      for (final file in await _numstatOf(folder, tree, head)) ...[
+        file.path,
+        ?file.from,
+      ],
+    };
   }
 
   /// Chat [chatId]'s agent ended a turn (S130), as the chats' list tells it
@@ -5725,6 +5878,7 @@ final class ReviewService {
         final moved = row!.source == ReviewSource.local
             ? await _localMovedSince(seen, row)
             : await _workMovedSince(
+                _pages._rows[pageId]!.chatId,
                 seen,
                 await _decisions.chatWork?.call(
                       _pages._rows[pageId]!.chatId,
@@ -5738,12 +5892,17 @@ final class ReviewService {
     );
   }
 
-  /// Whether what a chat works on moved since [seen], what a read of its
-  /// folders took: a folder of [work] it didn't know, or one that doesn't
-  /// stand as it stood ([_lookAt]), or couldn't be read. True for no read
-  /// yet.
-  Future<bool> _workMovedSince(_WorkRead? seen, ChatWork work) async {
+  /// Whether what chat [chatId] works on moved since [seen], what a read of its
+  /// folders took: when it began (S1001), a folder of [work] it didn't know, or
+  /// one that doesn't stand as it stood ([_lookAt]), or couldn't be read. True
+  /// for no read yet.
+  Future<bool> _workMovedSince(
+    int chatId,
+    _WorkRead? seen,
+    ChatWork work,
+  ) async {
     if (seen == null) return true;
+    if (await _decisions.chatBegan?.call(chatId) != seen.began) return true;
     for (final folder in {
       for (final path in work.wrote.keys)
         path.substring(0, path.lastIndexOf('/')),
@@ -8788,6 +8947,15 @@ final class ReviewService {
       if (source.shown) source,
   ];
 
+  /// Where [folder]'s changes run from and to.
+  static _FolderEnds _folderEndsOf(ReviewFolder folder) => (
+    folder: folder.folder,
+    branch: folder.branch,
+    base: folder.base,
+    head: folder.head,
+    uncommitted: folder.uncommitted,
+  );
+
   /// [folder] of a chat's work, as its review [row] reads it.
   static _Source _sourceOf(Review row, ReviewFolder folder) => _Source(
     key: _keyOf(row.folder, folder.folder),
@@ -9766,24 +9934,36 @@ final class ReviewService {
     );
   }
 
-  /// The files of [source], review [pageId]'s, [row], that another chat's
-  /// tools wrote ([_leftOutIn]), by their paths in its folder: only a
-  /// chat's work leaves another's files out, those written since its base
-  /// was committed, as read with its folders, when they were read at that
-  /// base; none for another review's.
+  /// The files of [source], review [pageId]'s, [row], that aren't its chat's
+  /// ([_leftOutIn]), by their paths in its folder: only a chat's work leaves
+  /// any out, another chat's written since its base was committed and those
+  /// that stood there before it began, as read with its folders, when they
+  /// were read at that base; none for another review's.
   Future<Set<String>> _leftOutOf(int pageId, Review row, _Source source) async {
     if (row.source != ReviewSource.branch) return const <String>{};
     final since = source.leftOutBase ?? source.base;
     final cached = _leftOut[pageId]?[source.folder];
     if (cached != null && cached.base == since) return cached.files;
     final chatId = _pages._rows[pageId]!.chatId;
+    // By its folder whole, of which a commit's own changes are a part.
+    final whole = [
+      ...?_folders[pageId],
+      ...?_away[pageId]?.values,
+    ].where((it) => it.folder == source.folder && it.base == since).firstOrNull;
     return _leftOutIn(
       chatId,
       (await _decisions.withSession(
         (session) => Chat.db.findById(session, chatId),
       ))?.projectId,
-      source.folder,
-      since,
+      whole != null
+          ? _folderEndsOf(whole)
+          : (
+              folder: source.folder,
+              branch: source.branch,
+              base: since,
+              head: source.head,
+              uncommitted: source.uncommitted,
+            ),
       await _decisions.chatWork?.call(chatId) ?? ChatWork.none(),
     );
   }
@@ -11594,6 +11774,10 @@ final class _WorkRead {
   final tops = <String>{};
   final followed = <String>{};
 
+  /// When the chat had begun, as told then (S1001): by its row until its first
+  /// session's first line is there, which moves what stood before it.
+  DateTime? began;
+
   /// How each folder it read stood just before, by its top (S736;
   /// [ReviewGit.lookAt]): null for one that couldn't be read.
   final looks = <String, String?>{};
@@ -11688,6 +11872,19 @@ final class _Source {
   /// The key of its commit [sha] in the review's state.
   String commitKey(String sha) => key.isEmpty ? sha : '$key@$sha';
 }
+
+/// Where the changes of a folder a chat works in run from and to: its base,
+/// its [branch]'s head, and what isn't committed over it, null for nothing.
+typedef _FolderEnds = ({
+  String folder,
+  String branch,
+  String base,
+  String head,
+  String? uncommitted,
+});
+
+/// A file a diff changes, with its lines ([ReviewGit.numstat]).
+typedef _FileCount = ({String path, String? from, int added, int removed});
 
 /// The folders a review's language servers serve (S116): its head's, a
 /// PR's worktree or the chat's folder, and its base's, written for it.

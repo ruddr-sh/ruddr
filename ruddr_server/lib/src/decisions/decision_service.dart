@@ -251,6 +251,11 @@ final class DecisionService implements YoursOwed {
   /// the folder it started in alone.
   Future<ChatWork> Function(int chatId)? chatWork;
 
+  /// When a chat began (S1001; TranscriptService.beganAt): what stood in a
+  /// folder by then isn't its work. Set once the transcripts are; without it,
+  /// or null for a chat, all that changed there counts.
+  Future<DateTime?> Function(int chatId)? chatBegan;
+
   /// Delete, which forgets a chat (S101; ChatDeletes), as Undo of New
   /// reviewer deletes the chat it started (S567). Set once the deletes
   /// are, which need the decisions; without it, that chat stays.
