@@ -41,7 +41,7 @@ final reviewSentProvider = StreamProvider.autoDispose.family<Review, PageId>(
 /// its versions as the server sends it ([reviewSentProvider]), its list
 /// first, then each file's lines as they come (S224), read by their
 /// grammars as Files reads a file's text (A134; review.md, *Code first*):
-/// lines short enough to read at once before the version shows, so that
+/// lines short enough to wait for before the version shows, so that
 /// their first frame has their colours (A129), the one before standing
 /// meanwhile; longer ones' version at once, their lines bare, their colours
 /// after, read on a thread of their own while the versions after it come
@@ -532,8 +532,9 @@ class ChangesGrammar {
   }
 
   /// Whether [files]' lines not read yet, nor being read, are short enough
-  /// to read at once, as [CodeGrammar.readAllSoon] reads them, as Files
-  /// reads a text (A134): no longer than [CodeGrammar.readsNow] in all,
+  /// to be waited for before they show, as [CodeGrammar.readAllSoon] reads
+  /// them, as Files' texts are (A134): no longer than [CodeGrammar.readsNow]
+  /// in all,
   /// each file's whole texts where [textsOf] has them.
   bool readsNow(Iterable<ReviewFile> files, {FileTextsOf? textsOf}) {
     var unread = 0;
@@ -566,8 +567,8 @@ class ChangesGrammar {
 
   /// Reads [files]' lines, those not read yet nor being read, each file's
   /// whole texts where [textsOf] has them, else its changes' lines in runs:
-  /// all of them now while they're short, else on a thread of their own
-  /// ([CodeGrammar.readAllSoon]), done once those are. One that fails
+  /// all of them on another thread ([CodeGrammar.readAllSoon]), done once
+  /// those are. One that fails
   /// leaves them as they were, to be read again as they next come.
   Future<void> readFiles(
     Iterable<ReviewFile> files, {

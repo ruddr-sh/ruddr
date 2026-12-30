@@ -1,6 +1,7 @@
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import 'chat_menu.dart' show chatActionsProvider;
+import 'dart:collection' show SplayTreeSet;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -1658,38 +1659,64 @@ class TodayTeam {
       came[review] = doneBy(review.unit, review.from);
     }
     for (final MapEntry(key: reviewer, value: theirs) in byReviewer.entries) {
-      bool takes(TodaySpan review, DateTime at) =>
-          !review.from.isAfter(at) &&
-          (review.to == null || review.to!.isAfter(at));
-      final left = [
-        for (final review in theirs)
-          if (review.to == null || review.to!.isAfter(review.from)) review,
-      ];
-      DateTime? free;
-      while (true) {
-        final from = free;
-        if (from != null) {
-          left.removeWhere(
-            (review) => review.to != null && !review.to!.isAfter(from),
+      // In the order they start, those that start together as they're told.
+      final byStart =
+          [
+            for (final (order, review) in theirs.indexed)
+              if (review.to == null || review.to!.isAfter(review.from))
+                (order: order, review: review),
+          ]..sort(
+            (a, b) => switch (a.review.from.compareTo(b.review.from)) {
+              0 => a.order.compareTo(b.order),
+              final by => by,
+            },
           );
+      // Those begun by the time its reviewer is free, none taken yet, the
+      // one that came first first: however many wait, each is read as it
+      // starts and as its turn comes, never once for each of the others.
+      final begun = SplayTreeSet<({int order, TodaySpan review})>(
+        (a, b) => switch (came[a.review]!.compareTo(came[b.review]!)) {
+          0 => a.order.compareTo(b.order),
+          final by => by,
+        },
+      );
+      var next = 0;
+      void startBy(DateTime at) {
+        while (next < byStart.length &&
+            !byStart[next].review.from.isAfter(at)) {
+          begun.add(byStart[next++]);
         }
-        if (left.isEmpty) break;
-        final at = from != null && left.any((review) => takes(review, from))
-            ? from
-            : left
-                  .map((review) => review.from)
-                  .reduce((a, b) => a.isBefore(b) ? a : b);
-        final taken = left
-            .where((review) => takes(review, at))
-            .reduce((a, b) => came[b]!.isBefore(came[a]!) ? b : a);
-        left.remove(taken);
+      }
+
+      TodaySpan? now;
+      DateTime? free;
+      while (now == null) {
+        if (free case final free?) {
+          startBy(free);
+          // Those that ended as they waited go as their turn comes.
+          while (begun.isNotEmpty &&
+              !(begun.first.review.to?.isAfter(free) ?? true)) {
+            begun.remove(begun.first);
+          }
+        }
+        final DateTime at;
+        if (begun.isNotEmpty) {
+          at = free!;
+        } else {
+          if (next == byStart.length) break;
+          at = byStart[next].review.from;
+          startBy(at);
+        }
+        final first = begun.first;
+        begun.remove(first);
+        final taken = first.review;
         spans.add(taken.from.isBefore(at) ? taken._startingAt(at) : taken);
         // Under review still: the rest wait.
-        if (taken.to == null) break;
+        if (taken.to == null) now = taken;
         free = taken.to;
       }
-      for (final review in left) {
-        if (review.to == null) {
+      for (final review in theirs) {
+        if (review.to == null && !identical(review, now)) {
           (waiting[reviewer] ??= []).add((
             at: came[review]!,
             unit: review.unit,

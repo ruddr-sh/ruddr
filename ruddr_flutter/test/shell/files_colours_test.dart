@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/model/highlight.dart' show CodeKind;
 import 'package:ruddr_flutter/src/shell/files_state.dart';
 
@@ -77,6 +78,95 @@ void main() {
 
           expect((await colours).coloured, true);
         },
+      );
+    },
+  );
+
+  test(
+    'Given kestrel with a Dart file of 300 lines, its colours read on another thread, '
+    'when it opens in Files, '
+    'then what it shows first has all of its colours (A691).',
+    () async {
+      CodeGrammar.shared.readsHere = false;
+      addTearDown(() => CodeGrammar.shared.readsHere = true);
+      const path = 'lib/short.dart';
+      final container = ProviderContainer.test(
+        overrides: [
+          backendProvider.overrideWithValue(
+            CodeFiles.backend(
+              chats: CodeWork.chats,
+              worktrees: CodeFiles.worktrees,
+              files: [CodeFiles.dart(path, longDart(300))],
+            ),
+          ),
+        ],
+      );
+      final shows = <FilesShown>[];
+
+      container.listen(filesShownProvider(kestrelAt(path)), (_, now) {
+        if (now.value case final shown?) shows.add(shown);
+      });
+      await container.read(filesShownProvider(kestrelAt(path)).future);
+
+      expect(
+        (
+          coloured: shows.first.coloured,
+          last: shows.first.colours[300]?.first.kind,
+        ),
+        (coloured: true, last: CodeKind.keyword),
+      );
+    },
+  );
+
+  test(
+    "Given a review's long file read on another thread, a file of 300 lines of the same review waiting its turn there, "
+    'when that file opens in Files, '
+    "then it shows with all of its colours, the long one's still to come (A691).",
+    () async {
+      CodeGrammar.shared.readsHere = false;
+      addTearDown(() => CodeGrammar.shared.readsHere = true);
+      const path = 'lib/reviewed.dart';
+      final short = CodeFiles.dart(path, '// Reviewed.\n${longDart(300)}');
+      final container = ProviderContainer.test(
+        overrides: [
+          backendProvider.overrideWithValue(
+            CodeFiles.backend(
+              chats: CodeWork.chats,
+              worktrees: CodeFiles.worktrees,
+              files: [short],
+            ),
+          ),
+        ],
+      );
+      await CodeGrammar.shared.readSoon(
+        '// Its thread stands.\n${longDart(900)}',
+        'dart',
+      );
+      final goesOn = CodeGrammar.shared.holdReading();
+      addTearDown(goesOn);
+      var longCame = false;
+      final review = CodeGrammar.shared
+          .readAllSoon([
+            ('// The long one.\n${longDart(900)}', 'dart'),
+            (short.text!, 'dart'),
+          ])
+          .then((_) => longCame = true);
+      await pumpEventQueue();
+
+      final shown = await container.read(
+        filesShownProvider(kestrelAt(path)).future,
+      );
+      final cameFirst = longCame;
+      goesOn();
+      await review;
+
+      expect(
+        (
+          coloured: shown.coloured,
+          last: shown.colours[301]?.first.kind,
+          longCame: cameFirst,
+        ),
+        (coloured: true, last: CodeKind.keyword, longCame: false),
       );
     },
   );

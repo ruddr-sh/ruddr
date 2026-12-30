@@ -68,6 +68,12 @@ class RoutineTreeRow extends HookConsumerWidget {
   /// How wide its tree's widest name is ([TreeColumns.widestName]).
   final double name;
 
+  /// Whether its tree hands it what it handed [other].
+  bool handedAs(RoutineTreeRow other) =>
+      routine == other.routine &&
+      chat.drawsAs(other.chat) &&
+      name == other.name;
+
   /// How wide its chat's name's column is, in a row with room for every
   /// column and in a narrower one.
   static const _chat = 154.0;

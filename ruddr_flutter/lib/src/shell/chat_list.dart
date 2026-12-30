@@ -46,6 +46,7 @@ import 'agent_card.dart' show agentTip;
 import 'answered_bar.dart' show answeredNameOf;
 import 'attention.dart';
 import 'bring_in.dart';
+import 'built_rows.dart';
 import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'chat_acts.dart' show chatActLateProvider;
@@ -230,26 +231,24 @@ class ChatList extends HookConsumerWidget {
     // Each row as it was last built comes again while the list hands it the
     // same, so that opening a chat builds the rows whose selection moves,
     // and no other (A131).
-    final built = useRef(<Key, ListedRow>{});
-    final made = <Key, ListedRow>{};
+    final built = useMemoized(
+      () => BuiltRows<ListedRow>((last, row) => last.handedAs(row)),
+    );
     final news = useMemoized(() => teamNewsOf(chats), [chats]);
     ListedRow rowOf(Chat chat, [RowReads reads = RowReads.news]) {
-      final key = keyOf(chat);
       final left = drafts[chat.id];
-      final row = ListedRow(
-        key: key,
-        chat: chat.id,
-        draft: left != null || chat.id == NewChat.id ? chat : null,
-        left: left,
-        newsAt: news[chat.id],
-        reads: reads,
-        selected: identical(chat, selected),
-        picked: finding && identical(chat, selected),
+      return built.row(
+        ListedRow(
+          key: keyOf(chat),
+          chat: chat.id,
+          draft: left != null || chat.id == NewChat.id ? chat : null,
+          left: left,
+          newsAt: news[chat.id],
+          reads: reads,
+          selected: identical(chat, selected),
+          picked: finding && identical(chat, selected),
+        ),
       );
-      return made[key] = switch (built.value[key]) {
-        final last? when last.handedAs(row) => last,
-        _ => row,
-      };
     }
 
     // Its runs of rows: one, or one for each project, each where its first
@@ -413,12 +412,7 @@ class ChatList extends HookConsumerWidget {
     );
     // The rows it keeps out of sight stay as they were built too, so that
     // each comes back as it left while it draws the same (A181).
-    built.value = {
-      if (kept != null)
-        for (final MapEntry(:key, :value) in built.value.entries)
-          if (kept(key) && !made.containsKey(key)) key: value,
-      ...made,
-    };
+    built.done(keeps: kept);
     // Leaving the list brings your chat back, even with Ctrl held, which
     // holds a preview between its rows (L141).
     return OverList.sliver(

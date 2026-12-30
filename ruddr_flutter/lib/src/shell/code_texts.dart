@@ -20,8 +20,8 @@ typedef CodeText = ({
 
 /// The texts a code view read, by what names each, as a blob or a file's
 /// hash, the latest [most] of them: each read once, its grammar's tokens on
-/// a thread of their own for a long one ([CodeGrammar.readSoon]), and told
-/// as each comes.
+/// another thread, before those nobody waits for ([CodeGrammar.readSoon]),
+/// and told as each comes.
 class CodeTexts extends ChangeNotifier {
   /// How many it keeps.
   static const most = 24;

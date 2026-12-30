@@ -205,10 +205,17 @@ class CodeGrammar {
 
   final _shiki = shiki.ShikiHighlighter();
 
-  /// How long a text is read on the window's own thread, at most, in UTF-16
-  /// code units; a longer one is read on a thread of its own, so that the
-  /// window doesn't stall.
+  /// How long a text is waited for before it shows, its colours with it, at
+  /// most, in UTF-16 code units: a longer one shows before them. A text drawn
+  /// in the frame that asks for it ([readNow]) is read on the window's own
+  /// thread up to it too; any other is read on another ([readSoon]), so that
+  /// the window doesn't stall.
   static const readsNow = 16 * 1024;
+
+  /// Whether what's waited for is read on the caller's thread: a widget
+  /// test's clock never hears another's answer.
+  @visibleForTesting
+  bool readsHere = false;
 
   /// A line this long or longer, as a minified file's, is left plain, as
   /// the review's first design leaves it.
@@ -276,16 +283,23 @@ class CodeGrammar {
     return read(text, grammar);
   }
 
-  /// [text]'s tokens as [read] gives them: now for a text no longer than
-  /// [readsNow], else from a thread of their own once read there.
+  /// [text]'s tokens as [read] gives them, read on another thread, before
+  /// what nobody waits for yet: a short one on a thread that reads no long
+  /// one, so that it never waits for one to end.
   Future<CodeTokens> readSoon(String text, String? grammar) async =>
-      (await readAllSoon([(text, grammar)])).single;
+      (await _readAll([(text, grammar)], waited: true)).single;
 
   /// Each of [texts]' tokens, a text with the grammar named beside it, as
-  /// [read] gives them: now while those not read yet come to no more than
-  /// [readsNow] in all, else each from a thread of its own once read there,
-  /// so that the window never stalls on all of them at once.
-  Future<List<CodeTokens>> readAllSoon(List<(String, String?)> texts) async {
+  /// [read] gives them, read on another thread: as [readSoon] reads one while
+  /// those not read yet come to no more than [readsNow] in all, which are
+  /// waited for, else in their order, after what is.
+  Future<List<CodeTokens>> readAllSoon(List<(String, String?)> texts) =>
+      _readAll(texts, waited: false);
+
+  Future<List<CodeTokens>> _readAll(
+    List<(String, String?)> texts, {
+    required bool waited,
+  }) async {
     var unread = 0;
     for (final (text, grammar) in texts) {
       final language = _grammars[grammar];
@@ -293,36 +307,74 @@ class CodeGrammar {
         unread += text.length;
       }
     }
-    if (unread <= readsNow) {
+    final short = unread <= readsNow;
+    if (short && readsHere) {
       return [for (final (text, grammar) in texts) read(text, grammar)];
     }
     return Future.wait([
-      for (final (text, grammar) in texts) _readApart(text, grammar),
+      for (final (text, grammar) in texts)
+        _readApart(text, grammar, waited: waited || short),
     ]);
   }
 
-  /// [text]'s tokens as [read] gives them, read on a thread of their own and
-  /// sorted there ([_Apart]); one asked for again meanwhile, read once.
-  Future<CodeTokens> _readApart(String text, String? grammar) async {
+  /// [text]'s tokens as [read] gives them, read on another thread and sorted
+  /// there ([_Apart]); one asked for again meanwhile, read once. One [waited]
+  /// for goes before the others. A short one goes to the thread that reads
+  /// those alone ([_ahead]), out of the others' queue if it stood there;
+  /// should the system end its thread, it's read here, so that what opens has
+  /// its colours.
+  Future<CodeTokens> _readApart(
+    String text,
+    String? grammar, {
+    required bool waited,
+  }) async {
     final language = _grammars[grammar];
     if (language == null || text.isEmpty) return const {};
     final key = (language.id, text);
     if (_had(key) case final had?) return had;
-    return _reading[key] ??= () async {
-      try {
-        return _keep(key, await _apart.read(text, language.id));
-      } finally {
-        unawaited(_reading.remove(key));
-      }
-    }();
+    final ahead = waited && text.length <= readsNow;
+    Future<CodeTokens> apart() =>
+        ahead ? _ahead.read(key) : _apart.read(key, next: waited);
+    if (_reading[key] == null) {
+      _reading[key] = () async {
+        try {
+          return _keep(key, await apart());
+        } finally {
+          unawaited(_reading.remove(key));
+        }
+      }();
+    } else if (waited) {
+      _apart.take(key)?.complete(apart());
+    }
+    final reading = _reading[key]!;
+    if (!ahead) return reading;
+    try {
+      return await reading;
+    } catch (_) {
+      return read(text, grammar);
+    }
   }
 
   final _apart = _Apart();
+  final _ahead = _Apart();
 
-  /// Ends the thread that reads long texts, if one stands, as the system
-  /// can at any time.
+  /// Holds the thread that reads long texts, which stands, as one long enough
+  /// does, until what it gives is called.
   @visibleForTesting
-  void endReading() => _apart._isolate?.kill(priority: Isolate.immediate);
+  void Function() holdReading() {
+    final thread = _apart._isolate!;
+    final held = thread.pause();
+    return () => thread.resume(held);
+  }
+
+  /// Ends the threads that read, those that stand, as the system can at any
+  /// time.
+  @visibleForTesting
+  void endReading() {
+    for (final thread in [_apart, _ahead]) {
+      thread._isolate?.kill(priority: Isolate.immediate);
+    }
+  }
 
   final _reading = <(String, String), Future<CodeTokens>>{};
 
@@ -352,24 +404,75 @@ class CodeGrammar {
   }
 }
 
+/// A text a thread is to read, by its grammar's id and itself, and its tokens
+/// once it has.
+typedef _Ask = ({(String, String) key, Completer<CodeTokens> tokens});
+
 /// Reads code on a thread of its own, begun as it's first asked and kept
 /// from then on, its grammars compiled once there: each text comes back as
 /// its lines' tokens by kind, so that the window's thread sorts none of them
-/// (A604). One that ends fails what waited for it, and the next text begins
-/// another.
+/// (A604). They're read in the order they're asked for, but for one that goes
+/// next. The thread is sent a long text alone, and short ones as many as one
+/// may hold, so that no short one it was sent waits for a long one, and the
+/// others can be [take]n still. One that ends fails what it was sent, and what
+/// waits begins another.
 class _Apart {
   Future<SendPort>? _thread;
   Isolate? _isolate;
-  final _asked = <int, Completer<CodeTokens>>{};
+  final _waits = <_Ask>[];
+  final _sent = <int, _Ask>{};
   var _asks = 0;
 
-  /// [text]'s tokens, as the grammar [language] names reads them.
-  Future<CodeTokens> read(String text, String language) async {
-    final thread = await (_thread ??= _begin());
-    final ask = _asks++;
-    final asked = _asked[ask] = Completer<CodeTokens>();
-    thread.send((ask, text, language));
-    return asked.future;
+  /// How long what it was sent is in all.
+  var _units = 0;
+
+  /// The tokens of [key]'s text, as the grammar it names reads them, [next]
+  /// or in its turn.
+  Future<CodeTokens> read((String, String) key, {bool next = false}) {
+    final tokens = Completer<CodeTokens>();
+    _waits.insert(next ? 0 : _waits.length, (key: key, tokens: tokens));
+    unawaited(_send());
+    return tokens.future;
+  }
+
+  /// [key]'s text no longer waits here, for another to give its tokens; null
+  /// if it doesn't wait, the thread at it or done.
+  Completer<CodeTokens>? take((String, String) key) {
+    final at = _waits.indexWhere((ask) => ask.key == key);
+    return at < 0 ? null : _waits.removeAt(at).tokens;
+  }
+
+  /// Sends the thread what comes next, while it has room for it.
+  Future<void> _send() async {
+    if (_waits.isEmpty) return;
+    final SendPort thread;
+    try {
+      thread = await (_thread ??= _begin());
+    } catch (error) {
+      final asked = [..._waits];
+      _waits.clear();
+      for (final ask in asked) {
+        ask.tokens.completeError(error);
+      }
+      return;
+    }
+    while (_waits.isNotEmpty) {
+      final units = _units + _waits.first.key.$2.length;
+      if (_sent.isNotEmpty && units > CodeGrammar.readsNow) return;
+      final ask = _waits.removeAt(0);
+      _units = units;
+      _sent[_asks] = ask;
+      thread.send((_asks++, ask.key));
+    }
+  }
+
+  /// What the thread was sent as [ask] came back, or failed.
+  void _came(int ask, void Function(Completer<CodeTokens> tokens) ends) {
+    if (_sent.remove(ask) case final sent?) {
+      _units -= sent.key.$2.length;
+      ends(sent.tokens);
+    }
+    unawaited(_send());
   }
 
   Future<SendPort> _begin() async {
@@ -378,10 +481,14 @@ class _Apart {
     said.listen(
       (message) => switch (message) {
         final SendPort asks => thread.complete(asks),
-        (final int ask, final CodeTokens tokens) =>
-          _asked.remove(ask)?.complete(tokens),
-        (final int ask, final String error) =>
-          _asked.remove(ask)?.completeError(StateError(error)),
+        (final int ask, final CodeTokens tokens) => _came(
+          ask,
+          (asked) => asked.complete(tokens),
+        ),
+        (final int ask, final String error) => _came(
+          ask,
+          (asked) => asked.completeError(StateError(error)),
+        ),
         // Said by its end, as [Isolate.spawn]'s `onExit`.
         _ => _ended(said, thread),
       },
@@ -409,12 +516,14 @@ class _Apart {
     _thread = null;
     _isolate = null;
     final ended = StateError('The thread that reads code ended.');
-    final asked = [..._asked.values];
-    _asked.clear();
-    if (!thread.isCompleted) thread.completeError(ended);
-    for (final each in asked) {
-      each.completeError(ended);
+    if (!thread.isCompleted) return thread.completeError(ended);
+    final sent = [..._sent.values];
+    _sent.clear();
+    _units = 0;
+    for (final ask in sent) {
+      ask.tokens.completeError(ended);
     }
+    unawaited(_send());
   }
 
   /// The thread itself: answers each text it's sent with its tokens, or
@@ -423,7 +532,7 @@ class _Apart {
     final grammar = CodeGrammar._();
     final asks = ReceivePort()
       ..listen((message) {
-        final (ask, text, language) = message as (int, String, String);
+        final (ask, (language, text)) = message as (int, (String, String));
         try {
           to.send((ask, grammar._readNow(text, _grammars[language]!)));
         } catch (error) {

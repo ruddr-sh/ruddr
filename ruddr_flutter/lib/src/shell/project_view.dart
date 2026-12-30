@@ -37,6 +37,7 @@ import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import '../phone/phone_shell.dart' show PhoneShell;
 import 'attention.dart';
+import 'built_rows.dart';
 import 'chat_avatar.dart';
 import 'chat_find.dart' show namesOf;
 import 'chat_menu.dart';
@@ -813,17 +814,87 @@ class _OverviewTree extends HookConsumerWidget {
       () => TreeColumns.widestName(names, type, scaler),
       [names.join('\n'), type, scaler],
     );
+    // An agent's line builds its own row alone, not the tree's (A691).
+    final built = useMemoized(
+      () => BuiltRows<TreeRow>((last, row) => last.handedAs(row)),
+    );
+    final builtRoutines = useMemoized(
+      () => BuiltRows<RoutineTreeRow>((last, row) => last.handedAs(row)),
+    );
+    final builtArchived = useMemoized(
+      () => BuiltRows<_ArchivedRow>((last, row) => last.handedAs(row)),
+    );
+    final groups = [
+      for (final chat in all)
+        if (standsIn(project, chat))
+          (
+            chat: chat.id,
+            rows: [
+              built.row(
+                TreeRow(
+                  key: ValueKey(('chat', chat.id)),
+                  chat: chat,
+                  name: name,
+                ),
+              ),
+              for (final (index, member) in membersOf(chat, found).indexed)
+                built.row(
+                  TreeRow(
+                    key: ValueKey(('member', member.id)),
+                    chat: member,
+                    coordinator: chat,
+                    first: index == 0,
+                    name: name,
+                  ),
+                ),
+            ],
+          ),
+    ];
+    built.done();
     List<Widget> rowsOf(Iterable<Routine> routines) => [
       for (final routine in routines)
         if (chats.where((each) => each.id == routine.chat).firstOrNull
             case final chat?)
-          RoutineTreeRow(
-            key: ValueKey(('routine', routine.id)),
-            routine: routine,
-            chat: chat,
-            name: name,
+          builtRoutines.row(
+            RoutineTreeRow(
+              key: ValueKey(('routine', routine.id)),
+              routine: routine,
+              chat: chat,
+              name: name,
+            ),
           ),
     ];
+    final routineRows = [
+      ...rowsOf(routines.take(first)),
+      if (folds) ...[
+        MoreRoutinesRow(
+          key: const ValueKey('more routines'),
+          count: routines.length - first,
+          open: open,
+          onTap: () => openIn.value = open ? null : project.id,
+        ),
+        if (open) ...rowsOf(routines.skip(first)),
+      ],
+    ];
+    builtRoutines.done();
+    final archived = [
+      for (final chat in archivedLatestFirst(
+        all.where((chat) => !project.putAway(chat)),
+      ))
+        (
+          chat: chat.id,
+          rows: [
+            builtArchived.row(
+              _ArchivedRow(
+                key: ValueKey(chat.id),
+                chat: chat,
+                members: membersOf(chat, found).length,
+              ),
+            ),
+          ],
+        ),
+    ];
+    builtArchived.done();
     return ProjectTree(
       project: project.id,
       // What Find finds stands from its top.
@@ -840,59 +911,11 @@ class _OverviewTree extends HookConsumerWidget {
             wait: wait,
             room: const EdgeInsets.symmetric(vertical: 12),
             held: onItsWayAfter,
-            builder: (_) => GlideColumn(
-              children: [
-                ...rowsOf(routines.take(first)),
-                if (folds) ...[
-                  MoreRoutinesRow(
-                    key: const ValueKey('more routines'),
-                    count: routines.length - first,
-                    open: open,
-                    onTap: () => openIn.value = open ? null : project.id,
-                  ),
-                  if (open) ...rowsOf(routines.skip(first)),
-                ],
-              ],
-            ),
+            builder: (_) => GlideColumn(children: routineRows),
           ),
       ],
-      groups: [
-        for (final chat in all)
-          if (standsIn(project, chat))
-            (
-              chat: chat.id,
-              rows: [
-                TreeRow(
-                  key: ValueKey(('chat', chat.id)),
-                  chat: chat,
-                  name: name,
-                ),
-                for (final (index, member) in membersOf(chat, found).indexed)
-                  TreeRow(
-                    key: ValueKey(('member', member.id)),
-                    chat: member,
-                    coordinator: chat,
-                    first: index == 0,
-                    name: name,
-                  ),
-              ],
-            ),
-      ],
-      archived: [
-        for (final chat in archivedLatestFirst(
-          all.where((chat) => !project.putAway(chat)),
-        ))
-          (
-            chat: chat.id,
-            rows: [
-              _ArchivedRow(
-                key: ValueKey(chat.id),
-                chat: chat,
-                members: membersOf(chat, found).length,
-              ),
-            ],
-          ),
-      ],
+      groups: groups,
+      archived: archived,
     );
   }
 }
@@ -1079,6 +1102,10 @@ class _ArchivedRow extends HookConsumerWidget {
 
   /// How many members it has, which go and come back with it.
   final int members;
+
+  /// Whether its tree hands it what it handed [other].
+  bool handedAs(_ArchivedRow other) =>
+      chat.drawsAs(other.chat) && members == other.members;
 
   /// The room its drawn columns take, each with its gap: when it was
   /// archived, Reopen and its menu.
@@ -1323,6 +1350,21 @@ class TreeRow extends HookConsumerWidget {
   /// How wide its tree's widest name is ([TreeColumns.widestName]).
   final double name;
 
+  /// Whether its tree hands it what it handed [other]: of a member's
+  /// coordinator, the name its team has it by alone, so that the coordinator's
+  /// own lines build none of its members' rows.
+  bool handedAs(TreeRow other) =>
+      chat.drawsAs(other.chat) &&
+      (coordinator == null) == (other.coordinator == null) &&
+      _named == other._named &&
+      first == other.first &&
+      name == other.name;
+
+  String get _named => switch (coordinator) {
+    null => chat.name,
+    final coordinator => teamNameOf(chat, coordinator),
+  };
+
   /// How tall the phone's two lines stand, a member's and a chat's, and how
   /// far under its chat's face the first member's line starts, in the
   /// screen's points (page 123's `.ov2`).
@@ -1372,9 +1414,7 @@ class TreeRow extends HookConsumerWidget {
     );
     final word = isStarting(chat) ? '' : StatusWord.of(chat, ended: ended).$1;
     final muted = TextStyle(color: palette.ink3);
-    final named = coordinator == null
-        ? chat.name
-        : teamNameOf(chat, coordinator);
+    final named = _named;
     final soFar = since == null ? '' : spanLabel(now.difference(since));
     void open() => ref.read(openChatIdProvider.notifier).open(chat.id);
     final phone = FormFactor.of(context) == FormFactor.phone;

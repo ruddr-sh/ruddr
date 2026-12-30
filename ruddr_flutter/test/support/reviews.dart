@@ -62,14 +62,16 @@ Future<void> startCodeThread() => CodeGrammar.shared.readSoon(
 var _codeThreadAsked = 0;
 
 /// Waits, in the machine's time, until the grammars' own thread has
-/// answered all it was asked before now: it answers in the order it's
-/// asked, so a read asked of it now comes back after theirs. Their answers
-/// land in the test's clock as it next pumps.
+/// answered all it was asked before now: it answers what nobody waits for in
+/// the order it's asked, so such a read asked of it now comes back after
+/// theirs. Their answers land in the test's clock as it next pumps.
 Future<void> codeThreadAnswered(WidgetTester tester) => tester.runAsync(
-  () => CodeGrammar.shared.readSoon(
-    '// The grammars\' own thread is asked ${++_codeThreadAsked}.\n' * 1000,
-    'dart',
-  ),
+  () => CodeGrammar.shared.readAllSoon([
+    (
+      '// The grammars\' own thread is asked ${++_codeThreadAsked}.\n' * 1000,
+      'dart',
+    ),
+  ]),
 );
 
 /// Starts the app as a desktop drawing on [backend], [size] big, with
