@@ -133,6 +133,8 @@ import 'calls/device.dart' as _iecu561z;
 import 'calls/device_platform.dart' as _ibbp572x;
 import 'changes/server_change.dart' as _ir1itzfs;
 import 'changes/server_changes.dart' as _i8u3euam;
+import 'chats/background_run.dart' as _io54afi8;
+import 'chats/background_run_kind.dart' as _i8ztw3dw;
 import 'chats/chat.dart' as _i9taiusw;
 import 'chats/chat_draft.dart' as _iuegxogr;
 import 'chats/chat_event.dart' as _ixhji1eo;
@@ -569,6 +571,8 @@ export 'calls/device.dart';
 export 'calls/device_platform.dart';
 export 'changes/server_change.dart';
 export 'changes/server_changes.dart';
+export 'chats/background_run.dart';
+export 'chats/background_run_kind.dart';
 export 'chats/chat.dart';
 export 'chats/chat_draft.dart';
 export 'chats/chat_event.dart';
@@ -1020,6 +1024,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ibbp572x.DevicePlatform>,
           _isc.getType<_ir1itzfs.ServerChange>,
           _isc.getType<_i8u3euam.ServerChanges>,
+          _isc.getType<_io54afi8.BackgroundRun>,
+          _isc.getType<_i8ztw3dw.BackgroundRunKind>,
           _isc.getType<_i9taiusw.Chat>,
           _isc.getType<_iuegxogr.ChatDraft>,
           _isc.getType<_ixhji1eo.ChatEvent>,
@@ -1456,6 +1462,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ibbp572x.DevicePlatform?>,
           _isc.getType<_ir1itzfs.ServerChange?>,
           _isc.getType<_i8u3euam.ServerChanges?>,
+          _isc.getType<_io54afi8.BackgroundRun?>,
+          _isc.getType<_i8ztw3dw.BackgroundRunKind?>,
           _isc.getType<_i9taiusw.Chat?>,
           _isc.getType<_iuegxogr.ChatDraft?>,
           _isc.getType<_ixhji1eo.ChatEvent?>,
@@ -1856,6 +1864,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_id8excqf.ChatListRow>?>,
           _isc.getType<List<_i4bf1f4d.AgentDescriptor>>,
           _isc.getType<List<_i4bf1f4d.AgentDescriptor>?>,
+          _isc.getType<List<_io54afi8.BackgroundRun>>,
+          _isc.getType<List<_io54afi8.BackgroundRun>?>,
           _isc.getType<List<_i6x84fa7.TeamMember>>,
           _isc.getType<List<_i6x84fa7.TeamMember>?>,
           _isc.getType<List<_i2wdaqwy.AnsweredThread>>,
@@ -2129,6 +2139,8 @@ class Protocol extends _isc.SerializationManager
           'DevicePlatform',
           'ServerChange',
           'ServerChanges',
+          'BackgroundRun',
+          'BackgroundRunKind',
           'Chat',
           'ChatDraft',
           'ChatEvent',
@@ -2733,6 +2745,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _i8u3euam.ServerChanges) {
       return _i8u3euam.ServerChanges.fromJson(data) as T;
+    }
+    if (t == _io54afi8.BackgroundRun) {
+      return _io54afi8.BackgroundRun.fromJson(data) as T;
+    }
+    if (t == _i8ztw3dw.BackgroundRunKind) {
+      return _i8ztw3dw.BackgroundRunKind.fromJson(data) as T;
     }
     if (t == _i9taiusw.Chat) {
       return _i9taiusw.Chat.fromJson(data) as T;
@@ -4068,6 +4086,14 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_i8u3euam.ServerChanges?>()) {
       return (data != null ? _i8u3euam.ServerChanges.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_io54afi8.BackgroundRun?>()) {
+      return (data != null ? _io54afi8.BackgroundRun.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_i8ztw3dw.BackgroundRunKind?>()) {
+      return (data != null ? _i8ztw3dw.BackgroundRunKind.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_i9taiusw.Chat?>()) {
@@ -5593,6 +5619,20 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_io54afi8.BackgroundRun>) {
+      return (data as List)
+              .map((e) => deserialize<_io54afi8.BackgroundRun>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_io54afi8.BackgroundRun>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_io54afi8.BackgroundRun>(e))
+                    .toList()
+              : null)
+          as T;
+    }
     if (t == List<_i6x84fa7.TeamMember>) {
       return (data as List)
               .map((e) => deserialize<_i6x84fa7.TeamMember>(e))
@@ -6937,6 +6977,8 @@ class Protocol extends _isc.SerializationManager
       _ibbp572x.DevicePlatform => 'DevicePlatform',
       _ir1itzfs.ServerChange => 'ServerChange',
       _i8u3euam.ServerChanges => 'ServerChanges',
+      _io54afi8.BackgroundRun => 'BackgroundRun',
+      _i8ztw3dw.BackgroundRunKind => 'BackgroundRunKind',
       _i9taiusw.Chat => 'Chat',
       _iuegxogr.ChatDraft => 'ChatDraft',
       _ixhji1eo.ChatEvent => 'ChatEvent',
@@ -7466,6 +7508,10 @@ class Protocol extends _isc.SerializationManager
         return 'ServerChange';
       case _i8u3euam.ServerChanges():
         return 'ServerChanges';
+      case _io54afi8.BackgroundRun():
+        return 'BackgroundRun';
+      case _i8ztw3dw.BackgroundRunKind():
+        return 'BackgroundRunKind';
       case _i9taiusw.Chat():
         return 'Chat';
       case _iuegxogr.ChatDraft():
@@ -8430,6 +8476,12 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'ServerChanges') {
       return deserialize<_i8u3euam.ServerChanges>(data['data']);
+    }
+    if (dataClassName == 'BackgroundRun') {
+      return deserialize<_io54afi8.BackgroundRun>(data['data']);
+    }
+    if (dataClassName == 'BackgroundRunKind') {
+      return deserialize<_i8ztw3dw.BackgroundRunKind>(data['data']);
     }
     if (dataClassName == 'Chat') {
       return deserialize<_i9taiusw.Chat>(data['data']);

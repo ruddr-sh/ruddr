@@ -23,6 +23,7 @@ import '../transcripts/chat_work.dart';
 import '../transcripts/goal_book.dart' show GoalFact, GoalStands;
 import '../transcripts/launch_reads.dart';
 import '../transcripts/session_titles.dart';
+import '../transcripts/subagent_runs.dart' show SubagentRecords;
 import 'codex_adapter.dart';
 import 'codex_box.dart';
 import 'codex_goals.dart';
@@ -36,6 +37,7 @@ import 'codex_reads.dart';
 import 'codex_sessions.dart';
 import 'codex_settings.dart';
 import 'codex_shortcuts.dart';
+import 'codex_subagents.dart';
 import 'codex_usage.dart';
 import 'codex_thread_names.dart';
 import 'codex_models.dart';
@@ -262,6 +264,10 @@ final class CodexProgram extends AgentProgram {
 
   @override
   BackgroundReader backgroundReaderOf(String path) => CodexCommands(path);
+
+  @override
+  SubagentRecords subagentRecordsOf(String transcript) =>
+      CodexSubagents(transcript);
 
   @override
   bool get marksCompactionTrigger => false;

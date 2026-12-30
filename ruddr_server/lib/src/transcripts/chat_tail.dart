@@ -670,6 +670,10 @@ final class ChatTail {
   /// null for one it doesn't know.
   BackgroundCommand? polledBy(String pollId) => _ledger.polledBy(pollId);
 
+  /// What poll [pollId] waits on goes by among what its agent left running
+  /// ([LeftRun.id]; S975).
+  String? runPolledBy(String pollId) => _ledger.runPolledBy(pollId);
+
   /// Tells what names the line as the lines read leave it, once it
   /// changed.
   void _tellStep() {

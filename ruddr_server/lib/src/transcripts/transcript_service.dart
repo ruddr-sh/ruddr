@@ -1436,7 +1436,7 @@ final class TranscriptService {
     final reader = _backgroundOf(chat.id!);
     if (reader == null || reader.path != path) return noJobsLeft;
     try {
-      final (:commands, wakes: _) = await reader.left();
+      final commands = (await reader.left()).commands;
       if (commands.isEmpty) return noJobsLeft;
       return await jobsLeftAt(
         path,

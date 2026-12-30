@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
-import 'launch_reads.dart' show BackgroundCommand, ScanPlace;
+import 'launch_reads.dart' show BackgroundCommand, LeftRun, ScanPlace;
 
 // The one machine that decides what names a chat's live line (S336;
 // chat.md, *One machine decides it*; docs/probes/s330-live-line.md, 4),
@@ -120,7 +120,9 @@ final class _Call {
 /// a poll's of [command], whose outputs name that command alone.
 typedef _Script = ({_Command command, bool polls});
 
-/// The one record of the commands an agent left running past their calls
+/// The one record of what runs beside an agent's calls: the subagents at work
+/// (S975), as its lines tell what came to each ([TranscriptEntry.subagent]),
+/// and the commands left running past their calls
 /// (S336; chat.md, *One machine decides it*, 2), as Codex's `exec` leaves a
 /// command given a short yield running: its call's output names the
 /// session the command runs on ([CallEnded.session]), each poll names it as
@@ -196,11 +198,24 @@ final class CommandLedger {
   /// wait's call id, the newest [_keptEnds] (S360).
   final _scriptEnds = <String, String>{};
 
+  /// Its agent's subagents at work, by their threads, oldest first (S975), and
+  /// its calls that gave one a task, whose activity hasn't come, the newest
+  /// [_keptCalls].
+  final _subagents = <String, LeftRun>{};
+  final _tasks = <String>{};
+
+  /// When the newest turn its lines tell of was over (S975;
+  /// TranscriptScan.overAt). It's a subagent's own rollout's, whose scan is
+  /// never kept.
+  DateTime? get overAt => _overAt;
+  DateTime? _overAt;
+
   /// Takes [entry], the line that starts at offset [at], unless it took
   /// that line already.
   void take(TranscriptEntry entry, {required int at}) {
     if (at < readTo) return;
     readTo = at + 1;
+    _takeSubagents(entry);
     if (entry case ItemEntry(endsCall: final output?)) {
       _outputOf(output, at: at);
     }
@@ -270,6 +285,45 @@ final class CommandLedger {
       for (final command in _open.values) {
         command.passed = true;
       }
+    }
+  }
+
+  /// Takes what [entry] tells of its agent's subagents (S975), and of its own
+  /// turn's end.
+  void _takeSubagents(TranscriptEntry entry) {
+    switch (entry) {
+      case TurnFinished(:final DateTime? at) || TurnAborted(:final at):
+        _overAt = at ?? _overAt;
+      case ItemEntry(:final item) when item.toolAsCalled == 'followup_task':
+        _tasks.add(item.toolCallId ?? item.id);
+        if (_tasks.length > _keptCalls) _tasks.remove(_tasks.first);
+      default:
+    }
+    final told = entry.subagent;
+    if (told == null) return;
+    final (:id, :step, :thread, :name, :model, :at) = told;
+    final given = _tasks.remove(id);
+    switch (step) {
+      case SubagentStep.completed || SubagentStep.interrupted:
+        _subagents.remove(thread);
+      case SubagentStep.interacted when !given:
+        // A message alone, which starts no turn of its.
+        break;
+      case SubagentStep.started || SubagentStep.interacted:
+        // One given a task as it works goes on in the run it's on, unless its
+        // own rollout tells that one was over (SubagentRuns).
+        _subagents[thread] =
+            _subagents[thread]?.copyWith(askedAt: at) ??
+            LeftRun(
+              id: thread,
+              call: id,
+              kind: BackgroundRunKind.subagent,
+              words: name,
+              code: false,
+              since: at,
+              model: model,
+              counted: false,
+            );
     }
   }
 
@@ -424,13 +478,32 @@ final class CommandLedger {
     _ => null,
   };
 
+  /// What poll [pollId] waits on goes by among what's left running
+  /// ([LeftRun.id]); null for a command that never named its session, and for
+  /// no poll.
+  String? runPolledBy(String pollId) => _byPoll[pollId]?.session;
+
   /// The commands left running now, oldest first, each named by its call,
   /// and one a script built, as through a variable, by nothing until its
   /// record names it (chat.md, *One machine decides it*, 5): it counts all
   /// the same (shell.md, *Quiet marks, never calls*).
   List<BackgroundCommand> get running => [
-    for (final command in _open.values)
-      (command: command.command, code: command.code, since: command.since),
+    for (final run in runs)
+      if (!run.isSubagent) run.command,
+  ];
+
+  /// Them, each by its session, then its subagents at work (S975).
+  Iterable<LeftRun> get runs => [
+    for (final MapEntry(key: session, value: command) in _open.entries)
+      LeftRun(
+        id: session,
+        call: command.call,
+        kind: BackgroundRunKind.command,
+        words: command.command,
+        code: command.code,
+        since: command.since,
+      ),
+    ..._subagents.values,
   ];
 
   /// Its tail read its transcript on from the line at [from] to [to],
@@ -463,7 +536,8 @@ final class CommandLedger {
   /// calls that left something running, the polls, the cells running past
   /// their yield, the sessions whose record landed and the calls whose
   /// script a wait's output said ended. A command's record links it by the
-  /// record's id it holds.
+  /// record's id it holds. After them, its subagents at work, and the tasks
+  /// given one, which no link names (S975).
   KeptScan kept(KeptScan row) {
     final commands = <_Command, int>{};
     int placeOf(_Command command) =>
@@ -510,6 +584,25 @@ final class CommandLedger {
             passed: command.passed,
             late: command.late,
           ),
+        for (final MapEntry(key: thread, value: run) in _subagents.entries)
+          ScannedCommand(
+            call: run.call ?? thread,
+            callAt: 0,
+            task: thread,
+            command: run.words,
+            code: run.code,
+            since: run.since,
+            askedAt: run.askedAt,
+            subagent: true,
+            model: run.model,
+          ),
+        for (final call in _tasks)
+          ScannedCommand(
+            call: call,
+            callAt: 0,
+            since: row.at,
+            subagent: true,
+          ),
       ],
       pending: pending,
       open: open,
@@ -542,8 +635,28 @@ final class CommandLedger {
   /// lines read up to there (S354): each command once, linked as it was.
   void restore(KeptScan row) {
     readTo = row.readTo;
+    _subagents.clear();
+    _tasks.clear();
+    for (final scanned in row.commands) {
+      if (scanned.subagent != true) continue;
+      if (scanned.task case final thread?) {
+        _subagents[thread] = LeftRun(
+          id: thread,
+          call: scanned.call,
+          kind: BackgroundRunKind.subagent,
+          words: scanned.command,
+          code: scanned.code,
+          since: scanned.since,
+          askedAt: scanned.askedAt,
+          model: scanned.model,
+          counted: false,
+        );
+      } else if (scanned.call case final call?) {
+        _tasks.add(call);
+      }
+    }
     final commands = [
-      for (final scanned in row.commands)
+      for (final scanned in row.commands.where((it) => it.subagent != true))
         _Command(
             call: scanned.call!,
             command: scanned.command,
@@ -636,6 +749,13 @@ final class CommandLedger {
     _scriptEnds
       ..clear()
       ..addAll(read._scriptEnds);
+    _subagents
+      ..clear()
+      ..addAll(read._subagents);
+    _tasks
+      ..clear()
+      ..addAll(read._tasks);
+    _overAt = read._overAt;
   }
 }
 

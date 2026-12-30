@@ -68,7 +68,9 @@ final class CodexSessions extends SessionStore {
   }
 
   /// Its first line, its `session_meta`: a rollout that doesn't read as
-  /// one, or as [id]'s, is left out.
+  /// one, or as [id]'s, is left out, and so is a subagent's (S975), whose
+  /// thread its agent started, never you: its `thread_source` says so, or, in
+  /// one of before Codex named that, its `source`.
   @override
   HeadFolder folderIn(
     Map<String, Object?>? json,
@@ -80,7 +82,9 @@ final class CodexSessions extends SessionStore {
     if (json?['type'] != 'session_meta' || payload is! Map) {
       return (its: false, folder: null, consumed: true);
     }
-    if (payload['id'] != id) return (its: false, folder: null, consumed: true);
+    if (payload['id'] != id || _isSubagents(payload)) {
+      return (its: false, folder: null, consumed: true);
+    }
     return (
       its: true,
       folder: switch (payload['cwd']) {
@@ -90,6 +94,13 @@ final class CodexSessions extends SessionStore {
       consumed: true,
     );
   }
+
+  static bool _isSubagents(Map<dynamic, dynamic> meta) =>
+      meta['thread_source'] == 'subagent' ||
+      switch (meta['source']) {
+        final Map<dynamic, dynamic> source => source.containsKey('subagent'),
+        _ => false,
+      };
 
   @override
   bool get namesItsFolder => true;

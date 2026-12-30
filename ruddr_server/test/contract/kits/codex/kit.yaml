@@ -81,6 +81,11 @@ recordings:
   transcripts/progress_notes.jsonl: {cli: 0.169.0, sha256: b69fa099fab1c232cabac3ef33bb5903dc0fe143e1056a57e2c95794922e3917}
   transcripts/refused_command.jsonl: {cli: 0.167.0, sha256: 950b2d30db1adfb5050e8efa7c53a4e28b1a8a9dec46ec7f5ceeae9f3c18560c}
   transcripts/skill_images.jsonl: {cli: 0.180.0, sha256: 6c723abee1aedabefd51332fc83ffbd101eca9b69ef77b082125b9c19cb07bdf}
+  transcripts/subagent_again.jsonl: {cli: 0.180.0, sha256: c889652b9f17f8b7fb1ddfee518b748ac8573e8ffc09ebe95ded9187714e6625}
+  transcripts/subagent_again/rollout-2026-12-29T18-29-51-01a2c310-d9b3-7cb0-917d-ab21cac536d9.jsonl: {cli: 0.180.0, sha256: c6af8626fb50bc1e9b1abe104e31a7d5c4e8f0859856ac7e0d3d2bdb4dc4cd6f}
+  transcripts/subagents.jsonl: {cli: 0.180.0, sha256: f61b3de9eb378021415bc334140fd32afa959818084af9320cd6de708039d43e}
+  transcripts/subagents/rollout-2026-12-29T18-07-14-01a2c2fc-26ee-77a2-9321-0b2ab2bf6ba3.jsonl: {cli: 0.180.0, sha256: 7c4ada5a190fe1974d2ee7cf49217d7922280cdc6446c742e370a06e688707c1}
+  transcripts/subagents/rollout-2026-12-29T18-07-17-01a2c2fc-338e-7282-baaa-33de9c1387d4.jsonl: {cli: 0.180.0, sha256: 36208ec95aed58e453832c9bd129302e81ba21c959e72b882a977b25f8744663}
   transcripts/turn.jsonl: {cli: 0.179.0, sha256: c4e7796e01e71f23e77d926ff8accb976c89d1d10a908e803586e0baed4e695a}
   usage/logged_in.jsonl: {cli: 0.179.0, sha256: e0d992a9b52ca8ceb82595b5f81772b10f775fca818b320793c87201715f4363}
   usage/logged_out.jsonl: {cli: 0.179.0, sha256: 305fe2aeafd0ace73ab0f4e856a3732ec17f683aea64257f00d413bc477c5f99}

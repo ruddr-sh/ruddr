@@ -128,6 +128,96 @@ DateTime? jsonTimeOf(Map<String, Object?>? json) =>
 /// (S336); its mark null for one a scan kept before S426.
 typedef BackgroundCommand = ({String? command, bool? code, DateTime since});
 
+/// One thing that runs under an agent, as its transcript tells it now (S975;
+/// BackgroundRun): a command it left running past its call, or a subagent
+/// from its start to its end, whether a turn waits for it or not. What its
+/// lines don't tell is null, never guessed.
+final class LeftRun {
+  const LeftRun({
+    required this.kind,
+    required this.since,
+    this.id,
+    this.call,
+    this.words,
+    this.code,
+    this.agentType,
+    this.model,
+    this.startedBy,
+    this.askedAt,
+    this.counted = true,
+  });
+
+  /// What it goes by its whole life ([BackgroundRun.id]), as its agent names
+  /// it: Claude's task, a subagent's own id the same, Codex's session or a
+  /// subagent's thread, Grok's call, Antigravity's task. Null for a subagent
+  /// of Claude's its turn waits for, until its own record is found
+  /// ([SubagentRecords]): the turn's transcript names it as it ends.
+  final String? id;
+
+  /// The call that started it, whose id Claude's record of a subagent names.
+  final String? call;
+  final BackgroundRunKind kind;
+
+  /// Its words, its call's summary as a running call shows it, or a
+  /// subagent's short name, and whether they're code ([BackgroundCommand]).
+  final String? words;
+  final bool? code;
+
+  /// When its call was made, or a subagent's latest start.
+  final DateTime since;
+
+  /// When its agent gave it its newest task as it worked, for a subagent of
+  /// Codex's; null for the one it started with. It's at work since then again
+  /// where its own transcript tells that its turn was over before
+  /// ([SubagentRuns]), as one that failed, whose agent's tells no end.
+  final DateTime? askedAt;
+
+  /// What its process, or one before it, had it do last: its start, or its
+  /// newest task.
+  DateTime get newestAt => askedAt ?? since;
+
+  /// A subagent's kind, and its model by its id or a name its agent takes.
+  final String? agentType, model;
+
+  /// The [id] of the subagent that started it; null for the agent itself.
+  final String? startedBy;
+
+  /// Whether its chat's record counts it among what its agent left running
+  /// (AgentService.taskOf), which a launch at its rest waits for and a
+  /// restart names: a command, and a background subagent of Claude's or
+  /// Grok's as it's started. Never one a turn waits for, one of Codex's, one
+  /// started again, nor what a subagent started (S977).
+  final bool counted;
+
+  bool get isSubagent => kind == BackgroundRunKind.subagent;
+
+  /// It, as its chat's record counts it.
+  BackgroundCommand get command => (command: words, code: code, since: since);
+
+  LeftRun copyWith({
+    String? id,
+    String? words,
+    String? agentType,
+    String? model,
+    String? startedBy,
+    DateTime? since,
+    DateTime? askedAt,
+    bool? counted,
+  }) => LeftRun(
+    id: id ?? this.id,
+    call: call,
+    kind: kind,
+    words: words ?? this.words,
+    code: code,
+    since: since ?? this.since,
+    askedAt: askedAt ?? this.askedAt,
+    agentType: agentType ?? this.agentType,
+    model: model ?? this.model,
+    startedBy: startedBy ?? this.startedBy,
+    counted: counted ?? this.counted,
+  );
+}
+
 /// A wake an agent set for itself that hasn't come (S452): a ScheduleWakeup's,
 /// by when it's [due], which a resume doesn't bring back, or a [cron]'s, by
 /// its id, which Claude's resume brings back on its own (S452's probe, on
@@ -135,12 +225,24 @@ typedef BackgroundCommand = ({String? command, bool? code, DateTime since});
 typedef PendingWake = ({String? cron, DateTime? due, DateTime since});
 
 /// What an agent left running past its turn, as its transcript tells at a
-/// read (S452): the commands it left running in the background, and the
-/// wakes it set for itself that haven't come.
+/// read (S452): the commands it left running in the background, those its
+/// chat's record counts ([LeftRun.counted]), and the wakes it set for itself
+/// that haven't come; and all that runs under it, those commands among them
+/// (S975). [overAt] is when the turn its transcript ends in was over, of a
+/// subagent whose own transcript it is, where its agent's may not tell its
+/// end ([TranscriptScan.overAt]).
 typedef LeftRunning = ({
   List<BackgroundCommand> commands,
   List<PendingWake> wakes,
+  List<LeftRun> runs,
+  DateTime? overAt,
 });
+
+/// What runs under an agent's process now (S975;
+/// AgentService.readBackground): of all its transcript tells, those the
+/// process started, [since] on; and that [transcript], beside which its
+/// subagents keep theirs ([SubagentRuns]), null for none yet.
+typedef RunsNow = ({List<LeftRun> runs, String? transcript, DateTime since});
 
 /// The skills an agent's session holds as it loaded them, and the lines
 /// that told it they changed since, as its transcript tells (S289):
@@ -227,12 +329,18 @@ abstract base class BackgroundReader {
   /// The ones running now, oldest first, and the wakes its agent set that
   /// haven't come ([TranscriptScan.wakes]), by the transcript as it is now,
   /// in one read (S452).
-  Future<LeftRunning> left() => _readNow().then(
-    (_) => (
-      commands: List<BackgroundCommand>.unmodifiable(_scan.commands),
+  Future<LeftRunning> left() => _readNow().then((_) {
+    final runs = List<LeftRun>.unmodifiable(_scan.runs);
+    return (
+      commands: List<BackgroundCommand>.unmodifiable([
+        for (final run in runs)
+          if (run.counted) run.command,
+      ]),
       wakes: List<PendingWake>.unmodifiable(_scan.wakes),
-    ),
-  );
+      runs: runs,
+      overAt: _scan.overAt,
+    );
+  });
 
   /// Its transcript's one record of the commands its agent left running,
   /// by the transcript as it is now (S336; TranscriptScan.ledger): the one
@@ -479,8 +587,15 @@ abstract base class TranscriptScan {
   /// with something running at the restart pays for it.
   bool marksKept(KeptScan row) => true;
 
-  /// The ones running, oldest first.
-  Iterable<BackgroundCommand> get commands;
+  /// All that runs, oldest first: each command left running, and each
+  /// subagent at work its lines tell of (S975).
+  Iterable<LeftRun> get runs;
+
+  /// When the turn its lines end in was over, by itself, stopped or failed
+  /// (S975), for a subagent's own transcript, as Codex's, whose agent's may
+  /// tell no end of one that failed. Null for an agent whose subagents' ends
+  /// their agent's transcript always tells.
+  DateTime? get overAt => null;
 
   /// The wakes its agent set for itself that haven't come, as the lines
   /// read so far tell (S452): its ScheduleWakeup's, then its crons, each
@@ -500,8 +615,8 @@ abstract base class TranscriptScan {
   /// transcript tells none, as Ruddr types its skills to Codex (S45).
   SkillsHeld get skillsHeld => (held: const {}, told: const {});
 
-  /// What a line holds when it may tell [read] anything: none of the
-  /// others is read.
+  /// What a line holds when it may tell [read] anything, after the lines
+  /// read before it: none of the others is read.
   ScanNeedles get needles;
 
   /// Reads one whole [line] of the transcript.
@@ -515,11 +630,11 @@ abstract base class TranscriptScan {
   /// Reads the whole lines of [bytes], which start at [offset], and moves
   /// [offset] past the last of them.
   void take(Uint8List bytes) {
-    final needles = this.needles;
     var start = 0;
     while (true) {
       final end = bytes.indexOf(0x0a, start);
       if (end < 0) break;
+      // Each line's, as the one before it may have it look for another.
       if (needles.inBytes(bytes, start, end)) {
         lineAt = offset + start;
         read(

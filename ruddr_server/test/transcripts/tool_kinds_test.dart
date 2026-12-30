@@ -223,6 +223,64 @@ void main() {
   );
 
   group(
+    'Given Codex\'s recorded session with its subagent count_txt (subagent_again.jsonl, S975), which it started, gave a task, sent a message, gave a task again and interrupted,',
+    () {
+      group('when its lines are read,', () {
+        late List<TranscriptEntry> entries;
+
+        setUpAll(() {
+          entries = entriesOf(
+            const CodexAdapter(),
+            'codex/subagent_again.jsonl',
+          );
+        });
+
+        test(
+          'then each is a call of kind Agent by the subagent\'s short name, its start\'s once as it\'s called and once as it\'s started.',
+          () {
+            expect(
+              [
+                for (final call in callsOf(entries))
+                  if (call.kind == ToolKind.agent) (call.called, call.words),
+              ],
+              [
+                ('spawn_agent', 'count_txt'),
+                ('spawn_agent', 'count_txt'),
+                ('followup_task', 'count_txt'),
+                ('send_message', 'count_txt'),
+                ('followup_task', 'count_txt'),
+                ('interrupt_agent', 'count_txt'),
+              ],
+            );
+          },
+        );
+
+        test(
+          'then its two ends are notices, and no call is a SubAgentActivity.',
+          () {
+            expect(
+              (
+                [
+                  for (final item in itemsOf(entries))
+                    if (item.kind == ChatItemKind.notice) item.text,
+                ].join(' | '),
+                callsOf(
+                  entries,
+                ).where((call) => call.name == 'SubAgentActivity').length,
+              ),
+              (
+                'Background agent "count_txt" completed | '
+                    'Background agent "count_txt" completed',
+                0,
+              ),
+            );
+          },
+        );
+      });
+    },
+  );
+
+  group(
     'Given Codex\'s recorded patches (patches.jsonl), which added, edited and moved files,',
     () {
       group('when its lines are read,', () {

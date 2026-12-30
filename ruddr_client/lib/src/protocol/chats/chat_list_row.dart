@@ -20,6 +20,7 @@ import '../agents/approval_request.dart' as _icl7p5qt;
 import '../agents/coming_in.dart' as _i9s76aw9;
 import '../agents/next_agent.dart' as _isjar5um;
 import '../agents/runs_on.dart' as _iqoq7scq;
+import '../chats/background_run.dart' as _ibmlo1w4;
 import '../chats/chat_step.dart' as _ig7xoirr;
 import '../chats/chat_unit.dart' as _i6c9t18e;
 import '../chats/interruption.dart' as _ihnyul6m;
@@ -54,6 +55,7 @@ abstract class ChatListRow
     this.runningCommand,
     this.runningSince,
     this.runningCommandCode,
+    this.background,
     this.step,
     required this.createdAt,
     this.coordinatorChatId,
@@ -134,6 +136,7 @@ abstract class ChatListRow
     String? runningCommand,
     DateTime? runningSince,
     bool? runningCommandCode,
+    List<_ibmlo1w4.BackgroundRun>? background,
     _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
@@ -247,6 +250,11 @@ abstract class ChatListRow
           ? null
           : _isc.BoolJsonExtension.fromJson(
               jsonSerialization['runningCommandCode'],
+            ),
+      background: jsonSerialization['background'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<_ibmlo1w4.BackgroundRun>>(
+              jsonSerialization['background'],
             ),
       step: jsonSerialization['step'] == null
           ? null
@@ -517,6 +525,15 @@ abstract class ChatListRow
   /// call named by its tool alone. Null with no [runningCommand], for one
   /// whose mark no reading kept, and from a server before S426.
   final bool? runningCommandCode;
+
+  /// All that runs under its agent now (S975; design page 150), the oldest
+  /// first: each command it left running, and each subagent at work, its own
+  /// and theirs; never a command its turn waits for, which its live line
+  /// names. Empty for none, as while it's paused, stopped or gone: what an
+  /// ended process ran ended with it, whatever its transcript says. Sent as
+  /// it changes, never as a time goes on. Null from a server before S975,
+  /// which names the newest alone (runningCommand).
+  final List<_ibmlo1w4.BackgroundRun>? background;
 
   /// What names its live line while its agent works on a turn (S336;
   /// chat.md, *One machine decides it*): its words, a call, a poll's
@@ -905,6 +922,8 @@ abstract class ChatListRow
     String? runningCommand,
     DateTime? runningSince = const _isc.$UndefinedDateTime(),
     bool? runningCommandCode,
+    List<_ibmlo1w4.BackgroundRun>? background =
+        const _isc.$UndefinedList<_ibmlo1w4.BackgroundRun>(),
     _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     int? coordinatorChatId,
@@ -1065,6 +1084,10 @@ abstract class ChatListRow
                   runningCommandCode,
                 ) ||
                 other.runningCommandCode == runningCommandCode) &&
+            const _iss.DeepCollectionEquality().equals(
+              other.background,
+              background,
+            ) &&
             (identical(
                   other.step,
                   step,
@@ -1381,6 +1404,7 @@ abstract class ChatListRow
       runningCommand,
       runningSince,
       runningCommandCode,
+      const _iss.DeepCollectionEquality().hash(background),
       step,
       createdAt,
       coordinatorChatId,
@@ -1467,6 +1491,8 @@ abstract class ChatListRow
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
       if (runningCommandCode != null) 'runningCommandCode': runningCommandCode,
+      if (background != null)
+        'background': background?.toJson(valueToJson: (v) => v.toJson()),
       if (step != null) 'step': step?.toJson(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
@@ -1557,6 +1583,10 @@ abstract class ChatListRow
       if (runningCommand != null) 'runningCommand': runningCommand,
       if (runningSince != null) 'runningSince': runningSince?.toJson(),
       if (runningCommandCode != null) 'runningCommandCode': runningCommandCode,
+      if (background != null)
+        'background': background?.toJson(
+          valueToJson: (v) => v.toJsonForProtocol(),
+        ),
       if (step != null) 'step': step?.toJsonForProtocol(),
       'createdAt': createdAt.toJson(),
       if (coordinatorChatId != null) 'coordinatorChatId': coordinatorChatId,
@@ -1697,6 +1727,7 @@ class _ChatListRowImpl extends ChatListRow {
     String? runningCommand,
     DateTime? runningSince,
     bool? runningCommandCode,
+    List<_ibmlo1w4.BackgroundRun>? background,
     _ig7xoirr.ChatStep? step,
     required DateTime createdAt,
     int? coordinatorChatId,
@@ -1775,6 +1806,7 @@ class _ChatListRowImpl extends ChatListRow {
          runningCommand: runningCommand,
          runningSince: runningSince,
          runningCommandCode: runningCommandCode,
+         background: background,
          step: step,
          createdAt: createdAt,
          coordinatorChatId: coordinatorChatId,
@@ -1859,6 +1891,8 @@ class _ChatListRowImpl extends ChatListRow {
     Object? runningCommand = _Undefined,
     DateTime? runningSince = const _isc.$UndefinedDateTime(),
     Object? runningCommandCode = _Undefined,
+    List<_ibmlo1w4.BackgroundRun>? background =
+        const _isc.$UndefinedList<_ibmlo1w4.BackgroundRun>(),
     _ig7xoirr.ChatStep? step = const _UndefinedChatListRow$step(),
     DateTime? createdAt,
     Object? coordinatorChatId = _Undefined,
@@ -1959,6 +1993,9 @@ class _ChatListRowImpl extends ChatListRow {
       runningCommandCode: runningCommandCode is bool?
           ? runningCommandCode
           : this.runningCommandCode,
+      background: background is _isc.UndefinedSentinel
+          ? this.background?.map((e0) => e0.copyWith()).toList()
+          : background,
       step: step is _isc.UndefinedSentinel ? this.step?.copyWith() : step,
       createdAt: createdAt ?? this.createdAt,
       coordinatorChatId: coordinatorChatId is int?

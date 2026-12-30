@@ -77,6 +77,85 @@ void main() {
   );
 
   test(
+    'Given Codex\'s call that gives its subagent count_txt a task, the task encrypted, '
+    'when the sanitizer keeps it for a kit, '
+    'then it keeps whom it names, and nothing of the task (S975).',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.codex,
+        jsonEncode({
+          'timestamp': '2026-12-29T18:29:56.601Z',
+          'type': 'response_item',
+          'payload': {
+            'type': 'function_call',
+            'name': 'followup_task',
+            'arguments': jsonEncode({
+              'target': 'count_txt',
+              'message': 'gAAAAABk-made-up',
+            }),
+            'call_id': 'call_1',
+          },
+        }),
+      );
+
+      expect((jsonDecode(kept) as Map)['payload'], {
+        'type': 'function_call',
+        'name': 'followup_task',
+        'arguments': '{"target":"count_txt"}',
+        'call_id': 'call_1',
+      });
+    },
+  );
+
+  test(
+    'Given a line of a Claude subagent\'s own transcript, its command and its folder, '
+    'when the sanitizer keeps it for a kit as a subagent\'s, '
+    'then it keeps the command, as its thread draws it, and not the folder (S975).',
+    () {
+      final kept = sanitizer.sanitizeLine(
+        AgentKind.claude,
+        jsonEncode({
+          'isSidechain': true,
+          'type': 'assistant',
+          'uuid': 'a1',
+          'timestamp': '2026-12-29T18:06:39.757Z',
+          'cwd': '/work',
+          'message': {
+            'id': 'msg_1',
+            'content': [
+              {
+                'type': 'tool_use',
+                'id': 'toolu_1',
+                'name': 'Bash',
+                'input': {'command': 'sleep 15'},
+              },
+            ],
+          },
+        }),
+        ofSubagent: true,
+      );
+
+      expect(jsonDecode(kept), {
+        'isSidechain': true,
+        'type': 'assistant',
+        'uuid': 'a1',
+        'timestamp': '2026-12-29T18:06:39.757Z',
+        'message': {
+          'id': 'msg_1',
+          'content': [
+            {
+              'type': 'tool_use',
+              'id': 'toolu_1',
+              'name': 'Bash',
+              'input': {'command': 'sleep 15'},
+            },
+          ],
+        },
+      });
+    },
+  );
+
+  test(
     'Given Claude\'s line that its loop\'s task a0832b5c fired, a self-paced /loop\'s wakeup at 9:03, with its prompt, '
     'when the sanitizer keeps it for a kit, '
     'then it keeps the task, its cron and its kind, and not its prompt (L461).',

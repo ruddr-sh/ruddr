@@ -60,6 +60,14 @@ fields:
   ### call named by its tool alone. Null with no [runningCommand], for one
   ### whose mark no reading kept, and from a server before S426.
   runningCommandCode: bool?
+  ### All that runs under its agent now (S975; design page 150), the oldest
+  ### first: each command it left running, and each subagent at work, its own
+  ### and theirs; never a command its turn waits for, which its live line
+  ### names. Empty for none, as while it's paused, stopped or gone: what an
+  ### ended process ran ended with it, whatever its transcript says. Sent as
+  ### it changes, never as a time goes on. Null from a server before S975,
+  ### which names the newest alone (runningCommand).
+  background: List<BackgroundRun>?
   ### What names its live line while its agent works on a turn (S336;
   ### chat.md, *One machine decides it*): its words, a call, a poll's
   ### command, Thinking or Working, and the thread whose turn it is, as the

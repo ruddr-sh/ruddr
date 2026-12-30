@@ -1,12 +1,12 @@
 ### A command a transcript's scan found its agent left running, or a call
 ### that may leave one (S354; KeptScan.commands): its ids, its command as
 ### the chat shows it and when it started, and for Codex's where its call
-### is and its record.
+### is and its record. A subagent is one of these too (S975).
 class: ScannedCommand
 serverOnly: true
 fields:
-  ### The id of the call that started it; none for a Claude task, which
-  ### its scan holds by its task alone.
+  ### The id of the call that started it; none for a Claude command's task,
+  ### which its scan holds by its task alone.
   call: String?
   ### The task its call's result named, Claude's, or the session its
   ### call's output named, Codex's; none for a call whose result or
@@ -30,3 +30,19 @@ fields:
   ### output or its latest poll, and whether its record landed late.
   passed: bool?
   late: bool?
+  ### Whether it's a subagent (S975): its id is [task], Codex's [call] too,
+  ### and a call with none is one that may start one. None for a scan kept
+  ### before S975.
+  subagent: bool?
+  ### When its agent gave it its newest task as it worked, one of Codex's
+  ### ([LeftRun.askedAt]); none for the one it started with.
+  askedAt: DateTime?
+  ### A subagent's kind and its model's id, as its agent names them.
+  agentType: String?
+  model: String?
+  ### Whether its turn waits for it: Claude's Agent call whose result hasn't
+  ### come.
+  waited: bool?
+  ### False for one its chat's record doesn't count among what its agent left
+  ### running ([LeftRun.counted]); none for true.
+  counted: bool?

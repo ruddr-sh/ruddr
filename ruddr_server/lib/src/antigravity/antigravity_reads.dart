@@ -1,5 +1,6 @@
 import '../agents/effort_slugs.dart';
-import '../generated/protocol.dart' show KeptScan, ScannedCommand;
+import '../generated/protocol.dart'
+    show BackgroundRunKind, KeptScan, ScannedCommand;
 import '../one_line.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
@@ -105,6 +106,9 @@ LineTokens? antigravityTokens(String line) {
 /// finish.", hc saying it works still, until a message of agy's own tells
 /// the task's end ([antigravityTaskEnds]), or its notice, as the session is
 /// back, that every task was stopped.
+///
+/// Its subagents (`invoke_subagent`) are none of them: how its transcript
+/// names one, and tells its end, isn't known (S974).
 final class AntigravityTasks extends BackgroundReader {
   AntigravityTasks(String path) : super(path, _TaskScan());
 }
@@ -112,7 +116,7 @@ final class AntigravityTasks extends BackgroundReader {
 /// What [AntigravityTasks] has read.
 final class _TaskScan extends TranscriptScan {
   /// The ones running, by their tasks, oldest first.
-  final _running = <String, BackgroundCommand>{};
+  final _running = <String, LeftRun>{};
 
   static final _needles = ScanNeedles([
     '"RUNNING"',
@@ -132,9 +136,13 @@ final class _TaskScan extends TranscriptScan {
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
     commands: [
-      for (final MapEntry(key: task, value: (:command, :code, :since))
-          in _running.entries)
-        ScannedCommand(task: task, command: command, code: code, since: since),
+      for (final MapEntry(key: task, value: run) in _running.entries)
+        ScannedCommand(
+          task: task,
+          command: run.words,
+          code: run.code,
+          since: run.since,
+        ),
     ],
   );
 
@@ -143,12 +151,25 @@ final class _TaskScan extends TranscriptScan {
     _running.clear();
     for (final ScannedCommand(:task, :command, :code, :since) in row.commands) {
       if (task == null) continue;
-      _running[task] = (command: command, code: code, since: since);
+      _running[task] = _run(task, words: command, code: code, since: since);
     }
   }
 
+  static LeftRun _run(
+    String task, {
+    required String? words,
+    required bool? code,
+    required DateTime since,
+  }) => LeftRun(
+    id: task,
+    kind: BackgroundRunKind.command,
+    words: words,
+    code: code,
+    since: since,
+  );
+
   @override
-  Iterable<BackgroundCommand> get commands => _running.values;
+  Iterable<LeftRun> get runs => _running.values;
 
   @override
   ScanNeedles get needles => _needles;
@@ -161,8 +182,9 @@ final class _TaskScan extends TranscriptScan {
     switch (json['type']) {
       case 'GENERIC' when json['status'] == 'RUNNING':
         if (antigravityTaskLeft(content) case (:final task, :final command)?) {
-          _running[task] = (
-            command: oneLine(command),
+          _running[task] = _run(
+            task,
+            words: oneLine(command),
             code: true,
             since: entryTime(json['created_at']),
           );

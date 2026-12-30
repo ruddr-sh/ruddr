@@ -15,7 +15,7 @@ import 'package:serverpod/serverpod.dart' as _is;
 /// A command a transcript's scan found its agent left running, or a call
 /// that may leave one (S354; KeptScan.commands): its ids, its command as
 /// the chat shows it and when it started, and for Codex's where its call
-/// is and its record.
+/// is and its record. A subagent is one of these too (S975).
 abstract class ScannedCommand
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ScannedCommand._({
@@ -29,6 +29,12 @@ abstract class ScannedCommand
     this.recordAt,
     this.passed,
     this.late,
+    this.subagent,
+    this.askedAt,
+    this.agentType,
+    this.model,
+    this.waited,
+    this.counted,
   });
 
   factory ScannedCommand({
@@ -42,6 +48,12 @@ abstract class ScannedCommand
     int? recordAt,
     bool? passed,
     bool? late,
+    bool? subagent,
+    DateTime? askedAt,
+    String? agentType,
+    String? model,
+    bool? waited,
+    bool? counted,
   }) = _ScannedCommandImpl;
 
   factory ScannedCommand.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -62,11 +74,25 @@ abstract class ScannedCommand
       late: jsonSerialization['late'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['late']),
+      subagent: jsonSerialization['subagent'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['subagent']),
+      askedAt: jsonSerialization['askedAt'] == null
+          ? null
+          : _is.DateTimeJsonExtension.fromJson(jsonSerialization['askedAt']),
+      agentType: jsonSerialization['agentType'] as String?,
+      model: jsonSerialization['model'] as String?,
+      waited: jsonSerialization['waited'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['waited']),
+      counted: jsonSerialization['counted'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['counted']),
     );
   }
 
-  /// The id of the call that started it; none for a Claude task, which
-  /// its scan holds by its task alone.
+  /// The id of the call that started it; none for a Claude command's task,
+  /// which its scan holds by its task alone.
   String? call;
 
   /// The task its call's result named, Claude's, or the session its
@@ -100,6 +126,28 @@ abstract class ScannedCommand
 
   bool? late;
 
+  /// Whether it's a subagent (S975): its id is [task], Codex's [call] too,
+  /// and a call with none is one that may start one. None for a scan kept
+  /// before S975.
+  bool? subagent;
+
+  /// When its agent gave it its newest task as it worked, one of Codex's
+  /// ([LeftRun.askedAt]); none for the one it started with.
+  DateTime? askedAt;
+
+  /// A subagent's kind and its model's id, as its agent names them.
+  String? agentType;
+
+  String? model;
+
+  /// Whether its turn waits for it: Claude's Agent call whose result hasn't
+  /// come.
+  bool? waited;
+
+  /// False for one its chat's record doesn't count among what its agent left
+  /// running ([LeftRun.counted]); none for true.
+  bool? counted;
+
   /// Returns a shallow copy of this [ScannedCommand]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -114,6 +162,12 @@ abstract class ScannedCommand
     int? recordAt,
     bool? passed,
     bool? late,
+    bool? subagent,
+    DateTime? askedAt = const _is.$UndefinedDateTime(),
+    String? agentType,
+    String? model,
+    bool? waited,
+    bool? counted,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -129,6 +183,12 @@ abstract class ScannedCommand
       if (recordAt != null) 'recordAt': recordAt,
       if (passed != null) 'passed': passed,
       if (late != null) 'late': late,
+      if (subagent != null) 'subagent': subagent,
+      if (askedAt != null) 'askedAt': askedAt?.toJson(),
+      if (agentType != null) 'agentType': agentType,
+      if (model != null) 'model': model,
+      if (waited != null) 'waited': waited,
+      if (counted != null) 'counted': counted,
     };
   }
 
@@ -157,6 +217,12 @@ class _ScannedCommandImpl extends ScannedCommand {
     int? recordAt,
     bool? passed,
     bool? late,
+    bool? subagent,
+    DateTime? askedAt,
+    String? agentType,
+    String? model,
+    bool? waited,
+    bool? counted,
   }) : super._(
          call: call,
          task: task,
@@ -168,6 +234,12 @@ class _ScannedCommandImpl extends ScannedCommand {
          recordAt: recordAt,
          passed: passed,
          late: late,
+         subagent: subagent,
+         askedAt: askedAt,
+         agentType: agentType,
+         model: model,
+         waited: waited,
+         counted: counted,
        );
 
   /// Returns a shallow copy of this [ScannedCommand]
@@ -185,6 +257,12 @@ class _ScannedCommandImpl extends ScannedCommand {
     Object? recordAt = _Undefined,
     Object? passed = _Undefined,
     Object? late = _Undefined,
+    Object? subagent = _Undefined,
+    DateTime? askedAt = const _is.$UndefinedDateTime(),
+    Object? agentType = _Undefined,
+    Object? model = _Undefined,
+    Object? waited = _Undefined,
+    Object? counted = _Undefined,
   }) {
     return ScannedCommand(
       call: call is String? ? call : this.call,
@@ -197,6 +275,12 @@ class _ScannedCommandImpl extends ScannedCommand {
       recordAt: recordAt is int? ? recordAt : this.recordAt,
       passed: passed is bool? ? passed : this.passed,
       late: late is bool? ? late : this.late,
+      subagent: subagent is bool? ? subagent : this.subagent,
+      askedAt: askedAt is _is.UndefinedSentinel ? this.askedAt : askedAt,
+      agentType: agentType is String? ? agentType : this.agentType,
+      model: model is String? ? model : this.model,
+      waited: waited is bool? ? waited : this.waited,
+      counted: counted is bool? ? counted : this.counted,
     );
   }
 }

@@ -61,6 +61,39 @@ void main() {
     },
   );
 
+  test(
+    'Given a folder with a Codex session of yours and the one of a subagent it started, '
+    'when the folder is listed to bring one in, '
+    'then yours alone is offered (S975).',
+    () async {
+      final homes = await OutsideHomes.create();
+      final folder = await homes.folder('with-subagent');
+      await homes.codexRollout(a, cwd: folder);
+      final subagent = File(await homes.codexRollout(b, cwd: folder));
+      final [first, ...rest] = await subagent.readAsLines();
+      final meta = jsonDecode(first) as Map<String, Object?>;
+      await subagent.writeAsString(
+        [
+          jsonEncode({
+            ...meta,
+            'payload': {
+              ...meta['payload']! as Map<String, Object?>,
+              'parent_thread_id': a,
+              'thread_source': 'subagent',
+            },
+          }),
+          ...rest,
+        ].map((line) => '$line\n').join(),
+      );
+
+      final sessions = await sessionsOf(
+        homes,
+      ).list(AgentKind.codex, folder, held: (_) => const {});
+
+      expect([for (final session in sessions) session.id], [a]);
+    },
+  );
+
   group('Given a valid Codex rollout beside one with a non-text cwd,', () {
     late OutsideHomes homes;
     late String folder;

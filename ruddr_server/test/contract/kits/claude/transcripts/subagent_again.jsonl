@@ -1,0 +1,118 @@
+{"type":"session-owner"}
+{"type":"api-request-route"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-29T18:28:34.198Z","content":"With the Agent tool start a helper: subagent_type general-purpose, description \"Read one note\", run_in_background true, prompt \"Read one.txt and reply with its word.\" Then reply with the one word started."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-29T18:28:34.202Z"}
+{"isSidechain":false,"promptId":"71e084f0-f1b7-46f5-92dc-9c22e1ee2a34","type":"user","message":{"content":"With the Agent tool start a helper: subagent_type general-purpose, description \"Read one note\", run_in_background true, prompt \"Read one.txt and reply with its word.\" Then reply with the one word started."},"uuid":"d4f0f605-080d-42d4-99ec-bd09e3ff6d93","timestamp":"2026-12-29T18:28:34.268Z"}
+{"isSidechain":false,"attachment":{"type":"environment"},"type":"attachment","uuid":"8b7181bb-6176-4525-9eff-cc5951793f57","timestamp":"2026-12-29T18:28:34.265Z"}
+{"isSidechain":false,"attachment":{"type":"model"},"type":"attachment","uuid":"c262c08c-9947-404f-a797-057616cc0894","timestamp":"2026-12-29T18:28:34.265Z"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"5bcad4c2-ff2c-43c5-b55a-8b0afec43fbe","timestamp":"2026-12-29T18:28:34.265Z"}
+{"isSidechain":false,"attachment":{"type":"agent_listing_delta"},"type":"attachment","uuid":"cf7b3170-dd04-4b39-a763-64fe9b917c04","timestamp":"2026-12-29T18:28:34.265Z"}
+{"isSidechain":false,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"ac0113eb-6a22-41ef-82bc-412a8e242e0a","timestamp":"2026-12-29T18:28:34.265Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"7a78e26f-ec75-4e8e-ba71-44b318cae599","timestamp":"2026-12-29T18:28:34.265Z"}
+{"type":"data-flow-records"}
+{"type":"atis-latch"}
+{"isSidechain":false,"attachment":{"type":"instructions"},"type":"attachment","uuid":"ecdd2044-8ee1-47d3-891c-8288929f3f42","timestamp":"2026-12-29T18:28:34.657Z"}
+{"isSidechain":false,"attachment":{"type":"session_context"},"type":"attachment","uuid":"6f13dbd6-694f-4b2a-8a93-b7b197fa2424","timestamp":"2026-12-29T18:28:34.660Z"}
+{"isSidechain":false,"attachment":{"type":"date"},"type":"attachment","uuid":"a37dd716-1f09-4d6e-a921-b327755d52f6","timestamp":"2026-12-29T18:28:34.661Z"}
+{"isSidechain":false,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"bc18d920-5b6a-44c7-ad61-bf9220b82840","timestamp":"2026-12-29T18:28:34.669Z"}
+{"isSidechain":false,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"a03f8eb3-fd80-45a2-9c29-8a1f89520cc8","timestamp":"2026-12-29T18:28:34.670Z"}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"e6566ed4-02b2-4d1c-94bc-153c79e54d74","timestamp":"2026-12-29T18:28:34.673Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:28:34.844Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:34.844Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVQr7n6xG2PRQUn8NzD","content":[{"type":"thinking","thinking":""}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":17399,"cache_read_input_tokens":13521}},"type":"assistant","uuid":"f87020df-deba-43f7-9dfa-c7ed2d81999b","timestamp":"2026-12-29T18:28:36.497Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVQr7n6xG2PRQUn8NzD","content":[{"type":"tool_use","id":"toolu_01UqbBQsMkKQVNtPc5bCaiGs","name":"Agent","input":{"description":"Read one note","prompt":"Read one.txt and reply with its word.","subagent_type":"general-purpose","run_in_background":true}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":17399,"cache_read_input_tokens":13521}},"type":"assistant","uuid":"bae44891-e2b0-4ef3-b481-7007b3372262","timestamp":"2026-12-29T18:28:36.844Z"}
+{"isSidechain":false,"promptId":"71e084f0-f1b7-46f5-92dc-9c22e1ee2a34","type":"user","message":{"content":[{"tool_use_id":"toolu_01UqbBQsMkKQVNtPc5bCaiGs","type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, including the agentId below, into a user-facing reply.)\nagentId: aa56a5110ce0cde86 (internal ID - do not mention to user. Use SendMessage with to: 'aa56a5110ce0cde86', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. You will be notified automatically when it completes. You know nothing about its results until that notification arrives — do not report, assume, or predict them; continue other work or respond to the user in the meantime.\nDo not duplicate this agent's work — avoid working with the same files or topics it is using.\noutput_file: /tmp/claude-1000/-work-notes/5267d869-bbda-4ade-a39c-73fd0469c87e/tasks/aa56a5110ce0cde86.output\nDo NOT Read or tail this file via the shell tool — it is the full subagent JSONL transcript and reading it will overflow your context. If the user asks for progress, say the agent is still running; you'll get a completion notification."}]}]},"uuid":"56e09af0-9ba3-47eb-9230-d5bafabd3e27","timestamp":"2026-12-29T18:28:36.994Z","toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"aa56a5110ce0cde86","resolvedModel":"claude-haiku-5-5"}}
+{"isSidechain":false,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"47e9abab-8555-4d28-ac88-f29053fccd67","timestamp":"2026-12-29T18:28:37.088Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"6f9e8ba6-5f5a-454f-bc4c-83e4db7803bc","timestamp":"2026-12-29T18:28:37.098Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:37.240Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVR1sQndu1BPmjgkNBu","content":[{"type":"text","text":"started"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":763,"cache_read_input_tokens":30920}},"type":"assistant","uuid":"fa3bac68-7075-43b7-a45a-70a321ef923f","timestamp":"2026-12-29T18:28:38.125Z"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"type":"data-flow-records"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-29T18:28:40.638Z","content":"<task-notification>\n<task-id>aa56a5110ce0cde86</task-id>\n<tool-use-id>toolu_01UqbBQsMkKQVNtPc5bCaiGs</tool-use-id>\n<output-file>/tmp/claude-1000/-work-notes/5267d869-bbda-4ade-a39c-73fd0469c87e/tasks/aa56a5110ce0cde86.output</output-file>\n<status>completed</status>\n<summary>Agent \"Read one note\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>one</result>\n<usage><subagent_tokens>23092</subagent_tokens><tool_uses>1</tool_uses><duration_ms>3737</duration_ms></usage>\n</task-notification>"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-29T18:28:40.648Z"}
+{"isSidechain":false,"type":"user","isMeta":true,"uuid":"c6a82de2-e052-48d8-aa20-344e708a899e","timestamp":"2026-12-29T18:28:40.656Z"}
+{"isSidechain":false,"promptId":"bbf030b8-6491-470e-aaa7-56c1af111cbc","type":"user","message":{"content":"<task-notification>\n<task-id>aa56a5110ce0cde86</task-id>\n<tool-use-id>toolu_01UqbBQsMkKQVNtPc5bCaiGs</tool-use-id>\n<output-file>/tmp/claude-1000/-work-notes/5267d869-bbda-4ade-a39c-73fd0469c87e/tasks/aa56a5110ce0cde86.output</output-file>\n<status>completed</status>\n<summary>Agent \"Read one note\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>one</result>\n<usage><subagent_tokens>23092</subagent_tokens><tool_uses>1</tool_uses><duration_ms>3737</duration_ms></usage>\n</task-notification>"},"uuid":"60812a7a-b29b-4270-92bb-901afaa5b1fa","timestamp":"2026-12-29T18:28:40.656Z","origin":{"kind":"task-notification"}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:40.814Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRHdSdX5q7df5HU8Ay","content":[{"type":"thinking","thinking":""}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":554,"cache_read_input_tokens":31683}},"type":"assistant","uuid":"2183d421-4721-48ba-8894-39bdd87de8bb","timestamp":"2026-12-29T18:28:42.313Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRHdSdX5q7df5HU8Ay","content":[{"type":"text","text":"one"}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":554,"cache_read_input_tokens":31683}},"type":"assistant","uuid":"61dc0423-3b76-4539-8c85-b507e610461e","timestamp":"2026-12-29T18:28:42.341Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-29T18:28:42.774Z","content":"Send that same helper a message with the SendMessage tool, to its agent id: \"Run sleep 8 with the Bash tool, and reply with the word of two.txt.\" Then reply with the one word sent."}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-29T18:28:42.794Z"}
+{"isSidechain":false,"promptId":"4efab990-6302-4921-b32d-88b133a0b0ed","type":"user","message":{"content":"Send that same helper a message with the SendMessage tool, to its agent id: \"Run sleep 8 with the Bash tool, and reply with the word of two.txt.\" Then reply with the one word sent."},"uuid":"1a5145d7-d1d1-4811-a9c7-afadff96f53b","timestamp":"2026-12-29T18:28:42.916Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"dcaeec1f-adb8-4791-a771-a58625207395","timestamp":"2026-12-29T18:28:42.916Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:43.029Z"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRSkd2dgyeH2drqksu","content":[{"type":"thinking","thinking":""}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":216,"cache_read_input_tokens":32237}},"type":"assistant","uuid":"cbe5b186-f0e3-4c5f-bbb8-a6cef5259434","timestamp":"2026-12-29T18:28:44.191Z"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRSkd2dgyeH2drqksu","content":[{"type":"tool_use","id":"toolu_01M3MR1o1xvFheXbHqV5JNzV","name":"ToolSearch","input":{"query":"select:SendMessage"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":216,"cache_read_input_tokens":32237}},"type":"assistant","uuid":"0b374ee9-b2f2-449c-bfe0-08e1faa4b29b","timestamp":"2026-12-29T18:28:44.208Z"}
+{"isSidechain":false,"promptId":"4efab990-6302-4921-b32d-88b133a0b0ed","type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01M3MR1o1xvFheXbHqV5JNzV","content":[{"type":"tool_reference"}]}]},"uuid":"6d593517-ccc5-4ae1-ad7b-a6581b8de756","timestamp":"2026-12-29T18:28:44.233Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"370bfd2b-84a7-4b3b-805b-1189a1eed9b5","timestamp":"2026-12-29T18:28:44.250Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:28:44.298Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01M3MR1o1xvFheXbHqV5JNzV"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:44.298Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"attachment":{"type":"deferred_tools_record"},"type":"attachment","uuid":"df35057d-731d-41e8-a1a7-ccdfd0bd2f9f","timestamp":"2026-12-29T18:28:45.346Z"}
+{"type":"tools-used"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRYHFqTnd7SwHkz3qv","content":[{"type":"tool_use","id":"toolu_01GrW6Be2vMKqcxttsqDfFC2","name":"SendMessage","input":{"to":"aa56a5110ce0cde86","message":"Run sleep 8 with the Bash tool, and reply with the word of two.txt.","summary":"Ask helper to sleep 8 and read two.txt","type":"message","recipient":"aa56a5110ce0cde86","recipient_kind":"agent","content":"Run sleep 8 with the Bash tool, and reply with th…"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":2303,"cache_read_input_tokens":32453}},"type":"assistant","uuid":"675d4e46-2f37-4494-99c4-c6f79a399eb3","timestamp":"2026-12-29T18:28:45.345Z"}
+{"isSidechain":false,"promptId":"4efab990-6302-4921-b32d-88b133a0b0ed","type":"user","message":{"content":[{"tool_use_id":"toolu_01GrW6Be2vMKqcxttsqDfFC2","type":"tool_result","content":[{"type":"text","text":"{\"success\":true,\"message\":\"Resuming agent aa56a51\",\"resumedAgentId\":\"aa56a5110ce0cde86\",\"pin\":{\"id\":\"aa56a5110ce0cde86\",\"name\":\"aa56a5110ce0cde86\",\"ref\":\"b7fb34\"}}"}]}]},"uuid":"2d2c0dd8-173e-484b-90a2-ae8ae283bf1c","timestamp":"2026-12-29T18:28:45.482Z","toolUseResult":{"success":true,"message":"Resuming agent aa56a51","resumedAgentId":"aa56a5110ce0cde86"}}
+{"type":"data-flow-records"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"b675eb4f-0e52-4887-9a27-a52c22123630","timestamp":"2026-12-29T18:28:45.624Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"tool_use","id":"toolu_01GrW6Be2vMKqcxttsqDfFC2","name":"SendMessage"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:45.958Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVRfhz3Xd9CLEz1RasG","content":[{"type":"text","text":"sent"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":269,"cache_read_input_tokens":34756}},"type":"assistant","uuid":"ec486049-3efa-4ef7-a028-ebd81ac12f4a","timestamp":"2026-12-29T18:28:46.653Z"}
+{"type":"tools-used"}
+{"type":"data-flow-records"}
+{"type":"data-flow-records"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-29T18:28:56.533Z","content":"<task-notification>\n<task-id>aa56a5110ce0cde86</task-id>\n<tool-use-id>toolu_01GrW6Be2vMKqcxttsqDfFC2</tool-use-id>\n<output-file>/tmp/claude-1000/-work-notes/5267d869-bbda-4ade-a39c-73fd0469c87e/tasks/aa56a5110ce0cde86.output</output-file>\n<status>completed</status>\n<summary>Agent \"Read one note\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>The word in one.txt is \"one\". The coordinator's request is also done: `sleep 8` ran, and the word in two.txt is \"two\".</result>\n<usage><subagent_tokens>23551</subagent_tokens><tool_uses>3</tool_uses><duration_ms>19565</duration_ms></usage>\n</task-notification>"}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-29T18:28:56.542Z"}
+{"isSidechain":false,"type":"user","isMeta":true,"uuid":"fbaaa9d0-8939-41d7-b63f-130addb70b0d","timestamp":"2026-12-29T18:28:56.549Z"}
+{"isSidechain":false,"promptId":"b7870b72-195b-471f-a1cf-9d9e7a62efa3","type":"user","message":{"content":"<task-notification>\n<task-id>aa56a5110ce0cde86</task-id>\n<tool-use-id>toolu_01GrW6Be2vMKqcxttsqDfFC2</tool-use-id>\n<output-file>/tmp/claude-1000/-work-notes/5267d869-bbda-4ade-a39c-73fd0469c87e/tasks/aa56a5110ce0cde86.output</output-file>\n<status>completed</status>\n<summary>Agent \"Read one note\" finished</summary>\n<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>\n<result>The word in one.txt is \"one\". The coordinator's request is also done: `sleep 8` ran, and the word in two.txt is \"two\".</result>\n<usage><subagent_tokens>23551</subagent_tokens><tool_uses>3</tool_uses><duration_ms>19565</duration_ms></usage>\n</task-notification>"},"uuid":"c15eadac-8507-4113-9e3f-2beac87da38f","timestamp":"2026-12-29T18:28:56.549Z","origin":{"kind":"task-notification"}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:56.604Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVSSodFbhRNnHnWYQ5h","content":[{"type":"text","text":"two"}],"stop_reason":"end_turn","usage":{"input_tokens":4,"cache_creation_input_tokens":598,"cache_read_input_tokens":35025}},"type":"assistant","uuid":"9f99a091-bc66-4ea2-ab8a-0598ac3170fe","timestamp":"2026-12-29T18:28:57.236Z"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-29T18:28:57.334Z","content":"With the Agent tool start a helper and wait for it: subagent_type general-purpose, description \"Wait here\", run_in_background false, prompt \"Run sleep 40 with the Bash tool, then reply done.\""}
+{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-29T18:28:57.335Z"}
+{"isSidechain":false,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":"With the Agent tool start a helper and wait for it: subagent_type general-purpose, description \"Wait here\", run_in_background false, prompt \"Run sleep 40 with the Bash tool, then reply done.\""},"uuid":"99f60cdd-7a26-4d8f-b562-df6ca49884b9","timestamp":"2026-12-29T18:28:57.346Z"}
+{"isSidechain":false,"attachment":{"type":"total_tokens_reminder"},"type":"attachment","uuid":"904ac6ac-8f20-4027-81bd-7804d5493c36","timestamp":"2026-12-29T18:28:57.346Z"}
+{"type":"api-request","timestamp":"2026-12-29T18:28:57.412Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVSWMSz1WZpKJp47eaV","content":[{"type":"tool_use","id":"toolu_01WPdGqtxjKYHavq3m4XmdFq","name":"Agent","input":{"description":"Wait here","prompt":"Run sleep 40 with the Bash tool, then reply done.","subagent_type":"general-purpose","run_in_background":false}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":99,"cache_read_input_tokens":35623}},"type":"assistant","uuid":"453ab9f4-dac9-471a-8f3b-2184939924e7","timestamp":"2026-12-29T18:28:58.502Z"}
+{"type":"data-flow-records"}
+{"isSidechain":false,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":[{"type":"tool_result","content":"The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.","is_error":true,"tool_use_id":"toolu_01WPdGqtxjKYHavq3m4XmdFq"}]},"uuid":"cf8e6687-4e81-4fdc-8b83-7c2d25f321c9","timestamp":"2026-12-29T18:29:09.391Z"}
+{"isSidechain":false,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]},"uuid":"21cbfab0-3f36-441f-a247-bccaeda8ab05","timestamp":"2026-12-29T18:29:09.399Z"}
+{"type":"last-prompt"}
+{"type":"session-owner"}
+{"type":"atis-latch"}
+{"type":"api-request-route"}
+{"type":"data-flow-records"}
+{"type":"api-request-route"}
+{"type":"cost-state"}

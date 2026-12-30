@@ -2,8 +2,7 @@ import 'package:ruddr_server/src/agents/agent_machine.dart' as m;
 import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/agents/agent_versions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
-import 'package:ruddr_server/src/transcripts/launch_reads.dart'
-    show BackgroundCommand;
+import 'package:ruddr_server/src/transcripts/launch_reads.dart' show RunsNow;
 import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
@@ -534,7 +533,7 @@ void main() {
           late PauseWorld world;
           late AgentView agent;
           late String started;
-          late Future<List<BackgroundCommand>?> first;
+          late Future<RunsNow?> first;
 
           setUpAll(() async {
             final path = '${(await scratchFolder()).path}/s239-twice.jsonl';
@@ -561,6 +560,9 @@ void main() {
           });
 
           group('when another read begins, and both end,', () {
+            List<String>? tasksIn(RunsNow? read) => read?.runs
+                .map((run) => AgentService.taskOf(run.command))
+                .toList();
             late List<String>? firstReturned;
             late List<String>? secondReturned;
 
@@ -569,10 +571,8 @@ void main() {
                 () => world.agents.readBackground(agent.chatId),
               );
               held.release();
-              firstReturned = (await first)?.map(AgentService.taskOf).toList();
-              secondReturned = (await second)
-                  ?.map(AgentService.taskOf)
-                  .toList();
+              firstReturned = tasksIn(await first);
+              secondReturned = tasksIn(await second);
             });
 
             test(

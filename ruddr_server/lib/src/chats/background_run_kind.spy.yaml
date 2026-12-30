@@ -1,0 +1,10 @@
+### What a thing an agent runs beside its turn is ([BackgroundRun.kind]).
+enum: BackgroundRunKind
+serialized: byName
+default: unknown
+values:
+  ### A command it left running, or a watch of one's output.
+  - command
+  ### A subagent, at work from its start to its end.
+  - subagent
+  - unknown

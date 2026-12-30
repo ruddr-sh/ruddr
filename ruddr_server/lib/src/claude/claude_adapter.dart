@@ -39,6 +39,7 @@ final class ClaudeAdapter implements TranscriptAdapter {
     'call-started': 'a call, drawn by its own line',
     'cost-state': 'its own count, read from each reply instead',
     'custom-title': 'a name given in its terminal; Ruddr keeps its own',
+    'data-flow-incomplete': 'its own records',
     'data-flow-records': 'its own records',
     'derived-from': 'the session it was forked from',
     'file-history-snapshot': 'its own copies of files, for its rewind',

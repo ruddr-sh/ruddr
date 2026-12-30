@@ -1,0 +1,20 @@
+{"isSidechain":true,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":"Run sleep 40 with the Bash tool, then reply done."},"uuid":"fc8f8f59-c356-4eb0-b53a-2bd8f9bf3db2","timestamp":"2026-12-29T18:28:58.528Z"}
+{"isSidechain":true,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"1cff2039-b4a3-4fd4-ade7-a008ea6fae46","timestamp":"2026-12-29T18:28:58.540Z"}
+{"isSidechain":true,"attachment":{"type":"environment"},"type":"attachment","uuid":"1b64c113-c114-4600-b69e-3b8efad75a8d","timestamp":"2026-12-29T18:28:58.548Z"}
+{"isSidechain":true,"attachment":{"type":"model"},"type":"attachment","uuid":"f7023889-43e4-4615-b6e6-fd30e4ff9445","timestamp":"2026-12-29T18:28:58.548Z"}
+{"isSidechain":true,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"e7a720d8-5038-43f1-ba74-901b91a3447a","timestamp":"2026-12-29T18:28:58.574Z"}
+{"type":"data-flow-records"}
+{"isSidechain":true,"attachment":{"type":"instructions"},"type":"attachment","uuid":"d854ab7b-b815-4000-bbdf-d682c28b9474","timestamp":"2026-12-29T18:28:58.806Z"}
+{"isSidechain":true,"attachment":{"type":"session_context"},"type":"attachment","uuid":"ec838671-f528-40af-8ade-1487a58e394a","timestamp":"2026-12-29T18:28:58.807Z"}
+{"isSidechain":true,"attachment":{"type":"date"},"type":"attachment","uuid":"bca68dac-6402-4a7a-af05-367b9a856c3f","timestamp":"2026-12-29T18:28:58.808Z"}
+{"isSidechain":true,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"4d42c705-33b7-439e-afa8-584bf32abd91","timestamp":"2026-12-29T18:28:58.818Z"}
+{"isSidechain":true,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"f3434944-e040-49f3-83c9-8b3a6d01388d","timestamp":"2026-12-29T18:28:58.819Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"d4664aff-1a7e-4021-9d97-1147c9d20346","timestamp":"2026-12-29T18:28:58.821Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:28:58.888Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:28:58.888Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWVSchh1dgkub5XeVsv1","content":[{"type":"tool_use","id":"toolu_018u2A6L5YoHZo5AuK1kjZZJ","name":"Bash","input":{"command":"sleep 40","description":"Sleep for 40 seconds"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":23899,"cache_read_input_tokens":0}},"type":"assistant","uuid":"32c0abf8-86f8-4404-941a-2c3b86483b14","timestamp":"2026-12-29T18:28:59.930Z"}
+{"isSidechain":true,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":[{"type":"tool_result","content":"The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed. Correction to the text above: this call was stopped while running, not refused before it ran. It may have run in part or in full, and its changes may have been written. No permission prompt was involved. Work it started elsewhere (a remote command, a background process) may still be running, so check before starting the same work again. The instruction to stop and wait still stands.","is_error":true,"tool_use_id":"toolu_018u2A6L5YoHZo5AuK1kjZZJ"}]},"uuid":"1ed89fa5-e42f-435b-855b-0f1207f1627f","timestamp":"2026-12-29T18:29:09.389Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"f307fbc9-1b64-41de-9f7d-c218a5e77943","timestamp":"2026-12-29T18:29:09.391Z"}
+{"isSidechain":true,"promptId":"7386857f-5dfd-4aa1-b023-558c58ffb6ae","type":"user","message":{"content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]},"uuid":"a88ed45f-7aca-41a2-9b33-4f47ddaf268d","timestamp":"2026-12-29T18:29:09.395Z"}

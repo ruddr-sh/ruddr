@@ -119,6 +119,30 @@ const claudeTasks = {
   'toolUseResult.task_id',
 };
 
+/// The fields that tell a Claude agent's subagents (S975; BackgroundTasks),
+/// kept on their calls' results alone: one sent to the background and the
+/// model it got, and one a message started again.
+const claudeSubagentResults = {
+  'toolUseResult.isAsync',
+  'toolUseResult.status',
+  'toolUseResult.agentId',
+  'toolUseResult.resolvedModel',
+  'toolUseResult.resumedAgentId',
+};
+
+/// The fields of what Claude keeps of a subagent beside its transcript,
+/// `agent-<id>.meta.json` (S975; ClaudeSubagents): what it is, the call that
+/// started it, whose it is, and whether it finished.
+const claudeSubagents = {
+  'agentType',
+  'description',
+  'toolUseId',
+  'parentAgentId',
+  'spawnDepth',
+  'model',
+  'finished',
+};
+
 /// The fields that tell whether a Claude agent's call ran (S189, S246;
 /// commandsHeld in tool/recordings_hold.dart), read whatever the line: its
 /// result's error flag, which a command you denied carries, never words.
@@ -222,6 +246,29 @@ const codexCommands = {
   'payload.output[].type',
   'payload.output[].text',
   'payload.item.process_id',
+};
+
+/// The fields that tell a Codex agent's subagents (S975;
+/// codexSubagentActivity), kept on their items alone: what each came to, its
+/// thread, its path and its model.
+const codexSubagents = {
+  'payload.item.kind',
+  'payload.item.agent_thread_id',
+  'payload.item.agent_path',
+  'payload.item.model',
+};
+
+/// The fields of a subagent's own rollout: each line's place, by which the
+/// first ones are the copy of its agent's history; and in its first line, its
+/// thread, whose it is, its role and where its own lines begin.
+const codexSubagentPlaces = {'ordinal'};
+const codexSubagentStarts = {
+  'payload.id',
+  'payload.parent_thread_id',
+  'payload.thread_source',
+  'payload.agent_path',
+  'payload.agent_role',
+  'payload.subagent_history_start_ordinal',
 };
 
 /// The fields that tell a Codex agent's goal (L182), read whatever the
@@ -370,17 +417,27 @@ Future<void> main(List<String> args) async {
   }
   final kind = AgentKind.fromJson(args[0]);
   final lines = await File(args[1]).readAsLines();
+  final subagents = _startsSubagent(lines.first);
   final out = [
     for (final line in lines)
-      if (line.isNotEmpty) sanitizeLine(kind, line),
+      if (line.isNotEmpty) sanitizeLine(kind, line, ofSubagent: subagents),
   ];
   await File(args[2]).writeAsString('${out.join('\n')}\n');
   stdout.writeln('${args[2]}: ${out.length} lines from ${lines.length}');
 }
 
+/// Whether [first], a transcript's first line, is a subagent's own: a Codex
+/// rollout's names what started its thread, and each line of Claude's says so.
+bool _startsSubagent(String first) => switch (jsonObject(first)) {
+  {'payload': {'thread_source': 'subagent'}} || {'isSidechain': true} => true,
+  _ => false,
+};
+
 /// [line] as a fixture keeps it: the fields that draw it when the chat
-/// draws it, else the fields that tell its kind.
-String sanitizeLine(AgentKind kind, String line) {
+/// draws it, else the fields that tell its kind. One [ofSubagent], of a
+/// subagent's own transcript, is kept as its chat would draw it, which skips
+/// Claude's there, and Codex's keeps its place.
+String sanitizeLine(AgentKind kind, String line, {bool ofSubagent = false}) {
   final json = jsonObject(line);
   if (json == null) return '{}';
   if (kind == AgentKind.grok) {
@@ -416,7 +473,9 @@ String sanitizeLine(AgentKind kind, String line) {
   }
   // A line the chat draws, or one the tail's queue reads, as the server's
   // typed note, whose words take its queued message (S220).
-  final entry = adapterFor(kind).parse(line);
+  final entry = adapterFor(kind).parse(
+    ofSubagent && !codex ? jsonEncode({...json, 'isSidechain': false}) : line,
+  );
   final drawn = entry is! Skipped || entry.sentAs != null;
   final goal = switch (json['attachment']) {
     {'type': 'goal_status'} => claudeGoals,
@@ -440,6 +499,15 @@ String sanitizeLine(AgentKind kind, String line) {
     {'toolUseResult': {'scheduledFor': _}} => claudeLoops,
     _ => const <String>{},
   };
+  final subagent = switch (json) {
+    {'type': 'session_meta', 'payload': {'thread_source': 'subagent'}} =>
+      codexSubagentStarts,
+    {'payload': {'item': {'type': 'SubAgentActivity'}}} => codexSubagents,
+    {'toolUseResult': {'agentId': _}} ||
+    {'toolUseResult': {'resumedAgentId': _}} => claudeSubagentResults,
+    _ => const <String>{},
+  };
+  if (codex) _withoutMessage(json);
   return jsonEncode(
     project(
       json,
@@ -447,6 +515,8 @@ String sanitizeLine(AgentKind kind, String line) {
         (true, true) => {
           ...codexDrawn,
           ...codexCommands,
+          ...subagent,
+          if (ofSubagent) ...codexSubagentPlaces,
           ...codexGoals,
           ...codexFailures,
           ...codexRunsOn,
@@ -455,6 +525,8 @@ String sanitizeLine(AgentKind kind, String line) {
         (true, false) => {
           ...codexClassified,
           ...codexCommands,
+          ...subagent,
+          if (ofSubagent) ...codexSubagentPlaces,
           ...codexGoals,
           if (note) ...codexGoalNotes,
         },
@@ -462,6 +534,7 @@ String sanitizeLine(AgentKind kind, String line) {
           ...claudeDrawn,
           ...claudeTasks,
           ...claudeCommands,
+          ...subagent,
           ...goal,
           ...loop,
           ...claudeFailures,
@@ -470,12 +543,29 @@ String sanitizeLine(AgentKind kind, String line) {
           ...claudeClassified,
           ...claudeTasks,
           ...claudeCommands,
+          ...subagent,
           ...goal,
           ...loop,
         },
       },
     ),
   );
+}
+
+/// Takes out of [json], a line of Codex's, the message a call of its sends a
+/// subagent, which it encrypts: its arguments keep whom it names.
+void _withoutMessage(Map<String, Object?> json) {
+  if (json['payload']
+      case {
+            'type': 'function_call',
+            'arguments': final String arguments,
+          } &&
+          final Map<String, Object?> payload) {
+    if (jsonObject(arguments) case final sent?
+        when sent.containsKey('message')) {
+      payload['arguments'] = jsonEncode({...sent}..remove('message'));
+    }
+  }
 }
 
 /// [value] with only the fields [allowed] names, from [path] down: a

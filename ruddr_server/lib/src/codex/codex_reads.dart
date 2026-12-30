@@ -160,6 +160,21 @@ final class CodexChoices implements ChoicesReader {
 /// polls, and whether its record landed late, read in order from the
 /// rollout's start, with the steps between them, which its live line, its
 /// pages and its row each ask.
+///
+/// Beside them, its subagents at work (S975; S974's and S975's probes, on
+/// Codex 0.180.0), each by its thread and its short name, from its start, as
+/// its agent's `SubAgentActivity` tells it, to its completion or its
+/// interrupt, whether a `wait_agent` waits for it or not. One at rest that its
+/// agent gives a task again (`followup_task`) runs anew from there; a message
+/// alone (`send_message`) starts no turn of its. Codex tells no end of one
+/// that failed, nor of one its process's end cut: the first its own rollout
+/// tells ([TranscriptScan.overAt]; SubagentRuns), the second is its agent's
+/// process's to end (AgentService.readBackground).
+///
+/// A subagent's own rollout is read so too, from its own first line: it may
+/// begin with a copy of its agent's history, up to the line its first one
+/// names (`subagent_history_start_ordinal`), whose commands and subagents are
+/// its agent's.
 final class CodexCommands extends BackgroundReader {
   CodexCommands(String path) : super(path, _CommandScan());
 }
@@ -170,6 +185,10 @@ final class CodexCommands extends BackgroundReader {
 final class _CommandScan extends TranscriptScan {
   var _ledger = CommandLedger();
 
+  /// The ordinal of its first line of its own, while the copy of its agent's
+  /// history before it is read; null past it, and with none.
+  int? _ownFrom;
+
   static const _adapter = CodexAdapter();
 
   static final _needles = ScanNeedles([
@@ -178,10 +197,14 @@ final class _CommandScan extends TranscriptScan {
     'function_call',
     '"task_complete"',
     '"turn_aborted"',
+    '"sub_agent_activity"',
+    '"subagent_history_start_ordinal"',
   ]);
 
+  /// Its second reads its subagents too (S975): a scan the first kept holds
+  /// none of those at work.
   @override
-  String get reading => 'codex 1';
+  String get reading => 'codex 2';
 
   /// Its ledger's, which its tail moves as it feeds it (S354).
   @override
@@ -197,7 +220,10 @@ final class _CommandScan extends TranscriptScan {
   void restore(KeptScan row) => _ledger.restore(row);
 
   @override
-  Iterable<BackgroundCommand> get commands => _ledger.running;
+  Iterable<LeftRun> get runs => _ledger.runs;
+
+  @override
+  DateTime? get overAt => _ledger.overAt;
 
   @override
   CommandLedger get ledger => _ledger;
@@ -212,7 +238,31 @@ final class _CommandScan extends TranscriptScan {
   }
 
   @override
-  void read(String line) => _ledger.take(_adapter.parse(line), at: lineAt);
+  void read(String line) {
+    if (_isCopied(line)) return;
+    _ledger.take(_adapter.parse(line), at: lineAt);
+  }
+
+  /// Whether [line] is of the copy of its agent's history a subagent's
+  /// rollout may begin with ([CodexCommands]), or its first, which tells
+  /// where its own begin.
+  bool _isCopied(String line) {
+    if (lineAt == 0 && line.contains('"subagent_history_start_ordinal"')) {
+      if (jsonObject(line)?['payload'] case {
+        'subagent_history_start_ordinal': final int from,
+      }) {
+        _ownFrom = from;
+      }
+      return true;
+    }
+    final from = _ownFrom;
+    if (from == null) return false;
+    if (jsonObject(line)?['ordinal'] case final int at when at < from) {
+      return true;
+    }
+    _ownFrom = null;
+    return false;
+  }
 
   /// The ledger [before] held stays the one its tail feeds, holding what
   /// this read apart: first the lines its tail took into it meanwhile, past

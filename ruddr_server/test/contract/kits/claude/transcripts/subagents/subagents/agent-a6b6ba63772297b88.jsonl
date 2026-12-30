@@ -1,0 +1,16 @@
+{"isSidechain":true,"promptId":"53b4734b-8baa-44b4-8fdc-f153406392c7","type":"user","message":{"content":"Run `sleep 200` with the Bash tool, timeout 300000, then reply done."},"uuid":"2dec5fcc-8ec3-4164-b5c7-00c61dc31678","timestamp":"2026-12-29T18:07:16.408Z"}
+{"isSidechain":true,"attachment":{"type":"deferred_tools_delta"},"type":"attachment","uuid":"f06720b7-ec3a-4029-86c0-1bcc79109b05","timestamp":"2026-12-29T18:07:16.442Z"}
+{"isSidechain":true,"attachment":{"type":"environment"},"type":"attachment","uuid":"64650fb0-4ce4-4aad-90d7-c2f43161978d","timestamp":"2026-12-29T18:07:16.452Z"}
+{"isSidechain":true,"attachment":{"type":"model"},"type":"attachment","uuid":"14d8f100-f7de-41b4-b4c6-fcbebeddb94b","timestamp":"2026-12-29T18:07:16.452Z"}
+{"isSidechain":true,"attachment":{"type":"skill_listing"},"type":"attachment","uuid":"cc145b8c-44b5-4135-9c28-ecfd3e9112e1","timestamp":"2026-12-29T18:07:16.465Z"}
+{"type":"data-flow-records"}
+{"isSidechain":true,"attachment":{"type":"session_context"},"type":"attachment","uuid":"a3f2cce3-7c1e-45c9-8ebf-1e9043673c02","timestamp":"2026-12-29T18:07:16.615Z"}
+{"isSidechain":true,"attachment":{"type":"date"},"type":"attachment","uuid":"a2139244-ddb8-4251-b5d7-c825b32acb45","timestamp":"2026-12-29T18:07:16.616Z"}
+{"isSidechain":true,"attachment":{"type":"credential_org"},"type":"attachment","uuid":"80958712-cd7a-4078-be70-55bf755565a1","timestamp":"2026-12-29T18:07:16.620Z"}
+{"isSidechain":true,"attachment":{"type":"remote_session_change"},"type":"attachment","uuid":"ec7e56c0-5c8e-4929-b0a7-f500f964f0ee","timestamp":"2026-12-29T18:07:16.620Z"}
+{"isSidechain":true,"attachment":{"type":"prompt_snapshot"},"type":"attachment","uuid":"85257184-a861-4798-9e74-b19b41a4900c","timestamp":"2026-12-29T18:07:16.622Z"}
+{"type":"api-request-shape","timestamp":"2026-12-29T18:07:16.661Z"}
+{"type":"api-request-blob","message":{"content":[{"type":"text"},{"type":"text"},{"type":"text"}]}}
+{"type":"api-request-blob","message":{"content":[{"type":"text"}]}}
+{"type":"api-request","timestamp":"2026-12-29T18:07:16.661Z"}
+{"isSidechain":true,"message":{"model":"claude-haiku-5-5","id":"msg_011CiWTndDGrC4aorZjpYmFS","content":[{"type":"tool_use","id":"toolu_01TuqZpidW6FPCk2LePUZozJ","name":"Bash","input":{"command":"sleep 200","description":"Sleep for 200 seconds","timeout":300000}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":3868,"cache_read_input_tokens":8574}},"type":"assistant","uuid":"edb3da12-f7bc-4672-9314-5164c40f6e3c","timestamp":"2026-12-29T18:07:17.817Z"}

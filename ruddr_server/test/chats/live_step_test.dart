@@ -99,6 +99,9 @@ void main() {
 
           setUp(() async {
             world = await ChatWorld.start(sessionBuilder);
+            // Before the probe's lines: what its process left running is what
+            // came since.
+            world.terminals.createdAt = DateTime.utc(2026, 11, 10, 21);
             (agent, path) = await codexAt(world, [
               ...bcs(1, 17),
               bc(39),
@@ -128,6 +131,64 @@ void main() {
               expect(
                 (row.runningCommand, row.runningSince, row.step?.text),
                 (sleep10, DateTime.utc(2026, 11, 10, 21, 6, 49, 846), sleep10),
+              );
+            },
+          );
+
+          test(
+            'when its poll of session 9292 comes (bc 45), '
+            'then the first row told whose step waits names that command by its id among those its agent left running (S975).',
+            () async {
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) => row.background?.length == 2,
+              );
+              final rows = rowsTold(world.list, agent.chatId);
+
+              await appendLines(path, [bc(45)]);
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) => row.step?.kind == ChatStepKind.waits,
+              );
+
+              final first = rows.firstWhere(
+                (row) => row.step?.kind == ChatStepKind.waits,
+              );
+              expect(
+                (
+                  first.step?.runId,
+                  first.background
+                      ?.where((run) => run.id == first.step?.runId)
+                      .singleOrNull
+                      ?.words,
+                ),
+                ('9292', sleep10),
+              );
+            },
+          );
+
+          test(
+            'when its poll of session 9292 comes and that command ends (bc 45 to 47), '
+            'then its row names it nowhere: its list has it no more, and its step no id (S975).',
+            () async {
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) => row.background?.length == 2,
+              );
+              await appendLines(path, bcs(45, 47));
+              await rowRead(
+                world.list,
+                agent.chatId,
+                (row) => row.background?.length == 1,
+              );
+
+              final row = world.list.rowOf(agent.chatId)!;
+              expect(
+                (row.step?.runId, row.background?.single.words),
+                (null, sleep15),
               );
             },
           );

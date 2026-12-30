@@ -1,7 +1,8 @@
 import 'package:toml/toml.dart';
 
 import '../agents/settings_file.dart';
-import '../generated/protocol.dart' show KeptScan, ScannedCommand, ScannedWake;
+import '../generated/protocol.dart'
+    show BackgroundRunKind, KeptScan, ScannedCommand, ScannedWake;
 import '../one_line.dart';
 import '../transcripts/adapter.dart' show entryTime, jsonObject, stringOf;
 import '../transcripts/chat_tokens.dart';
@@ -187,7 +188,9 @@ LineTokens? grokTokens(String line) {
 ///
 /// Each one's command is its call's summary, as its adapter draws the call
 /// (GrokAdapter): a shell's command, as code, a subagent's description, as
-/// words; and its time the call's. One a restart ended, whose end its store
+/// words; and its time the call's. A subagent's kind and its model are its
+/// call's arguments' (S975); one its turn waits for isn't written until it
+/// ended, so none tells it at work. One a restart ended, whose end its store
 /// never tells, is the record's to drop (AgentService.readBackground): the
 /// process that ran it is gone.
 final class GrokCommands extends BackgroundReader {
@@ -197,7 +200,7 @@ final class GrokCommands extends BackgroundReader {
 /// What [GrokCommands] has read.
 final class _GrokScan extends TranscriptScan {
   /// The ones running, by their calls' lines' ids, oldest first.
-  final _running = <String, BackgroundCommand>{};
+  final _running = <String, LeftRun>{};
 
   /// Its loops' commands running, its wakes (S541), by their calls'
   /// lines' ids, oldest first: each its task, when it's first due, and
@@ -230,14 +233,16 @@ final class _GrokScan extends TranscriptScan {
   @override
   KeptScan kept(KeptScan row) => row.copyWith(
     commands: [
-      for (final MapEntry(key: call, value: (:command, :code, :since))
-          in _running.entries)
+      for (final MapEntry(key: call, value: run) in _running.entries)
         ScannedCommand(
           call: call,
           task: _tasks[call],
-          command: command,
-          code: code,
-          since: since,
+          command: run.words,
+          code: run.code,
+          since: run.since,
+          subagent: run.isSubagent,
+          agentType: run.agentType,
+          model: run.model,
         ),
     ],
     wakes: [
@@ -246,6 +251,12 @@ final class _GrokScan extends TranscriptScan {
         ScannedWake(task: task, call: call, due: due, since: since),
     ],
   );
+
+  /// Whether [row] tells of each it holds running whether it's a subagent
+  /// (S975): one kept before reads its transcript whole.
+  @override
+  bool marksKept(KeptScan row) =>
+      row.commands.every((command) => command.subagent != null);
 
   @override
   void restore(KeptScan row) {
@@ -263,17 +274,24 @@ final class _GrokScan extends TranscriptScan {
     for (final scanned in row.commands) {
       final call = scanned.call;
       if (call == null) continue;
-      _running[call] = (
-        command: scanned.command,
+      _running[call] = LeftRun(
+        id: call,
+        call: call,
+        kind: scanned.subagent ?? false
+            ? BackgroundRunKind.subagent
+            : BackgroundRunKind.command,
+        words: scanned.command,
         code: scanned.code,
         since: scanned.since,
+        agentType: scanned.agentType,
+        model: scanned.model,
       );
       if (scanned.task case final task?) _tasks[call] = task;
     }
   }
 
   @override
-  Iterable<BackgroundCommand> get commands => _running.values;
+  Iterable<LeftRun> get runs => _running.values;
 
   /// Its loops' commands running, each due its interval or its own pace's
   /// `sleep` after its call (S541): a resume drops each.
@@ -335,23 +353,45 @@ final class _GrokScan extends TranscriptScan {
       _tasks[call] = task;
       return;
     }
+    final (:tool, :args, file: _) = GrokAdapter.callOf(json);
     final (:command, :code) = switch (_adapter.parse(line)) {
       ItemEntry(:final item) when item.toolSummary != null => (
         command: item.toolSummary,
         code: item.toolSummaryCode ?? false,
       ),
-      _ => switch (GrokAdapter.callOf(json).args['command']) {
+      _ => switch (args['command']) {
         final String command => (command: oneLine(command), code: true),
         _ => (command: null, code: false),
       },
     };
-    _running[call] = (
-      command: command,
+    final subagent = tool == 'taskToolCall';
+    _running[call] = LeftRun(
+      id: call,
+      call: call,
+      kind: subagent ? BackgroundRunKind.subagent : BackgroundRunKind.command,
+      words: command,
       code: code,
       since: entryTime(json['at']),
+      agentType: subagent ? _typeOf(args['subagentType']) : null,
+      model: subagent ? stringOf(args['model']) : null,
     );
     _tasks[call] = task;
   }
+
+  /// The kind [type] tells a subagent is, as its call's arguments give it, a
+  /// message with one field, the kind, which holds its name for one of your
+  /// own; null for `unspecified`, as none was asked for.
+  static String? _typeOf(Object? type) => switch (type) {
+    final Map<dynamic, dynamic> type when type.length == 1 => switch ((
+      type.keys.single,
+      type.values.single,
+    )) {
+      ('unspecified', _) => null,
+      (_, {'name': final String name}) => name,
+      (final kind, _) => stringOf(kind),
+    },
+    _ => null,
+  };
 
   /// The end of the task the call whose line's id is [call] left running.
   void _endCall(String call) {
