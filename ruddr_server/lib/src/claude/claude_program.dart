@@ -176,9 +176,11 @@ final class ClaudeProgram extends AgentProgram {
     bool wholeToolText = false,
     String? home,
     String? logins,
-  }) => wholeToolText
-      ? const ClaudeAdapter(toolLimit: null)
-      : const ClaudeAdapter();
+    OnUnread? unread,
+  }) => ClaudeAdapter(
+    toolLimit: wholeToolText ? null : toolTextLimit,
+    unread: unread,
+  );
 
   @override
   LineWork? workOf(String line) => claudeWork(line);

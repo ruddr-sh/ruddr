@@ -301,10 +301,15 @@ final class TerminalsWorld {
 }
 
 /// The labels of an agent's terminal on [session] since [at], in ms since
-/// the epoch, as its session's hook writes them (mechanics only).
+/// the epoch, as a server puts what its session's hook told, its transcript
+/// named (mechanics only): one that names none is taken off (S848).
 Map<String, String> onSession(String session, {required int at}) => {
   'ruddr.session': session,
-  'ruddr.s.$session': jsonEncode({'source': 'resume', 'at': at}),
+  'ruddr.s.$session': jsonEncode({
+    'path': '/scratch/$session.jsonl',
+    'source': 'resume',
+    'at': at,
+  }),
 };
 
 /// What a stream of a chat's or a project's terminals brought, as it

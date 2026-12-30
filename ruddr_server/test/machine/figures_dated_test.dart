@@ -6,7 +6,9 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart';
 import '../chats/support/resume_world.dart' show claudeApiError;
+import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../transcripts/support/held_reads.dart';
 import 'support/figures_world.dart';
 
 /// A subscription's figures are as old as the answer they came with (S823):
@@ -297,11 +299,174 @@ void main() {
                   weekEnd: weekEnd,
                 ),
             ];
-            reads.complete();
             await Future.wait(taken);
+            reads.complete();
+            for (final (n, agent) in agents.indexed) {
+              await world.untilLabelled(agent, fiveHours: 10 + n);
+            }
             final shown = await world.shown(UsageWindowKind.fiveHours);
 
             expect((shown.usedPercent, shown.readAt), (39, at(16, 29)));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an agent on Haiku 5.5 whose answer of 16:10 brought 20% of the five hours, and which answered at 16:14 with no server up, '
+      'and a server started since, which hasn\'t read its transcript yet,',
+      () {
+        late FiguresWorld world;
+        late AgentView agent;
+        late Completer<void> reads;
+
+        setUp(() async {
+          final before = await FiguresWorld.start(
+            sessionBuilder,
+            now: at(16, 10),
+          );
+          agent = await before.agent(answered: [at(16, 10)]);
+          await before.draws(
+            agent,
+            at: at(16, 10),
+            fiveHours: 20,
+            fiveHoursEnd: fiveHoursEnd,
+            week: 44,
+            weekEnd: weekEnd,
+            model: 'claude-haiku-5-5',
+          );
+          await before.close();
+          await before.writes(agent, [
+            claudeReply('away', 'Bay nine next.', at(16, 14), tokens: 21000),
+          ]);
+          reads = Completer<void>();
+          world = await FiguresWorld.start(
+            sessionBuilder,
+            now: at(16, 15),
+            after: before,
+            startPace: () => reads.future,
+          );
+          addTearDown(() {
+            if (!reads.isCompleted) reads.complete();
+          });
+        });
+
+        test(
+          'when its line is drawn on Opus 5.6, '
+          'then the line is answered with nothing read, and hc has its model.',
+          () async {
+            await untilDone(
+              world.draws(
+                agent,
+                at: at(16, 15),
+                fiveHours: 22,
+                fiveHoursEnd: fiveHoursEnd,
+                week: 44,
+                weekEnd: weekEnd,
+                model: 'claude-opus-5-6',
+              ),
+              'its line answered',
+            );
+
+            expect(
+              (
+                world.chats.list.transcriptsRead(agent.chatId),
+                world.labelsOf(agent)['ruddr.model'],
+              ),
+              (false, 'claude-opus-5-6'),
+            );
+          },
+        );
+
+        test(
+          'when its line is drawn at 22%, then at 23%, and the server then reads its transcript, '
+          'then Providers shows 23%, read at 16:14.',
+          () async {
+            final taken = [
+              for (final (drawn, used) in [
+                (at(16, 15), 22),
+                (at(16, 15, 5), 23),
+              ])
+                world.draws(
+                  agent,
+                  at: drawn,
+                  fiveHours: used,
+                  fiveHoursEnd: fiveHoursEnd,
+                  week: 44,
+                  weekEnd: weekEnd,
+                ),
+            ];
+            await untilDone(Future.wait(taken), 'its lines answered');
+            reads.complete();
+            await world.untilLabelled(agent, fiveHours: 23);
+            final shown = await world.shown(UsageWindowKind.fiveHours);
+
+            expect((shown.usedPercent, shown.readAt), (23, at(16, 14)));
+          },
+        );
+      },
+    );
+
+    group(
+      'Given an agent whose answer of 16:12 brought 30% of the five hours, and which answered at 16:20 with no server up, another at rest since 16:10, '
+      'and a server started since, which has read the first one\'s transcript and is still reading the other\'s,',
+      () {
+        late FiguresWorld world;
+        late AgentView agent;
+
+        setUp(() async {
+          final before = await FiguresWorld.start(
+            sessionBuilder,
+            now: at(16, 10),
+          );
+          final atRest = await before.agent(answered: [at(16, 10)]);
+          agent = await before.agent(answered: [at(16, 12)]);
+          await before.draws(
+            agent,
+            at: at(16, 12),
+            fiveHours: 30,
+            fiveHoursEnd: fiveHoursEnd,
+            week: 44,
+            weekEnd: weekEnd,
+          );
+          await before.close();
+          await before.writes(agent, [
+            claudeReply('away', 'Bay nine next.', at(16, 20), tokens: 21000),
+          ]);
+          final other = HeldReads(before.transcriptOf(atRest))..hold();
+          world = await other.run(
+            () => FiguresWorld.start(
+              sessionBuilder,
+              now: at(16, 22),
+              after: before,
+            ),
+          );
+          addTearDown(other.release);
+          await untilDone(other.held, 'the other one\'s transcript read');
+          await until(
+            () => world.chats.list.transcriptsRead(agent.chatId),
+            what: 'its own transcript read',
+          );
+        });
+
+        test(
+          'when its line is drawn at 31%, '
+          'then Providers shows 31%, read at 16:20.',
+          () async {
+            await untilDone(
+              world.draws(
+                agent,
+                at: at(16, 24),
+                fiveHours: 31,
+                fiveHoursEnd: fiveHoursEnd,
+                week: 44,
+                weekEnd: weekEnd,
+              ),
+              'its line answered',
+            );
+            final shown = await world.shown(UsageWindowKind.fiveHours);
+
+            expect((shown.usedPercent, shown.readAt), (31, at(16, 20)));
           },
         );
       },

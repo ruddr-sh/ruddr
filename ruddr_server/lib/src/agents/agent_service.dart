@@ -108,6 +108,7 @@ import 'left_out.dart';
 import 'limit_lines.dart';
 import 'limit_questions.dart';
 import 'trust_questions.dart';
+import 'unread_names.dart';
 import 'live_terminal.dart';
 import 'message_chips.dart';
 import 'model_lists.dart';
@@ -257,6 +258,83 @@ final class AgentService {
   }
 
   final HcGateway gateway;
+
+  /// Hears the names an agent's hooks and dialogs show that no reader knows
+  /// (S848; UnreadNames); none hears without it.
+  UnreadNames? unreadNames;
+
+  /// Takes [name], which [reader] met in what chat [chatId]'s agent, a [kind],
+  /// wrote and doesn't know (S848), under the version of it that chat runs.
+  void metUnread(int chatId, AgentKind kind, UnreadIn reader, Object? name) =>
+      unreadNames?.met(
+        kind,
+        reader,
+        name,
+        version: switch (programOf(kind)) {
+          final program? => _versionOf(chatId, program),
+          null => null,
+        },
+        chatId: chatId,
+      );
+
+  /// What hears the names the agent on [terminal] writes that no reader knows
+  /// ([metUnread]); null for one that runs no chat, as a subscription's read.
+  OnUnread? unreadOn(String terminal) => switch (_views[terminal]) {
+    final view? => (reader, name) => metUnread(
+      view.chatId,
+      view.kind,
+      reader,
+      name,
+    ),
+    null => null,
+  };
+
+  /// A session started on [terminal] whose SessionStart hook found no [field],
+  /// `session_id` or `transcript_path`, in its input (S848;
+  /// SessionStarts.lacks).
+  void startLacks(HcTerminal terminal, String field) {
+    final chatId = chatIdOf(terminal);
+    final program = programLabelled(terminal.labels);
+    if (_closed || chatId == null || program == null) return;
+    metUnread(chatId, program.kind, UnreadIn.startHook, field);
+  }
+
+  /// What of each terminal was looked at for a name no reader knows: which of
+  /// the asks standing there now, by their keys, each an ask's own
+  /// ([_tellUnread]); and the turn of its newest dialog ([_readDialog]). With
+  /// when hc started it, as another may take its address.
+  final _unreadSeen =
+      <String, ({int started, Set<String> asks, int? dialog})>{};
+
+  ({int started, Set<String> asks, int? dialog}) _seenOf(
+    HcTerminal terminal,
+  ) => switch (_unreadSeen[terminal.address]) {
+    final seen? when seen.started == terminal.createdMs => seen,
+    _ => (started: terminal.createdMs, asks: const {}, dialog: null),
+  };
+
+  /// Tells what the asks standing on [terminal] lack (S848), its tool or its
+  /// input ([missingOfAsk]), each looked at once.
+  void _tellUnread(HcTerminal terminal, int chatId) {
+    final program = programLabelled(terminal.labels);
+    if (_closed || unreadNames == null || program == null) return;
+    final seen = _seenOf(terminal);
+    final asks = <String>{};
+    for (final MapEntry(:key, :value) in terminal.labels.entries) {
+      if (!key.startsWith(askPrefix) || value.isEmpty) continue;
+      asks.add(key);
+      if (seen.asks.contains(key)) continue;
+      if (missingOfAsk(value) case final missing?) {
+        metUnread(chatId, program.kind, UnreadIn.askHook, missing);
+      }
+    }
+    if (asks.isEmpty && seen.asks.isEmpty) return;
+    _unreadSeen[terminal.address] = (
+      started: seen.started,
+      asks: asks,
+      dialog: seen.dialog,
+    );
+  }
 
   /// How everything the server types into an agent goes in (S661).
   late final _wordsIn = WordsIn(
@@ -562,7 +640,7 @@ final class AgentService {
   final _dialogs = <String, ({DateTime at, Timer timer})>{};
 
   /// The dialogs whose screen is being read for what they ask
-  /// ([_readDialogAsk]), by terminal and label; and, by terminal, the
+  /// ([_readDialog]), by terminal and label; and, by terminal, the
   /// next try of one whose label hc refused.
   final _askReads = <String>{};
   final _askRetries = <String, Timer>{};
@@ -21129,6 +21207,7 @@ final class AgentService {
   void _drop(String address) {
     _worked.remove(address);
     _dialogs.remove(address)?.timer.cancel();
+    _unreadSeen.remove(address);
     _approvals.remove(address);
     _answered.remove(address);
     // Back in its chat, as labelled back to it, hc's word is told again:
@@ -21261,7 +21340,8 @@ final class AgentService {
     _keepChoicesOf(terminal, chatId);
     _keepLabelled(terminal, chatId);
     _watchDialog(terminal);
-    _readDialogAsk(terminal);
+    _readDialog(terminal, chatId);
+    _tellUnread(terminal, chatId);
     final view = agentViewOf(
       terminal,
       chatId: chatId,
@@ -21312,24 +21392,27 @@ final class AgentService {
   /// moved on or its block ended while its screen was read. A label hc
   /// refuses is tried again [_askRetryAfter] on, as hc may tell nothing
   /// more of a terminal that stays blocked.
-  void _readDialogAsk(HcTerminal terminal) {
+  ///
+  /// Whether any reader of its agent's knows that screen, the same read tells
+  /// (S848; [AgentProgram.knowsDialogOn]): once a turn, for every agent, with
+  /// none of its words.
+  void _readDialog(HcTerminal terminal, int chatId) {
     if (_closed) return;
-    final read = programLabelled(terminal.labels)?.dialogAskOn;
-    if (read == null) return;
+    final program = programLabelled(terminal.labels);
     final from = dialogFrom(terminal, dialogAfter);
-    if (from == null || _now().isBefore(from)) return;
+    if (program == null || from == null || _now().isBefore(from)) return;
     final turn = terminal.turn;
     final key = '$askedPrefix$turn';
     final address = terminal.address;
-    if (terminal.labels.containsKey(key)) return;
+    final read = terminal.labels.containsKey(key) ? null : program.dialogAskOn;
+    final looks = unreadNames != null && _seenOf(terminal).dialog != turn;
+    if (read == null && !looks) return;
     if (!_askReads.add('$address $key')) return;
     unawaited(() async {
       try {
-        ({String tool, String summary})? asked;
+        String? screen;
         try {
-          asked = read(
-            (await gateway.read(address).timeout(dialogReadWait)).text,
-          );
+          screen = (await gateway.read(address).timeout(dialogReadWait)).text;
         } on Object catch (error) {
           _log('could not read $address\'s dialog: $error');
         }
@@ -21340,6 +21423,19 @@ final class AgentService {
             dialogFrom(now, dialogAfter) == null) {
           return;
         }
+        if (looks && screen != null) {
+          final seen = _seenOf(now);
+          _unreadSeen[address] = (
+            started: seen.started,
+            asks: seen.asks,
+            dialog: turn,
+          );
+          if (!program.knowsDialogOn(screen)) {
+            metUnread(chatId, program.kind, UnreadIn.dialog, null);
+          }
+        }
+        if (read == null) return;
+        final asked = screen == null ? null : read(screen);
         await gateway.label(address, {key: askedLabel(asked)});
       } on Object catch (error) {
         _log(

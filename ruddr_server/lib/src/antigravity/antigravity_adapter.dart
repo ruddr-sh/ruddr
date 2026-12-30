@@ -54,7 +54,23 @@ import 'antigravity_stops.dart';
 /// No line names its version, nor what it runs on apart from a step of its
 /// model's, which its choices' reader reads ([AntigravityChoices]).
 final class AntigravityAdapter implements TranscriptAdapter {
-  const AntigravityAdapter();
+  const AntigravityAdapter({this.unread});
+
+  /// Hears the names its steps hold that it doesn't know (S848).
+  final OnUnread? unread;
+
+  /// How far a step came, as it says: one cut short ends no turn (S732).
+  static const _statuses = {
+    'CANCELED': 'read',
+    'DONE': 'its end',
+    'ERROR': 'its end, whose own step says why',
+    'RUNNING': 'read by antigravity_reads.dart',
+  };
+
+  /// The steps it leaves out, and why.
+  static const _stepsLeftOut = {
+    'SYSTEM_MESSAGE': "the model's context, but a task's end",
+  };
 
   /// A message typed in its turn waits on its screen alone, and goes in as
   /// that turn is over (S732's probe): its transcript tells no queue.
@@ -92,11 +108,19 @@ final class AntigravityAdapter implements TranscriptAdapter {
     final json = jsonObject(line);
     final step = json?['step_index'];
     final created = stringOf(json?['created_at']);
-    if (json == null || step is! int || created == null) {
-      return const Skipped();
+    if (json == null) return const Skipped();
+    if (step is! int || created == null) {
+      return passedOver(
+        unread,
+        UnreadIn.stepWithout,
+        step is int ? 'created_at' : 'step_index',
+      );
     }
     final at = entryTime(created);
     final id = idOf(created, step);
+    if (json['status'] case final status?) {
+      passedOver(unread, UnreadIn.stepStatus, status, _statuses);
+    }
     return switch (json['type']) {
       'USER_INPUT' => switch (_askedIn(json)) {
         final asked? => messageEntry(id: id, at: at, text: asked),
@@ -132,7 +156,7 @@ final class AntigravityAdapter implements TranscriptAdapter {
         ),
         _ => const Skipped(),
       },
-      _ => const Skipped(),
+      final type => passedOver(unread, UnreadIn.step, type, _stepsLeftOut),
     };
   }
 

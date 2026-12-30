@@ -52,6 +52,9 @@ tests show what they rule.
   `CLAUDE_CODE_ENTRYPOINT`, Codex in its transcript's first line (S778).
   Where the file it names isn't there, as at a Claude's resume from another
   folder, the server names the one the session is in (SessionFiles).
+  Where its input names no session or no transcript, as a new version may
+  name them another way, it says which as `ruddr.missing.<id>`, the field's
+  name alone, which the server's log tells as the label goes (S848).
 - `on-permission.sh`, Claude's `PermissionRequest` hook, and Codex's for
   its shell (S189), asks the chat through labels (SPEC §8.4, §10): it sets
   `ruddr.ask.<id>` to its input as it came, which the server parses for

@@ -305,7 +305,7 @@ void main() {
 
   /// [folder], a kit's copy, its kit.yaml saying the agent doesn't
   /// support [unsupported]'s checks, each for its reason, its recordings
-  /// whose paths in [folder] [without] matches gone.
+  /// whose paths in [folder] [without] matches gone, and listed no more.
   Future<void> supporting(
     Directory folder, {
     required Map<String, String> unsupported,
@@ -316,7 +316,15 @@ void main() {
         .cast<String, Object?>();
     // JSON is YAML: the copy's kit.yaml, with its checks as given.
     await yaml.writeAsString(
-      jsonEncode({...kit, 'unsupported': unsupported}),
+      jsonEncode({
+        ...kit,
+        'unsupported': unsupported,
+        'recordings': {
+          for (final MapEntry(:key, :value)
+              in (kit['recordings']! as Map).entries)
+            if (!without.hasMatch('$key')) '$key': value,
+        },
+      }),
     );
     for (final file in folder.listSync(recursive: true).whereType<File>()) {
       final path = file.path.substring(folder.path.length + 1);

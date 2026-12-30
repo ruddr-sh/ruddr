@@ -34,6 +34,7 @@ import 'src/agents/queue_pulls.dart';
 import 'src/agents/server_hc.dart';
 import 'src/agents/settings_follow.dart';
 import 'src/agents/shortcut_lists.dart';
+import 'src/agents/unread_names.dart';
 import 'src/agents/version_moves.dart';
 import 'src/approvals/approval_lines.dart';
 import 'src/approvals/approval_service.dart';
@@ -793,7 +794,18 @@ Future<Serverpod> _start(
     processes: processes,
     log: (message) => stderr.writeln('agents: $message'),
   )..features = features;
-  serverGateway.sessionStarts.unread = agents.restsUnread;
+  serverGateway.sessionStarts
+    ..unread = agents.restsUnread
+    ..lacks = agents.startLacks;
+  // The names an agent's new version writes that no reader knows (S848), each
+  // told once, then counted each hour and as the server stops.
+  final unreadNames = agents.unreadNames = UnreadNames(
+    log: (line) => stderr.writeln('new names: $line'),
+  )..start();
+  pod.experimental.shutdownTasks.addTask(
+    'New names',
+    () async => unreadNames.close(),
+  );
   // The windows each agent's settings save for its models (S596), which
   // each running chat's record types into its session at its rest.
   agents.settings = settings;
@@ -1274,7 +1286,10 @@ Future<Serverpod> _start(
     label: gateway.label,
     answeredAt: (terminal, transcript) =>
         RuddrServices.chatList.lastAnswerOn(terminal, transcript),
+    readsBefore: (terminal) =>
+        RuddrServices.chatList.readsBeforeAnswerOn(terminal),
     named: serverGateway.sessionStarts.named,
+    unreadOn: agents.unreadOn,
   );
   // What it knows of a terminal goes with the terminal.
   final linesGone = statusLines.follow(gateway.changes);
@@ -1508,6 +1523,8 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('chats: $message'),
   );
   transcripts.keepsNewest = warming.isKept;
+  // The names its lines hold that no reader knows, as its hooks' (S848).
+  transcripts.onUnread = agents.metUnread;
   // A listed chat's turn keeps the history above it that fills the
   // devices' largest view, but a member's (A170), each form's last view
   // kept while none of it is connected (S614) and across a restart. A view

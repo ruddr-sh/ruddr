@@ -272,6 +272,43 @@ void main() {
         },
       );
 
+      test(
+        'Given a chat\'s Claude in hc terminal t8, '
+        'when its SessionStart hook tells session "s848-timed" with a time of its own at "at", '
+        'then the server labels t8 with that session as its own.',
+        () async {
+          final core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          final terminals = FakeTerminals(core);
+          final chat = await chatInT8();
+          terminals.records['t8'] = t8Of(chat, const {});
+          core.terminals = terminals.records.values.toList();
+          final (gateway, _) = await followed(
+            core,
+            chat,
+            now: DateTime.now().toUtc(),
+          );
+
+          hcTakes(
+            terminals,
+            await hookRunsOnAMac({
+              'session_id': 's848-timed',
+              'transcript_path': '/work/s848-timed.jsonl',
+              'source': 'startup',
+              'at': 1798448400000,
+            }),
+          );
+          await hcHolds(
+            gateway,
+            address: 't8',
+            shows: (t8) => t8.labels.containsKey('ruddr.session'),
+            what: 't8 labelled with its session',
+          );
+
+          expect(t8Labels(terminals)['ruddr.session'], 's848-timed');
+        },
+      );
+
       group(
         'Given a chat\'s Claude in hc terminal t8, whose SessionStart hook told session "s268-away", its transcript /work/s268-away.jsonl, resumed, as it came, naming it the session started last, while the server was away,',
         () {

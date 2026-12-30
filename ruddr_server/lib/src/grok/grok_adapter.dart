@@ -44,7 +44,18 @@ import 'grok_reads.dart' show grokWrites;
 ///
 /// Nothing names its version: its terminal's label does (S147).
 final class GrokAdapter implements TranscriptAdapter {
-  const GrokAdapter();
+  const GrokAdapter({this.unread});
+
+  /// Hears the names its lines hold that it doesn't know (S848), its reader's
+  /// `unread` lines' among them: a step or a turn of its store's that none of
+  /// transcript_lines.mjs's lines is of.
+  final OnUnread? unread;
+
+  /// The lines of its reader's it leaves out, and why.
+  static const _linesLeftOut = {
+    'thinking': 'a thought with no words',
+    'turnEnded': "a turn's end, told by its mirror's `turn`",
+  };
 
   /// It takes a message into the running turn: no queue to rebuild.
   @override
@@ -87,9 +98,9 @@ final class GrokAdapter implements TranscriptAdapter {
   }
 
   /// A line of its reader's, from its session's store.
-  static TranscriptEntry _read(Map<String, Object?> json) {
+  TranscriptEntry _read(Map<String, Object?> json) {
     final id = stringOf(json['id']);
-    if (id == null) return const Skipped();
+    if (id == null) return passedOver(unread, UnreadIn.lineWithout, 'id');
     final at = entryTime(json['at']);
     final text = stringOf(json['text']) ?? '';
     return switch (json['type']) {
@@ -130,7 +141,12 @@ final class GrokAdapter implements TranscriptAdapter {
       ),
       'toolCall' => ItemEntry(_call(id, json, at)),
       'runsOn' => WindowEntry(_windowOf(json['context'])),
-      _ => const Skipped(),
+      'unread' => passedOver(
+        unread,
+        json['reader'] == 'turn' ? UnreadIn.turn : UnreadIn.turnStep,
+        json['name'],
+      ),
+      final type => passedOver(unread, UnreadIn.line, type, _linesLeftOut),
     };
   }
 
@@ -495,7 +511,7 @@ final class GrokAdapter implements TranscriptAdapter {
   static final _window = RegExp(r'^([1-9][0-9]{0,8})([km])$');
 
   /// A line of the server's own, from its session's files at a rest.
-  static TranscriptEntry _rested(String kind, Map<String, Object?> json) {
+  TranscriptEntry _rested(String kind, Map<String, Object?> json) {
     final at = switch (stringOf(json['at'])) {
       final at? => DateTime.tryParse(at)?.toUtc(),
       null => null,
@@ -536,7 +552,9 @@ final class GrokAdapter implements TranscriptAdapter {
         ),
         _ => const Skipped(),
       },
-      _ => const Skipped(),
+      // One of these with no id is a line cut short, not a new name.
+      ('compaction' || 'stop', _) => const Skipped(),
+      _ => passedOver(unread, UnreadIn.restLine, kind),
     };
   }
 

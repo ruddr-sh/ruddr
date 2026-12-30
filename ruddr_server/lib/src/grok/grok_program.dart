@@ -227,7 +227,8 @@ final class GrokProgram extends AgentProgram {
     bool wholeToolText = false,
     String? home,
     String? logins,
-  }) => const GrokAdapter();
+    OnUnread? unread,
+  }) => GrokAdapter(unread: unread);
 
   @override
   TranscriptMirror get mirror => const GrokMirror();
