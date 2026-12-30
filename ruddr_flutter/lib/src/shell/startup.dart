@@ -18,6 +18,7 @@ import 'carried_server.dart';
 import 'changes_state.dart';
 import 'copy_button.dart' show CopiesCommand;
 import 'disk_trouble.dart';
+import 'file_watchers.dart';
 import 'first_minutes.dart' show FirstStop, PairRuddr, firstMinutesProvider;
 import 'mac_install.dart' show installOfferProvider;
 import 'machine_state.dart';
@@ -1214,17 +1215,15 @@ final class FootCalledWhileOff extends FootLine {
   bool get detailed => false;
 }
 
-/// The server stops as you sign out of this computer, as this system wouldn't
-/// keep it running (S953), with Copy, for the [command] that keeps it, and ×,
-/// which takes the line away: nothing is wrong yet.
-final class FootStopsAtSignOut extends FootLine {
-  const FootStopsAtSignOut(this.command);
+/// Something this Linux needs a [command] of yours for, before anything is wrong,
+/// with Copy for it: its tip says [more], then the command.
+sealed class FootCommand extends FootLine {
+  const FootCommand();
 
-  final String command;
+  String get command;
 
   /// What its tip says before [command].
-  static const more =
-      'Its agents stop too. Run this in a terminal to keep them:';
+  String get more;
 
   @override
   bool get painted => false;
@@ -1233,10 +1232,42 @@ final class FootStopsAtSignOut extends FootLine {
   bool get dimmed => false;
 
   @override
-  String get words => 'Ruddr stops when you sign out';
+  bool get detailed => false;
+}
+
+/// The server stops as you sign out of this computer, as this system wouldn't
+/// keep it running (S953), with the [command] that keeps it, and ×, which takes
+/// the line away.
+final class FootStopsAtSignOut extends FootCommand {
+  const FootStopsAtSignOut(this.command);
 
   @override
-  bool get detailed => false;
+  final String command;
+
+  @override
+  String get more =>
+      'Its agents stop too. Run this in a terminal to keep them:';
+
+  @override
+  String get words => 'Ruddr stops when you sign out';
+}
+
+/// Your account has nearly all the [watchers] its Linux lets it have (S972),
+/// with the command that gives it more. It goes once there's room.
+final class FootFileWatchers extends FootCommand {
+  const FootFileWatchers(this.watchers);
+
+  final AccountWatchers watchers;
+
+  @override
+  String get command => moreFileWatchers(watchers);
+
+  @override
+  String get more =>
+      '$fileWatchersWhy Run this in a terminal to give them more:';
+
+  @override
+  String get words => fileWatchersWords(watchers);
 }
 
 /// The theme Ctrl+Shift+L turned to, said for a moment ([ThemeSaid])
@@ -1302,6 +1333,10 @@ class StartLine extends Notifier<FootLine?> {
       )
       ..listen<DiskTrouble?>(
         machineProvider.select((machine) => machine.value?.diskTrouble),
+        again,
+      )
+      ..listen<AccountWatchers?>(
+        machineProvider.select((machine) => machine.value?.fileWatchers),
         again,
       )
       ..listen(appPairingProvider, again)
@@ -1388,6 +1423,9 @@ class StartLine extends Notifier<FootLine?> {
         };
     final said = saidThere ? null : line;
     if (said != null) return said;
+    if (machine?.fileWatchers case final watchers? when !reach.lost) {
+      return FootFileWatchers(watchers);
+    }
     if (ref.read(stopsAtSignOutProvider) case final command?) {
       return FootStopsAtSignOut(command);
     }
@@ -1476,7 +1514,7 @@ class FootLineView extends ConsumerWidget {
     FootWslOff() => _startWsl,
     FootUnpaired(here: true) => PairHere.label,
     FootCalledWhileOff() => openSettingsWords,
-    FootStopsAtSignOut() => _copy,
+    FootCommand() => _copy,
     _ => null,
   };
 
@@ -1490,7 +1528,7 @@ class FootLineView extends ConsumerWidget {
       switch (_buttonOf(line)) {
         final label? =>
           _apart +
-              (line is FootStopsAtSignOut
+              (line is FootCommand
                       ? CopiesCommand.smallWidthOf(context, label)
                       : Button.widthOf(context, label, small: true))
                   .ceilToDouble() +
@@ -1659,7 +1697,7 @@ class FootLineView extends ConsumerWidget {
         () => unawaited(ref.read(notificationsOffProvider.notifier).open()),
         onClose: ref.read(notificationsOffProvider.notifier).close,
       ),
-      FootStopsAtSignOut(:final command) => _withButton(
+      FootCommand(:final command, :final more) => _withButton(
         context,
         LayoutBuilder(
           builder: (context, room) => Tip.rich(
@@ -1669,7 +1707,7 @@ class FootLineView extends ConsumerWidget {
                 if (!wraps &&
                     FootWords.widthOf(context, line.words) > room.maxWidth)
                   TextSpan(text: '${line.words}. '),
-                const TextSpan(text: '${FootStopsAtSignOut.more}\n'),
+                TextSpan(text: '$more\n'),
                 TextSpan(
                   text: command,
                   style: const TextStyle(fontFamily: Fonts.mono),
@@ -1692,7 +1730,9 @@ class FootLineView extends ConsumerWidget {
           look: ButtonLook.plain,
           small: true,
         ),
-        onClose: ref.read(stopsAtSignOutProvider.notifier).close,
+        onClose: _closes(line)
+            ? ref.read(stopsAtSignOutProvider.notifier).close
+            : null,
       ),
       FootTheme(:final choice) => says(
         FootWords(

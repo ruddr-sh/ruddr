@@ -21,6 +21,16 @@ final class FakeProc {
   /// Linux's reader of the system, reading this `/proc`.
   ProcReader get reader => ProcReader(proc: root, pageSize: 4096);
 
+  /// How many inotify instances this system lets an account have.
+  Future<void> allowsWatchers(int most) async {
+    final folder = await Directory(
+      '$root/sys/fs/inotify',
+    ).create(recursive: true);
+    await File(
+      '${folder.path}/max_user_instances',
+    ).writeAsString('$most\n');
+  }
+
   /// Makes up process [pid], a child of [parent], started at [start] clock
   /// ticks since boot, run as [command], with [holding] open.
   Future<void> process(
@@ -45,4 +55,7 @@ final class FakeProc {
       await Link('${folder.path}/${index + 3}').create(path);
     }
   }
+
+  /// Process [pid] ends, all it held open with it.
+  Future<void> ends(int pid) => Directory('$root/$pid').delete(recursive: true);
 }

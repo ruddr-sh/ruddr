@@ -125,4 +125,17 @@ void main() {
       (reason: "Your PC's disk takes no writes.", passes: false),
     );
   });
+
+  test(
+    "Given the server's machine whose account holds 118 of its 128 file watchers, "
+    'when the app reads it, '
+    'then it has both numbers (S972).',
+    () {
+      final machine = machineOf(
+        wire.Machine(fileWatchers: wire.AccountWatchers(held: 118, most: 128)),
+      );
+
+      expect(machine.fileWatchers, const AccountWatchers(held: 118, most: 128));
+    },
+  );
 }

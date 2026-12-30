@@ -149,3 +149,8 @@ fields:
   ### What keeps this computer awake, and why (S892; machine.md, Awake while
   ### your agents work), told as it changes. Null from a server before S892.
   awake: MachineAwake?
+  ### The account's file watchers while they're nearly gone (S972; machine.md):
+  ### from nine in ten of those Linux lets it have. Null while there's room, on
+  ### a system that gives no number of them, as a Mac, and from a server before
+  ### S972.
+  fileWatchers: AccountWatchers?

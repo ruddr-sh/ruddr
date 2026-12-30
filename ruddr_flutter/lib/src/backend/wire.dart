@@ -2775,6 +2775,13 @@ Machine machineOf(wire.Machine machine) => Machine(
     null => null,
   },
   diskTrouble: diskTroubleOf(machine.diskTrouble),
+  fileWatchers: switch (machine.fileWatchers) {
+    wire.AccountWatchers(:final held, :final most) => AccountWatchers(
+      held: held,
+      most: most,
+    ),
+    null => null,
+  },
   awake: machineAwakeOf(machine.awake),
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])

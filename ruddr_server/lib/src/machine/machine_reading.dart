@@ -3,6 +3,7 @@ import 'dart:math';
 import '../generated/protocol.dart';
 import 'machine_holders.dart';
 import 'process_reads.dart';
+import 'system_reader.dart' show SystemReader;
 
 /// One of the machine's readings of the system it runs on, as the server
 /// asks it (S726): its own figures and who holds what ([MachineHolders]),
@@ -22,6 +23,7 @@ final class MachineAsk implements ProcessAsk<MachineFigures> {
     required this.inVm,
     required this.appName,
     required this.windows,
+    this.countsWatchers = false,
   });
 
   /// Whether it counts the CPU since the last ([MachineHolders.next]).
@@ -50,6 +52,11 @@ final class MachineAsk implements ProcessAsk<MachineFigures> {
   final bool inVm;
   final String appName;
   final WindowsFigures? windows;
+
+  /// Whether it counts the account's file watchers too
+  /// ([MachineFigures.fileWatchers]), which looks at each file that each of its
+  /// processes has open.
+  final bool countsWatchers;
 
   @override
   MachineFigures answer(ProcessLook look) {
@@ -96,6 +103,7 @@ final class MachineAsk implements ProcessAsk<MachineFigures> {
       used: used,
       holders: holders,
       systemCpu: systemCpu,
+      fileWatchers: countsWatchers ? look.fileWatchers : null,
     );
   }
 }
@@ -131,6 +139,7 @@ final class MachineFigures {
     required this.used,
     required this.holders,
     required this.systemCpu,
+    this.fileWatchers,
   });
 
   /// Whether the system could be read at all.
@@ -147,4 +156,8 @@ final class MachineFigures {
   /// Who holds what, and the system's own CPU share.
   final List<MachineHolder>? holders;
   final double? systemCpu;
+
+  /// The account's file watchers (S972; [SystemReader.fileWatchers]), where the
+  /// ask counts them.
+  final ({int held, int most})? fileWatchers;
 }

@@ -110,6 +110,9 @@ final class ScriptedReader implements SystemReader {
 
   @override
   int? get userId => throw UnimplementedError('userId');
+
+  @override
+  ({int held, int most})? get fileWatchers => null;
 }
 
 /// Makes Linux's reader of a made-up [proc] and [meminfo], where the

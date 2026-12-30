@@ -28,6 +28,9 @@ final class ProcessLook {
   /// Forgets the machine's readings so far, as after a while with none.
   void startOver() => _reader.holders = MachineHolders();
 
+  /// [SystemReader.fileWatchers], as they are now.
+  ({int held, int most})? get fileWatchers => _reader.system.fileWatchers;
+
   final _variables = <(int, String), String?>{};
 
   /// [SystemReader.variableOf], read once for all of the reading's asks.

@@ -26,6 +26,7 @@ class Machine {
     this.diskUnread,
     this.windowsDrive,
     this.diskTrouble,
+    this.fileWatchers,
     this.awake,
     this.remaining = const [],
     this.providers = const [],
@@ -93,6 +94,11 @@ class Machine {
   /// What's wrong with the disk its agents' work stands on (S749;
   /// loading.md, *A disk that takes no writes*); null while all is well.
   final DiskTrouble? diskTrouble;
+
+  /// The file watchers its Linux lets your account have, while they're nearly
+  /// gone (S972); null while there's room, on a Mac, and from a server before
+  /// it.
+  final AccountWatchers? fileWatchers;
 
   /// How it stays awake while the agents work (S892); null from a server
   /// before it.
@@ -274,6 +280,7 @@ class Machine {
       diskUnread: ofDrives(diskUnread, last.diskUnread),
       windowsDrive: ofDrives(windowsDrive, last.windowsDrive),
       diskTrouble: diskTrouble,
+      fileWatchers: fileWatchers,
       awake: awake,
       // An agent's windows not read now stand as last read while they're
       // of the subscription its new chats start on now: one new chats
@@ -353,10 +360,12 @@ class Machine {
   /// kinds of account they sign in with, [signInWays], as Ruddr's adds and the
   /// agents' sign-ins change them (A401), [coreFailure], [adding],
   /// [signedOut] and [signingIn] null when given so, and what's wrong with
-  /// its disk, [diskTrouble], and how it stays [awake], too; the rest as it
-  /// was, why Windows' figures stopped and its proxy's port too.
+  /// its disk, [diskTrouble], its [fileWatchers] while they're nearly gone,
+  /// and how it stays [awake], too; the rest as it was, why Windows' figures
+  /// stopped and its proxy's port too.
   Machine copyWith({
     Object? diskTrouble = _same,
+    Object? fileWatchers = _same,
     Object? awake = _same,
     List<UsageWindow>? remaining,
     List<ProviderReading>? providers,
@@ -385,6 +394,9 @@ class Machine {
     diskTrouble: diskTrouble == _same
         ? this.diskTrouble
         : diskTrouble as DiskTrouble?,
+    fileWatchers: fileWatchers == _same
+        ? this.fileWatchers
+        : fileWatchers as AccountWatchers?,
     awake: awake == _same ? this.awake : awake as MachineAwake?,
     remaining: remaining ?? this.remaining,
     providers: providers ?? this.providers,
@@ -477,6 +489,23 @@ class DiskTrouble {
 
   @override
   int get hashCode => Object.hash(kind, since, drive, left, growsHere);
+}
+
+/// The file watchers your account holds of those its Linux lets it have at once
+/// (S972): how many it has [held], of [most].
+@immutable
+class AccountWatchers {
+  const AccountWatchers({required this.held, required this.most});
+
+  final int held;
+  final int most;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AccountWatchers && other.held == held && other.most == most;
+
+  @override
+  int get hashCode => Object.hash(held, most);
 }
 
 /// Something the server couldn't find on this machine (S137): a tool, by
