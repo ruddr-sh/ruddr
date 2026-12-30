@@ -180,12 +180,15 @@ A release is what people outside get, once the owner approves it (first-release/
    **With GitHub's machines off,** neither workflow runs. The checks then run on a PC of ours, every one of them on that commit, which gets the status `every-check` on GitHub. Linux's app and Windows' package are built on machines of ours too:
 
    ```bash
-   RUDDR_RELEASE=1.1.0 tool/ci/release_here.sh <webkit-commit> <built>   # on Linux
+   # On Linux; <before> has the files of the release that's out, by `gh release download`.
+   RUDDR_RELEASE=1.1.0 tool/ci/release_here.sh <webkit-commit> <before> <built>
    # On Windows, with <built>/server as its ruddr_flutter/server, and Partner Center's three names.
    RUDDR_RELEASE=1.1.0 tool/ci/release_windows.sh <folder>
    # Its Ruddr.msix then goes in <built>/windows, with its sum in <built>/done.
    tool/release.sh --built <built> --mac <folder> --key <key> --mac-key <key> <folder>
    ```
+
+   The first walks what it built on fresh Linux systems before it hands it out, in some two hours: a first install, an update, a removal, and the systems that lack or refuse something. `<built>/walk/page.md` says what each came to, and `<built>/built` which systems held. Where one didn't, nothing is handed out; `release_here.sh --walk <before> <built>` walks it again.
 
    `tool/release.sh` holds these files to all it holds a run's to. It also asks GitHub what `release.yml` asks before it builds: that the commit is on `main`, and that every check passed on it.
 

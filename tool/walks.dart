@@ -16,8 +16,14 @@ import 'package:yaml/yaml.dart';
 /// `system` and a `walk` of a job's matrix, and `<folder>` holds what each
 /// wrote, in a folder of its own, `<system>, <walk>`, with its `report.md`.
 ///
-/// It ends with 1 when the version doesn't hold: a step failed, or a walk left
-/// no report, or one with no end.
+///     dart run tool/walks.dart page --listed <list> <folder> <file>
+///
+/// That's the page of walks taken on a PC of ours (tool/ci/day_linux.py,
+/// S954), read the same way, of those that `<list>` has, `<system>, <walk>` a
+/// line. A line there that starts with `# ` is what the page says first.
+///
+/// Either ends with 1 when the version doesn't hold: a step failed, or a walk
+/// left no report, or one with no end.
 ///
 /// A walk's report has a line for each thing it looked at, as each system's
 /// own script writes it, and `- **over**` once it came to its end:
@@ -33,20 +39,72 @@ Future<void> main(List<String> arguments) async {
   if (arguments case ['page', '--main', final main, final folder, final file]) {
     final walks = walksIn(File('.github/workflows/walks.yml'), folder);
     if (walks.isEmpty) {
-      stderr.writeln('walks.dart: walks.yml lists no walk');
-      exitCode = 65;
+      _listsNone('walks.yml');
       return;
     }
-    final page = StringBuffer()
-      ..writeln(await _walkedAt(main))
-      ..writeln()
-      ..write(pageOf(walks));
-    File(file).writeAsStringSync('$page');
-    exitCode = walks.every((walk) => walk.held) ? 0 : 1;
+    _writePage(
+      walks,
+      to: file,
+      first: await _walkedAt(main),
+      left:
+          'The pictures of a walk are among the files of this run, named by '
+          'its system and itself, as `${walks.first.of}`.',
+    );
     return;
   }
-  stderr.writeln('usage: walks.dart page --main <ref> <folder> <file>');
+  if (arguments case [
+    'page',
+    '--listed',
+    final list,
+    final folder,
+    final file,
+  ]) {
+    final lines = File(list).readAsLinesSync();
+    final walks = [
+      for (final line in lines)
+        if (!line.startsWith('# '))
+          if (line.split(', ') case [final system, final name])
+            Walk.of(system, name, File('$folder/$line/report.md')),
+    ];
+    if (walks.isEmpty) {
+      _listsNone(list);
+      return;
+    }
+    _writePage(
+      walks,
+      to: file,
+      first: [
+        for (final line in lines)
+          if (line.startsWith('# ')) line.substring(2),
+      ].join(' '),
+      left:
+          'What was typed and read in a walk is word for word in its folder '
+          'here, as `${walks.first.of}/screen.txt`.',
+    );
+    return;
+  }
+  stderr.writeln(
+    'usage: walks.dart page --main <ref> <folder> <file>\n'
+    '       walks.dart page --listed <list> <folder> <file>',
+  );
   exitCode = 64;
+}
+
+void _listsNone(String list) {
+  stderr.writeln('walks.dart: $list lists no walk');
+  exitCode = 65;
+}
+
+/// Writes the page of [walks] in the file [to], what was walked said [first],
+/// and ends with 1 when they don't hold.
+void _writePage(
+  List<Walk> walks, {
+  required String to,
+  required String first,
+  required String left,
+}) {
+  File(to).writeAsStringSync('$first\n\n${pageOf(walks, left: left)}');
+  exitCode = walks.every((walk) => walk.held) ? 0 : 1;
 }
 
 /// How a step stands, the worst last: one that a walk takes twice stands as
@@ -103,6 +161,9 @@ final class Walk {
   final String system;
   final String name;
 
+  /// What its folder is named.
+  String get of => '$system, $name';
+
   /// Whether it left a report, and whether that one came to its end.
   final bool told;
   bool over = false;
@@ -132,8 +193,8 @@ List<Walk> walksIn(File workflow, String folder) {
 
 /// Whether [walks] hold, what each system's came to, and their table: the
 /// steps by their walk, in the order the systems took them. A system that
-/// doesn't take a step has nothing there.
-String pageOf(List<Walk> walks) {
+/// doesn't take a step has nothing there. What they [left] is said before it.
+String pageOf(List<Walk> walks, {required String left}) {
   final page = StringBuffer()
     ..writeln(_verdictOf(walks))
     ..writeln();
@@ -144,10 +205,7 @@ String pageOf(List<Walk> walks) {
   }
   page
     ..writeln()
-    ..writeln(
-      'The pictures of a walk are among the files of this run, named by its '
-      'system and itself, as `${walks.first.system}, ${walks.first.name}`.',
-    )
+    ..writeln(left)
     ..writeln()
     ..writeln('| Step | ${systems.join(' | ')} |')
     ..writeln('|---|${'---|' * systems.length}');
