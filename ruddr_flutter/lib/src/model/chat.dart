@@ -5,12 +5,13 @@ import 'package:ruddr_client/interruption_words.dart' show InterruptionCause;
 import 'package:ruddr_client/message_words.dart' show ChatId;
 
 import 'answered_thread.dart';
+import 'background_run.dart';
 import 'box_draft.dart';
 import 'chat_thread.dart';
 import 'machine.dart' show UsageWindowKind;
 import 'project.dart';
 import 'shortcuts.dart' show MessageChip;
-import 'thread.dart' show LiveStep, Pause, ThreadItem, entriesOf;
+import 'thread.dart' show LiveStep, Pause, StepWaits, ThreadItem, entriesOf;
 import 'time_order.dart';
 
 // A chat's id, and its name as the list shows it, which a message's words
@@ -942,6 +943,7 @@ class Chat {
     this.command,
     this.commandSince,
     this.commandCode,
+    this.background,
     this.seed,
     this.sendId,
     this.folder,
@@ -1136,6 +1138,12 @@ class Chat {
   /// from a server before S426, whose command the line sets as code, as it
   /// did before (chat.md, *One machine decides it*, 3).
   final bool? commandCode;
+
+  /// All that its agent runs beside its turn, its subagents and the commands
+  /// it left running, the oldest first; null from a server before A765, which
+  /// tells the newest [command] alone. What runs of it is [inBackground]'s to
+  /// say.
+  final BackgroundRuns? background;
 
   /// What its avatar is drawn from. Step 2 draws one at random when the agent
   /// starts (SPEC §6); until then the chat's id stands in.
@@ -1649,21 +1657,74 @@ class Chat {
     null => false,
   };
 
-  /// Whether its agent left a command running in the background that
-  /// hasn't reported back, once its turn ended (S58; shell.md, *Quiet marks,
-  /// never calls*): as its machine tells it ([machineAtWork]; chat-list/p2
+  /// What its agent runs beside its turn now, whether a turn of its own runs
+  /// or not (A765): what its server lists, or, from one that tells one command
+  /// alone, that one, once its turn ended ([runsInBackground]).
+  BackgroundRuns get inBackground => switch (background) {
+    final listed? => listed,
+    null when runsInBackground && command != null => BackgroundRuns([
+      BackgroundCommand(
+        id: 'command',
+        words: command,
+        since: commandSince,
+        code: commandCode,
+      ),
+    ], listed: false),
+    null => BackgroundRuns.none,
+  };
+
+  /// Whether its live line says its turn's [step]: while it's at work on that
+  /// turn, and nothing stands there in its place, a pause or a compaction, a switch at a
+  /// limit, that limit's wait or an end short of its turn as its agent rests,
+  /// your Stop on its way, or its agent's start. The line itself has them in
+  /// this order ([LiveLine]).
+  bool get saysStep =>
+      atWork &&
+      turnOpen &&
+      underway == null &&
+      switchingTo == null &&
+      !stopping &&
+      !starting &&
+      (state != AgentState.idle || limitWait == null && interrupted == null);
+
+  /// Which command it left running its live line names now, by its id, as its
+  /// [step] polls it and the line says that step ([saysStep]); null for none.
+  String? get polled => switch (step) {
+    StepWaits(:final run?, thread: null) when saysStep => run,
+    _ => null,
+  };
+
+  /// What its agent runs beside its turn that its live line doesn't say itself
+  /// (A765): all of [inBackground] but the command [polled] there, so that none
+  /// is said twice.
+  BackgroundRuns get besideStep => switch (polled) {
+    final polled? => inBackground.without(polled),
+    null => inBackground,
+  };
+
+  /// What its agent left running once its turn ended ([runsInBackground]), as
+  /// its row in Chats, its step in its team and that one's word's tip say it
+  /// in one line (A765): one by its own words, more by how many they are.
+  /// Null while nothing runs, and while a turn of its own does, whose step
+  /// those say.
+  LeftRunning? get leftRunning =>
+      runsInBackground ? inBackground.inOneLine : null;
+
+  /// Whether its agent left something running in the background that hasn't
+  /// reported back, a command or a subagent, once its turn ended (S58, A765;
+  /// shell.md, *Quiet marks, never calls*): as its machine tells it ([machineAtWork]; chat-list/p2
   /// A), at rest, whatever hc says, its working the command's (A162); from
   /// a server before it, while hc says it's done or idle. One paused,
   /// pausing or resuming, stopped or waiting on you runs none: what runs
   /// then is its turn's, as the command you just allowed, until its machine
   /// tells it at work again ([machineWaitsOnYou]; L603). Its
-  /// row's line, its thread's live line and its step in the team's strip
-  /// name the command, and its team's word reads running, its avatar moving
+  /// row's line, its thread's foot and its step in the team's strip
+  /// say what runs, and its team's word reads running, its avatar moving
   /// ([works]; team-words/p1 A), but it holds no place in the list, which
   /// orders by turns alone (chat-list/p2 A).
   bool get runsInBackground => switch (this) {
     Chat(paused: true) || Chat(pausing: true) || Chat(resuming: true) => false,
-    Chat(running: false) ||
+    _ when !(background?.isNotEmpty ?? running) => false,
     Chat(approvals: [_, ...]) ||
     Chat(machineWaitsOnYou: true) ||
     Chat(state: AgentState.stopped) => false,
@@ -1698,13 +1759,13 @@ class Chat {
   /// avatar moves while its agent works*; team-words/p1 A): its own turn
   /// runs ([turnOpen]), a pause's too till that turn ends, so its avatar and
   /// its team word read one status (S379), never while it's paused; or its
-  /// start shows ([starting]; A487); or a command it left running does
-  /// ([runsInBackground]), as a test run it waits on.
+  /// start shows ([starting]; A487); or something it left running does
+  /// ([runsInBackground]), as a test run it waits on, or a subagent.
   bool get works => (turnOpen && !paused) || starting || runsInBackground;
 
   /// This chat with what [state], [approvals], [latest], [latestAt],
-  /// [running], [command], [stop], [stoppedAt], [word], [status], [since],
-  /// its context, its compaction, its terminal, its pause or its stop's
+  /// [running], [command], [background], [stop], [stoppedAt], [word],
+  /// [status], [since], its context, its compaction, its terminal, its pause or its stop's
   /// forward says
   /// changed: [step], [compactsAt], [agentId], [pausedAt], [compactingSince]
   /// and [stopForward] take null, as an agent that pauses, resumes or ends a
@@ -1731,6 +1792,7 @@ class Chat {
     String? command,
     DateTime? commandSince,
     bool? commandCode,
+    BackgroundRuns? background,
     AgentStop? stop,
     DateTime? stoppedAt,
     String? word,
@@ -1808,6 +1870,7 @@ class Chat {
     command: command ?? this.command,
     commandSince: commandSince ?? this.commandSince,
     commandCode: commandCode ?? this.commandCode,
+    background: background ?? this.background,
     seed: seed,
     sendId: sendId,
     folder: folder ?? this.folder,
@@ -1932,6 +1995,7 @@ class Chat {
     command: command,
     commandSince: commandSince,
     commandCode: commandCode,
+    background: background,
     seed: seed,
     sendId: sendId,
     folder: folder,

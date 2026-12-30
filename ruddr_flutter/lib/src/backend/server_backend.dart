@@ -15,6 +15,7 @@ import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
 import '../model/asleep.dart';
+import '../model/background_run.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -3883,6 +3884,11 @@ final class ServerBackend implements Backend {
   @override
   Future<void> removeCollaborator(ProjectId project, String login) =>
       _api.removeCollaborator(project.value, login);
+
+  /// Nothing, until the server's S976 reads where a subagent is.
+  @override
+  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat) =>
+      const Stream.empty();
 
   @override
   Stream<List<Routine>> watchRoutines(ProjectId? project) => _keyedRows(

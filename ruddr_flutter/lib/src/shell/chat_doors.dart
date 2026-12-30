@@ -37,6 +37,7 @@ import 'live_pages.dart';
 import 'pages_state.dart';
 import 'project_decisions.dart';
 import 'project_work.dart' show projectWorkProvider;
+import 'in_background.dart' show BackgroundSheet;
 import 'routines.dart' show RoutinesSheet;
 import 'window_keys.dart' show Keys;
 
@@ -166,7 +167,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             )
             ? 0
             : null;
-      case PanelKind.issue || PanelKind.find:
+      case PanelKind.background || PanelKind.issue || PanelKind.find:
         return null;
     }
   },
@@ -322,6 +323,7 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.code => Keys.code,
           PanelKind.terminals ||
           PanelKind.routines ||
+          PanelKind.background ||
           PanelKind.issue ||
           PanelKind.find => null,
         },
@@ -367,12 +369,30 @@ class ChatDoor extends HookConsumerWidget {
   }
 }
 
+/// What rises over chat [chat] on the phone from the lines at its thread's foot:
+/// the sheet of what its agent runs in the background ([BackgroundSheet]; A765),
+/// as long as the side panel's state shows it, wherever that was asked. It draws
+/// nothing itself, and stands with the chat, where a line comes and goes.
+class BackgroundRises extends StatelessWidget {
+  const BackgroundRises({super.key, required this.chat});
+
+  final ChatId chat;
+
+  @override
+  Widget build(BuildContext context) => _SheetDoor(
+    chat: chat,
+    kind: PanelKind.background,
+    door: (_) => const SizedBox.shrink(),
+  );
+}
+
 /// A door on the phone that raises a sheet from the foot, Terminals' (A257;
 /// design page 38, section 7's C) or Routines' (A477; design page 117's
-/// `#phone`), drawn by [door] given what a tap does: a tap shows what chat
+/// `#phone`), or what has no door and raises one ([BackgroundRises]), drawn by
+/// [door] given what a tap does: a tap shows what chat
 /// [chat]'s [kind] holds in its side panel's state, as on the desktop, and
 /// while that shows it, it rises as the phone's sheet ([TerminalsSheet],
-/// [RoutinesSheet]), as one opened elsewhere does too, as New terminal in
+/// [RoutinesSheet], [BackgroundSheet]), as one opened elsewhere does too, as New terminal in
 /// its menu, or a routine's line in the thread. The sheet going back down,
 /// by a swipe down, Back or a tap outside it, closes it there.
 class _SheetDoor extends HookConsumerWidget {
@@ -392,9 +412,11 @@ class _SheetDoor extends HookConsumerWidget {
     useEffect(() => asks.dispose, [asks]);
     bool showsIn(SidePanel panel) =>
         chat ==
-        (kind == PanelKind.terminals
-            ? panel.terminalsShown
-            : panel.routinesShown);
+        switch (kind) {
+          PanelKind.terminals => panel.terminalsShown,
+          PanelKind.background => panel.backgroundShown,
+          _ => panel.routinesShown,
+        };
     final shows = ref.watch(sidePanelProvider.select(showsIn));
     ref.listen(sidePanelProvider.select(showsIn), (_, shows) {
       if (!shows) return;
@@ -416,9 +438,11 @@ class _SheetDoor extends HookConsumerWidget {
         ref.read(sidePanelProvider.notifier).door(chat, kind);
         asks.ask();
       }),
-      panel: (context, close) => kind == PanelKind.terminals
-          ? TerminalsSheet(chat: chat, onClose: close)
-          : RoutinesSheet(chat: chat, onClose: close),
+      panel: (context, close) => switch (kind) {
+        PanelKind.terminals => TerminalsSheet(chat: chat, onClose: close),
+        PanelKind.background => BackgroundSheet(chat: chat, onClose: close),
+        _ => RoutinesSheet(chat: chat, onClose: close),
+      },
     );
   }
 }
@@ -473,6 +497,7 @@ class DoorFace extends StatelessWidget {
       PanelKind.code => Glyphs.code,
       PanelKind.terminals => Glyphs.terminal,
       PanelKind.routines => Glyphs.clock,
+      PanelKind.background => Glyphs.terminal,
       PanelKind.issue => Glyphs.issue,
       PanelKind.find => Glyphs.search,
     };

@@ -3,6 +3,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/background_run.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart' show ChatThreadId;
 import '../model/project.dart' show ProjectId;
@@ -10,9 +11,12 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/as_it_stood.dart';
 import '../widgets/avatar.dart' show AvatarMark;
 import '../widgets/buttons.dart';
+import '../widgets/fold.dart';
 import '../widgets/glyph.dart';
+import '../widgets/leaving.dart';
 import '../widgets/line_box.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/under_sheet.dart';
@@ -20,6 +24,8 @@ import 'chat_avatar.dart';
 import 'chat_draws.dart';
 import 'context_donut.dart';
 import 'file_place.dart';
+import 'in_background.dart'
+    show BackgroundLines, FootPlaces, RunLine, ShowsStep;
 import '../widgets/path_tip.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
@@ -69,8 +75,6 @@ typedef _LiveDraws = ({
   // From a server that sends no step (S336), what names it: its row's words
   // and command, and since when the calls count.
   ({String? status, String? command, bool? commandCode, DateTime? since})? row,
-  // The command it left running once its turn ended (A162), and since when.
-  ({String? command, bool? code, DateTime? since})? left,
   // What a pause or a compaction is at: a compaction's size and since when it
   // counts, and what tells a pause that stops at its step from one that waits
   // for its turn's end ([pauseStopsAtStep]).
@@ -117,13 +121,6 @@ _LiveDraws _drawsOf(Chat chat) {
             commandCode: chat.commandCode,
             since: chat.since,
           ),
-    left: underway == null && !chat.atWork && chat.runsInBackground
-        ? (
-            command: chat.command,
-            code: chat.commandCode,
-            since: chat.commandSince,
-          )
-        : null,
     underway: switch (underway) {
       final step? => (
         step: step,
@@ -170,9 +167,8 @@ _LiveDraws _drawsOf(Chat chat) {
 /// is no step, that command as its card names it (S58, S321); and with
 /// none, or a call that names nothing, Thinking while its latest step is a
 /// thinking, else Working. Words that name a file's path show it as the
-/// run draws a file, its whole path its tip (*Its next step*, 6). A
-/// command it left running once its turn ended names itself, as its card
-/// does, counted from its own start (A162). While a pause or a compaction
+/// run draws a file, its whole path its tip (*Its next step*, 6). While a pause
+/// or a compaction
 /// goes on, it says what that is at over all of them ([underwayLabel]), a
 /// compaction timed from its start. While its agent starts, from 5 s on, it
 /// says "Starting…", counted from its launch (A487). From your Stop until
@@ -184,6 +180,11 @@ _LiveDraws _drawsOf(Chat chat) {
 /// while the agent works on a turn, a Stop just before its time presses
 /// the agent's stop key (chat.md, *Thinking*, 5).
 ///
+/// Under it stand the lines of what runs beside its turn, its subagents and the
+/// commands it left running ([BackgroundLines]; A765). They stay once its turn
+/// is over, with no line of its own over them, as its face means that it works
+/// (held/p1 A): the line folds away as the last [step] ends.
+///
 /// It is handed its [chat]'s id alone, and reads what it draws of it and of
 /// its thread, so that a step builds this line and nothing else of the
 /// thread, which only places it ([NowLine]; A524).
@@ -193,6 +194,9 @@ class LiveLine extends HookConsumerWidget {
     required this.chat,
     this.thread,
     this.stepping,
+    this.step = true,
+    this.runs = BackgroundRuns.none,
+    this.steps = true,
     this.leaving = false,
     this.onTap,
     this.onStop,
@@ -208,6 +212,19 @@ class LiveLine extends HookConsumerWidget {
   /// works on a turn now ([Chat.turnOpen]).
   final bool? stepping;
 
+  /// Whether what the agent does now stands, as the thread kept it at its foot
+  /// (A185): off while only what it left running does.
+  final bool step;
+
+  /// What runs beside its turn, whose lines stand, as the thread kept them.
+  final BackgroundRuns runs;
+
+  /// Whether its agent does something now that has a line there. While you read
+  /// further up the places stand as they were, and what's new since takes the
+  /// place of what ended, until you're back at the foot (chat.md, *Its next
+  /// step*, 7).
+  final bool steps;
+
   /// Whether it folds away: it keeps what it said, words or none (A185), but
   /// a call it named, which has joined its run or which the line opening in
   /// under a message you queued names now, while its avatar rests once the
@@ -222,6 +239,96 @@ class LiveLine extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final told = useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) =>
+            (all: chat.inBackground, polled: chat.polled, folder: chat.folder),
+      ),
+    );
+    final places = useMemoized(FootPlaces.new);
+    // As they fold away, they stand as they stood.
+    final shows = useAsItStood(
+      leaving
+          ? null
+          : places.showing(
+              step: step,
+              kept: runs,
+              steps: steps,
+              all: told?.all ?? runs,
+              polled: told?.polled,
+            ),
+      leaving: leaving,
+    );
+    final now = _Now(
+      chat: chat,
+      thread: thread,
+      stepping: stepping,
+      leaving: leaving,
+      onTap: onTap,
+      onStop: onStop,
+    );
+    if (thread != null || shows == null) return now;
+    final opens = told?.all.listed ?? false;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Its Stop's ground may draw past it, as open it cuts nothing.
+        Fold(
+          cutsOpen: false,
+          child: switch (shows.step) {
+            null => null,
+            ShowsStep() => now,
+            // What's new since, in the place of its step, which ended.
+            final taken => LineBox(
+              fontSize: FontSizes.s,
+              child: RunLine(
+                chat: chat,
+                shows: taken,
+                folder: told?.folder,
+                opens: opens,
+              ),
+            ),
+          },
+        ),
+        BackgroundLines(
+          chat: chat,
+          shows: shows,
+          folder: told?.folder,
+          opens: opens,
+          under: shows.step != null,
+          now: now,
+        ),
+      ],
+    );
+  }
+}
+
+/// [LiveLine]'s line of what [chat]'s agent does now, and as its last step
+/// ends, with something left running under it, as it said it while it folds
+/// away.
+class _Now extends HookConsumerWidget {
+  const _Now({
+    required this.chat,
+    required this.thread,
+    required this.stepping,
+    required this.leaving,
+    required this.onTap,
+    required this.onStop,
+  });
+
+  final ChatId chat;
+  final ChatThreadId? thread;
+  final bool? stepping;
+  final bool leaving;
+  final VoidCallback? onTap;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final leaving = this.leaving || Leaving.of(context);
     final palette = Palette.of(context);
     final hours = Hours.of(context);
     final told = useDrawn(ref, drawnOf(chat, _drawsOf));
@@ -235,11 +342,6 @@ class LiveLine extends HookConsumerWidget {
     final held = draws.held;
     final interruption = draws.interruption;
     final switching = draws.switching;
-    // A command it left running once its turn ended (A162), but as it folds
-    // away, which its run shows.
-    final left = leaving || thread != null || draws.left?.command == null
-        ? null
-        : draws.left;
     // Its step, while it works on a turn: the server's, or, from one that
     // sends none, as its thread tells of it, the row's words within it.
     if (!leaving) {
@@ -272,9 +374,7 @@ class LiveLine extends HookConsumerWidget {
     // Its agent's start, which its chat's own line says, and never a side
     // thread's (A487).
     final starting = thread == null ? draws.starting : null;
-    final own = underway == null && left == null && stepping
-        ? says.words
-        : null;
+    final own = underway == null && stepping ? says.words : null;
     // The call it runs, while nothing else is under way.
     final call = underway == null ? says.call : null;
     // The command its poll waits on, within its turn, as its card names it.
@@ -283,7 +383,6 @@ class LiveLine extends HookConsumerWidget {
       _ when held || interruption != null || switching != null => null,
       final underway? when underway.compacts => underway.since,
       _ when starting != null => starting.since,
-      _ when left != null => left.since,
       _ when !stepping => null,
       _ => draws.since,
     };
@@ -294,9 +393,8 @@ class LiveLine extends HookConsumerWidget {
     // Your Stop on its way to the turn it says (A519).
     final stopping = draws.stopping && stepping;
     // Its Stop, while the agent's turn is open ([Chat.turnOpen]; A162,
-    // S379): not while a pause or a compaction is underway, nor for a
-    // command left in the background once the turn ended, whatever hc says.
-    final stop = onStop;
+    // S379): not while a pause or a compaction is underway, whatever hc says.
+    final stop = leaving ? null : onStop;
     final stops = stop != null && underway == null && draws.turnOpen;
     final style = TextStyle(fontSize: FontSizes.s, color: palette.ink2);
     // Its words end in one … while its face moves, as what's under way
@@ -318,9 +416,10 @@ class LiveLine extends HookConsumerWidget {
           ),
           const SizedBox(width: 8),
           // What it does takes the row, cut short as a run's line is, a
-          // file's folder giving way first.
+          // file's folder giving way first. What stands before its step here,
+          // [Chat.saysStep] says too.
           Expanded(
-            child: switch ((underway, left)) {
+            child: switch (underway) {
               _ when switching != null => LiveWords.written(
                 face.works
                     ? underWay(switchingLabel(switching))
@@ -336,7 +435,7 @@ class LiveLine extends HookConsumerWidget {
                   hours,
                 ),
               ),
-              (final underway?, _) => words(
+              final underway? => words(
                 underwayLabel(
                   underway.step,
                   underway.context,
@@ -351,10 +450,8 @@ class LiveLine extends HookConsumerWidget {
               // Your Stop, from the press until the turn ends (A519).
               _ when stopping => words(stoppingLabel),
               _ when starting != null => words(startingLabel),
-              (_, (:final command?, :final code, since: _)?) =>
-                LiveWords.called(command, code: code, folder: draws.folder),
-              // At rest, with nothing left running, underway, interrupted
-              // or switching, as while you read further up its place is
+              // At rest, with nothing underway, interrupted or switching,
+              // as while you read further up its place is
               // kept until you're back at the foot (A185): no words and no
               // count, at its height.
               _ when !stepping && !LiveWords.names(call) =>
@@ -388,12 +485,12 @@ class LiveLine extends HookConsumerWidget {
           // own room sets it off (L94).
           if (since != null) ...[
             if (!stops) const SizedBox(width: 8),
-            StillUnderSheet(child: _Elapsed(since)),
+            StillUnderSheet(child: Elapsed(since)),
           ],
         ],
       ),
     );
-    final tap = onTap;
+    final tap = leaving ? null : onTap;
     if (tap == null) return line;
     return TouchTarget(
       child: MouseRegion(
@@ -410,10 +507,20 @@ class LiveLine extends HookConsumerWidget {
 
 /// How long it has been [since] then, which counts on alone: each second
 /// builds it and nothing else of its line (A623).
-class _Elapsed extends HookConsumerWidget {
-  const _Elapsed(this.since);
+class Elapsed extends HookConsumerWidget {
+  const Elapsed(this.since, {super.key, this.says});
 
   final DateTime since;
+
+  /// What it says with that time, as a subagent's tokens before it; the time
+  /// alone for null.
+  final String Function(String time)? says;
+
+  /// How it's drawn: as a message's time over its bubble, its figures one
+  /// width, so that they stand as it counts.
+  static TextStyle styleOf(BuildContext context) => stampStyle(
+    context,
+  ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -422,11 +529,9 @@ class _Elapsed extends HookConsumerWidget {
       (now) => elapsedLabelChanges(since, now),
     );
     return Text(
-      elapsedLabel(since, now),
+      says?.call(elapsedLabel(since, now)) ?? elapsedLabel(since, now),
       maxLines: 1,
-      style: stampStyle(
-        context,
-      ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      style: styleOf(context),
     );
   }
 }
@@ -527,12 +632,18 @@ class LiveWords extends StatelessWidget {
   /// Words that name a file's path show it as the run draws a file: the
   /// verb, then the file's name and its folder, the whole path its tip on
   /// the desktop (chat.md, *Its next step*, 6); null for any others.
-  static Widget? _file(BuildContext context, String text, String? within) {
+  static Widget? _file(
+    BuildContext context,
+    String text,
+    String? within, {
+    String? after,
+  }) {
     if (pathWordsOf(text) case (:final verb, :final path)) {
       final (:name, :folder) = filePlaceOf(path, chatFolder: within);
       final line = InfoLineRow(
         what: verb,
         detail: InfoDetail.file(name, folder: folder),
+        after: after,
       );
       return FormFactor.of(context) == FormFactor.phone
           ? line
@@ -547,20 +658,22 @@ class LiveWords extends StatelessWidget {
   /// a script's path too, or words in Geist, a description of it, a path
   /// it names too (S426). Unmarked, from a server before S426, it reads
   /// as it did before, its file or code (chat.md, *One machine decides
-  /// it*, 3).
+  /// it*, 3). What goes on from it, [after], stands right after its words.
   static Widget called(
     String command, {
     required bool? code,
     required String? folder,
+    String? after,
   }) => switch (code) {
     final code? => InfoLineRow(
       what: '',
       detail: InfoDetail.called(command, code: code),
+      after: after,
     ),
     null => Builder(
       builder: (context) =>
-          _file(context, command, folder) ??
-          InfoLineRow(what: '', detail: InfoDetail.code(command)),
+          _file(context, command, folder, after: after) ??
+          InfoLineRow(what: '', detail: InfoDetail.code(command), after: after),
     ),
   };
 

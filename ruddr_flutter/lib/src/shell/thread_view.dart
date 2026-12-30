@@ -19,6 +19,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:positioned_sliver_list/positioned_sliver_list.dart';
 import '../backend/backend.dart';
 import '../model/agents.dart';
+import '../model/background_run.dart' show BackgroundRuns;
 import '../model/chat.dart';
 import '../model/chat_find.dart' show FoundItem;
 import '../model/chat_order.dart';
@@ -150,14 +151,14 @@ class ThreadView extends HookConsumerWidget {
 /// to isn't at first (A525); when the chat was made, before which each turn is
 /// yours; and
 /// whether the line of what its agent does now stands at its foot, for its
-/// turn, a command it left running, a pause or a compaction, its turn that
-/// ended short, or its start.
+/// turn, a pause or a compaction, its turn that ended short, or its start, and
+/// what it runs beside its turn, whose lines stand there too (A765).
 typedef _ThreadDraws = ({
   AgentKind kind,
   bool onTerminal,
   DateTime? createdAt,
   bool working,
-  bool background,
+  BackgroundRuns background,
   bool underway,
   bool interrupted,
   bool starting,
@@ -170,9 +171,9 @@ _ThreadDraws _threadDrawsOf(Chat chat) => (
   // What the agent does now ends the thread while it works on a turn, as
   // its machine tells it (chat-list/p2 A; A162).
   working: chat.atWork,
-  // So does a command its agent left running in the background, once its
-  // turn ended, until it reports back (S58).
-  background: chat.runsInBackground,
+  // So does what runs beside its turn, its subagents and the commands it left
+  // running, until each reports back, its turn over or not (S58, A765).
+  background: chat.besideStep,
   // A pause or a compaction says what it's at there over all else, and
   // stays while its agent rests, as it stops or before hc tells it at work
   // on the compaction (S50); never while it waits at its own dialog, whose
@@ -349,7 +350,7 @@ class _Thread extends HookConsumerWidget {
     final entries = entriesOf(
       drawnItems,
       working: working.value && !farHere,
-      background: background.value && !farHere,
+      background: background.value.isNotEmpty && !farHere,
       underway: underway.value && !farHere,
       interrupted: interrupted.value && !farHere,
       starting: starting.value && !farHere,
@@ -1566,6 +1567,15 @@ class _Thread extends HookConsumerWidget {
       leaving: leaving,
       live: live,
       ringed: ringed,
+      foot: (
+        step:
+            working.value ||
+            underway.value ||
+            interrupted.value ||
+            starting.value,
+        runs: background.value,
+        steps: row.working || row.underway || row.interrupted || row.starting,
+      ),
       arrived: thread.arrived,
       fromQueue: thread.fromQueue,
       writerOf: writerOf,
@@ -1688,6 +1698,7 @@ class _ThreadTells extends InheritedModel<Object> {
     required this.leaving,
     required this.live,
     required this.ringed,
+    required this.foot,
     required this.arrived,
     required this.fromQueue,
     required this.writerOf,
@@ -1740,6 +1751,11 @@ class _ThreadTells extends InheritedModel<Object> {
   final Set<String> leaving;
   final int live;
   final int ringed;
+
+  /// What stands at its foot, as it was kept there while you read further up
+  /// (A185): whether what its agent does now does, and what it runs beside its
+  /// turn; and whether it does something now ([LiveLine.steps]).
+  final ({bool step, BackgroundRuns runs, bool steps}) foot;
 
   /// The items that arrived while the chat was open, and what each message of
   /// yours was drawn by before ([Thread.arrived], [Thread.fromQueue]).
@@ -1795,6 +1811,7 @@ class _ThreadTells extends InheritedModel<Object> {
       first: index == 0,
       live: index == live,
       opensRun: entry is NowLine && live >= 0,
+      foot: entry is NowLine ? foot : null,
       ringed: index == ringed,
       now: hold.now,
       arrivals: {
@@ -1849,6 +1866,7 @@ class _PieceDraws {
     required this.first,
     required this.live,
     required this.opensRun,
+    required this.foot,
     required this.ringed,
     required this.now,
     required this.arrivals,
@@ -1883,6 +1901,10 @@ class _PieceDraws {
   /// click to open.
   final bool opensRun;
 
+  /// What stands at the thread's foot, for the line there ([_ThreadTells.foot]);
+  /// null for any other piece.
+  final ({bool step, BackgroundRuns runs, bool steps})? foot;
+
   /// Whether it is the card the thread landed on, ringed ([CardRing]).
   final bool ringed;
 
@@ -1906,6 +1928,7 @@ class _PieceDraws {
       other.first == first &&
       other.live == live &&
       other.opensRun == opensRun &&
+      other.foot == foot &&
       other.ringed == ringed &&
       other.now == now &&
       setEquals(other.arrivals, arrivals) &&
@@ -2625,6 +2648,9 @@ class _EntryState extends ConsumerState<_Entry>
             // As it folds away, it opens and stops nothing.
             NowLine() => LiveLine(
               chat: chat,
+              step: _draws.foot!.step,
+              runs: _draws.foot!.runs,
+              steps: _draws.foot!.steps,
               leaving: leaving,
               onTap: _draws.opensRun && !leaving
                   ? () => _hold.liveClicks.value++

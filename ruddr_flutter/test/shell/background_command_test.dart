@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/background_run.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/live_line.dart';
@@ -11,7 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../phone/team_test.dart' show openTeamSheet, sheetTextsOf;
 import '../support/app.dart';
+import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/fixtures.dart';
+import '../support/held_fixtures.dart';
 import '../support/motion.dart';
 import '../support/phone.dart';
 import 'agent_card_test.dart' show agentAvatar;
@@ -56,22 +59,26 @@ void main() {
         ],
       };
 
-      testWidgets("when Search's strip opens, "
-          "then the reviewer's row reads its name, Codex, running, "
-          'and the command with the 12 minutes it has run.', (tester) async {
-        await openStrip(
-          tester,
-          TeamState.search.id,
-          backend: FakeBackend(chats: chats),
-        );
+      testWidgets(
+        "when Search's strip opens, "
+        "then the reviewer's row reads its name, Codex, running, "
+        'and the command with since when it runs, as its row in Chats does (held/p1 A).',
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await openStrip(
+            tester,
+            TeamState.search.id,
+            backend: FakeBackend(chats: chats),
+          );
 
-        expect(stripTextsOf(tester, 'reviewer'), [
-          'reviewer',
-          'Codex',
-          'running',
-          'dart test test/integration · 12 min',
-        ]);
-      });
+          expect(stripTextsOf(tester, 'reviewer'), [
+            'reviewer',
+            'Codex',
+            'running',
+            'dart test test/integration · since 14:19',
+          ]);
+        },
+      );
 
       test('when its word shows, '
           'then it reads running, in the running look.', () {
@@ -146,20 +153,23 @@ void main() {
         );
       });
 
-      testWidgets("when Search's team sheet opens on the phone, "
-          "then the reviewer's row reads its name, Codex, running, "
-          'and the command with the 12 minutes it has run.', (tester) async {
-        setPhoneDrawingSize(tester);
+      testWidgets(
+        "when Search's team sheet opens on the phone, "
+        "then the reviewer's row reads its name, Codex, running, "
+        'and the command with since when it runs, as its row in Chats does (held/p1 A).',
+        (tester) async {
+          setPhoneDrawingSize(tester);
 
-        await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
+          await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
-        expect(sheetTextsOf(tester, 'reviewer'), [
-          'reviewer',
-          'Codex',
-          'running',
-          'dart test test/integration · 12 min',
-        ]);
-      });
+          expect(sheetTextsOf(tester, 'reviewer'), [
+            'reviewer',
+            'Codex',
+            'running',
+            'dart test test/integration · since 14:19',
+          ]);
+        },
+      );
 
       testWidgets(
         "when the reviewer's chat opens, "
@@ -185,35 +195,43 @@ void main() {
         },
       );
 
-      testWidgets("when the reviewer's chat opens, "
-          'then the line counts the 12 minutes the command has run.', (
-        tester,
-      ) async {
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: chats, threads: threads),
-        );
+      testWidgets(
+        "when the reviewer's chat opens, "
+        'then the line says since when the command runs, 14:19 (held/p1 A).',
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: FakeBackend(chats: chats, threads: threads),
+          );
 
-        await queue.showChat(tester, reviewer.id);
+          await queue.showChat(tester, reviewer.id);
 
-        expect(onLine('12:00'), findsOneWidget);
-      });
+          expect(onLine(' · since 14:19'), findsOneWidget);
+        },
+      );
 
-      testWidgets("when the reviewer's chat opens, "
-          'then its time alone ends the line, with no Stop.', (tester) async {
-        await pumpApp(
-          tester,
-          backend: FakeBackend(chats: chats, threads: threads),
-        );
+      testWidgets(
+        "when the reviewer's chat opens, "
+        'then no face stands by the line, and no Stop, as no turn runs (held/p1 A).',
+        (tester) async {
+          await pumpApp(
+            tester,
+            backend: FakeBackend(chats: chats, threads: threads),
+          );
 
-        await queue.showChat(tester, reviewer.id);
+          await queue.showChat(tester, reviewer.id);
 
-        expect(lineStop, findsNothing);
-        expect(
-          tester.getRect(onLine('12:00')).right,
-          moreOrLessEquals(tester.getRect(find.byType(LiveLine)).right),
-        );
-      });
+          expect(onLine('dart test test/integration'), findsOneWidget);
+          expect(lineStop, findsNothing);
+          expect(
+            find.descendant(
+              of: find.byType(LiveLine),
+              matching: find.byType(Avatar),
+            ),
+            findsNothing,
+          );
+        },
+      );
     },
   );
 
@@ -233,6 +251,7 @@ void main() {
         ),
       ),
     );
+    setDesktopDrawingSize(tester);
     await openStrip(tester, TeamState.search.id, backend: backend);
 
     final running = stripTextsOf(tester, 'reviewer');
@@ -242,7 +261,12 @@ void main() {
     expect(
       [running, stripTextsOf(tester, 'reviewer')],
       [
-        ['reviewer', 'Codex', 'running', 'dart test test/integration · 12 min'],
+        [
+          'reviewer',
+          'Codex',
+          'running',
+          'dart test test/integration · since 14:19',
+        ],
         ['reviewer', 'Codex', 'done', 'Second opinion sent: B'],
       ],
     );
@@ -314,6 +338,123 @@ void main() {
 
         expect(stripAvatarOf(tester, 'prototyper').working, isTrue);
       });
+    },
+  );
+
+  group(
+    "Given Search's reviewer done as its machine tells it, two subagents of its own and three commands left running,",
+    () {
+      final chats = withMember(
+        TeamState.atRest,
+        TeamState.reviewer.copyWith(
+          machineAtWork: false,
+          background: BackgroundRuns([
+            HeldPage.map,
+            HeldPage.styles,
+            ...HeldPage.three,
+          ]),
+        ),
+      );
+
+      testWidgets(
+        "when Search's strip opens, "
+        "then the reviewer's row reads running, and how many of each kind, as its row in Chats does (held/p1 A).",
+        (tester) async {
+          setDesktopDrawingSize(tester);
+          await openStrip(
+            tester,
+            TeamState.search.id,
+            backend: FakeBackend(chats: chats),
+          );
+
+          expect(stripTextsOf(tester, 'reviewer').sublist(2), [
+            'running',
+            '2 subagents at work · 3 commands running',
+          ]);
+        },
+      );
+
+      testWidgets("when Search's team sheet opens on the phone, "
+          "then the reviewer's row reads the same words (held/p1 A).", (
+        tester,
+      ) async {
+        setPhoneDrawingSize(tester);
+
+        await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
+
+        expect(sheetTextsOf(tester, 'reviewer').sublist(2), [
+          'running',
+          '2 subagents at work · 3 commands running',
+        ]);
+      });
+    },
+  );
+
+  testWidgets(
+    "Given Search's prototyper on its turn, which waits on the subagent it started to Map the review pane as built, "
+    "when Search's strip opens, "
+    "then the prototyper's row says its own step, Capturing B with no search history, never its subagent's (held/p2 A).",
+    (tester) async {
+      await openStrip(
+        tester,
+        TeamState.search.id,
+        backend: FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            TeamState.prototyper.copyWith(
+              machineAtWork: true,
+              running: true,
+              command: 'Map the review pane as built',
+              commandSince: DateTime(2026, 11, 6, 14, 26),
+              step: const StepWords('Capturing B with no search history'),
+              background: BackgroundRuns([HeldPage.map]),
+            ),
+          ),
+        ),
+      );
+
+      expect(stripTextsOf(tester, 'prototyper').sublist(2), [
+        'working',
+        'Capturing B with no search history',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given Search's prototyper on its turn, polling Run the tests, which it left running 5 minutes ago, while a subagent of its own is on a task of the same words, "
+    "when Search's strip opens, "
+    "then the prototyper's row says the command it polls, as that is its own step (held/p2 A).",
+    (tester) async {
+      setDesktopDrawingSize(tester);
+      await openStrip(
+        tester,
+        TeamState.search.id,
+        backend: FakeBackend(
+          chats: withMember(
+            TeamState.atRest,
+            TeamState.prototyper.copyWith(
+              machineAtWork: true,
+              running: true,
+              command: 'Run the tests',
+              commandSince: DateTime(2026, 11, 6, 14, 26),
+              step: const StepWaits('Run the tests', run: 'tests'),
+              background: BackgroundRuns([
+                HeldPage.command(
+                  'tests',
+                  'Run the tests',
+                  DateTime(2026, 11, 6, 14, 26),
+                ),
+                HeldPage.subagent('map', 'Run the tests', seconds: 15),
+              ]),
+            ),
+          ),
+        ),
+      );
+
+      expect(stripTextsOf(tester, 'prototyper').sublist(2), [
+        'working',
+        'Run the tests · 5 min',
+      ]);
     },
   );
 

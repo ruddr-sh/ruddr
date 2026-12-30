@@ -38,6 +38,14 @@ import '../widgets/tip.dart';
 String tokensLabel(int tokens) =>
     tokens < 1000 ? '$tokens' : '${tokens ~/ 1000}k';
 
+/// How many tokens a subagent used, as its line says it with its time (page
+/// 150): `36.6k`, or `1.2M` from a million on.
+String usedTokensLabel(int tokens) => switch (tokens) {
+  < 1000 => '$tokens',
+  < 1000000 => '${(tokens ~/ 100 / 10).toStringAsFixed(1)}k',
+  _ => '${(tokens ~/ 100000 / 10).toStringAsFixed(1)}M',
+};
+
 /// An agent's context as its team's strip says it after its step (design
 /// page 1's `.ctxv`): its tokens as the donut says them, at the row's end in figures that line up; nothing while the
 /// server doesn't know it.

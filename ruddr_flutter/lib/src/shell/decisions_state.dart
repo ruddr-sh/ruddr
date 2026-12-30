@@ -267,6 +267,10 @@ enum PanelKind {
   /// its door, the clock, stands after the others.
   routines('Routines', PanelSize.narrow),
 
+  /// What a chat's agent runs beside its turn (A765): with no door, from the
+  /// lines at its thread's foot.
+  background('In the background', PanelSize.narrow),
+
   /// An issue of a project's on GitHub (A752; github.md, *An issue, opened*):
   /// with no door, its head its own.
   issue('Issue'),
@@ -747,6 +751,7 @@ class SidePanel {
     this.over,
     this.code = const CodeHeld(),
     this.terminalsOf,
+    this.background,
     this.routines,
     this.issue,
     this.find,
@@ -854,6 +859,10 @@ class SidePanel {
   /// *A chat's own terminals*), its own and its team's, which tab shows
   /// as [shownTerminalsProvider] keeps it; null for none.
   final ChatId? terminalsOf;
+
+  /// The chat whose list of what its agent runs in the background In the
+  /// background holds (A765); null for none.
+  final ChatId? background;
 
   /// The chat whose routines Routines holds, and the one of them opened, by
   /// its name, which is its own there; none for what its door opens on, its
@@ -1006,6 +1015,9 @@ class SidePanel {
   /// Whether Terminals has something: a chat's terminals.
   bool get hasTerminals => terminalsOf != null;
 
+  /// Whether In the background has something: a chat's list of it.
+  bool get hasBackground => background != null;
+
   /// Whether Routines has something: a chat's routines.
   bool get hasRoutines => routines != null;
 
@@ -1020,13 +1032,15 @@ class SidePanel {
     if (hasCode) PanelKind.code,
     if (hasTerminals) PanelKind.terminals,
     if (hasRoutines) PanelKind.routines,
+    if (hasBackground) PanelKind.background,
     if (hasIssue) PanelKind.issue,
     if (find != null) PanelKind.find,
   };
 
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
   /// web page, a chat's pages, a chat's threads, what Code holds, a chat's
-  /// terminals or routines, an issue, or its Find.
+  /// terminals, routines or what its agent runs in the background, an issue,
+  /// or its Find.
   bool get open => held.isNotEmpty;
 
   /// The PR whose review it shows, or is reading, by its number
@@ -1035,7 +1049,7 @@ class SidePanel {
 
   /// The kind that shows: Find while it holds it; else the one gone to,
   /// while it has something, else another that has: Pages, Decisions,
-  /// Threads, Code, Terminals, Routines, then an issue.
+  /// Threads, Code, Terminals, Routines, In the background, then an issue.
   PanelKind get shows => switch (kind) {
     _ when find != null => PanelKind.find,
     PanelKind.pages when hasPages => PanelKind.pages,
@@ -1044,12 +1058,14 @@ class SidePanel {
     PanelKind.code when hasCode => PanelKind.code,
     PanelKind.terminals when hasTerminals => PanelKind.terminals,
     PanelKind.routines when hasRoutines => PanelKind.routines,
+    PanelKind.background when hasBackground => PanelKind.background,
     PanelKind.issue when hasIssue => PanelKind.issue,
     _ when hasPages => PanelKind.pages,
     _ when hasThreads && !hasDecisions => PanelKind.threads,
     _ when hasCode && !hasDecisions => PanelKind.code,
     _ when hasTerminals && !hasDecisions => PanelKind.terminals,
     _ when hasRoutines && !hasDecisions => PanelKind.routines,
+    _ when hasBackground && !hasDecisions => PanelKind.background,
     _ when hasIssue && !hasDecisions => PanelKind.issue,
     _ => PanelKind.decisions,
   };
@@ -1065,6 +1081,11 @@ class SidePanel {
   /// The chat whose terminals show, while Terminals does.
   ChatId? get terminalsShown =>
       shows == PanelKind.terminals ? terminalsOf : null;
+
+  /// The chat whose list of what its agent runs in the background shows, while
+  /// In the background does.
+  ChatId? get backgroundShown =>
+      shows == PanelKind.background ? background : null;
 
   /// The chat whose routines show, while Routines does.
   ChatId? get routinesShown =>
@@ -1121,8 +1142,8 @@ class SidePanel {
     ?issue?.place,
   };
 
-  /// The one of its [things] that shows; null while a list, a chat's threads
-  /// or its terminals do, or nothing.
+  /// The one of its [things] that shows; null while a list, a chat's threads,
+  /// its terminals or what its agent runs in the background do, or nothing.
   Place? get thingShown => switch (shows) {
     PanelKind.decisions => switch (decision) {
       final id? => (PlaceKind.decision, id),
@@ -1145,7 +1166,10 @@ class SidePanel {
       null => null,
     },
     PanelKind.issue => issue?.place,
-    PanelKind.threads || PanelKind.terminals || PanelKind.find => null,
+    PanelKind.threads ||
+    PanelKind.terminals ||
+    PanelKind.background ||
+    PanelKind.find => null,
   };
 
   /// The place it shows: [thingShown], or a chat's list, its threads or its
@@ -1160,6 +1184,7 @@ class SidePanel {
               PanelKind.code => (PlaceKind.code, code.of),
               PanelKind.terminals => (PlaceKind.terminals, terminalsOf),
               PanelKind.routines => (PlaceKind.routines, routines?.of),
+              PanelKind.background => (PlaceKind.background, background),
               PanelKind.issue => null,
               PanelKind.find => (PlaceKind.find, findShown),
             };
@@ -1190,6 +1215,9 @@ class SidePanel {
       ),
       (PlaceKind.terminals, _) when left.hasTerminals => left._showing(
         kind: PanelKind.terminals,
+      ),
+      (PlaceKind.background, _) when left.hasBackground => left._showing(
+        kind: PanelKind.background,
       ),
       (PlaceKind.decision, final DecisionId id) when left.decision == id =>
         left._showing(kind: PanelKind.decisions),
@@ -1249,6 +1277,7 @@ class SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
     find: find,
@@ -1280,6 +1309,7 @@ class SidePanel {
       other.over == over &&
       other.code == code &&
       other.terminalsOf == terminalsOf &&
+      other.background == background &&
       other.routines == routines &&
       other.issue == issue &&
       other.find == find;
@@ -1310,6 +1340,7 @@ class SidePanel {
       over,
       code,
       terminalsOf,
+      background,
       routines,
       issue,
       find,
@@ -1833,6 +1864,19 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     );
   }
 
+  /// Lets go of what [chat]'s agent runs in the background in [owner]'s panel,
+  /// the last of it ended, as [dropTerminals] does of its terminals.
+  void dropBackground(Object? owner, ChatId chat) {
+    final panel = state[owner];
+    if (panel == null || panel.background != chat) return;
+    _put(
+      owner,
+      panel.shows == PanelKind.background
+          ? panel.closed
+          : panel._showing(background: null),
+    );
+  }
+
   /// Lets go of [chat]'s routines in [owner]'s panel, its last one gone, as
   /// [dropTerminals] does of its terminals.
   void dropRoutines(Object? owner, ChatId chat) {
@@ -2133,6 +2177,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       over: state.over,
       code: state.code,
       terminalsOf: state.terminalsOf,
+      background: state.background,
       routines: state.routines,
       issue: state.issue,
     );
@@ -2296,6 +2341,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
             over: state.over,
             code: state.code,
             terminalsOf: state.terminalsOf,
+            background: state.background,
             routines: state.routines,
             issue: state.issue,
           );
@@ -2418,6 +2464,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           PanelKind.code => shown.hasCode,
           PanelKind.terminals => shown.terminalsOf == chat,
           PanelKind.routines => shown.routines?.of == chat,
+          PanelKind.background => shown.background == chat,
           PanelKind.issue || PanelKind.find => false,
         };
     if (kept) return choose(kind);
@@ -2434,6 +2481,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         showTerminals(chat);
       case PanelKind.routines:
         showRoutines(chat);
+      case PanelKind.background:
+        showBackground(chat);
       // It has no door.
       case PanelKind.issue:
         break;
@@ -2560,6 +2609,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// ([shownTerminalsProvider]), docked beside the chat (A257; terminal.md,
   /// *A chat's own terminals*).
   void showTerminals(ChatId chat) => _panel = _inFront()._terminals(chat);
+
+  /// Lists what [chat]'s agent runs beside its turn under In the background,
+  /// docked beside the chat (A765).
+  void showBackground(ChatId chat) => _panel = _inFront()._showing(
+    expanded: false,
+    kind: PanelKind.background,
+    background: chat,
+  );
 
   /// Shows [chat]'s code under Code, its work or its files as you left
   /// them, docked beside the chat, in place of the review it held (A156).
@@ -3448,6 +3505,7 @@ extension _Changes on SidePanel {
       reviewThreads: pageThreads,
     ),
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -3484,7 +3542,10 @@ extension _Changes on SidePanel {
       expanded: expanded,
     ),
     PanelKind.issue => _showing(issue: null),
-    PanelKind.threads || PanelKind.terminals || PanelKind.find => this,
+    PanelKind.threads ||
+    PanelKind.terminals ||
+    PanelKind.background ||
+    PanelKind.find => this,
   };
 
   /// It showing [page] under Pages, at what [shows] names, in place of the
@@ -3511,6 +3572,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -3540,6 +3602,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -3565,6 +3628,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -3611,6 +3675,7 @@ extension _Changes on SidePanel {
           over: _overOf(PanelKind.threads),
           code: code,
           terminalsOf: terminalsOf,
+          background: background,
           routines: routines,
           issue: issue,
         );
@@ -3650,6 +3715,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
     find: find,
@@ -3791,6 +3857,7 @@ extension _Changes on SidePanel {
     bool? pageThreads,
     Set<ChatThreadId>? threadsOpen,
     CodeHeld? code,
+    Object? background = _kept,
     Object? issue = _kept,
   }) {
     T kept<T>(Object? given, T held) =>
@@ -3823,6 +3890,7 @@ extension _Changes on SidePanel {
       over: _overOf(kind),
       code: code ?? this.code,
       terminalsOf: terminalsOf,
+      background: kept(background, this.background),
       routines: routines,
       issue: kept(issue, this.issue),
       find: kind == null ? find : null,
@@ -3854,6 +3922,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
     find: find,
@@ -3883,6 +3952,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: chat,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -3930,6 +4000,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
     find: find,
@@ -3959,6 +4030,7 @@ extension _Changes on SidePanel {
     lane: lane,
     over: over,
     code: code,
+    background: background,
     routines: routines,
     issue: issue,
     find: find,
@@ -3988,6 +4060,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );
@@ -4015,6 +4088,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     terminalsOf: terminalsOf,
+    background: background,
     routines: routines,
     issue: issue,
   );

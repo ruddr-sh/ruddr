@@ -141,8 +141,9 @@ FilesOf? _filesIn(_Read read, Object? owner, SidePanel panel) {
 }
 
 /// What [panel] shows as a screen of its own on the phone; null while it's
-/// closed, or holds what a sheet shows, a chat's terminals or its routines,
-/// or its chat's Find with the chat itself at one it found.
+/// closed, or holds what a sheet shows, a chat's terminals, its routines or
+/// what its agent runs in the background, or its chat's Find with the chat
+/// itself at one it found.
 Place? _panelPlace(SidePanel panel, Object? owner) =>
     switch (panel.placeShown) {
       (PlaceKind.decision, final DecisionId id) => switch (panel.page) {
@@ -155,7 +156,13 @@ Place? _panelPlace(SidePanel panel, Object? owner) =>
         id,
       ),
       (PlaceKind.reviewAsked, _) => (PlaceKind.reviewAsked, owner),
-      (PlaceKind.terminals || PlaceKind.routines || PlaceKind.routine, _) =>
+      (
+        PlaceKind.terminals ||
+            PlaceKind.routines ||
+            PlaceKind.routine ||
+            PlaceKind.background,
+        _,
+      ) =>
         null,
       (PlaceKind.find, _) when panel.find!.inChat => null,
       final place => place,

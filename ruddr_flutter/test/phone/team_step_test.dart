@@ -59,14 +59,14 @@ void main() {
 
       testWidgets(
         "when Search's team sheet opens on a phone 412 wide, "
-        "then the reviewer's second line reads the command whole and its 12 minutes.",
+        "then the reviewer's second line reads the command whole and since when it runs (held/p1 A).",
         (tester) async {
           setPhoneDrawingSize(tester);
 
           await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
           expect(secondLine(tester, 'reviewer'), (
-            says: 'dart test test/integration · 12 min',
+            says: 'dart test test/integration · since 14:19',
             fromName: true,
             inside: true,
           ));
@@ -75,33 +75,36 @@ void main() {
 
       testWidgets(
         "when Search's team sheet opens on a phone 360 wide, "
-        "then the reviewer's second line reads the command whole and its 12 minutes.",
+        "then the reviewer's second line reads the command whole and since when it runs (held/p1 A).",
         (tester) async {
           setWindowSize(tester, narrowPhone);
 
           await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
           expect(secondLine(tester, 'reviewer'), (
-            says: 'dart test test/integration · 12 min',
+            says: 'dart test test/integration · since 14:19',
             fromName: true,
             inside: true,
           ));
         },
       );
 
-      testWidgets("when Search's team sheet stands open a minute more, "
-          'then the second line goes from 12 minutes to 13.', (tester) async {
+      testWidgets("when Search's team sheet stands open past midnight, "
+          'then the second line goes from since 14:19 to since yesterday.', (
+        tester,
+      ) async {
         setPhoneDrawingSize(tester);
         await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
         final opened = secondLine(tester, 'reviewer').says;
-        await tester.pump(const Duration(minutes: 1));
+        await tester.pump(const Duration(hours: 10));
+        await tester.pump();
 
         expect(
           [opened, secondLine(tester, 'reviewer').says],
           [
-            'dart test test/integration · 12 min',
-            'dart test test/integration · 13 min',
+            'dart test test/integration · since 14:19',
+            'dart test test/integration · since yesterday',
           ],
         );
       });
@@ -125,28 +128,28 @@ void main() {
 
       testWidgets("when Search's team sheet opens on a phone 412 wide, "
           "then the reviewer's second line reads the command's start cut short with …, "
-          'and its 12 minutes whole after it.', (tester) async {
+          'and since when it runs whole after it (held/p1 A).', (tester) async {
         setPhoneDrawingSize(tester);
 
         await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
         final line = secondLine(tester, 'reviewer');
         final says = line.says!;
-        expect(says, endsWith('… · 12 min'));
+        expect(says, endsWith('… · since 14:19'));
         expect(command, startsWith(says.substring(0, says.indexOf('…'))));
         expect(line.inside, isTrue);
       });
 
       testWidgets("when Search's team sheet opens on a phone 360 wide, "
           "then the reviewer's second line reads the command's start cut short with …, "
-          'and its 12 minutes whole after it.', (tester) async {
+          'and since when it runs whole after it (held/p1 A).', (tester) async {
         setWindowSize(tester, narrowPhone);
 
         await openTeamSheet(tester, row: 'Search · Larch', chats: chats);
 
         final line = secondLine(tester, 'reviewer');
         final says = line.says!;
-        expect(says, endsWith('… · 12 min'));
+        expect(says, endsWith('… · since 14:19'));
         expect(command, startsWith(says.substring(0, says.indexOf('…'))));
         expect(line.inside, isTrue);
       });
@@ -331,7 +334,7 @@ void main() {
         await tester.pump(motionLimit);
 
         expect(opening, inExclusiveRange(before, opened));
-        expect(secondLine(tester, 'reviewer').says, 'dart test · 1 min');
+        expect(secondLine(tester, 'reviewer').says, 'dart test · since 14:31');
         expect(roomUnderName(tester, 'reviewer'), opened);
       });
     },

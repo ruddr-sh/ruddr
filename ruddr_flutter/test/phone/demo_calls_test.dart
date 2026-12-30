@@ -200,6 +200,7 @@ const asTheFakeDoes = {
   'tellsReviewSteps',
   'preparePackagesAgain',
   'preparePackages',
+  'watchSubagents',
   'watchRoutines',
   'watchRoutinesWith',
   'links',

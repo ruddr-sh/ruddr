@@ -43,13 +43,14 @@ enum PlaceKind {
   file,
 
   /// A chat's lists, by the chat: its pages, decisions, threads, code,
-  /// terminals and routines.
+  /// terminals, routines and what its agent runs in the background.
   pages,
   decisions,
   threads,
   code,
   terminals,
   routines,
+  background,
 
   /// What a chat's Find found, by the chat (A550).
   find,
@@ -316,6 +317,7 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
     (PlaceKind.code, _) => PanelKind.code.label,
     (PlaceKind.terminals, _) => PanelKind.terminals.label,
     (PlaceKind.routines, _) => PanelKind.routines.label,
+    (PlaceKind.background, _) => PanelKind.background.label,
     (PlaceKind.find, _) => PanelKind.find.label,
     (PlaceKind.decision, final DecisionId id) => ref.watch(
       decisionsProvider.select(

@@ -79,7 +79,8 @@ List<String> phoneStack(WidgetTester tester) => [
           PlaceKind.newChat ||
           PlaceKind.terminals ||
           PlaceKind.routines ||
-          PlaceKind.routine => '$kind',
+          PlaceKind.routine ||
+          PlaceKind.background => '$kind',
         },
         _ => 'ChatScreen',
       },

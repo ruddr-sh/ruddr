@@ -878,7 +878,7 @@ void main() {
 
       testWidgets(
         'when its turn ends at 14:30:54 with flutter build web left running since 14:29:48, '
-        'then the line names the build, counting from its own start, 1:12.',
+        'then the line names the build, and since when it runs, 14:29 (held/p1 A).',
         (tester) async {
           final backend = FakeBackend(
             chats: chatsWith(working),
@@ -914,7 +914,7 @@ void main() {
           );
           await deliver(tester);
 
-          expect(lineReads(tester), ['flutter build web', '1:12']);
+          expect(lineReads(tester), ['flutter build web', ' · since 14:29']);
         },
       );
     },

@@ -13,6 +13,7 @@ import '../model/star.dart';
 import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/awake.dart';
+import '../model/background_run.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
@@ -255,6 +256,14 @@ abstract interface class Backend {
   /// changes, and again from the server's after a drop of its connection.
   /// One the server refuses ends it as [Refused].
   Stream<List<ChatTerminal>> watchChatTerminals(ChatId chat);
+
+  /// Where chat [chat]'s subagents are now, by their ids among what it runs in
+  /// the background ([Chat.background]; A765): now, then all of them again as
+  /// one moves on, at most once a second, and again from the server's after a
+  /// drop of its connection. They're read only while this is watched, as by a
+  /// view of the chat or the list it opens. One whose agent tells none of it
+  /// isn't among them, and from a server that reads none, nothing is told.
+  Stream<Map<String, SubagentAt>> watchSubagents(ChatId chat);
 
   /// Project [project]'s terminals of yours, every chat's of it, each
   /// listed under its team's chat (S378; terminal.md, *A chat's own

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/background_run.dart';
 import 'package:ruddr_flutter/src/shell/bring_in_view.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/chat_find_view.dart';
@@ -40,6 +41,8 @@ import 'decision_panel.dart';
 import 'files_fixtures.dart';
 import 'first_minutes.dart';
 import 'fixtures.dart';
+import 'held_fixtures.dart';
+import 'in_background.dart';
 import 'issue_beside.dart'
     show backendGiven, clickOpenIssue, startOnReleaseNotes;
 import 'issues.dart';
@@ -320,6 +323,21 @@ final panelReaderViews = <PanelKind, DesktopReaderView>{
     await showChat(tester, CodeWork.designPages.id);
     await goThrough(tester, PanelKind.code);
   }),
+  PanelKind.background: DesktopReaderView(
+    'Chat In the background',
+    () => heldPanel,
+    (tester) async {
+      final drawings = HeldPage.drawings(
+        BackgroundRuns([HeldPage.map, ...HeldPage.three]),
+      );
+      await startOnHeld(
+        tester,
+        HeldPage.backend(drawings, subagentsAt: HeldPage.twoAt),
+        chat: drawings.id,
+      );
+      await clickLine(tester, '3 commands running');
+    },
+  ),
   PanelKind.terminals: DesktopReaderView(
     'Chat Terminals',
     () => find.byType(TerminalsShows),
