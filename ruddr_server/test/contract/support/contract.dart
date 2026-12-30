@@ -35,6 +35,7 @@ import '../../decisions/support/decision_world.dart';
 import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../machine/support/subscriptions.dart';
+import '../../support/kernel_programs.dart';
 import '../../team/support/team_support.dart' show Teammate;
 import '../../transcripts/support/fixtures.dart' show scratchFolder;
 import '../../transcripts/support/mirror_lists.dart';
@@ -59,7 +60,20 @@ final _png = ByteData.sublistView(
 /// `test/contract/<agent>_test.dart`.
 void contract(Kit kit) {
   final adapter = adapterFor(kit.kind);
-  final player = Player(kit);
+
+  /// What plays the agent's programs, compiled here once, as the suite's first
+  /// setup: the server waits for a program's answer against a clock of its
+  /// own, which its compiling would take from (L716).
+  final playing = Directory.systemTemp.createTempSync('contract-plays.');
+  final player = Player(kit, process: '${playing.path}/play_process.dill');
+  setUpAll(
+    () => kernelProgram(
+      Player.processScript,
+      packages: '.dart_tool/package_config.json',
+      folder: playing.path,
+    ),
+  );
+  tearDownAll(() => playing.delete(recursive: true));
 
   /// What the agent's adapter makes of each line of [recording].
   List<TranscriptEntry> read(String recording) => [

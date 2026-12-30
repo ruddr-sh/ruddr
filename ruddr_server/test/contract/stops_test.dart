@@ -3,19 +3,22 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show untilDone;
+import '../support/kernel_programs.dart';
+
 /// A live run's lost connection (S183; tool/live/stops.dart): whatever
 /// fails once its proxy listens, the proxy closes, so the run ends.
 void main() {
   group('Given an hc that never starts a core,', () {
     late Directory scratch;
-    late String script;
+    late String program;
     late String hc;
 
     setUpAll(() async {
       hc = '/bin/false';
       scratch = await Directory.systemTemp.createTemp('stops.');
       final tool = '${Directory.current.path}/tool/live';
-      script = '${scratch.path}/record.dart';
+      final script = '${scratch.path}/record.dart';
       await File(script).writeAsString('''
 import '$tool/agents.dart';
 import '$tool/stops.dart';
@@ -36,40 +39,33 @@ Future<void> main() async {
   }
 }
 ''');
+      program = await kernelProgram(
+        script,
+        packages: '.dart_tool/package_config.json',
+        folder: scratch.path,
+      );
     });
 
     tearDownAll(() => scratch.delete(recursive: true));
 
     group('when a lost connection is recorded,', () {
       late String said;
-      late int? ended;
+      late int ended;
 
       setUpAll(() async {
         final process = await Process.start(
           Platform.resolvedExecutable,
-          [
-            'run',
-            '--packages=${Directory.current.path}/.dart_tool/package_config.json',
-            script,
-          ],
+          [program],
           environment: {'HC_BIN': hc},
         );
+        // A listener left open keeps it running: it ends here then.
+        addTearDown(() => process.kill(ProcessSignal.sigkill));
         final out = process.stdout.transform(const SystemEncoding().decoder);
         final text = StringBuffer();
         final read = out.forEach(text.write);
         unawaited(process.stderr.drain<void>());
-        try {
-          // Most of it is Dart compiling the script, a minute and a half on a
-          // PC at work (28 December 2026).
-          ended = await process.exitCode.timeout(
-            const Duration(minutes: 4),
-          );
-        } on TimeoutException {
-          // A listener left open keeps it running: stop the one started here.
-          process.kill();
-          ended = null;
-        }
-        await read;
+        ended = await untilDone(process.exitCode, 'its process to end');
+        await untilDone(read, 'its output to end');
         said = '$text';
       });
 
