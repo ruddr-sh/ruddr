@@ -34,6 +34,16 @@ String berth(int n) => 'Berth $n takes a boat of ten meters at high water.';
 String berthsTo(int count) =>
     [for (var n = 1; n <= count; n++) berth(n)].join('\n\n');
 
+/// The words that the page marks as [word], come or gone, as a review's document does.
+String wordsMarked(WidgetTester tester, PageWord word) => [
+  for (final body in tester.widgetList<PageBody>(
+    find.descendant(of: drawnPage, matching: find.byType(PageBody)),
+  ))
+    for (final words in body.row.part.pieces)
+      for (final each in words)
+        if (each.word == word) each.run.words,
+].join();
+
 /// A page shown to you, and all it told since it did.
 typedef ReadPage = ({DrawnSurface surface, List<PageEvent> told});
 

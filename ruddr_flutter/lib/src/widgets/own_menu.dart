@@ -132,6 +132,35 @@ Widget phoneReadingToolbar(
   );
 }
 
+/// The phone's menu for words selected in [source] that are no field's of Flutter's
+/// and no selection area's, as those of a page you type in (A762): what's selected
+/// ends at [endpoints], in [source]'s own box.
+Widget phoneWordsToolbar(
+  BuildContext context, {
+  required BuildContext source,
+  required List<TextSelectionPoint> endpoints,
+  required double startGlyphHeight,
+  required double endGlyphHeight,
+  required List<ContextMenuButtonItem> items,
+}) {
+  final box = source.findRenderObject()! as RenderBox;
+  return _phoneSelectionToolbar(
+    context,
+    source: source,
+    selectionBox: box,
+    anchors: TextSelectionToolbarAnchors.fromSelection(
+      renderBox: box,
+      startGlyphHeight: startGlyphHeight,
+      endGlyphHeight: endGlyphHeight,
+      selectionEndpoints: endpoints,
+    ),
+    endpoints: endpoints,
+    startGlyphHeight: startGlyphHeight,
+    endGlyphHeight: endGlyphHeight,
+    items: items,
+  );
+}
+
 /// Flutter sizes the toolbar in the root overlay, but paints it through a
 /// follower that inherits the selection's zoom. Lay out and paint it in the
 /// same screen coordinates, so the platform toolbar can keep its row in view.

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,8 @@ import '../support/noted_lines.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
 import '../support/phone.dart' show phoneDrawing, setWindowSize;
-import '../support/read_page.dart' show isReadInSight, ringedOnRead, textOfRead;
+import '../support/read_page.dart'
+    show clickRead, isReadInSight, ringedOnRead, textOfRead;
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -53,6 +55,18 @@ Future<void> beginNote(WidgetTester tester, String words) async {
 Future<void> noteBlock(WidgetTester tester, String block, String words) async {
   await tester.longPress(textOfRead(block));
   await letPageSettle(tester);
+  await _writeNote(tester, words);
+}
+
+/// Clicks the block of the page that reads [block] with Ctrl held, a mouse and a
+/// keyboard at the phone, and writes and sends [words] on it: how one notes where
+/// your changes wait, a long press selecting there.
+Future<void> noteTyped(WidgetTester tester, String block, String words) async {
+  await clickRead(tester, block, block, held: LogicalKeyboardKey.controlLeft);
+  await _writeNote(tester, words);
+}
+
+Future<void> _writeNote(WidgetTester tester, String words) async {
   await tester.enterText(inFileSheet(find.byType(EditableText)).last, words);
   await tester.pump();
   await tapSend(tester);
@@ -253,7 +267,7 @@ void main() {
           backend.tellFile(writtenDraftDoc);
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await noteBlock(tester, 'First paragraph.', words);
+          await noteTyped(tester, 'First paragraph.', words);
 
           expect(
             (
@@ -273,7 +287,7 @@ void main() {
           backend.tellFile(writtenDraftDoc);
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await noteBlock(tester, 'First paragraph.', words);
+          await noteTyped(tester, 'First paragraph.', words);
           await tester.tap(inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
           await tester.tap(inFileScreen(findTip('Threads')));

@@ -39,7 +39,8 @@ PageRowRead drawnRow(TypedRow row) => PageRowRead(
 
 /// Shows [typing]'s page with its caret in it, in a window [width] by [height];
 /// [said] gets what each key says it did, and [changes] says whether it shows
-/// your changes; its pictures come from [pictures]. Returns its scroll.
+/// your changes; its pictures come from [pictures]. It has the keys, but with no
+/// [autofocus]. Returns its scroll.
 Future<ScrollController> showPageField(
   WidgetTester tester,
   PageTyping typing, {
@@ -48,6 +49,7 @@ Future<ScrollController> showPageField(
   List<PageDid>? said,
   ValueNotifier<bool>? changes,
   PagePictures? pictures,
+  bool autofocus = true,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
@@ -67,7 +69,7 @@ Future<ScrollController> showPageField(
         places: places,
         scroll: scroll,
         focus: focus,
-        autofocus: true,
+        autofocus: autofocus,
         list: (rows, bodyOf, {glides = true}) => PageRows(
           rows: rows,
           places: places,
@@ -135,6 +137,57 @@ Future<void> clickOn(
     await tester.tapAt(place, kind: PointerDeviceKind.mouse, buttons: button);
     await tester.pump(const Duration(milliseconds: 50));
   }
+}
+
+/// Touches [place] with a finger, [times] in a row, and lets a menu that opens show.
+Future<void> touchOn(WidgetTester tester, Offset place, {int times = 1}) async {
+  for (var time = 0; time < times; time++) {
+    await tester.tapAt(place);
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await letMenuShow(tester);
+}
+
+/// Holds a finger at [place] until it takes what it's on, and leaves it there.
+Future<TestGesture> holdOn(WidgetTester tester, Offset place) async {
+  final finger = await tester.startGesture(place);
+  await tester.pump(kLongPressTimeout + kPressTimeout);
+  await tester.pump();
+  return finger;
+}
+
+/// Lets the menu over what's selected ask what the clipboard has, and show.
+Future<void> letMenuShow(WidgetTester tester) async {
+  for (var frame = 0; frame < 3; frame++) {
+    await tester.pump();
+  }
+}
+
+/// The system's handle at the end of what's selected, whose last letter is [at] of
+/// the words that read [text]; or, with [first], the one at its start.
+Offset handleDrawn(
+  WidgetTester tester,
+  String text,
+  int at, {
+  bool first = false,
+}) {
+  final letter = letterDrawn(tester, text, at);
+  return first
+      ? letter.bottomLeft + const Offset(-6, 10)
+      : letter.bottomRight + const Offset(6, 10);
+}
+
+/// Drags the handle at [from] with a finger to under the middle of [to], and lifts.
+Future<void> dragHandle(WidgetTester tester, Offset from, Rect to) async {
+  final under = Offset(to.center.dx, to.bottom + 10);
+  final finger = await tester.startGesture(from);
+  await tester.pump();
+  await finger.moveTo(Offset.lerp(from, under, .5)!);
+  await tester.pump();
+  await finger.moveTo(under);
+  await tester.pump();
+  await finger.up();
+  await letMenuShow(tester);
 }
 
 /// Presses the mouse at [from] and drags it to [to], and holds it there.
@@ -209,6 +262,31 @@ class SystemKeyboard {
             ),
       );
     }
+  }
+
+  /// Presses its Backspace, which takes the letter before the caret of what it has,
+  /// if there's one.
+  Future<void> backspace() async {
+    final was = value;
+    final at = was.selection.extentOffset;
+    if (at == 0) return;
+    await _say(
+      was
+          .replaced(TextRange(start: at - 1, end: at), '')
+          .copyWith(selection: TextSelection.collapsed(offset: at - 1)),
+    );
+  }
+
+  /// Slides its caret [by] letters, as a finger along its space does.
+  Future<void> slide(int by) async {
+    final was = value;
+    await _say(
+      was.copyWith(
+        selection: TextSelection.collapsed(
+          offset: was.selection.extentOffset + by,
+        ),
+      ),
+    );
   }
 
   /// Puts [letter] at the caret as one it's still spelling, in the place of what

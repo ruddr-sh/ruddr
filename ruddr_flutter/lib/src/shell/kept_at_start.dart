@@ -65,6 +65,28 @@ final class KeptAtStart {
     this.before,
   });
 
+  /// What this device keeps, a computer where [desktop], else a phone: the files
+  /// `main` reads by itself or gives elsewhere too, as they're given, and the rest
+  /// where each stands here.
+  KeptAtStart.here({
+    required bool desktop,
+    this.livePages,
+    this.searchEngine,
+    this.codeWrap,
+    this.reviewPages,
+    this.railChoices,
+    this.planTold,
+    this.barWindows,
+    this.builds,
+    this.handedView,
+    this.sends,
+    this.changes,
+    this.before,
+  }) : dialogFolders = desktop ? DialogFoldersFile.here() : null,
+       notificationsOff = OffKeptFile.here(),
+       pageEdits = PageEditsFile.here(),
+       counts = WriteCountFile.here();
+
   final LivePagesFile? livePages;
   final SearchEngineFile? searchEngine;
   final CodeWrapFile? codeWrap;
@@ -86,7 +108,7 @@ final class KeptAtStart {
   /// What this device says of its notifications being off (A599).
   final OffKeptFile? notificationsOff;
 
-  /// Your changes to Markdown pages that wait for Save, on a computer (A758).
+  /// Your changes to Markdown pages that wait for Save (A758).
   final PageEditsFile? pageEdits;
 
   /// This device's count of its writes of your boxes, as each launch goes on

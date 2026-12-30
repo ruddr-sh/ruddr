@@ -10,8 +10,11 @@ import 'package:ruddr_flutter/src/shell/window_place.dart' show writeWhole;
 import '../support/files_fixtures.dart';
 import '../support/page_field.dart' show SystemKeyboard;
 import '../support/page_fixtures.dart';
+import '../support/page_field.dart';
 import '../support/pages.dart';
+import '../support/phone_typing.dart';
 import '../support/read_page.dart';
+import '../support/semantics.dart';
 import 'files_markdown_test.dart'
     show
         changeBlock,
@@ -61,6 +64,8 @@ Future<void> endWindow(WidgetTester tester) =>
     tester.pumpWidget(const SizedBox());
 
 void main() {
+  readsSemantics();
+
   group('Given the file your changes are kept in, in a folder of its own,', () {
     late PageEditsFile file;
 
@@ -119,6 +124,23 @@ void main() {
         expect(kept.modeString(), any.modeString());
       },
     );
+
+    test('when they are let go of, '
+        'then the file is gone.', () async {
+      const text = 'High at ten.\n';
+      file.keep({
+        'page 7': (
+          edits: MarkdownEdits.of(1, text).replaced(1, 1, ['High at nine.']),
+          text: text,
+        ),
+      });
+      await file.written;
+
+      file.forget();
+      await file.written;
+
+      expect(file.file.existsSync(), isFalse);
+    });
 
     test('when it holds what no Ruddr wrote, '
         'then it reads as no change.', () async {
@@ -249,6 +271,26 @@ void main() {
           expect(inLiveHead(find.textContaining('change')), findsNothing);
         },
       );
+    },
+  );
+
+  testWidgets(
+    'Given a page typed in on the phone, " again" at the end of its words, as the phone ended Ruddr, '
+    'when Ruddr starts again there and the page opens, '
+    'then it reads your words, and its head counts 1 change.',
+    (tester) async {
+      const page = 'High water comes late today.\n';
+      final kept = KeptPageEdits();
+      await readOnPhone(tester, page, overrides: kept.window);
+      await writeWithPen(tester, page.trim(), before: '.');
+      await SystemKeyboard(tester).type(' again');
+      await endWindow(tester);
+
+      await readOnPhone(tester, page, overrides: kept.window);
+      await letPageSettle(tester);
+
+      expect(readBlock('High water comes late today again.'), findsOneWidget);
+      expect(inPhoneHead(find.text('1 change')), findsOneWidget);
     },
   );
 

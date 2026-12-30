@@ -10,7 +10,6 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page.dart' show AgentPageView;
 import 'package:ruddr_flutter/src/model/page_change.dart' show PageWord;
-import 'package:ruddr_flutter/src/shell/page_blocks.dart' show PageBody;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/page_field.dart' show PageField;
 import 'package:ruddr_flutter/src/shell/page_markdown.dart';
@@ -91,16 +90,6 @@ List<Rect> _placesOf(WidgetTester tester) => [
   for (final words in ['Decisions', paragraph, firstItemReads])
     tester.getRect(textOfRead(words)),
 ];
-
-/// The words the page marks as come, as a review's document does.
-String _markedWords(WidgetTester tester) => [
-  for (final body in tester.widgetList<PageBody>(
-    find.descendant(of: drawnPage, matching: find.byType(PageBody)),
-  ))
-    for (final words in body.row.part.pieces)
-      for (final (:word, :run, at: _) in words)
-        if (word == PageWord.came) run.words,
-].join();
 
 /// v2 of Design pages' Markdown page published by its agent, its paragraph written
 /// again as [paragraphV2].
@@ -381,7 +370,7 @@ void main() {
         await tester.tap(inLiveHead(find.text('1 change')));
         await letPageSettle(tester);
 
-        expect(_markedWords(tester), yours);
+        expect(wordsMarked(tester, PageWord.came), yours);
         expect(find.byKey(PageField.caret), findsNothing);
       });
 
@@ -398,7 +387,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(isCaretInRead(tester, yourItemReads), isTrue);
-          expect(_markedWords(tester), isEmpty);
+          expect(wordsMarked(tester, PageWord.came), isEmpty);
         },
       );
 
@@ -418,7 +407,7 @@ void main() {
               .chosen,
           PageMode.edit,
         );
-        expect(_markedWords(tester), yours);
+        expect(wordsMarked(tester, PageWord.came), yours);
       });
 
       testWidgets('when Save as v2 is pressed, '

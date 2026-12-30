@@ -392,6 +392,12 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// Tab, or, [back], Shift+Tab.
   PageDid? tab({bool back = false}) => _make(tabbed(caret, isBack: back));
 
+  /// Whether [tab] does anything where the caret is.
+  bool tabs({bool back = false}) {
+    final Typed(:text, :base, :extent) = tabbed(caret, isBack: back);
+    return text != value.text || base != value.extent || extent != value.extent;
+  }
+
   /// Backspace, or, [forward], Delete: what's selected, else the letter you see
   /// beside the caret.
   PageDid? erase({bool forward = false}) {

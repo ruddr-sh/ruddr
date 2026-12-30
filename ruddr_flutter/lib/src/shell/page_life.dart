@@ -366,6 +366,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     view.types(
       typing: typing,
       changes: editing.showsChanges,
+      takesAll: editing.takesAll,
       on: editing.mode == PageMode.edit,
       waits: editing.saving,
     );
@@ -374,6 +375,11 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Has the page take what you type, from your click on Edit on.
   void typesNow() {
     if (_surface case final DrawnSurface view) view.takesKeys();
+  }
+
+  /// Puts away the phone's keyboard, as you look at your changes.
+  void restsKeys() {
+    if (_surface case final DrawnSurface view) view.typedKeys.putAway();
   }
 
   /// What the versions of a Markdown page say, for the app to draw them itself

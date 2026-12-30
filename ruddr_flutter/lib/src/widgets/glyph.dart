@@ -316,6 +316,42 @@ abstract final class Glyphs {
     ),
   ]);
 
+  /// `#i-undo` (design page 151): Undo, and the same the other way round, Redo.
+  static const undo = GlyphData([
+    PathMark(
+      'M5.8 4.3L3 7.1l2.8 2.8M3.2 7.1h6.2a3.4 3.4 0 0 1 0 6.8H7.6',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+  static const redo = GlyphData([
+    PathMark(
+      'M10.2 4.3L13 7.1l-2.8 2.8M12.8 7.1H6.6a3.4 3.4 0 0 0 0 6.8h1.8',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
+  /// `#i-out1` and `#i-in1` (design page 151): a list's item a level out, and in.
+  static const moveOut = GlyphData([
+    PathMark(
+      'M8 3.5h5.5M8 8h5.5M2.5 12.5h11M5.1 5L2.5 7.2l2.6 2.2',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+  static const moveIn = GlyphData([
+    PathMark(
+      'M8 3.5h5.5M8 8h5.5M2.5 12.5h11M2.5 5l2.6 2.2L2.5 9.4',
+      stroke: 1.4,
+      cap: StrokeCap.round,
+      join: StrokeJoin.round,
+    ),
+  ]);
+
   /// `#i-fresh` (design page 17): Start fresh, a turn back to the start.
   static const fresh = GlyphData([
     PathMark(
