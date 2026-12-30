@@ -1057,6 +1057,7 @@ final class ServerBackend implements Backend {
                 ],
                 null => null,
               },
+              shows: (opens?.call() ?? opensOn)?.value,
             )
             .expand((event) {
               if (again && event.kind == wire.ChatModelEventKind.listed) {

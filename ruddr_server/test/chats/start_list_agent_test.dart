@@ -88,10 +88,10 @@ void main() {
 
       group(
         'Given a Claude chat whose record holds your message "Plan the parser.", its server stopped, '
-        'then started again with its transcripts\' catch-up held, so the rail\'s rows wait for it,',
+        'then started again with its transcripts\' catch-up held,',
         () {
           late ChatWorld after;
-          final reading = Completer<void>();
+          late int chatId;
           final letGo = Completer<void>();
 
           setUpAll(() async {
@@ -100,6 +100,7 @@ void main() {
             });
             final before = await ChatWorld.start(sessionBuilder);
             final agent = await before.launch();
+            chatId = agent.chatId;
             await before.recordFor(agent, [
               claudePrompt(
                 'p1',
@@ -108,6 +109,7 @@ void main() {
               ),
             ], session: 's427-held');
             await before.close();
+            final reading = Completer<void>();
             after = await ChatWorld.start(
               sessionBuilder,
               core: before.core,
@@ -123,70 +125,60 @@ void main() {
           });
 
           group(
-            'when the rail watches the list, a chat is launched as its rows wait, '
-            'and the catch-up is let go,',
+            'when the rail watches the list, a chat is launched, '
+            'and the catch-up is then let go,',
             () {
               final events = <ChatListEvent>[];
-              late List<ChatListEvent> toldAsLaunched;
+              late List<ChatListEvent> toldWhileHeld;
               late AgentView launched;
-              late bool addedAfter;
 
               setUpAll(() async {
                 final watch = after.list.watchList().listen(events.add);
                 addTearDown(watch.cancel);
-                launched = await after.launch();
-                await until(
-                  () => after.list.rowOf(launched.chatId) != null,
-                  what: 'the rail\'s rows to hold the launched chat',
-                );
-                toldAsLaunched = [...events];
-                letGo.complete();
                 await until(
                   () => events.isNotEmpty,
                   what: 'the rail\'s first snapshot',
                 );
-                // What must not come: the launched chat added again.
-                try {
-                  await until(
-                    () => events.any(
-                      (event) =>
-                          event.kind == ChatListEventKind.added &&
-                          event.row?.chatId == launched.chatId,
-                    ),
-                    within: absentFor,
-                    what: 'the launched chat added after the snapshot',
-                  );
-                  addedAfter = true;
-                } on TimeoutException {
-                  addedAfter = false;
-                }
-              });
-
-              test('then the rail is told nothing as the chat comes.', () {
-                expect(toldAsLaunched, isEmpty);
+                toldWhileHeld = [...events];
+                launched = await after.launch();
+                await until(
+                  () => events.any(
+                    (event) => event.row?.chatId == launched.chatId,
+                  ),
+                  what: 'the launched chat told',
+                );
+                letGo.complete();
+                await untilDone(
+                  after.list.summarized,
+                  'every chat\'s transcripts read',
+                );
               });
 
               test(
-                'then its first event is the snapshot, holding the launched chat (S427).',
+                'then its first event is the snapshot, holding the chat before its transcripts are read (S840).',
                 () {
+                  final first = toldWhileHeld.first;
+
                   expect(
                     (
-                      events.first.kind,
-                      events.first.rows?.any(
-                        (row) => row.chatId == launched.chatId,
-                      ),
+                      first.kind,
+                      first.rows?.any((row) => row.chatId == chatId),
                     ),
                     (ChatListEventKind.snapshot, true),
                   );
                 },
               );
 
-              test(
-                'then the launched chat is never added after the snapshot that holds it.',
-                () {
-                  expect(addedAfter, isFalse);
-                },
-              );
+              test('then the launched chat is added once (S427).', () {
+                expect(
+                  [
+                    for (final event in events)
+                      if (event.kind == ChatListEventKind.added)
+                        event.row?.chatId,
+                  ],
+                  [launched.chatId],
+                );
+              });
             },
           );
         },

@@ -21,11 +21,10 @@ import 'team/support/team_support.dart';
 /// is first ready, and on nothing else (S545; docs/probes/s544-start-ready.md):
 /// the reviews' follows and New project's folders go then, so their git
 /// holds none of the start's reads up, a recovery from hc's retry among
-/// them, whatever hc does before. Bring in's list is read only once it
-/// looks (L594). Each runs the compiled server of a project, the
-/// review of a chat started in it and a chat whose read the test holds, so
-/// that the list is ready only once the test lets that read go, on a fake
-/// hc.
+/// them, whatever hc does before. The list is ready once hc gave its snapshot,
+/// and waits for no chat's transcript (S840). Bring in's list is read only once
+/// it looks (L594). Each runs the compiled server of a project, the review of a
+/// chat started in it and a chat whose read the test holds, on a fake hc.
 void main() {
   /// A program at [path] that writes down each run, its folder and its
   /// arguments, in [log], then runs [then], or prints [prints].
@@ -90,26 +89,20 @@ void main() {
     );
   }
 
-  /// Makes [path] a FIFO, so a read of it waits for a writer. Gives what
-  /// lets that read go, once: a writer comes, an empty file takes the
+  /// Makes [path] a FIFO, so a read of it waits for a writer, till
+  /// the test or group's end lets it go: a writer comes, an empty file takes the
   /// FIFO's place for the reads after, and the writer goes, so the read
-  /// ends. The test or group's end lets it go too.
-  Future<Future<void> Function()> heldAt(String path) async {
+  /// ends.
+  Future<void> heldAt(String path) async {
     final made = await Process.run('mkfifo', [path]);
     if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
-    var gone = false;
-    Future<void> letGo() async {
-      if (gone) return;
-      gone = true;
+    addTearDown(() async {
       // Read and write, so it waits for no reader.
       final writer = await File(path).open(mode: FileMode.write);
       await File(path).delete();
       await File(path).writeAsString('');
       await writer.close();
-    }
-
-    addTearDown(letGo);
-    return letGo;
+    });
   }
 
   /// Starts the server of [repository]'s project, the review of a chat
@@ -117,24 +110,21 @@ void main() {
   /// with stand-ins of git and Orca that write down each run in
   /// [scratch]'s `git-runs` and `orca-runs`, on [core]; reads the review
   /// once, runs [before] on it, then stops it, holds that chat's read
-  /// ([heldAt]), and starts it again, its runs written down from then on,
-  /// hc holding its first snapshot unless [holdsReply] is false. Gives the
-  /// server, hc's held connection, if any, an app paired with it, the
-  /// review's id, and what lets the held read go.
+  /// ([heldAt]), and starts it again, its runs written down from then on, hc
+  /// holding its first snapshot. Gives the server, hc's held connection, an app
+  /// paired with it, and the review's id.
   Future<
     ({
       StartedServer server,
-      FakeHcClient? held,
+      FakeHcClient held,
       Client app,
       int review,
-      Future<void> Function() letGo,
     })
   >
   startedAgain(
     String repository, {
     required FakeHcCore core,
     required String scratch,
-    bool holdsReply = true,
     Future<void> Function(StartedServer first)? before,
   }) async {
     final transcript = '$scratch/held';
@@ -182,24 +172,16 @@ void main() {
       final log = File('$scratch/$runs');
       if (log.existsSync()) await log.delete();
     }
-    final letGo = await heldAt(transcript);
-    core.holdSubscribeReply = holdsReply;
+    await heldAt(transcript);
+    core.holdSubscribeReply = true;
     final subscribing = core.nextSubscriber();
     final server = await first.restarted();
     addTearDown(server.stop);
-    final held = holdsReply
-        ? await untilDone(subscribing, 'hc asked for its snapshot')
-        : null;
+    final held = await untilDone(subscribing, 'hc asked for its snapshot');
     final app = Client('http://127.0.0.1:${server.port}/')
       ..authKeyProvider = PairedKey(token);
     addTearDown(app.close);
-    return (
-      server: server,
-      held: held,
-      app: app,
-      review: review,
-      letGo: letGo,
-    );
+    return (server: server, held: held, app: app, review: review);
   }
 
   /// The [runs] written down once there is one, [what] it would be, or none
@@ -217,25 +199,26 @@ void main() {
     return runs();
   }
 
-  /// What [scratch]'s stand-ins wrote down from the server's start till
-  /// now, the list held: git's runs in each of [folders], and Orca's. Once
-  /// hc gave [server] its snapshot, as it says, it watches them for
-  /// [absentFor], so that one set off then is among them.
-  Future<List<String>> runsTillReady(
-    StartedServer server,
+  /// What [scratch]'s stand-ins wrote down from the server's start till now,
+  /// hc's snapshot held: git's runs in each of [folders], and Orca's. It watches
+  /// them for [absentFor].
+  Future<List<String>> runsTillNow(
     String scratch, {
     required List<String> folders,
-  }) async {
-    await server.untilSaid('hc: connected to hc');
-    return runsWithin(
-      absentFor,
-      () => [
-        for (final folder in folders)
-          ...runsOf(runsIn('$scratch/git-runs'), folder),
-        ...runsIn('$scratch/orca-runs'),
-      ],
-      what: 'a run of git or Orca before the list is ready',
-    );
+  }) => runsWithin(
+    absentFor,
+    () => [
+      for (final folder in folders)
+        ...runsOf(runsIn('$scratch/git-runs'), folder),
+      ...runsIn('$scratch/orca-runs'),
+    ],
+    what: 'a run of git or Orca before the list is ready',
+  );
+
+  /// Gives [to], which asked for it, [core]'s snapshot, held till now.
+  void giveSnapshot(FakeHcCore core, FakeHcClient to) {
+    core.holdSubscribeReply = false;
+    to.pushFrames([snapshotOf(core)]);
   }
 
   /// A repository whose branch "sledding" changes README.md from "Sled" to
@@ -262,7 +245,7 @@ void main() {
   group(
     'Given a repository whose branch "sledding" changes README.md from "Sled" to "Sled, sledding", checked out, the server started with a project of it, the review of a chat started there and a chat whose read the test holds, its git and Orca stand-ins that write down each run, '
     'and a session of Claude\'s found in its home, run in a repository "harbor", '
-    'and the server started again, hc answering it at once, and a commit made on "sledding" meanwhile,',
+    'and the server started again, hc holding its first snapshot, and a commit made on "sledding" meanwhile,',
     () {
       late String repository;
       late String harbor;
@@ -270,20 +253,20 @@ void main() {
       late StartedServer server;
       late Client app;
       late int review;
-      late Future<void> Function() letGo;
+      late FakeHcCore core;
+      late FakeHcClient held;
       late String pushed;
 
       setUpAll(() async {
         repository = await sleddingRepository();
         harbor = await gitRepository(name: 'harbor');
         scratch = await newScratch('first-snapshot');
-        final core = await FakeHcCore.start();
+        core = await FakeHcCore.start();
         addTearDown(core.stop);
-        (:server, held: _, :app, :review, :letGo) = await startedAgain(
+        (:server, :held, :app, :review) = await startedAgain(
           repository,
           core: core,
           scratch: scratch,
-          holdsReply: false,
           before: (first) => claudeSessionIn(
             first.home,
             folder: harbor,
@@ -300,7 +283,7 @@ void main() {
       });
 
       group(
-        'when the app opens the chat list, the test lets the held read go once hc gave its snapshot, and Bring in looks a while after git ran in harbor,',
+        'when the app opens the chat list, hc gives its snapshot, and Bring in looks a while after git ran in harbor,',
         () {
           late List<String> beforeReady;
           late List<String> gitAfter;
@@ -312,12 +295,11 @@ void main() {
 
           setUpAll(() async {
             final listing = app.chats.watchList().first;
-            beforeReady = await runsTillReady(
-              server,
+            beforeReady = await runsTillNow(
               scratch,
               folders: [repository, harbor],
             );
-            await letGo();
+            giveSnapshot(core, held);
             listed = await untilDone(listing, 'the list\'s snapshot');
             followed = (await untilDone(
               app.reviews
@@ -357,9 +339,12 @@ void main() {
             },
           );
 
-          test('then the list\'s first event is its snapshot.', () {
-            expect(listed.kind, ChatListEventKind.snapshot);
-          });
+          test(
+            'then the list\'s first event is its snapshot, waiting for no chat\'s read (S840).',
+            () {
+              expect(listed.kind, ChatListEventKind.snapshot);
+            },
+          );
 
           test(
             'then the review\'s card comes to the commit made meanwhile, its head.',
@@ -412,16 +397,15 @@ void main() {
       late String scratch;
       late FakeHcCore core;
       late StartedServer server;
-      late FakeHcClient? held;
+      late FakeHcClient held;
       late Client app;
-      late Future<void> Function() letGo;
 
       setUpAll(() async {
         repository = await sleddingRepository();
         scratch = await newScratch('first-snapshot-retry');
         core = await FakeHcCore.start();
         addTearDown(core.stop);
-        (:server, :held, :app, review: _, :letGo) = await startedAgain(
+        (:server, :held, :app, review: _) = await startedAgain(
           repository,
           core: core,
           scratch: scratch,
@@ -429,7 +413,7 @@ void main() {
       });
 
       group(
-        'when the app opens the chat list, hc drops its first connection and gives its snapshot to the next, and the test lets the held read go once hc gave it,',
+        'when the app opens the chat list, hc drops its first connection and gives its snapshot to the next, once it asked for it a while,',
         () {
           late List<String> beforeReady;
           late ChatListEvent listed;
@@ -437,19 +421,13 @@ void main() {
           setUpAll(() async {
             final listing = app.chats.watchList().first;
             final reconnecting = core.nextSubscriber();
-            held!.drop();
+            held.drop();
             final retry = await untilDone(
               reconnecting,
               'hc asked again for its snapshot',
             );
-            core.holdSubscribeReply = false;
-            retry.pushFrames([snapshotOf(core)]);
-            beforeReady = await runsTillReady(
-              server,
-              scratch,
-              folders: [repository],
-            );
-            await letGo();
+            beforeReady = await runsTillNow(scratch, folders: [repository]);
+            giveSnapshot(core, retry);
             listed = await untilDone(listing, 'the list\'s snapshot');
           });
 
@@ -478,14 +456,13 @@ void main() {
       late FakeHcCore core;
       late StartedServer server;
       late Client app;
-      late Future<void> Function() letGo;
 
       setUpAll(() async {
         repository = await sleddingRepository();
         scratch = await newScratch('first-snapshot-late-core');
         core = await FakeHcCore.start();
         addTearDown(core.stop);
-        (:server, held: _, :app, review: _, :letGo) = await startedAgain(
+        (:server, held: _, :app, review: _) = await startedAgain(
           repository,
           core: core,
           scratch: scratch,
@@ -493,7 +470,7 @@ void main() {
       });
 
       group(
-        'when the app opens the chat list, hc\'s core goes with its socket during its first subscription, the server finds none there as it asks again, and the core comes back to give its snapshot, and the test lets the held read go once hc gave it,',
+        'when the app opens the chat list, hc\'s core goes with its socket during its first subscription, the server finds none there as it asks again, and the core comes back and gives its snapshot, once the server asked for it a while,',
         () {
           late List<String> beforeReady;
           late ChatListEvent listed;
@@ -509,14 +486,8 @@ void main() {
               reconnecting,
               'hc asked again for its snapshot',
             );
-            core.holdSubscribeReply = false;
-            retry.pushFrames([snapshotOf(core)]);
-            beforeReady = await runsTillReady(
-              server,
-              scratch,
-              folders: [repository],
-            );
-            await letGo();
+            beforeReady = await runsTillNow(scratch, folders: [repository]);
+            giveSnapshot(core, retry);
             listed = await untilDone(listing, 'the list\'s snapshot');
           });
 

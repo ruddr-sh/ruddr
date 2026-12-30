@@ -15,7 +15,7 @@ import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
 import '../numbered_rows.dart';
 import '../one_line.dart';
-import '../reads_aside.dart' show ReadAside;
+import '../reads_aside.dart' show ReadAside, ReadsOver;
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
@@ -129,11 +129,13 @@ final class ThreadService implements ThreadIndex {
   StreamSubscription<({int chatId, TailEvent event})>? _tail;
   StreamSubscription<({int chatId, String item, String sendId})>? _typings;
 
-  /// The writes of the threads' rows and their files, one at a time, in the
-  /// order the server took them. None of them waits for a transcript's read
-  /// or for a message's typing (S600): what a write needs of a transcript
-  /// is read before it, and your words go to their agent after it.
-  final _writes = Serial('threads');
+  /// The writes of the threads' rows and their files, one at a time for each
+  /// chat, in the order the server took them: none waits for another chat's,
+  /// so one held holds that chat's threads alone (S840). None of them waits for
+  /// a transcript's read or for a message's typing (S600): what a write needs
+  /// of a transcript is read before it, and your words go to their agent after
+  /// it.
+  final _writes = KeyedSerial<int>('threads');
 
   /// Your messages to each chat's agent, in its threads, by its chat: each
   /// waits for the ones before it to be taken, their rows written, so its
@@ -158,9 +160,24 @@ final class ThreadService implements ThreadIndex {
   /// ([_settle]), each until what it read is kept.
   final _runs = ReadsUnderWay<int>();
 
-  /// Reads the threads and their spans, then follows the chats' tails.
-  /// Call it after the chats load and before the rail's rows start: a
-  /// tail's first lines find their threads.
+  /// Each chat with threads as the server starts, until it's recovered
+  /// ([_recover]; [catchingUp]).
+  final _catchingUp = <int, Future<void>>{};
+
+  /// Done once it closes: what hasn't begun to be recovered then never does.
+  final _closing = Completer<void>();
+
+  @override
+  Future<void>? catchingUp(int chatId) => _catchingUp[chatId];
+
+  /// Reads the threads and their spans as they were kept, then follows the
+  /// chats' tails. Call it after the chats load and before the rail's rows
+  /// start: a tail's first lines find their threads.
+  ///
+  /// Nothing here waits for a transcript, or a look for one (S840): what each
+  /// chat's threads recover from theirs comes once the list began
+  /// ([ChatList.begun]; [_recover]), and only what shows that chat waits for
+  /// it ([catchingUp]).
   Future<void> start() async {
     final (rows, spans) = await withSession(
       (session) async => (
@@ -177,21 +194,41 @@ final class ThreadService implements ThreadIndex {
     await _readWords(rows);
     transcripts.threads = this;
     agents.threads = this;
-    await _squareSpans();
-    final chatIds = {for (final row in rows) row.chatId};
+    final begins = Future.any([list.begun, _closing.future]);
+    final chatIds = {for (final row in rows) row.chatId, ..._spans.keys};
     for (final chatId in chatIds) {
-      await readOn(chatId);
+      _catchingUp[chatId] = begins.then((_) => _recover(chatId)).whenComplete(
+        () {
+          _catchingUp.remove(chatId);
+          _tellRow(chatId);
+        },
+      );
     }
     if (!_read.isCompleted) _read.complete();
     _tail = list.tailEvents.listen(_onTail);
     _typings = agents.sendOnce.typings.listen(_onTyped);
     chatIds.forEach(_tellRow);
-    // And the lines of the messages the record held alone, come late, that a
-    // server before kept without the threads on them.
+  }
+
+  /// What a start recovers of chat [chatId]'s threads from its transcripts,
+  /// apart from every other chat's: the file each of their lines is in now,
+  /// looked for where Claude moved or removed it ([_squareSpans]), and what
+  /// came while the server was away ([readOn]); then, waited for by nothing,
+  /// the lines of the messages the record held alone, come late, that a server
+  /// before kept without the threads on them ([_onLines]).
+  Future<void> _recover(int chatId) async {
+    if (_closing.isCompleted) return;
+    try {
+      await _squareSpans(chatId);
+    } on Object catch (error) {
+      _log('could not tell where chat $chatId\'s threads are now: $error');
+    }
+    await readOn(chatId);
     _onLines([
-      for (final row in rows)
-        if (row.fromItem case final from? when SendOnce.isUnseenItem(from))
-          row.id!,
+      for (final row in _threads.values)
+        if (row.chatId == chatId)
+          if (row.fromItem case final from? when SendOnce.isUnseenItem(from))
+            row.id!,
     ]);
   }
 
@@ -204,7 +241,8 @@ final class ThreadService implements ThreadIndex {
   ///
   /// So it's read twice as the server starts: before any row, page or tail
   /// reads the chat, which then draw no thread's lines as the chat's
-  /// ([start]); and as its tail opens, a while later, for what came between.
+  /// ([catchingUp]); and as its tail opens, a while later, for what came
+  /// between.
   /// It reads from where a line of theirs may stand that none told
   /// ([_untoldFrom]): for most chats, nothing.
   @override
@@ -216,7 +254,9 @@ final class ThreadService implements ThreadIndex {
       for (final event in events) {
         _onTail((chatId: chatId, event: event));
       }
-      await _writes.idle;
+      await _writes.idleOf(chatId);
+    } on ReadsOver {
+      // The server stops: the next start reads it.
     } on Object catch (error) {
       _log('could not read chat $chatId on for its threads: $error');
     } finally {
@@ -261,25 +301,24 @@ final class ThreadService implements ThreadIndex {
         );
   }
 
-  /// Has each span name the file its transcript is in, as its row says it: a
-  /// session may have been found in another file before the threads heard of
-  /// any (S778), as hc's first snapshot comes while they start, or as a server
-  /// stopped between the two. A session's file is named by its id. What moves
-  /// from here on, they hear ([transcriptMoved]).
-  Future<void> _squareSpans() async {
-    final paths = await transcripts.pathsOf({..._spans.keys});
-    for (final MapEntry(key: chatId, value: spans) in _spans.entries) {
-      final its = paths[chatId] ?? const <String, String>{};
-      for (final from in {for (final span in spans) span.path}) {
-        if (its.containsValue(from)) continue;
-        for (final MapEntry(key: session, value: to) in its.entries) {
-          if (from.contains(session)) {
-            transcriptMoved(chatId, from: from, to: to);
-          }
+  /// Has each span of chat [chatId] name the file its transcript is in, as its
+  /// row says it: a session may have been found in another file before the
+  /// threads heard of any (S778), as hc's first snapshot comes while they start,
+  /// or as a server stopped between the two. A session's file is named by its
+  /// id. What moves from here on, they hear ([transcriptMoved]).
+  Future<void> _squareSpans(int chatId) async {
+    final spans = _spans[chatId];
+    if (spans == null) return;
+    final its = await transcripts.pathsOf(chatId);
+    for (final from in {for (final span in spans) span.path}) {
+      if (its.containsValue(from)) continue;
+      for (final MapEntry(key: session, value: to) in its.entries) {
+        if (from.contains(session)) {
+          transcriptMoved(chatId, from: from, to: to);
         }
       }
     }
-    await _writes.idle;
+    await _writes.idleOf(chatId);
   }
 
   /// Forgets the threads of [chatIds], deleted (S101; agents.md, Delete):
@@ -314,8 +353,10 @@ final class ThreadService implements ThreadIndex {
 
   /// Completes once what the threads were told so far is kept: the tails'
   /// spans, their runs read on, and their agent's words, and the calls
-  /// under way, your messages' typing among them.
+  /// under way, your messages' typing among them; as the server starts, once
+  /// each chat is read on too ([catchingUp]).
   Future<void> get written async {
+    await Future.wait([..._catchingUp.values]);
     await _writes.idle;
     while (_runs.count > 0 || _sending.isNotEmpty) {
       await _runs.idle;
@@ -325,6 +366,7 @@ final class ThreadService implements ThreadIndex {
   }
 
   Future<void> close() async {
+    if (!_closing.isCompleted) _closing.complete();
     await _tail?.cancel();
     await _typings?.cancel();
     await written;
@@ -452,7 +494,13 @@ final class ThreadService implements ThreadIndex {
     Set<int>? only,
   }) async {
     await _read.future;
-    return _write(() async {
+    // In the turns of every chat with threads at once, one starting among them,
+    // as one transaction writes them all.
+    final chats = {
+      for (final row in _threads.values) row.chatId,
+      ..._starting.keys,
+    };
+    return _writes.runAll(chats, () async {
       final left = <String>{};
       final moving = <ChatThread>[];
       for (final row in _threads.values) {
@@ -719,7 +767,7 @@ final class ThreadService implements ThreadIndex {
         );
     ChatThread? started;
     attempt.taking = (record) async {
-      await _write(() async {
+      await _write(chatId, () async {
         if (standing != null) {
           if (record != null) await _writeRecord(record);
           return;
@@ -756,7 +804,7 @@ final class ThreadService implements ThreadIndex {
       );
     } on Object catch (error) {
       if (started case final row? when attempt.wentNowhere) {
-        await _write(() => _forget(row, why: error));
+        await _write(chatId, () => _forget(row, why: error));
       }
       rethrow;
     } finally {
@@ -862,7 +910,7 @@ final class ThreadService implements ThreadIndex {
     };
     _Going? going;
     attempt.taking = (record) async {
-      going = await _write(() => _tookYours(threadId, record));
+      going = await _write(chatId, () => _tookYours(threadId, record));
       taken();
     };
     try {
@@ -882,7 +930,7 @@ final class ThreadService implements ThreadIndex {
       // answer was lost may have, and stays yours in (S301), and so does
       // one a stop broke off, which the next start types (S307).
       if (going case final going? when attempt.wentNowhere) {
-        await _write(() => _takeBack(threadId, going));
+        await _write(chatId, () => _takeBack(threadId, going));
       }
       rethrow;
     } finally {
@@ -993,8 +1041,7 @@ final class ThreadService implements ThreadIndex {
   /// Throws [AgentException] `notFound` for no such thread.
   Future<ChatThread> resolve(int threadId, {String? sendId}) async {
     await _read.future;
-    _rowOf(threadId);
-    return _write(() async {
+    return _write(_rowOf(threadId).chatId, () async {
       final row = _rowOf(threadId);
       if (sendId != null && row.resolveSendId == sendId) return _view(row);
       return _view(await _resolved(row, sendId: sendId));
@@ -1010,8 +1057,7 @@ final class ThreadService implements ThreadIndex {
   /// Throws [AgentException] `notFound` for no such thread.
   Future<ChatThread> read(int threadId, {DateTime? upTo}) async {
     await _read.future;
-    _rowOf(threadId);
-    return _write(() async {
+    return _write(_rowOf(threadId).chatId, () async {
       final row = _rowOf(threadId);
       final (latest, read) = (row.agentAt, row.readAt);
       if (latest == null || read == latest) return _view(row);
@@ -1040,7 +1086,7 @@ final class ThreadService implements ThreadIndex {
     final topic = typed.isNotEmpty
         ? typed
         : _firstWords(await _firstMessageOf(_rowOf(threadId)));
-    return _write(() async {
+    return _write(_rowOf(threadId).chatId, () async {
       final row = _rowOf(threadId);
       if (row.topic == topic) return _view(row);
       return _view(await _update(row.copyWith(topic: topic)));
@@ -1062,7 +1108,7 @@ final class ThreadService implements ThreadIndex {
     if (text.isEmpty) {
       throw _invalid('open needs its first message');
     }
-    return _write(() async {
+    return _write(caller.id!, () async {
       final now = _now().toUtc();
       final row = await _insert(
         ChatThread(
@@ -1101,7 +1147,7 @@ final class ThreadService implements ThreadIndex {
     final text = DecisionService.trimmedMarkdown(markdown);
     if (text.isEmpty) throw _invalid('reply needs its message');
     final threadId = _named(caller.id!, thread);
-    return _write(() async {
+    return _write(caller.id!, () async {
       final now = _now().toUtc();
       final row = _rowOf(threadId);
       await _addMessage(row, text, now);
@@ -1132,7 +1178,7 @@ final class ThreadService implements ThreadIndex {
     final caller = await team.callerOf(token);
     await _read.future;
     final threadId = _named(caller.id!, thread);
-    return _write(() async {
+    return _write(caller.id!, () async {
       final row = await _resolved(_rowOf(threadId), byAgent: true);
       return 't${row.number} · resolved';
     });
@@ -1173,10 +1219,12 @@ final class ThreadService implements ThreadIndex {
             ) when isAgentWords(item) && !item.queued)
               (threadId: threadId, at: item.at, place: place),
         ];
-        if (words.isNotEmpty) _inTurn(() => _answered(told.chatId, words));
+        if (words.isNotEmpty) {
+          _inTurn(told.chatId, () => _answered(told.chatId, words));
+        }
       // Its last transcript's runs end as it read them.
       case TailSwitched():
-        _inTurn(() async => _settleOpen(chatId: told.chatId));
+        _inTurn(told.chatId, () async => _settleOpen(chatId: told.chatId));
       default:
     }
   }
@@ -1196,7 +1244,7 @@ final class ThreadService implements ThreadIndex {
     _knowSpan(
       kept == null ? span : kept.copyWith(end: span.end, kind: span.kind),
     );
-    _inTurn(() async {
+    _inTurn(span.chatId, () async {
       // As it stands by its turn; none once its chat is deleted.
       if (_keptOf(span) case final known?) await _storeSpan(known);
       if (begins) _settle(span);
@@ -1442,7 +1490,7 @@ final class ThreadService implements ThreadIndex {
     if (run == null) return true;
     final answersNoOne = answered && run.whole && run.words == null;
     final heard = answersNoOne ? await _heardBesides(before, its) : null;
-    return _write(() async {
+    return _write(span.chatId, () async {
       final row = _threads[span.threadId];
       if (row == null) return true;
       var kept = _keptOf(span) ?? span;
@@ -1852,7 +1900,7 @@ final class ThreadService implements ThreadIndex {
     if (before == null || fromItem == null) return;
     final now = await transcripts.messageAt(before.chatId, fromItem);
     if (now == null || now.line == null) return;
-    await _write(() async {
+    await _write(before.chatId, () async {
       final row = _threads[threadId];
       if (row == null || row.fromItem != fromItem) return;
       await _keepFrom(row, now);
@@ -2012,7 +2060,7 @@ final class ThreadService implements ThreadIndex {
     int chatId, {
     required String from,
     required String to,
-  }) => _inTurn(() async {
+  }) => _inTurn(chatId, () async {
     // Back in a file it once left, it's there again.
     (_moved[chatId] ??= {})
       ..remove(to)
@@ -2130,13 +2178,15 @@ final class ThreadService implements ThreadIndex {
     }
   }
 
-  /// Runs [write] after the writes before it, one at a time.
-  Future<T> _write<T>(Future<T> Function() write) => _writes.run(write);
+  /// Runs [write] of chat [chatId]'s threads after that chat's writes before it,
+  /// one at a time.
+  Future<T> _write<T>(int chatId, Future<T> Function() write) =>
+      _writes.run(chatId, write);
 
-  /// [write] in its turn, its failure logged.
-  void _inTurn(Future<void> Function() write) {
+  /// [write] in chat [chatId]'s turn, its failure logged.
+  void _inTurn(int chatId, Future<void> Function() write) {
     unawaited(
-      _write(write).catchError((Object error) {
+      _write(chatId, write).catchError((Object error) {
         _log('could not keep a thread: $error');
       }),
     );

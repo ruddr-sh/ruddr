@@ -180,6 +180,7 @@ final class _Told extends FakeApi {
     wire.ChatView? view, {
     bool cards = false,
     List<wire.HeldChat>? holds,
+    int? shows,
   }) {
     openings.add(StreamController<wire.ChatModelEvent>());
     return telling.stream;

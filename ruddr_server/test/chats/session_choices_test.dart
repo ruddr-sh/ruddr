@@ -230,6 +230,93 @@ void main() {
       );
 
       group(
+        'Given a Claude chat its row keeps in plan mode, resumed so, then cleared to session "c-long", whose transcript names acceptEdits at its start alone, 10 MiB of replies before its end, and paused,',
+        () {
+          late PauseWorld world;
+          late AgentView agent;
+          late String? kept;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(builder);
+            agent = await idleChat(
+              world,
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: await workFolder(),
+                model: 'haiku',
+                effort: 'low',
+              ),
+              session: 'c-plan',
+              lines: [
+                claudePermissionMode('plan'),
+                claudeReply(
+                  'planned',
+                  'Planned.',
+                  ended.subtract(const Duration(minutes: 1)),
+                  tokens: 30000,
+                  requestedModel: 'claude-haiku-5-5',
+                  effort: 'low',
+                ),
+                claudeTurnEnd(
+                  'planned-end',
+                  ended.subtract(const Duration(minutes: 1)),
+                ),
+              ],
+              ended: ended.subtract(const Duration(minutes: 1)),
+            );
+            await world.pauses.pause(agent.chatId);
+            kept = world.agents.chat(agent.chatId)!.permissionMode;
+            final back = await world.agents.resume(agent.chatId);
+            final path = '${(await scratchFolder()).path}/c-long.jsonl';
+            await writeLines(path, [
+              claudePermissionMode('acceptEdits'),
+              for (var n = 0; n < 160; n++)
+                claudeReply(
+                  'long-$n',
+                  'tide ' * (64 * 1024 ~/ 5),
+                  ended,
+                  tokens: 40000,
+                  requestedModel: 'claude-haiku-5-5',
+                  effort: 'low',
+                ),
+              claudeTurnEnd('long-end', ended),
+            ]);
+            await world.labelSession(
+              back.id,
+              sessionId: 'c-long',
+              path: path,
+              source: 'clear',
+              at: ended,
+            );
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.lastTurnEndedAt == ended,
+            );
+            await world.status(back.id, 'idle');
+            await world.pauses.pause(agent.chatId);
+          });
+
+          test(
+            'when you resume it, '
+            'then hc runs Claude in the plan mode its row keeps, its transcript\'s start never read (S840).',
+            () async {
+              await world.agents.resume(agent.chatId);
+              final argv = world.runsOf(agent.chatId).last;
+
+              expect(
+                (kept, argv.sublist(argv.indexOf('--model')).join(' ')),
+                (
+                  'plan',
+                  '--model claude-haiku-5-5 --effort low --permission-mode plan --resume c-long',
+                ),
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat launched with --model haiku --effort low, reporting session "c-none", '
         'whose transcript names no model, effort or permission mode, and no status line labels, paused,',
         () {

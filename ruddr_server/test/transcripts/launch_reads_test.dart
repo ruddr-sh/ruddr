@@ -107,6 +107,74 @@ void main() {
     },
   );
 
+  /// As many replies of 64 KB as make [mib] MiB, each by claude-opus-5-5 at
+  /// high, none naming a permission mode.
+  List<String> replies({required int mib}) => [
+    for (var n = 0; n < mib * 16; n++)
+      claudeReply(
+        'long-$n',
+        'tide ' * (64 * 1024 ~/ 5),
+        at,
+        tokens: 20000,
+        requestedModel: 'claude-opus-5-5',
+        effort: 'high',
+      ),
+  ];
+
+  group(
+    'Given a Claude transcript that names plan mode, then 2 MiB of one turn that names none,',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/long-turn.jsonl';
+        await writeLines(path, [
+          claudePermissionMode('plan'),
+          ...replies(mib: 2),
+        ]);
+      });
+
+      test(
+        'when its choices are read, '
+        'then they are claude-opus-5-5, high, and plan.',
+        () async {
+          expect(await launchNamedIn(AgentKind.claude, path), (
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            permissionMode: 'plan',
+          ));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript that names plan mode at its start, then 10 MiB of replies that name none, as a Claude Code that stopped naming it writes one (S840),',
+    () {
+      late String path;
+
+      setUp(() async {
+        path = '${(await scratchFolder()).path}/unnamed.jsonl';
+        await writeLines(path, [
+          claudePermissionMode('plan'),
+          ...replies(mib: 10),
+        ]);
+      });
+
+      test(
+        'when its choices are read, '
+        'then they are claude-opus-5-5 and high, and no mode, its start never read.',
+        () async {
+          expect(await launchNamedIn(AgentKind.claude, path), (
+            model: 'claude-opus-5-5',
+            effort: 'high',
+            permissionMode: null,
+          ));
+        },
+      );
+    },
+  );
+
   group(
     'Given a Codex rollout whose turns ran gpt-6 at low on never, then gpt-6-luna at medium on on-request,',
     () {

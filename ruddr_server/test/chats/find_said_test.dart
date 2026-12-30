@@ -7,17 +7,20 @@ import 'package:ruddr_server/src/chats/compactions.dart';
 import 'package:ruddr_server/src/chats/pauses.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
+import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart' show askNote;
 import 'package:ruddr_server/src/transcripts/kept_look.dart' show KeptLook;
 import 'package:test/test.dart';
 
 import '../decisions/support/decision_world.dart';
+import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../support/sessions.dart' show asAgent, asOwner;
 import '../threads/support/thread_world.dart';
 import '../transcripts/image_paths_test.dart' show png;
 import '../transcripts/support/fixtures.dart' show scratchFolder, writeLines;
+import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
     show
         claudeImagePrompt,
@@ -398,12 +401,20 @@ void main() {
     );
 
     group(
-      'Given a chat that said "The tide is in.", kept, its transcript deleted since, and its server started again, which has listed no chat yet,',
+      'Given a chat that said "The tide is in.", kept, its transcript deleted since, and its server started again, which has listed no chat yet, hc\'s first word still to come,',
       () {
         late ThreadChat harbor;
-        late ThreadWorld again;
+        late FakeHcCore core;
+        late FakeHcClient waiting;
+        late ChatWorld again;
         late SaidWorld saidAgain;
-        late Completer<void> listing;
+
+        /// Hc's first word comes, by which the server lists its chats.
+        Future<void> lists() async {
+          core.holdSubscribeReply = false;
+          waiting.drop();
+          await untilDone(again.list.ready, 'the chats to be listed');
+        }
 
         setUp(() async {
           harbor = await chatSaying(chats, 'harbor', [
@@ -413,18 +424,32 @@ void main() {
           await world.kept.close();
           await chats.close();
           await File(harbor.path).delete();
-          final held = listing = Completer<void>();
-          addTearDown(() {
-            if (!held.isCompleted) held.complete();
-          });
-          again = await ThreadWorld.start(
+          core = await FakeHcCore.start();
+          addTearDown(core.stop);
+          core.holdSubscribeReply = true;
+          final subscribing = core.nextSubscriber();
+          late ThreadService threads;
+          again = await ChatWorld.start(
             builder,
-            directory: chats.directory,
-            startPace: () => held.future,
+            core: core,
+            waitsForHc: false,
+            beforeRows: (world) async {
+              threads = ThreadService(
+                directory: chats.directory.path,
+                withSession: world.withSession,
+                agents: world.agents,
+                transcripts: world.transcripts,
+                team: world.team,
+                list: world.list,
+              );
+              await threads.start();
+            },
           );
+          addTearDown(threads.close);
+          waiting = await subscribing;
           saidAgain = await SaidWorld.over(
-            again.chats,
-            threads: again.threads,
+            again,
+            threads: threads,
             folder: world.kept.folder,
           );
         });
@@ -444,8 +469,7 @@ void main() {
                   .listen(told.add, onDone: ended.complete);
               await pumpEventQueue();
               toldUnlisted = [...told];
-              listing.complete();
-              await untilDone(again.chats.list.ready, 'the chats to be listed');
+              await lists();
               await pumpEventQueue();
               toldListed = [...told];
               await saidAgain.keepsAll();
@@ -476,6 +500,38 @@ void main() {
           },
         );
 
+        group(
+          'when "tide" is looked for, how far their words are kept is read, and then the chats are listed,',
+          () {
+            late List<ChatsFound> toldUnlisted;
+            late List<ChatsFound> told;
+
+            setUp(() async {
+              told = [];
+              final ended = Completer<void>();
+              saidAgain.finds
+                  .findSaid('tide')
+                  .listen(told.add, onDone: ended.complete);
+              await saidAgain.kept.read([harbor.chatId]);
+              await pumpEventQueue();
+              toldUnlisted = [...told];
+              await lists();
+              await untilDone(ended.future, 'the search to end');
+            });
+
+            test('then it tells nothing before they are listed.', () {
+              expect(toldUnlisted, isEmpty);
+            });
+
+            test('then the chat is found by its kept words.', () {
+              expect(
+                [for (final chat in SaidWorld.foundIn(told)) chat.chatId],
+                [harbor.chatId],
+              );
+            });
+          },
+        );
+
         test(
           'when "tide" is looked for in that chat, and then how far its words are kept is read, '
           'then it is found by them, with no chat listed.',
@@ -493,7 +549,7 @@ void main() {
               ],
               ['The tide is in.'],
             );
-            expect(again.chats.list.isReady, isFalse);
+            expect(again.list.isReady, isFalse);
           },
         );
 
@@ -503,12 +559,10 @@ void main() {
           () async {
             final search = saidAgain.toldOf('tide');
             await pumpEventQueue();
-            final stopping = again.chats.list.close();
+            await again.list.close();
 
             final told = await search;
 
-            listing.complete();
-            await stopping;
             expect(told, isEmpty);
           },
         );

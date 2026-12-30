@@ -13,6 +13,7 @@ import '../server_clock.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../tells_in_order.dart';
+import '../timing/call_timing.dart';
 import '../timing/own_writes.dart';
 import '../timing/timed_database.dart' show WriterTurns;
 import '../transcripts/adapter.dart';
@@ -116,6 +117,8 @@ final class ChatList {
         final row? => activityOf(row),
         null => null,
       },
+      atWork: agents.atWorkOf,
+      coordinatorOf: (chatId) => agents.chat(chatId)?.coordinatorChatId,
       atOnce: startReadsAtOnce,
       pace: startPace,
     );
@@ -151,6 +154,11 @@ final class ChatList {
   /// The routines agents set, which each row's door stands on (S682;
   /// [Routines.any]); none without it. Set before the rows are.
   Routines? routines;
+
+  /// What [seen] waits for before it writes: the update that put this server
+  /// in, while it can still be taken back (S871; WayBack.settled). Null for
+  /// nothing, and without it.
+  Future<void>? Function()? writesStay;
 
   /// The agents' last words where your PC's disk took none (S749), which a
   /// row's line names; none without it. Set before the rows are.
@@ -529,15 +537,21 @@ final class ChatList {
 
   /// The rows [start] builds, with their agents from hc's first snapshot
   /// and their stops once the server's state is whole ([AgentService.ready]),
-  /// and what they show from their kept reads, else their first reads
-  /// (S301), which the server can serve before: [watchList] waits for
-  /// them, or for [close].
+  /// and what they show from their kept reads (S301), or, with none kept,
+  /// from the database alone (S840): [watchList] waits for them, or for
+  /// [close], and for no transcript.
   final _ready = Completer<void>();
   var _isReady = false;
 
   /// Done once the rows are ready and each read its transcripts' end once
   /// ([summarized]).
   final _summarized = Completer<void>();
+
+  /// Done once the list began ([start]), or closed: what a start recovers of
+  /// the chats comes after it (S840), each chat's apart, behind a gate that only
+  /// what shows that chat waits for (ThreadIndex.catchingUp).
+  Future<void> get begun => _begun.future;
+  final _begun = Completer<void>();
 
   /// Reads back what each row last read of its transcripts, as [reads]
   /// kept it (S301): [start] builds each row from it, and the first read
@@ -754,7 +768,8 @@ final class ChatList {
   /// itself is caught up first ([_openTurn]). Each [device], the paired app
   /// that sees it (null for none), shows one chat at a time, its stream's
   /// models built by it alone (ChatModels). [upTo] says what it had drawn
-  /// (S830; AgentService.seen).
+  /// (S830; AgentService.seen). It's marked once what's written stays
+  /// ([writesStay]); that it shows waits for no update (S840).
   ///
   /// Throws [AgentException] `notFound` for a chat that isn't this
   /// server's.
@@ -774,6 +789,12 @@ final class ChatList {
           startReads.hide(chatId, device: device);
         case null:
       }
+    }
+    if (writesStay?.call() case final stays?) {
+      await CallTiming.timed(
+        CallPart.update,
+        () => CallTiming.waiting(() => stays),
+      );
     }
     await agents.seen(chatId, upTo: upTo);
   }
@@ -837,6 +858,7 @@ final class ChatList {
         _titleChanges.add(index.titled.listen(_onTitled));
       }
     }
+    if (!_begun.isCompleted) _begun.complete();
   }
 
   /// [kind]'s agent listed its models anew: each of its chats' rows names
@@ -951,6 +973,7 @@ final class ChatList {
     await kept;
     if (!_ready.isCompleted) _ready.complete();
     if (!_summarized.isCompleted) _summarized.complete();
+    if (!_begun.isCompleted) _begun.complete();
     // A record being read for its artifacts keeps what it read first.
     await _artifactReads;
     await artifacts.close();
@@ -1178,13 +1201,18 @@ final class ChatList {
       _rows.values.toList()
         ..sort((a, b) => activityOf(b).compareTo(activityOf(a)));
 
-  /// When [row]'s chat was last written in, as [rows] order them.
-  static DateTime activityOf(ChatListRow row) {
-    final message = row.latestMessageAt;
-    return message != null && message.isAfter(row.createdAt)
-        ? message
-        : row.createdAt;
-  }
+  /// When [row]'s chat was last active, as [rows] order them: its latest
+  /// message, or, with none read yet, the later of its last news and your last
+  /// words to it, as the database has them (S840); never before it was made.
+  static DateTime activityOf(ChatListRow row) => [
+    row.createdAt,
+    if (row.latestMessageAt case final message?)
+      message
+    else ...[
+      ?row.newsAt,
+      ?row.wroteAt,
+    ],
+  ].reduce((a, b) => b.isAfter(a) ? b : a);
 
   void _onFleet(FleetEvent event) {
     switch (event.kind) {
@@ -1201,32 +1229,25 @@ final class ChatList {
           _setAgent(chat.id!, byChat[chat.id]);
         }
         // Each snapshot may bring transcripts made while the server was
-        // away: read every chat's end again. Before the rows are ready,
-        // with every row's read kept, once they are (S545): the rows are
-        // served from their kept reads, and what the start reads for them
-        // goes first.
-        final kept = _rows.keys.every(_restored.containsKey);
-        final summarizing =
-            (!_isReady && kept
-                    ? _ready.future.then((_) => _summarizeAll())
-                    : _summarizeAll())
-                .whenComplete(() {
-                  if (!_summarized.isCompleted) _summarized.complete();
-                });
-        unawaited(summarizing);
+        // away: read every chat's end again, once the rows are ready
+        // (S545), so none of it stands before them.
+        unawaited(
+          (_isReady
+                  ? _summarizeAll()
+                  : _ready.future.then((_) => _summarizeAll()))
+              .whenComplete(() {
+                if (!_summarized.isCompleted) _summarized.complete();
+              }),
+        );
         // The rows know their agents now, and their stops and choices once
         // the server's state is whole, this snapshot's recovery stored
-        // (S213, S216): the list can serve them then, each from its kept
-        // read, or once it read its transcripts' end. A row whose read
-        // wasn't kept, as on the first start that keeps them, never comes
-        // without what it shows (S301; startup.md, *What the app shows
-        // stays until the server has it whole again*).
+        // (S213, S216): the list serves them then, each from its kept read.
+        // It never waits for a transcript (S840): a row whose read wasn't
+        // kept shows what the database has of its chat, and its line as
+        // it's read.
         if (!_isReady) {
-          final read = kept
-              ? Future<void>.value()
-              : summarizing.then<void>((_) {}, onError: (Object _) {});
           unawaited(
-            Future.wait([agents.ready, read]).then((_) {
+            agents.ready.then((_) {
               if (_closed || _isReady) return;
               _isReady = true;
               if (!_ready.isCompleted) _ready.complete();
@@ -2038,11 +2059,9 @@ final class ChatList {
       chatId,
       await transcripts.transcriptsOf(chatId),
     );
-    final summary = await summarize(
+    final (:summary, title: _) = await transcripts.summaryOf(
+      chat.agentKind,
       files,
-      adapterFor(chat.agentKind),
-      // Each read by the agent that wrote it (S648).
-      adapterOf: eachOnce(adapterFor),
       titled: false,
     );
     final ended = summary.places[SummaryPart.ended];
@@ -2135,6 +2154,7 @@ final class ChatList {
         final tail = await startReads.run(
           chatId,
           () => transcripts.follow(chatId, feedsNewest: true),
+          ready: transcripts.threads?.catchingUp(chatId),
         );
         if (tail == null) return;
         if (_closed || !_rows.containsKey(chatId)) {
@@ -2988,7 +3008,7 @@ final class ChatList {
                 return;
               }
               await _summarize(chat, unlessUnchanged: true);
-            }),
+            }, ready: transcripts.threads?.catchingUp(chat.id!)),
         ]);
       } while (_summarizeAgain);
     } finally {
@@ -3045,6 +3065,7 @@ final class ChatList {
         await catchUp?.call(chat.agentKind, held);
       }
       // Its threads' lines are theirs (S94): its latest message is its own.
+      await transcripts.threads?.catchingUp(chat.id!);
       var rows = await transcripts.transcriptsOf(chat.id!);
       // A session brought in whose history is still to be taken, as its
       // server stopped first, or what its mirror runs on was yet to come
@@ -3072,14 +3093,10 @@ final class ChatList {
       await index?.read;
       final titles = _titles[chat.id] ?? 0;
       final windows = _windows[chat.id] ?? 0;
-      // Each transcript read by the agent that wrote it (S648).
-      final adapterOf = eachOnce(transcripts.agentAdapter);
-      final adapter = adapterOf(chat.agentKind);
-      final summary = await summarize(
+      final (:summary, title: told) = await transcripts.summaryOf(
+        chat.agentKind,
         // Each part of each in its place, as its pages show them (S648).
         transcripts.partFiles(chat.id!, rows),
-        adapter,
-        adapterOf: adapterOf,
         answersReadTo: agents.chat(chat.id!)?.answersReadTo,
         titled: index == null,
         // Whether its newest transcript tells its window apart, as that
@@ -3092,18 +3109,6 @@ final class ChatList {
         session: sessionId,
         floors: floors,
       );
-      // A title the read back didn't reach, as one a long turn followed:
-      // the last the start of the transcript it stopped in tells (S197).
-      final told = switch ((summary.title, summary.stoppedIn)) {
-        (final title?, _) => title,
-        (null, final stopped?) when index == null => await titleAtStart(
-          transcriptAt(stopped),
-          files
-              .firstWhere((file) => file.path == stopped)
-              .readBy(adapter, adapterOf),
-        ),
-        _ => null,
-      };
       // A session it holds that its transcripts don't yet, as one brought
       // in that waits where it runs: the title its transcript tells, as
       // Bring in found it (S197). An index's is read by [_indexTitle].

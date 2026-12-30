@@ -12,6 +12,7 @@ import '../chats/support/held_sessions.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../transcripts/support/fixtures.dart';
+import '../transcripts/support/held_reads.dart' show HeldTranscript;
 import 'support/thread_world.dart';
 
 /// A thread keeps its messages once its chat's transcript moves to another
@@ -221,6 +222,124 @@ void main() {
               expect(
                 [for (final item in shown) item.text],
                 ['Shall the notes list the fixes?', 'Yes.'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two Claude chats, each with a thread "Release notes" where Claude answered "Yes.", and each one\'s transcript taken to a worktree\'s folder once the server stopped,',
+        () {
+          const session = '11111111-8401-4111-8111-111111111111';
+          const otherSession = '11111111-8402-4111-8111-111111111111';
+          late ThreadWorld before;
+          late ThreadChat chat;
+          late ThreadChat other;
+          late ChatThread otherThread;
+          late String home;
+          late String moved;
+
+          setUpAll(() async {
+            before = await ThreadWorld.start(builder);
+            home = (await scratchFolder()).path;
+            Future<ChatThread> answeredIn(ThreadChat chat, String id) async {
+              final thread = await before.threads.begin(
+                chat.chatId,
+                'Shall the notes list the fixes?',
+                topic: 'Release notes',
+              );
+              await answers(
+                before,
+                chat,
+                chat.path,
+                id: id,
+                message:
+                    '[thread t1 · Release notes] Shall the notes list the fixes?',
+                answer: 'Yes.',
+              );
+              return thread;
+            }
+
+            chat = await before.claudeChat(session: session);
+            await answeredIn(chat, 'first');
+            other = await before.claudeChat(session: otherSession);
+            otherThread = await answeredIn(other, 'second');
+            await before.close();
+            final folder = '$home/projects/-work-worktree';
+            await Directory(folder).create(recursive: true);
+            moved = '$folder/$session.jsonl';
+            await File(chat.path).copy(moved);
+            await File(chat.path).delete();
+            await File(other.path).copy('$folder/$otherSession.jsonl');
+            await File(other.path).delete();
+          });
+
+          group(
+            'when a server starts, and the write that says where the first chat\'s thread is now never ends,',
+            () {
+              late List<int> listed;
+              late List<ChatItem> inOther;
+              late List<ChatItem> inItsThread;
+
+              setUpAll(() async {
+                final writes = HeldSessions(builder)
+                  ..holdOnceWritten((session) async {
+                    final spans = await ThreadSpan.db.find(
+                      session,
+                      where: (t) => t.chatId.equals(chat.chatId),
+                    );
+                    return spans.any((span) => span.path == moved);
+                  });
+                // The other's is looked for once that write is under way, so
+                // its own comes after it.
+                final looks = HeldTranscript(other.path)..holdLooks();
+                final world = await looks.run(
+                  () => ThreadWorld.start(
+                    builder,
+                    directory: before.directory,
+                    outside: OutsideSessions(homes: {AgentKind.claude: home}),
+                    threadSessions: writes.call,
+                  ),
+                );
+                // Before the world closes, which waits for both.
+                addTearDown(() {
+                  writes.release();
+                  looks.release();
+                });
+                await untilDone(writes.held, 'that write under way');
+                await untilDone(looks.held, 'the look for the other\'s');
+                looks.release();
+                await untilDone(world.chats.list.ready, 'the list');
+                listed = [for (final row in world.chats.list.rows) row.chatId];
+                inOther = await untilDone(
+                  world.chatItems(other),
+                  'the other chat',
+                );
+                inItsThread = await untilDone(
+                  world.threadItems(otherThread.id!),
+                  'its thread',
+                );
+              });
+
+              test('then the list comes, with both chats (S840).', () {
+                expect(listed, containsAll([chat.chatId, other.chatId]));
+              });
+
+              test(
+                'then the other chat comes, its thread\'s line alone in it, and its thread with your message and its answer (S840).',
+                () {
+                  expect(
+                    [
+                      [for (final item in inOther) item.kind],
+                      [for (final item in inItsThread) item.text],
+                    ],
+                    [
+                      [ChatItemKind.threadLine],
+                      ['Shall the notes list the fixes?', 'Yes.'],
+                    ],
+                  );
+                },
               );
             },
           );

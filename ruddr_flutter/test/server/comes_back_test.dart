@@ -50,6 +50,7 @@ class DroppingApi extends ClientApi {
     wire.ChatView? view, {
     bool cards = false,
     List<wire.HeldChat>? holds,
+    int? shows,
   }) {
     final told = <wire.ChatModelEvent>[];
     openings.add(told);
@@ -58,7 +59,7 @@ class DroppingApi extends ClientApi {
     Future<void> opens() async {
       await away?.future.timeout(patience);
       _open = super
-          .watchModels(view, cards: cards, holds: holds)
+          .watchModels(view, cards: cards, holds: holds, shows: shows)
           .listen(
             (event) {
               told.add(event);

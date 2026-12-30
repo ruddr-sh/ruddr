@@ -405,8 +405,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     }
     _listing = null;
     _come.clear();
-    // Before the stream opens, which names them: it holds no model yet.
+    // Before the stream opens, which names them: it holds no model yet, and the
+    // chat it opens on is the one open now (S840).
     _marks.clear();
+    _opened = ref.read(_openedProvider);
     // While nobody can see the window, it hears nothing of the chats, and
     // what it holds stands: they come again, by their marks, as you come
     // back (A653).
@@ -443,7 +445,6 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     ref.listen(_openedProvider, (_, opened) => _open(opened));
     // None is listed yet: what's open now is read as the list comes, an
     // archived one's as its row says so.
-    _opened = ref.read(_openedProvider);
     if (_opened case (:final chat, archived: true)?) {
       unawaited(_readModel(chat));
     }

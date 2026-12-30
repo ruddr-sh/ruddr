@@ -383,6 +383,9 @@ final class ChatModels {
   /// are. An app from before names nothing, and takes no mark.
   /// With [recentUnits], a coordinator's state holds its team's units of the
   /// last day alone (S924; [StateService.stateOf]).
+  /// [shows] is the chat its app opens on, whose reads and model go first from
+  /// the start (S840; [StartReads.opensOn]): the app tells it seen once it's
+  /// drawn, as any other.
   Stream<ChatModelEvent> watch({
     ChatView? view,
     int? app,
@@ -390,10 +393,12 @@ final class ChatModels {
     bool holdsNone = false,
     List<HeldChat>? holds,
     bool recentUnits = false,
+    int? shows,
   }) {
     late final StreamController<ChatModelEvent> controller;
     _Client? client;
     Object? device;
+    int? showing;
     var cancelled = false;
     controller = StreamController<ChatModelEvent>(
       onListen: () async {
@@ -401,6 +406,9 @@ final class ChatModels {
         // first part (S342).
         final opening = Stopwatch()..start();
         if (view != null) device = views?.heard(view);
+        if (shows != null) {
+          showing = list.startReads.show(shows, device: app);
+        }
         try {
           if (!agents.isLoaded) await agents.loaded;
           await list.ready;
@@ -444,11 +452,17 @@ final class ChatModels {
               holds: {
                 for (final chat in holds ?? <HeldChat>[]) chat.chatId: chat,
               },
+              shows: shows,
             );
       },
       onCancel: () async {
         cancelled = true;
         if (device case final device?) views?.left(device);
+        // One that never began has no order of its own to let go of what it
+        // showed, and leaves what another of its device's shows since.
+        if (client == null && shows != null && showing != null) {
+          list.startReads.hide(shows, device: app, place: showing);
+        }
         await client?.end();
       },
     );
@@ -516,7 +530,9 @@ final class ChatModels {
   /// [recentUnits], its state holds its team's units of the last day alone,
   /// as [watch] has them.
   ///
-  /// With [messagesFirstTo], the paired app that asks, whose stream holds the
+  /// With [messagesFirstTo], the paired app that asks, which opens the chat, its
+  /// reads and its team's go before the other chats' as the server starts
+  /// (S840). Where that app's stream holds the
   /// chat, it's sent once its messages are read, on its own call, which
   /// waits for nothing that the stream has sent before it (S728): every
   /// other part comes with the stream's own copy. That copy may have been
@@ -539,6 +555,10 @@ final class ChatModels {
         kind: AgentErrorKind.notFound,
         message: 'no chat $chatId',
       );
+    }
+    // Its app opens it, and says so once it's drawn (S840).
+    if (messagesFirstTo case final app?) {
+      list.startReads.show(chatId, device: app);
     }
     if (_streamsOf(chatId, messagesFirstTo).isNotEmpty) {
       final read = await _turnOf(chatId);
@@ -1561,16 +1581,20 @@ final class _Client {
   /// builds' order ([_builds]), each in its chat's steps, following what
   /// moves from now on; [ready], what the stream waited for the server
   /// before, is each one's first part (S342); [holds], the chats its app
-  /// holds already, by their ids (S643), one listed no more let be.
+  /// holds already, by their ids (S643), one listed no more let be; [shows],
+  /// the one it opens on (S840).
   void begin({
     Duration ready = Duration.zero,
     Map<int, HeldChat> holds = const {},
+    int? shows,
   }) {
     _builds = models.list.startReads.alike(
       device: app,
       atOnce: models.buildsAtOnce,
       pace: models.buildPace ?? ChatModels._givesWay,
     );
+    // Another stream of its device's, open still, let go of what it showed.
+    if (shows != null) models.list.startReads.opensOn(shows, device: app);
     _began = true;
     models._clients.add(this);
     _facts = models._facts.stream.listen(_onFact, onDone: _close);

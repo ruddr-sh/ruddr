@@ -163,6 +163,10 @@ class FakeApi implements ServerApi {
   /// Whether each opening of the models named cards, in order (S527).
   final modelsCards = <bool>[];
 
+  /// The chat each opening of the models said the app opens on, in order (S840);
+  /// null for none.
+  final modelsShows = <int?>[];
+
   /// What each opening of the models said the app holds, in order: each
   /// chat's mark, by the chat (S643); null for one that takes no marks.
   final modelsHolds = <Map<int, String>?>[];
@@ -172,8 +176,10 @@ class FakeApi implements ServerApi {
     wire.ChatView? view, {
     bool cards = false,
     List<wire.HeldChat>? holds,
+    int? shows,
   }) {
     viewsTold.add(view);
+    modelsShows.add(shows);
     modelsCards.add(cards);
     modelsHolds.add(
       holds == null ? null : {for (final chat in holds) chat.chatId: chat.mark},

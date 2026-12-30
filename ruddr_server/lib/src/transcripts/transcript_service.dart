@@ -37,7 +37,8 @@ import 'packed_transcript.dart';
 import 'page_lead.dart';
 import 'pager.dart';
 import 'session_files.dart';
-import 'summary.dart' show summaryScan;
+import 'summary.dart'
+    show TranscriptSummary, summarize, summaryScan, titleAtStart;
 import 'tail_view.dart';
 import 'team_calls.dart';
 import 'thread_routing.dart';
@@ -171,10 +172,12 @@ final class TranscriptService {
     this.readAside = readOnLoop,
     ReadAside? readPartsAside,
     this.mapPart = 8 * 1024 * 1024,
+    ReadAside? readRowsAside,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
     this.turnPages = 20,
     void Function(String message)? log,
   }) : readPartsAside = readPartsAside ?? readAside,
+       readRowsAside = readRowsAside ?? readAside,
        _pager = pager ?? ((adapter) => TranscriptPager(adapter: adapter)),
        _log = log ?? ((_) {}),
        _links = links ?? ChatLinkReader(),
@@ -209,6 +212,11 @@ final class TranscriptService {
   /// How many bytes of its transcripts a chat's map is cut from at once, and
   /// kept, where there are more (S945; [_cutParts]).
   final int mapPart;
+
+  /// What reads of a chat's transcripts what a start reads of every chat, its
+  /// row's last lines and its tail's open turn (S840): apart from [readAside],
+  /// so that no page you open waits behind them. [readAside] without one.
+  final ReadAside readRowsAside;
 
   /// Each agent's own home, by its kind, where one that keeps its goal in a
   /// store of its own has it (S534; AgentProgram.goalHeldIn).
@@ -530,19 +538,13 @@ final class TranscriptService {
     return rows.values.toList()..sort(_order);
   }
 
-  /// The file each transcript of [chatIds] is in now, by its chat and its
-  /// session, each looked for where its row's isn't there ([_standing]): what
-  /// the threads square their lines with as they start (S778). One a row
-  /// names after that, [threads] hears.
-  Future<Map<int, Map<String, String>>> pathsOf(Set<int> chatIds) async {
-    final rows = await Future.wait([
-      for (final chatId in chatIds) transcriptsOf(chatId),
-    ]);
-    return {
-      for (final (index, chatId) in chatIds.indexed)
-        chatId: {for (final row in rows[index]) row.sessionId: row.path},
-    };
-  }
+  /// The file each transcript of chat [chatId] is in now, by its session,
+  /// looked for where its row's isn't there ([_standing]): what its threads
+  /// square their lines with as they start (S778). One a row names after that,
+  /// [threads] hears.
+  Future<Map<String, String>> pathsOf(int chatId) async => {
+    for (final row in await transcriptsOf(chatId)) row.sessionId: row.path,
+  };
 
   /// The file each transcript of chat [chatId] is in, as its rows have them
   /// now: none until they're read.
@@ -553,7 +555,15 @@ final class TranscriptService {
   /// (S648; [_inParts]): each part of each in its place, the last its
   /// newest.
   Future<List<ChatTranscript>> _shownOf(int chatId) async =>
-      _inParts(await transcriptsOf(chatId));
+      _inParts(await _drawnOf(chatId));
+
+  /// [transcriptsOf], once chat [chatId]'s threads know their lines in them:
+  /// what draws the chat, or a thread of its, leaves out or takes those (S840;
+  /// ThreadIndex.catchingUp).
+  Future<List<ChatTranscript>> _drawnOf(int chatId) async {
+    await threads?.catchingUp(chatId);
+    return transcriptsOf(chatId);
+  }
 
   /// Forgets chat [chatId]'s transcript of [session] (S101; Undo of a
   /// Start fresh): its row goes, so the chat's history reads as if it
@@ -960,7 +970,7 @@ final class TranscriptService {
   }) async {
     final chat = chatOf(chatId);
     if (chat == null) return null;
-    final rows = await transcriptsOf(chatId);
+    final rows = await _drawnOf(chatId);
     final ends = await _endsOf(rows);
     for (final MapEntry(key: session, value: read) in from.entries) {
       final row = rows.where((row) => row.sessionId == session).firstOrNull;
@@ -1065,7 +1075,7 @@ final class TranscriptService {
   Future<({List<TranscriptFile> files, List<ChatItem> recorded})> allOf(
     int chatId,
   ) async {
-    final rows = await transcriptsOf(chatId);
+    final rows = await _drawnOf(chatId);
     return (
       files: [
         for (final file in partFiles(chatId, rows))
@@ -2013,9 +2023,16 @@ final class TranscriptService {
   /// ([readBack], [_leadBefore]); and where those leave its run untold, as
   /// a run that began further back than a lead reads, the run is the
   /// map's still.
+  ///
+  /// The chat's [newest] page, the one it opens on, is read back first while
+  /// its map isn't in memory yet, as after the server starts: a map of some
+  /// megabytes takes seconds to load, and the items just before that page most
+  /// often tell its lead whole (S840). It waits for the map only where they
+  /// don't.
   Future<({ChatPageLead? lead, _Told? turn})> _leadOf(
     Chat chat,
     int chatId, {
+    bool newest = false,
     required List<ChatTranscript> rows,
     required List<TranscriptFile> files,
     required PagePosition start,
@@ -2024,6 +2041,15 @@ final class TranscriptService {
     required List<ChatItem> chatLines,
     required Future<({ChatPageLead? lead, _Told? turn})> Function() readBack,
   }) async {
+    final first = newest && !_maps.containsKey(chatId)
+        ? await readBack()
+        : null;
+    if (first case (
+      lead: final lead?,
+      turn: _?,
+    ) when runOfLead(lead) != null) {
+      return first;
+    }
     final mapped = await _leadOfMap(
       chat,
       chatId,
@@ -2037,7 +2063,7 @@ final class TranscriptService {
     if (mapped case (lead: final ChatPageLead lead, :final turn, run: _)) {
       return (lead: lead, turn: turn);
     }
-    final read = await readBack();
+    final read = first ?? await readBack();
     final lead = read.lead;
     if (mapped == null || lead == null || runOfLead(lead) != null) return read;
     return (lead: withRun(lead, mapped.run), turn: read.turn);
@@ -2380,6 +2406,7 @@ final class TranscriptService {
       final next => await _leadOf(
         chat,
         chatId,
+        newest: top == null,
         readBack: () => _leadBefore(
           chat,
           files,
@@ -2419,7 +2446,8 @@ final class TranscriptService {
         files: files,
         from: next,
         inYours: inYours,
-        map: await _keptMapFor(chat, chatId, transcripts, lines),
+        mapLoads: top == null && !_maps.containsKey(chatId),
+        mapOf: () => _keptMapFor(chat, chatId, transcripts, lines),
       );
     }
     final next = switch (page.before) {
@@ -2455,8 +2483,12 @@ final class TranscriptService {
   /// Tells [words], those of chat [chatId]'s page that ends at [from] in its
   /// transcripts [files], whose the turns are that they end (S941): read on back
   /// before it, as far as a page scans, until that's told; or, where its kept
-  /// [map] is cut before that, as the map tells from there. A page that begins
-  /// [inYours], a turn of yours, needs only the jobs' turns told.
+  /// map ([mapOf]) is cut before that, as the map tells from there. A page that
+  /// begins [inYours], a turn of yours, needs only the jobs' turns told.
+  ///
+  /// While its chat's map still loads ([mapLoads]), as after the server starts,
+  /// it's read on back first, and waits for the map only where that doesn't tell
+  /// it (S840), as the page's lead does ([_leadOf]).
   Future<void> _tellWords(
     Chat chat,
     int chatId,
@@ -2464,7 +2496,8 @@ final class TranscriptService {
     required List<TranscriptFile> files,
     required PagePosition from,
     required bool inYours,
-    required KeptMap? map,
+    required bool mapLoads,
+    required Future<KeptMap?> Function() mapOf,
   }) async {
     final aside = _linesAsideOf(chat);
     final (:pager, :adapterOf) = _pagerOf(
@@ -2481,34 +2514,44 @@ final class TranscriptService {
           aside: aside,
         );
 
+    var left = from;
+    if (mapLoads) {
+      if (await readOn(files, from) != ReadOn.spent) return;
+      final to = words.isReadTo;
+      final index = files.indexWhere((file) => file.path == to?.path);
+      if (index >= 0) left = PagePosition(index, to!.offset);
+    }
+    final map = await mapOf();
     if (map == null) {
-      await readOn(files, from);
+      if (!mapLoads) await readOn(files, from);
       return;
     }
     final cut = map.stretches.last;
     final index = _fileAbove(files, cut.session, cut.offset);
-    final past =
+    bool isBefore(PagePosition at) =>
         index >= 0 &&
-        (index < from.index ||
-            index == from.index &&
-                (from.offset == null || cut.offset < from.offset!));
-    if (!past) {
+        (index < at.index ||
+            index == at.index &&
+                (at.offset == null || cut.offset < at.offset!));
+    void tellFromCut() => words.whose.startsFrom(
+      noted: map.noted,
+      yours: map.inYours,
+      isNoted: map.noteJobs.holds,
+    );
+    if (!isBefore(from)) {
       // Every job left before the page is one the map holds.
       words.whose.knows(map.noteJobs.holds);
-      if (!inYours && words.pending) await readOn(files, from);
+      if (!inYours && words.pending) await readOn(files, left);
       return;
     }
+    // Read on past the cut already, and not told: what the page's words end was
+    // under way at the cut too, or began with the end of a job.
+    if (!isBefore(left)) return tellFromCut();
     final read = await readOn([
       files[index].startingAt(cut.offset),
       ...files.skip(index + 1),
-    ], PagePosition(from.index - index, from.offset));
-    if (read == ReadOn.atStart) {
-      words.whose.startsFrom(
-        noted: map.noted,
-        yours: map.inYours,
-        isNoted: map.noteJobs.holds,
-      );
-    }
+    ], PagePosition(left.index - index, left.offset));
+    if (read == ReadOn.atStart) tellFromCut();
   }
 
   /// Whether chat `chatId`'s current turn is kept once built (S140,
@@ -3489,7 +3532,7 @@ final class TranscriptService {
         read: MapRead.kept,
       );
     }
-    final rows = await transcriptsOf(chatId);
+    final rows = await _drawnOf(chatId);
     final bySession = {for (final row in rows) row.sessionId: row};
     final held =
         _maps[chatId] ?? await _keeper.load(chatId, createdAt: chat.createdAt);
@@ -3594,7 +3637,7 @@ final class TranscriptService {
   Future<void> _recut(int chatId, KeptMap old) async {
     final chat = chatOf(chatId);
     if (chat == null || _closing) return;
-    final rows = await transcriptsOf(chatId);
+    final rows = await _drawnOf(chatId);
     final whole = await _linesOfEach(rows);
     final recut = KeptMap(fold: ThreadFold(createdAt: chat.createdAt))
       ..lines = whole;
@@ -4907,7 +4950,7 @@ final class TranscriptService {
   }) async {
     final chat = chatOf(chatId);
     if (chat == null) return ChatPage(items: [], before: null);
-    final rows = await transcriptsOf(chatId);
+    final rows = await _drawnOf(chatId);
     final byPath = {for (final row in rows) row.path: row};
     final current = rows.lastOrNull;
     final all = threads?.spansOf(chatId) ?? const <ThreadSpan>[];
@@ -5440,21 +5483,98 @@ final class TranscriptService {
         (agent) => _adapterOf(chat, pass: pass, aside: aside, agent: agent),
       );
 
+  /// What the row of a chat of [kind]'s shows of [files] ([summarize]), each
+  /// read by the agent that wrote it, off the server's loop (S840); and its
+  /// title, where the read back didn't reach it, as one a long turn followed:
+  /// the last that the start of the transcript it stopped in tells (S197), with
+  /// [titled].
+  Future<({TranscriptSummary summary, String? title})> summaryOf(
+    AgentKind kind,
+    List<TranscriptFile> files, {
+    DateTime? answersReadTo,
+    bool titled = true,
+    bool windowApart = false,
+    String? session,
+    Map<String, int> floors = const {},
+  }) => readRowsAside(
+    _summarized(
+      kind,
+      files,
+      folders: {
+        for (final each in {kind, for (final file in files) ?file.agent})
+          each: foldersOf(each),
+      },
+      answersReadTo: answersReadTo,
+      titled: titled,
+      windowApart: windowApart,
+      session: session,
+      floors: floors,
+    ),
+  );
+
+  static Future<({TranscriptSummary summary, String? title})> Function()
+  _summarized(
+    AgentKind kind,
+    List<TranscriptFile> files, {
+    required Map<AgentKind, AgentFolders> folders,
+    required DateTime? answersReadTo,
+    required bool titled,
+    required bool windowApart,
+    required String? session,
+    required Map<String, int> floors,
+  }) => () async {
+    final adapterOf = eachOnce(
+      (agent) => adapterFor(
+        agent,
+        home: folders[agent]?.home,
+        logins: folders[agent]?.logins,
+      ),
+    );
+    final adapter = adapterOf(kind);
+    final summary = await summarize(
+      files,
+      adapter,
+      adapterOf: adapterOf,
+      answersReadTo: answersReadTo,
+      titled: titled,
+      windowApart: windowApart,
+      session: session,
+      floors: floors,
+    );
+    return (
+      summary: summary,
+      title: switch ((summary.title, summary.stoppedIn)) {
+        (final title?, _) => title,
+        (null, final stopped?) when titled => await titleAtStart(
+          transcriptAt(stopped),
+          files
+              .firstWhere((file) => file.path == stopped)
+              .readBy(adapter, adapterOf),
+        ),
+        _ => null,
+      },
+    );
+  };
+
   /// What reads the lines of [chat]'s transcripts for one ask off the
   /// server's loop (S808), [by] what's given, else [readAside], each parsed as
   /// [agentAdapter] would here.
-  LinesAside _linesAsideOf(Chat chat, {ReadAside? by}) =>
-      LinesAside(by ?? readAside, (agent) {
-        final kind = agent ?? chat.agentKind;
-        return _madeThere(kind, homes[kind], loginsOf?.call(kind));
-      });
+  LinesAside _linesAsideOf(
+    Chat chat, {
+    AgentKind? agent,
+    ReadAside? by,
+  }) => LinesAside(by ?? readAside, (written) {
+    final kind = written ?? agent ?? chat.agentKind;
+    return _madeThere(kind, homes[kind], loginsOf?.call(kind));
+  });
 
-  static TranscriptAdapter Function() _madeThere(
+  static MakesAdapter _madeThere(
     AgentKind kind,
     String? home,
     String? logins,
   ) =>
-      () => adapterFor(kind, home: home, logins: logins);
+      ({OnUnread? unread}) =>
+          adapterFor(kind, home: home, logins: logins, unread: unread);
 
   /// [chat]'s reader, a tail's with [resends], and what finds its queued
   /// messages' images, when the server keeps them; one that reads tools'
@@ -5737,9 +5857,11 @@ final class TranscriptService {
     required ReadBudget budget,
   }) {
     final chatId = chat.id!;
-    final reader = _readerOf(chat, agent: agent);
+    final aside = _linesAsideOf(chat, agent: agent, by: readRowsAside);
+    final reader = _readerOf(chat, agent: agent, aside: aside);
     return ChatTail.replay(
       adapter: reader.adapter,
+      aside: aside,
       queuedImages: reader.queuedImages,
       threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),
@@ -5765,20 +5887,25 @@ final class TranscriptService {
     final path = terminal.labels['ruddr.transcript'];
     final resends = _Resends();
     (_resends[chatId] ??= {}).add(resends);
+    final aside = _linesAsideOf(chat, by: readRowsAside);
+    void unread(UnreadIn reader, Object? name) =>
+        onUnread?.call(chatId, chat.agentKind, reader, name);
     final reader = _readerOf(
       chat,
       resends: resends,
+      aside: aside,
       own: feedsNewest
           ? agentAdapter(
               chat.agentKind,
-              unread: (reader, name) =>
-                  onUnread?.call(chatId, chat.agentKind, reader, name),
+              unread: unread,
             )
           : null,
     );
     late final ChatTail tail;
     tail = ChatTail(
       adapter: reader.adapter,
+      aside: aside,
+      unread: feedsNewest ? unread : null,
       queuedImages: reader.queuedImages,
       threadOf: (number) => _taggedOf(chatId, number),
       typedByRuddr: _typedIn(chatId),

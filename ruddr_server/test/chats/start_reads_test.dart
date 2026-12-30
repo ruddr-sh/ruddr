@@ -122,6 +122,14 @@ void main() {
       );
       final first = await startModels();
       final ids = await chatsOf(first.chats, paths);
+      // As hc tells of an agent at work: a turn is kept for the next server
+      // only once hc has said a word of its agent.
+      final agents = first.chats.agents;
+      await first.chats.report(agents.agentOf(ids.first)!.id, 'working');
+      await until(
+        () => agents.recordOf(ids.first)!.liveTerminal!.inTurn,
+        what: 'the turn that runs to be kept',
+      );
       await first.close();
       return (ids: ids, stopped: first);
     }
@@ -237,9 +245,14 @@ void main() {
           });
 
           test(
-            'then the tails follow one after another, the most recently active chat\'s first.',
+            'then the tails follow one after another, that of the chat at work first, then the most recently active chat\'s (S840).',
             () {
-              expect(followed, newestFirst);
+              final atWork = ids.first;
+
+              expect(followed, [
+                atWork,
+                ...newestFirst.where((chatId) => chatId != atWork),
+              ]);
             },
           );
         });
@@ -299,6 +312,240 @@ void main() {
               'then the tails follow one after another, the most recently active chat\'s first.',
               () {
                 expect(followed, newestFirst);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given three made-up chats, and the server stopped before it read the least recently active one, which a device showed, '
+      'and started again, its start\'s reads taken one at a time once the test lets them go,',
+      () {
+        late List<int> ids;
+        late ChatWorld world;
+        late Completer<void> letGo;
+
+        setUpAll(() async {
+          final folder = await scratch();
+          final paths = [for (var n = 0; n < 3; n++) '$folder/chat-$n.jsonl'];
+          for (final path in paths) {
+            await writeTurns(path, turns: 1);
+          }
+          final first = await start();
+          ids = await chatsOf(first, paths);
+          await first.close();
+          final never = Completer<void>();
+          final cut = await start(
+            after: first,
+            atOnce: 1,
+            pace: () => never.future,
+          );
+          await cut.list.ready;
+          await cut.list.seen(ids.first, shows: true);
+          await cut.close();
+          never.complete();
+          letGo = Completer<void>();
+          world = await start(
+            after: cut,
+            atOnce: 1,
+            pace: () => letGo.future,
+          );
+        });
+
+        group(
+          'when the device tells the new server the same chat shows, '
+          'and the start\'s reads go on,',
+          () {
+            late List<int> followed;
+
+            setUpAll(() async {
+              followed = tailsFollowing(world);
+              await world.list.ready;
+              await world.list.seen(ids.first, shows: true);
+              letGo.complete();
+              await world.list.summarized;
+              await until(
+                () => followed.length == ids.length,
+                what: 'every tail to follow',
+              );
+            });
+
+            test(
+              'then its tail follows first, before every other chat\'s (S840).',
+              () {
+                expect(followed.first, ids.first);
+              },
+            );
+          },
+        );
+      },
+    );
+
+    group(
+      'Given three made-up chats, and the server started again on them, its start\'s reads taken one at a time once the test lets them go,',
+      () {
+        late List<int> ids;
+        late ModelWorld world;
+        late Completer<void> letGo;
+        late List<int> followed;
+        late TestSessionBuilder phone;
+
+        setUp(() async {
+          phone = asOwner(sessionBuilder, app: 2);
+          final made = await madeUp(3, calls: 1);
+          ids = made.ids;
+          letGo = Completer<void>();
+          world = await startModels(
+            after: made.stopped,
+            atOnce: 1,
+            pace: () => letGo.future,
+          );
+          serve(world);
+          followed = tailsFollowing(world.chats);
+        });
+
+        tearDown(() {
+          if (!letGo.isCompleted) letGo.complete();
+        });
+
+        /// The start's reads, let go, once every chat's tail follows.
+        Future<void> readsGoOn() async {
+          letGo.complete();
+          await world.chats.list.summarized;
+          await until(
+            () => followed.length == ids.length,
+            what: 'every tail to follow',
+          );
+        }
+
+        test(
+          'when the phone opens its stream of the chats\' models, naming the second most recently active as the one it opens on, and tells none seen, '
+          'then that chat\'s tail follows first, and it stays unseen (S840).',
+          () async {
+            final opened = ids[1];
+
+            ModelStream(
+              endpoints.chats.watchModels(phone, null, shows: opened),
+            );
+            await world.chats.list.ready;
+            await pumpEventQueue();
+            await readsGoOn();
+
+            expect(
+              (followed.first, world.chats.agents.chat(opened)!.seenAt),
+              (opened, null),
+            );
+          },
+        );
+
+        test(
+          'when the phone asks for the second most recently active chat\'s model alone, as it opens before a stream brought it, and tells none seen, '
+          'then that chat\'s tail follows first, and it stays unseen (S840).',
+          () async {
+            final opened = ids[1];
+
+            await world.chats.list.ready;
+            final model = endpoints.chat.model(
+              phone,
+              opened,
+              messagesFirst: true,
+            );
+            await pumpEventQueue();
+            await readsGoOn();
+            await model;
+
+            expect(
+              (followed.first, world.chats.agents.chat(opened)!.seenAt),
+              (opened, null),
+            );
+          },
+        );
+
+        test(
+          'when the phone opens its stream naming the second most recently active chat, and drops it before the start\'s reads go on, '
+          'then the chat at work follows first, as with none shown (S840).',
+          () async {
+            // The phone's, of the models themselves: its end is over once
+            // it's cancelled.
+            final stream = ModelStream(
+              world.models.watch(app: 2, shows: ids[1]),
+            );
+            await stream.until(
+              (events) => events.isNotEmpty,
+              what: 'the stream began',
+            );
+            await stream.cancel();
+            await readsGoOn();
+
+            expect(followed.first, ids.first);
+          },
+        );
+      },
+    );
+
+    group(
+      'Given three made-up chats, and the server started again on them by an update that can still be taken back, its start\'s reads taken one at a time once the test lets them go,',
+      () {
+        late List<int> ids;
+        late ChatWorld world;
+        late Completer<void> update;
+        late Completer<void> letGo;
+
+        setUpAll(() async {
+          final folder = await scratch();
+          final paths = [for (var n = 0; n < 3; n++) '$folder/chat-$n.jsonl'];
+          for (final path in paths) {
+            await writeTurns(path, turns: 1);
+          }
+          final first = await start();
+          ids = await chatsOf(first, paths);
+          await first.close();
+          letGo = Completer<void>();
+          world = await start(
+            after: first,
+            atOnce: 1,
+            pace: () => letGo.future,
+          );
+          update = Completer<void>();
+          world.list.writesStay = () => update.future;
+        });
+
+        group(
+          'when a device tells the server the least recently active chat shows, the reads go on, and the update is done after them,',
+          () {
+            late List<int> followed;
+            late DateTime? seenBefore;
+            late DateTime? seenAfter;
+
+            setUpAll(() async {
+              followed = tailsFollowing(world);
+              await world.list.ready;
+              final seen = world.list.seen(ids.first, shows: true);
+              letGo.complete();
+              await world.list.summarized;
+              await until(
+                () => followed.length == ids.length,
+                what: 'every tail to follow',
+              );
+              seenBefore = world.agents.chat(ids.first)!.seenAt;
+              update.complete();
+              await seen;
+              seenAfter = world.agents.chat(ids.first)!.seenAt;
+            });
+
+            test(
+              'then that chat\'s tail follows first, before every other chat\'s (S840).',
+              () {
+                expect(followed.first, ids.first);
+              },
+            );
+
+            test(
+              'then the chat is marked seen once the update is done, and not before (S871).',
+              () {
+                expect([seenBefore, seenAfter], [null, isNotNull]);
               },
             );
           },

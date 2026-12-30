@@ -4,6 +4,7 @@ import '../../bin/main.dart' as main_server;
 import 'as_older.dart' as as_older;
 import 'on_a_system.dart' as on_a_system;
 import 'with_a_project.dart' as with_a_project;
+import 'with_a_recovery_that_never_ends.dart' as with_a_recovery_held;
 import 'with_all_servers.dart' as with_all_servers;
 
 /// The whole servers the tests run as processes, each by its file, in one
@@ -15,6 +16,8 @@ const servers = <String, Future<void> Function(List<String> args)>{
   'test/fixtures/as_older.dart': as_older.main,
   'test/fixtures/on_a_system.dart': on_a_system.main,
   'test/fixtures/with_a_project.dart': with_a_project.main,
+  'test/fixtures/with_a_recovery_that_never_ends.dart':
+      with_a_recovery_held.main,
   'test/fixtures/with_all_servers.dart': with_all_servers.main,
 };
 

@@ -155,8 +155,9 @@ final class HeldWrittenAt {
 /// start is read (S95); from [holdLengths], each look at how long it is,
 /// as only its background commands' reads look (S58); from [holdLeaving],
 /// each end of a watch of it, as its tail's before it moves to another
-/// transcript (S725). Each waits until [release], [held] telling one
-/// waits, and [ended] tells once each that waited is done. The tail that
+/// transcript (S725); from [holdLooks], each look whether it's there, before
+/// it's looked for elsewhere (S840). Each waits until [release], [held] telling
+/// one waits, and [ended] tells once each that waited is done. The tail that
 /// follows it, past its start, reads on.
 final class HeldTranscript {
   HeldTranscript(this.path);
@@ -168,6 +169,7 @@ final class HeldTranscript {
   var _starts = false;
   var _lengths = false;
   var _leaving = false;
+  var _looks = false;
   var _waiting = 0;
 
   /// Done once a read waits.
@@ -186,13 +188,16 @@ final class HeldTranscript {
   /// Holds the end of each watch of it from now on: its tail stays on it.
   void holdLeaving() => _leaving = true;
 
+  /// Holds the looks whether it's there from now on.
+  void holdLooks() => _looks = true;
+
   /// Lets every read go, those waiting and those after.
   void release() {
     if (!_released.isCompleted) _released.complete();
   }
 
   /// Runs [body], each file at [path] that it, or what it starts, makes
-  /// read as [holdStarts], [holdLengths] and [holdLeaving] say.
+  /// read as [holdStarts], [holdLengths], [holdLeaving] and [holdLooks] say.
   T run<T>(T Function() body) {
     final outside = Zone.current;
     return IOOverrides.runZoned(
@@ -253,7 +258,13 @@ final class _HeldTranscriptFile implements File {
   String get path => file.path;
 
   @override
-  Future<bool> exists() => file.exists();
+  Future<bool> exists() async {
+    if (held._looks && held._holding) {
+      await held._wait();
+      held._done();
+    }
+    return file.exists();
+  }
 
   @override
   bool existsSync() => file.existsSync();

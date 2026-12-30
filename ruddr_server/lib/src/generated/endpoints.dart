@@ -2233,6 +2233,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'shows': _is.ParameterDescription(
+              name: 'shows',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -2248,6 +2253,7 @@ class Endpoints extends _is.EndpointDispatch {
                 holdsNone: params['holdsNone'],
                 holds: params['holds'],
                 recentUnits: params['recentUnits'],
+                shows: params['shows'],
               ),
         ),
         'findSaid': _is.MethodStreamConnector(

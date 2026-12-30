@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
@@ -16,8 +17,9 @@ import 'support/link_lines.dart' show claudeToolUse;
 /// Each chat row's last read across a restart (S301; startup.md, *The
 /// server keeps each chat row's last read*): kept as it changes, served at
 /// once by the next start, which reads only what the transcripts gained
-/// since, each from where the last read reached; a start with none kept,
-/// as an upgrade's first, serves each row once it read its transcripts.
+/// since, each from where the last read reached. A row whose read wasn't
+/// kept shows what the database has of its chat, and its line as it's read:
+/// the list waits for no transcript (S840).
 void main() {
   DateTime at(int minute) => DateTime.utc(2026, 12, 2, 9, minute);
 
@@ -209,27 +211,96 @@ void main() {
           });
 
           group(
-            'when the server starts again keeping them, as an upgrade\'s first start does,',
+            'when the server starts again, its reads of the transcripts held till the list came, then let go,',
             () {
-              late ChatListRow row;
+              late ChatListRow first;
+              late ChatListRow read;
 
               setUpAll(() async {
+                final letGo = Completer<void>();
                 final after = await ChatWorld.start(
                   builder,
                   core: before.core,
                   terminals: before.terminals,
                   keepsReads: true,
+                  startPace: () => letGo.future,
                 );
-                row = await firstRowOf(after, agent.chatId);
+                first = await firstRowOf(after, agent.chatId);
+                letGo.complete();
+                await rowRead(
+                  after.list,
+                  agent.chatId,
+                  (row) => row.latestMessage != null,
+                );
+                read = after.list.rowOf(agent.chatId)!;
               });
 
               test(
-                'then its row\'s first snapshot shows "Ready." at 09:01, read from its transcript.',
+                'then the list came first with the chat\'s row and its agent, its line not read yet (S840).',
                 () {
                   expect(
-                    [row.latestMessage, row.latestMessageAt],
+                    [first.agentId, first.latestMessage],
+                    [agent.id, null],
+                  );
+                },
+              );
+
+              test(
+                'then its row shows "Ready." at 09:01 as its transcript is read.',
+                () {
+                  expect(
+                    [read.latestMessage, read.latestMessageAt],
                     ['Ready.', at(1)],
                   );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given two live chats on a server that kept no rows\' reads, you wrote in the one made first after the other was made, and the server stopped,',
+        () {
+          late ChatWorld before;
+          late AgentView wroteIn;
+          late AgentView madeLast;
+
+          setUpAll(() async {
+            before = await ChatWorld.start(builder);
+            wroteIn = await before.launch();
+            madeLast = await before.launch();
+            await before.agents.sendToChat(
+              wroteIn.chatId,
+              'Is the parser done?',
+            );
+            await before.close();
+          });
+
+          group(
+            'when the server starts again, its reads of the transcripts held,',
+            () {
+              late List<int> listed;
+
+              setUpAll(() async {
+                final letGo = Completer<void>();
+                addTearDown(letGo.complete);
+                final after = await ChatWorld.start(
+                  builder,
+                  core: before.core,
+                  terminals: before.terminals,
+                  keepsReads: true,
+                  startPace: () => letGo.future,
+                );
+                await untilDone(after.list.ready, 'the list');
+                listed = [for (final row in after.list.rows) row.chatId]
+                  ..retainWhere([wroteIn.chatId, madeLast.chatId].contains);
+              });
+
+              test(
+                'then the chat you wrote in stands before the one made after it, as the database tells it (S840).',
+                () {
+                  expect(listed, [wroteIn.chatId, madeLast.chatId]);
                 },
               );
             },

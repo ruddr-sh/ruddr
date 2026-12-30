@@ -16,10 +16,9 @@ import 'whole_file.dart';
 /// the tests read it once it exists. With `HELD_TRANSCRIPT` set, a chat
 /// of the project's too, whose one transcript is at the path it names
 /// (S545): a test makes that path a FIFO before the server starts again,
-/// so that chat's first read since, and the list's readiness, which waits
-/// for it, are held till the test writes there. Started again, its
-/// `project` written already, it makes none of them again: the server's
-/// start alone.
+/// so that chat's first read since is held till the test writes there, and
+/// the list waits for none of it (S840). Started again, its `project`
+/// written already, it makes none of them again: the server's start alone.
 Future<void> main(List<String> args) async {
   final pod = await server.run(args);
   if (File('project').existsSync()) return;

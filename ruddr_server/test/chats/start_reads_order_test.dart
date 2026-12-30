@@ -78,6 +78,298 @@ void main() {
   );
 
   group(
+    'Given two devices that show two chats, and a third chat\'s read asked before theirs, one at a time,',
+    () {
+      late StartReads reads;
+      late Completer<void> shownReads;
+      late List<int> begun;
+
+      setUp(() {
+        reads =
+            StartReads(
+                activityOf: (chatId) => chatId == newest
+                    ? DateTime.utc(2026, 12, 18, 11)
+                    : DateTime.utc(2026, 12, 18, 9),
+                atOnce: 1,
+              )
+              ..show(leastRecent, device: 1)
+              ..show(middle, device: 2);
+        shownReads = Completer<void>();
+        begun = <int>[];
+        for (final chatId in [newest, leastRecent, middle]) {
+          unawaited(
+            reads.run(chatId, () async {
+              begun.add(chatId);
+              if (chatId != newest) {
+                await untilDone(shownReads.future, 'the shown reads to end');
+              }
+            }),
+          );
+        }
+      });
+
+      tearDown(() async {
+        if (!shownReads.isCompleted) shownReads.complete();
+        await reads.idle;
+      });
+
+      test(
+        'when the reads are taken, '
+        'then the two shown chats\' run at once, and the third\'s waits (S840).',
+        () async {
+          await pumpEventQueue();
+
+          expect(begun, unorderedEquals([leastRecent, middle]));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a coordinator\'s chat with one member, a newer chat of no team, and the reads of all three asked while a read that began before them is held, one at a time,',
+    () {
+      const coordinator = leastRecent;
+      const member = middle;
+      late StartReads reads;
+      late Completer<void> earlier;
+      late List<int> begun;
+
+      setUp(() async {
+        final activity = {
+          coordinator: DateTime.utc(2026, 12, 18, 9),
+          member: DateTime.utc(2026, 12, 18, 10),
+          newest: DateTime.utc(2026, 12, 18, 11),
+        };
+        reads = StartReads(
+          activityOf: (chatId) => activity[chatId],
+          coordinatorOf: (chatId) => chatId == member ? coordinator : null,
+          atOnce: 1,
+        );
+        earlier = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(4, () async {
+            await untilDone(earlier.future, 'the earlier read to end');
+          }),
+        );
+        // It begins on a later turn, and takes what goes first then.
+        await pumpEventQueue();
+        for (final chatId in [newest, member, coordinator]) {
+          unawaited(reads.run(chatId, () async => begun.add(chatId)));
+        }
+      });
+
+      tearDown(() async {
+        if (!earlier.isCompleted) earlier.complete();
+        await reads.idle;
+      });
+
+      test(
+        'when a device shows the coordinator\'s chat, and the earlier read ends, '
+        'then its read goes first, its member\'s next, and the newer chat\'s last (S840).',
+        () async {
+          reads.show(coordinator);
+          earlier.complete();
+          await reads.idle;
+
+          expect(begun, [coordinator, member, newest]);
+        },
+      );
+
+      test(
+        'when a device shows the coordinator\'s chat, the earlier read still held, '
+        'then its read and its member\'s run without waiting for it, and the newer chat\'s waits (S840).',
+        () async {
+          reads.show(coordinator);
+          await pumpEventQueue();
+
+          expect(begun, [coordinator, member]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a coordinator\'s chat with six members, their reads asked two at a time, two of other chats\' held, and each member\'s held as it runs,',
+    () {
+      const coordinator = 1;
+      const members = [11, 12, 13, 14, 15, 16];
+      late StartReads reads;
+      late Completer<void> held;
+      late List<int> begun;
+
+      setUp(() async {
+        reads = StartReads(
+          activityOf: (chatId) => DateTime.utc(2026, 12, 18, 9, chatId),
+          coordinatorOf: (chatId) =>
+              members.contains(chatId) ? coordinator : null,
+          atOnce: 2,
+        );
+        held = Completer<void>();
+        begun = <int>[];
+        for (final other in [21, 22]) {
+          unawaited(
+            reads.run(other, () => untilDone(held.future, 'the others\' end')),
+          );
+        }
+        // They begin on a later turn.
+        await pumpEventQueue();
+        for (final member in members) {
+          unawaited(
+            reads.run(member, () async {
+              begun.add(member);
+              await untilDone(held.future, 'the member\'s end');
+            }),
+          );
+        }
+      });
+
+      tearDown(() async {
+        if (!held.isCompleted) held.complete();
+        await reads.idle;
+      });
+
+      test(
+        'when a device shows the coordinator\'s chat, '
+        'then two members\' reads run past the others, the latest active first, and the rest wait for theirs (S840).',
+        () async {
+          reads.show(coordinator);
+          await pumpEventQueue();
+
+          expect(begun, [16, 15]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a phone\'s stream opening on the least recently active of two chats, and another of its streams opening on it as the connection comes back, '
+    'when the first stream ends, and both chats\' reads are asked, '
+    'then the chat it opened on goes first still (S840).',
+    () async {
+      final activity = {
+        leastRecent: DateTime.utc(2026, 12, 18, 9),
+        newest: DateTime.utc(2026, 12, 18, 11),
+      };
+      final reads = StartReads(
+        activityOf: (chatId) => activity[chatId],
+        atOnce: 1,
+      );
+      final first = reads.show(leastRecent, device: 7);
+      reads.show(leastRecent, device: 7);
+      final begun = <int>[];
+
+      reads.hide(leastRecent, device: 7, place: first);
+      for (final chatId in [newest, leastRecent]) {
+        unawaited(reads.run(chatId, () async => begun.add(chatId)));
+      }
+      await reads.idle;
+
+      expect(begun, [leastRecent, newest]);
+    },
+  );
+
+  group(
+    'Given a phone\'s stream building one model at a time, a chat of no team\'s held, and those of a newer chat and of a coordinator\'s member asked,',
+    () {
+      const coordinator = leastRecent;
+      const member = middle;
+      late StartReads start;
+      late StartReads phone;
+      late Completer<void> held;
+      late List<int> begun;
+
+      setUp(() async {
+        final activity = {
+          coordinator: DateTime.utc(2026, 12, 18, 9),
+          member: DateTime.utc(2026, 12, 18, 10),
+          newest: DateTime.utc(2026, 12, 18, 11),
+        };
+        start = StartReads(
+          activityOf: (chatId) => activity[chatId],
+          coordinatorOf: (chatId) => chatId == member ? coordinator : null,
+        );
+        phone = start.alike(device: 7, atOnce: 1);
+        held = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          phone.run(4, () => untilDone(held.future, 'the held build')),
+        );
+        // It begins on a later turn.
+        await pumpEventQueue();
+        for (final chatId in [newest, member]) {
+          unawaited(phone.run(chatId, () async => begun.add(chatId)));
+        }
+      });
+
+      tearDown(() async {
+        if (!held.isCompleted) held.complete();
+        await phone.idle;
+        phone.close();
+      });
+
+      test(
+        'when the phone shows the coordinator\'s chat, the build still held, '
+        'then the member\'s model is built past it, and the newer chat\'s waits (S840).',
+        () async {
+          start.show(coordinator, device: 7);
+          await pumpEventQueue();
+
+          expect(begun, [member]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given three chats\' reads asked while an earlier one is held, one at a time, the agent of the least recently active at work, the others\' at rest,',
+    () {
+      late StartReads reads;
+      late Completer<void> earlier;
+      late List<int> begun;
+
+      setUp(() {
+        final activity = {
+          leastRecent: DateTime.utc(2026, 12, 18, 9),
+          middle: DateTime.utc(2026, 12, 18, 10),
+          newest: DateTime.utc(2026, 12, 18, 11),
+        };
+        reads = StartReads(
+          activityOf: (chatId) => activity[chatId],
+          atWork: (chatId) => chatId == leastRecent,
+          atOnce: 1,
+        );
+        earlier = Completer<void>();
+        begun = <int>[];
+        unawaited(
+          reads.run(4, () async {
+            await untilDone(earlier.future, 'the earlier read to end');
+          }),
+        );
+        for (final chatId in [middle, newest, leastRecent]) {
+          unawaited(reads.run(chatId, () async => begun.add(chatId)));
+        }
+      });
+
+      tearDown(() async {
+        if (!earlier.isCompleted) earlier.complete();
+        await reads.idle;
+      });
+
+      test(
+        'when the earlier read ends, no chat showing, '
+        'then the one at work goes first, then the others by last use (S840).',
+        () async {
+          earlier.complete();
+          await reads.idle;
+
+          expect(begun, [leastRecent, newest, middle]);
+        },
+      );
+    },
+  );
+
+  group(
     'Given the reads of two chats asked, one at a time, the first asked in one zone and held, the second in another,',
     () {
       late Completer<void> firstRead;

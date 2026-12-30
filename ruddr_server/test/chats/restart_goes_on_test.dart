@@ -44,26 +44,6 @@ import 'support/resume_world.dart';
 
 typedef _Agent = ({String agentId, int chatId, String path});
 
-/// The chats' rows among what a write gave: one's, as a move of its record
-/// stored by itself gives, or several's, as a start's recovery gives (S713).
-List<Chat> _chatsIn(Object? written) => switch (written) {
-  final Chat row => [row],
-  final List<Chat> rows => rows,
-  _ => const [],
-};
-
-/// Whether [row] stores its chat's record with its latest terminal lost,
-/// its restart waiting on a read of its transcript (S452;
-/// m.TerminalRec.lossUnread).
-bool _storesLossUnread(Chat row) => switch (row.agentRecord) {
-  final json? =>
-    m.AgentRecord.fromJson(
-          (jsonDecode(json) as Map).cast(),
-        ).latestTerminal?.lossUnread ??
-        false,
-  null => false,
-};
-
 /// The agents after a restart (S233; startup/p2 A; startup.md, The agents
 /// after a restart): a restart pauses every agent with a session, its line
 /// saying what stopped it. One it stopped in its turn goes on from that
@@ -530,7 +510,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat of session "s452-kept-held" in its turn on your prompt "Check the parser." at 14:32, '
+        'Given a Claude chat of session "s452-kept-beside" in its turn on your prompt "Check the parser." at 14:32, '
         'and its Read call\'s output after it, 8 KiB long, at 14:33 as the server stopped, '
         'and its row having read that output, the server keeping its rows\' reads and its transcripts\' scans, '
         'and a Claude chat of session "s452-unkept" at rest, whose row\'s read the server didn\'t keep, as after a crash,',
@@ -548,7 +528,7 @@ void main() {
             );
             agent = await inTurn(
               before,
-              's452-kept-held',
+              's452-kept-beside',
               prompt: 'Check the parser.',
               at: stoppedAt.subtract(const Duration(minutes: 1)),
             );
@@ -567,10 +547,7 @@ void main() {
             final unkept = await before.idleAgent('s452-unkept');
             await before.close();
             // Its row's read gone, as a crash before the server kept it
-            // leaves none: the one start where the list's first read can
-            // still come before a loss's store, since with every row's
-            // read kept it waits for the rows to be ready (S545), which
-            // wait for that store.
+            // leaves none.
             await ChatRowRead.db.deleteWhere(
               builder.build(),
               where: (read) => read.chatId.equals(unkept.chatId),
@@ -582,18 +559,12 @@ void main() {
 
           group(
             'when the server starts again at 14:35 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
-            'and its record\'s store of that loss is held until the list\'s first read of its transcripts is in, '
             'and its agent is launched again,',
             () {
               late CountedReads reads;
               late List<String> resume;
 
               setUpAll(() async {
-                final lossStoring = Completer<void>();
-                final firstRead = Completer<void>();
-                addTearDown(() {
-                  if (!firstRead.isCompleted) firstRead.complete();
-                });
                 reads = CountedReads(only: (read) => read == agent.path);
                 final world = await reads.run(
                   () => startedAgain(
@@ -603,34 +574,8 @@ void main() {
                     at: backAt,
                     keepsReads: true,
                     keepsScans: true,
-                    // Given before its state is whole, which waits on that
-                    // store (mechanics only).
-                    waitsForHc: false,
-                    agentSessions:
-                        <T>(Future<T> Function(Session) action) async {
-                          final written = await action(builder.build());
-                          if (!lossStoring.isCompleted &&
-                              _chatsIn(written).any(
-                                (row) =>
-                                    row.id == agent.chatId &&
-                                    _storesLossUnread(row),
-                              )) {
-                            lossStoring.complete();
-                            await untilDone(
-                              firstRead.future,
-                              'the list\'s first read of its transcripts',
-                            );
-                          }
-                          return written;
-                        },
                   ),
                 );
-                await untilDone(lossStoring.future, 'its loss\'s store');
-                await until(
-                  () => world.chats.list.transcriptsRead(agent.chatId),
-                  what: 'the list\'s first read of its transcripts',
-                );
-                firstRead.complete();
                 await until(
                   () => runsFor(world, agent.chatId).length == 2,
                   what: 'its resume',
@@ -652,7 +597,7 @@ void main() {
               test(
                 'then its agent is launched again, resuming its session.',
                 () {
-                  expect(resumedOn(resume).first, 's452-kept-held');
+                  expect(resumedOn(resume).first, 's452-kept-beside');
                 },
               );
             },
@@ -2836,122 +2781,6 @@ void main() {
                   reason: 'stopped_by_restart',
                   at: backAt,
                 );
-                await until(
-                  () => runsFor(world, agent.chatId).length == 2,
-                  what: 'its resume',
-                );
-                final back = latestTerminalOf(world, agent.chatId);
-                world.clock.moveTo(backAt.add(const Duration(seconds: 1)));
-                await world.status(back, 'idle');
-                await until(
-                  () => world.typedInto(back).any(isResumeNote),
-                  what: 'its line',
-                );
-                typed = world.typedInto(back);
-              });
-
-              test(
-                'then Ruddr\'s one line typed into its new terminal is "Continue where you stopped.", the command having ended.',
-                () {
-                  expect(typed.where(isResumeNote), [resumeNote]);
-                },
-              );
-            },
-          );
-        },
-      );
-
-      group(
-        'Given a Claude chat of session "s452-cut-held" in its next turn on your prompt "Work on the next step." as the server stopped at 14:33, '
-        'and `sleep 30` its turn before left running in the background, whose notice came at 14:34 in that turn while the server was down,',
-        () {
-          late ResumeWorld before;
-          late _Agent agent;
-
-          setUpAll(() async {
-            before = await ResumeWorld.start(
-              builder,
-              clock: FakeClock(stoppedAt),
-            );
-            // Its terminal made as the clock reads, before its lines, so
-            // its process left their task running (S239; mechanics only).
-            before.chats.terminals.createdAt = stoppedAt;
-            agent = await before.idleAgent('s452-cut-held');
-            await before.writes(agent.path, [
-              claudePrompt('u1', 'Run the check.', stoppedAt),
-              claudeBackgroundCall('b1', 'sleep 30', stoppedAt),
-              claudeTaskStarted('b1', stoppedAt),
-              claudeTurnEnd('e1', stoppedAt),
-            ]);
-            await untilLeftRunning(before, agent);
-            await before.writes(agent.path, [
-              // A second after the turn before ended: a turn begins
-              // after the one before it (mechanics only).
-              claudePrompt(
-                'u2',
-                'Work on the next step.',
-                stoppedAt.add(const Duration(seconds: 1)),
-              ),
-            ]);
-            await before.status(agent.agentId, 'working');
-            await before.chats.agents.until(
-              agent.chatId,
-              (record) => record.liveTerminal?.inTurn ?? false,
-              timeout: hangAfter,
-            );
-            await before.close();
-            await before.writes(agent.path, [
-              claudeTaskNotice(
-                'b1',
-                'Background command "sleep 30" completed',
-                DateTime.utc(2026, 11, 28, 14, 34),
-              ),
-            ]);
-          });
-
-          group(
-            'when the server starts again at 14:35 on an hc that keeps its terminal finished for the reason stopped_by_restart, '
-            'and its record\'s store of that loss is held until the list\'s first read of its transcripts is in, '
-            'and its new terminal reports in at rest at 14:35:01,',
-            () {
-              late List<String> typed;
-
-              setUpAll(() async {
-                final lossStoring = Completer<void>();
-                final firstRead = Completer<void>();
-                addTearDown(() {
-                  if (!firstRead.isCompleted) firstRead.complete();
-                });
-                final world = await startedAgain(
-                  before,
-                  [agent],
-                  reason: 'stopped_by_restart',
-                  at: backAt,
-                  // Given before its state is whole, which waits on that
-                  // store (mechanics only).
-                  waitsForHc: false,
-                  agentSessions: <T>(Future<T> Function(Session) action) async {
-                    final written = await action(builder.build());
-                    if (!lossStoring.isCompleted &&
-                        _chatsIn(written).any(
-                          (row) =>
-                              row.id == agent.chatId && _storesLossUnread(row),
-                        )) {
-                      lossStoring.complete();
-                      await untilDone(
-                        firstRead.future,
-                        'the list\'s first read of its transcripts',
-                      );
-                    }
-                    return written;
-                  },
-                );
-                await untilDone(lossStoring.future, 'its loss\'s store');
-                await until(
-                  () => world.chats.list.transcriptsRead(agent.chatId),
-                  what: 'the list\'s first read of its transcripts',
-                );
-                firstRead.complete();
                 await until(
                   () => runsFor(world, agent.chatId).length == 2,
                   what: 'its resume',
