@@ -1077,6 +1077,11 @@ final class ChatList {
   /// with none.
   bool runsCall(int chatId) => _tails[chatId]?.running.isNotEmpty ?? false;
 
+  /// Whether nobody asked anything of chat [chatId]'s agent in the turn it's
+  /// in, or the one cut short last (S782; [ChatTail.unasked]): false with no
+  /// live tail.
+  bool unasked(int chatId) => _tails[chatId]?.unasked ?? false;
+
   /// Whether chat [chatId]'s agent took a step of its own in its turn under
   /// way (S708; [ChatTail.tookStep]): false with no live tail.
   bool tookStep(int chatId) => _tails[chatId]?.tookStep ?? false;

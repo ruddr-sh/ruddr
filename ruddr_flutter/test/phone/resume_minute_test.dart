@@ -36,7 +36,6 @@ void main() {
                   window: UsageWindowKind.fiveHours,
                   waitsFor: LimitWait.itsReset,
                   waitsOn: 'Second',
-                  waitsUntil: at(16, 0),
                 ),
               ),
               projects: Projects.all,
@@ -112,6 +111,58 @@ void main() {
 
         expect(waitLines(tester), '· Resuming\u2026');
       });
+    },
+  );
+
+  testWidgets(
+    "Given Design pages held for its 5 hours, which reset at 16:00, its limit's question answered, so that the server says it resumes by itself then, Ruddr's try at 16:05, "
+    'when it is opened on the phone at 15:59, '
+    "then its row, Home's foot and its wait's line say 16:00.",
+    (tester) async {
+      final backend =
+          FakeBackend(
+            chats: designPagesHeldBy(
+              Interruption(
+                cause: InterruptionCause.usageLimit,
+                since: at(14, 20),
+                resetsAt: at(16, 0),
+                nextTryAt: at(16, 5),
+                answeredAt: at(14, 21),
+                window: UsageWindowKind.fiveHours,
+                waitsFor: LimitWait.itsReset,
+                waitsOn: 'Main',
+                resumesAt: at(16, 0),
+              ),
+            ),
+            projects: Projects.all,
+          )..write(ChatState.designPages.id, [
+            SubscriptionChange(
+              id: 'switch:1',
+              at: at(14, 20),
+              ranOut: false,
+              subscription: 'Main',
+              window: UsageWindowKind.fiveHours,
+              waitsFor: LimitWait.itsReset,
+              goesOnAt: at(16, 0),
+            ),
+          ]);
+      setPhoneDrawingSize(tester);
+      await pumpApp(tester, backend: backend, clock: drawingClock(at(15, 59)));
+      await deliver(tester);
+      await tester.pump(motionLimit);
+      final home = (row: rowResumes(tester), foot: barInterrupted(tester));
+
+      await tester.tap(find.text('Design pages · kestrel'));
+      await settle(tester);
+
+      expect(
+        (row: home.row, foot: home.foot, line: waitLines(tester)),
+        (
+          row: 'resumes 16:00',
+          foot: '1 interrupted · next try 16:00',
+          line: '· resumes at 16:00',
+        ),
+      );
     },
   );
 }

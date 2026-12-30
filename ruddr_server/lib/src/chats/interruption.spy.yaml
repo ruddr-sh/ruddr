@@ -86,3 +86,9 @@ fields:
   ### by, as Fable. A model not in the plan's (S506): that model, as the
   ### agent names it, as "GPT-6 Luna". Null for the others.
   model: String?
+  ### When its agent resumes, as every place says it (S855; L619): the
+  ### minute of Ruddr's next try, or the reset where its limit's question
+  ### was answered, as its agent goes on by itself then. While a limit's
+  ### try goes in, the minute it went in at. The app says it as it is. Null
+  ### while it waits for you or your login, or for none known.
+  resumesAt: DateTime?

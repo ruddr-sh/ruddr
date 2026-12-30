@@ -207,7 +207,13 @@ final class ChatModels {
             // and a limit's line for the agent's error of it (S549).
             [
               for (final item in told.event.items)
-                if (!heldFromLive(agents, told.chatId, item)) item,
+                if (!heldFromLive(
+                  agents,
+                  told.chatId,
+                  item,
+                  unasked: list.unasked(told.chatId),
+                ))
+                  item,
             ],
             removed: told.event.removedIds,
             pulled: told.event.pulledIds,

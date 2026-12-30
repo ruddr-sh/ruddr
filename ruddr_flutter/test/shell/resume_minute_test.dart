@@ -79,7 +79,6 @@ void main() {
                   window: UsageWindowKind.fiveHours,
                   waitsFor: LimitWait.itsReset,
                   waitsOn: 'Second',
-                  waitsUntil: at(16, 0),
                 ),
               ),
               projects: Projects.all,
@@ -197,7 +196,7 @@ void main() {
   );
 
   group(
-    "Given Design pages held for its 5 hours, which reset at 16:00, its limit's question answered, so that it resumes by itself then and Ruddr's try waits until 16:05,",
+    "Given Design pages held for its 5 hours, which reset at 16:00, its limit's question answered, so that the server says it resumes by itself then, Ruddr's try at 16:05,",
     () {
       late FakeBackend backend;
 
@@ -214,7 +213,7 @@ void main() {
                   window: UsageWindowKind.fiveHours,
                   waitsFor: LimitWait.itsReset,
                   waitsOn: 'Main',
-                  waitsUntil: at(16, 0),
+                  resumesAt: at(16, 0),
                 ),
               ),
               projects: Projects.all,

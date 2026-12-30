@@ -1862,7 +1862,7 @@ void main() {
               });
 
               test(
-                'then the thread holds the limit\'s line once, under the first of your words.',
+                'then the thread holds the limit\'s line under each of your words (S855).',
                 () {
                   expect(shown(inThread), [
                     (ChatItemKind.userText, question, null, null, thread.id),
@@ -1874,18 +1874,28 @@ void main() {
                       thread.id,
                     ),
                     (ChatItemKind.userText, followUp, null, null, thread.id),
+                    (
+                      ChatItemKind.limitReached,
+                      null,
+                      Subscriptions.main,
+                      reset,
+                      thread.id,
+                    ),
                   ]);
                 },
               );
 
-              test('then the chat holds the limit\'s line once.', () {
-                expect(
-                  inChat
-                      .where((item) => item.kind == ChatItemKind.limitReached)
-                      .map((item) => item.at),
-                  [limitAt],
-                );
-              });
+              test(
+                'then the chat holds the limit\'s line at each of the two.',
+                () {
+                  expect(
+                    inChat
+                        .where((item) => item.kind == ChatItemKind.limitReached)
+                        .map((item) => item.at),
+                    [limitAt, again],
+                  );
+                },
+              );
             },
           );
         },

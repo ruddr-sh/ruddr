@@ -83,6 +83,16 @@ fields:
   ### own kept. Null for a turn of the chat's, and for a pin and a pick,
   ### which you made.
   threadId: int?
+  ### A refusal's: the usage limit it's of (S855), by the id of the row of
+  ### that limit's first refusal, its own for that one: a limit is one from
+  ### there to its reset, a switch or your word, and its chat draws its first
+  ### refusal alone. Null for any other line, and for a refusal kept before
+  ### S855, whose limit is read from the lines around it (limitsNamed).
+  limitId: int?
+  ### A refusal's: true where it refused your message, or the Resume you
+  ### asked (S855): each limit before it is over, and what refused you is said
+  ### under what you did. Null for any other.
+  answersYou: bool?
 indexes:
   chat_switch_chat_idx:
     fields: chatId

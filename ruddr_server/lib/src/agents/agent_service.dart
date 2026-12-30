@@ -12,7 +12,6 @@ import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:serverpod/serverpod.dart';
 
 import '../approvals/pending_approvals.dart';
-import '../chats/limit_rules.dart' show limitResumesAt;
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
@@ -1178,6 +1177,8 @@ final class AgentService {
       for (final each in switches) {
         (_switches[each.chatId] ??= []).add(each);
       }
+      // Those kept before S855 name no limit of theirs.
+      _switches.updateAll((_, lines) => limitsNamed(lines));
       final houseLines = await withSession(
         (session) => HouseLine.db.find(session, orderBy: (t) => t.id),
       );
@@ -10605,7 +10606,7 @@ final class AgentService {
       return 'its resume';
     }
     if (!record.limitHolds) return null;
-    final until = limitResumesAt(record.interruption!);
+    final until = record.interruption!.resumesAt;
     return 'its usage limit'
         '${until == null ? '' : ', until ${timeNamed(until, _now())}'}';
   }
@@ -14179,6 +14180,12 @@ final class AgentService {
   /// line takes the place of (S204; subscriptions.md, The switch, at the
   /// limit): which [window] ran out, [model]'s own week for a window of
   /// `model` (S502), and when it [resetsAt]. Tells its watchers its line.
+  ///
+  /// The refusal of the limit [again] says, which holds its chat still
+  /// ([limitAgain]), is kept and drawn nowhere (L689, S855): what it tells of
+  /// that limit, as a reset that moved, that limit's own line says. With
+  /// [answersYou], it refused your message or the Resume you asked, and is
+  /// said ([ChatSwitch.answersYou]).
   Future<void> limitReached(
     int chatId, {
     required DateTime at,
@@ -14187,18 +14194,64 @@ final class AgentService {
     UsageWindowKind? window,
     DateTime? resetsAt,
     String? model,
-  }) => _keepSwitch(
-    ChatSwitch(
-      chatId: chatId,
-      at: at.toUtc(),
-      ranOut: true,
-      subscription: subscription,
-      line: line,
-      window: window,
-      resetsAt: resetsAt?.toUtc(),
-      model: window == UsageWindowKind.model ? model : null,
-    ),
+    ChatSwitch? again,
+    bool answersYou = false,
+  }) async {
+    final own = window == UsageWindowKind.model ? model : null;
+    if (again != null) {
+      await _correct(
+        chatId,
+        'limit',
+        (each) => each.ranOut && each.limitId == again.limitId
+            ? _limitNow(each, window: window, resetsAt: resetsAt, model: own)
+            : each,
+      );
+    }
+    await _keepSwitch(
+      ChatSwitch(
+        chatId: chatId,
+        at: at.toUtc(),
+        ranOut: true,
+        subscription: subscription,
+        line: line,
+        window: window,
+        resetsAt: resetsAt?.toUtc(),
+        model: own,
+        limitId: again?.limitId,
+        answersYou: answersYou ? true : null,
+      ),
+    );
+  }
+
+  /// The usage limit of chat [chatId]'s, met since [since], that a refusal at
+  /// [at] is of again ([sameLimit]; S855), by its latest refusal; null for a
+  /// limit of its own.
+  ChatSwitch? limitAgain(
+    int chatId, {
+    required DateTime at,
+    required DateTime? since,
+    required String subscription,
+    required UsageWindowKind? window,
+    required String? model,
+  }) => sameLimit(
+    _switches[chatId] ?? const [],
+    at: at.toUtc(),
+    since: since,
+    subscription: subscription,
+    window: window,
+    model: window == UsageWindowKind.model ? model : null,
   );
+
+  /// Whether chat [chatId]'s lines of its usage limits stand for [item], its
+  /// agent's own error of one ([limitsStandFor]; S855): it's drawn in none of
+  /// its pages, and never live.
+  bool limitsStandForItem(int chatId, ChatItem item) =>
+      item.failureCause == InterruptionCause.usageLimit &&
+      limitsStandFor(
+        _switches[chatId] ?? const [],
+        id: item.id,
+        at: item.at,
+      );
 
   /// Whether chat [chatId] keeps a usage limit met at [at], or standing for
   /// the transcript's [line] (S380), drawn or not (L689).
@@ -14240,7 +14293,8 @@ final class AgentService {
   /// [resetsAt], and the transcript's [line] it takes the place of, when it
   /// has one. Tells its watchers its line; adds none: a
   /// line whose id changed with it, as the transcript's line takes the
-  /// place of its question's, tells them its old one went.
+  /// place of its question's, tells them its old one went. Its other
+  /// refusals say the same of it (S855).
   Future<void> limitCorrected(
     int chatId, {
     required UsageWindowKind? window,
@@ -14248,39 +14302,85 @@ final class AgentService {
     String? line,
     String? model,
   }) async {
+    final latest = _switches[chatId]?.where((each) => each.ranOut).lastOrNull;
+    if (latest == null) return;
+    await _correct(chatId, 'limit', (each) {
+      if (!each.ranOut || each.limitId != latest.limitId) return each;
+      final now = _limitNow(
+        each,
+        window: window,
+        resetsAt: resetsAt,
+        model: window == UsageWindowKind.model ? model : null,
+      );
+      return line == null || each.id != latest.id || each.line == line
+          ? now
+          : now.copyWith(line: line);
+    });
+  }
+
+  /// Has chat [chatId]'s latest usage limit's refusals say it [resetsAt] now,
+  /// as its window reads later than it named (S855). Tells its watchers its
+  /// line; adds none.
+  Future<void> limitResetMoves(int chatId, {required DateTime resetsAt}) async {
+    final latest = _switches[chatId]?.where((each) => each.ranOut).lastOrNull;
     await _correct(
       chatId,
       'limit',
-      (each) => each.ranOut,
-      (limit) => limit.copyWith(
-        window: window,
-        resetsAt: resetsAt?.toUtc(),
-        line: line ?? limit.line,
-        model: window == UsageWindowKind.model ? model : null,
-      ),
+      (each) => each.ranOut && each.limitId == latest?.limitId
+          ? _limitNow(
+              each,
+              window: each.window,
+              resetsAt: resetsAt,
+              model: each.model,
+            )
+          : each,
     );
   }
 
-  /// Keeps the latest of chat [chatId]'s switch lines that [which] tells, its
-  /// [name] line, as [corrects] has it, and tells its watchers it, and its
-  /// old one gone where its id changed.
+  /// [refusal] with what's known of its limit now, itself where it says so
+  /// already.
+  static ChatSwitch _limitNow(
+    ChatSwitch refusal, {
+    required UsageWindowKind? window,
+    required DateTime? resetsAt,
+    required String? model,
+  }) {
+    final reset = resetsAt?.toUtc();
+    return refusal.window == window &&
+            refusal.resetsAt == reset &&
+            refusal.model == model
+        ? refusal
+        : refusal.copyWith(window: window, resetsAt: reset, model: model);
+  }
+
+  /// Keeps each of chat [chatId]'s switch lines that [corrects] gives back
+  /// changed, its [name] line, and tells its watchers those of them drawn,
+  /// and the old one gone of one whose id changed.
   Future<void> _correct(
     int chatId,
     String name,
-    bool Function(ChatSwitch line) which,
     ChatSwitch Function(ChatSwitch line) corrects,
   ) async {
-    final kept = _switches[chatId];
-    final index = kept?.lastIndexWhere(which) ?? -1;
-    if (kept == null || index < 0) return;
-    final corrected = corrects(kept[index]);
+    final kept = _switches[chatId] ?? const <ChatSwitch>[];
+    final corrected = {
+      for (final line in kept)
+        if (corrects(line) case final now when !identical(now, line))
+          line.id: now,
+    };
+    if (corrected.isEmpty) return;
     try {
-      await withSession((db) => ChatSwitch.db.updateRow(db, corrected));
+      await withSession(
+        (db) => ChatSwitch.db.update(db, [...corrected.values]),
+      );
     } on Object catch (error) {
       _log('could not correct chat $chatId\'s $name line: $error');
       return;
     }
-    _tellSwitches(chatId, () => kept[index] = corrected);
+    _tellSwitches(chatId, () {
+      for (final (index, line) in kept.indexed) {
+        if (corrected[line.id] case final now?) kept[index] = now;
+      }
+    });
   }
 
   /// Records that Ruddr answered [chatId]'s agent's limit question for you
@@ -14396,6 +14496,10 @@ final class AgentService {
   /// for a window of `model` (S502), and the minute its agent resumes at,
   /// [resumesAt]. Its line stays in its run once it goes on or moves: "Waits
   /// for `Second`'s 5 hours · resumes at 11:01". Tells its watchers its line.
+  ///
+  /// The wait that stands for the limit already is no line of its own: one
+  /// whose minute moved, as its question was answered, you resumed it, or its
+  /// reset did, says it on its line (L619, S855).
   Future<void> limitWaits(
     int chatId, {
     required LimitWait waitsFor,
@@ -14410,6 +14514,16 @@ final class AgentService {
           final chat? => _runningName(chat),
           null => Subscriptions.main,
         };
+    final own = window == UsageWindowKind.model ? model : null;
+    final goesOnAt = resumesAt?.toUtc();
+    final standing = standingWait(_switches[chatId] ?? const []);
+    if (standing != null &&
+        standing.waitsFor == waitsFor &&
+        standing.subscription == subscription &&
+        standing.window == window &&
+        standing.model == own) {
+      return limitWaitMoves(chatId, resumesAt: resumesAt);
+    }
     await _keepSwitch(
       ChatSwitch(
         chatId: chatId,
@@ -14417,26 +14531,33 @@ final class AgentService {
         ranOut: false,
         subscription: subscription,
         window: window,
-        model: window == UsageWindowKind.model ? model : null,
+        model: own,
         waitsFor: waitsFor,
-        goesOnAt: resumesAt?.toUtc(),
+        goesOnAt: goesOnAt,
       ),
     );
   }
 
-  /// Has chat [chatId]'s latest wait's line say the minute its agent resumes
-  /// at now, [resumesAt], as its wait is the same and that minute alone moved
-  /// (L619): its limit's question was answered, or you resumed it. Tells its
-  /// watchers its line; adds none.
-  Future<void> limitWaitMoved(
+  /// Has the line of the wait that stands for chat [chatId]'s usage limit say
+  /// the minute its agent resumes at now, [resumesAt], as that alone moved
+  /// (L619, S855): its question was answered, you resumed it, its reset
+  /// moved, or there's room again where it runs. Tells its watchers its line;
+  /// adds none, and does nothing with no such wait, or no minute known.
+  Future<void> limitWaitMoves(
     int chatId, {
-    required DateTime resumesAt,
-  }) => _correct(
-    chatId,
-    'wait',
-    (each) => each.waitsFor != null,
-    (wait) => wait.copyWith(goesOnAt: resumesAt.toUtc()),
-  );
+    required DateTime? resumesAt,
+  }) async {
+    final standing = standingWait(_switches[chatId] ?? const []);
+    final goesOnAt = resumesAt?.toUtc();
+    if (standing == null || goesOnAt == null) return;
+    await _correct(
+      chatId,
+      'wait',
+      (each) => each.id == standing.id && each.goesOnAt != goesOnAt
+          ? each.copyWith(goesOnAt: goesOnAt)
+          : each,
+    );
+  }
 
   /// Has chat [chatId]'s agent move to subscription [id], Main's for null,
   /// at its next rest (S221; subscriptions.md, Pin a subscription), its
@@ -15184,17 +15305,21 @@ final class AgentService {
 
   /// Keeps [record], one of its chat's switch lines, and tells its
   /// watchers its line. One met in a turn a message of yours in one of the
-  /// chat's threads started is that thread's too ([_threadOf]; S549). Whether
-  /// it was kept: a failure is logged.
+  /// chat's threads started is that thread's too ([_threadOf]; S549), and a
+  /// usage limit's first refusal names itself as that limit's
+  /// ([ChatSwitch.limitId]; S855). Whether it was kept: a failure is logged.
   Future<bool> _keepSwitch(ChatSwitch record) async {
     final ChatSwitch kept;
     try {
-      kept = await withSession(
-        (db) => ChatSwitch.db.insertRow(
+      kept = await withSession((db) async {
+        final row = await ChatSwitch.db.insertRow(
           db,
           record.copyWith(threadId: _threadOf(record)),
-        ),
-      );
+        );
+        return row.ranOut && row.limitId == null
+            ? ChatSwitch.db.updateRow(db, row.copyWith(limitId: row.id))
+            : row;
+      });
     } on Object catch (error) {
       _log('could not record chat ${record.chatId}\'s switch line: $error');
       return false;
@@ -15242,8 +15367,7 @@ final class AgentService {
   /// what it changed of those drawn ([_drawnSwitches]): each line that is new
   /// or says something else, and its thread's copy, marked with it, for one
   /// met in a thread's turn (S549); and each that's drawn nowhere now. A
-  /// limit told again tells none; one that turns out to be new, as the wait
-  /// after it says (L689), is told then, before that wait.
+  /// limit told again tells none (L689).
   void _tellSwitches(int chatId, void Function() change) {
     final wasIn = _drawnEverywhere(chatId);
     change();
@@ -15288,7 +15412,7 @@ final class AgentService {
 
   /// Chat [chatId]'s switch lines that are drawn, oldest first, or, with
   /// [threadId], those met in that thread's turns: each usage limit once
-  /// while the wait for its reset stands ([limitsOnce]; L689).
+  /// ([limitsOnce]; L689).
   List<ChatSwitch> _drawnSwitches(int chatId, {int? threadId}) => limitsOnce([
     for (final each in _switches[chatId] ?? const <ChatSwitch>[])
       if (threadId == null || each.threadId == threadId) each,
@@ -15350,7 +15474,7 @@ final class AgentService {
   );
 
   /// The lines of [chatId]'s switches at a limit (S204), oldest first, each
-  /// limit once while the wait for its reset stands (L689).
+  /// limit once (L689).
   List<ChatItem> switchLinesOf(int chatId) => [
     for (final each in _drawnSwitches(chatId)) _switchLine(each),
   ];
@@ -15359,7 +15483,7 @@ final class AgentService {
   /// thread [threadId] ran (S549; [ChatSwitch.threadId]), oldest first,
   /// each marked with it: the thread's copies of those its chat shows too,
   /// a limit's in place of the agent's own line of it, as the chat's, and
-  /// once there while the wait for its reset stands (L689).
+  /// once there (L689).
   List<ChatItem> switchLinesIn(int chatId, int threadId) => [
     for (final each in _drawnSwitches(chatId, threadId: threadId))
       _switchLine(each).copyWith(threadId: threadId),

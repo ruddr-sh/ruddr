@@ -399,11 +399,16 @@ extension _PiecePages on TranscriptService {
       if (start == null) return const [];
       final from = spotOf(start)!;
       final (spot: to, :skip) = endOf(index);
-      return withoutTries([
-        for (final (:item, :at) in read)
-          if (!_drawnBefore(at, from, start.skip) && _drawnBefore(at, to, skip))
-            item,
-      ], lines);
+      return withoutTries(
+        [
+          for (final (:item, :at) in read)
+            if (!_drawnBefore(at, from, start.skip) &&
+                _drawnBefore(at, to, skip))
+              item,
+        ],
+        lines,
+        limits: _limitsOf(chatId),
+      );
     }
 
     final held = <Held>[];

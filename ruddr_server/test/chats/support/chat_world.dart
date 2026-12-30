@@ -324,6 +324,7 @@ final class ChatWorld {
       // The lines its usage limits' lines take the place of, as the
       // server's (S549).
       limitLines: agents.limitLinesOf,
+      limitsStandFor: agents.limitsStandForItem,
       images: images,
       // Only a message Ruddr typed shows queued as yours, as the server's
       // (S220), unless the test says what Ruddr typed.

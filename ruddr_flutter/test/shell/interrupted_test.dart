@@ -162,6 +162,7 @@ void main() {
             since: at(14, 30),
             resetsAt: at(15, 10),
             nextTryAt: at(15, 15),
+            resumesAt: at(15, 10),
             answeredAt: at(14, 30),
           ),
         );
@@ -669,6 +670,7 @@ void main() {
               since: at(14, 30),
               resetsAt: at(15, 10),
               nextTryAt: at(15, 15),
+              resumesAt: at(15, 10),
               answeredAt: at(14, 30),
             ),
           )
@@ -679,6 +681,7 @@ void main() {
               since: at(14, 30),
               resetsAt: at(15, 10),
               nextTryAt: at(15, 16),
+              resumesAt: at(15, 10),
               answeredAt: at(14, 30),
             ),
           );

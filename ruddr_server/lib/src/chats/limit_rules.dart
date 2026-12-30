@@ -224,16 +224,24 @@ UsageWindowKind? limitWindow({
 /// The five-hour window's length.
 const fiveHours = Duration(hours: 5);
 
-/// The minute the agent its usage limit [held] resumes at, as its wait's
-/// line says it ([resumeMinute]); null while it knows no reset to wait for.
-DateTime? limitResumesAt(Interruption held) => held.goesOnAt == null
-    ? null
-    : resumeMinute(
-        until: held.goesOnAt,
-        nextTryAt: held.nextTryAt,
-        answeredAt: held.answeredAt,
-        moves: held.waitsFor == LimitWait.moveAt,
-      );
+/// When the agent that [held] stopped resumes, as every place says it (S855;
+/// L619; [Interruption.resumesAt]): its wait's line, its row, and whoever
+/// writes to it. At Ruddr's next try, or by itself at the reset its limit
+/// waits for ([resumeMinute]); while its limit's try goes in, the minute that
+/// one went in at. Null while it waits for you or your login, or for none
+/// known.
+DateTime? resumesAtOf(Interruption held) => switch (held) {
+  Interruption(waitsForYouSince: _?) => null,
+  Interruption(nextTryAt: null, cause: InterruptionCause.usageLimit) =>
+    held.resumesAt ?? held.goesOnAt ?? held.resetsAt,
+  Interruption(nextTryAt: null) => null,
+  _ => resumeMinute(
+    until: held.goesOnAt ?? held.resetsAt,
+    nextTryAt: held.nextTryAt,
+    answeredAt: held.answeredAt,
+    moves: held.waitsFor == LimitWait.moveAt || held.switchingTo != null,
+  ),
+};
 
 /// Whether the usage limit [held] has let its agent go by [now], where it
 /// runs (S818): its reset is past, the one its wait goes by, else the one it

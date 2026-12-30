@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show TargetPlatform;
 
 import 'package:ruddr_client/cli_answer.dart' show cliRefusalOf, worktreePathOf;
 import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
+import 'package:ruddr_client/resume_minute.dart';
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 
@@ -386,12 +387,21 @@ Interruption? interruptionOf(wire.Interruption? interruption) =>
         window: limitWindowOf(interruption.window, model: interruption.model),
         waitsFor: limitWaitOf(interruption.waitsFor),
         waitsOn: interruption.waitsOn,
-        waitsUntil: interruption.goesOnAt,
         waitsWindow: limitWindowOf(
           interruption.waitsWindow,
           model: interruption.model,
         ),
         model: interruption.model,
+        // As the server says it (S855). One from before it says none, and
+        // the minute is told from the times its lines were (L619).
+        resumesAt:
+            interruption.resumesAt ??
+            resumeMinute(
+              until: interruption.goesOnAt ?? interruption.resetsAt,
+              nextTryAt: interruption.nextTryAt,
+              answeredAt: interruption.answeredAt,
+              moves: interruption.waitsFor == wire.LimitWait.moveAt,
+            ),
       ),
       null => null,
     };

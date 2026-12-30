@@ -33,6 +33,10 @@ final class TailView {
   /// The calls its transcript runs now, as the tail read them (S279).
   List<ChatItem> get running => _tail.running;
 
+  /// Whether nobody asked anything of its agent in the turn it's in, or the
+  /// one cut short last (S782; [ChatTail.unasked]).
+  bool get unasked => _tail.unasked;
+
   /// Takes [event], which the tail told.
   void tell(TailEvent event) {
     if (!_closed) _events.add(event);

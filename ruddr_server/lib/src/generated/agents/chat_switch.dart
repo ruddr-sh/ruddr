@@ -48,6 +48,8 @@ abstract class ChatSwitch
     this.waitsFor,
     this.goesOnAt,
     this.threadId,
+    this.limitId,
+    this.answersYou,
   });
 
   factory ChatSwitch({
@@ -71,6 +73,8 @@ abstract class ChatSwitch
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
     int? threadId,
+    int? limitId,
+    bool? answersYou,
   }) = _ChatSwitchImpl;
 
   factory ChatSwitch.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -115,6 +119,10 @@ abstract class ChatSwitch
           ? null
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['goesOnAt']),
       threadId: jsonSerialization['threadId'] as int?,
+      limitId: jsonSerialization['limitId'] as int?,
+      answersYou: jsonSerialization['answersYou'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['answersYou']),
     );
   }
 
@@ -215,6 +223,18 @@ abstract class ChatSwitch
   /// which you made.
   int? threadId;
 
+  /// A refusal's: the usage limit it's of (S855), by the id of the row of
+  /// that limit's first refusal, its own for that one: a limit is one from
+  /// there to its reset, a switch or your word, and its chat draws its first
+  /// refusal alone. Null for any other line, and for a refusal kept before
+  /// S855, whose limit is read from the lines around it (limitsNamed).
+  int? limitId;
+
+  /// A refusal's: true where it refused your message, or the Resume you
+  /// asked (S855): each limit before it is over, and what refused you is said
+  /// under what you did. Null for any other.
+  bool? answersYou;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -242,6 +262,8 @@ abstract class ChatSwitch
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     int? threadId,
+    int? limitId,
+    bool? answersYou,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -267,6 +289,8 @@ abstract class ChatSwitch
       if (waitsFor != null) 'waitsFor': waitsFor?.toJson(),
       if (goesOnAt != null) 'goesOnAt': goesOnAt?.toJson(),
       if (threadId != null) 'threadId': threadId,
+      if (limitId != null) 'limitId': limitId,
+      if (answersYou != null) 'answersYou': answersYou,
     };
   }
 
@@ -327,6 +351,8 @@ class _ChatSwitchImpl extends ChatSwitch {
     _izyc8b3z.LimitWait? waitsFor,
     DateTime? goesOnAt,
     int? threadId,
+    int? limitId,
+    bool? answersYou,
   }) : super._(
          id: id,
          chatId: chatId,
@@ -348,6 +374,8 @@ class _ChatSwitchImpl extends ChatSwitch {
          waitsFor: waitsFor,
          goesOnAt: goesOnAt,
          threadId: threadId,
+         limitId: limitId,
+         answersYou: answersYou,
        );
 
   /// Returns a shallow copy of this [ChatSwitch]
@@ -375,6 +403,8 @@ class _ChatSwitchImpl extends ChatSwitch {
     Object? waitsFor = _Undefined,
     DateTime? goesOnAt = const _is.$UndefinedDateTime(),
     Object? threadId = _Undefined,
+    Object? limitId = _Undefined,
+    Object? answersYou = _Undefined,
   }) {
     return ChatSwitch(
       id: id is int? ? id : this.id,
@@ -397,6 +427,8 @@ class _ChatSwitchImpl extends ChatSwitch {
       waitsFor: waitsFor is _izyc8b3z.LimitWait? ? waitsFor : this.waitsFor,
       goesOnAt: goesOnAt is _is.UndefinedSentinel ? this.goesOnAt : goesOnAt,
       threadId: threadId is int? ? threadId : this.threadId,
+      limitId: limitId is int? ? limitId : this.limitId,
+      answersYou: answersYou is bool? ? answersYou : this.answersYou,
     );
   }
 }
@@ -504,6 +536,16 @@ class ChatSwitchUpdateTable extends _is.UpdateTable<ChatSwitchTable> {
     table.threadId,
     value,
   );
+
+  _is.ColumnValue<int, int> limitId(int? value) => _is.ColumnValue(
+    table.limitId,
+    value,
+  );
+
+  _is.ColumnValue<bool, bool> answersYou(bool? value) => _is.ColumnValue(
+    table.answersYou,
+    value,
+  );
 }
 
 class ChatSwitchTable extends _is.Table<int?> {
@@ -585,6 +627,14 @@ class ChatSwitchTable extends _is.Table<int?> {
     );
     threadId = _is.ColumnInt(
       'threadId',
+      this,
+    );
+    limitId = _is.ColumnInt(
+      'limitId',
+      this,
+    );
+    answersYou = _is.ColumnBool(
+      'answersYou',
       this,
     );
   }
@@ -681,6 +731,18 @@ class ChatSwitchTable extends _is.Table<int?> {
   /// which you made.
   late final _is.ColumnInt threadId;
 
+  /// A refusal's: the usage limit it's of (S855), by the id of the row of
+  /// that limit's first refusal, its own for that one: a limit is one from
+  /// there to its reset, a switch or your word, and its chat draws its first
+  /// refusal alone. Null for any other line, and for a refusal kept before
+  /// S855, whose limit is read from the lines around it (limitsNamed).
+  late final _is.ColumnInt limitId;
+
+  /// A refusal's: true where it refused your message, or the Resume you
+  /// asked (S855): each limit before it is over, and what refused you is said
+  /// under what you did. Null for any other.
+  late final _is.ColumnBool answersYou;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -703,6 +765,8 @@ class ChatSwitchTable extends _is.Table<int?> {
     waitsFor,
     goesOnAt,
     threadId,
+    limitId,
+    answersYou,
   ];
 }
 

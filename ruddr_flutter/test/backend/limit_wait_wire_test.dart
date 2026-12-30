@@ -38,7 +38,7 @@ void main() {
           chat.interruption?.window,
           chat.interruption?.waitsFor,
           chat.interruption?.waitsOn,
-          chat.interruption?.waitsUntil,
+          chat.interruption?.resumesAt,
         ),
         (
           UsageWindowKind.fiveHours,
@@ -70,6 +70,49 @@ void main() {
       );
 
       expect(limitWaitWords(chat.limitWait!), "Waits for `Second`'s week");
+    },
+  );
+
+  test(
+    "Given a row whose usage limit holds it until 11:00, which its server says resumes at 11:00, its limit's question answered, Ruddr's try at 11:05, "
+    'when the app maps it, '
+    'then its chat resumes at 11:00, as the server says.',
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 27, 6, 22),
+            nextTryAt: DateTime(2026, 11, 27, 11, 5),
+            waitsFor: wire.LimitWait.itsReset,
+            resumesAt: DateTime(2026, 11, 27, 11),
+          ),
+        ),
+      );
+
+      expect(chat.interruption?.resumesAt, DateTime(2026, 11, 27, 11));
+    },
+  );
+
+  test(
+    "Given a row of a server from before S855, whose usage limit holds it until 11:00, its limit's question answered at 06:23, Ruddr's try at 11:05, "
+    'when the app maps it, '
+    'then its chat resumes at 11:00, by itself.',
+    () {
+      final chat = chatOf(
+        retryFixRow(status: statusOf(wire.AgentState.idle)).copyWith(
+          interruption: wire.Interruption(
+            cause: wire.InterruptionCause.usageLimit,
+            since: DateTime(2026, 11, 27, 6, 22),
+            nextTryAt: DateTime(2026, 11, 27, 11, 5),
+            answeredAt: DateTime(2026, 11, 27, 6, 23),
+            waitsFor: wire.LimitWait.itsReset,
+            goesOnAt: DateTime(2026, 11, 27, 11),
+          ),
+        ),
+      );
+
+      expect(chat.interruption?.resumesAt, DateTime(2026, 11, 27, 11));
     },
   );
 

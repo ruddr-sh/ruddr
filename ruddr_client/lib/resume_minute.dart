@@ -7,13 +7,20 @@ library;
 /// waits for, null for none: at Ruddr's next try, [nextTryAt], a minute past
 /// that reset; or, where Ruddr answered its limit's question at [answeredAt],
 /// at that reset, as the agent resumes by itself then, long before Ruddr's
-/// own try. One that [moves] to another subscription is Ruddr's to resume,
-/// answered or not. Null for no time known.
+/// own try, unless that try comes first, as you resumed it (S855). One that
+/// [moves] to another subscription is Ruddr's to resume, answered or not.
+/// Null for no time known.
 DateTime? resumeMinute({
   required DateTime? until,
   required DateTime? nextTryAt,
   required DateTime? answeredAt,
   required bool moves,
-}) => until != null && answeredAt != null && !moves && until.isAfter(answeredAt)
-    ? until
-    : nextTryAt ?? until;
+}) {
+  final byItself =
+      until != null &&
+      answeredAt != null &&
+      !moves &&
+      until.isAfter(answeredAt) &&
+      !(nextTryAt?.isBefore(until) ?? false);
+  return byItself ? until : nextTryAt ?? until;
+}

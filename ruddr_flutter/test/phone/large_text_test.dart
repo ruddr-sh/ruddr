@@ -251,7 +251,6 @@ Future<void> showTeam(WidgetTester tester) async {
           nextTryAt: DateTime(2026, 11, 7, 21),
           window: UsageWindowKind.week,
           waitsFor: LimitWait.room,
-          waitsUntil: DateTime(2026, 11, 7, 20, 55),
         ),
       ),
     ),

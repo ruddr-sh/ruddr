@@ -1319,6 +1319,8 @@ Future<Serverpod> _start(
     // The lines its usage limits' lines take the place of, whose notice of
     // its agent's after them draws nothing (S549).
     limitLines: agents.limitLinesOf,
+    // And its error of a limit they stand for (S855).
+    limitsStandFor: agents.limitsStandForItem,
     images: images,
     homes: thisMachine.homes,
     loginsOf: logins.of,
