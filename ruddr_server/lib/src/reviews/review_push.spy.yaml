@@ -24,5 +24,6 @@ fields:
   ### read them, none of them with changes of its own now.
   replaced: List<ReviewCommit>
 indexes:
-  review_push_page_idx:
-    fields: pageId
+  ### Those of the folders a review shows, whatever others it had (S859).
+  review_push_folder_idx:
+    fields: pageId, folder

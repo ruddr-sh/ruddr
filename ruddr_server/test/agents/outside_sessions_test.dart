@@ -43,7 +43,7 @@ void main() {
           final sessions = await outside!.list(
             AgentKind.claude,
             folder,
-            held: (_) => false,
+            held: (_) => const {},
           );
 
           expect(sessions.map((session) => session.id), [a]);
@@ -91,7 +91,7 @@ void main() {
           sessions = await sessionsOf(homes).list(
             AgentKind.codex,
             folder,
-            held: (_) => false,
+            held: (_) => const {},
           );
         } on Object catch (caught) {
           error = caught;
@@ -185,7 +185,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (_) => false);
+        ).list(AgentKind.claude, folder, held: (_) => const {});
 
         expect(
           [
@@ -207,7 +207,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (id) => id == c);
+        ).list(AgentKind.claude, folder, held: (_) => {c});
 
         expect([for (final session in sessions) session.id], [b, a]);
       },
@@ -219,7 +219,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (_) => false);
+        ).list(AgentKind.claude, folder, held: (_) => const {});
 
         expect(
           sessions.map((session) => session.state).toSet(),
@@ -251,7 +251,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (_) => false);
+        ).list(AgentKind.claude, folder, held: (_) => const {});
 
         expect(
           (sessions.length, sessions.last.id),
@@ -291,7 +291,7 @@ void main() {
       setUpAll(() async {
         sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (_) => false);
+        ).list(AgentKind.claude, folder, held: (_) => const {});
       });
 
       test('then only this folder\'s sessions come.', () {
@@ -365,7 +365,7 @@ void main() {
         states = {
           for (final session in await sessionsOf(
             homes,
-          ).list(AgentKind.claude, folder, held: (_) => false))
+          ).list(AgentKind.claude, folder, held: (_) => const {}))
             session.id: session.state,
         };
       });
@@ -415,7 +415,7 @@ void main() {
         () async {
           final sessions = await sessionsOf(
             homes,
-          ).list(AgentKind.claude, folder, held: (_) => false);
+          ).list(AgentKind.claude, folder, held: (_) => const {});
 
           expect(sessions.single.state, SessionState.unknown);
         },
@@ -449,7 +449,7 @@ void main() {
         () async {
           final sessions = await sessionsOf(
             homes,
-          ).list(AgentKind.claude, folder, held: (_) => false);
+          ).list(AgentKind.claude, folder, held: (_) => const {});
 
           expect(sessions.single.state, SessionState.notRunning);
         },
@@ -476,7 +476,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.claude, folder, held: (_) => false);
+        ).list(AgentKind.claude, folder, held: (_) => const {});
 
         expect(sessions.single.state, SessionState.unknown);
       },
@@ -501,7 +501,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.codex, folder, held: (_) => false);
+        ).list(AgentKind.codex, folder, held: (_) => const {});
 
         expect(
           [for (final session in sessions) (session.id, session.firstMessage)],
@@ -549,7 +549,7 @@ void main() {
       () async {
         final sessions = await sessionsOf(
           homes,
-        ).list(AgentKind.codex, folder, held: (_) => false);
+        ).list(AgentKind.codex, folder, held: (_) => const {});
 
         expect(
           [

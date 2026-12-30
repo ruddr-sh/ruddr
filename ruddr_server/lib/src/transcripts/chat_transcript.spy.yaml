@@ -24,3 +24,10 @@ indexes:
   chat_transcript_session_idx:
     fields: chatId, sessionId
     unique: true
+  ### A chat's newest, whatever came before it (S859).
+  chat_transcript_at_idx:
+    fields: chatId, at
+  ### The sessions the chats hold, by their ids alone (S859): Bring in's list
+  ### leaves them out, and one brought in asks who holds it.
+  chat_transcript_held_idx:
+    fields: sessionId

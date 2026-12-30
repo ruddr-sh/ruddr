@@ -34,7 +34,7 @@ void main() {
               AgentKind.claude: homes.claude,
               AgentKind.codex: homes.codex,
             },
-          ).list(AgentKind.claude, folder, held: (_) => false);
+          ).list(AgentKind.claude, folder, held: (_) => const {});
 
           expect(
             [for (final found in listed) (found.id, found.firstMessage)],

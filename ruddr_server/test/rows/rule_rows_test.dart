@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import '../support/noted_reads.dart';
 import '../team/support/team_support.dart';
 import '../units/support/unit_world.dart';
 
@@ -21,6 +22,8 @@ import '../units/support/unit_world.dart';
 /// its decision settled, and of a gap, with those found since it was last
 /// told (L535).
 void main() {
+  final reads = NotedReads();
+
   withServerpod(
     'The settled rules as rows',
     (sessionBuilder, _) {
@@ -487,6 +490,74 @@ void main() {
               );
             },
           );
+        },
+      );
+
+      group(
+        "Given startup.md's two rules built and one in flight, and agents.md's one built, the navigator's,",
+        () {
+          late UnitWorld world;
+          late Teammate navigator;
+
+          setUpAll(() async {
+            world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+            final coordinator = await world.coordinator();
+            navigator = await world.navigator(coordinator);
+            const head =
+                '| Section and rule | Status | Evidence |\n'
+                '|---|---|---|\n';
+            await world.rows.add(
+              navigator.token,
+              'startup.md',
+              '$head| Restart: a send waits | built | send.dart:12 |\n'
+                  '| Restart: streams stay | built | streams.dart:8 |\n'
+                  '| Restart: calls wait | in flight · S301 | S301 has it. |\n',
+            );
+            await world.rows.add(
+              navigator.token,
+              'agents.md',
+              '$head| Agents: one session | built | pause.dart:18 |\n',
+            );
+          });
+
+          group('when it lists the docs,', () {
+            late String listed;
+            late int read;
+
+            setUpAll(() async {
+              reads.clear();
+              listed = await world.rows.list(navigator.token, null);
+              read = reads.of<RuleRow>();
+            });
+
+            test(
+              'then each doc says how many rows it has, and where they stand.',
+              () {
+                expect(
+                  listed,
+                  'agents.md · 1 row: 1 built\n'
+                  'startup.md · 3 rows: 1 open, 2 built',
+                );
+              },
+            );
+
+            test('then no row was read whole.', () {
+              expect(read, 0);
+            });
+          });
+        },
+      );
+
+      test(
+        "Given a place with no rows, "
+        'when the navigator lists the docs, '
+        'then it says there are none.',
+        () async {
+          final world = await UnitWorld.start(sessionBuilder, team: quietTeam);
+          final coordinator = await world.coordinator();
+          final navigator = await world.navigator(coordinator);
+
+          expect(await world.rows.list(navigator.token, null), 'no rows');
         },
       );
 
@@ -1014,5 +1085,6 @@ void main() {
       );
     },
     rollbackDatabase: RollbackDatabase.disabled,
+    databaseInterceptor: (_, database) => reads.under(database),
   );
 }

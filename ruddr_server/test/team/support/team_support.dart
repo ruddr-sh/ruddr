@@ -254,14 +254,24 @@ Future<void> gitInit(String repository, {String? refFormat}) async {
 }
 
 /// A clone of [repository] named [name], in a scratch folder of its own.
-Future<String> gitClone(String repository, {required String name}) async {
+Future<String> gitClone(
+  String repository, {
+  required String name,
+  int? depth,
+}) async {
   final parent = await Directory('/dev/shm').createTemp('clones.');
   addTearDown(() => parent.delete(recursive: true));
   final clone = '${parent.path}/$name';
   final result = await Starts.here.run('git', [
     'clone',
     '-q',
-    repository,
+    // Of a path, git takes the whole history, whatever the depth.
+    if (depth == null)
+      repository
+    else ...[
+      '--depth=$depth',
+      'file://$repository',
+    ],
     clone,
   ], environment: scratchGit);
   if (result.exitCode != 0) throw StateError('${result.stderr}');

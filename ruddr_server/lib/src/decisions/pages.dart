@@ -44,7 +44,7 @@ part of 'decision_service.dart';
 /// until you give it to one: its notes wait, given to no agent, and it
 /// sends no chat a line ([PageHolder]).
 final class PageService {
-  PageService._(this._decisions);
+  PageService._(this._decisions, this._rows);
 
   final DecisionService _decisions;
 
@@ -58,8 +58,15 @@ final class PageService {
         starts: _decisions._starts,
       );
 
-  /// The pointer rows, by id, in the order they were opened.
-  final _rows = <int, Page>{};
+  /// The pointer rows, by id, in the order they were opened, and by their
+  /// project, their topic and the chat that holds them.
+  final TopicRows<Page> _rows;
+
+  /// No pages yet, to hold each so.
+  static TopicRows<Page> rowsByTopic() => TopicRows(
+    topicOf: (row) => (row.projectId, row.topic),
+    chatOf: (row) => row.holder,
+  );
 
   /// Each page's latest version's files and those missing, by its
   /// folder's path (S527; chat-open/p2 A): as the start reads it, and as
@@ -836,8 +843,8 @@ final class PageService {
     // Your notes' images go with the words that carried them (S84).
     _decisions._movePageImages(row, chatId, await _threadOf(row));
     if (chatId != null) {
-      for (final question in _decisions._rows.values.toList()) {
-        if (_isQuestionOf(question, moved) && question.chatId != chatId) {
+      for (final question in _questionsOf(moved)) {
+        if (question.chatId != chatId) {
           await _decisions._update(
             question.copyWith(chatId: chatId),
             (t) => [t.chatId],
@@ -1092,10 +1099,8 @@ final class PageService {
           ...?(entry['questions'] as List?)?.cast<String>(),
     };
     final questions = [
-      for (final question in _decisions._rows.values)
-        if (_isQuestionOf(question, row) &&
-            question.openedAt != null &&
-            !earlier.contains(question.code))
+      for (final question in _questionsOf(row))
+        if (question.openedAt != null && !earlier.contains(question.code))
           question.code,
       ?opened?.code,
     ];
@@ -1368,10 +1373,9 @@ final class PageService {
 
   /// [row]'s open questions, waiting for you or not blocking.
   List<Decision> _openQuestionsOf(Page row) => [
-    for (final question in _decisions._rows.values.toList())
-      if (_isQuestionOf(question, row) &&
-          (question.state == DecisionState.waiting ||
-              question.state == DecisionState.notBlocking))
+    for (final question in _questionsOf(row))
+      if (question.state == DecisionState.waiting ||
+          question.state == DecisionState.notBlocking)
         question,
   ];
 
@@ -1927,10 +1931,7 @@ final class PageService {
     await _decisions._writes.idle;
     final row = _rows[pageId];
     if (row == null) return null;
-    final questions = [
-      for (final question in _decisions._rows.values)
-        if (_isQuestionOf(question, row)) question.id!,
-    ];
+    final questions = [for (final question in _questionsOf(row)) question.id!];
     final ChatPageState state;
     try {
       final thread = await _threadOf(row);
@@ -1983,9 +1984,9 @@ final class PageService {
   Future<List<int>> heldBy(int chatId) async {
     await _decisions._read.future;
     return [
-      for (final row in _rows.values)
-        if (row.holder == chatId && row.droppedAt == null) row.id!,
-    ]..sort();
+      for (final row in _rows.inChat(chatId))
+        if (row.droppedAt == null) row.id!,
+    ];
   }
 
   /// The pages of project [projectId] that their agents haven't dropped
@@ -1996,13 +1997,9 @@ final class PageService {
   Future<List<int>> ofProject(int projectId) async {
     await _decisions._read.future;
     return [
-      for (final row in _rows.values)
-        if (row.projectId == projectId &&
-            row.droppedAt == null &&
-            row.holder != null &&
-            row.hasCard)
-          row.id!,
-    ]..sort();
+      for (final row in _rows.inProject(projectId))
+        if (row.droppedAt == null && row.holder != null && row.hasCard) row.id!,
+    ];
   }
 
   /// What of page [pageId] waits, on you or on its agent (S621), counted
@@ -2016,10 +2013,7 @@ final class PageService {
     await _decisions._writes.idle;
     final row = _rows[pageId];
     if (row == null || row.droppedAt != null || !row.hasFile) return null;
-    final questions = [
-      for (final question in _decisions._rows.values)
-        if (_isQuestionOf(question, row)) question,
-    ];
+    final questions = _questionsOf(row);
     final thread = await _threadOf(row);
     final gone = deletedIn(thread);
     var toSend = 0;
@@ -2717,9 +2711,8 @@ final class PageService {
         ? row.sentUpTo
         : row.watchedUpTo;
     final questions = [
-      for (final question in _decisions._rows.values.toList())
-        if (_isQuestionOf(question, row) &&
-            (_decisions._lastNoted[question.id] ?? 0) > question.sentUpTo)
+      for (final question in _questionsOf(row))
+        if ((_decisions._lastNoted[question.id] ?? 0) > question.sentUpTo)
           question,
     ];
     final sendsPage = together && last > from;
@@ -2929,11 +2922,8 @@ final class PageService {
     return (
       file: row.file,
       settled: {
-        for (final question in _decisions._rows.values)
-          if (question.projectId == place &&
-              question.topic == topic &&
-              DecisionService.isOnPage(question) &&
-              question.kind != DecisionKind.check &&
+        for (final question in _questionsOf(row))
+          if (question.kind != DecisionKind.check &&
               (question.state == DecisionState.settled ||
                   question.state == DecisionState.built))
             '${question.topic}/${question.code}',
@@ -2942,9 +2932,8 @@ final class PageService {
   }
 
   /// The page of [topic] in project [projectId]; null for none.
-  Page? _pageOf(int projectId, String topic) => _rows.values
-      .where((row) => row.projectId == projectId && row.topic == topic)
-      .firstOrNull;
+  Page? _pageOf(int projectId, String topic) =>
+      _rows.on(projectId, topic).firstOrNull;
 
   /// [caller]'s project's page of [topic], which the caller's chat holds:
   /// none holds a page its agent dropped (S83).
@@ -3010,12 +2999,12 @@ final class PageService {
     return row;
   }
 
-  /// Whether [question] is one of [page]'s questions: a decision of its
-  /// project and topic pinned to it.
-  static bool _isQuestionOf(Decision question, Page page) =>
-      question.projectId == page.projectId &&
-      question.topic == page.topic &&
-      DecisionService.isOnPage(question);
+  /// [page]'s questions, in the order they were opened: the decisions of
+  /// its project and topic pinned to it, found among that topic's alone.
+  List<Decision> _questionsOf(Page page) => [
+    for (final question in _decisions._rows.on(page.projectId, page.topic))
+      if (DecisionService.isOnPage(question)) question,
+  ];
 
   /// The topic and the id of [note], a note's full id, as `decisions/n3`.
   static (String, String) _fullIdOf(String note) {
@@ -3372,9 +3361,8 @@ final class PageService {
 
   /// Whether chat [chatId]'s agent is owed one of your notes or writes on
   /// the pages it holds: one that doesn't wait to be sent (S81).
-  bool _owes(int chatId) => _rows.values.any(
-    (row) => row.holder == chatId && _givenOf(row).owesAny,
-  );
+  bool _owes(int chatId) =>
+      _rows.inChat(chatId).any((row) => _givenOf(row).owesAny);
 
   /// Your notes and writes on the pages chat [chatId] holds that its agent
   /// wasn't given, and that don't wait to be sent (S81): each with its time,
@@ -3391,8 +3379,7 @@ final class PageService {
   ) async {
     final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
-    for (final row in _rows.values.toList()) {
-      if (row.holder != chatId) continue;
+    for (final row in _rows.inChat(chatId)) {
       final given = _givenOf(row);
       if (!given.owesAny) continue;
       final thread = await _threadOf(row);
@@ -3612,12 +3599,12 @@ final class PageService {
   /// Each page's are held as they were made, for each chat (S527;
   /// chat-open/p2 A), and made again for that page alone once it moved.
   Future<List<_Placed>> _chatLinesOf(int chatId) async {
-    final left = _left[chatId] ?? const <int>{};
-    return [
-      for (final row in [..._rows.values])
-        if (row.holder == chatId || left.contains(row.id))
-          ...await _linesOf(row, chatId),
-    ];
+    final ids = {
+      for (final row in _rows.inChat(chatId)) row.id!,
+      ...?_left[chatId],
+    }.toList()..sort();
+    final rows = [for (final id in ids) ?_rows[id]];
+    return [for (final row in rows) ...await _linesOf(row, chatId)];
   }
 
   /// [row]'s card and lines in chat [chatId] ([_chatLinesOf]), as held

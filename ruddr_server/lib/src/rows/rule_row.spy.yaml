@@ -54,3 +54,6 @@ indexes:
   rule_row_number_idx:
     fields: projectId, doc, number
     unique: true
+  ### Each doc's rows counted by where they stand (S859), none of them read.
+  rule_row_status_idx:
+    fields: projectId, doc, status

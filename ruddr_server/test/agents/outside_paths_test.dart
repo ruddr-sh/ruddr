@@ -37,7 +37,7 @@ void main() {
           final sessions = await outside.list(
             AgentKind.claude,
             '/tmp/sled',
-            held: (_) => false,
+            held: (_) => const {},
           );
 
           expect(sessions.map((found) => found.id), [session]);
@@ -56,7 +56,7 @@ void main() {
           final sessions = await outside.list(
             AgentKind.claude,
             '/tmp/sled',
-            held: (_) => false,
+            held: (_) => const {},
           );
 
           expect(sessions, isEmpty);

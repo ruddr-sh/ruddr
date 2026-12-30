@@ -347,9 +347,10 @@ final class ReviewService {
   /// its units' order.
   final _units = <int, List<ReviewUnit>>{};
 
-  /// Each review's force pushes (S200; [_keepPushes]), by its page's id,
-  /// oldest first, read from their rows once.
-  final _pushes = <int, Future<List<ReviewPush>>>{};
+  /// Each review's force pushes (S200; [_keepPushes]), by its page's id and
+  /// their folder's key, oldest first, read from their rows once, as that
+  /// folder's are first asked ([_pushesIn]).
+  final _pushes = <int, Map<String, Future<List<ReviewPush>>>>{};
 
   /// The units' moves (S131): a team's review reads its units again.
   StreamSubscription<TeamUnit>? _unitMoves;
@@ -885,7 +886,7 @@ final class ReviewService {
       held.remove(pageId);
     }
     _noteCommits.remove(pageId)?.ignore();
-    _pushes.remove(pageId)?.ignore();
+    _pushes.remove(pageId)?.values.forEach((read) => read.ignore());
     _issuePages._places.remove(pageId);
   }
 
@@ -7427,11 +7428,23 @@ final class ReviewService {
       }
     }
     if (pushes.isEmpty) return;
-    final kept = await _pushesOf(pageId);
+    final folders = {for (final push in pushes) push.folder};
+    await _pushesIn(pageId, folders);
     final inserted = await _decisions.withSession(
       (session) => ReviewPush.db.insert(session, pushes),
     );
-    _pushes[pageId] = Future.value([...kept, ...inserted]);
+    // None once its page was forgotten meanwhile.
+    _pushes[pageId]?.updateAll(
+      (folder, read) => !folders.contains(folder)
+          ? read
+          : read.then(
+              (kept) => [
+                ...kept,
+                for (final push in inserted)
+                  if (push.folder == folder) push,
+              ],
+            ),
+    );
   }
 
   /// The commits review [pageId] listed in [source], one of its folders
@@ -7461,16 +7474,42 @@ final class ReviewService {
     ], Pool(1))).single;
   }
 
-  /// Review [pageId]'s force pushes, oldest first, read from their rows
-  /// once (S200).
-  Future<List<ReviewPush>> _pushesOf(int pageId) =>
-      _pushes[pageId] ??= _decisions.withSession(
-        (session) => ReviewPush.db.find(
-          session,
-          where: (t) => t.pageId.equals(pageId),
-          orderBy: (t) => t.id,
-        ),
-      );
+  /// Review [pageId]'s force pushes in [folders], by their keys, oldest
+  /// first (S200): each folder's are read from their rows once, as it's first
+  /// asked. The other folders' stay unread (S859): a team's review keeps
+  /// those of every unit it ever had, and shows the open ones'.
+  Future<List<ReviewPush>> _pushesIn(int pageId, Set<String> folders) async {
+    final held = _pushes[pageId] ??= {};
+    final unread = {
+      for (final folder in folders)
+        if (!held.containsKey(folder)) folder,
+    };
+    if (unread.isNotEmpty) {
+      final read = _decisions
+          .withSession(
+            (session) => ReviewPush.db.find(
+              session,
+              where: (t) => t.pageId.equals(pageId) & t.folder.inSet(unread),
+              orderBy: (t) => t.id,
+            ),
+          )
+          .then((pushes) {
+            final byFolder = <String, List<ReviewPush>>{};
+            for (final push in pushes) {
+              (byFolder[push.folder] ??= []).add(push);
+            }
+            return byFolder;
+          });
+      for (final folder in unread) {
+        held[folder] = read.then((pushes) => pushes[folder] ?? const []);
+      }
+    }
+    final each = await Future.wait([
+      for (final folder in folders) held[folder]!,
+    ]);
+    return [for (final pushes in each) ...pushes]
+      ..sort((a, b) => a.id!.compareTo(b.id!));
+  }
 
   /// What commit [commit] of review [pageId] alone changed (S200;
   /// review.md, Round 4, Commits): Only its changes, and its files' diffs
@@ -8739,16 +8778,15 @@ final class ReviewService {
         files: withSameOf(files, [for (final part in parts.values) part.same]),
         commits: commits,
         pushes: [
-          for (final push in await _pushesOf(pageId))
-            if (shown.contains(push.folder))
-              ReviewPushView(
-                folder: push.folder,
-                at: push.at,
-                was: push.was,
-                head: push.head,
-                onto: push.onto,
-                replaced: push.replaced,
-              ),
+          for (final push in await _pushesIn(pageId, shown))
+            ReviewPushView(
+              folder: push.folder,
+              at: push.at,
+              was: push.was,
+              head: push.head,
+              onto: push.onto,
+              replaced: push.replaced,
+            ),
         ],
         path: where.path,
         wslDistro: where.wslDistro,

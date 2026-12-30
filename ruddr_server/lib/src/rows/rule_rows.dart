@@ -6,6 +6,7 @@ import 'package:serverpod/serverpod.dart'
 import '../agents/agent_service.dart' show WithSession;
 import '../chats/chat_place.dart';
 import '../generated/protocol.dart';
+import '../raw_columns.dart';
 import '../serial.dart';
 import '../server_clock.dart';
 import '../sleeps.dart';
@@ -281,33 +282,49 @@ final class RuleRows {
   Future<String> list(String token, String? doc) async {
     final caller = await team.callerOf(token);
     final place = _placeOf(caller.coordinatorChatId ?? caller.id!);
+    if (doc == null) return _counted(place);
     final rows = await withSession(
       (session) => RuleRow.db.find(
         session,
-        where: (t) => doc == null
-            ? t.projectId.equals(place)
-            : t.projectId.equals(place) & t.doc.equals(doc),
+        where: (t) => t.projectId.equals(place) & t.doc.equals(doc),
         orderBy: (t) => t.number,
       ),
     );
-    if (doc != null) {
-      if (rows.isEmpty) throw _notFound('no rows of $doc');
-      return [for (final row in rows) lineOf(row)].join('\n');
-    }
-    if (rows.isEmpty) return 'no rows';
-    final byDoc = <String, List<RuleRow>>{};
-    for (final row in rows) {
-      byDoc.putIfAbsent(row.doc, () => []).add(row);
+    if (rows.isEmpty) throw _notFound('no rows of $doc');
+    return [for (final row in rows) lineOf(row)].join('\n');
+  }
+
+  /// Each doc's rows in place [place], counted by status, a line each
+  /// ([list]): the database counts them off their index, and none of their
+  /// words is read (S859).
+  Future<String> _counted(int place) async {
+    final counted = await withSession((session) {
+      final t = RuleRow.t;
+      return session.db.unsafeQuery(
+        'SELECT ${t.doc.quoted}, ${t.status.quoted}, COUNT(*) '
+        'FROM "${t.tableName}" WHERE ${t.projectId.quoted} = $place '
+        'GROUP BY ${t.doc.quoted}, ${t.status.quoted}',
+      );
+    });
+    if (counted.isEmpty) return 'no rows';
+    final byDoc = <String, Map<RuleRowStatus, int>>{};
+    for (final [doc as String, status as String, count as int] in counted) {
+      (byDoc[doc] ??= {})[RuleRowStatus.fromJson(status)] = count;
     }
     return [
-      for (final MapEntry(key: name, value: theirs)
-          in (byDoc.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
-        '$name · ${theirs.length} row${theirs.length == 1 ? '' : 's'}: '
-            '${[
-              for (final status in RuleRowStatus.values)
-                if (theirs.where((row) => row.status == status).length case final count when count > 0) '$count ${statusWord(status)}',
-            ].join(', ')}',
+      for (final name in byDoc.keys.toList()..sort())
+        _countsOf(name, byDoc[name]!),
     ].join('\n');
+  }
+
+  /// Doc [name]'s line, its rows counted by status ([_counted]).
+  static String _countsOf(String name, Map<RuleRowStatus, int> counts) {
+    final all = counts.values.fold(0, (all, count) => all + count);
+    final each = [
+      for (final status in RuleRowStatus.values)
+        if (counts[status] case final count?) '$count ${statusWord(status)}',
+    ];
+    return '$name · $all row${all == 1 ? '' : 's'}: ${each.join(', ')}';
   }
 
   /// [row] as `ruddr rows ls` lists it: its id, where it stands, its

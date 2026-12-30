@@ -89,6 +89,7 @@ import 'given_yours.dart';
 import 'ref_follow.dart';
 import 'thread_file.dart';
 import 'thread_rules.dart';
+import 'topic_rows.dart';
 import '../keyed_reads.dart';
 import '../numbered_rows.dart';
 import '../one_line.dart';
@@ -198,6 +199,8 @@ final class DecisionService {
     void Function(String message)? log,
     Starts? starts,
     this.linkFile = hardLink,
+    TopicRows<Decision>? held,
+    TopicRows<Page>? heldPages,
   }) : servers = servers ?? LanguageServers(languages: languages),
        mainEvery = mainEvery ?? const Duration(minutes: 1),
        pullEvery = pullEvery ?? const Duration(minutes: 1),
@@ -207,7 +210,15 @@ final class DecisionService {
        _now = now ?? serverNow,
        _timer = timer ?? serverTimer,
        _log = log ?? ((_) {}),
-       _starts = starts ?? Starts.here;
+       _starts = starts ?? Starts.here,
+       _rows = held ?? rowsByTopic(),
+       _pageRows = heldPages ?? PageService.rowsByTopic();
+
+  /// No decisions yet, to hold each by its project, its topic and its chat.
+  static TopicRows<Decision> rowsByTopic() => TopicRows(
+    topicOf: (row) => (row.projectId, row.topic),
+    chatOf: (row) => row.chatId,
+  );
 
   /// The server's data directory: the decisions' folders are under its
   /// `decisions/`.
@@ -470,8 +481,12 @@ final class DecisionService {
   final Timer Function(Duration after, void Function() callback) _timer;
   final void Function(String message) _log;
 
-  /// The pointer rows, by id, in the order they were opened.
-  final _rows = <int, Decision>{};
+  /// The pointer rows, by id, in the order they were opened, and by their
+  /// project, their topic and their chat: new ones, unless given.
+  final TopicRows<Decision> _rows;
+
+  /// The pages', which [pages] holds.
+  final TopicRows<Page> _pageRows;
 
   final _changes = TellsInOrder<DecisionEvent>();
 
@@ -511,7 +526,7 @@ final class DecisionService {
 
   /// The pages (S52), whose writes go with the decisions', and whose notes
   /// reach the agents with them.
-  late final pages = PageService._(this);
+  late final pages = PageService._(this, _pageRows);
 
   /// Every page of the projects watched, as a chat's model holds it, for
   /// each project's kept list (S173): their questions as their cards read
@@ -1455,10 +1470,8 @@ final class DecisionService {
       if (number != null && number > last) last = number;
     }
 
-    for (final row in _rows.values) {
-      if (row.projectId == draft.projectId && row.topic == draft.topic) {
-        take(row.code);
-      }
+    for (final row in _rows.on(draft.projectId, draft.topic)) {
+      take(row.code);
     }
     final folder = Directory('$directory/$topicFolder');
     if (await folder.exists()) {
@@ -2541,8 +2554,7 @@ final class DecisionService {
   Future<List<ChatItem>> chatLinesOf(int chatId) async {
     await _read.future;
     final lines = <_Placed>[
-      for (final row in [..._rows.values])
-        if (row.chatId == chatId) ...await _linesOf(row),
+      for (final row in _rows.inChat(chatId)) ...await _linesOf(row),
     ];
     return [
       for (final (:line, place: _) in _inChatOrder([
@@ -2799,14 +2811,10 @@ final class DecisionService {
   Decision? decisionIn(int projectId, String id) {
     final match = _id.firstMatch(id);
     if (match == null) return null;
-    for (final row in _rows.values) {
-      if (row.projectId == projectId &&
-          row.topic == match.group(1) &&
-          row.code == match.group(2)) {
-        return row;
-      }
-    }
-    return null;
+    return _rows
+        .on(projectId, match.group(1)!)
+        .where((row) => row.code == match.group(2))
+        .firstOrNull;
   }
 
   /// Done once [start] read the decisions, [decisionIn] giving them from
@@ -4163,12 +4171,10 @@ final class DecisionService {
   Future<Set<String>> imagesOf(int chatId) async {
     await _read.future;
     return {
-      for (final row in _rows.values.toList())
-        if (row.chatId == chatId)
-          for (final entry in await _threadOf(row)) ..._imagesIn(entry),
-      for (final page in pages._rows.values.toList())
-        if (page.holder == chatId)
-          for (final entry in await pages._threadOf(page)) ..._imagesIn(entry),
+      for (final row in _rows.inChat(chatId))
+        for (final entry in await _threadOf(row)) ..._imagesIn(entry),
+      for (final page in pages._rows.inChat(chatId))
+        for (final entry in await pages._threadOf(page)) ..._imagesIn(entry),
     };
   }
 
@@ -4930,24 +4936,98 @@ final class DecisionService {
   }
 
   /// The whole shas of the commits on the main branch of repository [of], the
-  /// newest last, each after its parents whatever their dates (L611). Null
-  /// when it's still at [past], as last read, and when git tells none, as
-  /// for a repository with no such branch.
-  Future<List<String>?> _mainRead(_RepositoryOf of, {String? past}) async {
+  /// newest last, each after its parents whatever their dates (L611), as
+  /// [_asLanded] orders them. Where it went on from [past], as last read,
+  /// those past it alone, which [_MainRead.goesOn] says: they come after the
+  /// ones read before, as a read of them all gives them. Null when it's as
+  /// [past] has it, and when git tells none, as for a repository with no
+  /// such branch.
+  Future<_MainRead?> _mainRead(_RepositoryOf of, {_MainAt? past}) async {
     final gitDir = await _gitDirOf(of);
     if (gitDir == null) return null;
-    final (:ref, :at) = await _mainOf(gitDir);
-    if (at == null || at == past) return null;
-    final main = await _gitRuns.run(gitDir, [
+    final (:ref, at: tip) = await _mainOf(gitDir);
+    if (tip == null) return null;
+    final at = (tip: tip, cutAt: await _cutAt(gitDir));
+    if (at == past) return null;
+    // One whose clone was deepened may have more behind the same commits.
+    if (past != null && at.cutAt == past.cutAt) {
+      final gained = await _parentsOf(gitDir, [tip, '^${past.tip}']);
+      if (gained != null && _goesOn(gained, tip, past.tip)) {
+        return (shas: _asLanded(gained, tip), goesOn: true, at: at);
+      }
+    }
+    final all = await _parentsOf(gitDir, [tip]);
+    return all == null
+        ? null
+        : (shas: _asLanded(all, tip), goesOn: false, at: at);
+  }
+
+  /// Where the clone [gitDir] is cut, as git keeps it in its `shallow`: the
+  /// commits whose parents it doesn't hold. Empty for a whole one.
+  static Future<String> _cutAt(String gitDir) async {
+    try {
+      return await File('$gitDir/shallow').readAsString();
+    } on PathNotFoundException {
+      return '';
+    }
+  }
+
+  /// The parents of each commit of the repository [gitDir] that [asked], as
+  /// `rev-list` takes it, names, by its whole sha; null when git failed.
+  Future<Map<String, List<String>>?> _parentsOf(
+    String gitDir,
+    List<String> asked,
+  ) async {
+    final listed = await _gitRuns.run(gitDir, [
       'rev-list',
-      '--topo-order',
-      '--reverse',
-      ref,
+      '--parents',
+      ...asked,
       '--',
     ], isGitDir: true);
-    return main.exitCode == 0
-        ? LineSplitter.split((main.stdout as String).trim()).toList()
-        : null;
+    if (listed.exitCode != 0) return null;
+    return {
+      for (final line in LineSplitter.split((listed.stdout as String).trim()))
+        if (line.split(' ') case [final sha, ...final parents]) sha: parents,
+    };
+  }
+
+  /// Whether main, now at [tip], went on from [past]: [past] is behind it by
+  /// first parents alone, through the commits it [gained]. Not one written
+  /// anew, nor one moved to a branch that main was merged into, whose own
+  /// line is another.
+  static bool _goesOn(
+    Map<String, List<String>> gained,
+    String tip,
+    String past,
+  ) {
+    var sha = tip;
+    while (sha != past) {
+      final parents = gained[sha];
+      if (parents == null || parents.isEmpty) return false;
+      sha = parents.first;
+    }
+    return true;
+  }
+
+  /// The commits of [parents], each with its parents' shas, that [tip] is or
+  /// comes from, as they landed: a merge right after those it brought in,
+  /// and they after all that main had before it. So main as it was at any
+  /// commit of its own line begins its order at every one after, whichever
+  /// read gives it.
+  static List<String> _asLanded(Map<String, List<String>> parents, String tip) {
+    final landed = <String>{};
+    final ahead = [tip];
+    while (ahead.isNotEmpty) {
+      final before = parents[ahead.last]!
+          .where((sha) => parents.containsKey(sha) && !landed.contains(sha))
+          .firstOrNull;
+      if (before == null) {
+        landed.add(ahead.removeLast());
+      } else {
+        ahead.add(before);
+      }
+    }
+    return [...landed];
   }
 
   /// The git directory of repository [of]; null for a project with none.
@@ -5722,7 +5802,7 @@ final class _LinkedTogether {
   _read;
 
   /// [DecisionService._mainRead].
-  final Future<List<String>?> Function(_RepositoryOf of, {String? past}) _main;
+  final Future<_MainRead?> Function(_RepositoryOf of, {_MainAt? past}) _main;
 
   final _repositories = <_RepositoryOf, _LinkedOfRepository>{};
 
@@ -5827,7 +5907,9 @@ final class _LinkedTogether {
 ///
 /// Their places on its main are read after them, and again only as one that
 /// wasn't on it is asked for and main moved since (L611): as main grows, it
-/// never reorders those already on it.
+/// never reorders those already on it. Main's whole history is read once,
+/// and what it gained since each time after (S859), so that a place costs
+/// what's new, however long a project goes on.
 final class _LinkedOfRepository {
   _LinkedOfRepository(this._read, this._main);
 
@@ -5835,7 +5917,7 @@ final class _LinkedOfRepository {
   static const runsAtOnce = 2;
 
   final Future<_CommitsRead> Function(Iterable<String> shas) _read;
-  final Future<List<String>?> Function({String? past}) _main;
+  final Future<_MainRead?> Function({_MainAt? past}) _main;
 
   /// Each commit asked, by its sha as linked.
   final _commits = <String, Completer<DecisionCommit>>{};
@@ -5843,12 +5925,11 @@ final class _LinkedOfRepository {
   /// The whole sha of each commit it holds, by its sha as linked.
   final _whole = <String, String>{};
 
-  /// The place on main of each of [_whole] that's on it, by its whole sha,
-  /// as main was at [_tip], and the read of it, by its number, they're of.
-  var _places = <String, int>{};
-  String? _tip;
-  var _placesOf = 0;
-  var _mainReads = 0;
+  /// The place of each commit on main, by its whole sha, as main was at
+  /// [_at]; its reads one after another, each going on from the one before.
+  final _places = <String, int>{};
+  _MainAt? _at;
+  final _mainReads = Serial('main of linked commits');
 
   /// Those asked that no run took yet.
   var _next = <String>[];
@@ -5878,29 +5959,22 @@ final class _LinkedOfRepository {
   /// was last read, and main moved since.
   Future<void> placeAgain(List<String> shas) async {
     if (shas.any((sha) => _whole.containsKey(sha) && placeOf(sha) == null)) {
-      await _place(past: _tip);
+      await _place();
     }
   }
 
-  /// Reads the places on main of the commits held, unless it's still at
-  /// [past]. A read that ends after a later one changes nothing.
-  Future<void> _place({String? past}) async {
-    final read = ++_mainReads;
-    final main = await _main(past: past);
-    if (read < _placesOf) return;
-    if (main == null) {
-      // Untold, it's read whatever its tip as it's next asked.
-      if (past == null) _tip = null;
-      return;
+  /// Reads the places on main past those read before, or all of them where
+  /// it doesn't go on from there; nothing where it's still [_at] the same,
+  /// or git tells none.
+  Future<void> _place() => _mainReads.run(() async {
+    final main = await _main(past: _at);
+    if (main == null) return;
+    if (!main.goesOn) _places.clear();
+    for (final sha in main.shas) {
+      _places[sha] = _places.length;
     }
-    _placesOf = read;
-    _tip = main.last;
-    final held = _whole.values.toSet();
-    _places = {
-      for (final (place, sha) in main.indexed)
-        if (held.contains(sha)) sha: place,
-    };
-  }
+    _at = main.at;
+  });
 
   Future<void> _run() async {
     while (_next.isNotEmpty && _runs < runsAtOnce) {
@@ -5930,6 +6004,15 @@ final class _LinkedOfRepository {
     }
   }
 }
+
+/// What [DecisionService._mainRead] reads of a repository's main: the whole
+/// shas of its commits, the newest last, whether they go on from where it
+/// was read before, or are all of them, and what it was read at.
+typedef _MainRead = ({List<String> shas, bool goesOn, _MainAt at});
+
+/// What a main's history is told by: the commit it's at, and where its clone
+/// is cut ([DecisionService._cutAt]).
+typedef _MainAt = ({String tip, String cutAt});
 
 /// A repository's main branch: its ref, as `refs/heads/main`, and the commit
 /// it's at; null for a branch that isn't there.

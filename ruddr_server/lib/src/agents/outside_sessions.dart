@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -49,6 +50,10 @@ typedef SessionRun = ({
   String? procStart,
   String? unknownBecause,
 });
+
+/// Those of the sessions given that the app holds, which no list of the
+/// others shows (AgentService.heldAmong).
+typedef HeldAmong = FutureOr<Set<String>> Function(Iterable<String> sessions);
 
 /// A transcript an agent's store holds: its session's id, and its file.
 typedef StoredTranscript = ({String id, File file});
@@ -170,22 +175,27 @@ final class OutsideSessions {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
 
-  /// [folder]'s sessions of [kind] that [held] doesn't name, the most
+  /// [folder]'s sessions of [kind] that [held] doesn't give, the most
   /// recently written first, at most [limit]. For an agent whose records
   /// say it, as Claude's, each says whether it runs.
   Future<List<AgentSession>> list(
     AgentKind kind,
     String folder, {
-    required bool Function(String session) held,
+    required HeldAmong held,
     int limit = 20,
   }) async {
     final store = storeOf(kind);
     if (store == null) return const [];
     folder = FolderPaths.plain(folder);
     final named = await store.named();
+    final there = [
+      for (final each in await store.transcriptsOf(folder))
+        if (named == null || _namedIn(named[each.id], folder)) each,
+    ];
+    final inApp = await held([for (final (:id, file: _) in there) id]);
     final candidates = [
-      for (final (:id, :file) in await store.transcriptsOf(folder))
-        if (!held(id) && (named == null || _namedIn(named[id], folder)))
+      for (final (:id, :file) in there)
+        if (!inApp.contains(id))
           (id: id, file: file, at: await _modified(file)),
     ]..sort((a, b) => b.at.compareTo(a.at));
     final found = <FoundSession>[];
@@ -491,12 +501,14 @@ final class OutsideSessions {
   /// was, its first bytes the same, was written on, and is read only for a
   /// title in what it gained. One shorter, or whose first bytes changed,
   /// is read anew, as is one whose start hadn't told all it tells. Nothing
-  /// is read of one [held], and no more than its folder of one whose
+  /// is read of one [held] gives, and no more than its folder of one whose
   /// folder is gone.
   Future<List<OutsideSession>> all({
-    Set<String> held = const {},
+    HeldAmong held = _noneHeld,
     bool words = true,
   }) => _reads.run(() => _all(held, words));
+
+  static Set<String> _noneHeld(Iterable<String> sessions) => const {};
 
   /// The reads of [all], one at a time, so that each finds what the one
   /// before it read.
@@ -505,7 +517,7 @@ final class OutsideSessions {
   /// How many transcripts [all] reads at once, at most.
   final _files = filesBound();
 
-  Future<List<OutsideSession>> _all(Set<String> held, bool words) async {
+  Future<List<OutsideSession>> _all(HeldAmong held, bool words) async {
     final found = <OutsideSession>[];
     final seen = <String>{};
     final there = <String, bool>{};
@@ -520,9 +532,13 @@ final class OutsideSessions {
       final named = await store.named();
       final transcripts = await store.allTranscripts();
       seen.addAll([for (final (id: _, :file) in transcripts) file.path]);
+      final inApp = await held([
+        for (final (:id, file: _) in transcripts)
+          if (named == null || named.containsKey(id)) id,
+      ]);
       final sessions = await Future.wait([
         for (final (:id, :file) in transcripts)
-          if (!held.contains(id) && (named == null || named.containsKey(id)))
+          if (!inApp.contains(id) && (named == null || named.containsKey(id)))
             _files.withResource(
               () => _sessionOf(
                 kind,
