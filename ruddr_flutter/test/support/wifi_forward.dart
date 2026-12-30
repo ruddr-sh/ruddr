@@ -38,11 +38,13 @@ class AnsweringFirewall implements WifiFirewall {
 /// The relay as a test has it: the addresses it was told to listen on,
 /// each time, joined, and how many times it was closed. It listens on each
 /// it's told to but those in [held], where another program holds its port,
-/// as the app before a Reopen does until it ends.
+/// as the app before a Reopen does until it ends; and, while [answers] is
+/// given, on none of those it's told to meanwhile until that ends.
 class ListenLog implements WifiListen {
   ListenLog({Set<String>? held}) : held = held ?? {};
 
   final Set<String> held;
+  Completer<void>? answers;
   final told = <String>[];
   var closes = 0;
 
@@ -52,6 +54,7 @@ class ListenLog implements WifiListen {
   @override
   Future<void> listenOn(Iterable<InternetAddress> addresses) async {
     told.add([for (final address in addresses) address.address].join(', '));
+    await answers?.future;
     listening = {
       for (final address in addresses)
         if (!held.contains(address.address)) address,

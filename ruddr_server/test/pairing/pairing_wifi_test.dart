@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/pairing/pairing.dart';
+import 'package:ruddr_server/src/pairing/wifi_certificate.dart'
+    show pairingNeedsOpenssl;
 import 'package:test/test.dart';
 
 import '../agents/support/timer_gate.dart';
@@ -267,6 +269,26 @@ void main() {
         );
       },
     );
+
+    test('Given the pairing on a PC with no openssl, where no phone pairs, '
+        'when your app opens Pair a phone, '
+        'then it ends with why, and no code.', () async {
+      final pairing = pairingHere()..noWifi = pairingNeedsOpenssl;
+
+      final events = <PhonePairingEvent>[];
+      final why = await failureOf(
+        () => pairing.pairPhone().forEach(events.add),
+      );
+
+      expect(
+        (events.length, (why! as AgentException).message),
+        (
+          0,
+          'Ruddr needs openssl to pair a phone, and it isn\'t installed. '
+              'Install it, then restart your PC.',
+        ),
+      );
+    });
 
     group(
       'Given your app\'s Pair a phone panel open, its codes\' five minutes held,',

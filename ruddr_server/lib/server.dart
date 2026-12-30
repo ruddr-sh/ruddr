@@ -2432,7 +2432,9 @@ final class _TimedEndpoints extends Endpoints {
 /// Outside WSL, on a Mac or a Linux PC, where no Windows app stands before
 /// it to forward, it answers your network itself while [pairing] lets it in
 /// (S573). It doesn't start, logged, without its certificate, or where it
-/// can't listen.
+/// can't listen: a code then comes without its port and key, which your app
+/// says in Pair a phone, or, where the certificate needs openssl, [pairing]
+/// says that ([Pairing.noWifi]).
 Future<void> _listenOnWifi(
   Serverpod pod,
   ThisMachine thisMachine,
@@ -2440,12 +2442,16 @@ Future<void> _listenOnWifi(
   int port,
 ) async {
   void log(String message) => stderr.writeln('wifi: $message');
+  final openssl = thisMachine[Tool.openssl];
   final certificate = await WifiCertificate.inFolder(
     thisMachine.dataFolder,
-    openssl: thisMachine[Tool.openssl],
+    openssl: openssl,
     log: log,
   );
-  if (certificate == null) return;
+  if (certificate == null) {
+    if (openssl == null) pairing.noWifi = pairingNeedsOpenssl;
+    return;
+  }
   final WifiListener listener;
   try {
     listener = await WifiListener.start(

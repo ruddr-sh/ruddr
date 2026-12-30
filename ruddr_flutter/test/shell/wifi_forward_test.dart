@@ -624,6 +624,49 @@ void main() {
           expect(relay.told.join(' / '), '192.168.1.23, 100.101.102.103');
         },
       );
+
+      testWidgets(
+        "when Pair a phone is opened, the PC moves to another Wi-Fi, at 10.0.0.7 and off its tailnet, and 3 s pass, "
+        'then the app listens on 10.0.0.7, and the code carries it.',
+        (tester) async {
+          await start(tester);
+          await openPairPhone(tester);
+
+          network.addresses
+            ..clear()
+            ..add((address: '10.0.0.7', interface: 12));
+          await tester.pump(const Duration(seconds: 3));
+
+          expect(
+            (
+              listens: relay.told.last,
+              code: qrShown(tester)?.addresses.join(', '),
+            ),
+            (listens: '10.0.0.7', code: '10.0.0.7'),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Pair a phone is opened, the PC moves to another Wi-Fi, at 10.0.0.7 and off its tailnet, and the app isn't listening there yet 3 s on, "
+        'then no code shows.',
+        (tester) async {
+          await start(tester);
+          await openPairPhone(tester);
+          relay.answers = Completer();
+          addTearDown(relay.answers!.complete);
+
+          network.addresses
+            ..clear()
+            ..add((address: '10.0.0.7', interface: 12));
+          await tester.pump(const Duration(seconds: 3));
+
+          expect(
+            (listens: relay.told.last, code: qrShown(tester)?.addresses),
+            (listens: '10.0.0.7', code: null),
+          );
+        },
+      );
     },
   );
 

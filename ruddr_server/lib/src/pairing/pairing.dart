@@ -110,6 +110,11 @@ final class Pairing {
   /// none does.
   ({int port, String key})? wifi;
 
+  /// Why no phone pairs with this server on your network, as Pair a phone tells
+  /// you (A634), where a restart alone doesn't mend it: its Wi-Fi listener needs
+  /// what your PC hasn't got (pairingNeedsOpenssl). Null for none.
+  String? noWifi;
+
   /// The machine's name as a phone calls it (Machine.name), for a code's
   /// QR.
   String Function() machineName = () => 'Ruddr';
@@ -613,8 +618,9 @@ final class Pairing {
   /// app it shows for and ends its code, ends it too; one that can't make
   /// a code ends with the error. Cancelled, it ends the code shown at once.
   /// Your network is let in before its first code, and until it ends or is
-  /// cancelled, where the server answers it ([network]); where it can't be,
-  /// the stream ends with the error, and no code.
+  /// cancelled, where the server answers it ([network]); where it can't be, or
+  /// no phone pairs on it at all ([noWifi]), the stream ends with the error, and
+  /// no code.
   Stream<PhonePairingEvent> pairPhone() {
     late final StreamController<PhonePairingEvent> out;
     StreamSubscription<({int code, DevicePlatform? by})>? ended;
@@ -636,14 +642,15 @@ final class Pairing {
     }
 
     Future<void> letNetworkIn() async {
-      if (await reachNetwork() || !giving) return;
+      final why =
+          noWifi ??
+          (await reachNetwork()
+              ? null
+              : 'a phone can\'t reach this server on your network: port '
+                    '${wifi?.port} couldn\'t be opened there');
+      if (why == null || !giving) return;
       out.addError(
-        AgentException(
-          kind: AgentErrorKind.unavailable,
-          message:
-              'a phone can\'t reach this server on your network: port '
-              '${wifi?.port} couldn\'t be opened there',
-        ),
+        AgentException(kind: AgentErrorKind.unavailable, message: why),
       );
       finish();
     }

@@ -49,6 +49,13 @@ final pcOnWiFi = TableNetwork([
   (address: '100.101.102.103', interface: 9),
 ], routed: 12);
 
+/// This PC on no Wi-Fi, a work's VPN at 10.8.0.2 taking every route (A634).
+final pcOnVpnAlone = TableNetwork(
+  [(address: '10.8.0.2', interface: 30)],
+  tells: {30: tunnelAdapter},
+  routed: 30,
+);
+
 /// The same chats on a Mac named studio (S573), whose panel says this Mac.
 FakeBackend macBackend() => FakeBackend(
   chats: ChatState.atRest,
@@ -164,6 +171,50 @@ void main() {
       expect(
         (size: size, code: inPairPanel(find.text('KTF 4QX')).evaluate().length),
         (size: desktopDrawing, code: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Pair a phone open for 48 s on a PC with a work's VPN alone, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing, its square saying why no code shows.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showPairing(tester, pairingBackend(), network: pcOnVpnAlone);
+
+      final size = await captureWindow(tester, 'pair-phone-no-way-in.light');
+
+      expect(
+        (
+          size: size,
+          why: inPairPanel(
+            find.textContaining("isn't on a network your phone can reach"),
+          ).evaluate().length,
+        ),
+        (size: desktopDrawing, why: 1),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Pair a phone open for 48 s on a PC with a work's VPN alone, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a desktop drawing, its square saying why no code shows.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showPairing(tester, pairingBackend(), network: pcOnVpnAlone);
+
+      final size = await captureWindow(tester, 'pair-phone-no-way-in.dark');
+
+      expect(
+        (
+          size: size,
+          why: inPairPanel(
+            find.textContaining("isn't on a network your phone can reach"),
+          ).evaluate().length,
+        ),
+        (size: desktopDrawing, why: 1),
       );
     },
   );

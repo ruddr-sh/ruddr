@@ -20,9 +20,21 @@ import 'sign_in.dart';
 // Pair a phone, in the R's menu (phone.md, *On your own Wi-Fi*; design page
 // 84, #desk-menu to #desk-paired): its panel, its QR and what it carries.
 
+/// What Windows tells of a PC's interfaces: its Wi-Fi's card and its
+/// Ethernet's; a tunnel's, as Tailscale's; a virtual adapter's, as vEthernet;
+/// the vEthernet of Hyper-V's external switch over the Ethernet's card, which
+/// has the card's mac; and its loopback.
+const wifiCard = (hardware: true, type: 71, mac: '02:00:00:00:00:0c');
+const ethernetCard = (hardware: true, type: 6, mac: '02:00:00:00:00:05');
+const tunnelAdapter = (hardware: false, type: 53, mac: '');
+const virtualEthernet = (hardware: false, type: 6, mac: '00:15:5d:00:00:01');
+const switchOverEthernet = (hardware: false, type: 6, mac: '02:00:00:00:00:05');
+const loopback = (hardware: false, type: 24, mac: '');
+
 /// This PC's network as Windows reads it: its [addresses], each on its
-/// interface, and the interface it routes through, [routed], none while
-/// it routes through none; and the interfaces whose network Windows marks
+/// interface, what it [tells] of each of those, by their indexes in these
+/// tests unless one says so, and the interface it routes through, [routed],
+/// none while it routes through none; and the interfaces whose network Windows marks
 /// [private], none unless a test says so, the rest Public; each as a test
 /// changes it. While [held] is given, a read of the marks answers as they
 /// stood as it began, once [held] ends.
@@ -30,11 +42,20 @@ class TableNetwork implements PcNetwork, NetworkMarks {
   TableNetwork(
     this.addresses, {
     required this.routed,
+    this.tells = const {
+      1: loopback,
+      7: wifiCard,
+      9: tunnelAdapter,
+      12: wifiCard,
+      20: virtualEthernet,
+      41: virtualEthernet,
+    },
     Set<int>? private = const {},
   }) : marked = private;
 
   final List<PcAddress> addresses;
   int? routed;
+  final Map<int, WindowsInterface> tells;
 
   /// The interfaces whose network Windows marks Private; null while Windows
   /// can't say.
@@ -42,7 +63,8 @@ class TableNetwork implements PcNetwork, NetworkMarks {
   Completer<void>? held;
 
   @override
-  PcAddresses read() => windowsAddresses(addresses, routed: routed);
+  PcAddresses read() =>
+      windowsAddresses(addresses, routed: routed, interfaces: tells);
 
   @override
   Future<Set<int>?> private() async {
