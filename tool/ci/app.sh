@@ -23,13 +23,14 @@
 # --experimental-faster-testing (A307), which compiled the app again, in a
 # copy of its folder.
 #
-# A tester keeps about 110 MB more for each file it has run, from the 740 MB
-# it starts at, so a batch holds 24 files at most, a tester of its own: about
-# 3.4 GB. A job runs a process for each of the runner's cores, as many as its
-# memory holds at 3.5 GB each, or RUDDR_TEST_JOBS when set: 2 on a private
-# repository's runner (2 CPUs, 8 GB), 4 on a public one's (4 CPUs, 16 GB);
-# never more than its files (S538). Each process takes the next batch as it
-# ends one, so a slow batch holds up one process only.
+# A tester kept about 110 MB more for each file it had run, from the 740 MB it
+# starts at, until a file's engine ended with the file (A720). So a batch
+# holds 24 files at most, a tester of its own: about 3.4 GB then. A job runs a
+# process for each of the runner's cores, as many as its memory holds at 3.5
+# GB each, or RUDDR_TEST_JOBS when set: 2 on a private repository's runner (2
+# CPUs, 8 GB), 4 on a public one's (4 CPUs, 16 GB); never more than its files
+# (S538). Each process takes the next batch as it ends one, so a slow batch
+# holds up one process only.
 #
 # A failure's stack stops at the first await it crosses in a job's own run,
 # as keeping what started each callback takes 5 to 10% of the tests' CPU
