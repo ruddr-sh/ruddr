@@ -81,6 +81,7 @@ import '../threads/words_quoted.dart';
 import 'asked_questions.dart';
 import 'code_lines.dart';
 import 'decision_markdown.dart';
+import 'given_yours.dart';
 import 'ref_follow.dart';
 import 'thread_file.dart';
 import 'thread_rules.dart';
@@ -2383,15 +2384,9 @@ final class DecisionService {
   /// be sent with its page's notes (S81), a note or a write on its page
   /// or review, or a question on its state (S893).
   bool _owesYours(int chatId) =>
-      _rows.values.any((row) {
-        if (_heardIn(row) != chatId) return false;
-        final last = _lastNoted[row.id] ?? 0;
-        final sendable =
-            last > row.sentUpTo && pages._isQuestionWithNotesTogether(row)
-            ? row.sentUpTo
-            : last;
-        return sendable > row.watchedUpTo;
-      }) ||
+      _rows.values.any(
+        (row) => _heardIn(row) == chatId && _givenOf(row).owesAny,
+      ) ||
       pages._owes(chatId) ||
       (questions?.owes(chatId) ?? false);
 
@@ -2469,6 +2464,22 @@ final class DecisionService {
       row.kind == DecisionKind.check &&
       _serverChecks.contains(row.id);
 
+  /// How far [row]'s agent was given your notes and answers on it: while
+  /// it's a page's question whose notes go together, each waits for Send
+  /// notes or your answer.
+  GivenYours _givenOf(Decision row) => GivenYours(
+    latest: _lastNoted[row.id] ?? 0,
+    given: row.watchedUpTo,
+    sent: () => pages._isQuestionWithNotesTogether(row) ? row.sentUpTo : null,
+  );
+
+  /// Keeps that yours numbered [wentIn] on [row] went into its agent.
+  Future<void> _wentIn(Decision row, Iterable<int> wentIn) async {
+    if (_givenOf(row).movedBy(wentIn) case final last?) {
+      await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
+    }
+  }
+
   /// Your Done [number] on [row], the server's own check, taken by the
   /// server: given at once, unless your notes before it wait for its
   /// coordinator, or go in now: it's given with them once they're in
@@ -2476,14 +2487,13 @@ final class DecisionService {
   Future<void> _takenByServer(Decision row, int number) async {
     final thread = await _threadOf(row);
     final gone = deletedIn(thread);
+    final given = _givenOf(row);
     final waits = thread.any((entry) {
       if (entry['kind'] != 'note' || gone.contains(entry['id'])) return false;
       final noted = entryNumberOf(entry['id']);
-      return noted > row.watchedUpTo && noted < number;
+      return given.isNew(noted) && noted < number;
     });
-    if (!waits && number > row.watchedUpTo) {
-      await _update(row.copyWith(watchedUpTo: number), (t) => [t.watchedUpTo]);
-    }
+    if (!waits) await _wentIn(row, [number]);
   }
 
   /// Done once no notes go into chat [chatId]'s agent typed, hc's answer
@@ -3631,14 +3641,9 @@ final class DecisionService {
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (_heardIn(row) != chatId) continue;
-      if ((_lastNoted[row.id] ?? 0) <= row.watchedUpTo) continue;
-      var last = row.watchedUpTo;
-      final owes = _yoursIn(
-        row,
-        await _threadOf(row),
-        (number) =>
-            number > row.watchedUpTo && !pages._questionWaits(row, number),
-      );
+      final given = _givenOf(row);
+      if (!given.owesAny) continue;
+      final owes = _yoursIn(row, await _threadOf(row), given.owes);
       for (final yours in owes) {
         if (!_isServersDone(row, yours.entry)) {
           owed.add((
@@ -3649,10 +3654,10 @@ final class DecisionService {
             then: _settleOf(row, yours.entry),
           ));
         }
-        final number = entryNumberOf(yours.entry['id']);
-        if (number > last) last = number;
       }
-      if (last > row.watchedUpTo) upTo[row.id!] = last;
+      if (given.movedBy(_numbersOf(owes)) case final last?) {
+        upTo[row.id!] = last;
+      }
     }
     // Each one's images by their place among the message's (S97).
     final lines = <String>[];
@@ -3683,13 +3688,15 @@ final class DecisionService {
   /// the latest of your notes and writes.
   Future<void> _given(Map<int, int> upTo, Map<int, int> pagesUpTo) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
-      final row = _rows[id]!;
-      if (last > row.watchedUpTo) {
-        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
-      }
+      await _wentIn(_rows[id]!, [last]);
     }
     await pages._given(pagesUpTo);
   }
+
+  /// The number of each of [yours], as 3 for n3.
+  static List<int> _numbersOf(List<_Yours> yours) => [
+    for (final each in yours) entryNumberOf(each.entry['id']),
+  ];
 
   /// The sends in [thread], a decision's or a page's (S81): each the
   /// numbers of yours it sent, after `from` up to `upTo`, its time, and

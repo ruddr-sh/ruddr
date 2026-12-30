@@ -487,12 +487,7 @@ final class _IssuePages {
       page = await _pages._moveTo(page, link.chatId, line: false);
     }
     final notes = await _pages._toGive(page);
-    if (notes.upTo > page.watchedUpTo) {
-      await _pages._update(
-        page.copyWith(watchedUpTo: notes.upTo),
-        (t) => [t.watchedUpTo],
-      );
-    }
+    await _pages._wentIn(page, notes.wentIn);
     return (lines: notes.lines, kept: page.notesLineKept, before: before);
   });
 
@@ -514,12 +509,7 @@ final class _IssuePages {
         if (page == null || page.holder != link.chatId) return;
         final row = await _pages._moveTo(page, null, line: false);
         if (!undone) return;
-        if (link.givenBefore case final before? when before < row.watchedUpTo) {
-          await _pages._update(
-            row.copyWith(watchedUpTo: before),
-            (t) => [t.watchedUpTo],
-          );
-        }
+        await _pages._owedAgain(row, link.givenBefore);
         if (link.firstNote case final note?) {
           await _pages._deleteFrom(row, note, of: note);
         }

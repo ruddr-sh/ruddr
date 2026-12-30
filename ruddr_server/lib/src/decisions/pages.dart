@@ -2880,26 +2880,41 @@ final class PageService {
     return sendsPage || sending.isNotEmpty;
   }
 
-  /// Whether your note or write numbered [number] on [row] waits to be
-  /// sent: its notes go together, or no chat holds it, as an issue no agent
-  /// works on (S591), it came after the last Send notes, and its agent
-  /// wasn't given it.
-  static bool _waits(Page row, int number) => waitsToBeSent(
-    number,
-    together: row.notes == PageNotes.together || row.holder == null,
-    sentUpTo: row.sentUpTo,
-    watchedUpTo: row.watchedUpTo,
+  /// How far [row]'s agent was given your notes and writes on it: while its
+  /// notes go together, or no chat holds it, as an issue no agent works on
+  /// (S591), each waits for Send notes.
+  GivenYours _givenOf(Page row) => GivenYours(
+    latest: _lastYours[row.id] ?? 0,
+    given: row.watchedUpTo,
+    sent: () => row.notes == PageNotes.together || row.holder == null
+        ? row.sentUpTo
+        : null,
   );
 
+  /// Keeps that yours numbered [wentIn] on [row] went into its agent.
+  Future<void> _wentIn(Page row, Iterable<int> wentIn) async {
+    if (_givenOf(row).movedBy(wentIn) case final last?) {
+      await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
+    }
+  }
+
+  /// Puts back how far [row]'s agent was given yours to where it stood
+  /// [before] a give that's undone, so that yours are owed again to the next
+  /// chat: the one way the mark goes back.
+  Future<void> _owedAgain(Page row, int? before) async {
+    if (_givenOf(row).backTo(before) case final given?) {
+      await _update(row.copyWith(watchedUpTo: given), (t) => [t.watchedUpTo]);
+    }
+  }
+
+  /// Whether your note or write numbered [number] on [row] waits to be
+  /// sent.
+  bool _waits(Page row, int number) => _givenOf(row).waits(number);
+
   /// Whether your note numbered [number] on decision [question] waits to
-  /// be sent: it's a page's question whose notes go together, it came after
-  /// the last Send notes or answer, and its agent wasn't given it.
-  bool _questionWaits(Decision question, int number) => waitsToBeSent(
-    number,
-    together: _isQuestionWithNotesTogether(question),
-    sentUpTo: question.sentUpTo,
-    watchedUpTo: question.watchedUpTo,
-  );
+  /// be sent.
+  bool _questionWaits(Decision question, int number) =>
+      _decisions._givenOf(question).waits(number);
 
   /// Whether [question] is a page's question whose notes go together.
   bool _isQuestionWithNotesTogether(Decision question) =>
@@ -3135,7 +3150,7 @@ final class PageService {
   /// it its agent was given, those that wait to be sent (S81) and those
   /// that give it nothing ([_givesNothing]) aside, after its last reply
   /// there ([_lastReplyIn]).
-  static List<String> _awaitingIn(
+  List<String> _awaitingIn(
     Page row,
     List<Map<String, Object?>> thread,
   ) => [
@@ -3181,7 +3196,7 @@ final class PageService {
   /// note, or a write in its thread, that came after the last Send notes
   /// ([_waits]), those you deleted and those that give its agent nothing
   /// ([_givesNothing]) aside.
-  static List<String> _unsentIn(
+  List<String> _unsentIn(
     Page row,
     List<Map<String, Object?>> thread,
   ) {
@@ -3362,14 +3377,9 @@ final class PageService {
 
   /// Whether chat [chatId]'s agent is owed one of your notes or writes on
   /// the pages it holds: one that doesn't wait to be sent (S81).
-  bool _owes(int chatId) => _rows.values.any((row) {
-    if (row.holder != chatId) return false;
-    final last = _lastYours[row.id] ?? 0;
-    final sendable = row.notes == PageNotes.together && last > row.sentUpTo
-        ? row.sentUpTo
-        : last;
-    return sendable > row.watchedUpTo;
-  });
+  bool _owes(int chatId) => _rows.values.any(
+    (row) => row.holder == chatId && _givenOf(row).owesAny,
+  );
 
   /// Your notes and writes on the pages chat [chatId] holds that its agent
   /// wasn't given, and that don't wait to be sent (S81): each with its time,
@@ -3388,14 +3398,10 @@ final class PageService {
     final upTo = <int, int>{};
     for (final row in _rows.values.toList()) {
       if (row.holder != chatId) continue;
-      if ((_lastYours[row.id] ?? 0) <= row.watchedUpTo) continue;
-      var last = row.watchedUpTo;
+      final given = _givenOf(row);
+      if (!given.owesAny) continue;
       final thread = await _threadOf(row);
-      final owes = _yoursIn(
-        row,
-        thread,
-        (number) => number > row.watchedUpTo && !_waits(row, number),
-      );
+      final owes = _yoursIn(row, thread, given.owes);
       for (final yours in owes) {
         lines.add((
           at: yours.at,
@@ -3407,10 +3413,10 @@ final class PageService {
           paths: _decisions._pagePathsOf(row, yours.entry),
           then: null,
         ));
-        final number = entryNumberOf(yours.entry['id']);
-        if (number > last) last = number;
       }
-      if (last > row.watchedUpTo) upTo[row.id!] = last;
+      if (given.movedBy(DecisionService._numbersOf(owes)) case final last?) {
+        upTo[row.id!] = last;
+      }
     }
     return (lines: lines, upTo: upTo);
   }
@@ -3419,17 +3425,14 @@ final class PageService {
   /// not, as a give takes them with its ask (S567): their lines as a watch
   /// prints them, each with its images' paths where [row] keeps them, in
   /// the order its agent is given them, as [_owedTo] gives a chat's; and
-  /// the latest of them, as 3 for n3, [Page.watchedUpTo] for none.
-  Future<({List<String> lines, int upTo})> _toGive(Page row) async {
+  /// their numbers, for the give to keep once they went in ([_wentIn]).
+  Future<({List<String> lines, List<int> wentIn})> _toGive(Page row) async {
     final thread = await _threadOf(row);
+    final given = _givenOf(row);
+    final gives = _yoursIn(row, thread, given.isNew);
     final lines = <String>[];
-    var upTo = row.watchedUpTo;
     var first = 1;
-    for (final yours in _yoursIn(
-      row,
-      thread,
-      (number) => number > row.watchedUpTo,
-    )) {
+    for (final yours in gives) {
       final paths = _decisions._pagePathsOf(row, yours.entry);
       lines.add(
         ChatImages.watchLineWith(
@@ -3439,10 +3442,8 @@ final class PageService {
         ),
       );
       first += paths.length;
-      final number = entryNumberOf(yours.entry['id']);
-      if (number > upTo) upTo = number;
     }
-    return (lines: lines, upTo: upTo);
+    return (lines: lines, wentIn: DecisionService._numbersOf(gives));
   }
 
   /// Your notes and writes on [row] its [thread] holds whose numbers
@@ -3508,10 +3509,7 @@ final class PageService {
   /// its agent was given, by its id.
   Future<void> _given(Map<int, int> upTo) async {
     for (final MapEntry(key: id, value: last) in upTo.entries) {
-      final row = _rows[id]!;
-      if (last > row.watchedUpTo) {
-        await _update(row.copyWith(watchedUpTo: last), (t) => [t.watchedUpTo]);
-      }
+      await _wentIn(_rows[id]!, [last]);
     }
   }
 
