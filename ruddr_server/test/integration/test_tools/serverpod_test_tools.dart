@@ -265,6 +265,8 @@ import 'package:ruddr_server/src/generated/threads/quoted_words.dart'
     as _i4vdkbz7;
 import 'package:ruddr_server/src/generated/threads/thread_event.dart'
     as _ict4g0a8;
+import 'package:ruddr_server/src/generated/timing/scroll_stretch.dart'
+    as _it5512g9;
 import 'package:ruddr_server/src/generated/transcripts/chat_item.dart'
     as _iykobcz9;
 import 'package:ruddr_server/src/generated/transcripts/chat_links.dart'
@@ -2219,6 +2221,41 @@ class _DevicesEndpoint {
             'platform': platform,
             'fcmToken': fcmToken,
             'noteKey': noteKey,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<void>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<void> scrolled(
+    _ist.TestSessionBuilder sessionBuilder,
+    List<_it5512g9.ScrollStretch> stretches, {
+    String? version,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'devices',
+            method: 'scrolled',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'devices',
+          methodName: 'scrolled',
+          parameters: _ist.testObjectToJson({
+            'stretches': stretches,
+            'version': version,
           }),
           serializationManager: _serializationManager,
         );

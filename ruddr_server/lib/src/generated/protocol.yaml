@@ -50,6 +50,7 @@ calls:
   - read:
 devices:
   - register:
+  - scrolled:
 changes:
   - list:
 chat:

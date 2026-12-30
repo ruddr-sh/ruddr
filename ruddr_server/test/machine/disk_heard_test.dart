@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/chats/chat_views.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/timing/call_times.dart';
+import 'package:ruddr_server/src/timing/hour_files.dart';
 import 'package:ruddr_server/src/transcripts/chat_links.dart';
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/page_lead.dart' show ThreadFold;
@@ -35,7 +36,7 @@ void main() {
     () async {
       final folder = await newScratch('call-times');
       final now = DateTime.utc(2026, 12, 24, 21, 39);
-      await _full('$folder/${CallTimes.hourOf(now)}.jsonl');
+      await _full('$folder/${HourFiles.hourOf(now)}.jsonl');
       final times = CallTimes(folder: folder, now: () => now);
       addTearDown(times.close);
       times.recordStall(const Duration(seconds: 5));

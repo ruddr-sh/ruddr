@@ -1,0 +1,10 @@
+### Where a sheet stood as something scrolled ([ScrollStretch]; S965).
+enum: SheetOver
+serialized: byName
+default: unknown
+values:
+  ### Over what scrolled.
+  - over
+  ### What scrolled was the sheet's own, with a view under it.
+  - under
+  - unknown

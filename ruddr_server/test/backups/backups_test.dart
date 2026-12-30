@@ -149,6 +149,7 @@ void main() {
           'maps/5.json': '{}',
           'work/5.json': '{}',
           'call-times/2026-11-23T21.jsonl': '{}\n',
+          'frame-times/2026-11-23T21.jsonl': '{}\n',
           'port': '8740\n',
           'uninstall.sh': '#!/bin/sh\n',
           'restore.sh': '#!/bin/sh\n',

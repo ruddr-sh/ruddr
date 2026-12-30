@@ -149,7 +149,8 @@ final class Backups {
   /// written as the server or an install runs. `reviews/` holds a review's
   /// copies of git's objects; `bundle/`, `hooks/` and `migrations/` are
   /// the build's; `maps/`, `work/` and `words/` (S836) are read again from
-  /// the transcripts; `call-times/` keeps a day of call times; `port` is
+  /// the transcripts; `call-times/` keeps a day of call times, and
+  /// `frame-times/` a week of the devices' frames (S965); `port` is
   /// written at each start; `marks.key` is made anew where a backup or an
   /// update's copy is put back, so that no mark a device holds says anything
   /// of older data (S819; MarkMaker.keyAt); the database's `-wal` and `-shm`
