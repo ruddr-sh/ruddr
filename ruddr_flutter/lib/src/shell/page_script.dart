@@ -111,6 +111,9 @@ import '../widgets/primary_key.dart';
 ///   at the margin's end; `ruddrPlaces` tells how tall the page is too.
 /// - **Its images** load as the page does, never lazily as you scroll near
 ///   them (L177), so that one with no size given moves nothing mid-scroll.
+/// - **At rest** (A735): [pageRest] after your last touch of the page, what
+///   moves on it with no end stands still where it is, so that a page left
+///   open has the app draw nothing; your next touch has it go on from there.
 /// - **Edit** (docs.md, *Read, Edit, Markdown*; A268): with `edit(on)`, a
 ///   click in a Markdown page's block, an element naming its lines in its
 ///   file (S408), tells the app `ruddrEdit` with them, and the app opens
@@ -156,11 +159,22 @@ Map<String, String> get _primary => {
 /// way moves nothing.
 const hoverRest = Duration(milliseconds: 80);
 
+/// How long after your last touch of a page what moves on it with no end stands
+/// still (A735): a page open beside your chat, one face bobbing on it, had the
+/// app draw its whole window 53 times a second.
+const pageRest = Duration(seconds: 10);
+
+/// How often a page at rest looks for what began to move with no end since,
+/// played by its own script.
+const pageLook = Duration(seconds: 1);
+
 /// The script's times, the app's own: the outline's rest, its glide over
-/// motion.md's medium time, and a moment's ring's fade in and out over its
-/// short time (asks/p1 n3).
+/// motion.md's medium time, a moment's ring's fade in and out over its short
+/// time (asks/p1 n3), and the page's own rest and its looks.
 final _times = {
   'rest': hoverRest.inMilliseconds,
+  'still': pageRest.inMilliseconds,
+  'look': pageLook.inMilliseconds,
   'glide': Motion.full.medium.inMilliseconds,
   'fade': Motion.full.short.inMilliseconds,
 };
@@ -1360,6 +1374,55 @@ const _script = r'''
   addEventListener('keyup', (e) => { if (e.key === primary.key) ctrlHeld(false, false); }, true);
   addEventListener('blur', () => ctrlHeld(false, false));
 
+  // ---- At rest (A735): what moves with no end, as a face that bobs or a caret
+  // that blinks, stands still where it is once you've left the page alone, and
+  // goes on from there at your next touch. What ends by itself runs to its end.
+  // It stands by its rate, each one's own kept beside it: paused, it would no
+  // longer follow its page's animation-play-state, by which the kit's faces
+  // move under the pointer alone. One its page holds still by that as the rest
+  // comes stands too, for when its page lets it go.
+  const stood = new Map();
+  let atRest = false;
+  let rests = 0;
+  function holdStill() {
+    for (const each of document.getAnimations()) {
+      if (!each.playbackRate || each.effect?.getComputedTiming().endTime !== Infinity) continue;
+      stood.set(each, each.playbackRate);
+      each.playbackRate = 0;
+    }
+  }
+  // At rest, it looks again now and then for one that began since: a style's
+  // tells that it starts, but one a script plays tells nobody.
+  function rest() {
+    atRest = true;
+    holdStill();
+    rests = setTimeout(rest, times.look);
+  }
+  addEventListener('animationstart', () => { if (atRest) holdStill(); }, true);
+  function stir() {
+    clearTimeout(rests);
+    rests = setTimeout(rest, times.still);
+    if (!atRest) return;
+    atRest = false;
+    // But one its page set to a rate since.
+    for (const [each, rate] of stood) if (!each.playbackRate) each.playbackRate = rate;
+    stood.clear();
+  }
+  // Your own touch, never an event the page's script made.
+  const touches = (e) => { if (e.isTrusted) stir(); };
+  for (const own of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'touchmove']) {
+    addEventListener(own, touches, { capture: true, passive: true });
+  }
+  // A browser tells a still pointer's move too, as what's under it changes.
+  let movedTo = '';
+  addEventListener('pointermove', (e) => {
+    const at = e.screenX + ',' + e.screenY;
+    if (at !== movedTo) touches(e);
+    movedTo = at;
+  }, { capture: true, passive: true });
+  addEventListener('load', stir);
+  stir();
+
   // ---- Where the page is.
 
   function tellAddress() {
@@ -2039,6 +2102,7 @@ const _script = r'''
     // its way (L113).
     scrollDown(by, glides) {
       lands();
+      stir();
       const root = document.scrollingElement;
       if (!glides) {
         wheelTo = null;
@@ -2055,6 +2119,7 @@ const _script = r'''
     // ClampingScrollSimulation), after a flick over the app's margin (A694).
     flyOn(by, speed) {
       lands();
+      stir();
       wheelTo = null;
       const root = document.scrollingElement;
       const from = root.scrollTop;
@@ -2087,6 +2152,7 @@ const _script = r'''
     // pixel short of or past the move, the difference goes with the next.
     pan(x, y, dx, dy) {
       lands();
+      stir();
       const by = (el, left, top) => {
         const rest = panRests.get(el) || { left: 0, top: 0 };
         const want = { left: el.scrollLeft + left + rest.left, top: el.scrollTop + top + rest.top };
