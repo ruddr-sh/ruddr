@@ -73,7 +73,9 @@ final class ThreadWorld {
   /// in the file it's in there (S778); its threads start once [beforeThreads]
   /// is done, when given, as hc's first snapshot may come before them. Each
   /// read of a chat's transcripts as it starts, its tail's among them, waits
-  /// for [startPace], and each chat's tail for [tailPace] before it opens.
+  /// for [startPace], and each chat's tail for [tailPace] before it opens. Each
+  /// read of all a chat's recorded lines waits for [recordedLinesWait], when
+  /// given.
   static Future<ThreadWorld> start(
     TestSessionBuilder sessionBuilder, {
     DateTime Function()? now,
@@ -90,6 +92,7 @@ final class ThreadWorld {
     Future<void> Function(ChatWorld world)? beforeThreads,
     Future<void> Function()? startPace,
     Future<void>? Function(int chatId)? tailPace,
+    Future<void> Function(int chatId)? recordedLinesWait,
   }) async {
     final folder = directory ?? await scratchFolder();
     final told = <({int chatId, TailEvent event})>[];
@@ -109,10 +112,14 @@ final class ThreadWorld {
       outside: outside,
       startPace: startPace,
       tailPace: tailPace,
-      recordedLines: (chatId) => [
-        ...?its?.agents.sentLinesOf(chatId),
-        ...?threads?.chatLinesOf(chatId),
-      ],
+      recordedLines: (chatId) async {
+        await recordedLinesWait?.call(chatId);
+        return [
+          ...?its?.agents.sentLinesOf(chatId),
+          ...?threads?.chatLinesOf(chatId),
+        ];
+      },
+      saidLines: (chatId) => [...?its?.agents.sentLinesOf(chatId)],
       beforeRows: (world) async {
         its = world;
         world.list.tailEvents.listen(told.add);

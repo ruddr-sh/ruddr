@@ -131,7 +131,9 @@ final class DecisionWorld {
   /// false, they wait for the test to ([DecisionService.follow]). With
   /// [wakes], the lines the server writes for an agent as a wake's are kept
   /// and typed in as `run` has them (S712); none without. Its pages' files
-  /// are linked by [linkFile] (S788), as the disk does unless given. Its
+  /// are linked by [linkFile] (S788), as the disk does unless given, and the
+  /// making of a chat's lines waits for [linesPace] between two records, when
+  /// given (S1008). Its
   /// decisions hold their rows in [held]'s, and its pages theirs in
   /// [heldPages]', each made at each start of them, when given (S859). With
   /// [chatsBegin], what stood in a folder before a chat began isn't its work,
@@ -191,6 +193,7 @@ final class DecisionWorld {
     bool follows = true,
     bool wakes = false,
     LinkFile linkFile = hardLink,
+    Future<void> Function()? linesPace,
     TopicRows<Decision> Function()? held,
     TopicRows<Page> Function()? heldPages,
     bool chatsBegin = false,
@@ -234,12 +237,14 @@ final class DecisionWorld {
       warmingPace: warmingPace,
       recordedLines: (chatId) async {
         await recordedLinesWait?.call(chatId);
-        Future<List<ChatItem>> read() async => [
-          ...world.chats.agents.pauseLinesOf(chatId),
-          ...await world.decisions.chatLinesOf(chatId),
-        ];
+        Future<List<ChatItem>> read() async {
+          final records = await world.decisions.chatLinesOf(chatId);
+          return [...world.chats.agents.pauseLinesOf(chatId), ...records];
+        }
+
         return recordedLinesRead?.call(chatId, read) ?? read();
       },
+      saidLines: (chatId) => world.chats.agents.sentLinesOf(chatId),
     );
     world =
         DecisionWorld._(
@@ -268,6 +273,7 @@ final class DecisionWorld {
           .._follows = follows
           .._wakes = wakes
           .._linkFile = linkFile
+          .._linesPace = linesPace
           .._held = held
           .._heldPages = heldPages
           .._chatsBegin = chatsBegin;
@@ -336,6 +342,7 @@ final class DecisionWorld {
 
   /// What gives a file of its pages one more name.
   LinkFile _linkFile = hardLink;
+  Future<void> Function()? _linesPace;
 
   /// Whether its decisions type the server's wakes into the agents
   /// ([start]'s `wakes`), and what closes those of the latest start.
@@ -448,6 +455,7 @@ final class DecisionWorld {
       now: _now,
       log: logLines.add,
       linkFile: _linkFile,
+      linesPace: _linesPace,
       held: _held?.call(),
       heldPages: _heldPages?.call(),
     );

@@ -44,11 +44,13 @@ void main() {
 
       /// Starts a server, which looks at once for what no line shows, or one
       /// again on the hc and the data that [after] left. Its threads write
-      /// through [threadSessions], when given.
+      /// through [threadSessions], when given, and each read of all its record's
+      /// lines waits for [recordedLinesWait].
       Future<ThreadWorld> server({
         ThreadWorld? after,
         ChatImages? images,
         WithSession? threadSessions,
+        Future<void> Function(int chatId)? recordedLinesWait,
       }) {
         now = at(0);
         return ThreadWorld.start(
@@ -60,6 +62,7 @@ void main() {
           images: images,
           settleAfter: Duration.zero,
           threadSessions: threadSessions,
+          recordedLinesWait: recordedLinesWait,
         );
       }
 
@@ -555,6 +558,65 @@ void main() {
               expect(
                 [for (final each in links.artifacts) (each.url, each.at)],
                 [(chart, at(1))],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a Codex chat that answered "Drawn at https://atlas.example/plan", then took your "/goal Finish" of an artifact\'s address with no line of its own, '
+        'and each read of all its record\'s lines held,',
+        () {
+          const plan = 'https://atlas.example/plan';
+          const chart = 'https://claude.ai/code/artifact/0a1b2c3d';
+          late ThreadWorld world;
+          late ThreadChat chat;
+
+          setUp(() async {
+            final goesOn = Completer<void>();
+            addTearDown(goesOn.complete);
+            var holds = false;
+            world = await server(
+              recordedLinesWait: (_) async {
+                if (holds) await untilDone(goesOn.future, 'the read let on');
+              },
+            );
+            chat = await world.codexChat(session: newId());
+            await appendLines(chat.path, [
+              codexPrompt(newId(), 'Draw it.', at(1)),
+              codexReply(newId(), 'Drawn at $plan', at(1)),
+              codexTurnEnd(at(1)),
+            ]);
+            await sendsUnseen(
+              world,
+              chat,
+              '/goal Finish $chart',
+              sendId: newId(),
+              when: at(2),
+            );
+            holds = true;
+          });
+
+          test(
+            'when its Pages are read (S1008), '
+            'then they hold the link and that artifact, waiting for none of those lines.',
+            () async {
+              final read = await untilDone(
+                world.chats.transcripts.links(chat.chatId),
+                'its Pages',
+                within: const Duration(seconds: 30),
+              );
+
+              expect(
+                [
+                  [for (final link in read.links) link.url],
+                  [for (final artifact in read.artifacts) artifact.url],
+                ],
+                [
+                  [plan],
+                  [chart],
+                ],
               );
             },
           );

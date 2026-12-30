@@ -186,6 +186,48 @@ void main() {
       );
 
       group(
+        'Given page design with your note "Fewer?", page plan with its question plan/p1, waiting on you, and their server started again,',
+        () {
+          late DecisionWorld world;
+          late Teammate chat;
+
+          setUpAll(() async {
+            world = await DecisionWorld.start(sessionBuilder);
+            final repository = await gitRepository(name: 'atlas');
+            chat = await world.coordinatorInRepository(repository);
+            final design = await openPage(world, chat, repository, 'design');
+            await noteOn(world, design, 'Fewer?');
+            await openPage(world, chat, repository, 'plan');
+            await ask(world, chat, 'plan', onPage: true);
+            await world.restart();
+          });
+
+          test(
+            'when its project\'s Pages opens, then opens again (S1008), '
+            'then both openings are told the same: design with its note, and plan with its question.',
+            () async {
+              final first = await watching(world, chat, cards: true);
+              final second = await watching(world, chat, cards: true);
+
+              final held = KeptList.of(first);
+              expect(
+                [
+                  jsonEncode(second.first),
+                  held.countsOf('design'),
+                  held.countsOf('plan'),
+                ],
+                [
+                  jsonEncode(first.first),
+                  const PageStanding(toSend: 1, threadsOnAgent: 1),
+                  const PageStanding(questions: 1),
+                ],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given pages design and plan, a note you deleted on design kept with a time that can\'t be read,',
         () {
           late DecisionWorld world;

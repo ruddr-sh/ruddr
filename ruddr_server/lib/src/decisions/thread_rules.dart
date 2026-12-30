@@ -42,6 +42,7 @@ Set<String> deletedIn(List<Map<String, Object?>> thread) {
       })
         id,
   };
+  if (deleted.isEmpty) return deleted;
   return {
     ...deleted,
     for (final entry in thread)

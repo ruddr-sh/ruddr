@@ -6,6 +6,7 @@ import '../chats/record_cards.dart';
 import '../decisions/decision_service.dart';
 import '../decisions/held_page.dart';
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show LoopTurns;
 import 'kept_reads.dart';
 import 'project_feed.dart';
 
@@ -63,10 +64,6 @@ final class ProjectPages {
   final _follows = <StreamSubscription<int>>[];
   var _closed = false;
 
-  /// How long pages are read one after another before others go first
-  /// (S1007): all of them are held, and reading them waits for nothing.
-  static const _slice = Duration(milliseconds: 8);
-
   /// Reads project [projectId]'s pages, the first time it's asked, and
   /// keeps them as they move from then on.
   Future<void> read(int projectId) =>
@@ -83,13 +80,12 @@ final class ProjectPages {
       await Future.wait([for (final id in ids) _pageReads.next(id)]);
       return;
     }
-    final since = Stopwatch()..start();
+    // All of them are held, so reading them waits for nothing (S1007).
+    final turns = LoopTurns();
     for (final id in ids) {
       if (!_lists(decisions.pages.rowOf(id))) continue;
       await _pageReads.next(id);
-      if (since.elapsed < _slice) continue;
-      await Future<void>.delayed(Duration.zero);
-      since.reset();
+      if (turns.due case final due?) await due;
     }
   }
 

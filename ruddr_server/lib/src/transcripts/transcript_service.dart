@@ -157,6 +157,7 @@ final class TranscriptService {
     this.teamTarget,
     this.compactionLine,
     this._recordedLines,
+    this._saidLines,
     this.limitLines,
     this.limitsStandFor,
     this.images,
@@ -304,6 +305,12 @@ final class TranscriptService {
   /// ([messageAt]).
   final FutureOr<List<ChatItem>> Function(int chatId)? _recordedLines;
 
+  /// Those of chat `chatId`'s [_recordedLines] that were said there ([isSaid]),
+  /// for what reads them alone, as its links do ([_saidLinesOf]): none of its
+  /// records' lines is made for them (S1008). Without it, they're found among
+  /// all of them.
+  final FutureOr<List<ChatItem>> Function(int chatId)? _saidLines;
+
   /// The ids of the lines of chat `chatId`'s transcripts its usage limits'
   /// lines take the place of (S204; AgentService.limitLinesOf), the
   /// agent's own words of each: a notice it wrote after one of them, as
@@ -325,6 +332,15 @@ final class TranscriptService {
   Future<List<ChatItem>> _recordOf(int chatId) => BuildTiming.timedLines(
     () async => await _recordedLines?.call(chatId) ?? <ChatItem>[],
   );
+
+  /// What was said in chat [chatId], and in its threads, that its record alone
+  /// holds ([_saidLines]).
+  Future<List<ChatItem>> _saidLinesOf(int chatId) async => [
+    for (final line
+        in await (_saidLines ?? _recordedLines)?.call(chatId) ??
+            const <ChatItem>[])
+      if (isSaid(line)) line,
+  ];
 
   /// Chat [chatId]'s [_recordOf] as the chat itself holds it: a message in one
   /// of its threads is its thread's alone, as one in its transcripts is
@@ -805,10 +821,7 @@ final class TranscriptService {
       [for (final transcript in transcripts) transcript.path],
       removed: row?.removedLinks,
       agents: _agentsOf(chat, transcripts),
-      recorded: [
-        for (final line in await _recordOf(chatId))
-          if (isSaid(line)) line,
-      ],
+      recorded: await _saidLinesOf(chatId),
     );
   }
 

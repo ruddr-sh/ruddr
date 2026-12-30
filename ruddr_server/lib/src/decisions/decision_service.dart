@@ -102,7 +102,7 @@ import 'topic_rows.dart';
 import '../keyed_reads.dart';
 import '../numbered_rows.dart';
 import '../one_line.dart';
-import '../reads_aside.dart' show ReadsOver;
+import '../reads_aside.dart' show LoopTurns, ReadsOver;
 import '../refusals.dart';
 import '../serial.dart';
 import '../shell_word.dart';
@@ -215,6 +215,7 @@ final class DecisionService implements YoursOwed {
     void Function(String message)? log,
     Starts? starts,
     this.linkFile = hardLink,
+    this.linesPace,
     TopicRows<Decision>? held,
     TopicRows<Page>? heldPages,
   }) : servers = servers ?? LanguageServers(languages: languages),
@@ -244,6 +245,11 @@ final class DecisionService implements YoursOwed {
   /// Gives the file at a path one more name, as the pages' versions share
   /// theirs (S788; [KeptFiles]).
   final LinkFile linkFile;
+
+  /// What a chat's lines wait for between one record's and the next's as they're
+  /// made ([_makeLinesOf]): the loop's turn, once they held it ([LoopTurns]),
+  /// without it.
+  final Future<void> Function()? linesPace;
 
   /// Who calls, from the token a call of the CLI carries (§20).
   final TeamService team;
@@ -2666,40 +2672,93 @@ final class DecisionService implements YoursOwed {
   /// Each decision's and page's are held as they were made (S527;
   /// chat-open/p2 A), and made again for that record alone once it moved:
   /// a chat's are merged from them at each ask, none of their threads
-  /// read.
+  /// read. Those not made yet, as after a start, are made one record's after
+  /// another, the others' work let in between ([_makeLinesOf]; S1008); then all
+  /// are taken at one moment, each record's as it stands there, so that whoever
+  /// asked is told the rest by [chatLines].
   Future<List<ChatItem>> chatLinesOf(int chatId) async {
     await _read.future;
-    final lines = <_Placed>[
-      for (final row in _rows.inChat(chatId)) ...await _linesOf(row),
-    ];
+    // Again for those that moved as the rest were made, however many: a page's
+    // questions all do as its notes go at once, no more together.
+    while (true) {
+      await _makeLinesOf(chatId);
+      if (_madeLinesOf(chatId) case final lines?) return lines;
+    }
+  }
+
+  /// Makes the lines of each record of chat [chatId] that aren't held as it
+  /// stands ([_linesOf]), in parts the loop never feels ([LoopTurns]).
+  Future<void> _makeLinesOf(int chatId) async {
+    final turns = LoopTurns();
+    Future<void>? turn() => linesPace?.call() ?? turns.due;
+    for (final id in [for (final row in _rows.inChat(chatId)) row.id!]) {
+      // A new one's thread is held from its first read, or its first write.
+      if (_rows[id] case final row? when !_threads.holds(_threadPathOf(row))) {
+        await _threadOf(row);
+      }
+      if (_rows[id] case final row?) _linesOf(row);
+      if (turn() case final due?) await due;
+    }
+    for (final id in pages._idsIn(chatId)) {
+      if (pages._rows[id] case final row?
+          when !_threads.holds(pages._threadPathOf(row))) {
+        await pages._threadOf(row);
+      }
+      if (pages._rows[id] case final row?) pages._linesOf(row, chatId);
+      if (turn() case final due?) await due;
+    }
+  }
+
+  /// Chat [chatId]'s lines ([chatLinesOf]), of each of its records as it stands
+  /// now, none made for it; null while one's aren't held.
+  List<ChatItem>? _madeLinesOf(int chatId) {
+    final placed = <_Placed>[];
+    for (final row in _rows.inChat(chatId)) {
+      final lines = _heldLinesOf(row);
+      if (lines == null) return null;
+      placed.addAll(lines);
+    }
+    for (final id in pages._idsIn(chatId)) {
+      final row = pages._rows[id];
+      if (row == null) continue;
+      final lines = pages._heldLinesOf(row, chatId);
+      if (lines == null) return null;
+      placed.addAll(lines);
+    }
+    for (final card in reviews._issueLists._cardsIn(chatId)) {
+      placed.add((line: card, place: null));
+    }
     return [
-      for (final (:line, place: _) in _inChatOrder([
-        ...lines,
-        ...await pages._chatLinesOf(chatId),
-        for (final card in reviews._issueLists._cardsIn(chatId))
-          (line: card, place: null),
-      ], (placed) => placed))
+      for (final (:line, place: _) in _inChatOrder(placed, (each) => each))
         line,
     ];
   }
 
-  /// [row]'s card and lines in its chat ([chatLinesOf]), as held
-  /// ([_lines]): made of its row and its thread as held, again once either
-  /// moved, or whether its page's notes go together did.
-  Future<List<_Placed>> _linesOf(Decision row) async {
-    final thread = await _threadOf(row);
-    final together = pages._isQuestionWithNotesTogether(row);
-    if (_lines[row.id!] case final held?
+  /// [row]'s card and lines in its chat ([chatLinesOf]) as held ([_lines]), made
+  /// of its row and its thread as they stand, and of whether its page's notes go
+  /// together; null once one of those moved, or for none made.
+  List<_Placed>? _heldLinesOf(Decision row) => switch (_lines[row.id!]) {
+    final held?
         when identical(held.row, row) &&
-            identical(held.thread, thread) &&
-            held.together == together) {
-      return held.lines;
-    }
+            identical(held.thread, _threads.now(_threadPathOf(row))) &&
+            held.together == pages._isQuestionWithNotesTogether(row) =>
+      held.lines,
+    _ => null,
+  };
+
+  /// [row]'s card and lines in its chat, as held ([_heldLinesOf]), else made
+  /// now, and held.
+  List<_Placed> _linesOf(Decision row) {
+    if (_heldLinesOf(row) case final held?) return held;
+    final thread = _threads.now(_threadPathOf(row));
+    final together = pages._isQuestionWithNotesTogether(row);
     final lines = <_Placed>[];
     if (_cardOf(row) case final card?) lines.add((line: card, place: null));
     final gone = deletedIn(thread);
     final sends = _sendsIn(thread);
     for (final line in thread) {
+      // Most of a thread is talk, which has no line.
+      if (!_linedKinds.contains(line['kind'])) continue;
       if (gone.contains(line['id'])) continue;
       final entry = _entryOf(line);
       // A note that waited with its page's comes in as it was sent, and
@@ -4902,6 +4961,14 @@ final class DecisionService implements YoursOwed {
       at: at,
     ),
     null => null,
+  };
+
+  /// The kinds of an entry that has a line of its own in the chat ([_lineOf]),
+  /// as a thread's lines name them.
+  static final _linedKinds = {
+    DecisionEntryKind.note.name,
+    DecisionEntryKind.answer.name,
+    DecisionEntryKind.patch.name,
   };
 
   /// [entry]'s line in [row]'s chat, at its time, or [at], the time it was

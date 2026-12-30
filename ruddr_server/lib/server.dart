@@ -162,6 +162,7 @@ import 'src/terminals/chat_terminals.dart';
 import 'src/threads/thread_service.dart';
 import 'src/transcripts/chat_links.dart';
 import 'src/transcripts/handover_note.dart' show sizeWords;
+import 'src/transcripts/recorded_lines.dart';
 import 'src/transcripts/packed_transcript.dart' show brokenTranscript;
 import 'src/transcripts/transcript_mirrors.dart';
 import 'src/transcripts/chat_tokens.dart';
@@ -1388,6 +1389,13 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('goals: $message'),
   );
   late final DiskTroubles troubles;
+  // What was said in a chat that only the server's record holds: yours that went
+  // in with no line its transcript draws (S752), and its agent's last words
+  // your PC's disk took none of (S749). A new kind of them goes here.
+  List<ChatItem> saidLinesOf(int chatId) => [
+    ...agents.sentLinesOf(chatId),
+    ...RuddrServices.lastWords.linesOf(chatId),
+  ];
   final transcripts = RuddrServices.transcripts = TranscriptService(
     gateway: gateway,
     withSession: sessionsOf('transcripts'),
@@ -1401,39 +1409,39 @@ Future<Serverpod> _start(
     // its Allow?s that went, and its threads' lines (§21, §25, S31, S94),
     // the threads set up below, before any page is read; its Start
     // freshes' (S101); and its compactions not seen (compaction-path/p2 A).
-    recordedLines: (chatId) async => [
-      ...agents.pauseLinesOf(chatId),
-      ...agents.freshLinesOf(chatId),
-      // Its moves to another agent (S650).
-      ...agents.handoverLinesOf(chatId),
-      ...agents.pickLinesOf(chatId),
-      // Its switches' at a limit (S204).
-      ...agents.switchLinesOf(chatId),
-      // Your housekeeping its agent did on your ask (S358).
-      ...agents.houseLinesOf(chatId),
-      // Yours that went in with no line its transcript draws (S752).
-      ...agents.sentLinesOf(chatId),
-      // Its routines, set, changed, turned off or on, or deleted (S682).
-      ...routines.linesOf(chatId),
-      // Its runs of tries of a lost connection or capacity (S244).
-      ...agents.lostConnectionLinesOf(chatId),
-      // Its moves onto a newer Claude Code or Codex (S147).
-      ...agents.moveLinesOf(chatId),
-      // The features its role turns off that its agent doesn't have (S631).
-      ...agents.unknownFeatureLinesOf(chatId),
-      // Its agent's stops that are over (S747).
-      ...agents.stopLinesOf(chatId),
-      // Its goals met that only its agent's own store says so of (S534).
-      ...metGoals.linesOf(chatId),
-      ...await decisions.chatLinesOf(chatId),
-      ...await approvalLines.linesOf(chatId),
-      ...RuddrServices.threads.chatLinesOf(chatId),
-      ...compactions.notSeenLinesOf(chatId),
-      // Its agent's last words your PC's disk took none of, and when it took
-      // no writes (S749).
-      ...RuddrServices.lastWords.linesOf(chatId),
-      ...troubles.linesOf(chatId),
-    ],
+    recordedLines: (chatId) => recordedAtOnce(
+      approvals: () => approvalLines.linesOf(chatId),
+      records: () => decisions.chatLinesOf(chatId),
+      others: () => [
+        ...agents.pauseLinesOf(chatId),
+        ...agents.freshLinesOf(chatId),
+        // Its moves to another agent (S650).
+        ...agents.handoverLinesOf(chatId),
+        ...agents.pickLinesOf(chatId),
+        // Its switches' at a limit (S204).
+        ...agents.switchLinesOf(chatId),
+        // Your housekeeping its agent did on your ask (S358).
+        ...agents.houseLinesOf(chatId),
+        ...saidLinesOf(chatId),
+        // Its routines, set, changed, turned off or on, or deleted (S682).
+        ...routines.linesOf(chatId),
+        // Its runs of tries of a lost connection or capacity (S244).
+        ...agents.lostConnectionLinesOf(chatId),
+        // Its moves onto a newer Claude Code or Codex (S147).
+        ...agents.moveLinesOf(chatId),
+        // The features its role turns off that its agent doesn't have (S631).
+        ...agents.unknownFeatureLinesOf(chatId),
+        // Its agent's stops that are over (S747).
+        ...agents.stopLinesOf(chatId),
+        // Its goals met that only its agent's own store says so of (S534).
+        ...metGoals.linesOf(chatId),
+        ...RuddrServices.threads.chatLinesOf(chatId),
+        ...compactions.notSeenLinesOf(chatId),
+        // When your PC's disk took no writes (S749).
+        ...troubles.linesOf(chatId),
+      ],
+    ),
+    saidLines: saidLinesOf,
     // The lines its usage limits' lines take the place of, whose notice of
     // its agent's after them draws nothing (S549).
     limitLines: agents.limitLinesOf,
