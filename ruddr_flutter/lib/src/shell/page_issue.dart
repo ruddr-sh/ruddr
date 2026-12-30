@@ -6,12 +6,6 @@ part of 'page_pane.dart';
 // page's are (docs.md, *A note on words*). An issue's page is a page like
 // any other (S591), its threads the pages' own.
 
-/// What quotes words selected in an issue's post or comment, in the
-/// selection's bar and menu ([Quotable]), and in the phone's toolbar, whose
-/// acts are a word each (A473).
-const issueNoteLabel = 'Note on these words';
-const issueNoteOnPhoneLabel = 'Note';
-
 /// What an issue's threads say in the phone's sheet while there are none
 /// (A473).
 const noIssueThreads = 'Hold a word to note it, or tap + and then a paragraph.';
@@ -1190,7 +1184,7 @@ List<int> _startsIn(String markdown, String words) {
 /// words' own.
 int? _timeOf(String? markdown, QuotedWords words) => markdown == null
     ? null
-    : RenderMarkedWords.nearestOf(_startsIn(markdown, words.text), words.start);
+    : QuotedWords.nearestOf(_startsIn(markdown, words.text), words.start);
 
 /// [words], selected in what [drawn] draws of [markdown], as the server
 /// keeps them (S591): where they start in the Markdown, at the same time of
@@ -1242,7 +1236,6 @@ class _IssueWords extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final held = useMemoized(SelectionHeld.new);
     final quotables = ReadSelection.quotablesOf(context);
     final note = useRef(onNote);
@@ -1250,8 +1243,8 @@ class _IssueWords extends HookConsumerWidget {
     useEffect(() {
       final quotable = Quotable(
         held: held,
-        label: issueNoteLabel,
-        onPhone: issueNoteOnPhoneLabel,
+        label: noteWordsLabel,
+        onPhone: noteWordsOnPhoneLabel,
         glyph: Glyphs.quote,
         onQuote: (words) => note.value(words),
       );
@@ -1261,8 +1254,7 @@ class _IssueWords extends HookConsumerWidget {
     if (Scrollable.maybeOf(context)?.position case final position?) {
       onScrollable(position);
     }
-    final last = useRef<(QuotedWords, int?)?>(null);
-    if (marked case final marked?) last.value = (marked, time);
+
     final said = useMemoized(GlobalKey.new);
     final down = useRef<Offset?>(null);
     return Listener(
@@ -1288,20 +1280,7 @@ class _IssueWords extends HookConsumerWidget {
         child: SelectionLines(
           key: said,
           held: held,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: marked == null ? 0 : 1),
-            duration: Motion.of(context).short,
-            curve: Motion.curve,
-            builder: (context, shown, child) => MarkedWords(
-              words: last.value?.$1,
-              time: last.value?.$2,
-              ground: palette.accentSoft,
-              line: palette.accent,
-              shown: shown,
-              child: child,
-            ),
-            child: child,
-          ),
+          child: WordsMarked(words: marked, time: time, child: child),
         ),
       ),
     );

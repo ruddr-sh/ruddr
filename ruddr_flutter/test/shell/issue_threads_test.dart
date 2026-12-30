@@ -33,14 +33,10 @@ import 'package:ruddr_flutter/src/shell/issue_glance.dart'
 import 'package:ruddr_flutter/src/shell/issue_view.dart'
     show IssueBar, IssueChatButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show
-        BoxSwitch,
-        DraftCommentChip,
-        IssuePageTools,
-        NewNoteCard,
-        PageMargin,
-        issueNoteLabel;
+    show BoxSwitch, DraftCommentChip, IssuePageTools, NewNoteCard, PageMargin;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show noteWordsLabel;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show WebPagePane;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyphs;
 
@@ -135,7 +131,7 @@ void main() {
         await dragOver(tester, commentText, 'socket path is too long');
         await settle(tester);
 
-        expect(barLabels(tester), ['Copy', issueNoteLabel]);
+        expect(barLabels(tester), ['Copy', noteWordsLabel]);
       },
     );
 

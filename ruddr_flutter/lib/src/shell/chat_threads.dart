@@ -728,7 +728,6 @@ class QuotableWords extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final held = useMemoized(SelectionHeld.new);
     final messages = ReadSelection.quotablesOf(context);
     useEffect(() {
@@ -766,24 +765,9 @@ class QuotableWords extends HookConsumerWidget {
       ),
       _ => null,
     };
-    // The words it marked last, which it keeps as the mark fades out.
-    final last = useRef<QuotedWords?>(null);
-    if (words != null) last.value = words;
     return SelectionLines(
       held: held,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: words == null ? 0 : 1),
-        duration: Motion.of(context).short,
-        curve: Motion.curve,
-        builder: (context, shown, child) => MarkedWords(
-          words: last.value,
-          ground: palette.accentSoft,
-          line: palette.accent,
-          shown: shown,
-          child: child,
-        ),
-        child: child,
-      ),
+      child: WordsMarked(words: words, child: child),
     );
   }
 }

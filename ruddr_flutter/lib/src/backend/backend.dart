@@ -1818,12 +1818,38 @@ abstract interface class Backend {
   /// The texts named [blobs] of commit [commit] of review [page], by its
   /// key or its sha, at its first parent and at itself, as its files in
   /// History name them ([ReviewCommitDiff.files]; S410's reviews.texts),
-  /// by their blobs: those git holds, any other left out.
+  /// by their blobs: those git holds, any other left out. With no [commit],
+  /// those the review's own files name at their ends, as Find looks in one that
+  /// hasn't been shown.
   Future<Map<String, String>> reviewCommitTexts(
     PageId page,
-    String commit,
+    String? commit,
     List<String> blobs,
   );
+
+  /// The file a link to [address] leads to, as the page of the Markdown file at
+  /// [from] of review [page] has it [at] a commit (S946's reviews.linked): the
+  /// end of the review it's drawn at, what isn't committed among them
+  /// ([Review.endsOf]), or a commit's own, or its parent, in History. Where the
+  /// review names it, and the heading the link names; null for one the repository
+  /// doesn't have there, a folder's among them, and one two files fit.
+  Future<ReviewLinked?> reviewLinked(
+    PageId page,
+    String from,
+    String at,
+    String address,
+  );
+
+  /// The picture at [address], as [reviewLinked] takes it (S946's
+  /// reviews.picture); without its bytes where its blob is [has], which the
+  /// caller holds. Null for one that isn't there.
+  Future<ReviewPicture?> reviewPicture(
+    PageId page,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  });
 
   /// The code of review [page]'s file at [path] as commit [commit], by its
   /// key or its sha, changed it, at its first parent and at itself, as

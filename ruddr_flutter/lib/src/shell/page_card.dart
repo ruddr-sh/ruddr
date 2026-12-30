@@ -400,7 +400,9 @@ class PageLineView extends ConsumerWidget {
     // Your own words keep their way to the page while the line rests for
     // its run, as your note's and your answer's on a decision do (A139):
     // what they're on opens it.
-    final onWhat = review ? reviewLinesLabel(entry.path ?? '') : label;
+    final onWhat = review
+        ? entry.quoted?.text ?? reviewLinesLabel(entry.path ?? '')
+        : label;
     final row = switch (entry.kind) {
       // A review's names its file and lines (S115; round 2's docked state).
       PageEntryKind.note => InfoLineRow(

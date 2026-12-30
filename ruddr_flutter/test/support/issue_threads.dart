@@ -15,7 +15,9 @@ import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show IssueBox, IssueReplyCard;
 import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueBar;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, NewNoteCard, PageMargin, issueNoteLabel;
+    show BoxSwitch, NewNoteCard, PageMargin;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show noteWordsLabel;
 
 import 'package:ruddr_flutter/src/widgets/marked_words.dart';
 
@@ -188,7 +190,7 @@ Future<void> noteOnWords(
 }) async {
   await dragOver(tester, text ?? commentText, words, after: after);
   await settle(tester);
-  await tester.tap(inBar(issueNoteLabel));
+  await tester.tap(inBar(noteWordsLabel));
   await settle(tester);
 }
 

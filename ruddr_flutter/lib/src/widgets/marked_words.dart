@@ -1,9 +1,13 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/quoted_words.dart';
+import '../theme/motion.dart';
+import '../theme/palette.dart';
 import 'as_written.dart' show RenderAsWritten;
 
 /// [child], with [words] in what it draws marked (design page 73's `.mkw`):
@@ -21,6 +25,7 @@ class MarkedWords extends SingleChildRenderObjectWidget {
     super.key,
     required this.words,
     this.time,
+    this.at,
     required this.ground,
     required this.line,
     this.shown = 1,
@@ -32,6 +37,10 @@ class MarkedWords extends SingleChildRenderObjectWidget {
   /// Which time of [words] it marks, from 0; null for the one nearest where
   /// they start.
   final int? time;
+
+  /// Where they stand in its text, for one that knows, as a review's page,
+  /// whose words that went stand among them: in place of looking for [words].
+  final List<Stretch>? at;
   final Color ground;
   final Color line;
   final double shown;
@@ -41,6 +50,7 @@ class MarkedWords extends SingleChildRenderObjectWidget {
       RenderMarkedWords(
         words: words,
         time: time,
+        at: at,
         ground: ground,
         line: line,
         shown: shown,
@@ -53,9 +63,56 @@ class MarkedWords extends SingleChildRenderObjectWidget {
   ) => renderObject
     ..words = words
     ..time = time
+    ..at = at
     ..ground = ground
     ..line = line
     ..shown = shown;
+}
+
+/// [child] with words marked in it ([MarkedWords]) while there are [words] to
+/// mark, or [at] these places: the mark fades in and out as a small change of
+/// state does (motion.md), standing at once in what is drawn with it already.
+/// One that wraps its words only once it has some to mark says so ([comes]), and
+/// they fade in then.
+class WordsMarked extends HookWidget {
+  const WordsMarked({
+    super.key,
+    this.words,
+    this.time,
+    this.at,
+    this.comes = false,
+    required this.child,
+  });
+
+  final QuotedWords? words;
+  final int? time;
+  final List<Stretch>? at;
+  final bool comes;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final marks = words != null || at != null;
+    // What it marked last, which it keeps as the mark fades out.
+    final last = useRef<(QuotedWords?, int?, List<Stretch>?)?>(null);
+    if (marks) last.value = (words, time, at);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: comes ? 0 : null, end: marks ? 1 : 0),
+      duration: Motion.of(context).short,
+      curve: Motion.curve,
+      builder: (context, shown, child) => MarkedWords(
+        words: last.value?.$1,
+        time: last.value?.$2,
+        at: last.value?.$3,
+        ground: palette.accentSoft,
+        line: palette.accent,
+        shown: shown,
+        child: child,
+      ),
+      child: child,
+    );
+  }
 }
 
 /// What lays [MarkedWords] out and paints it.
@@ -63,6 +120,7 @@ class RenderMarkedWords extends RenderProxyBox {
   RenderMarkedWords({
     required this._words,
     this._time,
+    this._at,
     required this._ground,
     required this._line,
     required this._shown,
@@ -108,10 +166,20 @@ class RenderMarkedWords extends RenderProxyBox {
     markNeedsPaint();
   }
 
+  List<Stretch>? _at;
+  set at(List<Stretch>? value) {
+    if (listEquals(value, _at)) return;
+    _at = value;
+    markNeedsPaint();
+  }
+
   /// Where the words stand in it, a box for each line of them, in its own
   /// place; none while it holds none of them.
-  List<Rect> get marked => switch ((_words, child)) {
-    (final words?, _?) => wordsIn(this, words, time: _time),
+  List<Rect> get marked => switch ((_at, _words, child)) {
+    (final at?, _, _?) => [
+      for (final stretch in at) ..._boxesOf(this, _drawnIn(this).$2, stretch),
+    ],
+    (_, final words?, _?) => wordsIn(this, words, time: _time),
     _ => const [],
   };
 
@@ -158,40 +226,14 @@ class RenderMarkedWords extends RenderProxyBox {
     return (String.fromCharCodes(text), at);
   }
 
-  /// Each time [words] stand in [text], in their order, the words' runs of
-  /// whitespace standing for any run or none.
-  static List<Match> _timesIn(String text, String words) {
-    final pattern = RegExp(
-      [
-        for (final part in words.trim().split(RegExp(r'\s+')))
-          RegExp.escape(part),
-      ].join(r'\s*'),
-    );
-    return [
-      for (final match in pattern.allMatches(text))
-        if (match.end > match.start) match,
-    ];
-  }
-
   /// Which time of [words] in what [root] draws starts nearest where they
   /// do, from 0: the same time of them in the text [root] was drawn from,
   /// whose own places differ, as an issue's Markdown's (A429); null where
   /// it holds none of them.
-  static int? timeIn(RenderObject root, QuotedWords words) => nearestOf([
-    for (final match in _timesIn(_drawnIn(root).$1, words.text)) match.start,
-  ], words.start);
-
-  /// Which of [starts] is nearest [start], from 0; null for none.
-  static int? nearestOf(List<int> starts, int start) {
-    int? nearest;
-    for (final (index, each) in starts.indexed) {
-      if (nearest == null ||
-          (each - start).abs() < (starts[nearest] - start).abs()) {
-        nearest = index;
-      }
-    }
-    return nearest;
-  }
+  static int? timeIn(RenderObject root, QuotedWords words) =>
+      QuotedWords.nearestOf([
+        for (final time in words.timesIn(_drawnIn(root).$1)) time.from,
+      ], words.start);
 
   /// Where [words] stand in what [root] draws, a box for each line of
   /// them, in [root]'s own place, found as [MarkedWords] finds them: in its
@@ -201,18 +243,33 @@ class RenderMarkedWords extends RenderProxyBox {
   /// margin finds a note's words to stand level with (A429).
   static List<Rect> wordsIn(RenderObject root, QuotedWords words, {int? time}) {
     final (text, at) = _drawnIn(root);
-    final times = _timesIn(text, words.text);
+    final times = words.timesIn(text);
     if (times.isEmpty) return const [];
-    final nearest =
-        times[time == null
-            ? nearestOf([for (final match in times) match.start], words.start)!
-            : math.min(time, times.length - 1)];
+    return _boxesOf(
+      root,
+      at,
+      times[time == null
+          ? QuotedWords.nearestOf([
+              for (final time in times) time.from,
+            ], words.start)!
+          : math.min(time, times.length - 1)],
+    );
+  }
+
+  /// A box for each line of [stretch] of what [root] draws, whose characters
+  /// stand [at] these places of its paragraphs, in [root]'s own place.
+  static List<Rect> _boxesOf(
+    RenderObject root,
+    List<(RenderParagraph, int)> at,
+    Stretch stretch,
+  ) {
+    final end = math.min(stretch.to, at.length);
     final rects = <Rect>[];
-    var from = nearest.start;
-    while (from < nearest.end) {
+    var from = stretch.from;
+    while (from < end) {
       final (paragraph, first) = at[from];
       var to = from;
-      while (to + 1 < nearest.end && at[to + 1].$1 == paragraph) {
+      while (to + 1 < end && at[to + 1].$1 == paragraph) {
         to++;
       }
       final transform = paragraph.getTransformTo(root);

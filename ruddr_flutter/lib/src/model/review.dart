@@ -56,6 +56,25 @@ enum ReviewLineKind { context, added, removed }
 /// An end of a review: its base, or its head.
 enum CodeSide { base, head }
 
+/// Where a link on a review's Markdown page leads (S946): a file of the
+/// repository, as the review names it, and the heading the link names, none for
+/// the file as a whole, with the file's text there to find that heading in; no
+/// text for one asked for no heading, nor for one that is no text.
+typedef ReviewLinked = ({String path, String? heading, String? text});
+
+/// A picture of a review's Markdown page, as the repository has it at one end
+/// (S946): its file, as the review names it, its [blob], the same at both ends
+/// for one that didn't change, its type by its name, as `image/png`, and how many
+/// bytes it has; and them, but for more than 4 MB of them, or a blob the asker
+/// has.
+typedef ReviewPicture = ({
+  String path,
+  String blob,
+  String type,
+  int size,
+  Uint8List? bytes,
+});
+
 /// A file's lines at an end of a review, as S117's `reviews.lines` reads
 /// them: from line [first], read at the review's [head], and their tokens
 /// by their numbers there, none for a file of no language (A102).

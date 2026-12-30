@@ -32,16 +32,52 @@ class Unselected extends StatelessWidget {
 
 /// What takes a mouse's drag that starts on a control, which then selects
 /// nothing, for its [RawGestureDetector.gestures]: [Unselected]'s, and a
-/// control piece's own. Nothing where no selection is around [context].
-Map<Type, GestureRecognizerFactory> unselectedDrag(BuildContext context) => {
+/// control piece's own. Nothing where no selection is around [context]. With
+/// [from], only one that starts there, as off the words of a code's pages.
+Map<Type, GestureRecognizerFactory> unselectedDrag(
+  BuildContext context, {
+  bool Function(PointerDownEvent event)? from,
+}) => {
   if (SelectionContainer.maybeOf(context) != null)
     _MouseDrag: GestureRecognizerFactoryWithHandlers<_MouseDrag>(
       _MouseDrag.new,
-      (drag) => drag.onStart = (_) {},
+      (drag) => drag
+        ..from = from
+        ..onStart = (_) {},
     ),
+};
+
+/// What takes a right-click that starts [from] there, on which a selection
+/// around would open its menu, with nothing in it to offer, beside
+/// [unselectedDrag].
+Map<Type, GestureRecognizerFactory> unselectedMenu({
+  required bool Function(PointerDownEvent event) from,
+}) => {
+  _RightClick: GestureRecognizerFactoryWithHandlers<_RightClick>(
+    _RightClick.new,
+    (click) => click.from = from,
+  ),
 };
 
 /// A mouse's drag, which a selection around would take otherwise.
 class _MouseDrag extends PanGestureRecognizer {
   _MouseDrag() : super(supportedDevices: const {PointerDeviceKind.mouse});
+
+  bool Function(PointerDownEvent event)? from;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      super.isPointerAllowed(event) &&
+      (event is! PointerDownEvent || (from?.call(event) ?? true));
+}
+
+class _RightClick extends EagerGestureRecognizer {
+  _RightClick()
+    : super(allowedButtonsFilter: (buttons) => buttons == kSecondaryButton);
+
+  bool Function(PointerDownEvent event)? from;
+
+  @override
+  bool isPointerAllowed(PointerDownEvent event) =>
+      super.isPointerAllowed(event) && (from?.call(event) ?? false);
 }

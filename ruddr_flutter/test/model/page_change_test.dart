@@ -198,6 +198,36 @@ void main() {
     },
   );
 
+  test('Given a paragraph of prose, '
+      'when a picture named by the same words takes its place, '
+      'then the prose is gone, and the picture new.', () {
+    final page = pageOf(
+      was: 'The deployment screen\n',
+      now: '![The deployment screen](screen.png)\n',
+    );
+
+    expect(partsOf(page!), [
+      '− The deployment screen',
+      '+ The deployment screen',
+    ]);
+  });
+
+  test(
+    'Given a picture among the words of a paragraph, '
+    "when the picture's address alone changes, "
+    'then its name stands once, the old address and the new one after it.',
+    () {
+      final page = pageOf(
+        was: 'Moor at ![the pier](old.png) first.\n',
+        now: 'Moor at ![the pier](new.png) first.\n',
+      );
+
+      expect(partsOf(page!), [
+        '± Moor at the pier [-old.png-] {+new.png+} first.',
+      ]);
+    },
+  );
+
   test('Given a paragraph, '
       'when a word of it is made bold, '
       'then the word went and came.', () {

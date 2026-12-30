@@ -106,6 +106,14 @@ const _boxFoot = 13.0;
 typedef _Moving = ({int from, int to, double top, double? room});
 typedef _Keeps = ({Object row, double at});
 
+/// Where a link goes in a commit's file ([_ReviewHistoryState._goesTo]).
+typedef _Linked = ({
+  HistoryFileKey file,
+  CodeSide side,
+  String? anchor,
+  KeyedRead<Object> read,
+});
+
 /// A file of the open commit folding back into its row as History's one
 /// clock goes ([_ReviewHistoryState._opening]): its rows that move, as far
 /// open as they stand, [growth], from where they stood as it began to fold
@@ -154,7 +162,10 @@ class ReviewHistory extends StatefulHookConsumerWidget {
     this.threadsOf,
     this.threadOf,
     this.notesOf,
+    this.quotesOf,
     this.onThread,
+    this.onLink,
+    this.onLinked,
     this.phone = false,
   });
 
@@ -179,7 +190,18 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   /// A note begun on [lines] of an open file, as written at [at]: the
   /// commit's sha, or its first parent's for its removed lines; with the
   /// file's text there.
-  final void Function(CodeLines lines, String at, List<String>? text)? onNote;
+  final void Function(
+    CodeLines lines,
+    String at,
+    List<String>? text, {
+    QuotedWords? words,
+  })?
+  onNote;
+
+  /// The words of a file's page that a note open on a commit's file, or a new
+  /// one, is on, which stay marked ([ReviewCode.quotes]).
+  final List<PageQuoted> Function(ReviewCommit commit, ReviewFile file)?
+  quotesOf;
 
   /// The lines of [commit]'s open file a new note takes while it's written
   /// there, as the review's code has them ([ReviewCode.taken]): on the
@@ -213,6 +235,12 @@ class ReviewHistory extends StatefulHookConsumerWidget {
   notesOf;
   final ValueChanged<String>? onThread;
 
+  /// Begins the read of where a link on a Markdown file's page leads, and shows
+  /// a file one leads to that its commit doesn't change, as the review does its
+  /// own, while the click still lands (A706).
+  final KeyedRead<Object> Function()? onLink;
+  final void Function(ReviewLinked to, bool Function() lands)? onLinked;
+
   @override
   ConsumerState<ReviewHistory> createState() => _ReviewHistoryState();
 }
@@ -224,7 +252,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   /// What scrolls the phone's lines sideways while they don't wrap, as the
   /// review's code there ([ReviewPhoneCode.across]).
   final _across = ScrollController();
-  final _layout = CodeLayout();
+  late final _layout = CodeLayout(pictures: _pictures);
   late final _popups = CodePopups<Object?>(this);
   final _focus = FocusNode();
 
@@ -487,6 +515,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     _popups.dispose();
     _focus.dispose();
     _layout.dispose();
+    _pictures.dispose();
     _across.dispose();
     _headTall.dispose();
     _held.dispose();
@@ -532,6 +561,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     _coming?.cancel();
     _coming = null;
     _comingShown.value = false;
+    _goesTo = null;
+    _linkClicked?.end();
+    _linkClicked = null;
     final moving = _opening.isAnimating;
     final shown = _shown;
     ({_Moving? moves, _Keeps? keeps, double tall})? folds;
@@ -805,16 +837,133 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   }
 
   /// Opens [fold]'s lines as [how] says, from the file's text at the
-  /// commit's end, growing open in its place (motion.md, *The review*).
-  void _openFold(CodeFold fold, CodeFoldOpen how) {
+  /// commit's end, growing open in its place (motion.md, *The review*). Whether
+  /// there were any to open.
+  bool _openFold(CodeFold fold, CodeFoldOpen how) {
     final was = _foldsOpen[fold.key] ?? codeFoldShut;
     final opening = codeFoldOpening(fold, was, how);
-    if (opening == null) return;
+    if (opening == null) return false;
     setState(() {
       _foldsOpen = {..._foldsOpen, fold.key: opening.open};
       _growingFrom = {fold.key: was};
     });
     unawaited(_foldIn.forward(from: 0));
+    return true;
+  }
+
+  /// Where a link goes in the open file, once it stands open and its text is in:
+  /// the heading it names by [anchor], at the [side] it's from, or the file's
+  /// row for none, while its click's [read] lands; null once it's gone there, or
+  /// once you open or close a file yourself.
+  _Linked? _goesTo;
+
+  /// The read of the link clicked last, which a click on a file's row drops,
+  /// wherever it comes back to meanwhile.
+  KeyedRead<Object>? _linkClicked;
+
+  /// The pictures of its files' pages, at a commit and the one before it.
+  late final _pictures = PagePictures(
+    ask: (end, address, {has}) => ref
+        .read(backendProvider)
+        .reviewPicture(widget.review.page, end.from, end.at, address, has: has),
+    endOf: (row, side) {
+      final diff = switch (_shown) {
+        final shown? =>
+          ref
+              .read(
+                reviewCommitDiffProvider((
+                  widget.review.page,
+                  shown.commit,
+                  null,
+                )),
+              )
+              .value,
+        null => null,
+      };
+      final at = side == CodeSide.base ? diff?.parent : diff?.sha;
+      return at == null ? null : (from: pathAt(row.file, side), at: at);
+    },
+  );
+
+  /// Opens what a link on [row]'s page leads to ([openPageLink]), as the
+  /// repository was at the commit: a file the commit changes here, under its
+  /// row, at the heading the link names; any other as the review does.
+  void _openLink(CodeBlock row, CodeSide side, String address) {
+    final shown = _shown;
+    if (shown == null) return;
+    final page = widget.review.page;
+    final diff = ref
+        .read(reviewCommitDiffProvider((page, shown.commit, null)))
+        .value;
+    final read = widget.onLink?.call();
+    if (diff == null || read == null) return;
+    _linkClicked = read;
+    bool lands() => mounted && read.lands && _shown == shown;
+    unawaited(
+      openPageLink(
+        context,
+        ref,
+        page: page,
+        from: pathAt(row.file, side),
+        at: side == CodeSide.base ? diff.parent : diff.sha,
+        address: address,
+        lands: lands,
+        opens: (to) {
+          final file = diff.files
+              .where((file) => pathAt(file, side) == to.path)
+              .firstOrNull;
+          if (file == null) return widget.onLinked?.call(to, lands);
+          final its = (commit: shown.commit, path: file.path);
+          _linkClicked = null;
+          if (_shown != its) _toggle(its);
+          setState(
+            () => _goesTo = (
+              file: its,
+              side: side,
+              anchor: to.heading,
+              read: read,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Goes to where a link does ([_goesTo]) in the open file, [read], what moves
+  /// at rest; a fold that holds the heading opens first.
+  Future<void> _goToLinked(_Linked to, HistoryFileRead read) async {
+    final (:file, :side, :anchor, read: click) = to;
+    final path = pathAt(read.file, side);
+    final text = side == CodeSide.base ? read.base : read.head;
+    final line = anchor == null || text == null
+        ? null
+        : await PagesRead.headingLine(path, text.join('\n'), anchor);
+    if (!mounted || _shown != file || !click.lands || !_scroll.hasClients) {
+      return;
+    }
+    final glide = Motion.of(context).medium;
+    if (line == null) {
+      return goToCodeRow(
+        _layout,
+        _scroll,
+        CodeRowOf(_asideId(('file', file.path))),
+        alignment: 0,
+        offset: _headTall.value,
+        glide: glide,
+      );
+    }
+    final lines = (file: path, first: line, last: line, side: side);
+    for (final row in _layout.rows) {
+      if (isIn(row, lines)) {
+        return goToCodeRow(_layout, _scroll, CodeRowOf(row.id), glide: glide);
+      }
+      if (row is CodeFold && foldsIn(row, lines)) {
+        // Once its lines stand open: with motion off, as they're next laid
+        // out.
+        if (_openFold(row, CodeFoldOpen.all)) _goesTo = to;
+        return;
+      }
+    }
   }
 
   /// The commit [shown] is of, as the review lists it.
@@ -883,7 +1032,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
 
   /// A note begun on [lines] of the shown file: at the commit, or at its
   /// first parent for its removed lines.
-  void _note(CodeLines lines, ReviewCommitDiff? diff) {
+  void _note(CodeLines lines, ReviewCommitDiff? diff, {QuotedWords? words}) {
     final shown = _shown;
     final commit = shown == null ? null : _commitOf(shown);
     if (commit == null) return;
@@ -901,6 +1050,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
       lines,
       at,
       lines.side == CodeSide.base ? read?.base : read?.head,
+      words: words,
     );
   }
 
@@ -1152,6 +1302,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
     );
     // Turned in a review's head, its files read as their pages, or no longer.
     ref.watch(reviewPagesProvider);
+    ref.listen(serverReachProvider.select((reach) => reach.lost), (_, lost) {
+      if (!lost) _pictures.readAgain();
+    });
     final open = widget.open ?? newestCommitOf(review);
     // What it is now: what isn't committed stays open through each edit.
     final opened = open == null ? null : review.commitOf(open);
@@ -1218,6 +1371,16 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         key.$3: ref.watch(historyFileCodeProvider(key)).value,
     };
     _layOut(opened, diff, shown: read, folding: foldingReads);
+    if (_goesTo case final to?
+        when to.file == shown &&
+            read != null &&
+            !_opening.isAnimating &&
+            !_foldIn.isAnimating) {
+      _goesTo = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_goToLinked(to, read));
+      });
+    }
     // Why the shown file's lines on their way couldn't be read, its first
     // row says, Again reading them again.
     final failed = switch (reading) {
@@ -1570,6 +1733,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         ? const <({String note, CodeLines lines})>[]
         : widget.notesOf?.call(opened, read?.file ?? shownFile) ??
               const <({String note, CodeLines lines})>[];
+    final quotes = shownFile == null || opened == null
+        ? const <PageQuoted>[]
+        : widget.quotesOf?.call(opened, read?.file ?? shownFile) ??
+              const <PageQuoted>[];
     final Widget view = widget.phone
         // The phone's code, as the review's is there: a long press on a
         // line starts a note, a tap on its ringed lines opens their thread
@@ -1587,6 +1754,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
             onMark: (_, _) {},
             onNote: (lines) => _note(lines, diff),
             onThread: (note) => widget.onThread?.call(note),
+            onPageLink: _openLink,
+            onNoteWords: (on) => _note(on.lines, diff, words: on.words),
+            quotes: quotes,
             onOpen: (_) {},
             onFold: _openFold,
             comingOf: (_) => (shown: _comingShown, failed: failed),
@@ -1621,6 +1791,9 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               cursor: cursor,
               focus: _focus,
               cursorEndOf: cursorEndOf,
+              onPageLink: _openLink,
+              onNoteWords: (on) => _note(on.lines, diff, words: on.words),
+              quotes: quotes,
               onCursor: _focus.requestFocus,
               hoverOf: hoverOf,
               comingOf: (_) => (shown: _comingShown, failed: failed),

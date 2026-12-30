@@ -257,8 +257,7 @@ void main() {
       );
       await openOnPhone(tester, 'backups.md');
 
-      await tester.tap(pageBlock(_hourly));
-      await letPageSettle(tester);
+      await tapBlockOnPhone(tester, _hourly);
 
       expect(
         find
@@ -290,8 +289,7 @@ void main() {
       );
       await openOnPhone(tester, 'backups.md');
 
-      await tester.tap(pageBlock(_old));
-      await letPageSettle(tester);
+      await tapBlockOnPhone(tester, _old);
 
       expect(
         inSheetThread(

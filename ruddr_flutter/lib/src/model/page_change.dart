@@ -78,13 +78,18 @@ final class PageWords {
     return counts;
   }();
 
-  LineMarks _marksAt(int offset) {
+  LineMarks _marksAt(int offset) => _runAt(offset)?.marks ?? const LineMarks();
+
+  /// The words of the run that [offset] is in.
+  String? _wordsAt(int offset) => _runAt(offset)?.words;
+
+  LineRun? _runAt(int offset) {
     var from = 0;
     for (final run in runs) {
       from += run.words.length;
-      if (offset < from) return run.marks;
+      if (offset < from) return run;
     }
-    return const LineMarks();
+    return null;
   }
 
   /// Its runs from [start] to [end], as [word] is read.
@@ -166,7 +171,12 @@ final class PageBlock {
   late final Object _look = (
     switch (block) {
       MarkdownHeading(:final level) => ('heading', level),
-      MarkdownParagraph() => ('paragraph', 0),
+      // A picture and the prose that took its place are two blocks, each drawn
+      // as it is at its own end.
+      MarkdownParagraph(:final picture) => (
+        picture == null ? 'paragraph' : 'picture',
+        0,
+      ),
       MarkdownRow(:final isHead) => ('row', isHead ? 1 : 0),
       MarkdownCodeLine() => ('code', 0),
       MarkdownBreak() => ('rule', 0),
@@ -516,6 +526,112 @@ List<PageBlock> _blocksOf(String text, {required bool mdx}) {
             : math.max(lines.last, count),
       ), begins: begins),
   ];
+}
+
+/// The words of a block of a Markdown file's page as Find looks in them, one for
+/// each cell of a table's row: the block's first line; what it [reads] as on the
+/// page, on one line, none of its marks in it, an alert's name before its words;
+/// the same in [small] letters; and whether it's drawn in the code's type, as a
+/// code block's line, or one a page can't draw, is.
+typedef PageRow = ({int line, String reads, String small, bool code});
+
+/// What the page of [text], a Markdown file's, reads as, down it.
+List<PageRow> pageRowsOf(String text, {bool mdx = false}) {
+  final lines = fileLinesOf(text);
+  PageRow row(PageBlock block, String reads) => (
+    line: block.lines.first,
+    reads: reads,
+    small: reads.toLowerCase(),
+    code: block.written || block.block is MarkdownCodeLine,
+  );
+  return [
+    for (final block in _blocksOf(text, mdx: mdx))
+      if (block.written)
+        row(block, lines[block.lines.first - 1])
+      else
+        for (final words in block.words)
+          row(
+            block,
+            [?block.alert?.label, words.text.replaceAll('\n', ' ')].join(' '),
+          ),
+  ];
+}
+
+/// A row of a page that holds words looked for, and where they start in it.
+typedef PageFound = ({PageRow row, int start});
+
+/// Those of [rows] that hold [words], in small or capital letters: one for each
+/// block, its first.
+List<PageFound> foundIn(List<PageRow> rows, String words) {
+  final wanted = words.toLowerCase();
+  final found = <PageFound>[];
+  if (wanted.isEmpty) return found;
+  for (final row in rows) {
+    if (found.lastOrNull?.row.line == row.line) continue;
+    final start = row.small.indexOf(wanted);
+    if (start >= 0) found.add((row: row, start: start));
+  }
+  return found;
+}
+
+/// The line of [text], a Markdown file's, whose heading a link names by [anchor],
+/// as GitHub makes one of its words, in small or capital letters; null for none.
+/// With [now], what the file reads since, where that heading stands there: on its
+/// own line, wherever it moved; or, it rewritten, on the first heading written in
+/// its place, else on the place itself.
+int? headingLineIn(
+  String text,
+  String anchor, {
+  bool mdx = false,
+  String? now,
+}) {
+  final wanted = anchor.toLowerCase();
+  final line = _headingsOf(text, mdx: mdx)
+      .where((heading) => heading.anchor.toLowerCase() == wanted)
+      .firstOrNull
+      ?.lines
+      .first;
+  if (line == null || now == null || now == text) return line;
+  final place = _placeOf(line, fileLinesOf(text), fileLinesOf(now));
+  if (place.first >= place.last) return place.first;
+  return _headingsOf(now, mdx: mdx)
+          .map((heading) => heading.lines.first)
+          .where((line) => line >= place.first && line <= place.last)
+          .firstOrNull ??
+      place.first;
+}
+
+Iterable<MarkdownHeading> _headingsOf(String text, {required bool mdx}) =>
+    markdownBlocksOf(text, mdx: mdx).whereType<MarkdownHeading>();
+
+/// The lines of [to] that stand where [line] of [from] did: its own; or, it
+/// rewritten, all that was written in place of it and of the lines rewritten
+/// with it; or, nothing written there, the one over it.
+FileLines _placeOf(int line, List<String> from, List<String> to) {
+  final diff = diffOf(from, to);
+  if (diff == null) {
+    final kept = math.min(line, to.length);
+    return (first: kept, last: kept);
+  }
+  final deleted = diff.deleted.toSet();
+  final inserted = diff.inserted.toSet();
+  // How many of [to]'s lines stand over the line come to.
+  var over = 0;
+  for (var at = 0; at < line - 1; at++) {
+    if (deleted.contains(at)) continue;
+    while (inserted.contains(over)) {
+      over++;
+    }
+    over++;
+  }
+  var past = over;
+  while (inserted.contains(past)) {
+    past++;
+  }
+  if (!deleted.contains(line - 1)) return (first: past + 1, last: past + 1);
+  return past > over
+      ? (first: over + 1, last: past)
+      : (first: math.max(1, over), last: math.max(1, over));
 }
 
 /// A file's two ends as its change has them, being read into its page.
@@ -1187,6 +1303,11 @@ final class _Edits {
       y++;
       if (!before.drawsAs(after)) {
         edit(fromX, fromY);
+      } else if (before.picture != after.picture &&
+          was._wordsAt(olds[x - 1].start) == now._wordsAt(news[y - 1].start)) {
+        // A picture's name that stays as its address changes. One named by its
+        // file, or that stands as its address, says so in its words.
+        addresses[y - 1] = (was: before.picture, now: after.picture);
       } else if (before.link != after.link) {
         addresses[y - 1] = (was: before.link, now: after.link);
       }
@@ -1203,8 +1324,8 @@ final class _Edits {
   /// Its edits by its words' places, in order.
   final List<_Edit> _found;
 
-  /// The words that stay in a link whose address went, came or changed, by
-  /// their places in [now].
+  /// The words that stay in a link, or that stand for a picture, whose address
+  /// went, came or changed, by their places in [now].
   final Map<int, ({String? was, String? now})> _addresses;
 
   static bool _space(String text, int at) =>

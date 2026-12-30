@@ -3667,6 +3667,38 @@ class FakeApi implements ServerApi {
     return reviewCodes[(pageId, path)];
   }
 
+  /// Where the links of reviews' Markdown files lead, as `reviews.linked` says
+  /// (S946), by the review's page, the file they're in and their address: none
+  /// for one not given.
+  final reviewLinks = <(int, String, String), wire.ReviewLinked>{};
+
+  @override
+  Future<wire.ReviewLinked?> reviewLinked(
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) async {
+    calls.add(['reviewLinked', pageId, from, at, address]);
+    return reviewLinks[(pageId, from, address)];
+  }
+
+  /// The pictures of its reviews' Markdown files, by the review's page, the file
+  /// and the address there: none for one not given.
+  final reviewPictures = <(int, String, String), wire.ReviewPicture>{};
+
+  @override
+  Future<wire.ReviewPicture?> reviewPicture(
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) async {
+    calls.add(['reviewPicture', pageId, from, at, address, ?has]);
+    return reviewPictures[(pageId, from, address)];
+  }
+
   /// Each review's texts, as `reviews.texts` gives them (S172), by the
   /// review's page and their blob: none for one not given.
   final reviewBlobs = <(int, String), String>{};

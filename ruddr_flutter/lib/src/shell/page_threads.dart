@@ -86,7 +86,7 @@ String? writerNameOf(WidgetRef ref, PageEntry entry) => switch (entry) {
       ),
     );
     return (
-      element: reviewLinesLabel(now ?? note.path),
+      element: note.quoted?.text ?? reviewLinesLabel(now ?? note.path),
       rest: changed ? changedSinceWords(note.address) : '',
     );
   }

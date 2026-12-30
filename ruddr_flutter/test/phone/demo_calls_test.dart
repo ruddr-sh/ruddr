@@ -220,6 +220,8 @@ const asTheFakeDoes = {
   'reviewSymbolsNamed',
   'reviewBlame',
   'reviewCommitTexts',
+  'reviewLinked',
+  'reviewPicture',
   'reviewCommitCode',
   'reviewTests',
   'filesPlaces',

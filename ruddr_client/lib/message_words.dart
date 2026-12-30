@@ -473,12 +473,16 @@ class ImageWordsSyntax extends md.ImageSyntax {
   }
 }
 
+final _onTheWeb = RegExp('^(https?:)?//', caseSensitive: false);
+
 /// What stands for [picture], an `img`, among words: its own, or its file's name
-/// where it has none.
+/// where it has none; and its address for one on the web, which no page asks for
+/// (review.md, *A Markdown file reads as its page*).
 String pictureWordsOf(md.Element picture) {
+  final address = picture.attributes['src'] ?? '';
+  if (_onTheWeb.hasMatch(address)) return address;
   final words = picture.attributes['alt'] ?? '';
   if (words.trim().isNotEmpty) return words.replaceAll(_fileBreak, ' ');
-  final address = picture.attributes['src'] ?? '';
   // One written whole in its address has no name.
   if (address.startsWith('data:')) return address.split(RegExp('[;,]')).first;
   final path = address.split(RegExp('[?#]')).first;

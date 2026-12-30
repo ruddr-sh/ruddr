@@ -1,16 +1,26 @@
 import 'dart:math' as math;
+import 'dart:typed_data' show Uint8List;
 
+import 'package:flutter/gestures.dart'
+    show GestureRecognizer, TapGestureRecognizer;
+import 'package:flutter/rendering.dart' show SelectionRegistrar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart';
+import 'package:ruddr_client/message_words.dart' show LineMarks, LineRun;
 
 import '../model/code_grammar.dart' show CodeGrammar, grammarOfFence;
 import '../model/highlight.dart' show CodeToken;
 import '../model/page_change.dart';
-import '../model/review.dart' show CodeTokens, ReviewLineKind;
+import '../model/page_quote.dart' show DrawnBlock;
+import '../model/quoted_words.dart' show Stretch;
+import '../model/review.dart' show CodeSide, CodeTokens, ReviewLineKind;
 import '../theme/highlight.dart' show codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import '../widgets/coming_picture.dart';
+import '../widgets/marked_words.dart' show WordsMarked;
+import '../widgets/selection_lines.dart' show SelectionLines;
 import '../widgets/whole_pixels.dart';
 import '../widgets/zoom.dart';
 import 'alert_head.dart';
@@ -18,6 +28,9 @@ import 'code_layout.dart' show CodeEnds;
 import 'code_wrap.dart' show codeAdvanceOf, codeSliceOf;
 import 'decision_view.dart' show ChoiceMark;
 import 'message_text.dart' show LineMarksDrawn, ListMark;
+import 'page_links.dart' show opensOnPage;
+import 'page_pictures.dart';
+import 'page_selection.dart';
 import 'review_code.dart';
 
 // A Markdown file's page as a review's code draws it (review.md, *A Markdown
@@ -106,6 +119,8 @@ class PageStood {
     required this.card,
     this.named = 0,
     double? first,
+    this.frames = const [],
+    this.endsAt,
   }) : first = first ?? top;
 
   final double tall;
@@ -122,12 +137,28 @@ class PageStood {
   /// The ground of the code block or the table it's in, across; none for any
   /// other.
   final ({double left, double width})? card;
+
+  /// The pictures it draws in place of its words, where each stands in its row,
+  /// or its name; and where the line of what its end says does, under them.
+  final List<({PageFrame frame, Rect at})> frames;
+  final double? endsAt;
 }
 
 /// One of the two ways an edited block shows, or a block's only one: its diff,
 /// what went beside what came, or as it reads now; and what its end says, show
 /// diff or hide diff where it's shown, and in how many places its change stands.
 typedef PageForm = ({bool diff, bool shown, int? same});
+
+/// [row] as it's drawn at rest: with what went among its words while its diff
+/// shows, else as it reads now.
+DrawnBlock drawnBlockOf(CodeBlock row) =>
+    (part: row.part, pieces: _piecesOf(row.part, diff: row.folded < 1));
+
+/// The pieces of each of [part]'s texts, as its [diff] or as it reads now.
+List<List<PagePiece>> _piecesOf(PagePart part, {required bool diff}) =>
+    diff && part.stands == PageStands.edited
+    ? part.pieces
+    : [for (final words in part.block.words) words.read(PageWord.stays)];
 
 /// How a page's blocks are set on the screen: their colours, the scale of their
 /// text, and the room show diff and a same change's count take at an end. It
@@ -141,6 +172,7 @@ class PageLook {
     this.ends = CodeEnds.none,
     this.gutter = CodeGutter.page,
     this.zoom = codeScale,
+    this.pictures,
   });
 
   final Palette palette;
@@ -150,6 +182,14 @@ class PageLook {
 
   /// How many of the pane's points one of its pixels is.
   final double zoom;
+
+  /// Where its blocks' pictures come from; none draws their names.
+  final PagePictures? pictures;
+
+  /// How far the old picture and the new one stand apart, and how much of what
+  /// says which is which shows round each.
+  static const picturesApart = 6.0;
+  static const pictureRing = 4.0;
 
   /// How wide a page's words stand at most (`.bk > .in`).
   static const widest = 748.0;
@@ -194,7 +234,7 @@ class PageLook {
   static const itemsApart = 2.0;
   static const ruleTall = 21.0;
 
-  final _stood = Expando<Map<(double, PageForm), PageStood>>(
+  final _stood = Expando<Map<(double, PageForm, Object?), PageStood>>(
     'where a block stands',
   );
   final _columns = Expando<(double, List<double>)>("a table's columns");
@@ -227,9 +267,10 @@ class PageLook {
   PageStood stoodOf(CodeBlock row, double across, PageForm form) {
     final room = roomIn(across);
     final stood = _stood[row.part] ??= {};
-    if (stood[(room, form)] case final kept?) return kept;
+    final at = (room, form, pictures?.drawnFrom(row));
+    if (stood[at] case final kept?) return kept;
     if (stood.length >= _kept) stood.clear();
-    return stood[(room, form)] = _measure(row, room, form);
+    return stood[at] = _measure(row, room, form);
   }
 
   /// How far down [row], in a pane [across] wide, what's [tall] in its gutter
@@ -272,8 +313,12 @@ class PageLook {
     return (height + shows + hides) * zoom;
   }
 
-  /// About how tall [row] stands, as far as the length of its words tells.
+  /// About how tall [row] stands, as far as the length of its words tells; or
+  /// as tall as its pictures, once they came.
   double estimateOf(CodeBlock row, double across) {
+    if (pictures?.framesOf(row, diff: row.folded < 1) != null) {
+      return heightOf(row, across);
+    }
     final block = row.part.block;
     final set = _Set.of(block.block);
     final (:over, :under) = _roomOf(row.part, set);
@@ -337,6 +382,18 @@ class PageLook {
     final inset = _inOf(block);
     final whole = math.max(0.0, room - inset);
     final (:over, :under) = _roomOf(part, set);
+    if (pictures?.framesOf(row, diff: form.diff) case final frames?) {
+      return _framed(
+        frames,
+        set,
+        inset: inset,
+        width: whole,
+        over: over,
+        named: named,
+        under: under,
+        ends: _endRoom(form) > 0,
+      );
+    }
     final List<double> lefts;
     final List<double> widths;
     ({double left, double width})? card;
@@ -378,6 +435,90 @@ class PageLook {
       lefts: lefts,
       widths: widths,
       card: card,
+    );
+  }
+
+  /// Where the pictures of [frames] stand, one under another: each at its own
+  /// size, as wide as the page at most; one on its way a line tall, and one that
+  /// can't be drawn as tall as its name.
+  PageStood _framed(
+    List<PageFrame> frames,
+    _Set set, {
+    required double inset,
+    required double width,
+    required double over,
+    required double named,
+    required double under,
+    required bool ends,
+  }) {
+    final line = scaler.scale(set.line);
+    final placed = <({PageFrame frame, Rect at})>[];
+    var top = over + named;
+    for (final frame in frames) {
+      if (placed.isNotEmpty) top += picturesApart;
+      final ring = frame.size != null && frame.changed ? pictureRing : 0.0;
+      final room = math.max(0.0, width - 2 * ring);
+      final size = switch (frame.size) {
+        final size? => size * math.min(1, room / size.width),
+        null when frame.waits => Size(room, line),
+        null => Size(
+          room,
+          math.max(line, _tall(_nameOf(frame, set), set, room, 0)),
+        ),
+      };
+      final at = Rect.fromLTWH(
+        inset,
+        top,
+        size.width + 2 * ring,
+        size.height + 2 * ring,
+      );
+      placed.add((frame: frame, at: at));
+      top = at.bottom;
+    }
+    return PageStood(
+      tall: top + (ends ? line : 0) + under,
+      top: over + named,
+      named: named,
+      first: named > 0 ? over : null,
+      line: line,
+      lefts: const [],
+      widths: const [],
+      card: null,
+      frames: placed,
+      endsAt: ends ? top : null,
+    );
+  }
+
+  /// The name of the picture [frame] can't draw, which opens it as a link does.
+  TextSpan _nameOf(
+    PageFrame frame,
+    _Set set, {
+    bool faint = false,
+    GestureRecognizer? Function(CodeSide side, String address)? linkTo,
+  }) {
+    final MarkdownPicture(:address, :words, :link) = frame.picture;
+    final marks = LineMarks(link: link, picture: address);
+    return TextSpan(
+      style: set.style(faint ? palette.ink3 : palette.ink2),
+      children: [
+        TextSpan(
+          text: words,
+          style: _drawn(
+            (
+              word: !frame.changed
+                  ? PageWord.stays
+                  : frame.side == CodeSide.base
+                  ? PageWord.went
+                  : PageWord.came,
+              run: LineRun(words, marks),
+              at: null,
+            ),
+            set,
+            faint: faint,
+          ),
+          recognizer: linkTo?.call(frame.side, link ?? address),
+        ),
+      ],
     );
   }
 
@@ -518,12 +659,17 @@ class PageLook {
   }
 
   /// [row]'s texts as it shows in [form], a table's row's one for each cell.
-  List<TextSpan> _textsOf(CodeBlock row, PageForm form) => _spansOf(
+  List<TextSpan> _textsOf(
+    CodeBlock row,
+    PageForm form, {
+    GestureRecognizer? Function(CodeSide side, String address)? linkTo,
+  }) => _spansOf(
     row.part,
     _Set.of(row.part.block.block),
-    diff: form.diff && row.stands == PageStands.edited,
+    diff: form.diff,
     faint: row.stands == PageStands.gone,
     row: row,
+    linkTo: linkTo,
   );
 
   List<TextSpan> _spansOf(
@@ -532,8 +678,18 @@ class PageLook {
     required bool diff,
     bool faint = false,
     CodeBlock? row,
+    GestureRecognizer? Function(CodeSide side, String address)? linkTo,
   }) {
     final block = part.block;
+    // The words that went lead where the link led at the base.
+    GestureRecognizer? linkOf(PagePiece piece) =>
+        switch (piece.run.marks.link ?? piece.run.marks.picture) {
+          final address? => linkTo?.call(switch (piece.word) {
+            PageWord.went || PageWord.addressWent => CodeSide.base,
+            _ => row?.side ?? CodeSide.head,
+          }, address),
+          null => null,
+        };
     final ink = faint
         ? palette.ink3
         : block.block is MarkdownHeading || block.block is MarkdownCodeLine
@@ -541,22 +697,18 @@ class PageLook {
         : palette.ink2;
     final style = set.style(ink);
     return [
-      for (final (at, words) in block.words.indexed)
+      for (final pieces in _piecesOf(part, diff: diff))
         if (set.code && row != null)
-          _codeOf(
-            row,
-            diff ? part.pieces[at] : words.read(PageWord.stays),
-            style,
-          )
+          _codeOf(row, pieces, style)
         else
           TextSpan(
             style: style,
             children: [
-              for (final piece
-                  in diff ? part.pieces[at] : words.read(PageWord.stays))
+              for (final piece in pieces)
                 TextSpan(
                   text: piece.run.words,
                   style: _drawn(piece, set, faint: faint),
+                  recognizer: linkOf(piece),
                 ),
             ],
           ),
@@ -564,7 +716,7 @@ class PageLook {
   }
 
   /// How [piece] of a block's words is drawn: its marks as a message draws
-  /// them, a link underlined; what went struck and faint, and what came in ink,
+  /// them, a link that opens anything underlined; what went struck and faint, and what came in ink,
   /// each on its colour; a link's address in the code's type.
   TextStyle? _drawn(PagePiece piece, _Set set, {required bool faint}) {
     final marks = piece.run.marks;
@@ -572,7 +724,7 @@ class PageLook {
         piece.word == PageWord.addressWent ||
         piece.word == PageWord.addressCame;
     final base = marks.style(palette, set.size) ?? const TextStyle();
-    final link = marks.link != null && !address;
+    final link = opensOnPage(marks.link ?? marks.picture) && !address;
     var style = base.copyWith(
       height: set.height,
       color: faint
@@ -711,17 +863,20 @@ class PageLook {
       other.scaler == scaler &&
       other.ends == ends &&
       identical(other.gutter, gutter) &&
-      other.zoom == zoom;
+      other.zoom == zoom &&
+      identical(other.pictures, pictures);
 
   @override
-  int get hashCode => Object.hash(palette, scaler, ends, gutter, zoom);
+  int get hashCode =>
+      Object.hash(palette, scaler, ends, gutter, zoom, pictures);
 }
 
 /// A block of a page as the code draws a line ([ReviewLineRow]), one piece with
 /// its ground, its gutter and its text ([LinePaint]): its change's box on the
-/// first block it changes, its sign, and, down every block of the change in
-/// front of you, a bar. Its words stand once, what went beside what came, and
-/// cross to how they read now as its change is marked; one gone folds away.
+/// first block it changes, its sign, and, from the first block that the change in
+/// front of you changes to the last, a bar. Its words stand once, what went
+/// beside what came, and cross to how they read now as its change is marked; one
+/// gone folds away.
 class ReviewBlockRow extends HookWidget {
   const ReviewBlockRow({
     super.key,
@@ -734,8 +889,8 @@ class ReviewBlockRow extends HookWidget {
     required this.check,
     required this.faded,
     this.fading = kAlwaysCompleteAnimation,
-    required this.front,
     this.boxInFront = false,
+    required this.barred,
     required this.ringed,
     required this.taken,
     required this.ends,
@@ -746,11 +901,13 @@ class ReviewBlockRow extends HookWidget {
     this.notes = false,
     this.over,
     this.overTall = codeFoldHeight,
-    bool? barred,
     this.stoodOn = false,
     this.onDown,
     this.onHold,
-  }) : barred = barred ?? front;
+    this.onLink,
+    this.selection,
+    this.quotes,
+  });
 
   final CodeBlock row;
   final PageLook look;
@@ -763,7 +920,6 @@ class ReviewBlockRow extends HookWidget {
   final Animation<double> check;
   final bool faded;
   final Animation<double> fading;
-  final bool front;
 
   /// Whether its box marks the change in front of you, and is ringed for it.
   final bool boxInFront;
@@ -782,7 +938,8 @@ class ReviewBlockRow extends HookWidget {
   final double overTall;
 
   /// Whether a bar runs down its gutter: the change in front of you's on the
-  /// desktop, and a thread's on the phone, as each device's lines have it.
+  /// desktop ([CodeRow.barred]), and a thread's on the phone, as its lines have
+  /// it.
   final bool barred;
 
   /// Whether the phone's code was last taken to it ([ReviewPhoneLine.stoodOn]).
@@ -791,6 +948,16 @@ class ReviewBlockRow extends HookWidget {
   /// Told as a finger goes down on it, and as a screen reader holds it.
   final PointerDownEventListener? onDown;
   final VoidCallback? onHold;
+
+  /// A click on a link of its words, by its address, at the side they're from.
+  final void Function(CodeSide side, String address)? onLink;
+
+  /// What its words are selected in; null where they aren't.
+  final PageSelection? selection;
+
+  /// Where words of it that a note open is on stand, in each of its texts; null
+  /// for none.
+  final List<List<Stretch>>? quotes;
 
   @override
   Widget build(BuildContext context) {
@@ -811,14 +978,19 @@ class ReviewBlockRow extends HookWidget {
         : stood.tall;
     // What's a widget in it knows the screen at the page's real size.
     Widget atRealSize(Widget part) => InZoom(factor: look.zoom, child: part);
+    final moving = row.folding;
+    final both = crosses && moving != null;
     PageBody body(PageForm form) => PageBody(
       row: row,
       look: look,
       across: across,
       form: form,
       ends: [for (final end in ends) atRealSize(end)],
+      onLink: onLink,
+      // Its words are selected at rest, in one form.
+      selection: both ? null : selection,
+      quotes: both ? null : quotes,
     );
-    final moving = row.folding;
     return LinePaint(
       zoom: look.zoom,
       gutter: look.gutter,
@@ -827,6 +999,7 @@ class ReviewBlockRow extends HookWidget {
       onActivate: onActivate,
       onDown: onDown,
       onHold: onHold,
+      selects: selection != null,
       cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
       button: onActivate != null,
       onHover: under == null
@@ -878,7 +1051,7 @@ class ReviewBlockRow extends HookWidget {
       fading: fading,
       children: [
         atRealSize(
-          crosses && moving != null
+          both
               ? ClipRect(
                   child: Stack(
                     fit: StackFit.expand,
@@ -932,7 +1105,7 @@ class ReviewBlockRow extends HookWidget {
 /// them: a list's mark or a task's box before an item's first, a quote's bar,
 /// and the ground of a code block or a table, each piece of one its own part of
 /// it.
-class PageBody extends StatelessWidget {
+class PageBody extends HookWidget {
   const PageBody({
     super.key,
     required this.row,
@@ -940,6 +1113,9 @@ class PageBody extends StatelessWidget {
     required this.across,
     required this.form,
     this.ends = const [],
+    this.onLink,
+    this.selection,
+    this.quotes,
   });
 
   final CodeBlock row;
@@ -948,14 +1124,94 @@ class PageBody extends StatelessWidget {
   final PageForm form;
   final List<Widget> ends;
 
+  /// [ReviewBlockRow.onLink].
+  final void Function(CodeSide side, String address)? onLink;
+
+  /// [ReviewBlockRow.selection] and [ReviewBlockRow.quotes].
+  final PageSelection? selection;
+  final List<List<Stretch>>? quotes;
+
   @override
   Widget build(BuildContext context) {
+    // What a click on each of its links goes to, kept while it's drawn.
+    final links = useMemoized(
+      () => <(CodeSide, String), TapGestureRecognizer>{},
+    );
+    useEffect(
+      () => () {
+        for (final link in links.values) {
+          link.dispose();
+        }
+      },
+      [links],
+    );
+    GestureRecognizer? linkTo(CodeSide side, String address) =>
+        onLink == null || !opensOnPage(address)
+        ? null
+        : (links[(side, address)] ??= TapGestureRecognizer()
+            ..onTap = () => onLink?.call(side, address));
     final palette = look.palette;
+    final selection = this.selection;
+    final selected = useMemoized(() => PageBlockHeld(row, drawnBlockOf(row)), [
+      selection,
+    ]);
+    selected
+      ..row = row
+      ..drawn = (part: row.part, pieces: _piecesOf(row.part, diff: form.diff));
+    useEffect(() {
+      selection?.holds(selected);
+      return () => selection?.letsGo(selected);
+    }, [selection, selected]);
+    // Words a note takes while it stands fade in; those of one open already as
+    // it's drawn stand marked at once.
+    final quotes = this.quotes;
+    final began = useRef(quotes != null);
+    final quoted = useRef(false);
+    if (quotes != null) quoted.value = true;
+
+    /// The text at [at], as words you read: selected, and marked while a note
+    /// open is on some of them.
+    Widget words(int at, InlineSpan text, SelectionRegistrar? registrar) {
+      final drawn = RichText(
+        text: text,
+        textScaler: look.scaler,
+        strutStyle: _Set.of(row.part.block.block).strut,
+        selectionRegistrar: registrar,
+        selectionColor: registrar == null ? null : palette.accentSoft,
+      );
+      if (registrar == null) return drawn;
+      return MouseRegion(
+        cursor: SystemMouseCursors.text,
+        child: !quoted.value
+            ? drawn
+            : WordsMarked(
+                at: switch (quotes?.elementAtOrNull(at)) {
+                  final stretches? when stretches.isNotEmpty => stretches,
+                  _ => null,
+                },
+                comes: !began.value,
+                child: drawn,
+              ),
+      );
+    }
+
     final part = row.part;
     final block = part.block.block;
     final set = _Set.of(block);
     final stood = look.stoodOf(row, across, form);
-    final texts = look._textsOf(row, form);
+    final texts = stood.frames.isEmpty
+        ? look._textsOf(row, form, linkTo: linkTo)
+        : const <TextSpan>[];
+    // Its pictures are asked for as it's drawn, and theirs stay its own for as
+    // long as it is.
+    final pictures = look.pictures;
+    useEffect(() => pictures?.wants(row), [pictures, pictures?.asksFor(row)]);
+    final kept = useRef(const <String, Uint8List>{});
+    final bytes = kept.value = {
+      for (final (:frame, at: _) in stood.frames)
+        if (frame.blob case final blob? when frame.size != null)
+          blob: ?(kept.value[blob] ?? pictures?.bytesOf(blob)),
+    };
     final under = stood.tall - stood.top;
     // Where what it's a piece of starts down its row, and ends: its own foot
     // and head at an end of it, else out to the next piece.
@@ -1012,7 +1268,7 @@ class PageBody extends StatelessWidget {
           inset += PageLook.itemIn;
       }
     }
-    return Stack(
+    Widget drawn(SelectionRegistrar? registrar) => Stack(
       clipBehavior: Clip.none,
       children: [
         if (stood.card case (:final left, :final width))
@@ -1055,19 +1311,102 @@ class PageBody extends StatelessWidget {
             height: stood.line,
             child: Row(children: ends),
           ),
+        for (final (:frame, :at) in stood.frames)
+          Positioned.fromRect(
+            rect: at,
+            child: _framed(context, frame, bytes, linkTo),
+          ),
+        if (stood.endsAt case final top? when ends.isNotEmpty)
+          Positioned(
+            left: inset,
+            top: top,
+            height: stood.line,
+            child: Row(children: ends),
+          ),
         for (final (at, text) in texts.indexed)
           if (at < stood.lefts.length)
             Positioned(
               left: stood.lefts[at],
               top: stood.top,
               width: stood.widths[at],
-              child: RichText(
-                text: at == texts.length - 1 ? withEnds(text, ends) : text,
-                textScaler: look.scaler,
-                strutStyle: set.strut,
+              child: words(
+                at,
+                at == texts.length - 1 ? withEnds(text, ends) : text,
+                registrar,
               ),
             ),
       ],
+    );
+    if (selection == null) return drawn(null);
+    return SelectionLines(
+      held: selected.held,
+      row: true,
+      keeps: true,
+      child: Builder(
+        // Its words alone: its number, its name and its buttons are none.
+        builder: (context) => SelectionContainer.disabled(
+          child: drawn(SelectionContainer.maybeOf(context)),
+        ),
+      ),
+    );
+  }
+
+  /// A picture in its place, in the ground of what went or came where its block
+  /// stays; or its name. One that is a link opens what it leads to.
+  Widget _framed(
+    BuildContext context,
+    PageFrame frame,
+    Map<String, Uint8List> bytes,
+    GestureRecognizer? Function(CodeSide side, String address) linkTo,
+  ) {
+    if (frame.size == null && !frame.waits) {
+      final set = _Set.of(row.part.block.block);
+      return RichText(
+        text: look._nameOf(
+          frame,
+          set,
+          faint: row.stands == PageStands.gone,
+          linkTo: linkTo,
+        ),
+        textScaler: look.scaler,
+        strutStyle: set.strut,
+      );
+    }
+    final PageFrame(:blob, :size) = frame;
+    final picture = ComingPicture(
+      of: blob,
+      bytes: size == null ? null : bytes[blob],
+      onFailed: blob == null ? null : () => look.pictures?.cannotDraw(blob),
+      // As wide as a page shows any, so that a drag of its pane's edge decodes
+      // none again.
+      decodeWidth: (PageLook.widest * MediaQuery.devicePixelRatioOf(context))
+          .ceil(),
+      // Its frame has its shape, but for a photo its file turns.
+      fit: BoxFit.contain,
+      label: frame.picture.words,
+    );
+    final link = frame.picture.link;
+    final opens = size != null && onLink != null && opensOnPage(link);
+    return ColoredBox(
+      color: !frame.changed || size == null
+          ? const Color(0x00000000)
+          : frame.side == CodeSide.base
+          ? PageLook.wentGround(look.palette)
+          : PageLook.cameGround(look.palette),
+      child: Padding(
+        padding: EdgeInsets.all(
+          frame.changed && size != null ? PageLook.pictureRing : 0,
+        ),
+        child: opens
+            ? MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => onLink?.call(frame.side, link!),
+                  child: picture,
+                ),
+              )
+            : picture,
+      ),
     );
   }
 
