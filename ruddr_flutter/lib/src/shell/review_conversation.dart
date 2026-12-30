@@ -25,6 +25,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/reported.dart';
 import '../widgets/shown_fade.dart';
@@ -1056,11 +1057,13 @@ class ThreadLink extends StatelessWidget {
       ),
     );
     if (onTap == null) return line;
-    return Semantics(
-      button: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(onTap: onTap, child: line),
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(onTap: onTap, child: line),
+        ),
       ),
     );
   }

@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/menu_keys.dart' show MenuEntry, OwnMenu;
@@ -76,55 +77,49 @@ class StagedTab extends HookConsumerWidget {
     Widget tab(VoidCallback toggle) => OwnMenu.at(
       context,
       onOpen: toggle,
-      child: Semantics(
-        button: true,
+      child: Control(
+        says: ControlSays.label,
         label: 'Staged: $count',
         onTap: () => notifier.bringBack(chat),
-        excludeSemantics: true,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            onTap: () => notifier.bringBack(chat),
-            onLongPress: phone ? toggle : null,
-            child: CustomPaint(
-              // A tab: its top corners, and those flowing into the box, its
-              // height's (look.md, *Corners*).
-              painter: _TabGround(
-                color: palette.well,
-                round: Radii.control(height),
-              ),
-              child: Container(
-                height: height + under,
-                padding: EdgeInsets.fromLTRB(
-                  phone ? 11 : 9,
-                  0,
-                  phone ? 11 : 9,
-                  under,
+        onLongPress: phone ? toggle : null,
+        least: 0,
+        child: CustomPaint(
+          // A tab: its top corners, and those flowing into the box, its
+          // height's (look.md, *Corners*).
+          painter: _TabGround(
+            color: palette.well,
+            round: Radii.control(height),
+          ),
+          child: Container(
+            height: height + under,
+            padding: EdgeInsets.fromLTRB(
+              phone ? 11 : 9,
+              0,
+              phone ? 11 : 9,
+              under,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Glyph(
+                  Glyphs.stack,
+                  size: 14,
+                  color: count > 1 ? palette.ink : palette.ink2,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Glyph(
-                      Glyphs.stack,
-                      size: 14,
-                      color: count > 1 ? palette.ink : palette.ink2,
+                if (count > 1) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    '$count',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: palette.ink,
                     ),
-                    if (count > 1) ...[
-                      const SizedBox(width: 5),
-                      Text(
-                        '$count',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          color: palette.ink,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),

@@ -245,10 +245,10 @@ class _RemoveLink extends StatelessWidget {
       tip: label,
       onPhone: true,
       excludeFromSemantics: true,
-      child: Semantics(
-        button: true,
-        label: label,
-        child: TouchTarget(
+      child: TouchTarget(
+        child: Semantics(
+          button: true,
+          label: label,
           child: FirstClickOnly(
             child: MouseRegion(
               cursor: SystemMouseCursors.click,

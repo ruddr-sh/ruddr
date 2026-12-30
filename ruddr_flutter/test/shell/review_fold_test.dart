@@ -74,16 +74,7 @@ String get line40 => ReviewPage.pickerAtHead[39];
 /// What each button of the fold [fold] finds says, as its words and
 /// which way it opens: "9 lines, up", "20 lines, down", "All 26 lines".
 List<String> buttonsOf(WidgetTester tester, Finder fold) => [
-  for (final element
-      in find
-          .descendant(
-            of: fold,
-            matching: find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics && (widget.properties.button ?? false),
-            ),
-          )
-          .evaluate())
+  for (final element in foldButtonsIn(fold).evaluate())
     (element.widget as Semantics).properties.label!,
 ];
 

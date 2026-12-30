@@ -588,6 +588,8 @@ class PauseFace extends StatelessWidget {
     final phone = Popover.inSheet(context);
     final name = agentNamed(chat, coordinator);
     return TouchTarget(
+      // No button on the desktop: it's read with its row.
+      apart: false,
       child: Tip(
         tip: [name.name, ?name.of].join(' · '),
         onPhoneTap: true,

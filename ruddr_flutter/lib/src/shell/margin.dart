@@ -21,7 +21,7 @@ import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/giving_head.dart';
 import '../widgets/glyph.dart';
-import '../widgets/key_stops.dart' show NoKeyStop;
+import '../widgets/key_stops.dart' show KeyList, NoKeyStop;
 import '../widgets/hover_rest.dart';
 import '../widgets/least_height.dart';
 import '../widgets/avatar.dart';
@@ -1783,24 +1783,25 @@ class MarginThreadCard extends HookWidget {
       key: ValueKey(look == ThreadCardLook.line),
       child: look == ThreadCardLook.line ? line : body,
     );
-    return Semantics(
-      container: true,
-      label: label,
-      button: onTap == null ? null : true,
-      onTap: onTap,
-      child: CardClicks(
-        open: open,
-        onOpen: onOpen,
-        onUnder: darkens ? (over) => under.value = over : null,
-        onFold: fold,
-        child: DefaultTextStyle.merge(
-          style: style,
-          child: CardGround(
-            focused: focused,
-            raised: raised,
-            under: darkens ? under.value : null,
-            edge: edge,
-            child: CardShift(child: shown),
+    return TouchTarget.heard(
+      child: Semantics(
+        label: label,
+        button: onTap == null ? null : true,
+        onTap: onTap,
+        child: CardClicks(
+          open: open,
+          onOpen: onOpen,
+          onUnder: darkens ? (over) => under.value = over : null,
+          onFold: fold,
+          child: DefaultTextStyle.merge(
+            style: style,
+            child: CardGround(
+              focused: focused,
+              raised: raised,
+              under: darkens ? under.value : null,
+              edge: edge,
+              child: CardShift(child: shown),
+            ),
           ),
         ),
       ),
@@ -1982,10 +1983,13 @@ class ThreadCardBody extends ConsumerWidget {
               padding: const EdgeInsets.only(bottom: gap),
               child: above,
             ),
-          GlideColumn(
-            gap: gap,
-            still: true,
-            children: [...shown, ...live, ?band],
+          KeyList.whole(
+            newest: true,
+            child: GlideColumn(
+              gap: gap,
+              still: true,
+              children: [...shown, ...live, ?band],
+            ),
           ),
         ],
       ),
@@ -2393,12 +2397,14 @@ class HeadClicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => switch (onHead) {
-    final onHead? => MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onHead,
-        child: child,
+    final onHead? => TouchTarget.heard(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onHead,
+          child: child,
+        ),
       ),
     ),
     null => child,
@@ -2798,30 +2804,32 @@ class _PileMoreState extends State<_PileMore> {
       child: StateFade(
         on: on,
         builder: (context, t, child) => Opacity(opacity: t, child: child),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Unselected(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onStep,
-              // Its words under the cards' own.
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: Row(
-                  children: [
-                    if (widget.up)
-                      RotatedBox(quarterTurns: 2, child: chevron)
-                    else
-                      chevron,
-                    const SizedBox(width: 6),
-                    Text(
-                      '$_said more',
-                      style: TextStyle(
-                        fontSize: FontSizes.xs,
-                        color: palette.ink3,
+        child: TouchTarget.heard(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Unselected(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onStep,
+                // Its words under the cards' own.
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 28),
+                  child: Row(
+                    children: [
+                      if (widget.up)
+                        RotatedBox(quarterTurns: 2, child: chevron)
+                      else
+                        chevron,
+                      const SizedBox(width: 6),
+                      Text(
+                        '$_said more',
+                        style: TextStyle(
+                          fontSize: FontSizes.xs,
+                          color: palette.ink3,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

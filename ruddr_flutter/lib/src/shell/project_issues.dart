@@ -19,10 +19,12 @@ import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
 import '../widgets/buttons.dart';
+import '../widgets/control.dart';
 import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glyph.dart';
 import '../widgets/none_found.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu, StartIssueButton, StartIssueSheet;
@@ -597,23 +599,17 @@ class _CameIn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
-      button: true,
+    return Control(
+      says: ControlSays.label,
       label: ProjectIssuesList.cameInLabel(count),
-      excludeSemantics: true,
       onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-            child: Text(
-              ProjectIssuesList.cameInLabel(count),
-              style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-            ),
-          ),
+      opaque: true,
+      least: 0,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+        child: Text(
+          ProjectIssuesList.cameInLabel(count),
+          style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
         ),
       ),
     );
@@ -844,55 +840,62 @@ class _Work extends ConsumerWidget {
       children: [
         if (chat != null)
           Flexible(
-            child: Semantics(
-              button: true,
-              label: 'Open ${chat.name}',
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () =>
-                      ref.read(openChatIdProvider.notifier).open(chat.id),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: 7,
-                    children: [
-                      Avatar(
-                        seed: chat.avatarSeed,
-                        colors: AvatarPalettes.of(chat.palette),
-                        size: 16,
-                      ),
-                      Flexible(
-                        child: Text(
-                          chat.name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.7, color: palette.ink),
+            child: TouchTarget.heard(
+              child: Semantics(
+                button: true,
+                label: 'Open ${chat.name}',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        ref.read(openChatIdProvider.notifier).open(chat.id),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 7,
+                      children: [
+                        Avatar(
+                          seed: chat.avatarSeed,
+                          colors: AvatarPalettes.of(chat.palette),
+                          size: 16,
                         ),
-                      ),
-                    ],
+                        Flexible(
+                          child: Text(
+                            chat.name,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.7,
+                              color: palette.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         for (final number in row.pulls)
-          Semantics(
-            button: true,
-            label: 'Open #$number',
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: () => ref
-                    .read(chatActionsProvider)
-                    .reviewPull(project.id, number),
-                child: WorkChip(
-                  label: '#$number',
-                  glyph: Glyphs.pullRequest,
-                  glyphInk: palette.positive,
-                  outlined: true,
-                  inLine: true,
+          TouchTarget.heard(
+            child: Semantics(
+              button: true,
+              label: 'Open #$number',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => ref
+                      .read(chatActionsProvider)
+                      .reviewPull(project.id, number),
+                  child: WorkChip(
+                    label: '#$number',
+                    glyph: Glyphs.pullRequest,
+                    glyphInk: palette.positive,
+                    outlined: true,
+                    inLine: true,
+                  ),
                 ),
               ),
             ),

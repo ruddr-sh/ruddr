@@ -1334,11 +1334,15 @@ String? foldReadsAs(WidgetTester tester, Finder fold) => descendant(
   ),
 ).evaluate().map((element) => (element.widget as Text).data).singleOrNull;
 
-/// The buttons of the fold [fold] finds, each as screen readers find it.
+/// The buttons of the fold [fold] finds, each as screen readers find it, by its
+/// name: not its chevron, which the pointer has alone.
 Finder foldButtonsIn(Finder fold) => descendant(
   of: fold,
   matching: find.byWidgetPredicate(
-    (widget) => widget is Semantics && (widget.properties.button ?? false),
+    (widget) =>
+        widget is Semantics &&
+        (widget.properties.button ?? false) &&
+        widget.properties.label != null,
   ),
 );
 

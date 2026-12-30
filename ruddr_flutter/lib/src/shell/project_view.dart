@@ -1916,7 +1916,8 @@ class TreeRowFrame extends HookWidget {
     );
     return tap == null
         ? row
-        : TouchTarget(child: Semantics(button: true, child: row));
+        // A row, whose menu is said of it from outside.
+        : TouchTarget(apart: false, child: Semantics(button: true, child: row));
   }
 }
 
@@ -2519,142 +2520,147 @@ class NoteCard extends HookConsumerWidget {
               leave();
             }
           },
-          child: MouseRegion(
-            cursor: open ? MouseCursor.defer : SystemMouseCursors.click,
-            onEnter: (_) => hovered.value = true,
-            onExit: (_) => hovered.value = false,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              // A tap on the note away from its words opens it at its
-              // title.
-              onTap: open ? null : titleFocus.requestFocus,
-              child: StateFade(
-                on: hovered.value && !open,
-                builder: (context, t, content) => DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: palette.hover.withValues(alpha: palette.hover.a * t),
-                    borderRadius: BorderRadius.circular(Radii.card),
-                  ),
-                  child: content,
-                ),
-                child: Stack(
-                  fit: StackFit.passthrough,
-                  children: [
-                    Padding(
-                      padding: _padding,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Expanded(
-                                child: field(
-                                  controller: title,
-                                  focusNode: titleFocus,
-                                  style: titleStyle,
-                                  hint: 'Title',
-                                  action: TextInputAction.next,
-                                  onDone: textFocus.requestFocus,
-                                  onChanged: (value) =>
-                                      notifier.writeTitle(note.id, value),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              // The day's place keeps the room its actions
-                              // take there, the day at its end.
-                              Container(
-                                constraints: BoxConstraints(
-                                  minWidth:
-                                      (posts ? 4 : 3) * _action +
-                                      (posts ? 3 : 2) * _actionsGap,
-                                ),
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: ShownFade(
-                                  shown: !acting,
-                                  child: Text(
-                                    updatedAt == null
-                                        ? ''
-                                        : dayLabel(updatedAt, now),
-                                    style: TextStyle(
-                                      fontSize: FontSizes.xs,
-                                      color: palette.ink3,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          // Its text is written in the one message box
-                          // (A70), in a note's look: Markdown styled as you
-                          // type, and Enter starting a new line.
-                          MessageBox(
-                            draft: NoteWordsBox(note.project, note.id),
-                            // Its hint shows while it is open and empty, as
-                            // a new note's does.
-                            hint: open ? 'Note' : '',
-                            look: BoxLook.note,
-                            // Its images wait as chips over its words while
-                            // it is open, its clip at its foot (L114).
-                            clip: false,
-                            pick: pick.value,
-                            onRefused: (why) => refused.value = why,
-                            chips: open,
-                            send: BoxSend.none,
-                            enterSends: false,
-                            ground: palette.page.withValues(alpha: 0),
-                            growsUp: false,
-                            focus: textFocus,
-                            // Its project's files, whichever chat is open,
-                            // `$` waiting for the chat you send it to.
-                            lists: listsForChat(
-                              ref,
-                              null,
-                              project: note.project,
-                            ),
-                            cursor: open
-                                ? SystemMouseCursors.text
-                                : SystemMouseCursors.click,
-                          ),
-                          // At rest, its images stand under its words, as
-                          // a message's do, folding away as it opens, while
-                          // their chips' row opens over the words (L114).
-                          Fold(
-                            child: open || note.images.isEmpty
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: _NoteShots(note: note),
-                                  ),
-                          ),
-                          // Open, its foot, with its clip at its start, as
-                          // the note dialog's (design page 20; L114), which
-                          // stays while it says why a picture never goes.
-                          Fold(
-                            child: !open && never == null
-                                ? null
-                                : Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Row(
-                                      children: [
-                                        AttachButton(
-                                          onPressed: () {
-                                            refused.value = null;
-                                            pick.value = Object();
-                                          },
-                                          refused: refused.value ?? never,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                          ),
-                        ],
+          child: TouchTarget.heard(
+            apart: !open,
+            child: MouseRegion(
+              cursor: open ? MouseCursor.defer : SystemMouseCursors.click,
+              onEnter: (_) => hovered.value = true,
+              onExit: (_) => hovered.value = false,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // A tap on the note away from its words opens it at its
+                // title.
+                onTap: open ? null : titleFocus.requestFocus,
+                child: StateFade(
+                  on: hovered.value && !open,
+                  builder: (context, t, content) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.hover.withValues(
+                        alpha: palette.hover.a * t,
                       ),
+                      borderRadius: BorderRadius.circular(Radii.card),
                     ),
-                    actions,
-                  ],
+                    child: content,
+                  ),
+                  child: Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      Padding(
+                        padding: _padding,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Expanded(
+                                  child: field(
+                                    controller: title,
+                                    focusNode: titleFocus,
+                                    style: titleStyle,
+                                    hint: 'Title',
+                                    action: TextInputAction.next,
+                                    onDone: textFocus.requestFocus,
+                                    onChanged: (value) =>
+                                        notifier.writeTitle(note.id, value),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                // The day's place keeps the room its actions
+                                // take there, the day at its end.
+                                Container(
+                                  constraints: BoxConstraints(
+                                    minWidth:
+                                        (posts ? 4 : 3) * _action +
+                                        (posts ? 3 : 2) * _actionsGap,
+                                  ),
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: ShownFade(
+                                    shown: !acting,
+                                    child: Text(
+                                      updatedAt == null
+                                          ? ''
+                                          : dayLabel(updatedAt, now),
+                                      style: TextStyle(
+                                        fontSize: FontSizes.xs,
+                                        color: palette.ink3,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            // Its text is written in the one message box
+                            // (A70), in a note's look: Markdown styled as you
+                            // type, and Enter starting a new line.
+                            MessageBox(
+                              draft: NoteWordsBox(note.project, note.id),
+                              // Its hint shows while it is open and empty, as
+                              // a new note's does.
+                              hint: open ? 'Note' : '',
+                              look: BoxLook.note,
+                              // Its images wait as chips over its words while
+                              // it is open, its clip at its foot (L114).
+                              clip: false,
+                              pick: pick.value,
+                              onRefused: (why) => refused.value = why,
+                              chips: open,
+                              send: BoxSend.none,
+                              enterSends: false,
+                              ground: palette.page.withValues(alpha: 0),
+                              growsUp: false,
+                              focus: textFocus,
+                              // Its project's files, whichever chat is open,
+                              // `$` waiting for the chat you send it to.
+                              lists: listsForChat(
+                                ref,
+                                null,
+                                project: note.project,
+                              ),
+                              cursor: open
+                                  ? SystemMouseCursors.text
+                                  : SystemMouseCursors.click,
+                            ),
+                            // At rest, its images stand under its words, as
+                            // a message's do, folding away as it opens, while
+                            // their chips' row opens over the words (L114).
+                            Fold(
+                              child: open || note.images.isEmpty
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 8),
+                                      child: _NoteShots(note: note),
+                                    ),
+                            ),
+                            // Open, its foot, with its clip at its start, as
+                            // the note dialog's (design page 20; L114), which
+                            // stays while it says why a picture never goes.
+                            Fold(
+                              child: !open && never == null
+                                  ? null
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Row(
+                                        children: [
+                                          AttachButton(
+                                            onPressed: () {
+                                              refused.value = null;
+                                              pick.value = Object();
+                                            },
+                                            refused: refused.value ?? never,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      actions,
+                    ],
+                  ),
                 ),
               ),
             ),

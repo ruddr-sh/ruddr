@@ -15,6 +15,7 @@ import '../widgets/line_through.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import 'changes_state.dart';
@@ -525,71 +526,74 @@ class _TimelineGoesOnState extends State<TimelineGoesOn> {
       height: 1,
     );
     return Unselected(
-      child: MouseRegion(
-        cursor: button ? SystemMouseCursors.click : MouseCursor.defer,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: Semantics(
-            button: button,
-            child: StateFade(
-              on: _hovered && button,
-              builder: (context, t, child) => Container(
-                height: height,
-                padding: const EdgeInsets.only(right: 10),
-                decoration: BoxDecoration(
-                  color: button
-                      ? palette.hoverRaised.withValues(
-                          alpha: palette.hoverRaised.a * t,
-                        )
-                      : null,
-                  borderRadius: BorderRadius.circular(Radii.control(height)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // The dots, on the rail: 3 px across, one every 6 px.
-                    SizedBox(
-                      width: 32,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 10),
-                          child: CustomPaint(
-                            size: const Size(3, 15),
-                            painter: _Dots(
-                              Color.lerp(
-                                palette.ink3,
-                                button ? palette.ink2 : palette.ink3,
-                                t,
-                              )!,
+      child: TouchTarget.heard(
+        apart: button,
+        child: MouseRegion(
+          cursor: button ? SystemMouseCursors.click : MouseCursor.defer,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: Semantics(
+              button: button,
+              child: StateFade(
+                on: _hovered && button,
+                builder: (context, t, child) => Container(
+                  height: height,
+                  padding: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    color: button
+                        ? palette.hoverRaised.withValues(
+                            alpha: palette.hoverRaised.a * t,
+                          )
+                        : null,
+                    borderRadius: BorderRadius.circular(Radii.control(height)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // The dots, on the rail: 3 px across, one every 6 px.
+                      SizedBox(
+                        width: 32,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 10),
+                            child: CustomPaint(
+                              size: const Size(3, 15),
+                              painter: _Dots(
+                                Color.lerp(
+                                  palette.ink3,
+                                  button ? palette.ink2 : palette.ink3,
+                                  t,
+                                )!,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          widget.label,
-                          style: TextStyle(
-                            fontSize: place._size,
-                            height: 1,
-                            fontWeight: button
-                                ? FontWeight.w500
-                                : FontWeight.w400,
-                            color: button
-                                ? Color.lerp(palette.ink2, palette.ink, t)
-                                : palette.ink3,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            widget.label,
+                            style: TextStyle(
+                              fontSize: place._size,
+                              height: 1,
+                              fontWeight: button
+                                  ? FontWeight.w500
+                                  : FontWeight.w400,
+                              color: button
+                                  ? Color.lerp(palette.ink2, palette.ink, t)
+                                  : palette.ink3,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1098,30 +1102,32 @@ class _NameButtonState extends State<_NameButton> {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
-      button: true,
-      label: 'Changes',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: StateFade(
-            on: _hovered || widget.on,
-            builder: (context, t, child) => Container(
-              height: 28,
-              padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
-              decoration: BoxDecoration(
-                color: palette.hoverRaised.withValues(
-                  alpha: palette.hoverRaised.a * t,
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        label: 'Changes',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: StateFade(
+              on: _hovered || widget.on,
+              builder: (context, t, child) => Container(
+                height: 28,
+                padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
+                decoration: BoxDecoration(
+                  color: palette.hoverRaised.withValues(
+                    alpha: palette.hoverRaised.a * t,
+                  ),
+                  borderRadius: BorderRadius.circular(Radii.control(28)),
                 ),
-                borderRadius: BorderRadius.circular(Radii.control(28)),
+                child: child,
               ),
-              child: child,
+              child: Center(widthFactor: 1, child: widget.child),
             ),
-            child: Center(widthFactor: 1, child: widget.child),
           ),
         ),
       ),

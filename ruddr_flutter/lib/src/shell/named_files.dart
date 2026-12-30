@@ -235,14 +235,14 @@ class _NamedFileChipState extends ConsumerState<NamedFileChip> {
   Widget build(BuildContext context) {
     final NamedFileChip(:words, :named, :written, :ground, :fontSize) = widget;
     final palette = Palette.of(context);
-    Widget chip(VoidCallback onTap) => Semantics(
-      // Its own, among the words a screen reader reads as one.
-      container: true,
-      link: true,
-      label: 'Open $words',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TouchTarget(
+    Widget chip(VoidCallback onTap) => TouchTarget(
+      apart: true,
+      child: Semantics(
+        // Its own, among the words a screen reader reads as one.
+        link: true,
+        label: 'Open $words',
+        onTap: onTap,
+        excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => setState(() => _over = true),

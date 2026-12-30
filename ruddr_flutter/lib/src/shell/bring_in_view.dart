@@ -856,27 +856,30 @@ class FoundRow extends HookConsumerWidget {
         spacing: 6,
         children: [
           Flexible(
-            child: MouseRegion(
-              cursor: renames ? SystemMouseCursors.text : MouseCursor.defer,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: renames
-                    // The caret at the name's end, as drawn.
-                    ? () => edit.open(
-                        TextEditingValue(
-                          text: name,
-                          selection: TextSelection.collapsed(
-                            offset: name.length,
+            child: TouchTarget.heard(
+              apart: renames,
+              child: MouseRegion(
+                cursor: renames ? SystemMouseCursors.text : MouseCursor.defer,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: renames
+                      // The caret at the name's end, as drawn.
+                      ? () => edit.open(
+                          TextEditingValue(
+                            text: name,
+                            selection: TextSelection.collapsed(
+                              offset: name.length,
+                            ),
                           ),
-                        ),
-                      )
-                    : null,
-                child: Text(
-                  name,
-                  maxLines: under ? 2 : 1,
-                  softWrap: under,
-                  overflow: TextOverflow.ellipsis,
-                  style: nameStyle,
+                        )
+                      : null,
+                  child: Text(
+                    name,
+                    maxLines: under ? 2 : 1,
+                    softWrap: under,
+                    overflow: TextOverflow.ellipsis,
+                    style: nameStyle,
+                  ),
                 ),
               ),
             ),

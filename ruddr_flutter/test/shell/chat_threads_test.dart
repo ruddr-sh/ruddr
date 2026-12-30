@@ -9,6 +9,8 @@ import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
+import 'package:ruddr_flutter/src/shell/margin.dart'
+    show MarginThreadCard, ThreadCardLook;
 import 'package:ruddr_flutter/src/shell/message_images.dart';
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
@@ -19,6 +21,7 @@ import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart'
     show chooseInChatMenu, menuItem, railRowOf, rightClick;
 import '../support/fixtures.dart';
+import '../support/key_stops.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
 import '../support/semantics.dart';
@@ -27,6 +30,7 @@ import '../support/thread_fixtures.dart';
 import '../support/thread_lines.dart' show standsIn;
 import '../support/threads.dart';
 import 'reopen_view_test.dart' show clickReopen;
+import 'team_lines_test.dart' show clipboardOf;
 
 // A chat's threads (design page 11, lane B; threads.md; A84): each one line
 // in the chat under what started it, its dot for a reply you haven't read;
@@ -383,6 +387,30 @@ void main() {
         ];
         expect(tops, orderedEquals([...tops]..sort()));
         expect(headingOf('Settled'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      "when its Threads is clicked, → is pressed on A context with no window's card until its last answer, then → again and Enter, "
+      "then that is the answer's Copy, which copies it, the card open as it was (A696).",
+      (tester) async {
+        await startThreaded(tester, backend);
+        final copied = clipboardOf(tester);
+        await goThrough(tester, PanelKind.threads);
+        await settle(tester);
+        final card = find.descendant(
+          of: cardOf(Threaded.context),
+          matching: find.byType(MarginThreadCard),
+        );
+        await goToRow(tester, card);
+
+        await rightTo(tester, noteOf('thread:1:m2'));
+        final reached = await rightBy(tester, 1);
+        await pressOn(tester, LogicalKeyboardKey.enter);
+
+        expect(reached, ['Copy']);
+        expect(copied, ['The same: 212k beside Send, and its sheet says it.']);
+        expect(tester.widget<MarginThreadCard>(card).look, ThreadCardLook.open);
       },
     );
 

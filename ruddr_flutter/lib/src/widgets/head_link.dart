@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import 'state_fade.dart';
+import 'touch_target.dart';
 
 /// A link in a thing's head (design page 14's `.dec-h a.up`; navigation.md,
 /// *A thing's head carries its links*): [child], which takes a ground as
@@ -47,45 +48,47 @@ class HeadLink extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final open = this.open;
-    return Semantics(
-      link: open == null,
-      button: open != null,
-      expanded: open,
-      headingLevel: headingLevel,
-      label: title ?? label,
-      hint: title == null ? null : label,
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: -_reach.left,
-                top: -_reach.top,
-                right: -_reach.right,
-                bottom: -_reach.bottom,
-                child: StateFade(
-                  on: hovered.value || (open ?? false),
-                  builder: (context, t, _) => DecoratedBox(
-                    decoration: ControlDecoration(
-                      color: Color.lerp(
-                        palette.hoverRaised.withValues(alpha: 0),
-                        palette.hoverRaised,
-                        t,
+    return TouchTarget.heard(
+      child: Semantics(
+        link: open == null,
+        button: open != null,
+        expanded: open,
+        headingLevel: headingLevel,
+        label: title ?? label,
+        hint: title == null ? null : label,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onPressed,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: -_reach.left,
+                  top: -_reach.top,
+                  right: -_reach.right,
+                  bottom: -_reach.bottom,
+                  child: StateFade(
+                    on: hovered.value || (open ?? false),
+                    builder: (context, t, _) => DecoratedBox(
+                      decoration: ControlDecoration(
+                        color: Color.lerp(
+                          palette.hoverRaised.withValues(alpha: 0),
+                          palette.hoverRaised,
+                          t,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              child,
-            ],
+                child,
+              ],
+            ),
           ),
         ),
       ),

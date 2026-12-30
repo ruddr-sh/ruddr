@@ -16,6 +16,7 @@ import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/touch_target.dart';
 import 'card_comes.dart';
 import 'card_frame.dart';
 import 'chat_models.dart';
@@ -116,22 +117,24 @@ class PageCardView extends ConsumerWidget {
     if (review != null && review.ofWork) {
       return CardComes(
         coming: false,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: open,
-            child: InfoLineRow(
-              glyph: Glyphs.review,
-              what: reviewTitleOf(review),
-              detail: InfoDetail.plain(
-                [
-                  foldersLabel(review.folderCount),
-                  if (toSend > 0) notesToSendLabel(toSend),
-                  FormFactor.of(context) == FormFactor.phone
-                      ? 'opened over the chat'
-                      : 'opened beside the chat',
-                ].join(' · '),
+        child: TouchTarget.heard(
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: open,
+              child: InfoLineRow(
+                glyph: Glyphs.review,
+                what: reviewTitleOf(review),
+                detail: InfoDetail.plain(
+                  [
+                    foldersLabel(review.folderCount),
+                    if (toSend > 0) notesToSendLabel(toSend),
+                    FormFactor.of(context) == FormFactor.phone
+                        ? 'opened over the chat'
+                        : 'opened beside the chat',
+                  ].join(' · '),
+                ),
               ),
             ),
           ),

@@ -26,10 +26,12 @@ import '../widgets/field_drag.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/labeled_field.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
+import '../widgets/rested_row.dart';
 import '../widgets/row_ground.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/shown_fade.dart';
@@ -479,88 +481,90 @@ class _Vendor extends HookConsumerWidget {
                 )
               : head,
         ),
-        GlideColumn(
-          children: [
-            if ((combined && opened) || eachApart)
-              for (final (index, subscription) in subscriptions.indexed)
-                _SubscriptionBlock(
-                  key: ValueKey(('subscription', subscription.name)),
-                  subscription: subscription,
-                  vendor: vendor,
-                  // Apart, the one new chats start on holds the eyes, as
-                  // its windows are those the status bar shows (S383).
-                  eyeOf: eachApart && subscription.startsNew ? eyeOf : null,
-                  now: now,
-                  first: index == 0,
-                )
-            else if (combined) ...[
-              for (final window in combinedOf(machine, vendor))
-                _Window(
-                  key: ValueKey(('combined', window.name)),
-                  name: window.name,
-                  window: null,
-                  combined: window,
-                  eye: eyeOf(window.name),
-                  now: now,
-                  cause: cause,
-                ),
-              _Runs(
-                key: const ValueKey(_Runs),
-                subscriptions: combining(machine, vendor),
-                now: now,
-              ),
-              // Each that stands apart, its tier naming no plan, under
-              // the names its row combines (S411).
-              for (final subscription in subscriptions)
-                if (standsApart(vendor, subscription))
+        KeyList.whole(
+          child: GlideColumn(
+            children: [
+              if ((combined && opened) || eachApart)
+                for (final (index, subscription) in subscriptions.indexed)
                   _SubscriptionBlock(
                     key: ValueKey(('subscription', subscription.name)),
                     subscription: subscription,
                     vendor: vendor,
+                    // Apart, the one new chats start on holds the eyes, as
+                    // its windows are those the status bar shows (S383).
+                    eyeOf: eachApart && subscription.startsNew ? eyeOf : null,
                     now: now,
-                    first: false,
+                    first: index == 0,
+                  )
+              else if (combined) ...[
+                for (final window in combinedOf(machine, vendor))
+                  _Window(
+                    key: ValueKey(('combined', window.name)),
+                    name: window.name,
+                    window: null,
+                    combined: window,
+                    eye: eyeOf(window.name),
+                    now: now,
+                    cause: cause,
                   ),
-            ] else
-              for (final (name, window) in windowsOf(machine, kind))
-                _Window(
-                  key: ValueKey(name),
-                  name: name,
-                  window: window,
-                  // Claude's, its one subscription out, keep no pace.
-                  out: ownOut(machine, vendor),
-                  eye: eyeOf(name),
+                _Runs(
+                  key: const ValueKey(_Runs),
+                  subscriptions: combining(machine, vendor),
                   now: now,
-                  cause: cause,
                 ),
-            // Each it refused the token of after it was added, in its
-            // place, whether its row is opened or not (S779).
-            for (final each
-                in providerOf(machine, kind)?.refused ??
-                    const <RefusedSubscription>[])
-              _SubscriptionBlock(
-                key: ValueKey(('refused', each.id)),
-                subscription: Subscription(
-                  vendor: kind,
-                  name: each.name,
-                  id: each.id,
+                // Each that stands apart, its tier naming no plan, under
+                // the names its row combines (S411).
+                for (final subscription in subscriptions)
+                  if (standsApart(vendor, subscription))
+                    _SubscriptionBlock(
+                      key: ValueKey(('subscription', subscription.name)),
+                      subscription: subscription,
+                      vendor: vendor,
+                      now: now,
+                      first: false,
+                    ),
+              ] else
+                for (final (name, window) in windowsOf(machine, kind))
+                  _Window(
+                    key: ValueKey(name),
+                    name: name,
+                    window: window,
+                    // Claude's, its one subscription out, keep no pace.
+                    out: ownOut(machine, vendor),
+                    eye: eyeOf(name),
+                    now: now,
+                    cause: cause,
+                  ),
+              // Each it refused the token of after it was added, in its
+              // place, whether its row is opened or not (S779).
+              for (final each
+                  in providerOf(machine, kind)?.refused ??
+                      const <RefusedSubscription>[])
+                _SubscriptionBlock(
+                  key: ValueKey(('refused', each.id)),
+                  subscription: Subscription(
+                    vendor: kind,
+                    name: each.name,
+                    id: each.id,
+                  ),
+                  vendor: vendor,
+                  now: now,
+                  first: false,
+                  onAgain: () => onAdd(each),
                 ),
-                vendor: vendor,
-                now: now,
-                first: false,
-                onAgain: () => onAdd(each),
-              ),
-            if (resets != null)
-              _Resets(
-                key: const ValueKey(#resets),
-                vendor: vendor,
-                left: resets,
-                firstExpires: provider?.firstResetExpires,
-                now: now,
-                // Reset now would spend one for nothing while every window
-                // reads all left (n6).
-                nothingUsed: nothingUsed(machine, kind),
-              ),
-          ],
+              if (resets != null)
+                _Resets(
+                  key: const ValueKey(#resets),
+                  vendor: vendor,
+                  left: resets,
+                  firstExpires: provider?.firstResetExpires,
+                  now: now,
+                  // Reset now would spend one for nothing while every window
+                  // reads all left (n6).
+                  nothingUsed: nothingUsed(machine, kind),
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -751,9 +755,8 @@ class _Window extends HookWidget {
         ),
       );
       if (eye == null) return row;
-      return MouseRegion(
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
+      return RestedRow(
+        onRest: (rests) => hovered.value = rests,
         child: RowGround(on: hovered.value, out: _groundOut, child: row),
       );
     }
@@ -1258,9 +1261,10 @@ class _SubscriptionBlock extends HookWidget {
           ),
       ],
     );
-    return MouseRegion(
-      onEnter: (_) => resting.value = true,
-      onExit: (_) => resting.value = false,
+    return RestedRow(
+      // The keyboard's row is its head, or a window of it.
+      isRow: false,
+      onRest: (rests) => resting.value = rests,
       // On its ground while the pointer rests on one that has a Remove, or
       // its question is open (design page 83's `.gs.hv`), a share of a
       // row's, with a row's corner (S411).
@@ -1278,10 +1282,12 @@ class _SubscriptionBlock extends HookWidget {
                 height: TextSize.box(context, _head),
                 child: id == null
                     ? head
-                    : GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onLongPress: sheet ? () => asked.value++ : null,
-                        child: head,
+                    : RestedRow(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onLongPress: sheet ? () => asked.value++ : null,
+                          child: head,
+                        ),
                       ),
               ),
               if (under)

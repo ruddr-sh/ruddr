@@ -1361,6 +1361,8 @@ class DecisionHeadMarks extends StatelessWidget {
       );
       if (go == null) return text;
       return TouchTarget(
+        // The link in it is a screen reader's by itself.
+        apart: false,
         child: HeadLink(
           label: goes,
           onPressed: go,
@@ -2258,22 +2260,24 @@ class _PassedBand extends ConsumerWidget {
             ),
           ),
           if (!passed.onPage || passed.refusal != null)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Unselected(
-                child: GestureDetector(
-                  onTap: openAnswered,
-                  child: Semantics(
-                    link: true,
-                    child: Text(
-                      'Open $code',
-                      style: TextStyle(
-                        fontSize: FontSizes.s,
-                        height: 1.35,
-                        fontWeight: FontWeight.w500,
-                        color: palette.ink,
-                        decoration: TextDecoration.underline,
-                        decorationColor: palette.line2,
+            TouchTarget.heard(
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: Unselected(
+                  child: GestureDetector(
+                    onTap: openAnswered,
+                    child: Semantics(
+                      link: true,
+                      child: Text(
+                        'Open $code',
+                        style: TextStyle(
+                          fontSize: FontSizes.s,
+                          height: 1.35,
+                          fontWeight: FontWeight.w500,
+                          color: palette.ink,
+                          decoration: TextDecoration.underline,
+                          decorationColor: palette.line2,
+                        ),
                       ),
                     ),
                   ),
@@ -2521,72 +2525,57 @@ class _Switch<T> extends StatelessWidget {
         spacing: 2,
         children: [
           for (final value in values)
-            Semantics(
-              button: true,
-              selected: value == chosen,
+            Control(
+              says: ControlSays.label,
               label: label(value),
+              selected: value == chosen,
               onTap: () => onChosen(value),
-              excludeSemantics: true,
-              child: Unselected(
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: () => onChosen(value),
-                    child: StateFade(
-                      on: value == chosen,
-                      builder: (context, t, _) {
-                        final icon = glyph?.call(value);
-                        return Container(
-                          height: tall,
-                          width: icon == null ? null : (large ? 30 : 24),
-                          padding: icon == null
-                              ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
-                              : null,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: palette.page.withValues(alpha: t),
-                            borderRadius: BorderRadius.circular(
-                              Radii.inside(well, 2),
+              words: ControlWords.apart,
+              least: 0,
+              child: StateFade(
+                on: value == chosen,
+                builder: (context, t, _) {
+                  final icon = glyph?.call(value);
+                  return Container(
+                    height: tall,
+                    width: icon == null ? null : (large ? 30 : 24),
+                    padding: icon == null
+                        ? EdgeInsets.symmetric(horizontal: large ? 9 : 8)
+                        : null,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: palette.page.withValues(alpha: t),
+                      borderRadius: BorderRadius.circular(
+                        Radii.inside(well, 2),
+                      ),
+                      boxShadow: [
+                        for (final shadow in Shadows.raised(brightness))
+                          BoxShadow(
+                            color: shadow.color.withValues(
+                              alpha: shadow.color.a * t,
                             ),
-                            boxShadow: [
-                              for (final shadow in Shadows.raised(brightness))
-                                BoxShadow(
-                                  color: shadow.color.withValues(
-                                    alpha: shadow.color.a * t,
-                                  ),
-                                  offset: shadow.offset,
-                                  blurRadius: shadow.blurRadius,
-                                ),
-                            ],
+                            offset: shadow.offset,
+                            blurRadius: shadow.blurRadius,
                           ),
-                          child: icon != null
-                              ? Glyph(
-                                  icon,
-                                  size: 13,
-                                  color: Color.lerp(
-                                    palette.ink2,
-                                    palette.ink,
-                                    t,
-                                  ),
-                                )
-                              : Text(
-                                  label(value),
-                                  style: TextStyle(
-                                    fontSize: large ? 12.5 : 11.5,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1,
-                                    color: Color.lerp(
-                                      palette.ink2,
-                                      palette.ink,
-                                      t,
-                                    ),
-                                  ),
-                                ),
-                        );
-                      },
+                      ],
                     ),
-                  ),
-                ),
+                    child: icon != null
+                        ? Glyph(
+                            icon,
+                            size: 13,
+                            color: Color.lerp(palette.ink2, palette.ink, t),
+                          )
+                        : Text(
+                            label(value),
+                            style: TextStyle(
+                              fontSize: large ? 12.5 : 11.5,
+                              fontWeight: FontWeight.w500,
+                              height: 1,
+                              color: Color.lerp(palette.ink2, palette.ink, t),
+                            ),
+                          ),
+                  );
+                },
               ),
             ),
         ],
@@ -2776,57 +2765,62 @@ class _OptionState extends State<_Option> {
     // choice made, with what it holds read after it; in brief, a button
     // that says it all, ticked or not once it can't be chosen.
     final brief = onOpen != null;
-    return Semantics(
-      container: true,
-      explicitChildNodes: !brief,
-      label: brief ? null : '${option.id}. ${option.title ?? ''}',
-      button: brief ? true : null,
-      selected: brief ? says.ticked || says.picked : null,
-      checked: brief && !_locked ? null : says.ticked || says.picked,
-      inMutuallyExclusiveGroup: brief
-          ? null
-          : look.decision.kind == DecisionKind.one,
-      enabled: onTap != null,
-      // In brief its own tap says it.
-      onTap: brief ? null : onTap,
-      child: MouseRegion(
-        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: Unselected(
-          joins: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            excludeFromSemantics: !brief,
-            // Its ground takes the raised hover's tint while the pointer is
-            // on one that takes a pick, and the accent's once it is picked
-            // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
-            // of state.
-            child: _PatchFlash(
-              patched: look.patched[option.id],
-              radius: radius,
-              child: StateFade(
-                on: _hovered && onPick != null,
-                builder: (context, hover, body) => StateFade(
-                  on: says.picked,
-                  builder: (context, on, body) => Container(
-                    padding: padding,
-                    decoration: BoxDecoration(
-                      color: Color.lerp(
-                        Color.lerp(palette.surface, palette.hoverRaised, hover),
-                        palette.accentSoft,
-                        on,
+    return TouchTarget.heard(
+      child: Semantics(
+        explicitChildNodes: !brief,
+        label: brief ? null : '${option.id}. ${option.title ?? ''}',
+        button: brief ? true : null,
+        selected: brief ? says.ticked || says.picked : null,
+        checked: brief && !_locked ? null : says.ticked || says.picked,
+        inMutuallyExclusiveGroup: brief
+            ? null
+            : look.decision.kind == DecisionKind.one,
+        enabled: onTap != null,
+        // In brief its own tap says it.
+        onTap: brief ? null : onTap,
+        child: MouseRegion(
+          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: Unselected(
+            joins: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onTap,
+              excludeFromSemantics: !brief,
+              // Its ground takes the raised hover's tint while the pointer is
+              // on one that takes a pick, and the accent's once it is picked
+              // (the page's `.dopt:hover` and `.dopt.on`), each as a small change
+              // of state.
+              child: _PatchFlash(
+                patched: look.patched[option.id],
+                radius: radius,
+                child: StateFade(
+                  on: _hovered && onPick != null,
+                  builder: (context, hover, body) => StateFade(
+                    on: says.picked,
+                    builder: (context, on, body) => Container(
+                      padding: padding,
+                      decoration: BoxDecoration(
+                        color: Color.lerp(
+                          Color.lerp(
+                            palette.surface,
+                            palette.hoverRaised,
+                            hover,
+                          ),
+                          palette.accentSoft,
+                          on,
+                        ),
+                        borderRadius: radius,
                       ),
-                      borderRadius: radius,
+                      child: body,
                     ),
                     child: body,
                   ),
-                  child: body,
+                  child: brief
+                      ? _brief(palette, says)
+                      : _whole(palette, says, column: column, padding: padding),
                 ),
-                child: brief
-                    ? _brief(palette, says)
-                    : _whole(palette, says, column: column, padding: padding),
               ),
             ),
           ),

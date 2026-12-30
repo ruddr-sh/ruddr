@@ -193,4 +193,64 @@ void main() {
       ]);
     },
   );
+
+  testWidgets(
+    "Given Design pages' threads on the phone, one that waits on you with your question, a short answer that its line holds whole, then another and its answer, "
+    'when its chat shows them, '
+    'then a screen reader hears a name for each thing it can press.',
+    (tester) async {
+      final said = [
+        you(long('Does the picker keep the pick?')),
+        them('Yes, once.'),
+        you('And when the model is null?'),
+        them('It never is.'),
+      ];
+      final thread = chatThreadSaying(said);
+      await startThreadedPhone(tester, chatSaying(thread, said));
+
+      await goThrough(tester, PanelKind.threads);
+      await settle(tester);
+
+      expect(
+        (
+          line: standsIn(tester, cardOf(thread))[1],
+          unnamed: unnamedScreenControls(
+            screenReaderNodes().map((node) => node.getSemanticsData()),
+          ).length,
+        ),
+        (line: 'line Yes, once.', unnamed: 0),
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Design pages' threads on the phone, one that waits on you with your question, its answer, then another and its answer, "
+    "when the first answer's line is tapped, "
+    'then a screen reader hears a name for each thing it can press.',
+    (tester) async {
+      final said = [
+        you(long('Does the picker keep the pick?')),
+        them(long('Yes, once.')),
+        you('And when the model is null?'),
+        them('It never is.'),
+      ];
+      final thread = chatThreadSaying(said);
+      await startThreadedPhone(tester, chatSaying(thread, said));
+      await goThrough(tester, PanelKind.threads);
+      await settle(tester);
+
+      await tester.tap(earlierLine(cardOf(thread), 'Yes, once.'));
+      await settle(tester);
+
+      expect(
+        (
+          line: standsIn(tester, cardOf(thread))[1],
+          unnamed: unnamedScreenControls(
+            screenReaderNodes().map((node) => node.getSemanticsData()),
+          ).length,
+        ),
+        (line: 'opened Yes, once.', unnamed: 0),
+      );
+    },
+  );
 }

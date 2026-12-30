@@ -1109,6 +1109,8 @@ class _InfoLineState extends ConsumerState<InfoLine> {
       void copy() => unawaited(Clipboard.setData(ClipboardData(text: path)));
       Widget acting = TouchTarget(
         active: acts,
+        // A line, whose menu is said of it from outside.
+        apart: false,
         child: MouseRegion(
           cursor: acts ? SystemMouseCursors.click : MouseCursor.defer,
           onEnter: (_) => setState(() => _hovered = true),
@@ -2118,14 +2120,16 @@ class InfoLineOpens extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onOpen,
-        child: child,
+  Widget build(BuildContext context) => TouchTarget.heard(
+    child: Semantics(
+      button: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onOpen,
+          child: child,
+        ),
       ),
     ),
   );

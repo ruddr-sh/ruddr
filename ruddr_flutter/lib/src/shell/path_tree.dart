@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../model/files.dart' show FilesEntry;
 import '../theme/palette.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart' show lineRatioOf;
 import 'list_groups.dart' show ListRowGround;
 import 'project_view.dart' show HangLine;
@@ -131,40 +132,45 @@ class PathTreeRow extends HookWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final depth = this.depth ?? lines.length;
-    return Semantics(
-      button: true,
-      label: label,
-      value: value,
-      selected: selected,
-      expanded: expanded,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: ListRowGround(
-        padding: EdgeInsets.zero,
-        ground: ground,
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        label: label,
+        value: value,
+        selected: selected,
+        expanded: expanded,
         onTap: onTap,
-        onHover: (on) => hovered.value = on,
-        child: SizedBox(
-          height: height,
-          child: CustomPaint(
-            painter: lines.isEmpty
-                ? null
-                : TreeLinesPainter(
-                    lines: lines,
-                    color: palette.line2,
-                    ratio: lineRatioOf(context),
-                  ),
-            child: Padding(
-              padding: EdgeInsets.only(left: TreeSizes.leadAt(depth), right: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: TreeSizes.lead,
-                    child: Center(child: lead),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(child: builder(context, hovered.value)),
-                ],
+        excludeSemantics: true,
+        child: ListRowGround(
+          padding: EdgeInsets.zero,
+          ground: ground,
+          onTap: onTap,
+          onHover: (on) => hovered.value = on,
+          child: SizedBox(
+            height: height,
+            child: CustomPaint(
+              painter: lines.isEmpty
+                  ? null
+                  : TreeLinesPainter(
+                      lines: lines,
+                      color: palette.line2,
+                      ratio: lineRatioOf(context),
+                    ),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: TreeSizes.leadAt(depth),
+                  right: 8,
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: TreeSizes.lead,
+                      child: Center(child: lead),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(child: builder(context, hovered.value)),
+                  ],
+                ),
               ),
             ),
           ),

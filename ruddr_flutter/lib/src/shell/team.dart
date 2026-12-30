@@ -458,10 +458,12 @@ class _TeamAvatarsState extends State<TeamAvatars>
   Widget _faceOf(GlideItem item) => Leaving(
     leaves: item.leaving,
     child: switch ((item.child, widget.onTap)) {
-      (_Face(:final member) && final face, final onTap?) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onTap(member),
-        child: MouseRegion(cursor: SystemMouseCursors.click, child: face),
+      (_Face(:final member) && final face, final onTap?) => TouchTarget.heard(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onTap(member),
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: face),
+        ),
       ),
       (final avatar, _) => avatar,
     },

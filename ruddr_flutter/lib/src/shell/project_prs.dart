@@ -25,6 +25,7 @@ import '../widgets/github_face.dart';
 import '../widgets/glyph.dart';
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
 import 'github_reach.dart';
@@ -1270,20 +1271,22 @@ class _IssueBadgeState extends ConsumerState<IssueBadge> {
     final opens = _opens;
     Widget clicks(Widget child) => opens == null
         ? child
-        : MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (tap) => _clicked = tap.globalPosition,
-              onTap: () {
-                final box = context.findRenderObject()! as RenderBox;
-                // By a key, from its middle.
-                opens(
-                  _clicked ?? box.localToGlobal(box.size.center(Offset.zero)),
-                );
-                _clicked = null;
-              },
-              child: child,
+        : TouchTarget.heard(
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (tap) => _clicked = tap.globalPosition,
+                onTap: () {
+                  final box = context.findRenderObject()! as RenderBox;
+                  // By a key, from its middle.
+                  opens(
+                    _clicked ?? box.localToGlobal(box.size.center(Offset.zero)),
+                  );
+                  _clicked = null;
+                },
+                child: child,
+              ),
             ),
           );
     return Popover(

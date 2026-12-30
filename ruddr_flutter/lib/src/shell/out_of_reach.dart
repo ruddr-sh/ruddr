@@ -512,28 +512,30 @@ class UnreachedFoot extends HookConsumerWidget {
           : sleptLabelChanges(asleep.since, now),
     );
     final tailscale = onTailscale(ref.watch(serverAddressProvider));
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: ref.read(serverReachProvider.notifier).tryNow,
-        child: asleep != null
-            ? PhoneFootWords(
-                words: _asleepWords(
-                  asleep.name ?? ref.watch(machineCalledProvider),
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: ref.read(serverReachProvider.notifier).tryNow,
+          child: asleep != null
+              ? PhoneFootWords(
+                  words: _asleepWords(
+                    asleep.name ?? ref.watch(machineCalledProvider),
+                  ),
+                  detail:
+                      'since ${sleptLabel(asleep.since, now, Hours.of(context))}',
+                  glyph: Glyphs.moon,
+                  glyphInk: Palette.of(context).ink3,
+                )
+              : PhoneFootWords(
+                  words: _unreachedWords,
+                  detail: [
+                    if (tailscale) _tailscaleWords,
+                    tryingAgain(reach, now),
+                  ].join(' · '),
                 ),
-                detail:
-                    'since ${sleptLabel(asleep.since, now, Hours.of(context))}',
-                glyph: Glyphs.moon,
-                glyphInk: Palette.of(context).ink3,
-              )
-            : PhoneFootWords(
-                words: _unreachedWords,
-                detail: [
-                  if (tailscale) _tailscaleWords,
-                  tryingAgain(reach, now),
-                ].join(' · '),
-              ),
+        ),
       ),
     );
   }

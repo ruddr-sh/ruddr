@@ -20,6 +20,7 @@ import '../model/thread.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/popover.dart';
 import '../widgets/primary_key.dart';
@@ -714,18 +715,15 @@ class AnswersLine extends ConsumerWidget {
       );
     }
     return Popover(
-      anchor: (context, toggle) => Semantics(
-        button: true,
+      anchor: (context, toggle) => Control(
+        says: ControlSays.label,
         label: name == null
             ? 'Choose which chat answers'
             : '$name answers: choose another',
         onTap: toggle,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: toggle,
-          child: MouseRegion(cursor: SystemMouseCursors.click, child: words),
-        ),
+        opaque: true,
+        least: 0,
+        child: words,
       ),
       panel: (context, close) => MenuPanel(
         sheetTitle: const SheetTitle(title: Text('Who answers')),

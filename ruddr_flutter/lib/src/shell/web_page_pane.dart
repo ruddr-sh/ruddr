@@ -647,18 +647,20 @@ class _LineLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Semantics(
-      link: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Text(
-            label,
-            style: style.copyWith(
-              color: palette.ink,
-              decoration: TextDecoration.underline,
-              decorationColor: palette.accent,
+    return TouchTarget.heard(
+      child: Semantics(
+        link: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: onTap,
+            child: Text(
+              label,
+              style: style.copyWith(
+                color: palette.ink,
+                decoration: TextDecoration.underline,
+                decorationColor: palette.accent,
+              ),
             ),
           ),
         ),
@@ -2231,9 +2233,9 @@ class _MoreTabs extends ConsumerWidget {
     final palette = Palette.of(context);
     return Popover(
       toEnd: true,
-      anchor: (context, toggle) => Semantics(
-        button: true,
-        child: TouchTarget(
+      anchor: (context, toggle) => TouchTarget(
+        child: Semantics(
+          button: true,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: GestureDetector(
@@ -2714,55 +2716,57 @@ class NewPageOptions extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (typed.isNotEmpty)
-                Semantics(
-                  button: true,
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: ref.read(liveNewPageProvider.notifier).go,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 9,
-                        ),
-                        decoration: ControlDecoration(color: palette.hover),
-                        child: Row(
-                          spacing: 10,
-                          children: [
-                            Glyph(
-                              address == null ? Glyphs.search : Glyphs.web,
-                              size: 14,
-                              color: palette.ink3,
-                            ),
-                            Expanded(
-                              child: Text.rich(
-                                address == null
-                                    ? TextSpan(
-                                        text: 'Search for ',
-                                        children: [
-                                          TextSpan(
-                                            text: typed,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
-                                      )
-                                    : TextSpan(
-                                        text: addressShownOf(address),
-                                        style: const TextStyle(
-                                          fontFamily: Fonts.mono,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: words,
+                TouchTarget.heard(
+                  child: Semantics(
+                    button: true,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: ref.read(liveNewPageProvider.notifier).go,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                          decoration: ControlDecoration(color: palette.hover),
+                          child: Row(
+                            spacing: 10,
+                            children: [
+                              Glyph(
+                                address == null ? Glyphs.search : Glyphs.web,
+                                size: 14,
+                                color: palette.ink3,
                               ),
-                            ),
-                            Text('Enter', style: small),
-                          ],
+                              Expanded(
+                                child: Text.rich(
+                                  address == null
+                                      ? TextSpan(
+                                          text: 'Search for ',
+                                          children: [
+                                            TextSpan(
+                                              text: typed,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : TextSpan(
+                                          text: addressShownOf(address),
+                                          style: const TextStyle(
+                                            fontFamily: Fonts.mono,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: words,
+                                ),
+                              ),
+                              Text('Enter', style: small),
+                            ],
+                          ),
                         ),
                       ),
                     ),

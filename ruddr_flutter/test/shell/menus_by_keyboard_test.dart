@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/account.dart' show SignedOut;
+import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind, RunsOn;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LivePageRow;
 import 'package:ruddr_flutter/src/shell/whats_new.dart' show WhatsNewSheet;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -17,6 +18,8 @@ import '../support/changes_fixtures.dart';
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart';
 import '../support/goals.dart';
+import '../support/handover_fixtures.dart';
+import '../support/key_stops.dart' show heardKeyed, pressOn, tabTo;
 import '../support/keys.dart' show pressKey;
 import '../support/menu_keys.dart';
 import '../support/motion.dart';
@@ -236,18 +239,26 @@ void main() {
     expect(reached, unorderedEquals(pressable));
   });
 
-  group("Given an agent's card open on Claude,", () {
-    Future<void> open(WidgetTester tester) async {
-      await openDesignPages(
+  testWidgets(
+    "Given an agent's card open on Claude, its server one that moves a chat to another agent, "
+    'when its agents are walked by ↓, '
+    'then the keyboard comes on each of them.',
+    (tester) async {
+      await pumpApp(
         tester,
-        backendOn(PickerPage.designPages, [claudeBeyondItsTabs]),
+        backend: HandoverPage.backend(
+          HandoverPage.designPagesOn(
+            AgentKind.claude,
+            version: '2.1.356',
+            runsOn: const RunsOn('Opus', 'high'),
+          ),
+          agents: HandoverPage.takingOver(FakeAgents.all),
+          codexOwn: null,
+        ),
+        clock: drawingClock(HandoverPage.now),
       );
+      await showChat(tester, HandoverPage.chat);
       await openCard(tester);
-    }
-
-    testWidgets('when its agents are walked by ↓, '
-        'then the keyboard comes on each of them.', (tester) async {
-      await open(tester);
       await openAgents(tester);
       final pressable = pressableInMenu();
 
@@ -255,25 +266,30 @@ void main() {
 
       expect(reached.length, greaterThan(1));
       expect(reached, unorderedEquals(pressable));
-    });
+    },
+  );
 
-    testWidgets('when 4 is typed in its models, ↓ pressed twice, then Enter, '
-        'then the second model it found is picked.', (tester) async {
-      await open(tester);
-      await searchModels(tester);
-      tester.testTextInput.enterText('4');
-      await settle(tester);
-      final found = [
-        for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
-          item.label,
-      ];
+  testWidgets("Given an agent's card open on Claude, "
+      'when 4 is typed in its models, ↓ pressed twice, then Enter, '
+      'then the second model it found is picked.', (tester) async {
+    await openDesignPages(
+      tester,
+      backendOn(PickerPage.designPages, [claudeBeyondItsTabs]),
+    );
+    await openCard(tester);
+    await searchModels(tester);
+    tester.testTextInput.enterText('4');
+    await settle(tester);
+    final found = [
+      for (final item in tester.widgetList<MenuItem>(find.byType(MenuItem)))
+        item.label,
+    ];
 
-      await downBy(tester, 2);
-      await pressInMenu(tester, LogicalKeyboardKey.enter);
+    await downBy(tester, 2);
+    await pressInMenu(tester, LogicalKeyboardKey.enter);
 
-      expect(found, ['Opus 4.8', 'Haiku 4.5']);
-      expect(rowsOf(tester).first.chosen, 'Haiku 4.5');
-    });
+    expect(found, ['Opus 4.8', 'Haiku 4.5']);
+    expect(rowsOf(tester).first.chosen, 'Haiku 4.5');
   });
 
   testWidgets("Given Search's box on Claude, which keeps goals and loops, "
@@ -392,21 +408,22 @@ void main() {
   });
 
   testWidgets(
-    "Given a file open in Files, its path's first folder's menu open, "
-    'when Enter is pressed on the folder in it, '
-    'then the keyboard is on the first of what that folder holds.',
+    "Given a file open in Files, the menu of what stands beside its path's first folder open, "
+    'when Enter is pressed on ruddr_server, the last in it, '
+    'then the keyboard is on hooks, the first of what that folder holds.',
     (tester) async {
       await showNestedFile(tester, NestedCode.filesBackend());
       await tester.tap(pathSegment('lib'));
       await letPageSettle(tester);
-      await downBy(tester, pressableInMenu().indexOf('src') + 1);
+      final beside = pressableInMenu();
+      await downBy(tester, beside.length);
       final folder = keyboardOn();
 
       await pressInMenu(tester, LogicalKeyboardKey.enter);
 
-      expect(folder, 'src');
-      expect(pressableInMenu(), isNot(contains('src')));
-      expect(keyboardOn(), pressableInMenu().first);
+      expect((beside.last, folder), ('ruddr_server', 'ruddr_server'));
+      expect(pressableInMenu(), ['hooks', 'lib', 'test']);
+      expect(keyboardOn(), 'hooks');
     },
   );
 
@@ -450,6 +467,23 @@ void main() {
       expect(reached, unorderedEquals(pressable));
     },
   );
+
+  testWidgets("Given Design pages open, the keyboard on its header's ⋯, "
+      'when Enter opens its menu, '
+      'then a screen reader hears the keyboard on its first item alone.', (
+    tester,
+  ) async {
+    await showAgentsPage(
+      tester,
+      AgentsPage.backend(),
+      chat: ChatState.designPages.id,
+    );
+    await tabTo(tester, headerMenu);
+
+    await pressOn(tester, LogicalKeyboardKey.enter);
+
+    expect(heardKeyed(), [pressableInMenu().first]);
+  });
 
   testWidgets("Given a change of What's new selected, its menu open, "
       'when ↓ and Enter are pressed, '

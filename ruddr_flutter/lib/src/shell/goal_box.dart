@@ -253,6 +253,8 @@ class _AimMenu extends HookConsumerWidget {
           ? [
               for (final every in loopIntervals)
                 MenuItem(
+                  // Others than the two before, the keyboard on the first.
+                  key: ValueKey(every),
                   label: everyLabel(every),
                   chosen: aim == LoopAim(every),
                   onTap: () {

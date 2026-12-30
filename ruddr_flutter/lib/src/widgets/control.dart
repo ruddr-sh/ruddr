@@ -270,6 +270,9 @@ class _ControlState extends State<Control>
   VoidCallback? get keyPress => widget.onTap;
 
   @override
+  bool get keyIsRow => widget.hoversByKeys && widget.onTap == null;
+
+  @override
   bool get keyChosen => widget.selected ?? false;
 
   @override
@@ -464,11 +467,10 @@ class _ControlState extends State<Control>
     };
     control = switch ((shown, widget.says)) {
       // What screen readers find of one that shows and hides, shown or not,
-      // the one node as it comes to show and goes, which their focus stays
-      // on; its fade and its tip within it, built while it shows and fades
-      // as [Control.rest] says.
+      // the one node as it comes to show and goes, its touch room's, which
+      // their focus stays on; its fade and its tip within it, built while it
+      // shows and fades as [Control.rest] says.
       (final shown?, _) => Semantics(
-        container: true,
         button: true,
         label: widget.label ?? widget.tip,
         value: widget.value,
@@ -545,10 +547,10 @@ class _ControlState extends State<Control>
       near: widget.near,
       // A button is heard by itself wherever it stands, one heard by its
       // label alone too, as a decision's pin. A list's row takes what's said
-      // of it from outside, as its menu; and one that shows and goes is its
-      // own node already, shown or not.
+      // of it from outside, as its menu; and one that shows and goes is one
+      // node, shown or not.
       apart:
-          shown == null &&
+          shown != null ||
           switch (widget.says) {
             ControlSays.button => true,
             ControlSays.label => !widget.restsOnMove,

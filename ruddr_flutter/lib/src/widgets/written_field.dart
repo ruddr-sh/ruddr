@@ -5,6 +5,18 @@ import 'package:flutter/widgets.dart';
 /// it's in none. What scrolls it keeps where it stands ([StillList.read],
 /// [GlideList.holdsSight], the code's rows; A721).
 RenderObject? writtenField() {
+  final at = _keysAt();
+  return at?.findAncestorWidgetOfExactType<EditableText>() == null
+      ? null
+      : at!.findRenderObject();
+}
+
+/// That field itself; null while your cursor is in none.
+EditableTextState? writtenBox() =>
+    _keysAt()?.findAncestorStateOfType<EditableTextState>();
+
+/// What has the keys, to look up from; null while nothing has.
+BuildContext? _keysAt() {
   final at = FocusManager.instance.primaryFocus?.context;
   if (at == null || !at.mounted) return null;
   // As a view goes, its place is read once what's over it has gone, the keys'
@@ -14,10 +26,7 @@ RenderObject? writtenField() {
     gone = !(at as Element).debugIsActive;
     return true;
   }());
-  if (gone) return null;
-  return at.findAncestorWidgetOfExactType<EditableText>() == null
-      ? null
-      : at.findRenderObject();
+  return gone ? null : at;
 }
 
 /// How far down [within] what draws [part] of it was last laid out, whatever

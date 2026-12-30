@@ -30,6 +30,7 @@ import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/thread_keyboard.dart';
+import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/laid_out.dart';
@@ -1589,22 +1590,24 @@ class ProjectLink extends HookConsumerWidget {
     );
     if (project == null) return named(palette.ink3);
     void open() => ref.read(railProvider.notifier).openProject(project);
-    return Semantics(
-      link: true,
-      label: name,
-      onTap: open,
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: open,
-          child: StateFade(
-            on: hovered.value,
-            builder: (context, t, _) =>
-                named(Color.lerp(palette.ink3, palette.ink, t)),
+    return TouchTarget.heard(
+      child: Semantics(
+        link: true,
+        label: name,
+        onTap: open,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hovered.value = true,
+          onExit: (_) => hovered.value = false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: open,
+            child: StateFade(
+              on: hovered.value,
+              builder: (context, t, _) =>
+                  named(Color.lerp(palette.ink3, palette.ink, t)),
+            ),
           ),
         ),
       ),

@@ -18,8 +18,10 @@ import '../widgets/buttons.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList, TapShows;
 import '../widgets/pending_dim.dart';
 import '../widgets/reported.dart';
+import '../widgets/rested_row.dart';
 import '../widgets/shown_fade.dart';
 import '../widgets/whole_pixels.dart';
 import 'chat_draws.dart' show drawnOf;
@@ -193,92 +195,95 @@ class DecisionThread extends HookConsumerWidget {
     }
 
     final goings = notesGoing(ref, decision.id, view);
-    final column = GlideColumn(
-      gap: 12,
-      still: true,
-      children: [
-        KeyedSubtree(
-          key: const ValueKey('heading'),
-          child: Row(
-            spacing: 8,
-            children: [
-              Text(
-                'Thread'.toUpperCase(),
-                semanticsLabel: 'Thread',
-                style: TextStyle(
-                  fontSize: FontSizes.xs,
-                  fontWeight: FontWeight.w600,
-                  height: 1.3,
-                  letterSpacing: .08 * FontSizes.xs,
-                  color: palette.ink3,
-                ),
-              ),
-              if (talk > 0)
+    final column = KeyList.whole(
+      newest: true,
+      child: GlideColumn(
+        gap: 12,
+        still: true,
+        children: [
+          KeyedSubtree(
+            key: const ValueKey('heading'),
+            child: Row(
+              spacing: 8,
+              children: [
                 Text(
-                  '· $talk',
+                  'Thread'.toUpperCase(),
+                  semanticsLabel: 'Thread',
                   style: TextStyle(
-                    fontFamily: Fonts.mono,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    height: 1,
+                    fontSize: FontSizes.xs,
+                    fontWeight: FontWeight.w600,
+                    height: 1.3,
+                    letterSpacing: .08 * FontSizes.xs,
                     color: palette.ink3,
                   ),
                 ),
-            ],
-          ),
-        ),
-        if (from != null)
-          KeyedSubtree(key: const ValueKey('from'), child: from),
-        // A note on its way is the thread's first, where it will stand.
-        if (entries.isEmpty && goings.isEmpty && from == null)
-          Text(
-            write
-                ? 'No notes yet. Pin one to an option, a capture or the '
-                      'question.'
-                : 'No notes yet.',
-            key: const ValueKey('none'),
-            style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-          ),
-        // Each by its own, so that one deleted leaves alone; yours by the
-        // id they were sent with (S491), the one they were drawn by on
-        // their way, so that they take its place there (A338).
-        for (final (_, entry) in entries)
-          KeyedSubtree(
-            key: switch (entry.sendId) {
-              final sendId? => ValueKey(('sent', sendId)),
-              null => ValueKey(entry.id ?? (entry.kind, entry.at)),
-            },
-            child: waitingOf(entry),
-          ),
-        // Then your notes on their way, as the notes they will be, dimmed
-        // as the chat draws a message of yours on its way, with no line,
-        // until the note each made takes its place (A338); and an answer of
-        // yours alike, so that one the decision closed under stands there
-        // until the server takes it or refuses it (A568).
-        for (final going in goings)
-          KeyedSubtree(
-            key: ValueKey(('sent', going.sendId)),
-            child: WaitingToSend(
-              waits: false,
-              child: _EntryOf(
-                decision: decision,
-                view: view,
-                entry: DecisionEntry(
-                  kind: going.options == null
-                      ? DecisionEntryKind.note
-                      : DecisionEntryKind.answer,
-                  at: going.at,
-                  pin: going.pin,
-                  options: going.options ?? const [],
-                  text: going.words,
-                  chips: going.chips,
-                ),
-                going: going,
-                now: now,
-              ),
+                if (talk > 0)
+                  Text(
+                    '· $talk',
+                    style: TextStyle(
+                      fontFamily: Fonts.mono,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      height: 1,
+                      color: palette.ink3,
+                    ),
+                  ),
+              ],
             ),
           ),
-      ],
+          if (from != null)
+            KeyedSubtree(key: const ValueKey('from'), child: from),
+          // A note on its way is the thread's first, where it will stand.
+          if (entries.isEmpty && goings.isEmpty && from == null)
+            Text(
+              write
+                  ? 'No notes yet. Pin one to an option, a capture or the '
+                        'question.'
+                  : 'No notes yet.',
+              key: const ValueKey('none'),
+              style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+            ),
+          // Each by its own, so that one deleted leaves alone; yours by the
+          // id they were sent with (S491), the one they were drawn by on
+          // their way, so that they take its place there (A338).
+          for (final (_, entry) in entries)
+            KeyedSubtree(
+              key: switch (entry.sendId) {
+                final sendId? => ValueKey(('sent', sendId)),
+                null => ValueKey(entry.id ?? (entry.kind, entry.at)),
+              },
+              child: waitingOf(entry),
+            ),
+          // Then your notes on their way, as the notes they will be, dimmed
+          // as the chat draws a message of yours on its way, with no line,
+          // until the note each made takes its place (A338); and an answer of
+          // yours alike, so that one the decision closed under stands there
+          // until the server takes it or refuses it (A568).
+          for (final going in goings)
+            KeyedSubtree(
+              key: ValueKey(('sent', going.sendId)),
+              child: WaitingToSend(
+                waits: false,
+                child: _EntryOf(
+                  decision: decision,
+                  view: view,
+                  entry: DecisionEntry(
+                    kind: going.options == null
+                        ? DecisionEntryKind.note
+                        : DecisionEntryKind.answer,
+                    at: going.at,
+                    pin: going.pin,
+                    options: going.options ?? const [],
+                    text: going.words,
+                    chips: going.chips,
+                  ),
+                  going: going,
+                  now: now,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
     if (!ruled) return column;
     return Container(
@@ -741,12 +746,11 @@ class WaitingToSend extends HookConsumerWidget {
         if (waits) tapped.value = marked.marked;
         return false;
       },
-      child: MouseRegion(
-        onEnter: (_) => hovered.value = true,
-        onExit: (_) => hovered.value = false,
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onTap: waits ? () => tapped.value = !tapped.value : null,
+      child: RestedRow(
+        isRow: !edits,
+        onRest: (rests) => hovered.value = rests,
+        child: _TapShown(
+          onTap: waits && !edits ? () => tapped.value = !tapped.value : null,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -831,6 +835,26 @@ class WaitingToSend extends HookConsumerWidget {
       ),
     );
   }
+}
+
+/// [child], whose buttons a tap on it shows, [onTap], which the keyboard shows
+/// by being on it ([TapShows]).
+class _TapShown extends StatelessWidget {
+  const _TapShown({required this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TapShows(
+    onTap: onTap,
+    child: GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: onTap,
+      excludeFromSemantics: true,
+      child: child,
+    ),
+  );
 }
 
 /// Your words that wait for Send notes back in the box they were written

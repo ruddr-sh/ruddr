@@ -1332,66 +1332,67 @@ class NoteFold extends ConsumerWidget {
         color: faded ? palette.ink3 : palette.ink,
       ),
     );
-    return Semantics(
-      container: true,
-      button: true,
-      label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
-      onTap: onOpen,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              vertical: (threadFoldHeight - height) / 2,
-            ),
-            child: Container(
-              height: height,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: palette.page,
-                borderRadius: BorderRadius.circular(Radii.control(height)),
-                border: PixelBorder.allOf(context, color: palette.line2),
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
+        onTap: onOpen,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: (threadFoldHeight - height) / 2,
               ),
-              child: DefaultTextStyle.merge(
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    Glyph(
-                      note.open ? Glyphs.thread : Glyphs.check,
-                      size: 14,
-                      color: palette.ink3,
-                    ),
-                    if (chat != null) NoteFace(chat: chat),
-                    if (note.open) ...[
-                      Flexible(child: words),
-                      Expanded(
-                        child: switch (latest) {
-                          final words? => MessageLine(
-                            words,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: FontSizes.s,
-                              color: palette.ink3,
-                            ),
-                          ),
-                          null => const SizedBox.shrink(),
-                        },
+              child: Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: palette.page,
+                  borderRadius: BorderRadius.circular(Radii.control(height)),
+                  border: PixelBorder.allOf(context, color: palette.line2),
+                ),
+                child: DefaultTextStyle.merge(
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink2),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Glyph(
+                        note.open ? Glyphs.thread : Glyphs.check,
+                        size: 14,
+                        color: palette.ink3,
                       ),
-                    ] else
-                      Expanded(child: words),
-                    ?ThreadEnd.folded(
-                      threadSaysOf(ref, page, ReviewThread.ofNote(note)),
-                      open: note.open,
-                    ),
-                  ],
+                      if (chat != null) NoteFace(chat: chat),
+                      if (note.open) ...[
+                        Flexible(child: words),
+                        Expanded(
+                          child: switch (latest) {
+                            final words? => MessageLine(
+                              words,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: FontSizes.s,
+                                color: palette.ink3,
+                              ),
+                            ),
+                            null => const SizedBox.shrink(),
+                          },
+                        ),
+                      ] else
+                        Expanded(child: words),
+                      ?ThreadEnd.folded(
+                        threadSaysOf(ref, page, ReviewThread.ofNote(note)),
+                        open: note.open,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -2340,52 +2341,52 @@ class _QuestionCard extends ConsumerWidget {
       ref.watch(agentNameProvider(question.chat)),
       palette,
     );
-    final card = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: Unselected(
-        joins: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpen,
-          child: CardGround(
-            focused: false,
-            raised: unfolded && more != null,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                  child: ThreadLines(
-                    leading: Glyph(
-                      Glyphs.decide,
-                      size: 13,
-                      color: yours ? palette.accent : palette.ink3,
+    return TouchTarget.heard(
+      child: Semantics(
+        button: true,
+        label: question.codeLabel,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Unselected(
+            joins: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onOpen,
+              child: CardGround(
+                focused: false,
+                raised: unfolded && more != null,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: ThreadLines(
+                        leading: Glyph(
+                          Glyphs.decide,
+                          size: 13,
+                          color: yours ? palette.accent : palette.ink3,
+                        ),
+                        text: text,
+                        lead: '${question.codeLabel} · ',
+                        end: ThreadEnd.of((
+                          stands: stands,
+                          unread: false,
+                          late: false,
+                        )),
+                        on: on,
+                        faded: !question.open,
+                        weight: FontWeight.w500,
+                      ),
                     ),
-                    text: text,
-                    lead: '${question.codeLabel} · ',
-                    end: ThreadEnd.of((
-                      stands: stands,
-                      unread: false,
-                      late: false,
-                    )),
-                    on: on,
-                    faded: !question.open,
-                    weight: FontWeight.w500,
-                  ),
+                    Fold(child: unfolded ? more : null),
+                  ],
                 ),
-                Fold(child: unfolded ? more : null),
-              ],
+              ),
             ),
           ),
         ),
       ),
-    );
-    return Semantics(
-      container: true,
-      button: true,
-      label: question.codeLabel,
-      child: card,
     );
   }
 }

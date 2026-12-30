@@ -57,20 +57,23 @@ class TouchTarget extends SingleChildRenderObjectWidget {
     this.least = minTouch,
     this.reach = EdgeInsets.zero,
     this.near,
-    this.apart = false,
+    bool? apart,
     required Widget super.child,
-  }) : over = false;
+  }) : apart = apart ?? active,
+       over = false;
 
   /// A control that takes only what it draws, so that a touch on it stays
   /// its own, though it falls in the touch of a control beside it: the
-  /// field beside Send, say.
-  const TouchTarget.only({super.key, required Widget super.child})
-    : active = true,
-      least = 0,
-      reach = EdgeInsets.zero,
-      near = null,
-      apart = false,
-      over = false;
+  /// field beside Send, say, or a button, which is [apart].
+  const TouchTarget.only({
+    super.key,
+    this.apart = false,
+    required Widget super.child,
+  }) : active = true,
+       least = 0,
+       reach = EdgeInsets.zero,
+       near = null,
+       over = false;
 
   /// What stands over the screen's controls and isn't one, as the menu of
   /// the words you hold: a touch on what it draws stays there, though it falls
@@ -83,6 +86,20 @@ class TouchTarget extends SingleChildRenderObjectWidget {
       near = null,
       apart = false,
       over = true;
+
+  /// A button built by hand, for what the kit's `Control` can't be: it takes no
+  /// touch of its own, and screen readers find it by itself and hear when the
+  /// keyboard is on it, as they do the kit's (A696). With [apart] off, it's no
+  /// button now.
+  const TouchTarget.heard({
+    super.key,
+    this.apart = true,
+    required Widget super.child,
+  }) : active = false,
+       least = 0,
+       reach = EdgeInsets.zero,
+       near = null,
+       over = false;
 
   /// Whether it is a control now. One that does nothing at all, such as a
   /// run whose lines pass by, takes no touch beyond what it draws, so the
@@ -104,8 +121,11 @@ class TouchTarget extends SingleChildRenderObjectWidget {
   final double? near;
 
   /// Whether it's a node of its own for screen readers on the desktop too,
-  /// as on the phone: what it says is never joined to what stands beside it,
-  /// as the × of a search beside its field. A button's [Control] is.
+  /// as on the phone, [active] or not: what it says is never joined to what
+  /// stands beside it, as the × of a search beside its field, and it's the same
+  /// node as the keyboard comes on it. One that's [active] is, unless told not:
+  /// a list's row, which takes what's said of it from outside, as its menu, and
+  /// what stands round a control that is one already.
   final bool apart;
 
   /// Whether it stands over the controls ([TouchTarget.over]).
@@ -368,8 +388,13 @@ mixin SaysMoreOfControl on RenderObject {
   }
 }
 
+/// What says to screen readers that the keyboard is on it (`KeyStops`).
+abstract interface class SaysKeyed implements RenderBox {
+  set keyed(bool value);
+}
+
 /// The render object of a [TouchTarget].
-class RenderTouchTarget extends RenderProxyBox {
+class RenderTouchTarget extends RenderProxyBox implements SaysKeyed {
   RenderTouchTarget({
     required this._phone,
     required this._active,
@@ -433,8 +458,8 @@ class RenderTouchTarget extends RenderProxyBox {
     _more?.markNeedsSemanticsUpdate();
   }
 
-  /// Whether the keyboard is on it, which screen readers follow ([KeyStops]).
   bool _keyed = false;
+  @override
   set keyed(bool value) {
     if (_keyed == value) return;
     _keyed = value;
@@ -498,7 +523,7 @@ class RenderTouchTarget extends RenderProxyBox {
   bool get _large => _phone && _active && least > 0;
 
   /// Whether it's a node of its own for screen readers.
-  bool get _apartNow => _large || _apart && _active;
+  bool get _apartNow => _large || _apart;
 
   @override
   void attach(PipelineOwner owner) {

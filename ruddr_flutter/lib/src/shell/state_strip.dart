@@ -621,11 +621,11 @@ class _Line extends HookWidget {
     // When the headline was written, right after its words, which give
     // way to it (page 47's `.hw`).
     final written = since.isEmpty ? this.written : null;
-    return Semantics(
-      button: true,
-      expanded: open,
-      label: 'Where things stand',
-      child: TouchTarget(
+    return TouchTarget(
+      child: Semantics(
+        button: true,
+        expanded: open,
+        label: 'Where things stand',
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => hovered.value = true,
