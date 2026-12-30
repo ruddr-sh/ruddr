@@ -557,6 +557,19 @@ void main() {
       );
 
       test(
+        'when the agent\'s Delete of one draft of a review and of your reply to an issue carry its token, '
+        'then each is refused in the words for the owner\'s voice (A670).',
+        () async {
+          final answers = (
+            await answerOf(() => agent.unposted.dropDraft(999999, 'n1')),
+            await answerOf(() => agent.unposted.dropReply(999999, 5)),
+          );
+
+          expect(answers, (_ownersVoice, _ownersVoice));
+        },
+      );
+
+      test(
         'when the agent\'s Delete of an unposted row, its Undo and its stream of unposted carry its token, '
         'then each is refused in the words for the owner\'s voice.',
         () async {

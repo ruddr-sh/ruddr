@@ -312,7 +312,7 @@ void main() {
           await edit(tester);
           await writeInDraft(tester, gitHubCard, 'It keeps nothing.');
 
-          await backend.discardDraft(ReviewPage.id, 'n4');
+          await backend.dropDraft(ReviewPage.id, 'n4');
           await letPageSettle(tester);
 
           expect(
@@ -329,7 +329,7 @@ void main() {
           await open(tester);
           await edit(tester);
 
-          await backend.discardDraft(ReviewPage.id, 'n4');
+          await backend.dropDraft(ReviewPage.id, 'n4');
           await letPageSettle(tester);
 
           expect(

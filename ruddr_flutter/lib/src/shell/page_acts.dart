@@ -18,6 +18,7 @@ import 'chat_models.dart';
 import 'decisions_state.dart' show decisionViewProvider;
 import 'menu_toast.dart';
 import 'note_edits.dart';
+import 'notes_state.dart' show noteToastProvider;
 import 'pages_state.dart';
 import 'review_state.dart' show reviewProvider;
 import 'sent_once.dart' show sendOnce;
@@ -616,19 +617,28 @@ class PageActions {
 
   /// Delete on [draft], for GitHub, in the thread of its note on [page]
   /// (S258): it goes, and its thread is answered, from the frame you press it
-  /// (A717). Its thread says On its way as [makeDraft]'s does.
-  void discardDraft(PageId page, PageEntry draft) => _act(
-    page,
-    [discardingDraft(page, draft, at: _now())],
-    (backend) => backend.discardDraft(page, draft.note!),
-    pressed: _deletePressed,
-    doing: 'while deleting a draft',
-    what: draft.note,
-    stands: () => switch (_ref.read(pageViewProvider(page)).value) {
-      final view? => _draftStands(view, draft),
-      null => true,
-    },
-  );
+  /// (A717). Its thread says On its way as [makeDraft]'s does. Once the server
+  /// took it, the toast says [said], with Undo ([NoteToast.unpostedDeleted];
+  /// A670).
+  void discardDraft(PageId page, PageEntry draft, {required String said}) {
+    final toast = _ref.read(noteToastProvider.notifier);
+    _act(
+      page,
+      [discardingDraft(page, draft, at: _now())],
+      (backend) async => toast.unpostedDeleted(
+        await backend.dropDraft(page, draft.note!),
+        said: said,
+        line: draft.words ?? '',
+      ),
+      pressed: _deletePressed,
+      doing: 'while deleting a draft',
+      what: draft.note,
+      stands: () => switch (_ref.read(pageViewProvider(page)).value) {
+        final view? => _draftStands(view, draft),
+        null => true,
+      },
+    );
+  }
 
   /// Ignore on pull request [number] of the repository [project] reads (A663;
   /// github.md, *Ignore puts aside a PR you don't follow*): its row goes to

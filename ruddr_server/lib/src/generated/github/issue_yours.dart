@@ -42,6 +42,7 @@ abstract class IssueYours
     this.draftChips,
     this.draftExtra,
     this.draftWrite,
+    this.undone,
   }) : draftVersion = draftVersion ?? 0,
        draftNote = draftNote ?? false;
 
@@ -64,6 +65,7 @@ abstract class IssueYours
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite,
+    List<String>? undone,
   }) = _IssueYoursImpl;
 
   factory IssueYours.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -105,6 +107,11 @@ abstract class IssueYours
           ? null
           : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
               jsonSerialization['draftWrite'],
+            ),
+      undone: jsonSerialization['undone'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<List<String>>(
+              jsonSerialization['undone'],
             ),
     );
   }
@@ -168,9 +175,14 @@ abstract class IssueYours
 
   String? draftExtra;
 
-  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
-  /// migration adds its column.
+  /// Which write of which device's [draft] is ([ChatDraft.write]).
   _itibyyxg.DraftWrite? draftWrite;
+
+  /// The Undos of a Delete here that were taken (A670), each by the id its
+  /// Delete gave it, kept with what it brought back: one asked again, as
+  /// after its answer was lost, brings back nothing, even once you deleted
+  /// that again. Null for none. Last, as a migration adds its column.
+  List<String>? undone;
 
   @override
   _is.Table<int?> get table => t;
@@ -199,6 +211,7 @@ abstract class IssueYours
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
+    List<String>? undone = const _is.$UndefinedList<String>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -224,6 +237,7 @@ abstract class IssueYours
         'draftChips': draftChips?.toJson(valueToJson: (v) => v.toJson()),
       if (draftExtra != null) 'draftExtra': draftExtra,
       if (draftWrite != null) 'draftWrite': draftWrite?.toJson(),
+      if (undone != null) 'undone': undone?.toJson(),
     };
   }
 
@@ -287,6 +301,7 @@ class _IssueYoursImpl extends IssueYours {
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
     _itibyyxg.DraftWrite? draftWrite,
+    List<String>? undone,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -306,6 +321,7 @@ class _IssueYoursImpl extends IssueYours {
          draftChips: draftChips,
          draftExtra: draftExtra,
          draftWrite: draftWrite,
+         undone: undone,
        );
 
   /// Returns a shallow copy of this [IssueYours]
@@ -333,6 +349,7 @@ class _IssueYoursImpl extends IssueYours {
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? draftExtra = _Undefined,
     _itibyyxg.DraftWrite? draftWrite = const _UndefinedIssueYours$draftWrite(),
+    List<String>? undone = const _is.$UndefinedList<String>(),
   }) {
     return IssueYours(
       id: id is int? ? id : this.id,
@@ -359,6 +376,9 @@ class _IssueYoursImpl extends IssueYours {
       draftWrite: draftWrite is _is.UndefinedSentinel
           ? this.draftWrite?.copyWith()
           : draftWrite,
+      undone: undone is _is.UndefinedSentinel
+          ? this.undone?.map((e0) => e0).toList()
+          : undone,
     );
   }
 }
@@ -456,6 +476,12 @@ class IssueYoursUpdateTable extends _is.UpdateTable<IssueYoursTable> {
     table.draftWrite,
     value,
   );
+
+  _is.ColumnValue<List<String>, List<String>> undone(List<String>? value) =>
+      _is.ColumnValue(
+        table.undone,
+        value,
+      );
 }
 
 class IssueYoursTable extends _is.Table<int?> {
@@ -531,6 +557,10 @@ class IssueYoursTable extends _is.Table<int?> {
       'draftWrite',
       this,
     );
+    undone = _is.ColumnSerializable<List<String>>(
+      'undone',
+      this,
+    );
   }
 
   late final IssueYoursUpdateTable updateTable;
@@ -587,9 +617,14 @@ class IssueYoursTable extends _is.Table<int?> {
 
   late final _is.ColumnString draftExtra;
 
-  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
-  /// migration adds its column.
+  /// Which write of which device's [draft] is ([ChatDraft.write]).
   late final _is.ColumnSerializable<_itibyyxg.DraftWrite> draftWrite;
+
+  /// The Undos of a Delete here that were taken (A670), each by the id its
+  /// Delete gave it, kept with what it brought back: one asked again, as
+  /// after its answer was lost, brings back nothing, even once you deleted
+  /// that again. Null for none. Last, as a migration adds its column.
+  late final _is.ColumnSerializable<List<String>> undone;
 
   @override
   List<_is.Column> get columns => [
@@ -611,6 +646,7 @@ class IssueYoursTable extends _is.Table<int?> {
     draftChips,
     draftExtra,
     draftWrite,
+    undone,
   ];
 }
 

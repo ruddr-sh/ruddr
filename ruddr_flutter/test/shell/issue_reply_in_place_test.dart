@@ -191,7 +191,7 @@ void main() {
           await _edit(tester, _inGlance);
           await writeInDraft(tester, _inGlance, 'Mine, under database.');
 
-          await backend.discardIssueReply(MadeUp.harbor.id, 3410);
+          await backend.dropIssueReply(MadeUp.harbor.id, 3410);
           await waitOutMotion(tester);
           // The issue's box is back before the card has gone.
           await waitOutMotion(tester);
@@ -217,7 +217,7 @@ void main() {
           );
           await waitOutMotion(tester);
 
-          await backend.discardIssueReply(MadeUp.harbor.id, 3410);
+          await backend.dropIssueReply(MadeUp.harbor.id, 3410);
           await waitOutMotion(tester);
 
           expect(_footHolds(tester), '');

@@ -2423,7 +2423,16 @@ bool onReviewSummary(String path) => path == reviewSummaryPath;
 /// What a draft for GitHub in a PR's review's note's thread is (S258), by
 /// what its note is on: a reply in a thread of GitHub's, a comment on your
 /// note's lines, or your review's summary.
-enum ReviewDraftKind { reply, line, summary }
+enum ReviewDraftKind {
+  reply('Reply deleted'),
+  line('Comment deleted'),
+  summary('Summary deleted');
+
+  const ReviewDraftKind(this.deletedLabel);
+
+  /// What the toast says once it's deleted (A670).
+  final String deletedLabel;
+}
 
 /// What a draft in the thread of [note], a note of a review's [thread], is on
 /// GitHub, as the server reads it; none for a note on the review itself,

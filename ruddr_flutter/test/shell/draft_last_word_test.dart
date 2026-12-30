@@ -313,6 +313,25 @@ void main() {
         },
       );
 
+      testWidgets("when Delete is clicked on the draft, then the toast's Undo, "
+          'then the thread waits on you again (A717).', (tester) async {
+        await openOnThreads(tester, backend, card: _noteCard);
+        await tester.tap(_onDraft('Delete'));
+        await letPageSettle(tester);
+        final deleted = standsIn(tester);
+
+        await tester.tap(find.text('Undo'));
+        await letPageSettle(tester);
+
+        expect(
+          (deleted: deleted, now: standsIn(tester)),
+          (
+            deleted: (under: 'ANSWERED', key: 'Threads'),
+            now: (under: 'WAITING ON YOU', key: 'Threads 1'),
+          ),
+        );
+      });
+
       testWidgets('when it is posted from another device, '
           'then the thread is answered (A717).', (tester) async {
         await openOnThreads(tester, backend, card: _noteCard);
@@ -326,6 +345,44 @@ void main() {
 
         expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
       });
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, its list on Threads, the comment its agent drafted in your note's thread on the picker's lines 42 to 43, and your words there after it, "
+    "when Delete is clicked on the draft, then the toast's Undo, "
+    'then the draft is back, and the thread answered as before (A717).',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [
+          ReviewPage.note,
+          PullReview.lineDrafted,
+          PageEntry(
+            kind: PageEntryKind.write,
+            at: DateTime(2026, 11, 23, 12),
+            id: 'n11',
+            note: ReviewPage.note.id,
+            words: 'Not yet.',
+          ),
+        ],
+        github: PullReview.githubOf(threads: const []),
+      );
+      await openOnThreads(tester, backend, card: _noteCard);
+
+      await tester.tap(_onDraft('Delete'));
+      await letPageSettle(tester);
+      final deleted = _draft.evaluate().length;
+      await tester.tap(find.text('Undo'));
+      await letPageSettle(tester);
+
+      expect(
+        (
+          deleted: deleted,
+          back: _draft.evaluate().length,
+          stands: standsIn(tester),
+        ),
+        (deleted: 0, back: 1, stands: (under: 'ANSWERED', key: 'Threads')),
+      );
     },
   );
 

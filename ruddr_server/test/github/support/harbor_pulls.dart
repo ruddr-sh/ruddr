@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/languages/languages.dart';
 import 'package:ruddr_server/src/roles/roles.dart';
@@ -738,8 +739,9 @@ IssuesEvent reachHeld(Iterable<IssuesEvent> events) =>
 /// reviews reading code in [languages], none unless given, with no models;
 /// its chats' pages read by what [pager] makes, when given; GitHub's client
 /// on the clock [gitHubNow], the machine's unless given (S724); and its
-/// decisions, with no models, on [now], as [DecisionWorld.start] takes it,
-/// running [git] when given.
+/// decisions, with no models, on [now] and with their rows written through
+/// [decisionSessions], as [DecisionWorld.start] takes them, running [git] when
+/// given.
 Future<HarborPulls> harborPulls(
   TestSessionBuilder sessionBuilder, {
   Duration pullEvery = const Duration(hours: 1),
@@ -751,6 +753,7 @@ Future<HarborPulls> harborPulls(
   DateTime Function() gitHubNow = DateTime.now,
   DateTime Function()? now,
   HeldGit? git,
+  WithSession? decisionSessions,
 }) async {
   final checkout = await gitRepository(name: 'harbor');
   final main = await commitChanges(
@@ -822,6 +825,7 @@ Future<HarborPulls> harborPulls(
         languages: languages,
         pager: pager,
         now: now,
+        decisionSessions: decisionSessions,
       );
   // Before the world's stop, which waits for the git under way.
   if (git != null) addTearDown(git.release);

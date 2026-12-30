@@ -6309,6 +6309,12 @@ class Protocol extends _is.DatabaseSerializationManager
           isNullable: true,
           dartType: 'protocol:DraftWrite?',
         ),
+        _isp.ColumnDefinition(
+          name: 'undone',
+          columnType: _isp.ColumnType.json,
+          isNullable: true,
+          dartType: 'List<String>?',
+        ),
       ],
       foreignKeys: [],
       indexes: [

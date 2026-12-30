@@ -22,9 +22,12 @@ part of 'decision_service.dart';
 /// ([PageService._closeReview]). One its agent dropped is out of it until
 /// its PR's row brings it back.
 ///
-/// **Delete** takes all that's kept here of one row ([drop]), and its Undo
-/// puts back each draft as it stood, its words, its author and its time
-/// ([restore]). What's begun on GitHub is GitHub's: neither touches it.
+/// **Delete** takes all that's kept here of one row ([drop]), or, from where
+/// you wrote it, one draft of a review ([dropDraft]) or an issue's reply
+/// ([dropReply]; A670). Each gives its Undo, which puts back each draft whole,
+/// its words, its author and its time ([restore]), whatever happened to the
+/// server since: it's all in what the app holds. What's begun on GitHub is
+/// GitHub's: none of them touches it.
 final class _Unposted {
   _Unposted(this._reviews);
 
@@ -52,17 +55,6 @@ final class _Unposted {
   /// Your login as gh names it, with no call to GitHub, as the rows were
   /// first read.
   String? _you;
-
-  /// What each of the last [_dropsKept] drops took, by its Undo.
-  final _drops = <String, Future<void> Function()>{};
-
-  static const _dropsKept = 100;
-
-  /// How many drops there were since the server started, whose start tells
-  /// their Undos from an earlier one's.
-  var _dropped = 0;
-
-  final _started = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 
   var _closed = false;
 
@@ -376,38 +368,7 @@ final class _Unposted {
       row.repository,
       row.number,
     );
-    final restore = switch (row.kind) {
-      UnpostedKind.reply => await _reviews._glances.dropped(issue),
-      _ => await _dropReview(row),
-    };
-    final dropped = '$_started-${_dropped += 1}';
-    _drops[dropped] = restore;
-    if (_drops.length > _dropsKept) _drops.remove(_drops.keys.first);
-    return dropped;
-  }
-
-  /// Undo of the [drop] that returned [dropped]: each draft it took is back
-  /// as it stood. Where something newer was written meanwhile, that stays,
-  /// so the same Undo again changes nothing.
-  ///
-  /// Throws [AgentException] `notFound` for one the server forgot, as after
-  /// its restart.
-  Future<void> restore(String dropped) async {
-    final restore = _drops[dropped];
-    if (restore == null) {
-      throw refusal(
-        AgentErrorKind.notFound,
-        'this can\'t be undone any more',
-        says: 'This can\'t be undone any more.',
-      );
-    }
-    await restore();
-  }
-
-  /// Discards every draft of review row [row], in one write of its thread.
-  /// Returns its Undo, which puts each back as the last word its thread had,
-  /// yours or its agent's (A717).
-  Future<Future<void> Function()> _dropReview(UnpostedRow row) async {
+    if (row.kind == UnpostedKind.reply) return _dropIssue(issue, box: true);
     final pageId = row.pageId;
     if (pageId == null) {
       throw DecisionService._invalid(
@@ -415,61 +376,151 @@ final class _Unposted {
         'there',
       );
     }
-    final drafts = await _decisions._write(() async {
-      final page = PageService._undropped(await _pages._pageById(pageId));
-      final thread = await _pages._threadOf(page);
-      final stands = PageService._standsIn(thread);
-      final drafts = {
-        for (final MapEntry(key: note, value: draft) in _PullGitHub.draftsIn(
-          thread,
-        ).entries)
-          note: {
-            ...draft,
-            'yourWord': !(stands[note]?.agentsLast ?? false),
-          },
-      };
-      if (drafts.isEmpty) throw _gone();
-      await _pages._addAllToThread(page, [
-        for (final note in drafts.keys) {'kind': 'discard', 'note': note},
-      ]);
-      return drafts;
-    });
-    return () => _restoreReview(pageId, drafts);
+    return _dropReview(pageId);
   }
 
-  /// Puts [drafts], discarded together, back in review [pageId]'s thread,
-  /// by their notes: each as it was written, by whom and when, and as whose
-  /// word its thread stood ([_dropReview]). Never one
-  /// whose note was deleted or holds a newer draft, nor one a Post under way
-  /// as it was discarded sent.
-  Future<void> _restoreReview(
-    int pageId,
-    Map<String, Map<String, Object?>> drafts,
-  ) => _decisions._write(() async {
-    final page = PageService._undropped(await _pages._pageById(pageId));
-    final thread = await _pages._threadOf(page);
-    final standing = _PullGitHub.draftsIn(thread);
-    final gone = deletedIn(thread);
-    final sent = {
-      for (final entry in thread)
-        if (entry['kind'] == 'posted') entry['sent'],
-    };
-    final back = <Map<String, Object?>>[];
-    for (final MapEntry(key: note, value: draft) in drafts.entries) {
-      if (standing.containsKey(note) ||
-          gone.contains(note) ||
-          sent.contains(draft['id'])) {
-        continue;
-      }
-      back.add({
-        for (final MapEntry(:key, :value) in draft.entries)
-          if (key != 'sendId') key: value,
-        'id': 'n${nextEntryNumber(thread) + back.length}',
-        'restores': draft['id'],
-      });
+  /// Delete, on a draft in review [pageId] (A670): takes the one in note
+  /// [note]'s thread alone. Returns what [restore] takes.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review or note, or a
+  /// draft that's gone; `invalid` for a review of no PR, or a page its agent
+  /// dropped.
+  Future<String> dropDraft(int pageId, String note) =>
+      _dropReview(pageId, note: note);
+
+  /// Delete, on your reply to project [projectId]'s issue [number] (A670):
+  /// takes it alone, its box as it is. Returns what [restore] takes.
+  ///
+  /// Throws [AgentException]: `notFound` for a reply that's gone; `invalid`
+  /// for a project with no repository on GitHub.
+  Future<String> dropReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async => _dropIssue(
+    await _reviews._glances.keyOf(projectId, number, repository: repository),
+    box: false,
+  );
+
+  /// Takes review [pageId]'s drafts, or the one in [note]'s thread alone. Its
+  /// Undo names them: a page's thread keeps every entry, so they're read there.
+  Future<String> _dropReview(int pageId, {String? note}) async {
+    final taken = await _reviews._github.discarded(pageId, note: note);
+    if (taken == null) throw _gone();
+    return jsonEncode({'page': pageId, 'drafts': taken.drafts});
+  }
+
+  /// Takes your reply to issue [key], and with [box] what's in its box. Its
+  /// Undo holds them, as nothing here keeps them any more.
+  Future<String> _dropIssue(_IssueKey key, {required bool box}) async {
+    final taken = await _reviews._glances.take(key, box: box);
+    if (taken == null) throw _gone();
+    return jsonEncode({
+      'undo': const Uuid().v4(),
+      'project': key.projectId,
+      'repository': key.repository,
+      'number': key.number,
+      'reply': taken.reply,
+      'box': taken.box,
+    });
+  }
+
+  /// Undo of the Delete that returned [dropped]: each draft it took is back as
+  /// it stood, once, however often it's asked, and whatever you deleted again
+  /// since. Where something newer was written meanwhile, that stays.
+  ///
+  /// Throws [AgentException] `notFound` for one it can't read, as an older
+  /// server gave it, whose drafts only that one knew.
+  Future<void> restore(String dropped) async {
+    await _decisions._read.future;
+    switch (_read(dropped)) {
+      case {'page': final int pageId, 'drafts': final List<Object?> drafts}:
+        await _restoreReview(pageId, {...drafts.cast<String>()});
+      case {
+        'undo': final String undo,
+        'project': final int projectId,
+        'repository': final String repository,
+        'number': final int number,
+        'reply': final Map<String, Object?>? reply,
+        'box': final Map<String, Object?>? box,
+      }:
+        await _reviews._glances.putBack(
+          _IssueGlances._keyOf(projectId, repository, number),
+          undo,
+          (
+            reply: reply == null ? null : IssueReplyDraft.fromJson(reply),
+            box: box == null ? null : ChatDraft.fromJson(box),
+          ),
+        );
+      default:
+        throw refusal(
+          AgentErrorKind.notFound,
+          'this can\'t be undone any more',
+          says: 'This can\'t be undone any more.',
+        );
     }
-    if (back.isNotEmpty) await _pages._addAllToThread(page, back);
-  });
+  }
+
+  static Object? _read(String dropped) {
+    try {
+      return jsonDecode(dropped);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Puts [drafts], by their ids, back in review [pageId]'s thread, in the
+  /// order they were written: each as it was, by whom and when, and as whose
+  /// word its thread stood ([_wasYourWord]). Never one that's back already,
+  /// one whose note was deleted or holds a newer draft, nor one a Post under
+  /// way as it was discarded sent.
+  Future<void> _restoreReview(int pageId, Set<String> drafts) =>
+      _decisions._write(() async {
+        final page = PageService._undropped(await _pages._pageById(pageId));
+        final thread = await _pages._threadOf(page);
+        final standing = _PullGitHub.draftsIn(thread);
+        final gone = deletedIn(thread);
+        final done = {
+          for (final entry in thread) ...[
+            if (entry['kind'] == 'posted') entry['sent'],
+            ?entry['restores'],
+          ],
+        };
+        final back = <Map<String, Object?>>[];
+        for (final draft in thread) {
+          final note = draft['note'];
+          if (draft['kind'] != 'draft' ||
+              !drafts.contains(draft['id']) ||
+              done.contains(draft['id']) ||
+              standing.containsKey(note) ||
+              gone.contains(note)) {
+            continue;
+          }
+          back.add({
+            for (final MapEntry(:key, :value) in draft.entries)
+              if (key != 'sendId') key: value,
+            'id': 'n${nextEntryNumber(thread) + back.length}',
+            'restores': draft['id'],
+            'yourWord': _wasYourWord(thread, draft),
+          });
+        }
+        if (back.isNotEmpty) await _pages._addAllToThread(page, back);
+      });
+
+  /// Whether the last word where [draft] stood was yours as you discarded it
+  /// (A717): what [thread] held until then says it.
+  static bool _wasYourWord(
+    List<Map<String, Object?>> thread,
+    Map<String, Object?> draft,
+  ) {
+    final note = draft['note'];
+    final discarded = thread.indexWhere(
+      (entry) => entry['kind'] == 'discard' && entry['note'] == note,
+      thread.indexOf(draft),
+    );
+    final before = discarded < 0 ? thread : thread.sublist(0, discarded);
+    return !(PageService._standsIn(before)[note]?.agentsLast ?? false);
+  }
 
   static AgentException _gone() => refusal(
     AgentErrorKind.notFound,

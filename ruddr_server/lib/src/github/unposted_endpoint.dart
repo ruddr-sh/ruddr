@@ -35,10 +35,38 @@ class UnpostedEndpoint extends Endpoint {
         return RuddrServices.reviews.dropUnposted(key);
       });
 
-  /// Undo of the [drop] that returned [dropped]: each draft back as it
-  /// stood, its words, its author and its time. Where something newer was
-  /// written meanwhile, that stays. Refused once the server forgot it, as
-  /// after its restart. An agent's process is refused.
+  /// Delete, where you wrote it (A670): takes the draft in note [note]'s
+  /// thread of PR review [pageId] alone, for every device. Returns what
+  /// [restore] takes. One posted or deleted meanwhile is refused. An agent's
+  /// process is refused.
+  Future<String> dropDraft(Session session, int pageId, String note) =>
+      RuddrServices.ownerVoice.speak(session, () async {
+        return RuddrServices.reviews.dropDraft(pageId, note);
+      });
+
+  /// Delete, on an issue's card (A670): takes your reply to project
+  /// [projectId]'s issue [number] alone, the words in its box as they are.
+  /// The issue is [repository]'s, or, with none, of the one the project
+  /// reads. Returns what [restore] takes. One posted or deleted meanwhile is
+  /// refused. An agent's process is refused.
+  Future<String> dropReply(
+    Session session,
+    int projectId,
+    int number, {
+    String? repository,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
+    return RuddrServices.reviews.dropIssueReply(
+      projectId,
+      number,
+      repository: repository,
+    );
+  });
+
+  /// Undo of the [drop], [dropDraft] or [dropReply] that returned [dropped]:
+  /// each draft back as it stood, its words, its pictures, its author and its
+  /// time, whether or not the server started again since (A670). Asked twice,
+  /// it brings back one. Where something newer was written meanwhile, that
+  /// stays. An agent's process is refused.
   Future<void> restore(Session session, String dropped) =>
       RuddrServices.ownerVoice.speak(session, () async {
         await RuddrServices.reviews.restoreUnposted(dropped);

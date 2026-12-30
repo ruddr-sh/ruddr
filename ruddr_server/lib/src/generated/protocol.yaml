@@ -172,6 +172,8 @@ pullRequests:
 unposted:
   - watch:
   - drop:
+  - dropDraft:
+  - dropReply:
   - restore:
 machine:
   - watch:

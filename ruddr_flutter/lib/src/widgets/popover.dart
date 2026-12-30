@@ -986,6 +986,15 @@ class PopoversWithin extends StatelessWidget {
   final Object group;
   final Widget child;
 
+  /// What [context] stands in whose taps are its own, outermost first, for
+  /// what shows elsewhere of what was done there to [hold] itself in.
+  static List<Object> of(BuildContext context) => _Within.of(context);
+
+  /// [child], elsewhere in the window, in the taps of each of [groups]: a tap
+  /// on it closes none of them.
+  static Widget hold(List<Object> groups, Widget child) =>
+      _Within.hold(groups, child);
+
   @override
   Widget build(BuildContext context) =>
       _Within(popovers: [..._Within.of(context), group], child: child);

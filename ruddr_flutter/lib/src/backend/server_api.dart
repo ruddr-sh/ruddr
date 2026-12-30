@@ -801,7 +801,8 @@ abstract interface class ServerApi {
     required bool joins,
   });
 
-  /// `issues.discardReply(projectId, number)` (S569).
+  /// `issues.discardReply(projectId, number)` (S569): a server from before
+  /// [dropIssueReply]'s.
   Future<void> discardIssueReply(int projectId, int number);
 
   /// `issues.replyFromBox(projectId, number)` (S709): the words left on the
@@ -815,6 +816,14 @@ abstract interface class ServerApi {
 
   /// `unposted.drop(key)` (S709): returns what [restoreUnposted] takes.
   Future<String> dropUnposted(String key);
+
+  /// `unposted.dropDraft(pageId, note)` (A670): returns what
+  /// [restoreUnposted] takes.
+  Future<String> dropDraft(int pageId, String note);
+
+  /// `unposted.dropReply(projectId, number)` (A670): returns what
+  /// [restoreUnposted] takes.
+  Future<String> dropIssueReply(int projectId, int number);
 
   /// `unposted.restore(dropped)` (S709).
   Future<void> restoreUnposted(String dropped);
@@ -1113,7 +1122,8 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `reviews.discardDraft(pageId, note)` (S258).
+  /// `reviews.discardDraft(pageId, note)` (S258): a server from before
+  /// [dropDraft]'s.
   Future<wire.PageEntry> discardDraft(int pageId, String note);
 
   /// `reviews.makeDraft(pageId, answer)` (S304).
@@ -3616,6 +3626,14 @@ class ClientApi implements ServerApi {
 
   @override
   Future<String> dropUnposted(String key) => client.unposted.drop(key);
+
+  @override
+  Future<String> dropDraft(int pageId, String note) =>
+      client.unposted.dropDraft(pageId, note);
+
+  @override
+  Future<String> dropIssueReply(int projectId, int number) =>
+      client.unposted.dropReply(projectId, number);
 
   @override
   Future<void> restoreUnposted(String dropped) =>

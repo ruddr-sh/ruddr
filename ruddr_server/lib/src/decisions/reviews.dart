@@ -472,6 +472,19 @@ final class ReviewService {
   /// [_Unposted.drop]). Returns what [restoreUnposted] takes.
   Future<String> dropUnposted(String key) => _unposted.drop(key);
 
+  /// Deletes the draft in note [note]'s thread of review [pageId] (A670;
+  /// [_Unposted.dropDraft]). Returns what [restoreUnposted] takes.
+  Future<String> dropDraft(int pageId, String note) =>
+      _unposted.dropDraft(pageId, note);
+
+  /// Deletes your reply to project [projectId]'s issue [number] (A670;
+  /// [_Unposted.dropReply]). Returns what [restoreUnposted] takes.
+  Future<String> dropIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) => _unposted.dropReply(projectId, number, repository: repository);
+
   /// Undo of the [dropUnposted] that returned [dropped] (S709;
   /// [_Unposted.restore]).
   Future<void> restoreUnposted(String dropped) => _unposted.restore(dropped);

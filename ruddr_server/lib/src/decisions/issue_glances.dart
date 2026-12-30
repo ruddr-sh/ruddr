@@ -1,5 +1,9 @@
 part of 'decision_service.dart';
 
+/// What Delete took of an issue ([_IssueGlances.take]): your reply, and what
+/// its box held, as they stood; null each for one it didn't take.
+typedef _ReplyTaken = ({IssueReplyDraft? reply, ChatDraft? box});
+
 /// The issues a project's pull requests close, at a glance (S569;
 /// github-prs/p4 A; github.md, *Pull requests, Collaborators*): each one's
 /// head, its opening post and its comments as a thread, and your reply,
@@ -349,12 +353,10 @@ final class _IssueGlances {
     int number, {
     String? repository,
   }) async {
-    final key = await keyOf(projectId, number, repository: repository);
-    await _turns.run(key, () async {
-      if (await _replyOf(key) == null) return;
-      await _dropReply(key);
-      _tell(key);
-    });
+    await take(
+      await keyOf(projectId, number, repository: repository),
+      box: false,
+    );
   }
 
   /// Post's sheet for your reply to project [projectId]'s issue [number],
@@ -737,36 +739,50 @@ final class _IssueGlances {
         : _keyOf(draft.projectId, repository, draft.number);
   }
 
-  /// Takes your reply to issue [key] away, and the words on its box's Reply
-  /// side (S709), and tells each watch. Returns its Undo: each back as it
-  /// stood, but where something newer was written since.
-  ///
-  /// Throws [AgentException] `notFound` with neither there.
-  Future<Future<void> Function()> dropped(_IssueKey key) => _turns.run(
-    key,
-    () async {
-      final boxes = _reviews._issueBoxes;
-      final reply = await _replyOf(key);
-      final typed = await boxes.replyTyped(key);
-      if (reply == null && typed == null) throw _Unposted._gone();
-      if (reply != null) await _dropReply(key);
-      if (typed != null) await boxes.cleared(key, typed.draft);
-      _tell(key);
-      return () => _turns.run(key, () async {
-        if (reply != null && await _replyOf(key) == null) {
-          _replies[key] = await _decisions.withSession(
-            (session) => IssueReplyDraft.db.insertRow(
-              session,
-              reply.copyWith(id: null),
-            ),
-          );
-        }
-        if (typed != null) await boxes.putBack(key, typed);
+  /// Takes your reply to issue [key] away, and with [box] what's on its box's
+  /// Reply side too (S709), and tells each watch. Returns both as they stood,
+  /// for [putBack]; null with nothing there.
+  Future<_ReplyTaken?> take(_IssueKey key, {required bool box}) =>
+      _turns.run(key, () async {
+        final boxes = _reviews._issueBoxes;
+        final reply = await _replyOf(key);
+        final typed = box && await boxes.replyTyped(key) != null
+            ? boxes.draftOf(key)
+            : null;
+        if (reply == null && typed == null) return null;
+        if (reply != null) await _dropReply(key);
+        if (typed != null) await boxes.cleared(key, typed.version);
+        _tell(key);
+        return (reply: reply, box: typed);
+      });
+
+  /// Undo [id] of the Delete that [taken] came of ([take]): puts it back on
+  /// issue [key], each as it stood, but where something newer was written
+  /// since. It's taken once, whatever was deleted again since
+  /// ([_IssueBoxes.undone]).
+  Future<void> putBack(_IssueKey key, String id, _ReplyTaken taken) =>
+      _turns.run(key, () async {
+        final boxes = _reviews._issueBoxes;
+        if (await boxes.isUndone(key, id)) return;
+        final (:reply, :box) = taken;
+        IssueReplyDraft? back;
+        await boxes.undone(
+          key,
+          id,
+          box: box,
+          also: reply == null || await _replyOf(key) != null
+              ? null
+              : (session, tx) async =>
+                    back = await IssueReplyDraft.db.insertRow(
+                      session,
+                      reply.copyWith(id: null),
+                      transaction: tx,
+                    ),
+        );
+        if (back != null) _replies[key] = back;
         _tell(key);
         _reviews._unposted.issueMoved(key);
       });
-    },
-  );
 
   /// Tells each watch of issue [key] its glance, once it was read.
   void _tell(_IssueKey key) {

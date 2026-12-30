@@ -6494,6 +6494,78 @@ class _UnpostedEndpoint {
     });
   }
 
+  _ida.Future<String> dropDraft(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String note,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'unposted',
+            method: 'dropDraft',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'unposted',
+          methodName: 'dropDraft',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'note': note,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<String> dropReply(
+    _ist.TestSessionBuilder sessionBuilder,
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'unposted',
+            method: 'dropReply',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'unposted',
+          methodName: 'dropReply',
+          parameters: _ist.testObjectToJson({
+            'projectId': projectId,
+            'number': number,
+            'repository': repository,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<String>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
   _ida.Future<void> restore(
     _ist.TestSessionBuilder sessionBuilder,
     String dropped,
