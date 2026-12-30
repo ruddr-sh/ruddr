@@ -328,11 +328,17 @@ class WindowBody extends HookConsumerWidget {
       } else if (left.value != null || showing || letGo.value != null) {
         // A kept panel let go goes as the switch ends, not in its first
         // frame.
-        void comes() => unawaited(switching.forward(from: 0));
+        void comes([Duration? over]) {
+          if (over != null) switching.duration = over;
+          unawaited(switching.forward(from: 0));
+        }
+
         if (opens.value case final opening?) {
           switching.value = 0;
           opening.onceWhole(() {
-            if (context.mounted && opens.value == opening) comes();
+            if (!context.mounted || opens.value != opening) return;
+            // In step with its chat.
+            comes(opening.fadeOf(Motion.of(context)));
           });
         } else {
           comes();

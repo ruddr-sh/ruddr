@@ -44,6 +44,10 @@ class Motion {
   /// The quickest change of state, where motion.md's durations start.
   Duration get quick => _of(120);
 
+  /// The least a chat's fade takes once what its building took is taken off it
+  /// (motion.md, *Opening a chat*; A692), so that it never pops.
+  Duration get leastFade => _of(60);
+
   /// A small change of state: a hover, a fill, a colour.
   Duration get short => _of(160);
 

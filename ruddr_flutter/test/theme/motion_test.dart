@@ -41,6 +41,7 @@ void main() {
     );
 
     expect([
+      motion.leastFade,
       motion.short,
       motion.medium,
       motion.long,

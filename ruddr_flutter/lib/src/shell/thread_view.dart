@@ -2191,6 +2191,8 @@ class _Scroll extends StatelessWidget {
                           // first as a chat opens (A687).
                           const SliverInTurn(
                             part: Part.above,
+                            stretch: 280,
+                            then: 560,
                             sliver: _Pieces(),
                           ),
                           const _HistoryTop(),

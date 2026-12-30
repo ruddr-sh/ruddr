@@ -160,20 +160,13 @@ String _atWhen(DateTime at, DateTime now) {
 }
 
 /// When [terminalStep] and [terminalSince] of [terminal] next change after
-/// [now]: as each time they give does ([stampLabelChanges]).
-DateTime? _labelsChange(ChatTerminal terminal, DateTime now) {
-  final changes = [
-    for (final at in [
+/// [now]: as each time they give does ([stampLabelsChange]).
+DateTime? _labelsChange(ChatTerminal terminal, DateTime now) =>
+    stampLabelsChange([
       terminal.startedAt,
       ?terminal.endedAt,
       ?terminal.printedAt,
-    ])
-      ?stampLabelChanges(at, now),
-  ];
-  return changes.isEmpty
-      ? null
-      : changes.reduce((a, b) => a.isBefore(b) ? a : b);
-}
+    ], now);
 
 /// A project's Terminals (design page 38's section 8, Open): the
 /// Overview's tree ([ProjectTree]), each chat that has terminals its row, by

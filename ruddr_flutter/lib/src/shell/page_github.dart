@@ -813,16 +813,12 @@ List<Widget> _gitHubCommentsOf(
   final of = ref.watch(
     reviewShownProvider(page).select((review) => review.value?.github),
   );
-  final now = useTime(ref.watch(clockProvider), (now) {
-    DateTime? soonest;
-    for (final comment in github.comments) {
-      final next = stampLabelChanges(comment.at, now);
-      if (next != null && (soonest == null || next.isBefore(soonest))) {
-        soonest = next;
-      }
-    }
-    return soonest;
-  });
+  final now = useTime(
+    ref.watch(clockProvider),
+    (now) => stampLabelsChange([
+      for (final comment in github.comments) comment.at,
+    ], now),
+  );
   final boxes = ref.read(threadBoxesProvider.notifier);
   final box = threadBoxOf(page, thread);
   return [

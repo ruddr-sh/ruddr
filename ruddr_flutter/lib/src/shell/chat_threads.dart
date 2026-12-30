@@ -2554,16 +2554,10 @@ useThreadNotes(
     });
     return () => gone = true;
   }, [more, items.pages]);
-  final now = useTime(ref.watch(clockProvider), (now) {
-    DateTime? soonest;
-    for (final item in items.items) {
-      final next = stampLabelChanges(item.at, now);
-      if (next != null && (soonest == null || next.isBefore(soonest))) {
-        soonest = next;
-      }
-    }
-    return soonest;
-  });
+  final now = useTime(
+    ref.watch(clockProvider),
+    (now) => stampLabelsChange([for (final item in items.items) item.at], now),
+  );
   // A turn run in this thread draws its line here, under its latest
   // message, as the chat's view draws its own, from the step the server
   // decides, through the same line (S336; chat.md, *One machine decides

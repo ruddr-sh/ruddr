@@ -7,40 +7,54 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-/// A part of what a press opens, in the order they come ([Opening]).
+import '../theme/motion.dart';
+
+/// A part of what a press opens, in the order they come ([Opening]), and how
+/// much of a frame each may take ([share]).
 enum Part {
   /// A chat's thread, its newest rows, or those it opens at.
-  newest,
+  newest(1),
 
-  /// What of its thread stands in sight over those.
-  above,
+  /// What its door to Pages counts, going through every page of its own.
+  pagesCount(1),
 
-  /// What its doors count.
-  doors,
+  /// What of its thread stands in sight over its newest.
+  above(.5),
+
+  /// What its door to Decisions counts.
+  decisionsCount(.5),
 
   /// Its head.
-  head,
+  head(.5),
 
   /// What stands beside it, in the side panel.
-  panel,
+  panel(1),
 
   /// The panel's rows in sight, from the first down.
-  rows,
+  rows(1),
 
   /// What the lists build past what's in sight, which nothing waits for.
-  unseen,
+  unseen(1);
+
+  const Part(this.share);
+
+  /// The share of a frame it's taken to fill, by what each took on the owner's
+  /// Windows (A682): those that fill one together come in it together. A frame
+  /// more costs what draws it and the wait for the screen, some 10 ms there,
+  /// before anything shows (A692).
+  final double share;
 }
 
 /// The window's turns ([Turns]); null for none, where all of what opens is
 /// there in its first frame.
 final turnsProvider = Provider<Turns?>((ref) => Turns());
 
-/// Brings in what a press opens a part at a time, one a frame, so that no
-/// frame has all of it to build and a key or a click goes in between them
-/// (A687): a chat opens with its box, which takes what you type at once, and
-/// what's left of it comes in the frames after ([Part]). Each [Opening] shows
-/// once it's whole, over what stood there until then, so no part is seen as
-/// it comes.
+/// Brings in what a press opens a part at a time, a frame's worth in each
+/// ([Part.share]), so that no frame has all of it to build and a key or a click
+/// goes in between them (A687): a chat opens with its box, which takes what you
+/// type at once, and what's left of it comes in the frames after ([Part]). Each
+/// [Opening] shows once it's whole, over what stood there until then, so no
+/// part is seen as it comes.
 class Turns {
   /// Those with a part still to come, the one opened last first.
   final _openings = <Opening>[];
@@ -54,7 +68,8 @@ class Turns {
     final opening = _now = Opening._(this);
     _openings.insert(0, opening);
     SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
+      ..addPostFrameCallback((at) {
+        opening._began = at;
         _now = null;
         _rest();
       })
@@ -102,7 +117,7 @@ class Turns {
   }
 }
 
-/// What one press opens, a part a frame ([Turns]).
+/// What one press opens, a frame's worth of parts at a time ([Turns]).
 class Opening {
   Opening._(this._turns);
 
@@ -111,6 +126,18 @@ class Opening {
   final _then = <VoidCallback>[];
   final _whole = ValueNotifier(false);
   var _shows = false;
+
+  /// When the press's own frame began.
+  Duration? _began;
+
+  /// How long it fades in for as it's [whole], of [motion]'s medium: from the
+  /// press, what its building took is taken off, down to [Motion.leastFade]
+  /// (motion.md, *Opening a chat*).
+  Duration fadeOf(Motion motion) {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final left = motion.medium - (now - (_began ?? now));
+    return left > motion.leastFade ? left : motion.leastFade;
+  }
 
   /// Whether all of what shows of it is there.
   bool get whole => _whole.value;
@@ -134,16 +161,25 @@ class Opening {
     };
   }
 
-  /// Brings in the first of its parts that wait; whether there was one.
+  /// Brings in the first of its parts that wait, as many as fill a frame;
+  /// whether there was one.
   bool _comes() {
     if (_waiting.isEmpty) return false;
-    final first = _waiting.reduce(
-      (first, each) => each.part.index < first.part.index ? each : first,
-    );
-    // The frame it begins to show in has that alone to do.
-    if (first.part == Part.unseen && !_shows) return _shows = true;
-    _waiting.remove(first);
-    first.comes();
+    var room = 1.0;
+    while (_waiting.isNotEmpty) {
+      final first = _waiting.reduce(
+        (first, each) => each.part.index < first.part.index ? each : first,
+      );
+      if (first.part.share > room) break;
+      if (first.part == Part.unseen && !_shows) {
+        // The frame it begins to show in has that alone to do.
+        if (room == 1) _shows = true;
+        break;
+      }
+      _waiting.remove(first);
+      first.comes();
+      room -= first.part.share;
+    }
     return true;
   }
 
@@ -212,36 +248,41 @@ class InTurn extends HookWidget {
 }
 
 /// A list, [sliver], of what opens, whose rows in sight come a [stretch] of
-/// the view each turn of its [part] ([Opens]), from the edge the view stands
-/// on: a thread's from its foot up, another list's from its top down, each
-/// from the place it opens at. It's as long as the whole list from the first,
-/// so nothing beside it moves as its rows come. Once they're all there, it's
-/// the list alone.
+/// the view as it's first laid out, and [then] so much each turn of its [part]
+/// ([Opens]), from the edge the view stands on: a thread's from its foot up,
+/// another list's from its top down, each from the place it opens at. It's as
+/// long as the whole list from the first, so nothing beside it moves as its
+/// rows come. Once they're all there, it's the list alone.
 class SliverInTurn extends SingleChildRenderObjectWidget {
   const SliverInTurn({
     super.key,
     required this.part,
-    this.stretch = 280,
+    required this.stretch,
+    double? then,
     required Widget sliver,
-  }) : super(child: sliver);
+  }) : then = then ?? stretch,
+       super(child: sliver);
 
   final Part part;
 
-  /// How much of the view comes in a turn: what a frame can build of it.
+  /// How much of the view comes first, with what holds the list, and in each
+  /// turn after that: what a frame can build of it, by its part's
+  /// [Part.share].
   final double stretch;
+  final double then;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderSliverInTurn(Opens._of(context), part, stretch);
+      _RenderSliverInTurn(Opens._of(context), part, stretch, then);
 }
 
 class _RenderSliverInTurn extends RenderProxySliver {
-  _RenderSliverInTurn(this._opening, this._part, this._stretch)
-    : _reach = _opening == null ? null : _stretch;
+  _RenderSliverInTurn(this._opening, this._part, double stretch, this._then)
+    : _reach = _opening == null ? null : stretch;
 
   final Opening? _opening;
   final Part _part;
-  final double _stretch;
+  final double _then;
 
   /// How far into the view its rows stand; null once they all do, with those
   /// the list builds past it.
@@ -250,7 +291,7 @@ class _RenderSliverInTurn extends RenderProxySliver {
 
   void _comes() {
     _takeBack = null;
-    if (_reach case final reach?) _reach = reach + _stretch;
+    if (_reach case final reach?) _reach = reach + _then;
     markNeedsLayout();
   }
 

@@ -261,7 +261,8 @@ class _KeptSwitcherState extends State<KeptSwitcher>
       _comes();
     } else {
       opening.onceWhole(() {
-        if (mounted && _current == shown) setState(_comes);
+        if (!mounted || _current != shown) return;
+        setState(() => _comes(over: opening.fadeOf(Motion.of(context))));
       });
     }
     _opening = opening;
@@ -277,10 +278,15 @@ class _KeptSwitcherState extends State<KeptSwitcher>
   /// What shows ahead of it ([KeptSwitcher.ahead]); null once it has come in.
   Widget? _ahead;
 
-  /// The view that shows comes, and those before it go.
-  void _comes() {
+  /// The view that shows comes, and those before it go, [over] so long, or as
+  /// long as any view does.
+  void _comes({Duration? over}) {
     final current = _current!;
     if (current.going.isCompleted) _ahead = null;
+    final lasts = over ?? Motion.of(context).medium;
+    for (final entry in _entries) {
+      entry.going.duration = lasts;
+    }
     unawaited(current.going.forward());
     // With motion off, one goes from them at once.
     for (final entry in [..._entries]) {

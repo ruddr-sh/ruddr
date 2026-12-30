@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/shell/kept_views.dart' show ChatVisit;
 import 'package:ruddr_flutter/src/shell/side_panel.dart' show SidePanelView;
 import 'package:ruddr_flutter/src/shell/system_notifications.dart'
     show systemNotificationsProvider;
+import 'package:ruddr_flutter/src/theme/motion.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show AvatarMark;
 
 import '../support/app.dart';
@@ -114,6 +115,25 @@ double panelSeen(WidgetTester tester, String words) {
     matching: find.text(words),
   );
   return drawn.evaluate().isEmpty ? 0 : drawnOpacity(tester, drawn);
+}
+
+/// How long a frame takes on a screen of 60 a second.
+const _screen = Duration(milliseconds: 16);
+
+/// What [read] reads in the press's own frame and in each of the sixty after
+/// it, [frame] apart.
+Future<List<T>> seenEach<T>(
+  WidgetTester tester,
+  Duration frame,
+  T Function() read,
+) async {
+  await tester.pump();
+  final seen = [read()];
+  while (seen.length <= 60) {
+    await tester.pump(frame);
+    seen.add(read());
+  }
+  return seen;
 }
 
 void main() {
@@ -231,6 +251,40 @@ void main() {
               frame.search,
           ];
           expect((before.isEmpty, before.toSet().single), (false, 1.0));
+        },
+      );
+
+      testWidgets(
+        'when its row is clicked and each frame takes 50 ms, its parts longer than a fade in all, '
+        'then it fades in over no more than the least a fade takes, its decisions in step with it (A692).',
+        (tester) async {
+          const frame = Duration(milliseconds: 50);
+          await startInTurn(tester, backend);
+          await leaveDecisionsBeside(tester);
+
+          await tester.tap(rowOf(releaseNotes.id));
+          final frames = await seenEach(
+            tester,
+            frame,
+            () => (
+              chat: seenOf(tester, releaseNotes.id),
+              decisions: panelSeen(tester, 'Question 1?'),
+            ),
+          );
+
+          final parts = frames.takeWhile((each) => each.chat == 0);
+          final fading = frames.where((each) => each.chat > 0 && each.chat < 1);
+          final apart = frames.where(
+            (each) => (each.chat - each.decisions).abs() > .001,
+          );
+          expect(frame * parts.length, greaterThan(Motion.full.medium));
+          expect(fading, isNotEmpty);
+          expect(
+            frame * fading.length,
+            lessThanOrEqualTo(Motion.full.leastFade),
+          );
+          expect(frames.last, (chat: 1.0, decisions: 1.0));
+          expect(apart, isEmpty);
         },
       );
 
@@ -741,6 +795,42 @@ void main() {
       await settle(tester);
 
       expect(first, tester.getRect(name));
+    },
+  );
+
+  group(
+    'Given Release notes, thirty replies long, with nothing open beside it, and the window on Search,',
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = FakeBackend(
+          chats: [...ChatState.chats, releaseNotes],
+          projects: Projects.all,
+          threads: {releaseNotes.id: repliesOf(30)},
+        ),
+      );
+
+      testWidgets(
+        'when its row is clicked, '
+        'then it stands whole as soon as a view that was there at once fades in, but for the two frames its fade begins in (A692).',
+        (tester) async {
+          await startInTurn(tester, backend);
+
+          await tester.tap(rowOf(releaseNotes.id));
+          final seen = await seenEach(
+            tester,
+            _screen,
+            () => seenOf(tester, releaseNotes.id),
+          );
+
+          final before = seen.takeWhile((opacity) => opacity < 1).length;
+          expect(
+            _screen * before,
+            lessThanOrEqualTo(Motion.full.medium + _screen * 2),
+          );
+        },
+      );
     },
   );
 }
