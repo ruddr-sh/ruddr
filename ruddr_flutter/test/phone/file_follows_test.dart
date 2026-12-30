@@ -78,6 +78,30 @@ void main() {
       },
     );
 
+    testWidgets(
+      'when its agent cuts it to eighty lines, and its line 160 is gone to before Files is told of that, '
+      "then a toast says line 160 isn't in it, and mooring 80, its last, is in sight (A641).",
+      (tester) async {
+        await openMooring100(tester, backend);
+        backend
+          ..filesToldAfter = notToldYet
+          ..tellFile(mooringsFile(count: 80));
+
+        await openFileInFilesAt(tester, mooringsPath, 160);
+        await letPageSettle(tester);
+
+        expect(
+          (
+            says: inMenuToast(
+              find.text("Line 160 isn't in moorings.dart"),
+            ).evaluate().length,
+            last: _line(80).hitTestable().evaluate().length,
+          ),
+          (says: 1, last: 1),
+        );
+      },
+    );
+
     testWidgets('when its line 240 is gone to, which it does not have, '
         'then a toast says so, mooring 100 where it stood.', (tester) async {
       await openMooring100(tester, backend);

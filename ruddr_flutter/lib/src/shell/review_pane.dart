@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -38,6 +38,7 @@ import '../widgets/width_builder.dart';
 import 'count_label.dart';
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart';
+import 'file_stands.dart';
 import 'files_state.dart' show FilesTree;
 import 'github_words.dart' show WordsForGitHub;
 import 'keys_place.dart' show KeysCode;
@@ -230,8 +231,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return true;
     });
     _scrolls.add((_scroll, _layout));
+    _stands.dispose();
     _layout = _layoutOf();
     _scroll = _scrollOf(_layout);
+    _stands = _standsOf();
     _laidFor = null;
     _cursor.clear();
   }
@@ -239,134 +242,137 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// Where you left the review's code, whichever pane showed it.
   late final ReviewLeft _left = ref.read(reviewLeftProvider(widget.page));
 
-  /// Where the code stands again as you come back to it ([_standBack]),
-  /// until its file's lines and its text are here, or the view goes
-  /// elsewhere; and what holds it there meanwhile.
-  ReviewSpot? _back;
-  CodeRowHold? _backHeld;
-  Completer<void>? _backStands;
+  /// Keeps where its code stands, as a file's is kept in Files: a new one
+  /// for each pick's rows and scroll. With a new note's box open as it comes
+  /// back, the box is in sight ([_showBox]).
+  late FileStands<ReviewSpot> _stands = _standsOf();
+  FileStands<ReviewSpot> _standsOf() => FileStands(
+    _layout,
+    _scroll,
+    left: _left,
+    kept: () => _left.at(_laid.review, _laid.shows, _laid.goes),
+    spotAt: _spotAt,
+    now: _standsNow,
+    under: () => _layout.metrics.top + _cursor.keptOver,
+    stood: _showBox,
+  );
 
-  /// The text the line it stands at was read in, for one the last window
-  /// handed over, once it's read ([_readThen]); and whether it's being read.
-  List<String>? _backThen;
-  bool _backReads = false;
+  /// The text the line of [spot], which the last window handed over, was read
+  /// in, once it's [read] ([_readThen]).
+  ({ReviewSpot spot, bool read, List<String>? text})? _then;
 
-  /// The review opens in this pane where you left it, if you did and
-  /// nothing picked where it goes since, before its code is laid out: its
-  /// file whole, or with the folds you had opened, as it stood.
+  /// Whether the pane is still to take where you left the review as it comes
+  /// on screen ([_comeBack]): new, or kept built with another pane having
+  /// shown the review since; and the pick of the place it stood under then,
+  /// which the code went to there.
+  bool _comes = true;
+  int? _cameFor;
+
+  /// Whether it's on show, as it turns ([OnShow]).
+  ValueListenable<bool>? _onShow;
+
+  /// Hears whether the pane is on show, as it builds.
+  void _hearOnShow() {
+    final onShow = OnShow.shownIn(context);
+    if (identical(onShow, _onShow)) return;
+    _onShow?.removeListener(_turned);
+    _onShow = onShow..addListener(_turned);
+  }
+
+  /// Kept built, the pane comes on show: it builds in that frame only for a
+  /// place another pane told meanwhile.
+  void _turned() {
+    if (!mounted || !(_onShow?.value ?? false) || !_stands.toldSince) return;
+    setState(() => _comes = true);
+  }
+
+  /// The review comes on screen in this pane, new or kept built, where you
+  /// left it, whichever pane showed it, if nothing picked where it goes
+  /// since, before its code is laid out: its file whole, or with the folds
+  /// you had opened, as it stood.
   void _comeBack(Review? review, ReviewShows? shows, int goes) {
-    if (review == null || _wentFor >= 0 || _back != null) return;
-    final spot = _left.at(shows, goes);
+    if (review == null || !_comes) return;
+    _comes = false;
+    final spot = _left.at(review, shows, goes);
     if (spot == null) return;
-    _back = spot;
-    final file = _fileHolding(spot.line, review);
-    if (spot.whole && file != null) _whole.add(file.path);
+    _cameFor = goes;
+    _stands.comesTo(spot);
+    if (_fileRead(spot, review) case final file?) {
+      if (_wholeLeaving == file.path) _wholeLeaving = null;
+      spot.whole ? _whole.add(file.path) : _whole.remove(file.path);
+      _foldsOpen.removeWhere((_, fold) => fold.path == file.path);
+      if (!file.folded) {
+        _unfolded.removeAll([for (final change in file.changes) change.id]);
+      }
+    }
     _foldsOpen.addAll(spot.folds);
     _unfolded.addAll(spot.diffs);
-    if (spot.text == null &&
-        file != null &&
-        file.blobAt(spot.line.side) != spot.blob) {
-      unawaited(_readThen(spot));
-    }
+    _rowsVersion++;
   }
 
   /// Reads the text [spot]'s line was read in, which a commit since the last
   /// window handed it over moved, for the code to stand at the line it is
   /// now: at its number until then.
   Future<void> _readThen(ReviewSpot spot) async {
-    _backReads = true;
-    final then = await textThen(
+    _then = (spot: spot, read: false, text: null);
+    final text = await textThen(
       ref.read(backendProvider),
       widget.page,
       commit: spot.commit,
       blob: spot.blob,
     );
-    if (!mounted || !identical(_back, spot)) return;
-    setState(() {
-      _backReads = false;
-      _backThen = then;
-    });
+    if (!mounted || !identical(_stands.back, spot)) return;
+    setState(() => _then = (spot: spot, read: true, text: text));
   }
 
-  /// [code], which shows [review] as [shows] says, standing where you left it
-  /// as it comes on screen, and leaving where it stands as it goes.
-  Widget _stands(
-    Widget code, {
-    required Review? review,
-    required ReviewShows? shows,
-  }) {
-    final layout = _layout;
-    final goes = ref.read(reviewPlaceProvider(widget.page)).goes;
+  /// Where [spot]'s line stands in its file as the code shows it, wherever a
+  /// commit since moved it; null once its file left the review.
+  StandsNow? _standsNow(ReviewSpot spot) {
+    final review = _laid.review;
+    final file = review == null ? null : _fileRead(spot, review);
+    if (review == null || file == null) return null;
+    if (file.linesComing) return (line: null, last: false);
+    final text = review.linesAt(file, spot.line.side);
+    final blob = file.blobAt(spot.line.side);
+    if (spot.text == null &&
+        blob != spot.blob &&
+        !identical(_then?.spot, spot)) {
+      unawaited(_readThen(spot));
+    }
+    final then = identical(_then?.spot, spot) ? _then : null;
+    return (
+      line: spot.lineIn(file, text, then: then?.text),
+      last: (then?.read ?? true) && (blob == null || text != null),
+    );
+  }
+
+  /// [code], which shows the review as it's laid out, standing where you left
+  /// it as it comes on screen, and leaving where it stands as it goes: with
+  /// the pane, or as the list takes its place. Unpicked, what it shows stays
+  /// what the review shows, wherever its first file stands since, but as the
+  /// list takes its place.
+  Widget _keptWhereItStands(Widget code) {
+    final stands = _stands;
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
     return CodeStands(
-      onComes: () => _codeComes(shows, goes),
-      onLeaves: () => _codeLeaves(layout, review, shows, places, goes),
+      onComes: stands.comes,
+      onLeaves: () {
+        final spot = stands.leaves();
+        if (spot == null) return;
+        // Once the pane is off show, as nothing changes while the tree does.
+        scheduleMicrotask(() {
+          if (!mounted || !OnShow.now(context)) places.stayAt(spot.shows);
+        });
+      },
       child: code,
     );
   }
 
-  /// The code comes on screen: in a pane that opens, where [_comeBack] says,
-  /// or as the list that stood in its place folds, where it stood.
-  void _codeComes(ReviewShows? shows, int goes) {
-    _back ??= _left.at(shows, goes);
-    _standBack();
-    _left.tell(_spotHere);
-  }
-
-  /// Where the code stands now, for the next window to open to (L630); none
-  /// while it isn't where you left it again yet, which stands meanwhile.
-  ReviewSpot? _spotHere() {
-    if (!mounted || (_back != null && (_backHeld?.held ?? true))) return null;
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    final shows = _shown;
+  /// The spot of the line [read] in the review as the code shows it; none for
+  /// a file that left it.
+  ReviewSpot? _spotAt(({CodeLines line, double at}) read) {
+    final (:review, :shows, :goes) = _laid;
     if (review == null || shows == null) return null;
-    final goes = ref.read(reviewPlaceProvider(widget.page)).goes;
-    return _spotOf(_layout, review, shows, goes);
-  }
-
-  /// The code goes off screen with the pane, or as the list takes its place
-  /// ([CodeStands]): where it stands is where you left it. Unpicked, what it
-  /// shows stays what the review shows, wherever its first file stands since,
-  /// but as the list takes its place.
-  void _codeLeaves(
-    CodeLayout layout,
-    Review? review,
-    ReviewShows? shows,
-    ReviewPlaceNotifier places,
-    int goes,
-  ) {
-    _left.forget(_spotHere);
-    if (review == null || shows == null || !identical(layout, _layout)) return;
-    // Not where it stood again yet: where it was left stands.
-    if (_back != null && (_backHeld?.held ?? true)) return;
-    _dropBack();
-    final spot = _spotOf(layout, review, shows, goes);
-    if (spot == null) return;
-    _left.spot = spot;
-    // Once the pane is off show, as nothing changes while the tree does.
-    scheduleMicrotask(() {
-      if (!mounted || !OnShow.now(context)) places.stayAt(shows);
-    });
-  }
-
-  /// Where the code laid out as [layout] stands, [review] showing [shows],
-  /// [goes] picks in; none before it's laid out, or with no line in it.
-  ReviewSpot? _spotOf(
-    CodeLayout layout,
-    Review review,
-    ReviewShows shows,
-    int goes,
-  ) {
-    if (!_scroll.hasClients) return null;
-    final position = _scroll.position;
-    if (!position.hasPixels || !position.hasViewportDimension) return null;
-    final read = codeLineRead(
-      layout,
-      position.pixels,
-      tall: position.viewportDimension,
-      under: layout.metrics.top + _cursor.keptOver,
-    );
-    if (read == null) return null;
     final (:line, :at) = read;
     final file = _fileHolding(line, review);
     if (file == null) return null;
@@ -392,109 +398,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// The review and what of it the code's rows were last laid out for.
-  ({Review? review, ReviewShows? shows}) _laid = (review: null, shows: null);
+  /// The review and what of it the code's rows were last laid out for, and
+  /// how many times what it shows had been picked ([ReviewPlace.goes]).
+  ({Review? review, ReviewShows? shows, int goes}) _laid = (
+    review: null,
+    shows: null,
+    goes: 0,
+  );
 
-  /// [review], about to be laid out as [shows] shows it, has another text of
-  /// the file you read, as a commit came in under you: the line you read
-  /// stands where it stands ([_standBack]), wherever the commit moved it. Not
-  /// at the code's top, which stays there, nor as the view goes elsewhere.
-  void _movesUnder(Review? review, ReviewShows? shows, int goes) {
-    final (review: was, shows: showed) = _laid;
+  /// [review], about to be laid out as [shows] shows it, may have another text
+  /// of the file you read, as a commit came in under you: the line you read
+  /// stands where it stands, wherever the commit moved it.
+  void _movesUnder(Review? review, ReviewShows? shows) {
+    final (review: was, shows: showed, goes: _) = _laid;
     if (review == null ||
         was == null ||
         shows == null ||
         shows != showed ||
-        _back != null ||
-        identical(review.files, was.files) ||
-        !_scroll.hasClients ||
-        _layout.held != null ||
-        _layout.readAt(_scroll.position.pixels) == null) {
+        identical(review.files, was.files)) {
       return;
     }
-    final spot = _spotOf(_layout, was, shows, goes);
-    final file = spot == null ? null : _fileHolding(spot.line, review);
-    if (spot == null || file == null) return;
-    if (file.blobAt(spot.line.side) == spot.blob) return;
-    _back = spot;
-    if (spot.text == null) unawaited(_readThen(spot));
-  }
-
-  /// Stands the code where you left it ([_back]), the line you read as far
-  /// down the view as it stood, wherever a commit since moved it, from the
-  /// first frame it's laid out in (motion.md: what comes back moves
-  /// nothing); again as its file's lines and its text come, unless the view
-  /// went elsewhere meanwhile, by your scroll or a pick. With a new note's
-  /// box open, the box is in sight ([_showBox]).
-  void _standBack() {
-    final spot = _back;
-    final review = ref.read(reviewScopedProvider(widget.page)).value;
-    if (spot == null || review == null) return;
-    final wentElsewhere = !(_backHeld?.held ?? true) || spot.shows != _shown;
-    if (wentElsewhere) return _dropBack();
-    final file = _fileHolding(spot.line, review);
-    if (file == null) return _dropBack();
-    if (file.linesComing) return _holdsAsItIs(spot.at);
-    final text = review.linesAt(file, spot.line.side);
-    final index = codeRowShowing(
-      _rows,
-      spot.lineIn(file, text, then: _backThen),
+    _stands.textComes(
+      unless: (spot) {
+        final file = _fileRead(spot, review);
+        return file == null || file.blobAt(spot.line.side) == spot.blob;
+      },
     );
-    if (index == null) return _dropBack();
-    final key = codeRowKeyOf(_rows, index);
-    void hold() {
-      _held?.release();
-      _held = _backHeld = holdCodeRow(
-        _layout,
-        _scroll,
-        key,
-        at: spot.at,
-        until: (_backStands ??= Completer()).future,
-      );
-    }
-
-    hold();
-    // In a pane kept built, it may stand where the pane was last read.
-    if (_scroll.hasClients &&
-        (_layout.inView(index, _scroll.position.pixels) - spot.at).abs() > .5) {
-      _layout.layAgain();
-    }
-    final whole =
-        !_backReads && (file.blobAt(spot.line.side) == null || text != null);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !identical(_back, spot)) return;
-      if (!(_backHeld?.held ?? false)) return _dropBack();
-      // Its first frame laid out, a scroll of yours lets it go from here on.
-      if (_scroll.hasClients) hold();
-      if (whole) _dropBack();
-      _showBox();
-    });
-  }
-
-  /// Holds the code as it is until the lines of the file you read come, by
-  /// what stands [at] down its view, so that a scroll of yours meanwhile
-  /// goes where it takes it, not back to that line ([_standBack]).
-  void _holdsAsItIs(double at) {
-    if (_backHeld != null || !_scroll.hasClients) return;
-    final pixels = _scroll.position.pixels;
-    final index = _layout.rowInView(at, pixels);
-    if (index == null) return;
-    _held?.release();
-    _held = _backHeld = holdCodeRow(
-      _layout,
-      _scroll,
-      codeRowKeyOf(_rows, index),
-      at: _layout.inView(index, pixels),
-      until: (_backStands ??= Completer()).future,
-    );
-  }
-
-  /// The code stands where you left it, or went elsewhere.
-  void _dropBack() {
-    _back = _backHeld = _backThen = null;
-    _backReads = false;
-    _backStands?.complete();
-    _backStands = null;
   }
 
   /// Brings the new note's box open into sight, whole where the view holds
@@ -520,6 +449,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ..addPostFrameCallback((_) => _showBox(frames: frames - 1))
       ..ensureVisualUpdate();
   }
+
+  /// The file [spot]'s line is in, in [review], by its name there now
+  /// ([Review.fileNow]); null once it left it.
+  ReviewFile? _fileRead(ReviewSpot spot, Review review) =>
+      _fileHolding(spot.line, review) ?? review.fileNow(spot.line.file);
 
   /// The file [lines] are in, in [review]; null once it left it.
   ReviewFile? _fileHolding(CodeLines lines, Review review) => review.files
@@ -2813,6 +2747,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _foldInCurved.dispose();
     disposePeek();
     _held?.release();
+    _onShow?.removeListener(_turned);
+    _stands.dispose();
     _foldIn.dispose();
     for (final timer in _readingTimers.values) {
       timer.cancel();
@@ -3451,9 +3387,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _held?.release();
     _held = null;
     final down = under?.call(index);
-    await goToCodeRow(
-      _layout,
-      _scroll,
+    await _stands.go(
       key,
       alignment: down == null ? 1 / 3 : 0,
       offset: down ?? 0,
@@ -4316,7 +4250,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       return;
     }
     // A landing holds the row it lands on, for its last frame.
-    if (_layout.held != null && !(_held?.held ?? false)) return;
+    if (_layout.held != null && !(_held?.held ?? false) && !_stands.holds) {
+      return;
+    }
     _holdUnderTheBar(
       over,
       until: Future.wait([for (final diff in diffs) diff.rested]),
@@ -4897,6 +4833,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _tellShown();
     final shows = place.shows;
     _scrollFor(shows);
+    _hearOnShow();
     _comeBack(review, shows, place.goes);
     if (review != null) _askLenses(review, shows);
     final lensWait = review == null ? null : _lensWaitOf(review, shows);
@@ -4982,10 +4919,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _ => null,
     };
     if (peekHeld != null && peek == null) dropPeek();
-    _movesUnder(review, shows, place.goes);
+    _movesUnder(review, shows);
     _layOut(sections, shows, marked, peek, review, _sameIn(review));
-    _laid = (review: review, shows: shows);
-    _standBack();
+    _laid = (review: review, shows: shows, goes: place.goes);
+    _stands.stands();
     final rows = _rows;
     final standing = standingIn(counted, marked, place.at);
     // To the change left [by] after the one in front of you, or before it,
@@ -5012,8 +4949,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     };
     final byPlace = ready && place.goes != _wentFor;
     final byPage = ready && noteHere && widget.goes != _pageWentFor;
-    // Back where you left it, it lands nowhere else.
-    final standsBack = _wentFor < 0 && _back != null;
+    // Back where you left it, it lands nowhere else: the code went to that
+    // pick already, in the pane that showed it.
+    final standsBack = _cameFor == place.goes;
     if (byPlace || byPage) {
       // Nothing is lit as the code lands (review/p4 A; L723): the ring on its
       // box marks the change in front of you, and its card a thread.
@@ -5519,11 +5457,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                 _ => WaitsFor(
                                   wait: lensWait,
                                   chat: ofChat,
-                                  builder: (_) => _stands(
-                                    code,
-                                    review: review,
-                                    shows: shows,
-                                  ),
+                                  builder: (_) => _keptWhereItStands(code),
                                 ),
                               },
                             ),
@@ -6027,7 +5961,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                 _ => WaitsFor(
                   wait: lensWait,
                   chat: ofChat,
-                  builder: (_) => _stands(
+                  builder: (_) => _keptWhereItStands(
                     ReviewPhoneCode(
                       ground: palette.codeInks.ground,
                       comingOf: (path) => (
@@ -6073,8 +6007,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                       onThread: _openThread,
                       onOpen: (fold) => unawaited(_open(fold)),
                     ),
-                    review: review,
-                    shows: shows,
                   ),
                 ),
               },

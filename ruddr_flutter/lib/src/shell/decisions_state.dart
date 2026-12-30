@@ -39,7 +39,13 @@ import '../model/files.dart' show FilesLines;
 import '../model/named_file.dart' show FileIn;
 import '../model/thread.dart' show YourImage;
 import 'draft_sync.dart' show draftSyncProvider, sentFromHere;
-import 'files_state.dart' show filesPlaceProvider, FilesOf, FilesPlace;
+import 'files_state.dart'
+    show
+        filesLeftProvider,
+        filesOpensProvider,
+        filesPlaceProvider,
+        FilesOf,
+        FilesPlace;
 import 'kept_boxes.dart';
 import 'keys_place.dart' show keysPlaceProvider;
 import 'kept_follow.dart';
@@ -2136,10 +2142,20 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// show, as Expand gives them the window (A156; shell.md, *Expand the
   /// panel*: the same content, given the window): the worktree the chat
   /// works in, read as the door reads it once the worktrees are, its file,
-  /// its folders and its line.
-  void _filesGivenWindow(FilesOf door, {required ChatId worksIn}) => ref
-      .read(filesPlaceProvider(FilesOf(door.project)).notifier)
-      .take(ref.read(filesPlaceProvider(door)), worksIn: worksIn);
+  /// its folders and its line, the code standing at the one you read (A641).
+  /// A Markdown file read as its page, a thread's card focused, goes to that
+  /// thread's block (A301's answer 2): the window wraps its words anew, so
+  /// how far down it was says nothing there.
+  void _filesGivenWindow(FilesOf door, {required ChatId worksIn}) {
+    final place = ref.read(filesPlaceProvider(door));
+    final left = ref
+        .read(filesLeftProvider(door))
+        .at(place.file, ref.read(filesOpensProvider(door)));
+    final toThread = place.focused != null && left?.line == null;
+    ref
+        .read(filesPlaceProvider(FilesOf(door.project)).notifier)
+        .take(place, worksIn: worksIn, left: toThread ? null : left);
+  }
 
   /// Shows chat [chat]'s threads, as a page's margin (threads.md).
   void listThreads(ChatId chat) =>

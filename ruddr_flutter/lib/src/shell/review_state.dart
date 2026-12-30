@@ -1155,10 +1155,16 @@ class ReviewPlace {
     this.view = 0,
     this.waiting = false,
     this.scope,
+    this.left,
   });
 
   final ReviewKey? key;
   final ReviewShows? shows;
+
+  /// What the code showed as you left it with nothing picked
+  /// ([ReviewPlaceNotifier.stayAt]), [shows] staying none: the review opens
+  /// on it again while it has it, else on what it opens on ([shownOf]; A636).
+  final ReviewShows? left;
   final ReviewShows? before;
   final String? at;
   final int goes;
@@ -1198,6 +1204,7 @@ class ReviewPlace {
     goes: goes ? this.goes + 1 : this.goes,
     view: view,
     scope: scope,
+    left: left,
   );
 
   /// It narrowed to unit [scope], or, with none, whole.
@@ -1210,6 +1217,7 @@ class ReviewPlace {
     view: view,
     waiting: waiting,
     scope: scope,
+    left: left,
   );
 
   @override
@@ -1222,11 +1230,12 @@ class ReviewPlace {
       other.goes == goes &&
       other.view == view &&
       other.waiting == waiting &&
-      other.scope == scope;
+      other.scope == scope &&
+      other.left == left;
 
   @override
   int get hashCode =>
-      Object.hash(key, shows, before, at, goes, view, waiting, scope);
+      Object.hash(key, shows, before, at, goes, view, waiting, scope, left);
 
   /// The key [review]'s list stands on: the one you picked, else a team's
   /// Units (S131), another's Files; one closed, Threads, its one key
@@ -1271,6 +1280,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
     view: state.view + 1,
     waiting: place.waiting,
     scope: place.scope,
+    left: place.left,
   );
 
   /// Asks for what waits on you (A230), as a review that waits on you
@@ -1294,6 +1304,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
         goes: place.goes,
         waiting: waiting,
         scope: place.scope,
+        left: place.left,
       );
 
   /// The definition's peek opened over the code, closed, or followed a
@@ -1310,6 +1321,7 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
       at: state.at,
       goes: state.goes,
       scope: state.scope,
+      left: state.left,
     ),
   );
 
@@ -1442,10 +1454,21 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
 
   /// Stays at [shows], what the code showed as you left the review with
   /// nothing picked (L627): the review's first file then, wherever another
-  /// stands first since.
+  /// stands first since, while the review has it. It's no pick of yours
+  /// ([ReviewPlace.left]).
   void stayAt(ReviewShows shows) {
-    if (!ref.mounted || state.shows != null) return;
-    _set(state._with(shows: shows, before: state.before, at: state.at));
+    if (!ref.mounted || state.shows != null || state.left == shows) return;
+    _set(
+      ReviewPlace(
+        key: state.key,
+        before: state.before,
+        at: state.at,
+        goes: state.goes,
+        waiting: state.waiting,
+        scope: state.scope,
+        left: shows,
+      ),
+    );
   }
 
   /// Goes up a level: from a lens on the bar back to what it took the place
@@ -1579,8 +1602,27 @@ class ReviewListPlaces {
       _places[(key, scope)] ??= (spot: ScrollSpot(), rows: GlideRows());
 }
 
-/// What review [review]'s code shows from [place]: what you picked, else,
-/// [whole] as on the desktop, a PR's Conversation, where you start on
+/// [shows] in [review], a file by its name there now, as a commit may have
+/// renamed it since it was picked, or since you left the review on it.
+ReviewShows showsNow(Review review, ReviewShows shows) => switch (shows) {
+  ReviewFileShows(:final path) => switch (review.fileNow(path)) {
+    final file? => ReviewFileShows(file.path),
+    null => shows,
+  },
+  _ => shows,
+};
+
+/// Whether [review] still has what [shows] shows: its file, by any name it
+/// goes by now, or a team's unit.
+bool _has(Review review, ReviewShows shows) => switch (shows) {
+  ReviewFileShows(:final path) => review.fileNow(path) != null,
+  ReviewUnitShows(:final unit) => review.unitOf(unit) != null,
+  _ => true,
+};
+
+/// What review [review]'s code shows from [place]: what you picked
+/// ([showsNow]), else, [whole] as on the desktop, what it showed as you left
+/// it, while it has it, else a PR's Conversation, where you start on
 /// someone's PR (github-prs/p3 A), the first unit of a team's on its Units
 /// (S131), else the first file of the list, as its groups order them; null
 /// for nothing, as on the phone, whose list comes first, Conversation its
@@ -1591,8 +1633,11 @@ class ReviewListPlaces {
 /// place (S291; review/p7 A).
 ReviewShows? shownOf(Review review, ReviewPlace place, {required bool whole}) {
   if (review.closed != null) return null;
-  if (place.shows case final shows?) return shows;
+  if (place.shows case final shows?) return showsNow(review, shows);
   if (!whole) return null;
+  if (place.left case final left? when _has(review, left)) {
+    return showsNow(review, left);
+  }
   if (review.ofPull) return const ReviewConversationShows();
   if (place.keyedIn(review) == ReviewKey.units) {
     if (unitsInListOrder(

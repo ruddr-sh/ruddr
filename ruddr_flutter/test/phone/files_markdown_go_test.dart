@@ -126,6 +126,16 @@ Future<void> goFromThreads(
   await letPageSettle(tester);
   await tester.tap(doorTo(PanelKind.threads));
   await letPageSettle(tester);
+  await goFromCard(tester, note, named);
+}
+
+/// Taps [note]'s file and lines in the chat's Threads that show, [named] as
+/// its card names them.
+Future<void> goFromCard(
+  WidgetTester tester,
+  ChatThread note,
+  String named,
+) async {
   await tester.tap(
     find.descendant(of: onFileOf(note), matching: find.text(named)),
   );

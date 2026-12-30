@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -6,9 +7,11 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
 
 import '../support/app.dart' show showChat, showProject;
 import '../support/calls.dart' show containerOf;
+import '../support/code_cursor.dart' show pathBarIn;
 import '../support/decision_fixtures.dart' show DecisionsPage;
 import '../support/fixtures.dart' show Projects;
 import '../support/focus.dart' show chatRowOf;
+import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show motionLimit, settle;
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -20,6 +23,7 @@ import '../support/way_back.dart' show escapeToTheEnd;
 import 'projects_rail_test.dart' show showView;
 import 'review_card_test.dart' show boxInCode;
 import 'review_notes_test.dart' show ctrlClick;
+import 'team_review_test.dart' show openTeamReview;
 
 // A review you come back to stands where you left it (L627; shell.md,
 // *Opens where you left it*): the same file at the same line, found again by
@@ -54,6 +58,10 @@ bool _boxWhole(WidgetTester tester) {
   final box = tester.getRect(boxInCode);
   return view.contains(box.topLeft) && view.contains(box.bottomRight);
 }
+
+/// How many rows of the code read [text].
+int _rowsWith(WidgetTester tester, String text) =>
+    codeShown(tester).where((row) => row.contains(text)).length;
 
 void main() {
   readsSemantics();
@@ -305,10 +313,14 @@ void main() {
   group(
     "Given the review docked beside Design pages and then given the window by Expand, quay.dart's line 120 under the bar,",
     () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend(review: quayAtSecond));
+
       /// Opens quay.dart in the docked review, gives it the window, and
       /// scrolls it to its line 120: how far down its code that line stands.
       Future<double> readTo120(WidgetTester tester) async {
-        await startWithReview(tester, ReviewPage.backend(review: quayAtSecond));
+        await startWithReview(tester, backend);
         await openReviewDockedOnFile(tester, 'quay.dart');
         await _click(tester, 'Expand');
         await putUnderTheBar(tester, 'berth120');
@@ -369,6 +381,30 @@ void main() {
           await showView(tester, 'Chats');
 
           expect(_downTheCode(tester, 'berth40'), moreOrLessEquals(stood));
+        },
+      );
+
+      testWidgets(
+        "when its ✕ is clicked, the review opened docked beside its project's Code and read to its line 40, an agent's third commit writes sixty lines over the file's first, and Chats clicked, "
+        'then the line it read there, 100 now, stands as far down its code docked beside Design pages (A641).',
+        (tester) async {
+          await readTo120(tester);
+
+          await _click(tester, 'Close the panel');
+          await openReviewDocked(tester);
+          await putUnderTheBar(tester, 'berth40');
+          final stood = _downTheCode(tester, 'berth40');
+          backend.tellReview(sixtyOverQuay(1));
+          await settle(tester);
+          await showView(tester, 'Chats');
+
+          expect(
+            (
+              moved: _downTheCode(tester, 'berth40').round() - stood.round(),
+              is100: codeLineAt(quayPath, 100).evaluate().length,
+            ),
+            (moved: 0, is100: 1),
+          );
         },
       );
 
@@ -542,6 +578,60 @@ void main() {
     },
   );
 
+  group(
+    "Given the review on long_picker.dart, 300 of its lines folded between its two changes, given the window by Expand, closed with its ✕, and opened docked beside its project's Code,",
+    () {
+      Future<void> openBeside(WidgetTester tester) async {
+        await startWithReview(tester, LongReview.backend()..sendsTexts = true);
+        await openReviewDockedOnFile(tester, 'long_picker.dart');
+        await _click(tester, 'Expand');
+        await _click(tester, 'Close the panel');
+        await openReviewDocked(tester);
+        await settle(tester);
+      }
+
+      testWidgets(
+        'when Whole file is clicked there, its line 150 scrolled under the bar, and Chats clicked, '
+        'then its line 150 stands as far down its code docked beside Design pages (A641).',
+        (tester) async {
+          await openBeside(tester);
+
+          await tester.tap(wholeFileButton);
+          await letPageSettle(tester);
+          await putUnderTheBar(tester, LongReview.pickerLine(150));
+          final stood = _downTheCode(tester, LongReview.pickerLine(150));
+          await showView(tester, 'Chats');
+
+          expect(
+            _downTheCode(tester, LongReview.pickerLine(150)),
+            moreOrLessEquals(stood),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Whole file is clicked and j pressed there, its line 150 scrolled under the bar, and Chats clicked, '
+        'then its line 150 stands as far down its code docked beside Design pages, the change j went to left behind (A641).',
+        (tester) async {
+          await openBeside(tester);
+
+          await tester.tap(wholeFileButton);
+          await letPageSettle(tester);
+          await pressKey(tester, LogicalKeyboardKey.keyJ);
+          await letPageSettle(tester);
+          await putUnderTheBar(tester, LongReview.pickerLine(150));
+          final stood = _downTheCode(tester, LongReview.pickerLine(150));
+          await showView(tester, 'Chats');
+
+          expect(
+            _downTheCode(tester, LongReview.pickerLine(150)),
+            moreOrLessEquals(stood),
+          );
+        },
+      );
+    },
+  );
+
   testWidgets(
     "Given the review docked beside Design pages, opened on its first file, picker.dart, none picked, "
     "when another chat is opened, picker_test.dart comes to stand first in the review's list, and Design pages is opened again, "
@@ -562,6 +652,152 @@ void main() {
       await _comeBack(tester);
 
       expect(codeShown(tester), shown);
+    },
+  );
+
+  group(
+    'Given the review given the window, opened on its first file, picker.dart, none picked, and closed with its ✕,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = ReviewPage.backend());
+
+      /// Opens the review given the window, and closes it: the file it
+      /// opened on.
+      Future<String> openAndClose(WidgetTester tester) async {
+        await startWithReview(tester, backend);
+        await openReviewExpanded(tester);
+        final shown = pathBarIn(tester).join('/');
+        await _click(tester, 'Close the panel');
+        return shown;
+      }
+
+      /// Takes picker.dart out of the review, its second commit made since
+      /// your review, and opens it again.
+      Future<void> openWithoutPicker(WidgetTester tester) async {
+        backend.tellReview(
+          ReviewPage.reviewOf(
+            files: [ReviewPage.reviewOf().files.last],
+            state: ReviewPage.stateOf(
+              seenHead: ReviewPage.first,
+              since: [ReviewPage.second],
+            ),
+          ),
+        );
+        await settle(tester);
+        await openReviewExpanded(tester);
+        await settle(tester);
+      }
+
+      /// The file shown, and how many rows of its code read its first line.
+      ({String file, int code}) shownNow(WidgetTester tester) => (
+        file: pathBarIn(tester).join('/'),
+        code: _rowsWith(tester, 'void main() {'),
+      );
+
+      testWidgets(
+        'when picker.dart leaves the review, and it is opened again, '
+        'then it opens on its first file now, picker_test.dart, its code drawn (A636).',
+        (tester) async {
+          final before = await openAndClose(tester);
+
+          await openWithoutPicker(tester);
+
+          expect(
+            (before: before, now: shownNow(tester)),
+            (
+              before: ReviewPage.picker,
+              now: (file: ReviewPage.pickerTest, code: 1),
+            ),
+          );
+        },
+      );
+
+      testWidgets(
+        "when picker.dart leaves the review, it is opened again, and picker_test.dart's line 2 is clicked, "
+        'then its code is drawn still.',
+        (tester) async {
+          await openAndClose(tester);
+          await openWithoutPicker(tester);
+
+          await tester.tap(codeLineAt(ReviewPage.pickerTest, 2));
+          await letPageSettle(tester);
+
+          expect(shownNow(tester), (file: ReviewPage.pickerTest, code: 1));
+        },
+      );
+
+      testWidgets(
+        'when picker.dart leaves the review, it is opened again, and j is pressed, '
+        'then its code is drawn still.',
+        (tester) async {
+          await openAndClose(tester);
+          await openWithoutPicker(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyJ);
+          await letPageSettle(tester);
+
+          expect(shownNow(tester), (file: ReviewPage.pickerTest, code: 1));
+        },
+      );
+
+      testWidgets(
+        'when picker.dart leaves the review, it is opened again, and Since your review is turned on and off, '
+        'then its code is drawn as before.',
+        (tester) async {
+          await openAndClose(tester);
+          await openWithoutPicker(tester);
+
+          await tester.tap(sinceLens);
+          await letPageSettle(tester);
+          await tester.tap(sinceLens);
+          await letPageSettle(tester);
+
+          expect(shownNow(tester), (file: ReviewPage.pickerTest, code: 1));
+        },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given Sync v2's team's work given the window, opened on its first unit, A110, none picked, "
+    'when its ✕ is clicked, A110 lands, and the review is opened again, '
+    'then it opens on its first unit now, S128, its code drawn (A636).',
+    (tester) async {
+      final all = TwoUnits.review();
+      final backend = TeamReview.backend(review: all);
+      await openTeamReview(tester, backend);
+      final before = _rowsWith(tester, 'card.show();');
+
+      await _click(tester, 'Close the panel');
+      backend.tellReview(
+        TeamReview.reviewOf(
+          folders: [
+            for (final folder in all.folders)
+              if (folder.key != 'A110') folder,
+          ],
+          units: [
+            for (final unit in all.units)
+              if (unit.key != 'A110') unit,
+          ],
+          files: [
+            for (final file in all.files)
+              if (file.folderKey != 'A110') file,
+          ],
+          commits: [
+            for (final commit in all.commits)
+              if (commit.folderKey != 'A110') commit,
+          ],
+        ),
+      );
+      await settle(tester);
+      await openPageExpanded(tester, id: TeamReview.id);
+      await settle(tester);
+
+      expect(
+        (before: before, now: _rowsWith(tester, 'clock.elapse(minute);')),
+        (before: 1, now: 1),
+      );
     },
   );
 

@@ -183,11 +183,19 @@ Review mooringsReview({
   return stage.text ? now.withTexts({blob: text.join('\n')}) : now;
 }
 
-/// The moorings among kestrel's files, [swells] lines written over their
-/// first.
-FilesFile mooringsFile({int swells = 0}) => CodeFiles.dart(
+/// The moorings among kestrel's files, or [worktree]'s, [swells] lines
+/// written over their first, or cut to their first [count].
+FilesFile mooringsFile({
+  int swells = 0,
+  int? count,
+  String worktree = CodeFiles.kestrel,
+}) => CodeFiles.dart(
   mooringsPath,
-  [for (final line in _linesWith(swells)) '$line\n'].join(),
+  [
+    for (final line in _linesWith(swells).take(count ?? mooringsCount + swells))
+      '$line\n',
+  ].join(),
+  worktree: worktree,
 );
 
 /// Has an agent write [swells] lines over the moorings' first line on disk,

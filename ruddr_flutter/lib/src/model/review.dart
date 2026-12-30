@@ -2315,6 +2315,11 @@ class Review implements ReviewHead {
   ReviewFile? fileAt(String path) =>
       files.where((file) => file.path == path).firstOrNull;
 
+  /// Its file at [path], or the one a commit since renamed from it; null for
+  /// neither.
+  ReviewFile? fileNow(String path) =>
+      fileAt(path) ?? files.where((file) => file.from == path).firstOrNull;
+
   /// The ids of its changes that make the same change as [change] (S201;
   /// [ReviewChange.same]), [change]'s among them, in its order; [change]'s
   /// alone for one made once.

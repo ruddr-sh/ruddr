@@ -75,6 +75,17 @@ bool inIt(WidgetTester tester) => tester.widget<NoteCard>(card).focused;
 Finder get pile =>
     inReviewCode(find.text('1 outdated thread: its lines have changed'));
 
+/// The last line of the settings' picker, as the picker is called once it's
+/// renamed.
+Finder get settingsFoot => inReviewCode(
+  find.byWidgetPredicate(
+    (widget) =>
+        widget is ReviewLineRow &&
+        widget.row.file.path == ReviewPage.pickerRenamed.path &&
+        widget.row.line.newLine == 45,
+  ),
+);
+
 /// The lines [card] quotes, each its number and its text, one a line.
 String quotedIn(WidgetTester tester, Finder card) => [
   for (final line in tester.widgetList<ReviewPeekLine>(
@@ -589,14 +600,6 @@ void main() {
 
           // Under its last line: its head stands over the view at its foot,
           // the fold above its first change standing under the head (A273).
-          final settingsFoot = inReviewCode(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is ReviewLineRow &&
-                  widget.row.file.path == ReviewPage.pickerRenamed.path &&
-                  widget.row.line.newLine == 45,
-            ),
-          );
           expect(
             (
               under:
@@ -611,7 +614,7 @@ void main() {
 
       testWidgets(
         "when an agent's third commit renames the picker to the settings' picker, the panel is then closed, and the review opened again, "
-        "then the settings' picker's foot holds its pile, folded.",
+        "then the code stands where you left it, at the settings' picker's foot, its pile folded there (A636).",
         (tester) async {
           await startWithReview(tester, backend, size: short);
           await openReviewExpanded(tester);
@@ -632,11 +635,11 @@ void main() {
           await openReviewExpanded(tester);
           await settle(tester);
 
-          final settings = inReview(find.text('settings_picker.dart')).first;
           expect(
             (
               under:
-                  tester.getTopLeft(pile).dy >= tester.getRect(settings).bottom,
+                  tester.getTopLeft(pile).dy >=
+                  tester.getRect(settingsFoot).bottom,
               cards: card.evaluate().length,
             ),
             (under: true, cards: 0),

@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 
 import '../support/code_read.dart';
 import '../support/decision_read.dart' show allAt, topsOf;
+import '../support/motion.dart' show midMotion, settle;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart' show setReducedMotion;
@@ -317,6 +318,30 @@ void main() {
         expect([...byDiff, ...byText], allAt(stood));
       },
     );
+
+    testWidgets('and Threads shown in its list, '
+        "when your note on mooring 60 is clicked there, and an agent's commit writes sixty lines over the file's first as the code goes to it, "
+        'then mooring 60 shows a third down (A641).', (tester) async {
+      await openMoorings(tester, backend);
+      await readLineAt(tester, reviewCode, mooring(150), under: 65);
+      await tester.tap(threadsKey);
+      await settle(tester);
+
+      await tester.tap(inReviewList(find.textContaining('moorings.dart')));
+      await tester.pump();
+      await tester.pump(midMotion);
+      await reviewComes(
+        tester,
+        backend,
+        mooringsReview(on: {'n1': 60}, swells: 60),
+      );
+      await settle(tester);
+
+      expect(
+        topOf(tester, codeLine(mooring(60))),
+        aThirdDown(tester, reviewCode),
+      );
+    });
 
     testWidgets(
       'and mooring 100 in sight, its text still on its way behind its diff, '

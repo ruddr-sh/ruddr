@@ -30,12 +30,17 @@ final startReviewSpotsProvider = Provider<Map<PageId, ReviewSpot>>(
 class ReviewLeft extends CodeLeft<ReviewSpot> {
   ReviewLeft([super.spot]);
 
-  /// Where you left the code as it showed [shows], [goes] picks in
-  /// ([ReviewPlace.goes]); none once you, or what opened the review, picked
-  /// where it goes since. Where it stands [now] in a pane that still shows
-  /// it, as one gives way to another in one frame, whichever is told first.
-  ReviewSpot? at(ReviewShows? shows, int goes) => switch (now) {
-    final spot? when spot.shows == shows && spot.goes == goes => spot,
+  /// Where you left the code as it showed what [shows] is in [review] now
+  /// ([showsNow]), [goes] picks in ([ReviewPlace.goes]); none once you, or
+  /// what opened the review, picked where it goes since. Where it stands [now]
+  /// in a pane that still shows it, as one gives way to another in one frame,
+  /// whichever is told first.
+  ReviewSpot? at(Review? review, ReviewShows? shows, int goes) => switch (now) {
+    final spot?
+        when spot.goes == goes &&
+            review != null &&
+            showsNow(review, spot.shows) == shows =>
+      spot,
     _ => null,
   };
 
@@ -60,7 +65,7 @@ typedef ReviewFolds =
 /// the view it stood, with its file's text then, so that the line is found
 /// again by the code it's on, wherever a commit since moved it; and how its
 /// file stood, whole or with the folds you had opened.
-class ReviewSpot {
+class ReviewSpot implements CodeSpot {
   const ReviewSpot({
     required this.shows,
     required this.goes,
@@ -83,6 +88,11 @@ class ReviewSpot {
 
   /// How far down the code's view it stood ([CodeLayout.inView]).
   final double at;
+
+  @override
+  CodeLines get reads => line;
+  @override
+  double get down => at;
 
   /// The head of its file's folder then; its file at its side there, and
   /// its text, each of its lines, as far as the review held it. A window's
@@ -162,11 +172,16 @@ class ReviewSpot {
     return null;
   }
 
-  /// The line where [file], its file now, holds it, [text] being its text
-  /// now, and [then] the one the line was read in, where this holds none
-  /// ([linesMoved]); while either text isn't here, as its changes' lines,
-  /// which come ahead of it, moved it ([linesMovedBy]).
+  /// The line where [file], its file now, by its name now, holds it, [text]
+  /// being its text now, and [then] the one the line was read in, where this
+  /// holds none ([linesMoved]); while either text isn't here, as its changes'
+  /// lines, which come ahead of it, moved it ([linesMovedBy]).
   CodeLines lineIn(ReviewFile file, List<String>? text, {List<String>? then}) {
+    final (:first, :last, :side, file: _) = _lineIn(file, text, then);
+    return (file: pathAt(file, side), first: first, last: last, side: side);
+  }
+
+  CodeLines _lineIn(ReviewFile file, List<String>? text, List<String>? then) {
     if (file.blobAt(line.side) == blob) return line;
     final from = this.text ?? then;
     if (from != null && text != null) {
@@ -271,7 +286,7 @@ Future<List<String>?> textThen(
   final rows = layout.rows;
   final first = layout.readAt(pixels) ?? layout.rowInView(under, pixels);
   if (first == null) return null;
-  ({CodeLines line, double at})? read(int at) => switch (_lineOf(rows[at])) {
+  ({CodeLines line, double at})? read(int at) => switch (codeLineOf(rows[at])) {
     final line? => (line: line, at: layout.inView(at, pixels)),
     null => null,
   };
@@ -285,7 +300,9 @@ Future<List<String>?> textThen(
   return null;
 }
 
-CodeLines? _lineOf(CodeRow row) {
+/// The line [row] shows, or the first of those a fold does; none for any
+/// other.
+CodeLines? codeLineOf(CodeRow row) {
   final (side, number) = switch (row) {
     CodeLine(:final line) => (sideOf(line), numberAt(line, sideOf(line))),
     CodeFold(:final side, :final from) => (side, from),

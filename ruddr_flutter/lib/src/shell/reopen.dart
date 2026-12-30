@@ -517,14 +517,17 @@ List<String> _panelArgs(
       // of, and the unit a team's is narrowed to (A297).
       if (places[review] case final place?) ...[
         if (place.key case final key?) flag('review-key', key.name),
-        if (place.shows ?? spots[review]?.shows case final shows?)
+        if (place.shows ?? spots[review]?.shows ?? place.left
+            case final shows?) ...[
           flag('review-shows', _named(shows)),
+          if (place.shows == null) flag('review-unpicked'),
+        ],
         if (place.before case final before?)
           flag('review-before', _named(before)),
         if (place.scope case final unit?) flag('review-scope', unit),
       ],
       // And where its code stands (L630), what it shows named above, whether
-      // you picked it or it opened on it.
+      // you picked it or it opened on it, as `review-unpicked` says (A636).
       if (spots[review] case final spot?)
         flag('review-stands', jsonEncode(spot)),
     ],
@@ -866,9 +869,12 @@ Place? _placeNamed(String key) {
 /// [named] hand it over, by its page; none without a review, or with
 /// nothing picked in it.
 Map<PageId, ReviewPlace>? _placeIn(Map<String, String> named, PageId? review) {
+  final shows = _shownIn(named['review-shows']);
+  final unpicked = named.containsKey('review-unpicked');
   final place = ReviewPlace(
     key: ReviewKey.values.asNameMap()[named['review-key']],
-    shows: _shownIn(named['review-shows']),
+    shows: unpicked ? null : shows,
+    left: unpicked ? shows : null,
     before: _shownIn(named['review-before']),
     scope: switch (named['review-scope']) {
       final unit? when unit.isNotEmpty => unit,
