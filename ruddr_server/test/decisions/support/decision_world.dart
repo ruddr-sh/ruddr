@@ -74,6 +74,7 @@ final class DecisionWorld {
     this._mainEvery,
     this._github,
     this._pullEvery,
+    this._packageWithin,
     this._languages,
     this._git,
     this._gitEnvironment,
@@ -95,7 +96,9 @@ final class DecisionWorld {
   /// a page has no pictures. A PR's review reads [github] (S115), its PR
   /// read again every [pullEvery] when given; with none, there are no PR
   /// reviews. A review's code is read in [languages] (S116), none by
-  /// default, by servers [serve] makes when given (S172). The decisions run [git], with [gitEnvironment] beside the
+  /// default, by servers [serve] makes when given (S172), what it asks of
+  /// them waiting for its package no longer than [packageWithin] (S875), as
+  /// the server does unless given. The decisions run [git], with [gitEnvironment] beside the
   /// scratch git's, as a test's that holds a read (S117), and their
   /// reviews' follows watch folders with [watch] when given (S130). The
   /// chats keep what their records told of links and work as [links] and
@@ -140,6 +143,7 @@ final class DecisionWorld {
     PagePictures Function()? pictures,
     GitHubClient? github,
     Duration? pullEvery,
+    Duration? packageWithin,
     Languages languages = Languages.none,
     String git = 'git',
     Map<String, String> gitEnvironment = const {},
@@ -237,6 +241,7 @@ final class DecisionWorld {
             mainEvery,
             github,
             pullEvery,
+            packageWithin,
             languages,
             git,
             gitEnvironment,
@@ -293,6 +298,7 @@ final class DecisionWorld {
   final Duration? _mainEvery;
   GitHubClient? _github;
   final Duration? _pullEvery;
+  final Duration? _packageWithin;
   final Languages _languages;
 
   /// What makes its language servers, when given (S172).
@@ -400,6 +406,7 @@ final class DecisionWorld {
       mainEvery: _mainEvery,
       github: _github,
       pullEvery: _pullEvery,
+      packageWithin: _packageWithin,
       languages: _languages,
       servers: switch (_serve) {
         final serve? => LanguageServers(languages: _languages, serve: serve),
@@ -931,14 +938,39 @@ final class DecisionWorld {
     int pageId, {
     bool readsMoves = false,
     bool readsViewMoves = false,
+    bool readsSteps = false,
   }) async {
     final events = <ReviewEvent>[];
     final subscription = reviews
-        .get(pageId, readsMoves: readsMoves, readsViewMoves: readsViewMoves)
+        .get(
+          pageId,
+          readsMoves: readsMoves,
+          readsViewMoves: readsViewMoves,
+          readsSteps: readsSteps,
+        )
         .listen(events.add);
     addTearDown(subscription.cancel);
     await until(() => events.isNotEmpty);
     return events;
+  }
+
+  /// The view the app has of review [pageId] once all of its code came
+  /// (S875): the folder it's read in and its packages too, which come after
+  /// its snapshot. Followed until the test ends.
+  Future<ReviewView> reviewOnceWhole(int pageId) async {
+    final events = await reviewViewing(pageId, readsSteps: true);
+    ReviewView? whole() => events
+        .map((event) => event.view)
+        .nonNulls
+        .where((view) => view.path != null)
+        .lastOrNull;
+    await until(
+      () =>
+          whole() != null &&
+          events.any((event) => event.coming?.step == ReviewComingStep.ready),
+      what: 'all of the review\'s code',
+    );
+    return whole()!;
   }
 
   /// What the app gets of page [pageId], at [version] when given, as it

@@ -192,13 +192,17 @@ class ReviewsEndpoint extends Endpoint {
   /// [readsViewMoves] true too, as the app sends it since A475, its view is
   /// told whole in its snapshot alone, and each new head by what moved of
   /// its view and its state (S665; [ReviewEventKind.headMoved]); an app on
-  /// A462 sends none, and is told each new head whole.
+  /// A462 sends none, and is told each new head whole. With [readsSteps]
+  /// true, it's told how far the review's code came, before its snapshot too
+  /// (S875; [ReviewEventKind.coming]), and there what GitHub says of a PR; an
+  /// app that sends none is told nothing before its snapshot.
   Stream<ReviewEvent> get(
     Session session,
     int pageId,
     bool? tellsOpened, {
     bool? readsMoves,
     bool? readsViewMoves,
+    bool? readsSteps,
   }) => RuddrServices.ownerVoice.checkedStream(
     session,
     () => RuddrServices.reviews.get(
@@ -206,6 +210,7 @@ class ReviewsEndpoint extends Endpoint {
       tellsOpened: tellsOpened ?? false,
       readsMoves: readsMoves ?? false,
       readsViewMoves: readsViewMoves ?? false,
+      readsSteps: readsSteps ?? false,
     ),
   );
 

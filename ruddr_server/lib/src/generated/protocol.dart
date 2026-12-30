@@ -381,6 +381,8 @@ import 'reviews/review_checks_state.dart' as _i2tbzsf3;
 import 'reviews/review_close.dart' as _iv3tka8d;
 import 'reviews/review_code.dart' as _ioo9tun8;
 import 'reviews/review_code_part.dart' as _iv26w7fn;
+import 'reviews/review_coming.dart' as _ijo948zk;
+import 'reviews/review_coming_step.dart' as _iosy0oca;
 import 'reviews/review_commit.dart' as _i1gvg0tt;
 import 'reviews/review_commit_changes.dart' as _iaz67c0f;
 import 'reviews/review_commit_diff.dart' as _iz0152gx;
@@ -857,6 +859,8 @@ export 'reviews/review_checks_state.dart';
 export 'reviews/review_close.dart';
 export 'reviews/review_code.dart';
 export 'reviews/review_code_part.dart';
+export 'reviews/review_coming.dart';
+export 'reviews/review_coming_step.dart';
 export 'reviews/review_commit.dart';
 export 'reviews/review_commit_changes.dart';
 export 'reviews/review_commit_diff.dart';
@@ -1348,6 +1352,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iv3tka8d.ReviewClose>,
           _is.getType<_ioo9tun8.ReviewCode>,
           _is.getType<_iv26w7fn.ReviewCodePart>,
+          _is.getType<_ijo948zk.ReviewComing>,
+          _is.getType<_iosy0oca.ReviewComingStep>,
           _is.getType<_i1gvg0tt.ReviewCommit>,
           _is.getType<_iaz67c0f.ReviewCommitChanges>,
           _is.getType<_iz0152gx.ReviewCommitDiff>,
@@ -1825,6 +1831,8 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_iv3tka8d.ReviewClose?>,
           _is.getType<_ioo9tun8.ReviewCode?>,
           _is.getType<_iv26w7fn.ReviewCodePart?>,
+          _is.getType<_ijo948zk.ReviewComing?>,
+          _is.getType<_iosy0oca.ReviewComingStep?>,
           _is.getType<_i1gvg0tt.ReviewCommit?>,
           _is.getType<_iaz67c0f.ReviewCommitChanges?>,
           _is.getType<_iz0152gx.ReviewCommitDiff?>,
@@ -2557,6 +2565,8 @@ class Protocol extends _is.DatabaseSerializationManager
           'ReviewClose',
           'ReviewCode',
           'ReviewCodePart',
+          'ReviewComing',
+          'ReviewComingStep',
           'ReviewCommit',
           'ReviewCommitChanges',
           'ReviewCommitDiff',
@@ -11838,6 +11848,12 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _iv26w7fn.ReviewCodePart) {
       return _iv26w7fn.ReviewCodePart.fromJson(data) as T;
     }
+    if (t == _ijo948zk.ReviewComing) {
+      return _ijo948zk.ReviewComing.fromJson(data) as T;
+    }
+    if (t == _iosy0oca.ReviewComingStep) {
+      return _iosy0oca.ReviewComingStep.fromJson(data) as T;
+    }
     if (t == _i1gvg0tt.ReviewCommit) {
       return _i1gvg0tt.ReviewCommit.fromJson(data) as T;
     }
@@ -13433,6 +13449,13 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_iv26w7fn.ReviewCodePart?>()) {
       return (data != null ? _iv26w7fn.ReviewCodePart.fromJson(data) : null)
+          as T;
+    }
+    if (t == _is.getType<_ijo948zk.ReviewComing?>()) {
+      return (data != null ? _ijo948zk.ReviewComing.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_iosy0oca.ReviewComingStep?>()) {
+      return (data != null ? _iosy0oca.ReviewComingStep.fromJson(data) : null)
           as T;
     }
     if (t == _is.getType<_i1gvg0tt.ReviewCommit?>()) {
@@ -15966,6 +15989,8 @@ class Protocol extends _is.DatabaseSerializationManager
       _iv3tka8d.ReviewClose => 'ReviewClose',
       _ioo9tun8.ReviewCode => 'ReviewCode',
       _iv26w7fn.ReviewCodePart => 'ReviewCodePart',
+      _ijo948zk.ReviewComing => 'ReviewComing',
+      _iosy0oca.ReviewComingStep => 'ReviewComingStep',
       _i1gvg0tt.ReviewCommit => 'ReviewCommit',
       _iaz67c0f.ReviewCommitChanges => 'ReviewCommitChanges',
       _iz0152gx.ReviewCommitDiff => 'ReviewCommitDiff',
@@ -16779,6 +16804,10 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'ReviewCode';
       case _iv26w7fn.ReviewCodePart():
         return 'ReviewCodePart';
+      case _ijo948zk.ReviewComing():
+        return 'ReviewComing';
+      case _iosy0oca.ReviewComingStep():
+        return 'ReviewComingStep';
       case _i1gvg0tt.ReviewCommit():
         return 'ReviewCommit';
       case _iaz67c0f.ReviewCommitChanges():
@@ -18072,6 +18101,12 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'ReviewCodePart') {
       return deserialize<_iv26w7fn.ReviewCodePart>(data['data']);
+    }
+    if (dataClassName == 'ReviewComing') {
+      return deserialize<_ijo948zk.ReviewComing>(data['data']);
+    }
+    if (dataClassName == 'ReviewComingStep') {
+      return deserialize<_iosy0oca.ReviewComingStep>(data['data']);
     }
     if (dataClassName == 'ReviewCommit') {
       return deserialize<_i1gvg0tt.ReviewCommit>(data['data']);

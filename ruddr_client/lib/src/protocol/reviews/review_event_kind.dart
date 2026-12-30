@@ -49,6 +49,10 @@ enum ReviewEventKind implements _isc.SerializableModel {
   /// A PR's checks moved on the same commit ([ReviewEvent.checksMove];
   /// S698).
   checksMoved,
+
+  /// How far its code came ([ReviewEvent.coming]; S875), before its snapshot
+  /// too: to an app that reads steps alone.
+  coming,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -71,6 +75,8 @@ enum ReviewEventKind implements _isc.SerializableModel {
         return ReviewEventKind.checks;
       case 'checksMoved':
         return ReviewEventKind.checksMoved;
+      case 'coming':
+        return ReviewEventKind.coming;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:

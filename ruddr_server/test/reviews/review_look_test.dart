@@ -612,6 +612,8 @@ void main() {
             branch: 'sync',
           );
           pageId = (await world.pageRowsOf(first)).single.id!;
+          // Its folder stands, which is told too.
+          await world.reviewOnceWhole(pageId);
           told = await world.reviewViewing(pageId);
           await workOver(world, pageId);
         });

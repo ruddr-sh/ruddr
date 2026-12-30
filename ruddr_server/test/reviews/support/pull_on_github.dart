@@ -250,7 +250,7 @@ Future<PullOnGitHub> pullOnGitHub(
   // database, and the server a later case starts follows every review
   // left open, its clone fetched again, at that case's pace. Registered
   // before the world, so it runs after the world's own teardown.
-  addTearDown(() => _closeReviewsOf(sessionBuilder));
+  addTearDown(() => closeReviewsOf(sessionBuilder, [PullOnGitHub.url]));
   final world = await DecisionWorld.start(
     sessionBuilder,
     github: clientOf(github, gh, now: DateTime.now, log: <String>[]),
@@ -283,12 +283,15 @@ Future<PullOnGitHub> pullOnGitHub(
   );
 }
 
-/// Closes each review of [PullOnGitHub.url] left open, as its PR merged.
-Future<void> _closeReviewsOf(TestSessionBuilder sessionBuilder) async {
+/// Closes each review of the PRs at [urls] left open, as its PR merged.
+Future<void> closeReviewsOf(
+  TestSessionBuilder sessionBuilder,
+  Iterable<String> urls,
+) async {
   final session = sessionBuilder.build();
   final open = await Review.db.find(
     session,
-    where: (t) => t.url.equals(PullOnGitHub.url) & t.closed.equals(null),
+    where: (t) => t.url.inSet({...urls}) & t.closed.equals(null),
   );
   await Review.db.update(session, [
     for (final row in open) row.copyWith(closed: ReviewClose.merged),

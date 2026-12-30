@@ -147,7 +147,7 @@ final class _PullChecks {
   /// Whether a device looks at review [pageId], still open.
   bool _looksAt(int pageId) =>
       !_reviews._closed &&
-      _reviews._viewers.containsKey(pageId) &&
+      _reviews._isFollowed(pageId) &&
       !_reviews._isClosed(pageId);
 
   /// Review [pageId], when a device looks at it, takes [read], its [head]'s

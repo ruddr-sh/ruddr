@@ -36,7 +36,7 @@ const _byDartIo = {
   ],
 
   // Its end is told as it ends, whatever still holds its output.
-  'lib/src/decisions/reviews.dart: start': [
+  'lib/src/decisions/head_folders.dart: start': [
     'a project\'s configuring, which can leave a daemon',
   ],
   'lib/src/machine/provider_accounts.dart: start': [

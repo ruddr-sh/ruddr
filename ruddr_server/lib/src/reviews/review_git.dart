@@ -197,6 +197,9 @@ typedef GitCommit = ({
 /// its message's first line.
 typedef GitBlamed = ({String author, DateTime at, String subject});
 
+/// How many of the objects a fetch brings git received, of all of them.
+typedef GitCount = ({int done, int all});
+
 /// A file's blame as git gives it (S115, S199): each line's commit, by its
 /// number from 1, and where it was in that commit, its origin: the file's
 /// path there, as a rename since leaves it, and its number in it; and each
@@ -1902,20 +1905,25 @@ final class ReviewGit {
   }
 
   /// Fetches [refspecs] from [url] into [folder]'s repository, asking
-  /// [gh] for GitHub's credentials, never a prompt.
+  /// [gh] for GitHub's credentials, never a prompt. With [counted], it's told
+  /// each count of the objects git received as git says it (S875).
   Future<void> fetch(
     String folder,
     String url,
     List<String> refspecs, {
     required String gh,
+    void Function(GitCount count)? counted,
   }) async {
     final fetch = [
       '-c',
       'credential.helper=',
       '-c',
       'credential.helper=!${shellWord(gh)} auth git-credential',
+      // Git counts what it keeps in a pack, and never the few it would
+      // unpack, however large they are.
+      if (counted != null) ...['-c', 'fetch.unpackLimit=1'],
       'fetch',
-      '-q',
+      if (counted == null) '-q' else '--progress',
       '--no-tags',
       '--no-write-fetch-head',
       url,
@@ -1923,9 +1931,33 @@ final class ReviewGit {
     ];
     _said(
       fetch,
-      await WorktreeTurns.here.fetch(folder, () => _run(folder, fetch)),
+      await WorktreeTurns.here.fetch(
+        folder,
+        () => _run(
+          folder,
+          fetch,
+          said: counted == null
+              ? null
+              : (line) {
+                  if (_receivedIn(line) case final count?) counted(count);
+                },
+        ),
+      ),
     );
   }
+
+  /// What [line] of git's progress says it received, as `Receiving objects:
+  /// 45% (450/1000), 1.20 MiB | 2.00 MiB/s`; null for any other.
+  static GitCount? _receivedIn(String line) {
+    final found = _received.firstMatch(line);
+    return found == null
+        ? null
+        : (done: int.parse(found[1]!), all: int.parse(found[2]!));
+  }
+
+  static final _received = RegExp(
+    r'^Receiving objects: +\d+% \((\d+)/(\d+)\)',
+  );
 
   /// The verb of git's [args], past their `-c` settings.
   static String _verbOf(List<String> args) {
@@ -2378,6 +2410,7 @@ final class ReviewGit {
     Map<String, String>? adding,
     List<int>? input,
     Future<void>? stop,
+    void Function(String line)? said,
   }) async {
     final command = ['-C', folder, '-c', 'core.quotePath=false', ...args];
     final variables = {
@@ -2386,7 +2419,7 @@ final class ReviewGit {
       'GIT_TERMINAL_PROMPT': '0',
       'GIT_OPTIONAL_LOCKS': '0',
     };
-    if (input == null && stop == null) {
+    if (input == null && stop == null && said == null) {
       return _starts.run(
         git,
         command,
@@ -2403,7 +2436,8 @@ final class ReviewGit {
     );
     return _unlessStopped(process, args, stop, () async {
       final out = process.stdout.transform(_text.decoder).join();
-      final err = process.stderr.transform(_text.decoder).join();
+      final told = process.stderr.transform(_text.decoder);
+      final err = said == null ? told.join() : _heard(told, said);
       try {
         if (input != null) process.stdin.add(input);
         await process.stdin.close();
@@ -2414,6 +2448,32 @@ final class ReviewGit {
       return ProcessResult(process.pid, code, await out, await err);
     }());
   }
+
+  /// What [told], a git's stderr, says but for its progress, with [said] told
+  /// each line of it as it comes: git ends one of its progress with a carriage
+  /// return, and counts in it.
+  static Future<String> _heard(
+    Stream<String> told,
+    void Function(String line) said,
+  ) async {
+    final words = <String>[];
+    var rest = '';
+    void hear(String line) {
+      said(line);
+      if (!_counts.hasMatch(line)) words.add(line);
+    }
+
+    await for (final piece in told) {
+      final lines = '$rest$piece'.split(RegExp(r'[\r\n]'));
+      rest = lines.removeLast();
+      lines.forEach(hear);
+    }
+    if (rest.isNotEmpty) hear(rest);
+    return words.join('\n');
+  }
+
+  /// A line of git's progress, as `remote: Counting objects:  50% (1/2)`.
+  static final _counts = RegExp(r'^(?:remote: )?[A-Z][a-z ]+: +\d+(?:%|,)');
 
   /// [read], what [process], the git [args] ran, gives, once it's done
   /// (S229). Once [stop] completes first, [ReviewGitStopped] is thrown at

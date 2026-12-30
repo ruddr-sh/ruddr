@@ -1,0 +1,21 @@
+### How far a review's code came as Ruddr brings it in (S875; github.md, *It
+### shows each part as it comes*): git's fetch, then what the review shows,
+### then the folder its cards and definitions are read in, and its packages.
+### What came before a step stays shown while it runs.
+class: ReviewComing
+fields:
+  step: ReviewComingStep
+  ### A fetch's: how many objects git received, of how many, by git's own
+  ### count; null before git counts them.
+  received: int?
+  objects: int?
+  ### How many of its packages were prepared, failed ones too, of how many;
+  ### null before they're known, and for a review that prepares none.
+  prepared: int?
+  packages: int?
+  ### The packages prepared now, by their folders' paths from the
+  ### repository's top, empty for one at the top itself.
+  preparing: List<String>?
+  ### Those that couldn't be prepared, named alike: their cards are read
+  ### without what a package gives.
+  failed: List<String>?

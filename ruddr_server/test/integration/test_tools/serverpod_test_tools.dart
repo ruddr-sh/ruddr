@@ -10500,6 +10500,7 @@ class _ReviewsEndpoint {
     bool? tellsOpened, {
     bool? readsMoves,
     bool? readsViewMoves,
+    bool? readsSteps,
   }) {
     var _localTestStreamManager =
         _ist.TestStreamManager<_ivwqees2.ReviewEvent>();
@@ -10520,6 +10521,7 @@ class _ReviewsEndpoint {
                 'tellsOpened': tellsOpened,
                 'readsMoves': readsMoves,
                 'readsViewMoves': readsViewMoves,
+                'readsSteps': readsSteps,
               },
               requestedInputStreams: [],
               serializationManager: _serializationManager,

@@ -60,7 +60,7 @@ final class ReviewService {
   final DecisionService _decisions;
 
   /// How long a language's configuring runs in a head folder of the
-  /// review's own before it's stopped (S162; [_configure]).
+  /// review's own before it's stopped (S162; [_HeadFolders]).
   static const configureWithin = Duration(minutes: 2);
 
   /// The rows, by their pages' ids.
@@ -223,8 +223,24 @@ final class ReviewService {
     },
   );
 
+  /// The folders the languages read the reviews' heads in, made after what
+  /// a review shows was read (S875).
+  late final _heads = _HeadFolders(this);
+
+  /// What git's fetch of each PR's code says it holds so far, by its
+  /// review's page's id, while it's under way.
+  final _fetching = <int, GitCount>{};
+
   /// How many of [get]'s streams follow each review, by its page's id.
   final _viewers = <int, int>{};
+
+  /// How many of [get]'s streams wait for each review's snapshot, told
+  /// meanwhile how far it came (S875), by its page's id.
+  final _awaited = <int, int>{};
+
+  /// Whether a device follows review [pageId], or waits for its snapshot.
+  bool _isFollowed(int pageId) =>
+      _viewers.containsKey(pageId) || _awaited.containsKey(pageId);
 
   /// How many of [get]'s streams of apps before A199 follow each review,
   /// by its page's id: each such follow is your open (S130), so an ask
@@ -858,6 +874,7 @@ final class ReviewService {
     }
     await _servers.close();
     await _work.close();
+    await _heads.close();
     await _workEnded();
     await Future.wait([..._waitsTold.values]);
     await _github.close();
@@ -1235,11 +1252,12 @@ final class ReviewService {
   /// Brings the code of PR's review [pageId] in, unless it came
   /// ([_awaitsCode]; S712): the head and base branch of [pull], its PR as gh
   /// just read it, read now with none, fetched into the server's clone of
-  /// its repository, and its worktree made at its head, which its row takes
-  /// with its base, where the head leaves that branch. Whatever reads the
-  /// review reads it once it's in ([_readNow]); a server that stops halfway
-  /// brings it in as it starts, as it follows its head ([_readHead]). Runs
-  /// in its review's work.
+  /// its repository, which its row takes with its base, where the head
+  /// leaves that branch, and with where its worktree stands, made at its
+  /// head after what it shows was read ([_askHead]; S875). Whatever reads
+  /// the review reads it once it's in ([_readNow]); a server that stops
+  /// halfway brings it in as it starts, as it follows its head
+  /// ([_readHead]). Runs in its review's work.
   ///
   /// Throws [AgentException] for code that can't come, in the words its
   /// review shows, once the agent that holds it was told
@@ -1255,7 +1273,7 @@ final class ReviewService {
     try {
       final read = pull ?? await _pullOf(_addressOf(row.url!)!);
       step = UnreadCause.fetch;
-      final head = await _fetched(row.folder, read);
+      final head = await _fetched(row.folder, read, of: pageId);
       step = UnreadCause.apart;
       final base =
           await _git.mergeBase(row.folder, _baseRef(read.address), head) ??
@@ -1263,15 +1281,9 @@ final class ReviewService {
             '${row.url} shares no commit with ${read.baseRef}',
           ));
       step = UnreadCause.worktree;
-      final worktree = await _inClone(
+      final worktree = await _worktrees.pathAt(
         row.folder,
-        () => _prepareHead(
-          row.folder,
-          'review-${page.topic}',
-          head,
-          base: base,
-          what: ReviewWorktrees.reviewOf(const []),
-        ),
+        _headNameOf(page.topic),
       );
       _rows[pageId] = await _updated(
         row.copyWith(
@@ -1294,9 +1306,173 @@ final class ReviewService {
       await _toldUnread(pageId, step, unread.message);
       throw unread;
     }
+    _tellComing(pageId);
     await _holdFor(pageId, row.folder);
     // Work lists it from now on.
     _workMoved(pageId);
+  }
+
+  /// The name of the worktree the review on [topic] reads its head's code in.
+  static String _headNameOf(String topic) => 'review-$topic';
+
+  /// Has the worktree review [pageId]'s languages read made at its head, and
+  /// its packages prepared, beside its work ([_HeadFolders]): a PR's, or a
+  /// local branch's that's checked out nowhere. A team's units' are made as
+  /// each round is read ([_unitRead]): what a server before left of their
+  /// packages goes on here. None for any other, nor for one closed or
+  /// dropped. Nothing it shows waits for them.
+  void _askHead(int pageId) {
+    final row = _rows[pageId];
+    final page = _pages._rows[pageId];
+    if (row == null ||
+        page == null ||
+        page.droppedAt != null ||
+        row.closed != null) {
+      return;
+    }
+    for (final unit
+        in row.source == ReviewSource.team
+            ? _units[pageId] ?? const <ReviewUnit>[]
+            : const <ReviewUnit>[]) {
+      if (_heads[unit.worktree] != null) continue;
+      _heads.ask(
+        unit.worktree,
+        _HeadLayout(
+          repository: row.folder,
+          name: _unitTree(pageId, unit.unit),
+          at: unit.head,
+          head: unit.head,
+          base: unit.base,
+          what: ReviewWorktrees.reviewOf([unit.unit]),
+          inClone: false,
+          resumed: true,
+        ),
+        resumes: true,
+      );
+    }
+    final worktree = row.worktree;
+    if (worktree == null ||
+        (row.source != ReviewSource.pr && row.source != ReviewSource.local)) {
+      return;
+    }
+    _heads.ask(
+      worktree,
+      _HeadLayout(
+        repository: row.folder,
+        name: worktree.substring(worktree.lastIndexOf('/') + 1),
+        at: row.head,
+        head: row.head,
+        base: row.base,
+        what: ReviewWorktrees.reviewOf(const []),
+      ),
+    );
+  }
+
+  /// Done once what a language reads of the file at [path], from the top of
+  /// [source], one of review [pageId]'s, is there (S875): the folder it reads
+  /// it in, and the package that holds it, prepared before the others; with
+  /// no [path], all of them. At once for a folder that isn't Ruddr's. Whether
+  /// there's a folder to read: past [DecisionService.packageWithin], one whose
+  /// packages go on still is read without them, as after a failed one, for an
+  /// answer in time.
+  Future<bool> _headReady(int pageId, _Source source, [String? path]) async {
+    final worktree = source.worktree;
+    if (worktree == null) return true;
+    // The server started since it was made, or halfway through it.
+    if (_heads[worktree] == null) _askHead(pageId);
+    await _heads
+        .ready(worktree, path)
+        .timeout(_decisions.packageWithin, onTimeout: () {});
+    return _heads[worktree]?.made.isCompleted ?? true;
+  }
+
+  /// The folder at [path], a review's, came further ([_HeadFolders]): its
+  /// devices are told, and where its code stands, once it's [whole] where none
+  /// was.
+  void _folderMoved(String path, {bool whole = false}) {
+    for (final row in _rows.values) {
+      if (row.worktree != path) continue;
+      final pageId = row.pageId;
+      _tellComing(pageId);
+      if (!whole || !_viewers.containsKey(pageId)) continue;
+      unawaited(
+        _inReview(pageId, () async {
+          final read = _read[pageId];
+          if (_closed || read == null || !_viewers.containsKey(pageId)) return;
+          _tell(
+            pageId,
+            ReviewEvent(
+              kind: ReviewEventKind.head,
+              view: await _located(pageId, read.view),
+              state: await _stateOf(pageId),
+            ),
+          );
+        }).catchError((Object error) {
+          _decisions._log('review $pageId: where its code is not told: $error');
+        }),
+      );
+    }
+  }
+
+  /// How far review [pageId]'s code came (S875; [ReviewComing]): git's fetch,
+  /// with its own count, then its files, then the worktree its cards read,
+  /// and its packages. Null for a review with none to bring.
+  ReviewComing? _comingOf(int pageId) {
+    final row = _rows[pageId];
+    if (row == null || row.closed != null) return null;
+    if (_awaitsCode(row)) {
+      final count = _fetching[pageId];
+      return ReviewComing(
+        step: ReviewComingStep.fetch,
+        received: count?.done,
+        objects: count?.all,
+      );
+    }
+    final worktree = row.worktree;
+    if (worktree == null) return null;
+    if (_read[pageId] == null) {
+      return ReviewComing(step: ReviewComingStep.files);
+    }
+    final folder = _heads[worktree];
+    if (folder == null || !folder.begun && !folder.ended) {
+      // Not asked yet since the server started, or not looked at.
+      return ReviewComing(
+        step: _heads.isThere(worktree)
+            ? ReviewComingStep.ready
+            : ReviewComingStep.folder,
+      );
+    }
+    final packages = folder.packages;
+    return ReviewComing(
+      step: folder.ended
+          ? ReviewComingStep.ready
+          : packages.isEmpty
+          ? ReviewComingStep.folder
+          : ReviewComingStep.packages,
+      packages: packages.isEmpty ? null : packages.length,
+      prepared: packages.isEmpty
+          ? null
+          : packages.where((each) => each.ended.isCompleted).length,
+      preparing: [
+        for (final each in packages)
+          if (each.runs) each.dir,
+      ],
+      failed: [
+        for (final each in packages)
+          if (each.failed) each.dir,
+      ],
+    );
+  }
+
+  /// Tells the devices that follow review [pageId] how far its code came.
+  void _tellComing(int pageId) {
+    if (!_isFollowed(pageId) || _views.isClosed) return;
+    if (_comingOf(pageId) case final coming?) {
+      _views.add((
+        pageId: pageId,
+        event: ReviewEvent(kind: ReviewEventKind.coming, coming: coming),
+      ));
+    }
   }
 
   /// Waits for the code of review [pageId], a PR's just opened, to come in,
@@ -1536,8 +1712,8 @@ final class ReviewService {
   /// read in the worktree it's checked out in; else in the server's clone
   /// of its repository ([_localCloneOf]), which borrows the repository's
   /// objects, so nothing is fetched or written there, its head in a
-  /// worktree of the clone's own named for [topic], as a PR's is
-  /// ([_prepareHead]), made again only when its head moved.
+  /// worktree of the clone's own named for [topic], as a PR's is, made once
+  /// its row holds it ([_askHead]).
   Future<Review> _localAt(
     Review row,
     _LocalRead now, {
@@ -1563,17 +1739,14 @@ final class ReviewService {
     }
     // Its objects named as the repository's, whose objects it borrows.
     final format = await _git.objectFormatOf(common);
-    final worktree = await _inClone(clone, () async {
-      await _clone.init(clone, borrows: objects, objectFormat: format);
-      return _prepareHead(
-        clone,
-        'review-$topic',
-        now.head,
-        base: now.base,
-        what: ReviewWorktrees.reviewOf(const []),
-      );
-    });
-    return moved.copyWith(folder: clone, worktree: worktree);
+    await _inClone(
+      clone,
+      () => _clone.init(clone, borrows: objects, objectFormat: format),
+    );
+    return moved.copyWith(
+      folder: clone,
+      worktree: await _worktrees.pathAt(clone, _headNameOf(topic)),
+    );
   }
 
   /// The server's own clone of the repository whose common git folder is
@@ -2017,6 +2190,11 @@ final class ReviewService {
   /// S665), and of its state over the view's new rows ([headStateMoveOf]),
   /// whole still where places can't tell its view's move.
   ///
+  /// With [readsSteps], as an app since S875's, it's told how far its code
+  /// came ([ReviewComing]), before its snapshot too, and there, for a PR's,
+  /// what GitHub says of it as it comes: its own parts and its checks wait
+  /// for none of its code.
+  ///
   /// The stream fails with [AgentException] `notFound` for no such review,
   /// `invalid` for one git can't read, or, for a PR's whose code isn't in,
   /// `unavailable` for what another read may bring ([_bringCodeIn]; S712).
@@ -2025,10 +2203,20 @@ final class ReviewService {
     bool tellsOpened = false,
     bool readsMoves = false,
     bool readsViewMoves = false,
+    bool readsSteps = false,
   }) {
     StreamSubscription<({int pageId, ReviewEvent event})>? changes;
     var cancelled = false;
     var viewing = false;
+    var awaiting = false;
+    void awaited() {
+      if (!awaiting) return;
+      awaiting = false;
+      if ((_awaited[pageId] = _awaited[pageId]! - 1) == 0) {
+        _awaited.remove(pageId);
+      }
+    }
+
     final movesState = readsMoves || readsViewMoves;
     // The state and the view this stream told last, which its next moves
     // are told from (S626, S665).
@@ -2038,6 +2226,7 @@ final class ReviewService {
     // to an app that reads moves, and a new head by what moved of its view
     // to one that reads those; null for a move that moved nothing.
     ReviewEvent? toldOf(ReviewEvent event) {
+      if (event.kind == ReviewEventKind.coming && !readsSteps) return null;
       final state = event.state;
       if (!movesState || state == null) return event;
       final before = told;
@@ -2069,8 +2258,33 @@ final class ReviewService {
     late final StreamController<ReviewEvent> controller;
     controller = StreamController<ReviewEvent>(
       onListen: () async {
+        void follow() => changes = _views.stream
+            .where((told) => told.pageId == pageId)
+            .listen((it) {
+              // Until its snapshot, which holds the rest, what GitHub says of
+              // it and how far its code came.
+              if (told == null &&
+                  it.event.kind != ReviewEventKind.coming &&
+                  it.event.kind != ReviewEventKind.github &&
+                  it.event.kind != ReviewEventKind.checks) {
+                return;
+              }
+              if (toldOf(it.event) case final event?) controller.add(event);
+            }, onDone: controller.close);
         try {
           await _reviewOf(pageId);
+          if (readsSteps && !cancelled) {
+            awaiting = true;
+            _awaited[pageId] = (_awaited[pageId] ?? 0) + 1;
+            follow();
+            if (_comingOf(pageId) case final coming?) {
+              controller.add(
+                ReviewEvent(kind: ReviewEventKind.coming, coming: coming),
+              );
+            }
+            _github.read(pageId);
+            _checks.read(pageId);
+          }
           await _inReview(pageId, () async {
             final row = _rows[pageId]!;
             if (!tellsOpened) await _openNow(pageId);
@@ -2094,13 +2308,8 @@ final class ReviewService {
                 checks: open ? _checks.readOf(pageId) : null,
               ),
             );
-            changes = _views.stream
-                .where((told) => told.pageId == pageId)
-                .listen((told) {
-                  if (toldOf(told.event) case final event?) {
-                    controller.add(event);
-                  }
-                }, onDone: controller.close);
+            if (changes == null) follow();
+            awaited();
             viewing = true;
             _viewers[pageId] = (_viewers[pageId] ?? 0) + 1;
             if (!tellsOpened) _openedBy[pageId] = (_openedBy[pageId] ?? 0) + 1;
@@ -2113,12 +2322,15 @@ final class ReviewService {
             }
           });
         } on Object catch (error, stack) {
+          awaited();
+          await changes?.cancel();
           controller.addError(error, stack);
           await controller.close();
         }
       },
       onCancel: () {
         cancelled = true;
+        awaited();
         if (viewing) {
           viewing = false;
           // Its language servers stay warm, for their quiet (S161).
@@ -2637,8 +2849,14 @@ final class ReviewService {
       }
       try {
         final found = <({CodeFound symbol, _Source source})>[];
-        for (final (:source, read: _) in ends) {
+        // Every folder's packages first, waited for at once (S875).
+        final ready = await Future.wait([
+          for (final (:source, read: _) in ends) _headReady(pageId, source),
+        ]);
+        if (!current()) return const [];
+        for (final (at, (:source, read: _)) in ends.indexed) {
           final List<CodeFound> symbols;
+          if (!ready[at]) continue;
           try {
             symbols = await _servers.symbolsNamed(
               source.root,
@@ -3815,6 +4033,13 @@ final class ReviewService {
   /// their quiet (S161), and are removed.
   Future<void> _unfollow(int pageId) async {
     await _follows.remove(pageId)?.stop();
+    // Its packages leave the line, and go on once it's open again (S875).
+    for (final worktree in [
+      ?_rows[pageId]?.worktree,
+      for (final unit in _units[pageId] ?? const <ReviewUnit>[]) unit.worktree,
+    ]) {
+      unawaited(_heads.leave(worktree));
+    }
     await _inBase(pageId, () async {
       final bases = Directory(_basesOf(pageId));
       if (!await bases.exists()) return;
@@ -3913,6 +4138,11 @@ final class ReviewService {
         await _headIs(pageId, read.head, baseBranch: read.baseBranch);
       }
     } else if (closed == null) {
+      // What GitHub says of it waits for none of its code (S875).
+      if (_isFollowed(pageId)) {
+        _github.read(pageId);
+        _checks.read(pageId);
+      }
       // Its code never came in (S712): it comes at its head as it is now.
       try {
         await _bringCodeIn(pageId, now.pull);
@@ -3922,7 +4152,7 @@ final class ReviewService {
     }
     // Its own parts and its checks too, while a device follows it (S258,
     // S698).
-    if (_viewers.containsKey(pageId)) {
+    if (_isFollowed(pageId)) {
       _github.read(pageId);
       _checks.read(pageId);
     }
@@ -4316,6 +4546,7 @@ final class ReviewService {
       );
       for (final unit in gone) {
         try {
+          await _heads.leave(unit.worktree, forgets: true);
           await _worktrees.removeAt(
             row.folder,
             _unitTree(pageId, unit.unit),
@@ -4355,7 +4586,11 @@ final class ReviewService {
       for (final unit in _units[pageId] ?? const <ReviewUnit>[])
         if (standing?.contains(unit.unit) ?? true) _unitTree(pageId, unit.unit),
     };
-    return _worktrees.sweep(row.folder, (name) {
+    return _worktrees.sweep(row.folder, (found) {
+      // Its note goes with it ([_HeadFolders]).
+      final name = found.endsWith(_HeadFolders.making)
+          ? found.substring(0, found.length - _HeadFolders.making.length)
+          : found;
       final page = int.tryParse(_unitTreeName.firstMatch(name)?[1] ?? '');
       if (page == null) return false;
       if (page != pageId) return _rows[page] == null;
@@ -4381,16 +4616,35 @@ final class ReviewService {
       );
       if (round == null) return null;
       final (:at, :base, :head, :patches) = round;
-      final worktree = await _prepareHead(
+      final name = _unitTree(row.pageId, unit.name);
+      final what = ReviewWorktrees.reviewOf([unit.name]);
+      final generators = await _decisions.teamUnits!.generatorsOf(
+        unit.coordinatorChatId,
+      );
+      // No package of its round before runs there as it's laid out anew.
+      await _heads.leave(await _worktrees.pathAt(row.folder, name));
+      final worktree = await _worktrees.prepareAt(
         row.folder,
-        _unitTree(row.pageId, unit.name),
+        name,
         at,
         patches: patches,
-        generators: await _decisions.teamUnits!.generatorsOf(
-          unit.coordinatorChatId,
+        generators: generators,
+        what: what,
+      );
+      _heads.ask(
+        worktree,
+        _HeadLayout(
+          repository: row.folder,
+          name: name,
+          at: at,
+          base: base,
+          head: head,
+          patches: patches,
+          generators: generators,
+          what: what,
+          inClone: false,
         ),
-        base: base,
-        what: ReviewWorktrees.reviewOf([unit.name]),
+        made: true,
       );
       final read = ReviewUnit(
         id: was?.id,
@@ -5187,19 +5441,6 @@ final class ReviewService {
       metAt = (await refs.baseOf(head, row.baseBranch))?.base;
     }
     final base = metAt ?? row.base;
-    if (row.worktree != null && head != row.head) {
-      final page = _pages._rows[pageId]!;
-      await _inClone(
-        row.folder,
-        () => _prepareHead(
-          row.folder,
-          'review-${page.topic}',
-          head,
-          base: base,
-          what: ReviewWorktrees.reviewOf(const []),
-        ),
-      );
-    }
     _rows[pageId] = await _updated(
       row.copyWith(
         head: head,
@@ -5228,6 +5469,8 @@ final class ReviewService {
         moved.uncommitted != was.uncommitted ||
         moved.folder != was.folder ||
         moved.worktree != was.worktree) {
+      // Its documents take the worktree's text once it's at that head.
+      _askHead(pageId);
       _keepHead(pageId);
     }
     await _keepPushes(pageId, sourcesBefore);
@@ -5617,6 +5860,12 @@ final class ReviewService {
       // such, as an added file's base (S410): a move into or out of plain
       // text keeps the other end's colours.
       bool unnamed(String path) => _decisions.languages.of(path) == null;
+      // Its package first, waited for once for both ends (S875).
+      final ready = await Future.wait([
+        for (final path in {local, basePath})
+          if (!unnamed(path)) _headReady(pageId, source, path),
+      ]);
+      if (ready.contains(false) || !read.lands) return null;
       final headless =
           file.status == ReviewFileStatus.removed || unnamed(local);
       final atNew = headless
@@ -5828,14 +6077,20 @@ final class ReviewService {
   }) => _readOfChanges(
     pageId,
     path,
-    (read, source, file) async => ReviewChanges(
-      base: source.base,
-      head: source.at,
-      path: path,
-      changes: bare
-          ? await _linesRead(read, source, file)
-          : await _changesRead(read, source, file),
-    ),
+    (read, source, file) async {
+      // It shows: its package is prepared before the others (S875).
+      if (source.worktree case final worktree?) {
+        _heads.first(worktree, _localIn(source, path));
+      }
+      return ReviewChanges(
+        base: source.base,
+        head: source.at,
+        path: path,
+        changes: bare
+            ? await _linesRead(read, source, file)
+            : await _changesRead(read, source, file),
+      );
+    },
   );
 
   /// The commits that wrote the lines of the changes of the file at
@@ -6321,140 +6576,6 @@ final class ReviewService {
     );
   }
 
-  /// Head folder [name] of [folder]'s repository, prepared at [at] with
-  /// [patches], what [generators] write of them left as it was where they
-  /// conflict (S759; [ReviewWorktrees.prepareAt]), and configured for its
-  /// languages' servers ([_configure]). One whose put-back failed isn't
-  /// used: it's made again as prepared, with nothing run there, and its
-  /// servers answer from the files they open, as after a failed run.
-  Future<String> _prepareHead(
-    String folder,
-    String name,
-    String at, {
-    List<String> patches = const [],
-    List<LandGenerator> generators = const [],
-    required String base,
-    required FolderWorkView what,
-  }) async {
-    final made = await _worktrees.prepareAt(
-      folder,
-      name,
-      at,
-      patches: patches,
-      generators: generators,
-      what: what,
-    );
-    if (await _configure(made, base)) return made;
-    await _worktrees.removeAt(folder, name, what: what);
-    return _worktrees.prepareAt(
-      folder,
-      name,
-      at,
-      patches: patches,
-      generators: generators,
-      what: what,
-    );
-  }
-
-  /// Writes the configuration each language's server reads in
-  /// [worktree], a head folder the review made of its own, as its entry
-  /// says ([Language.configuring]; S162): its command runs once, offline,
-  /// at the package root of each file the review changes since [base]
-  /// whose language has one, unless that root holds the configuration
-  /// itself. Then the head is put back as it was prepared
-  /// ([ReviewGit.putBack]): what git tracks or doesn't ignore, as the
-  /// commit or the round's patches left it, taken before the first run.
-  /// Only what git ignores stays, which the servers read. A failed run, or
-  /// one past [configureWithin], is logged, and its server answers from
-  /// the files it opens. False when the head couldn't be put back,
-  /// logged: it isn't used ([_prepareHead]).
-  Future<bool> _configure(String worktree, String base) async {
-    final List<String> changed;
-    try {
-      changed = await _git.changedSince(worktree, base);
-    } on ReviewGitException catch (error) {
-      _decisions._log('$worktree: its changes not read: ${error.message}');
-      return true;
-    }
-    final roots = <String, Language>{};
-    for (final path in changed) {
-      final language = _decisions.languages.of(path);
-      final configuring = language?.configuring;
-      if (language == null || configuring == null) continue;
-      for (var dir = _folderOf(path); ; dir = _folderOf(dir)) {
-        if (await File(
-          '$worktree/${_inFolder(dir, configuring.root)}',
-        ).exists()) {
-          if (!await File(
-            '$worktree/${_inFolder(dir, configuring.writes)}',
-          ).exists()) {
-            roots[dir] ??= language;
-          }
-          break;
-        }
-        if (dir.isEmpty) break;
-      }
-    }
-    if (roots.isEmpty) return true;
-    final String head;
-    final String prepared;
-    try {
-      head = (await _git.commitOf(worktree, 'HEAD'))!;
-      prepared = await _git.notCommitted(worktree, head, store: _store) ?? head;
-    } on Object catch (error) {
-      // Nothing runs where nothing could put it back.
-      _decisions._log('$worktree: its head not taken, nothing run: $error');
-      return true;
-    }
-    for (final MapEntry(key: dir, value: language) in roots.entries) {
-      final configuring = language.configuring!;
-      final root = dir.isEmpty ? worktree : '$worktree/$dir';
-      final words = [language.command.first, ...configuring.arguments].join(
-        ' ',
-      );
-      try {
-        final run = await Process.start(
-          language.command.first,
-          configuring.arguments,
-          workingDirectory: root,
-          environment: language.environment,
-        );
-        final said = run.stderr.transform(systemEncoding.decoder).join();
-        unawaited(run.stdout.drain<void>());
-        final code = await run.exitCode.timeout(
-          configureWithin,
-          onTimeout: () {
-            run.kill();
-            return -1;
-          },
-        );
-        if (code != 0) {
-          _decisions._log(
-            '$root: `$words` ${code == -1 ? 'took too long' : 'failed: ${(await said).trim()}'}',
-          );
-        }
-      } on ProcessException catch (error) {
-        _decisions._log('$root: `$words` didn\'t run: ${error.message}');
-      }
-    }
-    try {
-      await _git.putBack(worktree, prepared, head, store: _store);
-      return true;
-    } on Object catch (error) {
-      _decisions._log('$worktree: not put back as prepared: $error');
-      return false;
-    }
-  }
-
-  /// The folder holding [path], by its path from the same root; empty for
-  /// the root's own.
-  static String _folderOf(String path) =>
-      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
-
-  /// [name] in folder [dir], both by their paths from the same root.
-  static String _inFolder(String dir, String name) =>
-      dir.isEmpty ? name : '$dir/$name';
-
   /// The diff of the file at [path], a path carrying [source]'s key, once
   /// [from], at [source]'s ends (S160, S202): read now, for it alone, its
   /// hunks with the three lines around each, as the list's read keeps none
@@ -6572,8 +6693,13 @@ final class ReviewService {
     }
     final shown = await held.lines(from, to);
     var tokens = const <ReviewToken>[];
-    // A generated file's are never asked of its server (S160).
+    // A generated file's are never asked of its server (S160), and before its
+    // package is there, they show with none (S875).
     if (shown.isNotEmpty &&
+        switch (source.worktree) {
+          final worktree? => _heads.isReady(worktree, local),
+          null => true,
+        } &&
         _decisions.languages.of(path) != null &&
         !await _generatedAt(pageId, source, path, local, held)) {
       // Kept by its blob (S161, S172); a base not written yet has none. Its
@@ -6766,6 +6892,7 @@ final class ReviewService {
     required KeyedRead<(int, String), _Ends?> read,
     LspCancel? cancel,
   }) async {
+    if (!await _headReady(pageId, source, path)) return null;
     await _keeping[pageId];
     if (!read.lands) return null;
     if (cancel?.cancelled ?? false) return null;
@@ -6884,6 +7011,7 @@ final class ReviewService {
         final root = source.root;
         final was = read[source.key];
         if (was == null || was == headOf(source)) continue;
+        await _heads.made(root);
         _servers.moved(root);
         for (final server in _servers.serving(root)) {
           for (final uri in server.opened) {
@@ -7963,7 +8091,10 @@ final class ReviewService {
       await _tellPush(pageId, cardMoved: false, renamed: renamed, adds: adds);
       rethrow;
     }
-    return (read: read, cardMoved: await _keptRead(pageId, read));
+    final cardMoved = await _keptRead(pageId, read);
+    // What it shows is read: what its languages read comes after (S875).
+    _askHead(pageId);
+    return (read: read, cardMoved: cardMoved);
   }
 
   /// Keeps [read] as review [pageId]'s last, and on its row the card it
@@ -8159,6 +8290,10 @@ final class ReviewService {
         says: 'This folder is no longer in the review.',
       );
     }
+    if (source.worktree case final worktree?) {
+      if (_heads[worktree] == null) _askHead(pageId);
+      await _heads.made(worktree);
+    }
     return source.root;
   }
 
@@ -8345,8 +8480,8 @@ final class ReviewService {
   /// the folder its files' paths run from, a chat's or a team's, the one it
   /// started in, a PR's worktree at its head, or a local branch's worktree
   /// or its clone's at its head (S283), and the WSL distro the server runs
-  /// in; neither when that folder isn't there, nor for a closed review,
-  /// which has no code (S291).
+  /// in; neither when that folder isn't there, or not made yet (S875), nor
+  /// for a closed review, which has no code (S291).
   Future<({String? path, String? wslDistro})> _whereOf(Review row) async {
     if (row.closed != null) return (path: null, wslDistro: null);
     final folder = switch (row.source) {
@@ -8355,7 +8490,9 @@ final class ReviewService {
       ReviewSource.local => row.worktree ?? row.folder,
       _ => row.folder,
     };
-    if (folder == null || !await Directory(folder).exists()) {
+    if (folder == null ||
+        !_heads.isThere(folder) ||
+        !await Directory(folder).exists()) {
       return (path: null, wslDistro: null);
     }
     return (path: folder, wslDistro: _decisions.wslDistro);
@@ -10438,20 +10575,33 @@ final class ReviewService {
   }
 
   /// Fetches [pull]'s head and base branch into the clone at [folder], made
-  /// as it's first needed, and returns the head's commit.
+  /// as it's first needed, and returns the head's commit. With [of], the
+  /// review whose code it brings in, its devices are told git's count as it
+  /// goes ([_comingOf]).
   ///
   /// Throws [AgentException] `unavailable` with what git said, as it may
   /// read them another time; `invalid` for a PR with no head.
-  Future<String> _fetched(String folder, _Pull pull) => _inClone(
+  Future<String> _fetched(String folder, _Pull pull, {int? of}) => _inClone(
     folder,
     () async {
       final number = pull.address.number;
       try {
         await _clone.init(folder);
-        await _clone.fetch(folder, pull.cloneUrl, [
-          '+refs/pull/$number/head:refs/ruddr/pull/$number/head',
-          '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
-        ], gh: _decisions.github?.gh ?? 'gh');
+        await _clone.fetch(
+          folder,
+          pull.cloneUrl,
+          [
+            '+refs/pull/$number/head:refs/ruddr/pull/$number/head',
+            '+refs/heads/${pull.baseRef}:${_baseRef(pull.address)}',
+          ],
+          gh: _decisions.github?.gh ?? 'gh',
+          counted: of == null
+              ? null
+              : (count) {
+                  _fetching[of] = count;
+                  _tellComing(of);
+                },
+        );
       } on ReviewGitException catch (error) {
         throw refusal(
           AgentErrorKind.unavailable,
@@ -10465,7 +10615,7 @@ final class ReviewService {
       }
       return head;
     },
-  );
+  ).whenComplete(() => _fetching.remove(of));
 
   /// [row]'s PR as gh reads it now, its new title kept, and its close, once
   /// it merged or closed since [row] last took one (S291;
