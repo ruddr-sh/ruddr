@@ -24,7 +24,7 @@ import 'web_page_pane.dart' show LiveSiteView, SiteIcon, glanceKey;
 // pointer rests on it.
 
 /// The Glance over [chat]'s panel's body, while one is open there
-/// ([liveGlanceProvider]), asked from a site or, [overPage], from the page of
+/// ([liveGlanceProvider]), asked from a site or, as [over] says, from a page of
 /// Ruddr's it shows (A727): the page under it dimmed, and the link's page in
 /// a box over it, grown from where it was asked and folding back there as
 /// ✕, Escape or a click outside close it, at Motion.medium. Its bar is a
@@ -33,13 +33,17 @@ import 'web_page_pane.dart' show LiveSiteView, SiteIcon, glanceKey;
 /// at Motion.short. Open as a tab widens it to the panel, its page as it
 /// is, before its tab takes it.
 class LiveGlanceOver extends ConsumerStatefulWidget {
-  const LiveGlanceOver({super.key, required this.chat, this.overPage = false});
+  const LiveGlanceOver({
+    super.key,
+    required this.chat,
+    this.over = GlanceOver.site,
+  });
 
   final ChatId? chat;
 
-  /// Whether it's the one a page of Ruddr's asks for, which stands over the
-  /// site it opens as a tab too; else a site's, in the site's own pane.
-  final bool overPage;
+  /// What the one it shows stands over: a site, in the site's own pane; a page
+  /// of Ruddr's, and over the site it opens as a tab too; or Files.
+  final GlanceOver over;
 
   /// How far the box stands in from the panel's body's sides, and from its
   /// top and foot (page 50's `.gl`).
@@ -125,9 +129,7 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   /// away or widens as it leaves, and goes once it has.
   void _follow(LiveGlance? next, {bool building = false}) {
     final glance =
-        next != null &&
-            next.chat == widget.chat &&
-            (next.over != null) == widget.overPage
+        next != null && next.chat == widget.chat && next.stands == widget.over
         ? next
         : null;
     final was = _glance;
@@ -191,7 +193,12 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
     if (_glance case final glance?) {
       _live.glanceShows(shows: false);
       // Gone as it left: it ends now, past the window's build.
-      if (glance.leaves != null) unawaited(Future(_live.glanceLeft));
+      if (glance.leaves != null) {
+        unawaited(Future(_live.glanceLeft));
+      } else if (widget.over == GlanceOver.files) {
+        // Nothing else tells it that the Files it stood over went.
+        scheduleMicrotask(_live.closeGlance);
+      }
     }
     _grown.dispose();
     _grows.dispose();

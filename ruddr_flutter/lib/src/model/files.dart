@@ -232,6 +232,11 @@ class FilesNoted {
 /// first and last lines, from 1, as the file had them as you wrote.
 typedef FilesLines = ({String folder, String path, int first, int last});
 
+/// Where a link in a worktree's Markdown file leads (A731): a file, by its path
+/// from the worktree's top, and the heading of it that the link names, as its
+/// anchor is written, if one.
+typedef FilesLinked = ({String path, String? heading});
+
 /// A position in a worktree's file, as a hover or a definition asks it: its
 /// worktree, its file from there, its line, from 1, and where its name
 /// starts in it.

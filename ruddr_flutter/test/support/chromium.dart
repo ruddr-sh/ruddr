@@ -128,10 +128,11 @@ class Chromium {
   /// With [bridged], the app's bridge is ready at the document's start,
   /// before the page's own head is in, as WebView2's can be: what the
   /// script sends the app goes to [ChromiumPage.sent]. [at] is the state's
-  /// anchor the page opens at, as `#head-a`. With [served], the page has an
-  /// address, `/p1/v1/` on a free port of its own, as the app's server gives
-  /// each of an agent's: from a `data:` page, Chromium follows no link to a
-  /// part of it.
+  /// anchor the page opens at, as `#head-a`. A page whose own address counts
+  /// opens where a test has it [served], in place of [html]'s own. With
+  /// [addressed], [html]'s has one, `/p1/v1/` on a free port of its own, as the
+  /// app's server gives each of an agent's: from a `data:` page, Chromium
+  /// follows no link to a part of it.
   Future<ChromiumPage> show(
     String html, {
     bool reducedMotion = false,
@@ -141,10 +142,11 @@ class Chromium {
     bool site = false,
     bool bridged = false,
     bool mobile = false,
-    bool served = false,
+    bool addressed = false,
     String at = '',
+    Uri? served,
   }) async {
-    final server = served
+    final server = addressed
         ? await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
         : null;
     server?.listen((request) {
@@ -214,13 +216,14 @@ class Chromium {
       'Page.navigate',
       params: {
         'url':
-            (server == null
-                    ? Uri.dataFromBytes(
-                        utf8.encode(html),
-                        mimeType: 'text/html',
-                        parameters: {'charset': 'utf-8'},
-                      )
-                    : Uri.http('127.0.0.1:${server.port}', '/p1/v1/'))
+            (served ??
+                    (server == null
+                        ? Uri.dataFromBytes(
+                            utf8.encode(html),
+                            mimeType: 'text/html',
+                            parameters: {'charset': 'utf-8'},
+                          )
+                        : Uri.http('127.0.0.1:${server.port}', '/p1/v1/')))
                 .replace(fragment: at.isEmpty ? null : at.substring(1))
                 .toString(),
       },

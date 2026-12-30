@@ -212,6 +212,7 @@ import 'files/files_entry.dart' as _i281yib3;
 import 'files/files_file.dart' as _i6xq80ku;
 import 'files/files_file_event.dart' as _ieq95g12;
 import 'files/files_file_event_kind.dart' as _iqr66206;
+import 'files/files_linked.dart' as _ipwg6cop;
 import 'files/files_match.dart' as _ip6ybbfe;
 import 'files/files_matches.dart' as _i6qlacaj;
 import 'files/files_names.dart' as _ihh0h2cs;
@@ -633,6 +634,7 @@ export 'files/files_entry.dart';
 export 'files/files_file.dart';
 export 'files/files_file_event.dart';
 export 'files/files_file_event_kind.dart';
+export 'files/files_linked.dart';
 export 'files/files_match.dart';
 export 'files/files_matches.dart';
 export 'files/files_names.dart';
@@ -1069,6 +1071,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i6xq80ku.FilesFile>,
           _isc.getType<_ieq95g12.FilesFileEvent>,
           _isc.getType<_iqr66206.FilesFileEventKind>,
+          _isc.getType<_ipwg6cop.FilesLinked>,
           _isc.getType<_ip6ybbfe.FilesMatch>,
           _isc.getType<_i6qlacaj.FilesMatches>,
           _isc.getType<_ihh0h2cs.FilesNames>,
@@ -1490,6 +1493,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i6xq80ku.FilesFile?>,
           _isc.getType<_ieq95g12.FilesFileEvent?>,
           _isc.getType<_iqr66206.FilesFileEventKind?>,
+          _isc.getType<_ipwg6cop.FilesLinked?>,
           _isc.getType<_ip6ybbfe.FilesMatch?>,
           _isc.getType<_i6qlacaj.FilesMatches?>,
           _isc.getType<_ihh0h2cs.FilesNames?>,
@@ -2143,6 +2147,7 @@ class Protocol extends _isc.SerializationManager
           'FilesFile',
           'FilesFileEvent',
           'FilesFileEventKind',
+          'FilesLinked',
           'FilesMatch',
           'FilesMatches',
           'FilesNames',
@@ -2894,6 +2899,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iqr66206.FilesFileEventKind) {
       return _iqr66206.FilesFileEventKind.fromJson(data) as T;
+    }
+    if (t == _ipwg6cop.FilesLinked) {
+      return _ipwg6cop.FilesLinked.fromJson(data) as T;
     }
     if (t == _ip6ybbfe.FilesMatch) {
       return _ip6ybbfe.FilesMatch.fromJson(data) as T;
@@ -4223,6 +4231,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iqr66206.FilesFileEventKind?>()) {
       return (data != null ? _iqr66206.FilesFileEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_ipwg6cop.FilesLinked?>()) {
+      return (data != null ? _ipwg6cop.FilesLinked.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_ip6ybbfe.FilesMatch?>()) {
       return (data != null ? _ip6ybbfe.FilesMatch.fromJson(data) : null) as T;
@@ -6802,6 +6813,7 @@ class Protocol extends _isc.SerializationManager
       _i6xq80ku.FilesFile => 'FilesFile',
       _ieq95g12.FilesFileEvent => 'FilesFileEvent',
       _iqr66206.FilesFileEventKind => 'FilesFileEventKind',
+      _ipwg6cop.FilesLinked => 'FilesLinked',
       _ip6ybbfe.FilesMatch => 'FilesMatch',
       _i6qlacaj.FilesMatches => 'FilesMatches',
       _ihh0h2cs.FilesNames => 'FilesNames',
@@ -7397,6 +7409,8 @@ class Protocol extends _isc.SerializationManager
         return 'FilesFileEvent';
       case _iqr66206.FilesFileEventKind():
         return 'FilesFileEventKind';
+      case _ipwg6cop.FilesLinked():
+        return 'FilesLinked';
       case _ip6ybbfe.FilesMatch():
         return 'FilesMatch';
       case _i6qlacaj.FilesMatches():
@@ -8412,6 +8426,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'FilesFileEventKind') {
       return deserialize<_iqr66206.FilesFileEventKind>(data['data']);
+    }
+    if (dataClassName == 'FilesLinked') {
+      return deserialize<_ipwg6cop.FilesLinked>(data['data']);
     }
     if (dataClassName == 'FilesMatch') {
       return deserialize<_ip6ybbfe.FilesMatch>(data['data']);

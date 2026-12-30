@@ -45,6 +45,7 @@ import 'in_turn.dart';
 import 'keys_place.dart';
 import 'live_glance.dart' show LiveGlanceOver;
 import 'last_acted.dart';
+import 'live_pages.dart' show GlanceOver;
 import 'mentions.dart';
 import 'new_chat.dart';
 import 'news.dart';
@@ -2908,7 +2909,8 @@ class _HeldShows extends HookConsumerWidget {
           ),
         // A link Shift+clicked on the page, over it and over the site it opens
         // as a tab (live.md, *Round 2*; A727).
-        if (agentPage != null) LiveGlanceOver(chat: chat, overPage: true),
+        if (agentPage != null)
+          LiveGlanceOver(chat: chat, over: GlanceOver.page),
         if (newing) NewPageOptions(asked: kept.value ?? NewPageAsked(chat)),
       ],
     );

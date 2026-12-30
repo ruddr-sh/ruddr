@@ -6071,7 +6071,7 @@ final class ReviewService {
     final found = await files.linkOf(address, from: local);
     if (found == null) return null;
     final (:path, :heading) = found;
-    final blob = files.files.blobs[path];
+    final blob = files.blobs[path];
     return ReviewLinked(
       path: _pathIn(source, path),
       heading: heading,
@@ -6096,7 +6096,7 @@ final class ReviewService {
     String? has,
   }) => _linkedAt(pageId, from, at, (files, source, local) async {
     final path = await files.pictureOf(address, from: local);
-    final blob = files.files.blobs[path];
+    final blob = files.blobs[path];
     if (path == null || blob == null) return null;
     final read = await _texts.bytesOf(source.folder, blob);
     if (read == null) return null;

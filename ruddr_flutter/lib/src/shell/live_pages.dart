@@ -233,9 +233,17 @@ class LiveGlance {
   /// The tab it was asked from; null for one a page of Ruddr's asked for.
   final int? from;
 
-  /// The page of Ruddr's it was asked from, as the panel shows it; null for
-  /// one a tab asked for.
+  /// The place of the page of Ruddr's it was asked from: the page, as the
+  /// panel shows it, or where Files stand, for a Markdown file's (A731); null
+  /// for one a tab asked for.
   final Place? over;
+
+  /// What it stands over.
+  GlanceOver get stands => switch (over) {
+    null => GlanceOver.site,
+    (PlaceKind.page, _) => GlanceOver.page,
+    _ => GlanceOver.files,
+  };
 
   final Uri url;
   final String title;
@@ -303,6 +311,10 @@ class LiveGlance {
     leaves,
   );
 }
+
+/// What a Glance stands over: the tab it was asked from, the page of Ruddr's in
+/// Pages, or Files, its Markdown file read as its page (A731).
+enum GlanceOver { site, page, files }
 
 /// How a Glance leaves: it folds back where it was asked, as ✕, Escape or a
 /// click outside close it, or it widens to the panel as it opens as a tab.
@@ -764,9 +776,12 @@ class LivePagesNotifier extends Notifier<LivePages> {
     ref
         .read(sidePanelProvider.notifier)
         .openWeb(page.url, from: chat, place: glance.over);
+    // Files have no tabs for it to widen over: its tab opens in Pages at once.
+    if (glance.stands == GlanceOver.files) glanceLeft();
   }
 
   void _glanceLeaves(GlanceLeaves leaves) {
+    if (!ref.mounted) return;
     final glance = ref.read(liveGlanceProvider);
     if (glance == null || glance.leaves != null) return;
     final leaving = glance.copyWith(leaves: leaves);
@@ -915,7 +930,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
 
   /// [pages] with the page the panel shows on screen, and the limits kept;
   /// the Glance closing once the tab, or the page of Ruddr's, it was asked
-  /// from leaves the screen.
+  /// from leaves the screen; over a project's own Files, beside the panel, it
+  /// goes with them ([LiveGlanceOver]).
   void _put(LivePages pages) {
     final next = _shown(pages, _onScreenOf(pages, _panel));
     if (next != state) {
@@ -923,9 +939,11 @@ class LivePagesNotifier extends Notifier<LivePages> {
       _keep();
     }
     if (ref.read(liveGlanceProvider) case final glance?
-        when glance.over == null
-            ? glance.from != state.onScreen
-            : glance.over != _panel.thingShown) {
+        when switch (glance.over) {
+          null => glance.from != state.onScreen,
+          (PlaceKind.view, _) => false,
+          final over => over != (_panel.thingShown ?? _panel.placeShown),
+        }) {
       closeGlance();
     }
   }

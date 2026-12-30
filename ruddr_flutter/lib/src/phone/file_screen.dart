@@ -5,6 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:ruddr_client/message_words.dart' show LineRun;
 
+import '../backend/keyed_reads.dart';
 import '../model/chat_thread.dart';
 import '../model/files.dart' show FilesFile;
 import '../model/project.dart';
@@ -33,8 +34,9 @@ import '../shell/page_host.dart';
 import '../shell/page_pane.dart'
     show PagePhoneBar, PageSheet, SheetTop, heldInSheet, sheetShareIn;
 import '../shell/message_text.dart' show openPageLink;
+import '../shell/page_links.dart' show openFileLink;
 import '../shell/page_web.dart'
-    show BlockLines, PageLayer, PageLink, PageNoteClick;
+    show BlockLines, PageFileLink, PageLayer, PageLink, PageNoteClick;
 import '../shell/phone_line.dart' show PanelHere;
 import '../shell/read_selection.dart';
 import '../shell/review_code.dart';
@@ -56,7 +58,9 @@ import '../shell/thread_state.dart' show threadDraft;
 /// *Read, Edit, Markdown*). A found line's go shows its lines at that line
 /// instead, as for any file (A302's answer); a thread's go, from the chat's
 /// Threads or a pick of its row in the sheet, takes the drawn page to the
-/// block that holds its lines, ringed, as the desktop's Files does (A340).
+/// block that holds its lines, ringed, as the desktop's Files does (A340); and
+/// a link's to a heading takes it there too (A731). A link to another file of
+/// its repository opens that one on a screen of its own over it.
 /// A file read as code takes a go from the chat's Threads to its lines, as
 /// before, and a pick in the sheet leaves the code where it is.
 class FilesFileScreen extends HookConsumerWidget {
@@ -144,7 +148,8 @@ class FilesFileScreen extends HookConsumerWidget {
     if (path != null &&
         place.goes != wentFor.value &&
         place.line != null &&
-        place.focused == null) {
+        place.focused == null &&
+        !place.asPage) {
       inLines.value = path;
     }
     // A Markdown file reads drawn, but once a found line's go went to a
@@ -268,7 +273,8 @@ class FilesFileScreen extends HookConsumerWidget {
       if (place.line case final asked?) {
         final line = focused?.lines.first ?? asked;
         final again = reading.value.$2?.readFor(place);
-        final known = place.focused == null && shown.file.text != null;
+        final known =
+            place.focused == null && !drawn && shown.file.text != null;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           stands.goTo(
@@ -457,6 +463,7 @@ class FilesFileScreen extends HookConsumerWidget {
                                 child: LayoutBuilder(
                                   builder: (context, room) => _FileAsPage(
                                     key: ValueKey(path),
+                                    files: files,
                                     at: (
                                       project: project,
                                       worktree: worktree.path,
@@ -474,15 +481,27 @@ class FilesFileScreen extends HookConsumerWidget {
                                     onNote: startNote,
                                     goes: (place.goes, picks.value),
                                     focusing: place.focused != null,
-                                    lines: switch (focused?.lines) {
-                                      final lines? => (
+                                    lines: switch ((focused?.lines, place)) {
+                                      (final lines?, _) => (
                                         first: lines.first,
                                         last: lines.last,
                                       ),
-                                      null => null,
+                                      // A heading's, which a link names.
+                                      (
+                                        null,
+                                        FilesPlace(
+                                          asPage: true,
+                                          focused: null,
+                                          :final line?,
+                                        ),
+                                      ) =>
+                                        (first: line, last: line),
+                                      _ => null,
                                     },
                                     ringed:
-                                        lines == null && focused?.were == null,
+                                        lines == null &&
+                                        focused != null &&
+                                        focused.were == null,
                                     under: sheet == null
                                         ? 0
                                         : sheetShareIn(context, room.maxHeight),
@@ -572,6 +591,7 @@ class _FileAsPage extends HookConsumerWidget {
     super.key,
     required this.at,
     required this.shown,
+    required this.files,
     required this.left,
     required this.onPage,
     required this.onNote,
@@ -583,6 +603,9 @@ class _FileAsPage extends HookConsumerWidget {
   });
 
   final FilesAt at;
+
+  /// Whose Files show it, where a link on it opens another file.
+  final FilesOf files;
 
   /// The file as Files read it last; null while it reads it.
   final FilesShown? shown;
@@ -601,11 +624,11 @@ class _FileAsPage extends HookConsumerWidget {
 
   /// The goes that take the page to the focused thread's block: Files' to
   /// a line, as the chat's Threads goes, and the sheet's picks of a card
-  /// (A340); one before it showed counts.
+  /// (A340); one before it showed counts. Or a link's, to a heading (A731).
   final (int, int) goes;
 
   /// Whether a thread's card is focused, and its lines once its threads are
-  /// read.
+  /// read; or, with none, the heading's.
   final bool focusing;
   final BlockLines? lines;
 
@@ -650,6 +673,7 @@ class _FileAsPage extends HookConsumerWidget {
       return null;
     }, [page, file]);
     final noting = useRef(onNote)..value = onNote;
+    final links = useMemoized(KeyedReads<Symbol>.new);
     // Its page's life, as the desktop's panes hold theirs, but for the margin:
     // the phone has a sheet. A keyboard's Ctrl notes with a pointer, as in a
     // page, beside a long press (A689).
@@ -667,6 +691,20 @@ class _FileAsPage extends HookConsumerWidget {
             ), of: page.fileShown);
           } else if (event case PageLink(:final link) when context.mounted) {
             openPageLink(context, ref, link, glances: false);
+          } else if (event case PageFileLink(
+            :final address,
+          ) when context.mounted) {
+            final read = links.begin(#link);
+            unawaited(
+              openFileLink(
+                ref,
+                files: files,
+                from: at,
+                address: address,
+                lands: () =>
+                    context.mounted && OnShow.now(context) && read.lands,
+              ),
+            );
           }
         },
         shows: () => context.mounted && OnShow.now(context),

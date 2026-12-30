@@ -14425,6 +14425,28 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Where each link in Files' Markdown leads, by its file and its address;
+  /// each asked, and why none can be looked for, while it's set.
+  final filesLinksGiven = <(String, String), FilesLinked>{};
+  final filesLinksAsked = <String>[];
+  Object? filesLinksFail;
+
+  /// What a link waits for before it's answered, by its address.
+  final filesLinksHeld = <String, Future<void>>{};
+
+  @override
+  Future<FilesLinked?> filesLinked(
+    ProjectId project,
+    String worktree,
+    String from,
+    String address,
+  ) async {
+    filesLinksAsked.add('$from $address');
+    await filesLinksHeld[address];
+    if (filesLinksFail case final error?) throw error;
+    return filesLinksGiven[(from, address)];
+  }
+
   /// What every watch of a worktree's files' notes waits for, while it's
   /// set, before the server sends them, as from a slow server; one that
   /// fails ends the watch with its error, as a server that can't read them

@@ -336,6 +336,20 @@ class FilesEndpoint extends Endpoint {
     last: last,
   ));
 
+  /// The file a link to [address] leads to, as it's written in the Markdown
+  /// file at [from] of [worktree] (A731; docs.md, *A Markdown file in Files*),
+  /// its `%20` and its `#` in it, as `reviews.linked` finds one in a review,
+  /// but as the worktree stands now. Null for one on the web, or out of the
+  /// worktree, for one Files doesn't read, for a folder, and where two files
+  /// would do.
+  Future<FilesLinked?> linked(
+    Session session,
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) => RuddrServices.files.linked(projectId, worktree, from, address);
+
   /// The threads on lines of [worktree]'s files, each chat's, for Files'
   /// margin: a snapshot, then each change to one, a new one included.
   Stream<ThreadEvent> notes(

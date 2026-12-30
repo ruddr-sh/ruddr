@@ -198,11 +198,18 @@ class WebViewChannels {
   );
 
   /// Has the page of the view made last hand the app a click on its link to
-  /// [address], as its script does once the page leaves it one (A727).
-  Future<void> clicksLink(WidgetTester tester, String address) => _handsClick(
+  /// [address], or one of its other clicks, by its [way], as its script does
+  /// once the page leaves it one (A727); and, of a Markdown file's page in
+  /// Files, that address as the file has it [written] (A731).
+  Future<void> clicksLink(
+    WidgetTester tester,
+    String address, {
+    String way = 'front',
+    String? written,
+  }) => _handsClick(
     tester,
     viewChannelOf(made.last['keepAliveId'] ?? id),
-    handed(jsonEncode(['front', address])),
+    handed(jsonEncode([way, address, ?written])),
   );
 
   /// The addresses the views were asked to load, in turn.

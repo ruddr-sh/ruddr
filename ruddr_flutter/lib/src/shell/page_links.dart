@@ -2,15 +2,19 @@ import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/backend.dart';
+import '../model/files.dart' show FilesLinked;
 import '../model/page.dart' show PageId;
 import '../model/review.dart';
+import 'files_state.dart' show FilesAt, FilesOf, filesPlaceProvider;
 import 'menu_toast.dart' show menuToastProvider;
 import 'message_text.dart' show openLinked, opensLink;
+import 'page_reads.dart' show PagesRead;
 import 'review_code.dart' show CodeBlock;
 
 // The links of a Markdown file's page in a review (A706; review.md, *A Markdown
-// file reads as its page*): one to a file of the repository opens it, at the
-// heading it names, and any other opens as a message's does.
+// file reads as its page*) and in Files (A731; docs.md, *A Markdown file in
+// Files*): one to a file of the repository opens it, at the heading it names,
+// and any other opens as a message's does.
 
 /// A click on a link to [address] in [row]'s words, at the [side] they're from:
 /// the base's for words that went.
@@ -53,25 +57,85 @@ Future<void> openPageLink(
       text: null,
     ));
   }
-  final toast = ref.read(menuToastProvider.notifier);
-  final ReviewLinked? to;
-  try {
-    to = at == null
-        ? null
-        : await ref.read(backendProvider).reviewLinked(page, from, at, address);
-  } on Object catch (error) {
-    if (!lands()) return;
-    toast.show(
-      "Couldn't open ${linkNameOf(address)}",
-      line: error is Refused ? error.reason : null,
-    );
-    return;
+  final to = await _found(
+    ref,
+    address,
+    finds: (backend) async =>
+        at == null ? null : await backend.reviewLinked(page, from, at, address),
+    lands: lands,
+  );
+  if (to != null) opens(to);
+}
+
+/// Opens the file of its repository that a link to [address] leads to, clicked on
+/// the page of the Markdown file [from] in [files] (A731), as its worktree stands
+/// now ([Backend.filesLinked]): in its place there, at the heading the link names,
+/// else from its start ([FilesPlaces.openLinked]). It says that one isn't there,
+/// and lands or not, as [openPageLink] does.
+Future<void> openFileLink(
+  WidgetRef ref, {
+  required FilesOf files,
+  required FilesAt from,
+  required String address,
+  required bool Function() lands,
+}) async {
+  final backend = ref.read(backendProvider);
+  final places = ref.read(filesPlaceProvider(files).notifier);
+  final (:project, :worktree, :path) = from;
+  final FilesLinked? to = address.startsWith('#')
+      ? (path: path, heading: _decoded(address.substring(1)))
+      : await _found(
+          ref,
+          address,
+          finds: (backend) =>
+              backend.filesLinked(project, worktree, path, address),
+          lands: lands,
+        );
+  if (to == null) return;
+  int? line;
+  if (to.heading case final heading?) {
+    try {
+      final file = await backend.filesFile(project, worktree, to.path);
+      line = await PagesRead.headingLine(to.path, file.text ?? '', heading);
+    } on Object {
+      // Its text couldn't be read: it opens from its start, where it says why.
+    }
   }
   if (!lands()) return;
-  if (to == null) {
-    return toast.show("${linkNameOf(address)} isn't in this repository");
+  places.openLinked((
+    project: project,
+    worktree: worktree,
+    path: to.path,
+  ), line: line);
+}
+
+/// What [finds] finds of where a link to [address] leads. Null where it finds
+/// nothing or can't look, which a toast says by the link's own name, and once the
+/// click no longer [lands].
+Future<T?> _found<T extends Object>(
+  WidgetRef ref,
+  String address, {
+  required Future<T?> Function(Backend backend) finds,
+  required bool Function() lands,
+}) async {
+  final toast = ref.read(menuToastProvider.notifier);
+  final T? to;
+  try {
+    to = await finds(ref.read(backendProvider));
+  } on Object catch (error) {
+    if (lands()) {
+      toast.show(
+        "Couldn't open ${linkNameOf(address)}",
+        line: error is Refused ? error.reason : null,
+      );
+    }
+    return null;
   }
-  opens(to);
+  if (!lands()) return null;
+  if (to == null) {
+    toast.show("${linkNameOf(address)} isn't in this repository");
+  }
+  return to;
 }
 
 /// What a link to [address] names, by its own last word: `models` for

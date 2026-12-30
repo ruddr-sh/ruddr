@@ -8,7 +8,7 @@ import '../model/page.dart';
 import '../model/project.dart';
 import 'decisions_state.dart'
     show PanelKind, panelOwnerProvider, passedOnProvider;
-import 'files_state.dart' show FilesOf, filesPlaceProvider;
+import 'files_state.dart' show FilesOf, filesFrontProvider, filesPlaceProvider;
 import 'pages_state.dart' show agentPageProvider;
 import 'rail_state.dart' show ProjectPage;
 
@@ -272,7 +272,7 @@ final wayBackProvider = Provider.autoDispose
           const <Place, Opened>{};
       Object shows(FilesOf files) => ref.watch(
         filesPlaceProvider(
-          files,
+          ref.watch(filesFrontProvider(files)),
         ).select((place) => (files.project, place.worktree, place.file)),
       );
       Opened of(Place thing) => trail[thing] ?? Opened(areaOf(open.holder));
@@ -341,7 +341,17 @@ final backToProvider = Provider.autoDispose.family<String, Place>((ref, place) {
 extension BackTip on WidgetRef {
   /// What the ‹ of [thing], which [holder]'s panel holds, says: where it goes
   /// back to ([wayBackProvider], [backToProvider]).
-  String backTipOf(Object? holder, Place thing) => watch(
-    backToProvider(watch(wayBackProvider((holder: holder, thing: thing))).from),
-  );
+  String backTipOf(Object? holder, Place thing) {
+    final from = watch(wayBackProvider((holder: holder, thing: thing))).from;
+    return watch(
+      backToProvider(switch (from) {
+        // The file a link opened in its place, if one did (A731).
+        (PlaceKind.file, final FilesOf files) => (
+          PlaceKind.file,
+          watch(filesFrontProvider(files)),
+        ),
+        _ => from,
+      }),
+    );
+  }
 }

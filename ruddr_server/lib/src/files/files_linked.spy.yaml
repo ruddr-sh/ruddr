@@ -1,0 +1,8 @@
+### Where a link in a Markdown file of a worktree leads as it stands now
+### (A731), as `files.linked` finds it.
+class: FilesLinked
+fields:
+  ### The file's path from the worktree's top.
+  path: String
+  ### The heading it names, as its anchor is written; null for none.
+  heading: String?

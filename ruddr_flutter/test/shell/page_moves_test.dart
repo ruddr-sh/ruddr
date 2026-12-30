@@ -62,6 +62,15 @@ Future<Shown> showDecisions(
   WidgetTester tester, {
   required WebPageWeb web,
   Size size = const Size(800, 600),
+}) => showPageAt(tester, decisionsUrl, web: web, size: size);
+
+/// Shows the page the app's server has at [url], as [showDecisions] shows the
+/// decisions page.
+Future<Shown> showPageAt(
+  WidgetTester tester,
+  Uri url, {
+  required WebPageWeb web,
+  Size size = const Size(800, 600),
 }) async {
   addTearDown(web.dispose);
   final told = <PageEvent>[];
@@ -74,7 +83,7 @@ Future<Shown> showDecisions(
     onPage: told.add,
     onSurface: (made) => surface = made as PageSurface,
   );
-  unawaited(surface.load(decisionsUrl).catchError((Object _) {}));
+  unawaited(surface.load(url).catchError((Object _) {}));
   await tester.pump();
   await tester.pump();
   return Shown(told);

@@ -232,6 +232,7 @@ const asTheFakeDoes = {
   'filesUses',
   'filesPageFile',
   'filesPageFilePart',
+  'filesLinked',
   // What a phone kept as Ruddr was last behind: the demo keeps nothing.
   'asKept',
   'machineKept',

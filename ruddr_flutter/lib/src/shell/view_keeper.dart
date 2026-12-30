@@ -15,9 +15,11 @@ import 'code_left.dart' show codeMovesProvider;
 import 'decisions_state.dart';
 import 'files_state.dart'
     show
+        filesFrontProvider,
         filesLeftProvider,
         filesOpensProvider,
         FilesOf,
+        FilesPlace,
         filesPlaceProvider,
         FilesSpot;
 import 'handed_view.dart';
@@ -101,13 +103,19 @@ List<String> viewArgs(
   final named = [
     for (final held in [panel, ...other.values]) ?held.code.named.lastOrNull,
   ];
-  // Where the file open in [files] stands, as its view tells it now.
-  FilesSpot? standsIn(FilesOf files) => !stands
-      ? null
-      : read(filesLeftProvider(files)).at(
-          read(filesPlaceProvider(files)).file,
-          read(filesOpensProvider(files)),
-        );
+  // Where [files] stand, at the file a link opened there last, if one did, which
+  // the next window opens to alone (A731).
+  FilesPlace placeOf(FilesOf files) =>
+      read(filesPlaceProvider(read(filesFrontProvider(files))));
+  // Where the file open there stands, as its view tells it now.
+  FilesSpot? standsIn(FilesOf files) {
+    if (!stands) return null;
+    final front = read(filesFrontProvider(files));
+    return read(
+      filesLeftProvider(front),
+    ).at(placeOf(files).file, read(filesOpensProvider(front)));
+  }
+
   return reopenArgs(
     chat: chat?.id,
     archived: chat?.archived ?? false,
@@ -117,14 +125,14 @@ List<String> viewArgs(
     project: project,
     page: view?.$2,
     code: codeShows,
-    files: files == null ? null : read(filesPlaceProvider(files)),
+    files: files == null ? null : placeOf(files),
     fileSpot: files == null ? null : standsIn(files),
     doors: {
       for (final MapEntry(key: chat, value: door) in doors.entries)
-        chat: read(filesPlaceProvider(door)),
+        chat: placeOf(door),
     },
     // And the file a name opened over a door (A529).
-    named: {for (final files in named) files: read(filesPlaceProvider(files))},
+    named: {for (final files in named) files: placeOf(files)},
     namedSpots: {for (final files in named) files: ?standsIn(files)},
     doorSpots: {
       for (final MapEntry(key: chat, value: door) in doors.entries)

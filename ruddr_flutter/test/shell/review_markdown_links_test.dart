@@ -10,6 +10,9 @@ import 'package:ruddr_flutter/src/shell/files_state.dart';
 
 import '../support/calls.dart' show containerOf;
 import '../support/chat_menu.dart' show inMenuToast;
+import '../support/file_links.dart' show docOnScreen;
+import '../support/files_fixtures.dart' show CodeFiles;
+import '../support/fixtures.dart' show Projects;
 import '../support/markdown_review.dart';
 import '../support/pages.dart';
 import '../support/review_fixtures.dart';
@@ -219,6 +222,36 @@ void main() {
         (worktree: place?.worktree, file: place?.file, line: place?.line),
         (worktree: ReviewPage.folder, file: _restore, line: 5),
       );
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, docs/backups.md linking a heading on line 5 of docs/restore.md, which stands in a worktree of kestrel's, "
+    'when the link is clicked, '
+    'then docs/restore.md reads as its page in Files (A731).',
+    (tester) async {
+      final backend =
+          markdownReview(
+              _linking('./restore.md#before-you-start'),
+              folder: ReviewPage.folder,
+              beside: const {_restore: _short},
+            )
+            ..tellWorktrees(Projects.kestrel.id, CodeFiles.worktrees)
+            ..reviewLinksGiven[(
+              BackupsPage.path,
+              './restore.md#before-you-start',
+            )] = (
+              path: _restore,
+              heading: 'before-you-start',
+              text: _short,
+            );
+      await startWithReview(tester, backend, size: wideWindow);
+      await openReviewExpanded(tester);
+
+      await tapOnPage(tester, 'the guide');
+      await letPageSettle(tester);
+
+      expect(docOnScreen(tester), 'restore.md');
     },
   );
 

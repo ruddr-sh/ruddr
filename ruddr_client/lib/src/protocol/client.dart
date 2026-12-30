@@ -97,6 +97,7 @@ import 'package:ruddr_client/src/protocol/files/files_entry.dart' as _imsva0j7;
 import 'package:ruddr_client/src/protocol/files/files_file.dart' as _iakffwdm;
 import 'package:ruddr_client/src/protocol/files/files_file_event.dart'
     as _i02a0p1b;
+import 'package:ruddr_client/src/protocol/files/files_linked.dart' as _i0vh5s7w;
 import 'package:ruddr_client/src/protocol/files/files_matches.dart'
     as _iidd6hwu;
 import 'package:ruddr_client/src/protocol/files/files_names.dart' as _ij728cla;
@@ -2892,6 +2893,28 @@ class EndpointFiles extends _isc.EndpointRef {
       'path': path,
       'first': first,
       'last': last,
+    },
+  );
+
+  /// The file a link to [address] leads to, as it's written in the Markdown
+  /// file at [from] of [worktree] (A731; docs.md, *A Markdown file in Files*),
+  /// its `%20` and its `#` in it, as `reviews.linked` finds one in a review,
+  /// but as the worktree stands now. Null for one on the web, or out of the
+  /// worktree, for one Files doesn't read, for a folder, and where two files
+  /// would do.
+  _ida.Future<_i0vh5s7w.FilesLinked?> linked(
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) => caller.callServerEndpoint<_i0vh5s7w.FilesLinked?>(
+    'files',
+    'linked',
+    {
+      'projectId': projectId,
+      'worktree': worktree,
+      'from': from,
+      'address': address,
     },
   );
 

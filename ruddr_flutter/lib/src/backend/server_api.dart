@@ -1366,6 +1366,14 @@ abstract interface class ServerApi {
     int? last,
   );
 
+  /// `files.linked(projectId, worktree, from, address)` (A731).
+  Future<wire.FilesLinked?> filesLinked(
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  );
+
   /// `files.save(projectId, worktree, path, opened, changes)` (S408).
   Future<wire.MarkdownSaved> filesSave(
     int projectId,
@@ -1829,6 +1837,7 @@ const callsAskedAgain = {
   'files.findWordsInReview',
   'files.hover',
   'files.implementations',
+  'files.linked',
   'files.machineFolder',
   'files.named',
   'files.page',
@@ -4390,6 +4399,14 @@ class ClientApi implements ServerApi {
     int? first,
     int? last,
   ) => client.files.pageFilePart(projectId, worktree, path, first, last);
+
+  @override
+  Future<wire.FilesLinked?> filesLinked(
+    int projectId,
+    String worktree,
+    String from,
+    String address,
+  ) => client.files.linked(projectId, worktree, from, address);
 
   @override
   Future<wire.MarkdownSaved> filesSave(

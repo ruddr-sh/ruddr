@@ -2238,6 +2238,16 @@ abstract interface class Backend {
     ByteRange range,
   );
 
+  /// Where a link to [address], written in the Markdown file at [from] of
+  /// [worktree], leads as the worktree stands now (files.linked; A731), read as
+  /// [reviewLinked] reads one in a review; null for nowhere.
+  Future<FilesLinked?> filesLinked(
+    ProjectId project,
+    String worktree,
+    String from,
+    String address,
+  );
+
   /// Saves your [changes] to the Markdown file at [path] of [worktree],
   /// made on [opened], its text as you opened it (S408's files.save;
   /// docs.md, *A Markdown file in Files*): written in that folder, a change

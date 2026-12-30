@@ -118,7 +118,7 @@ void main() {
 
 /// A commit's git that holds [_texts] by their blobs, each of as many bytes as
 /// [_sizes] says, else as it has, and keeps what it's [asked].
-final class _Git implements CommitReads {
+final class _Git implements LinkReads {
   _Git(this._texts, {this._sizes = const {}});
 
   final Map<String, String> _texts;
