@@ -234,17 +234,14 @@ final class _WordsParser extends md.InlineParser {
       ..text = after.text.substring(length);
   }
 
-  /// [opener] and what closed it, up to where the parser is, are a link's or an
-  /// image's, whose own words alone are drawn: or, in the place of all of it,
-  /// the number of a footnote, [nodes], or what stands for a picture with no
-  /// words of its own drawn.
+  /// [opener] and what closed it, up to where the parser is, are a link's, whose own
+  /// words alone are drawn: or, in the place of all of it, the number of a footnote,
+  /// [nodes], or a picture, which is one thing, whatever words name it (A760).
   void _closes(md.Delimiter opener, Iterable<md.Node> nodes) {
     final bracket = _marks[opener]!;
     final whole = switch (nodes) {
       [md.Element(tag: 'sup') && final number] => number.textContent,
-      [md.Element(tag: 'img') && final picture]
-          when _wordsOf(picture) == null =>
-        pictureWordsOf(picture),
+      [md.Element(tag: 'img') && final picture] => _drawn(picture),
       _ => null,
     };
     if (whole == null) {

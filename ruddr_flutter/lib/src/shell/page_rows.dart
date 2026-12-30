@@ -103,6 +103,7 @@ class PageRows extends HookWidget {
     this.scrollbar = true,
     this.foot = 0,
     this.zoom = 1,
+    this.floats,
   });
 
   final List<PageRowDrawn> rows;
@@ -126,6 +127,10 @@ class PageRows extends HookWidget {
   /// How many times its real size it's drawn, its column's width and its room with
   /// its words, which wrap in what the pane has for them.
   final double zoom;
+
+  /// What stands over its view, in the pixels [places] tells, as a control that
+  /// belongs to a row and has no room in it; none for a page with nothing so.
+  final Widget? floats;
 
   /// How wide the column stands at most, and the least room beside it; and the
   /// room over its first row and under its last (`markdownPageStyle`'s `.md`).
@@ -185,7 +190,7 @@ class PageRows extends HookWidget {
             .._look = look
             .._across = across
             .._left = left;
-          return GlideScrollView.slivers(
+          final view = GlideScrollView.slivers(
             controller: scroll,
             scrollbar: scrollbar,
             padding: EdgeInsets.fromLTRB(
@@ -203,6 +208,14 @@ class PageRows extends HookWidget {
                 extentOf: places._tallOf,
                 children: [for (final row in now.values) row],
               ),
+            ],
+          );
+          // Always the first of a stack, so that it stays as what's over it comes.
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              view,
+              if (floats case final floats?) Positioned.fill(child: floats),
             ],
           );
         },

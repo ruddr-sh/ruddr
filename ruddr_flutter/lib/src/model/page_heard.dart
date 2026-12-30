@@ -159,6 +159,9 @@ String _undrawn(MarkdownUndrawn kind) => switch (kind) {
   MarkdownUndrawn.unread => 'Markdown',
 };
 
+/// What a Mermaid block's drawing is.
+const diagramHeard = 'Diagram';
+
 /// The words the file gives a picture, [alt]; what it is, for one it gives none.
 String pictureHeard(String? alt) => switch (alt?.trim()) {
   final said? when said.isNotEmpty => said,

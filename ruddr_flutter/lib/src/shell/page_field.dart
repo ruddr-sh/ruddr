@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show SemanticsInputType;
 
 import 'package:flutter/foundation.dart'
-    show ValueListenable, defaultTargetPlatform;
+    show ValueListenable, defaultTargetPlatform, listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/cupertino.dart'
     show cupertinoTextSelectionHandleControls;
@@ -14,23 +14,24 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
+import 'package:ruddr_client/markdown_file.dart'
+    show MarkdownCode, MarkdownParagraph;
 
 import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_elements.dart';
 import '../model/page_heard.dart';
-import '../model/page_text.dart' show PagePlace, TypedKind, TypedRow;
+import '../model/page_text.dart' show PagePlace, PageThing, TypedKind, TypedRow;
 import '../model/page_typing.dart';
 import '../model/phone_platform.dart' show isPhone;
 import '../theme/palette.dart';
 import '../theme/tokens.dart' show Fonts;
+import '../widgets/buttons.dart' show Button, ButtonLook;
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
-import '../widgets/key_stops.dart' show NoKeyStop;
+import '../widgets/key_stops.dart' show NoKeyStop, OwnRing;
 import '../widgets/least_height.dart';
 import '../widgets/own_menu.dart' show phoneWordsToolbar;
-import '../widgets/primary_key.dart';
 import '../widgets/said_aloud.dart' show sayAloud;
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
 import '../widgets/selection_lens.dart' show phoneReadingLens;
@@ -45,6 +46,7 @@ import 'page_reads.dart';
 import 'page_row.dart';
 import 'page_rows.dart';
 import 'review_code.dart' show PageRead;
+import 'window_keys.dart' show Keys;
 
 part 'page_fingers.dart';
 part 'page_keys.dart';
@@ -95,6 +97,7 @@ class PageField extends StatefulWidget {
     List<PageRowDrawn> rows,
     PageRowBody bodyOf, {
     bool glides,
+    Widget? floats,
   })
   list;
 
@@ -146,6 +149,9 @@ class PageField extends StatefulWidget {
 
   /// What names its caret as it's drawn.
   static const caret = ValueKey('caret');
+
+  /// What names the ring round a picture or a drawing that's selected whole.
+  static const ring = ValueKey('ring');
 
   @override
   State<PageField> createState() => _PageFieldState();
@@ -261,6 +267,7 @@ class _PageFieldState extends State<PageField>
     _fingers.dispose();
     _leavesKeys(widget.keys);
     _isLit.dispose();
+    _under.dispose();
     if (UndoManager.client == this) UndoManager.client = null;
     _steps.dispose();
     _forget();
@@ -343,8 +350,11 @@ class _PageFieldState extends State<PageField>
   LettersLaid get _words => _lettersOf(_caret.row).texts[_caret.each];
   Rect get _caretRect => _words.caretAt(_spot);
 
-  /// Where the caret stands in the list's view; null before it's laid out.
-  Rect? get _caretInView => _caretAt(_typing.value.extent, ends: _spot.ends);
+  /// Where the caret stands in the list's view, or the one thing taken that no caret
+  /// stands beside; null before it's laid out.
+  Rect? get _caretInView => _typing.takenAlone != null
+      ? _takenInView
+      : _caretAt(_typing.value.extent, ends: _spot.ends);
 
   /// Where one at [place] would.
   Rect? _caretAt(PagePlace place, {bool ends = false}) {
@@ -360,6 +370,36 @@ class _PageFieldState extends State<PageField>
   LettersLaid? _wordsOf(TypedCaret caret) =>
       _lettersOf(caret.row).texts.elementAtOrNull(caret.each);
 
+  /// Where the picture or the drawing that's selected whole stands in the list's
+  /// view; null for none, or before it's laid out.
+  Rect? get _takenInView {
+    final taken = _typing.taken;
+    if (taken == null) return null;
+    final row = _where.placeOf(_typing.names[taken.at]);
+    return row == null
+        ? null
+        : _boxOf(taken.at, taken.thing)?.shift(row.topLeft);
+  }
+
+  /// Where [thing] of the row [at] is drawn, in that row, or the name that stands for
+  /// one that can't be; null where neither is.
+  Rect? _boxOf(int at, PageThing thing) {
+    final row = _typing.rows[at];
+    final letters = _lettersOf(row).texts.elementAtOrNull(thing.each);
+    if (letters == null) return null;
+    final first = thing.first ?? 0;
+    for (final each in letters.things) {
+      if (each.letters.start == first) return each.box;
+    }
+    final end = row.fields.isEmpty
+        ? letters.text.length
+        : row.fields[thing.each].after(first);
+    final name = letters.boxesOf(first, end);
+    return name.isEmpty
+        ? null
+        : name.reduce((all, box) => all.expandToInclude(box));
+  }
+
   // Your changes, shown in the page.
 
   /// The page with them in it; none while you type.
@@ -373,6 +413,8 @@ class _PageFieldState extends State<PageField>
       return _tellsKeys();
     }
     _fingers.letGo();
+    // They're drawn of the page, never of a picture's lines.
+    _typing.shut();
     final ask = _asks = Object();
     _tellsKeys();
     void show(PageRead? read) {
@@ -432,10 +474,18 @@ class _PageFieldState extends State<PageField>
   }
 
   /// While your changes are shown, a key goes back to typing and does what it does
-  /// there: any but one that's only held, and Page Up and Down, which read on.
+  /// there: any but one that's only held, and Page Up and Down, which read on. Escape
+  /// leaves the lines you opened of a picture or a drawing.
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
-    if (_asks == null || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    if (_asks == null) {
+      if (key != LogicalKeyboardKey.escape || _spells || !_typing.leave()) {
+        return KeyEventResult.ignored;
+      }
+      _follow();
+      return KeyEventResult.handled;
+    }
     if (_held.contains(key.synonyms.firstOrNull ?? key)) {
       return KeyEventResult.ignored;
     }
@@ -472,7 +522,7 @@ class _PageFieldState extends State<PageField>
   PageKeysNow? get _keysNow {
     if (!widget.focus.hasFocus || _asks != null) return null;
     final kind = _caret.row.kind;
-    final takes = !widget.waits;
+    final takes = !widget.waits && _typing.takenAlone == null;
     return (
       undoes: canUndo,
       redoes: canRedo,
@@ -707,7 +757,13 @@ class _PageFieldState extends State<PageField>
   void _blinks() {
     _blink?.cancel();
     _isLit.value = true;
-    if (!widget.focus.hasFocus || EditableText.debugDeterministicCursor) return;
+    // A capture's caret stands still, as a field's does there.
+    var isStill = false;
+    assert(() {
+      isStill = EditableText.debugDeterministicCursor;
+      return true;
+    }());
+    if (!widget.focus.hasFocus || isStill) return;
     _blink = Timer.periodic(_blinkEvery, (_) => _isLit.value = !_isLit.value);
   }
 
@@ -864,6 +920,13 @@ class _PageFieldState extends State<PageField>
 
   /// The words the caret is in, as they're shown, and what of them is selected.
   TextEditingValue get _shownWords {
+    // A thing with no words beside it is one letter, selected.
+    if (_typing.takenAlone != null) {
+      return const TextEditingValue(
+        text: '\uFFFC',
+        selection: TextSelection(baseOffset: 0, extentOffset: 1),
+      );
+    }
     final field = _caret.field;
     return TextEditingValue(
       text: field.text,
@@ -1069,14 +1132,15 @@ class _PageFieldState extends State<PageField>
     final field = row.fields[each];
     final said = WordsHeard.of(field);
     final heard = _heardOf(row);
-    final isIn = _caret.at == at && _caret.each == each;
+    // No caret is in any while a picture or a drawing is taken whole ([_takenHeard]).
+    bool holdsCaret() =>
+        _typing.takenAlone == null && _caret.at == at && _caret.each == each;
+    final isIn = holdsCaret();
     final hasKeys = widget.focus.hasPrimaryFocus;
     void comes() {
       _leaveChanges();
       _asksKeys();
-      if (_caret.at != at || _caret.each != each) {
-        _moveTo(field.placeAt(0), extend: false);
-      }
+      if (!holdsCaret()) _moveTo(field.placeAt(0), extend: false);
     }
 
     config
@@ -1145,6 +1209,21 @@ class _PageFieldState extends State<PageField>
           return _typing.retype(from, to, put);
         });
       };
+  }
+
+  /// What a screen reader hears of the picture or the drawing that the row [name] is
+  /// while it's selected whole, in place of a field with the caret, and whether it has
+  /// the keys; null for any other row (A760).
+  ({String says, bool hasKeys})? _takenHeard(Object name) {
+    final at = _typing.takenAlone?.at;
+    if (at == null || _places[name] != at) return null;
+    return (
+      says: switch (_typing.rows[at].block) {
+        MarkdownParagraph(:final picture?) => pictureHeard(picture.alt),
+        _ => diagramHeard,
+      },
+      hasKeys: widget.focus.hasPrimaryFocus,
+    );
   }
 
   /// The links among the words of the row [name], each by the place it begins at, by
@@ -1224,8 +1303,8 @@ class _PageFieldState extends State<PageField>
   };
 
   static Map<ShortcutActivator, Intent> get _marks => {
-    primaryKey(LogicalKeyboardKey.keyB): const _MarkIntent(bold: true),
-    primaryKey(LogicalKeyboardKey.keyI): const _MarkIntent(bold: false),
+    Keys.bold: const _MarkIntent(bold: true),
+    Keys.italic: const _MarkIntent(bold: false),
   };
 
   /// A key that's the keyboard's own while it spells a letter.
@@ -1242,11 +1321,39 @@ class _PageFieldState extends State<PageField>
     ({PagePlace to, bool ends}) Function(T intent) to,
   ) => CallbackAction<T>(
     onInvoke: (intent) {
+      final extend = !intent.collapseSelection;
+      // An arrow lets what's selected go, at the end it points to.
+      final isLetGo =
+          intent is ExtendSelectionByCharacterIntent &&
+          !extend &&
+          _typing.takenAlone == null;
+      if (_typing.isOnThing &&
+          !isLetGo &&
+          intent is! ExtendSelectionToDocumentBoundaryIntent &&
+          intent is! ExpandSelectionToDocumentBoundaryIntent) {
+        _goPast(forward: intent.forward, extend: extend);
+        return null;
+      }
       final (to: place, :ends) = to(intent);
-      _moveTo(place, extend: !intent.collapseSelection, ends: ends);
+      _moveTo(place, extend: extend, ends: ends);
       return null;
     },
   );
+
+  /// From the picture or the drawing that the caret's end is at, which has no letter
+  /// there, to what's after it, or before it; with [extend], selected up to there, one
+  /// taken whole with it.
+  void _goPast({required bool forward, required bool extend}) {
+    final to = _typing.beside(back: !forward, extend: extend);
+    final (from: from, to: end) = _typing.selected;
+    if (to == _typing.value.extent) return;
+    final rows = _typing.rows;
+    final base = _typing.takenAlone == null
+        ? _typing.value.base
+        : (forward ? from : end);
+    _typing.select(extend ? base : to, to);
+    _comesTo(rows);
+  }
 
   Action<T> _moveAcross<T extends DirectionalCaretMovementIntent>({
     double Function()? by,
@@ -1281,7 +1388,6 @@ class _PageFieldState extends State<PageField>
     ExtendSelectionByCharacterIntent: _move<ExtendSelectionByCharacterIntent>((
       it,
     ) {
-      // An arrow lets what's selected go, at the end it points to.
       if (it.collapseSelection && _typing.selects) {
         final (:from, :to) = _typing.selected;
         return (to: it.forward ? to : from, ends: false);
@@ -1401,6 +1507,9 @@ class _PageFieldState extends State<PageField>
 
   /// The caret a line up or down, or [by] so many pixels.
   void _goAcross({required bool down, required bool extend, double? by}) {
+    if (_typing.isOnThing && by == null) {
+      return _goPast(forward: down, extend: extend);
+    }
     final TypedCaret(:at, :each) = _caret;
     final rows = _typing.rows;
     final caret = _caretRect;
@@ -1431,7 +1540,12 @@ class _PageFieldState extends State<PageField>
         }
       }
     }
-    // Past what has no words, as a picture.
+    if (by == null) {
+      // Past one picture or drawing, as the arrows across go.
+      final (:row, :on) = _typing.nextFrom(to, back: !down);
+      if (on != null) return _moveTo(on, extend: extend);
+      to = row;
+    }
     while (to >= 0 && to < rows.length && rows[to].fields.isEmpty) {
       to += step;
     }
@@ -1581,9 +1695,67 @@ class _PageFieldState extends State<PageField>
         : null;
   }
 
-  /// Whether the press under way is on a code block's language, which is no place
-  /// in the page.
-  var _isOnLanguage = false;
+  /// The picture or the drawing at [global], and the row that draws it; none for
+  /// anywhere else.
+  ({int at, PageThing thing})? _thingAt(Offset global) {
+    final point = _viewBox?.globalToLocal(global);
+    final under = point == null ? null : _where.rowAt(point);
+    final at = under == null ? null : _places[under.row.id];
+    if (under == null || at == null) return null;
+    final row = _typing.rows[at];
+    for (final thing in _typing.page.thingsOf(row)) {
+      if (_boxOf(at, thing)?.contains(under.at) ?? false) {
+        return (at: at, thing: thing);
+      }
+    }
+    return null;
+  }
+
+  /// What a click at [global] takes, by how many there were: one thing whole, or what
+  /// [_takenAt] says.
+  ({PagePlace from, PagePlace to, bool ends})? _rangeAt(
+    Offset global,
+    int clicks,
+  ) => switch (_thingAt(global)) {
+    (at: _, thing: (:final from, :final to, each: _, first: _)) => (
+      from: PagePlace.written(from),
+      to: PagePlace.written(to),
+      ends: false,
+    ),
+    null => _takenAt(global, clicks),
+  };
+
+  /// Takes what stands at [global], as a click there does, by how many [clicks] there
+  /// were: a picture or a drawing whole; else the place between two letters, a word or
+  /// a whole paragraph. With [extend], from where what's selected begins. A drag goes
+  /// on from what it took. Whether anything stands there.
+  bool _takeAt(Offset global, {required int clicks, required bool extend}) {
+    final at = _rangeAt(global, clicks);
+    if (at == null) return false;
+    if (extend) {
+      final PageTyped(:base) = _typing.value;
+      final back = at.from.compareTo(base) < 0;
+      _typing.select(base, back ? at.from : at.to, ends: at.ends);
+      _begins((from: base, to: base, ends: false), clicks: clicks, at: global);
+    } else {
+      _typing.select(at.from, at.to, ends: at.ends);
+      _begins(at, clicks: clicks, at: global);
+    }
+    return true;
+  }
+
+  /// Opens the lines that the file writes [thing] of the row [name] on.
+  void _openLines(Object name, PageThing thing) {
+    final at = _places[name];
+    if (at == null || widget.waits) return;
+    _asksKeys();
+    _typing.open(at, thing);
+    _follow();
+  }
+
+  /// Whether the press under way is on what stands in a corner, a code block's
+  /// language or Edit, which is no place in the page.
+  var _isOnCorner = false;
 
   void _down(TapDragDownDetails details) {
     ContextMenuController.removeAny();
@@ -1595,20 +1767,17 @@ class _PageFieldState extends State<PageField>
       widget.focus.requestFocus();
       return;
     }
-    if (_isOnLanguage) return;
+    if (_isOnCorner) return;
     if (_tickedAt(details.globalPosition) case final row?) {
       widget.focus.requestFocus();
       _do(() => _typing.tick(row), follows: false);
       return;
     }
-    final at = _takenAt(details.globalPosition, 1);
-    if (at == null) return;
     final isExtended =
         HardwareKeyboard.instance.isShiftPressed && widget.focus.hasFocus;
-    widget.focus.requestFocus();
-    _typing.moveTo(at.from, extend: isExtended, ends: at.ends);
-    final base = _typing.value.base;
-    _taken = (from: base, to: base);
+    if (_takeAt(details.globalPosition, clicks: 1, extend: isExtended)) {
+      widget.focus.requestFocus();
+    }
   }
 
   /// A second click on what the first one was on, or a third.
@@ -1617,11 +1786,7 @@ class _PageFieldState extends State<PageField>
       return _fingers.tapAgain(details.globalPosition, clicks);
     }
     if (_taken == null) return;
-    final at = _takenAt(details.globalPosition, clicks);
-    if (at == null) return;
-    _clicks = clicks;
-    _taken = (from: at.from, to: at.to);
-    _typing.select(at.from, at.to);
+    _takeAt(details.globalPosition, clicks: clicks, extend: false);
   }
 
   /// A drag begins at [at] with [taken], what as many [clicks] take there.
@@ -1651,10 +1816,15 @@ class _PageFieldState extends State<PageField>
   /// Selects from what the drag began on to what's under it now.
   void _reach() {
     final taken = _taken;
-    final at = _takenAt(_dragged, _clicks);
+    // The caret's own handle goes past a picture, as the caret does.
+    final at = _fingers.dragsCaret
+        ? _takenAt(_dragged, _clicks)
+        : _rangeAt(_dragged, _clicks);
     if (taken == null || at == null || _fingers.reaches(at)) return;
     final back = at.from.compareTo(taken.from) < 0;
-    final (base, extent) = back ? (taken.to, at.from) : (taken.from, at.to);
+    // Never less than what it began on.
+    final to = at.to.compareTo(taken.to) < 0 ? taken.to : at.to;
+    final (base, extent) = back ? (taken.to, at.from) : (taken.from, to);
     final PageTyped(base: wasBase, extent: wasExtent) = _typing.value;
     if (base == wasBase && extent == wasExtent) return;
     _typing.select(base, extent, ends: at.ends);
@@ -1674,7 +1844,7 @@ class _PageFieldState extends State<PageField>
     widget.focus.requestFocus();
     final global = details.globalPosition;
     // macOS takes the word under it, the others the place.
-    final at = _takenAt(
+    final at = _rangeAt(
       global,
       defaultTargetPlatform == TargetPlatform.macOS ? 2 : 1,
     );
@@ -1773,6 +1943,61 @@ class _PageFieldState extends State<PageField>
           ] else if (to > field.fromOf(0) &&
               from < field.toOf(field.length - 1))
             ...letters[each].boxesOf(field.shownAt(from), field.shownAt(to)),
+    ];
+  }
+
+  /// The picture or the drawing that the pointer is on, or on the Edit of, and the row
+  /// that draws it.
+  final _under = ValueNotifier<_OfRow?>(null);
+
+  void _leaves(_OfRow thing) {
+    if (_under.value == thing) _under.value = null;
+  }
+
+  /// The one too small to hold Edit, which stands over it ([_EditOver]): what the
+  /// pointer is on, or else what's selected whole.
+  _OfRow? get _small {
+    final taken = _typing.taken;
+    return [
+      ?_under.value,
+      if (taken != null) (name: _typing.names[taken.at], thing: taken.thing),
+    ].where((each) {
+      final box = _drawnAt(each);
+      return box != null && _isSmall(box);
+    }).firstOrNull;
+  }
+
+  /// Under what Edit in its corner would cover much of a picture.
+  static const _least = Size(120, 60);
+  static bool _isSmall(Rect box) =>
+      box.width < _least.width || box.height < _least.height;
+
+  /// Where [thing] is drawn in its row; null once it no longer is.
+  Rect? _drawnAt(_OfRow thing) => _thingsIn(
+    thing.name,
+  ).where((each) => each.thing == thing.thing).firstOrNull?.box;
+
+  /// The things of the row [name], where each is drawn, and whether it's selected
+  /// whole, among others or alone.
+  List<({PageThing thing, Rect box, bool isIn, bool isAlone})> _thingsIn(
+    Object name,
+  ) {
+    final at = _places[name];
+    if (at == null) return const [];
+    final taken = _typing.taken?.thing;
+    final (:from, :to) = _typing.selected;
+    return [
+      for (final thing in _typing.page.thingsOf(_typing.rows[at]))
+        if (_boxOf(at, thing) case final box?)
+          (
+            thing: thing,
+            box: box,
+            isIn:
+                _typing.selects &&
+                from.offset <= thing.from &&
+                thing.to <= to.offset,
+            isAlone: thing == taken,
+          ),
     ];
   }
 
@@ -1879,6 +2104,7 @@ class _PageFieldState extends State<PageField>
                     // What you type comes at once: a page glides only as you read
                     // it, your changes too.
                     glides: _shown != null,
+                    floats: _shown == null ? _EditOver(this) : null,
                   ),
                 ),
               ),
@@ -1956,6 +2182,15 @@ class _Row extends HookWidget {
     final box = look.boxOf(row, across, form);
     final spelled = caret == null ? const <Rect>[] : field._spelledIn(name);
     final code = useListenableSelector(seen, () => field._codeFrom(name));
+    final holds = _holdsThings;
+    final things = useListenableSelector(
+      typing,
+      () => _Things(holds ? field._thingsIn(name) : const []),
+    ).all;
+    final under = useListenableSelector(
+      field._under,
+      () => field._under.value?.name == name ? field._under.value?.thing : null,
+    );
     final isOver = useState(false);
     final isOpen = useState(false);
     final corner = code == null ? null : _cornerOf(form);
@@ -1967,6 +2202,7 @@ class _Row extends HookWidget {
         (isOver.value ||
             corner.fits(code.language) && (code.language != null || code.isIn));
     final fields = field._fieldsOf(row, look, across);
+    final taken = useListenableSelector(seen, () => field._takenHeard(name));
     // Where they stand is laid out for a screen reader alone.
     final links = _useIsHeard()
         ? field._linksOf(name)
@@ -1979,7 +2215,7 @@ class _Row extends HookWidget {
             row,
             look,
             across,
-            isHeard: fields.isEmpty,
+            isHeard: fields.isEmpty && taken == null,
             under: selected == null
                 ? null
                 : CustomPaint(
@@ -2039,6 +2275,37 @@ class _Row extends HookWidget {
               child: _language(code.language, isOpen),
             ),
           ),
+        for (final (:thing, box: at, :isIn, :isAlone) in things) ...[
+          if (isIn)
+            Positioned.fromRect(
+              rect: at,
+              child: IgnorePointer(
+                child: Semantics(
+                  container: taken != null,
+                  image: taken == null ? null : true,
+                  selected: taken == null ? null : true,
+                  focusable: taken == null ? null : true,
+                  focused: taken?.hasKeys,
+                  label: taken?.says,
+                  child: CustomPaint(
+                    key: PageField.ring,
+                    painter: _Ring(palette.accent),
+                  ),
+                ),
+              ),
+            ),
+          if (!_PageFieldState._isSmall(at))
+            Positioned.fromRect(
+              rect: at.deflate(_editInset),
+              child: Align(
+                alignment: Alignment.topRight,
+                child: ShownFade(
+                  shown: isAlone || under == thing,
+                  child: _Edit(field, (name: name, thing: thing)),
+                ),
+              ),
+            ),
+        ],
         if (caret != null)
           Positioned.fromRect(
             key: PageField.caret,
@@ -2060,14 +2327,41 @@ class _Row extends HookWidget {
             ),
       ],
     );
-    if (code == null) return drawn;
+    if (code == null && !holds) return drawn;
     return MouseRegion(
       opaque: false,
       onEnter: (_) => isOver.value = true,
-      onExit: (_) => isOver.value = false,
+      onHover: !holds
+          ? null
+          : (event) {
+              final on = things
+                  .where((each) => each.box.contains(event.localPosition))
+                  .firstOrNull
+                  ?.thing;
+              if (on != null) {
+                field._under.value = (name: name, thing: on);
+              } else if (under != null) {
+                field._leaves((name: name, thing: under));
+              }
+            },
+      onExit: (_) {
+        isOver.value = false;
+        if (under != null) field._leaves((name: name, thing: under));
+      },
       child: drawn,
     );
   }
+
+  /// Whether it draws a picture or a Mermaid drawing.
+  bool get _holdsThings {
+    if (look.drawsDiagram(row)) return !row.part.joins;
+    return row.part.block.words.any(
+      (words) => words.runs.any((run) => run.marks.picture != null),
+    );
+  }
+
+  /// How far Edit stands in from the corner of a picture or a drawing.
+  static const _editInset = 6.0;
 
   /// As a field's of the app's.
   static const _wide = 1.5;
@@ -2114,9 +2408,9 @@ class _Row extends HookWidget {
   /// Its code block's language, on the block's ground, as it may stand over the
   /// end of a long line.
   Widget _language(String? language, ValueNotifier<bool> isOpen) => Listener(
-    onPointerDown: (_) => field._isOnLanguage = true,
-    onPointerUp: (_) => field._isOnLanguage = false,
-    onPointerCancel: (_) => field._isOnLanguage = false,
+    onPointerDown: (_) => field._isOnCorner = true,
+    onPointerUp: (_) => field._isOnCorner = false,
+    onPointerCancel: (_) => field._isOnCorner = false,
     child: Align(
       alignment: Alignment.centerRight,
       child: ColoredBox(
@@ -2132,6 +2426,157 @@ class _Row extends HookWidget {
       ),
     ),
   );
+}
+
+/// A picture or a drawing, and the name of the row that draws it.
+typedef _OfRow = ({Object name, PageThing thing});
+
+/// The things of a row, equal while each is drawn as it was.
+@immutable
+class _Things {
+  const _Things(this.all);
+
+  final List<({PageThing thing, Rect box, bool isIn, bool isAlone})> all;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Things && listEquals(other.all, all);
+
+  @override
+  int get hashCode => Object.hashAll(all);
+}
+
+/// Edit of a picture or a drawing, which opens its lines.
+class _Edit extends StatelessWidget {
+  const _Edit(this.field, this.thing);
+
+  final _PageFieldState field;
+  final _OfRow thing;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => field._isOnCorner = true,
+    onPointerUp: (_) => field._isOnCorner = false,
+    onPointerCancel: (_) => field._isOnCorner = false,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Button(
+        label: 'Edit',
+        look: ButtonLook.edged,
+        small: true,
+        onPressed: () => field._openLines(thing.name, thing.thing),
+      ),
+    ),
+  );
+}
+
+/// Edit of one too small to hold it ([_PageFieldState._small]): just over its ring, at
+/// the ring's right corner, so that it covers none of the picture. It stands over the
+/// page's rows, as a row has no room of its own there.
+class _EditOver extends HookWidget {
+  const _EditOver(this.field);
+
+  final _PageFieldState field;
+
+  @override
+  Widget build(BuildContext context) {
+    final _PageFieldState(:_typing, :_under) = field;
+    final seen = useMemoized(() => Listenable.merge([_typing, _under]), [
+      _typing,
+      _under,
+    ]);
+    final small = useListenableSelector(seen, () => field._small);
+    // It fades out where it stood.
+    final last = useRef(small);
+    if (small != null) last.value = small;
+    final stands = last.value;
+    return Flow(
+      delegate: _OverRing(field, stands),
+      children: [
+        ShownFade(
+          shown: small != null,
+          child: stands == null
+              ? const SizedBox.shrink()
+              : MouseRegion(
+                  onEnter: (_) => _under.value = stands,
+                  onExit: (_) => field._leaves(stands),
+                  child: Padding(
+                    // The pointer goes from the picture to it over their gap.
+                    padding: const EdgeInsets.only(bottom: _OverRing.gap),
+                    child: _Edit(field, stands),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Stands what's over the ring of [thing] where that is in the page's view as it's
+/// painted; nowhere, out of that view.
+class _OverRing extends FlowDelegate {
+  _OverRing(this.field, this.thing)
+    : super(
+        repaint: Listenable.merge([
+          field.widget.scroll,
+          field._typing,
+          field._where.look?.pictures,
+        ]),
+      );
+
+  final _PageFieldState field;
+  final _OfRow? thing;
+
+  /// From the picture to Edit: its ring, and as much room past that as the ring leaves.
+  static const gap = _ring + OwnRing.gap;
+  static const _ring = OwnRing.gap + OwnRing.line;
+
+  @override
+  BoxConstraints getConstraintsForChild(int i, BoxConstraints constraints) =>
+      constraints.loosen();
+
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final thing = this.thing;
+    if (thing == null) return;
+    final row = field._where.placeOf(thing.name);
+    final box = field._drawnAt(thing)?.shift(row?.topLeft ?? Offset.zero);
+    if (row == null ||
+        box == null ||
+        box.bottom <= 0 ||
+        box.top >= context.size.height) {
+      return;
+    }
+    final Size(:width, :height) = context.getChildSize(0)!;
+    context.paintChild(
+      0,
+      transform: Matrix4.translationValues(
+        math.max(0, box.right + _ring - width),
+        math.max(0, box.top - height),
+        0,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OverRing old) => true;
+}
+
+/// The app's own ring round what it fills.
+class _Ring extends CustomPainter {
+  const _Ring(this.ink);
+
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) => OwnRing.draw(
+    canvas,
+    OwnRing.cornersOf(size.height).toRRect(Offset.zero & size),
+    ink,
+  );
+
+  @override
+  bool shouldRepaint(_Ring old) => old.ink != ink;
 }
 
 /// Whether a screen reader, or what reads as one, is on.

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -9,12 +10,14 @@ import 'package:ruddr_flutter/src/model/page_change.dart' show PageWord;
 import 'package:ruddr_flutter/src/shell/page_field.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show NewNoteCard;
 
+import '../support/diagrams.dart' show colourOfWords, diagramsIn, drawnDiagrams;
+import '../support/images.dart' show fakeClipboard;
 import '../support/keys.dart' show findTip;
 import '../support/motion.dart';
 import '../support/page_field.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import '../support/phone.dart' show phoneDrawing;
+import '../support/phone.dart' show phoneDrawing, raiseKeyboard;
 import '../support/phone_typing.dart';
 import '../support/read_page.dart';
 import '../support/semantics.dart';
@@ -126,6 +129,7 @@ void main() {
 
     testWidgets('when a finger is held on "late" in Edit, '
         'then the word is selected, and no note is begun.', (tester) async {
+      fakeClipboard(tester);
       await readOnPhone(tester, _page);
       await tapInHead(tester, 'Edit');
 
@@ -196,6 +200,18 @@ void main() {
         ]);
         expect(find.byKey(PageField.caret), findsNothing);
         expect(inPhoneHead(find.bySemanticsLabel('Edit')), findsOneWidget);
+      });
+
+      testWidgets('when Ctrl+S is pressed on a keyboard attached to it, '
+          'then the page is saved as you typed it.', (tester) async {
+        await type(tester);
+
+        await pressCtrl(tester, LogicalKeyboardKey.keyS);
+        await letPageSettle(tester);
+
+        expect(backend.markdownSaves.single.changes, const [
+          MarkdownEdit(from: 3, to: 3, lines: [reads]),
+        ]);
       });
 
       testWidgets('when the count is tapped, '
@@ -576,4 +592,66 @@ void main() {
       ]);
     });
   });
+
+  group(
+    'Given a Markdown page with a Mermaid drawing, in Edit on the phone,',
+    () {
+      const last = 'The bar is shallow.';
+
+      Future<void> openLines(WidgetTester tester) async {
+        await touchOn(tester, tester.getCenter(drawnDiagrams));
+        await raiseKeyboard(tester, phoneKeyboard);
+        await letPageSettle(tester);
+        await touchOn(
+          tester,
+          tester.getCenter(
+            find
+                .descendant(of: drawnPage, matching: find.text('Edit'))
+                .hitTestable(),
+          ),
+        );
+        await letPageSettle(tester);
+      }
+
+      Future<void> edit(WidgetTester tester) async {
+        await readOnPhone(
+          tester,
+          '$_tide\n\n```mermaid\nflowchart LR\n  tide --> bar\n```\n\n$last',
+        );
+        await tapInHead(tester, 'Edit');
+      }
+
+      testWidgets('when the drawing is touched, then Edit in its corner, '
+          'then its lines stand in its place.', (tester) async {
+        await edit(tester);
+
+        await openLines(tester);
+
+        expect(drawnDiagrams, findsNothing);
+        expect(textOfRead('  tide --> bar'), findsOneWidget);
+      });
+
+      testWidgets(
+        'when its lines are opened there, an arrow more is typed and the words under it are touched, '
+        "then it's drawn again, with that arrow.",
+        (tester) async {
+          await edit(tester);
+
+          await openLines(tester);
+          await SystemKeyboard(tester).slide('flowchart LR'.length);
+          await SystemKeyboard(tester).type('; bar-->sea');
+          await touchOn(tester, beforeLetter(tester, last, 0));
+          await letPageSettle(tester);
+
+          expect(
+            [
+              for (final scene in diagramsIn(tester, drawnPage))
+                colourOfWords(scene, 'sea'),
+            ],
+            [isNotNull],
+          );
+        },
+      );
+    },
+  );
 }

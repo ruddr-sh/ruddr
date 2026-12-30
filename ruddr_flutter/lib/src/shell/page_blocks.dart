@@ -794,25 +794,22 @@ class PageLook {
     final words = row.part.block.words.firstOrNull?.text;
     if (box == null || words == null) return const PageLetters([]);
     final name = words.isEmpty ? '\uFFFC' : words;
+    final thing = _AmongPicture(
+      box.size,
+      name: name,
+      child: const SizedBox.shrink(),
+    );
     return PageLetters([
       LettersLaid(
         TextPainter(
-            text: TextSpan(
-              children: [
-                _AmongPicture(
-                  box.size,
-                  name: name,
-                  child: const SizedBox.shrink(),
-                ),
-                _namedOn(name),
-              ],
-            ),
+            text: TextSpan(children: [thing, _namedOn(name)]),
             textDirection: TextDirection.ltr,
           )
           ..setPlaceholderDimensions([
             PlaceholderDimensions(
               size: box.size,
-              alignment: PlaceholderAlignment.bottom,
+              alignment: thing.alignment,
+              baseline: thing.baseline,
             ),
           ])
           ..layout(),
@@ -1967,7 +1964,7 @@ class PageBody extends HookWidget {
             child: Semantics(
               container: heard != null,
               image: heard == null ? null : true,
-              label: heard == null ? null : 'Diagram',
+              label: heard == null ? null : diagramHeard,
               excludeSemantics: heard != null,
               child: DiagramDrawn(source: look._diagramOf(row)!, onPage: true),
             ),

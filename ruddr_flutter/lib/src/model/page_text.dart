@@ -222,6 +222,16 @@ enum TypedKind {
 /// longest line [was] as you came into it, and the [most] one has had since.
 typedef CodeHeld = ({int was, int most});
 
+/// One thing that a page draws in place of what the file writes for it, from [from]
+/// up to [to]: a picture, or a Mermaid drawing, its fences too. It's one letter to the
+/// caret (A760). Among words, [first] says which letter of the row's words [each] it
+/// begins at; null for one that its row draws alone.
+typedef PageThing = ({int from, int to, int each, int? first});
+
+/// The lines you opened to write a picture in, and what the ground they stand on holds
+/// by, as a code block's does.
+typedef PageOpened = ({FileLines lines, CodeHeld held});
+
 /// A row of the page you type in: a block's, or a blank line's that you made.
 final class TypedRow {
   const TypedRow._(
@@ -231,6 +241,7 @@ final class TypedRow {
     this.lineBy = 0,
     this.isMade = false,
     this.isShut = false,
+    this.isOpened = false,
     this.stands = false,
     this.held,
     this.colours,
@@ -265,6 +276,10 @@ final class TypedRow {
   /// and whether it's shut to typing ([TypedKind.shut]).
   final bool isMade;
   final bool isShut;
+
+  /// Whether it's one of the lines you opened to write a picture in, as the file has
+  /// them (A760).
+  final bool isOpened;
 
   /// Whether it's a line of a Mermaid block that stands as it's written, as while you
   /// write in the block; else the block is drawn, or says under it why it can't be
@@ -704,12 +719,14 @@ final class PageText extends TextLines {
   /// [rows], and one for each blank line of [made], those that you made: the
   /// file's own part two blocks, however many there are, and take no room. Each of
   /// the [closed], those of [diagrams] you don't write in, is drawn, or its lines
-  /// where it says that it can't be.
+  /// where it says that it can't be; and in the place of what stands on the lines
+  /// [opened], those lines.
   List<TypedRow> rowsWith(
     Set<int> made, {
     Map<Object, bool> closed = const {},
+    PageOpened? opened,
   }) {
-    final rows = closed.isEmpty
+    var rows = closed.isEmpty
         ? this.rows
         : [
             for (final row in this.rows)
@@ -718,9 +735,22 @@ final class PageText extends TextLines {
                 null => row,
               },
           ];
+    if (opened != null) {
+      final (:first, :last) = opened.lines;
+      rows = [
+        ...rows.where((row) => row.last < first),
+        ..._opened(opened),
+        ...rows.where((row) => row.first > last),
+      ];
+    }
     final lines = [
       for (final line in made)
-        if (line >= 1 && line <= starts.length && isBlank(line)) line,
+        if (line >= 1 && line <= starts.length && isBlank(line))
+          // One of those opened has its row.
+          if (opened == null ||
+              line < opened.lines.first ||
+              line > opened.lines.last)
+            line,
     ]..sort();
     if (lines.isEmpty) {
       // The page always has a row to type in: with none, as in a file of a
@@ -747,6 +777,117 @@ final class PageText extends TextLines {
     upTo(starts.length + 1);
     return all;
   }
+
+  /// The lines [opened], each a row, as a code block's stand on their ground.
+  List<TypedRow> _opened(PageOpened opened) {
+    final (:first, :last) = opened.lines;
+    final code = MarkdownCode(opened.lines, 'markdown', own: opened.lines);
+    final fields = [
+      for (var line = first; line <= last; line++)
+        TypedWords.written(lineAt(line), starts[line - 1]),
+    ];
+    final parts = [
+      for (final (at, field) in fields.indexed)
+        PagePart(
+          stands: PageStands.same,
+          now: PageBlock(
+            MarkdownCodeLine(
+              (first: first + at, last: first + at),
+              const [],
+              code: code,
+              text: field.text,
+            ),
+            (first: first + at, last: first + at),
+            (first: first + at, last: first + at),
+            words: [field.words],
+          ),
+          nowLines: (first: first + at, last: first + at),
+          // No other block's: a page's own are counted from 0.
+          card: -1,
+          joins: at > 0,
+          joined: at < fields.length - 1,
+        ),
+    ];
+    return [
+      for (final (at, field) in fields.indexed)
+        TypedRow._(
+          parts[at],
+          parts,
+          [field],
+          isOpened: true,
+          stands: true,
+          held: opened.held,
+        ),
+    ];
+  }
+
+  /// [lines] and the rest of each block of words that they reach into.
+  FileLines wholeLines(FileLines lines) {
+    var (:first, :last) = lines;
+    for (final row in rows) {
+      if (row.last < first || row.first > last) continue;
+      first = math.min(first, row.first);
+      last = math.max(last, row.last);
+    }
+    return (first: first, last: last);
+  }
+
+  /// What the ground of [lines], just opened, holds by.
+  CodeHeld heldAt(FileLines lines) {
+    final longest = longestIn(lines);
+    return (was: longest, most: longest);
+  }
+
+  /// How many letters the longest of [lines] has.
+  int longestIn(FileLines lines) {
+    var most = 0;
+    for (var line = lines.first; line <= lines.last; line++) {
+      most = math.max(most, endOf(line) - starts[line - 1]);
+    }
+    return most;
+  }
+
+  /// The things [row] draws, in their order: its pictures among words, or the one it
+  /// is; that of its block for each line of a Mermaid block that's drawn.
+  List<PageThing> thingsOf(TypedRow row) {
+    if (row.fields.isEmpty) {
+      final lines = switch (row.block) {
+        MarkdownParagraph(picture: _?) => (first: row.first, last: row.last),
+        MarkdownCodeLine(:final code) when row.isDiagram => (
+          first: code.lines.first + row.lineBy,
+          last: code.lines.last + row.lineBy,
+        ),
+        _ => null,
+      };
+      return [if (lines != null) thingOn(lines)];
+    }
+    return [
+      for (final (each, field) in row.fields.indexed)
+        if (field.words.runs.any((run) => run.marks.picture != null))
+          for (var at = 0; at < field.length; at++)
+            if (field.marksOf(at).picture != null &&
+                (at == 0 || field.fromOf(at) != field.fromOf(at - 1)))
+              (
+                from: field.fromOf(at),
+                to: field.toOf(at),
+                each: each,
+                first: at,
+              ),
+    ];
+  }
+
+  /// All that [lines] write but for what they stand in, as an item's marker.
+  PageThing thingOn(FileLines lines) => (
+    from: starts[lines.first - 1] + _held.firstMatch(lineAt(lines.first))!.end,
+    to: endOf(lines.last),
+    each: 0,
+    first: null,
+  );
+
+  /// What a line says of the quotes and the items it stands in.
+  static final _held = RegExp(
+    r'^(?:[ \t]|>|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)*',
+  );
 
   /// The row of the blank [line], under [over]: in its quote, where the line has
   /// that one's mark.

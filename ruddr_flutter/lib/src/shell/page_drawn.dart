@@ -228,7 +228,11 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     final turns = on != _types;
     _types = on;
     _waits = waits;
-    if (turns && _typing != null) _takesTyped();
+    if (_typing case final typing? when turns) {
+      // A page you read has none of a picture's lines.
+      if (!on) typing.shut();
+      _takesTyped();
+    }
     _redraw();
   }
 
@@ -1464,6 +1468,7 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
     List<PageRowDrawn> rows,
     PageRowBody bodyOf, {
     bool glides = true,
+    Widget? floats,
   }) => PageRows(
     key: _list,
     rows: rows,
@@ -1475,6 +1480,7 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
     scrollbar: _page._ownBar,
     foot: _page._layer.under * _size.height,
     zoom: _reading.zoom.value,
+    floats: floats,
   );
 
   final _list = GlobalKey(debugLabel: "A page's rows");

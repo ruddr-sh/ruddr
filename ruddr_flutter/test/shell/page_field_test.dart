@@ -465,17 +465,6 @@ void main() {
           greaterThan(tester.getRect(drawnDiagrams).bottom),
         );
       });
-
-      testWidgets('when the drawing is clicked and a letter typed, '
-          "then the drawing's lines stand as they were.", (tester) async {
-        await showPageField(tester, typing);
-        final keyboard = SystemKeyboard(tester);
-
-        await clickOn(tester, tester.getCenter(drawnDiagrams));
-        await keyboard.type('x');
-
-        expect(typing.value.text, contains(drawing));
-      });
     },
   );
 
@@ -991,6 +980,17 @@ void main() {
     expect(written(typing), 'High **¦water¦** comes');
   });
 
+  testWidgets('Given a word selected, '
+      'when Ctrl+I is pressed, '
+      'then it is italic in the file, and still selected.', (tester) async {
+    final typing = typingIn('High ¦water¦ comes');
+    await showPageField(tester, typing);
+
+    await pressCtrl(tester, LogicalKeyboardKey.keyI);
+
+    expect(written(typing), 'High *¦water¦* comes');
+  });
+
   testWidgets('Given the caret after a word, '
       'when Ctrl+Backspace is pressed, '
       'then that word goes.', (tester) async {
@@ -1270,14 +1270,15 @@ void main() {
   testWidgets('Given a paragraph whose letters have no place that can be told, '
       "when a letter is typed at its end on the system's keyboard, "
       'then neither the page nor the keyboard has it.', (tester) async {
-    const file = 'one ![two  \nthree](tide.png) four';
-    final typing = typingIn('$file¦');
+    // A table that starts on its task's own line.
+    final typing = typingIn('- [ ] | Near | Deep |¦\n  |---|---|');
     await showPageField(tester, typing);
     final keyboard = SystemKeyboard(tester);
+    final had = (typing.value.text, keyboard.value.text);
 
     await keyboard.type('x');
 
-    expect((typing.value.text, keyboard.value.text), (file, file));
+    expect((typing.value.text, keyboard.value.text), had);
   });
 
   group('Given a code block of Dart, the caret in the words over it,', () {

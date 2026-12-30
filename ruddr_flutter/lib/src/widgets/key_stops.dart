@@ -1628,6 +1628,28 @@ class _KeyStopsState extends State<KeyStops>
   );
 }
 
+/// The app's own ring, in the accent: round what the keyboard is on, and round a
+/// picture or a drawing you took whole in a page you type in (A760).
+abstract final class OwnRing {
+  /// How thick it is, and how far out of what it's round.
+  static const line = 1.5;
+  static const gap = 2.0;
+
+  /// The corners of what's [height] tall and says none of its own.
+  static BorderRadius cornersOf(double height) =>
+      BorderRadius.circular(math.min(Radii.control(height), Radii.card));
+
+  /// Draws it round [box] in [ink], [gap] out of it.
+  static void draw(Canvas canvas, RRect box, Color ink, {double out = gap}) =>
+      canvas.drawRRect(
+        box.inflate(out + line / 2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = line
+          ..color = ink,
+      );
+}
+
 /// Draws the ring round what the keyboard is on, and as it fades out round what
 /// it was on (motion.md, *A small change of state*).
 class _KeysRing extends CustomPainter {
@@ -1635,11 +1657,6 @@ class _KeysRing extends CustomPainter {
 
   final _KeyStopsState _stops;
   final Color _ink;
-
-  /// How thick it is, and how far out of what it's round, but round a list's
-  /// row, which runs from edge to edge of its list, just inside.
-  static const _line = 1.5;
-  static const _gap = 2.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1666,21 +1683,22 @@ class _KeysRing extends CustomPainter {
     canvas.save();
     if (at.view case final view? when view.attached) {
       canvas.clipRect(
-        here(view, Offset.zero & view.size).inflate(_gap + _line),
+        here(view, Offset.zero & view.size).inflate(OwnRing.gap + OwnRing.line),
       );
     }
-    final gap = at.list == null || at.inRow != null ? _gap : -_line;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = _line
-      ..color = _ink.withValues(alpha: _ink.a * shown);
+    // Just inside a list's row, which runs from edge to edge of its list.
+    final out = at.list == null || at.inRow != null
+        ? OwnRing.gap
+        : -OwnRing.line;
     for (final place in at.places) {
       final corners = at.link == null
           ? _cornersOf(box)
           : BorderRadius.circular(Radii.control(place.height));
-      canvas.drawRRect(
-        corners.toRRect(here(box, place)).inflate(gap + _line / 2),
-        paint,
+      OwnRing.draw(
+        canvas,
+        corners.toRRect(here(box, place)),
+        _ink.withValues(alpha: _ink.a * shown),
+        out: out,
       );
     }
     canvas.restore();
@@ -1703,7 +1721,7 @@ class _KeysRing extends CustomPainter {
       }
       at = KeyPlace._onlyIn(at);
     }
-    return BorderRadius.circular(math.min(Radii.control(height), Radii.card));
+    return OwnRing.cornersOf(height);
   }
 
   @override
