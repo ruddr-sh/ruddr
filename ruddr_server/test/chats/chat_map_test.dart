@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,6 +17,7 @@ import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../threads/support/thread_world.dart';
 import '../transcripts/support/counted_parses.dart';
+import '../transcripts/support/counted_reads.dart';
 import '../transcripts/support/fixtures.dart';
 import 'support/chat_world.dart';
 import 'support/compaction_world.dart'
@@ -129,6 +131,7 @@ void main() {
         int minItems = 2,
         int window = 1024 * 1024,
         TranscriptPager Function(TranscriptPager pager)? counted,
+        ReadAside readAside = readOnLoop,
         MapKeeper? maps,
         ChatWorld? before,
         List<ChatItem>? recorded,
@@ -145,6 +148,7 @@ void main() {
           );
           return counted?.call(pager) ?? pager;
         },
+        readAside: readAside,
         maps: maps,
         recordedLines: recorded == null ? null : (_) => recorded,
       );
@@ -2015,12 +2019,37 @@ void main() {
 
       group(
         'Given a Codex chat on pages of at least 50 items, looking no way ahead, whose session on the 14th held ten of your messages with their replies, '
-        'then after /clear on the 16th your message and the agent\'s view_image call with no output yet, the lines its pages parse counted,',
+        'then after /clear on the 16th your message and the agent\'s view_image call with no output yet, the lines its map\'s read parses counted,',
         () {
           late ChatWorld world;
           late AgentView agent;
-          late List<String> lines;
+          late Map<String, List<String>> sessions;
+
+          // A map's lines are parsed as they're read aside (S945), once for
+          // each time they're read there; one parsed on the loop is counted by
+          // its text.
+          final aside = CountedReads();
           final parses = <String, int>{};
+          const asked = #mapAsked;
+
+          /// How many times each of [lines], all those of the file at [path], was
+          /// parsed (mechanics only).
+          List<int> timesParsed(String path, List<String> lines) {
+            final times = <int>[];
+            var start = 0;
+            for (final line in lines) {
+              final end = start + utf8.encode(line).length;
+              final read = aside.ranges.where(
+                (range) =>
+                    range.path == path &&
+                    range.start <= start &&
+                    range.end >= end,
+              );
+              times.add(read.length + (parses[line] ?? 0));
+              start = end + 1;
+            }
+            return times;
+          }
 
           setUpAll(() async {
             world = await worldOf(
@@ -2031,6 +2060,9 @@ void main() {
                 window: pager.window,
                 lookAhead: 0,
               ),
+              readAside: <R>(read) => Zone.current[asked] == true
+                  ? aside.run(() async => read())
+                  : readOnLoop(read),
             );
             agent = await world.launch(kind: AgentKind.codex);
             final folder = (await scratchFolder()).path;
@@ -2056,9 +2088,13 @@ void main() {
               ),
               imageCall(DateTime.utc(2026, 11, 16, 12, 1)),
             ];
-            lines = [...earlier, ...later];
-            await writeLines('$folder/earlier.jsonl', earlier);
-            await writeLines('$folder/later.jsonl', later);
+            sessions = {
+              '$folder/earlier.jsonl': earlier,
+              '$folder/later.jsonl': later,
+            };
+            for (final MapEntry(key: path, value: lines) in sessions.entries) {
+              await writeLines(path, lines);
+            }
             await world.labelSession(
               agent.id,
               sessionId: 'earlier',
@@ -2079,11 +2115,21 @@ void main() {
             'then each line of both sessions was parsed once (S475).',
             () async {
               parses.clear();
-              await world.streams.map(agent.chatId);
+              await runZoned(
+                () => world.streams.map(agent.chatId),
+                zoneValues: {asked: true},
+              );
 
               expect(
-                [for (final line in lines) parses[line]],
-                [for (final _ in lines) 1],
+                [
+                  for (final MapEntry(key: path, value: lines)
+                      in sessions.entries)
+                    timesParsed(path, lines),
+                ],
+                [
+                  for (final lines in sessions.values)
+                    [for (final _ in lines) 1],
+                ],
               );
             },
           );

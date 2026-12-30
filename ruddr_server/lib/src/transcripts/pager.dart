@@ -708,7 +708,7 @@ final class TranscriptPager {
       return _backwards(
         file,
         adapter,
-        _AsideSource(aside, file, lines, this, from),
+        _AsideSource(aside, file, lines, this, from, pass),
         stop: stop,
         movedPast: movedPast,
         fromPlaces: fromPlaces,
@@ -802,6 +802,7 @@ final class TranscriptPager {
       for (final (:entry, :at) in read.reversed) {
         calls.takeNewer(entry, at: at);
         if (!wordsGoOn) words?.take(entry, drawn: file.takes(at, entry));
+        pass?._tookEnds(file.key, entry, at);
       }
       // What it read there is newer than the page, and draws nothing.
       adapter.settle(const []);
@@ -885,6 +886,7 @@ final class TranscriptPager {
       for (final (:entry, :at, drawn: draws) in entries.reversed) {
         calls.takeNewer(entry, at: at);
         words?.take(entry, drawn: draws);
+        pass?._tookEnds(file.key, entry, at);
         if (notedAt != null) {
           noteLinesOf(entry).forEach(notedAt);
         }
@@ -1037,6 +1039,26 @@ final class PagesPass {
   /// What the lines read so far leave each transcript's calls, by its path;
   /// null where each page reads its own, as it would alone.
   final Map<String, RunningCalls>? _calls;
+
+  /// The calls whose own ends its reads came by, by their ids, and where the
+  /// newest turn's end among their lines starts, by its transcript's key.
+  final _callsEnded = <String>{};
+  final _turnsEnded = <String, int>{};
+
+  /// Whether [call], drawn by the line at [offset] of the transcript [key], has
+  /// ended by what the reads through it came by, further on than its own page
+  /// looks ahead too (S945): no line still to come changes how its page draws
+  /// it, which is as that page alone does (S475).
+  bool hasEnded(ChatItem call, {required String key, required int offset}) =>
+      _callsEnded.contains(call.toolCallId ?? call.id) ||
+      (_turnsEnded[key] ?? -1) > offset;
+
+  /// Takes what [entry], the line at [at] of the transcript [key], ends.
+  void _tookEnds(String key, TranscriptEntry entry, int at) {
+    _callsEnded.addAll(callEndsIn(entry));
+    if (turnEndIn(entry) == null) return;
+    _turnsEnded[key] = _max(_turnsEnded[key] ?? at, at);
+  }
 
   /// What the calls of the transcript at [path] are drawn as, as far as the
   /// pages before read it; null where each page tells its own.
@@ -1429,7 +1451,10 @@ final class _HeldSource implements _LineSource {
 /// The pages it gives are those the file would, as [HeldLines]' are.
 ///
 /// It's of one ask, whose reads come one after the other, as its page's and
-/// then its lead's; what it read goes with it.
+/// then its lead's, or the pages a chat's map is cut from; what it read goes
+/// with it. A read that starts where the one before it ended goes on from what
+/// that one brought, and lets go of what no look-ahead from there can reach
+/// (S945): each line is read once, and never a transcript held whole.
 final class LinesAside {
   LinesAside(this._read, this._adapterOf);
 
@@ -1442,6 +1467,9 @@ final class LinesAside {
 
   /// The stretches it was told to read before a page asks for them ([take]).
   final _taken = <({String path, HeldLines lines})>[];
+
+  /// What the last read that [take] didn't make brought.
+  ({String path, HeldLines lines})? _last;
 
   /// The line being read, which [over]'s adapter gives the entry of.
   _Line? _reading;
@@ -1483,9 +1511,10 @@ final class LinesAside {
   }
 
   /// The lines of [file] before [to], where its read starts: those [take]
-  /// read there, or as many as a page's first [window] holds, [from] there
-  /// on, with the look-ahead [pager] reads after them; and where that read
-  /// starts, [to], or the file's end when that comes first. Null for no file.
+  /// read there, those the read before it left there, or as many as a page's
+  /// first [window] holds, [from] there on, with the look-ahead [pager] reads
+  /// after them; and where that read starts, [to], or the file's end when that
+  /// comes first. Null for no file.
   Future<({HeldLines lines, int from, int stop})?> _linesOf(
     TranscriptFile file, {
     required int to,
@@ -1497,6 +1526,13 @@ final class LinesAside {
         return (lines: lines, from: lines._from, stop: to);
       }
     }
+    if (_last case (
+      :final path,
+      :final lines,
+    ) when path == file.path && lines._from <= to && to <= lines._to) {
+      lines._letGoPast(to + pager.lookAhead);
+      return (lines: lines, from: lines._from, stop: to);
+    }
     final from = _max(file.from, to - _max(window, pager.lookAhead));
     final ask = _askOf(
       file,
@@ -1506,9 +1542,28 @@ final class LinesAside {
       pager: pager,
     );
     final read = (await _read(() => _readAll([ask]))).single;
-    return read == null
-        ? null
-        : (lines: read.lines, from: from, stop: read.stop);
+    if (read == null) return null;
+    _last = (path: file.path, lines: read.lines);
+    return (lines: read.lines, from: from, stop: read.stop);
+  }
+
+  /// Reads [lines], those held of [file], on to [to], where its whole lines end
+  /// now (S945).
+  Future<void> readOn(TranscriptFile file, HeldLines lines, int to) async {
+    if (to <= lines._to) return;
+    final ask = (
+      path: file.path,
+      agent: file.agent,
+      from: lines._to,
+      whole: true,
+      to: to,
+      ahead: 0,
+      maxWindow: HeldLines.longest,
+      adapter: _adapterOf(file.agent),
+    );
+    // None once its file is gone: the read finds it so.
+    final newer = (await _read(() => _readAll([ask]))).single?.lines;
+    if (newer != null) lines._takeNewer(newer);
   }
 
   /// Reads the whole lines of [file] from [from] on to where [lines] start
@@ -1534,7 +1589,7 @@ final class LinesAside {
   }
 
   /// The start of the line of [file] that holds the byte at [offset].
-  Future<int> _startOf(TranscriptFile file, int offset) {
+  Future<int> startOf(TranscriptFile file, int offset) {
     final path = file.path;
     return _read(() => _startAt(path, offset));
   }
@@ -1619,20 +1674,32 @@ final class _AsideParsed implements TranscriptAdapter {
 
 /// The [lines] of [file] that [aside] read, and those before them as a page
 /// needs them: four times as many each time, so that a page that needs much
-/// is read in a few goes.
+/// is read in a few goes. What a [pass] holds of the file's lines from one
+/// read to the next takes each window it read (S945).
 final class _AsideSource implements _LineSource {
-  _AsideSource(this.aside, this.file, this.lines, this.pager, this._from);
+  _AsideSource(
+    this.aside,
+    this.file,
+    this.lines,
+    this.pager,
+    this._from,
+    this.pass,
+  );
 
   final LinesAside aside;
   final TranscriptFile file;
   final HeldLines lines;
   final TranscriptPager pager;
+  final PagesPass? pass;
 
   /// Where it has read from: every whole line of the file from there on, to
   /// where [lines] end, is among them.
   int _from;
 
-  late var _next = 4 * _max(pager.lookAhead, lines._to - _from);
+  late var _next = _min(
+    4 * _max(pager.lookAhead, lines._to - _from),
+    pager.maxScan,
+  );
 
   @override
   Future<Iterable<_Line>?> ahead(int stop, int lookAhead) async {
@@ -1656,11 +1723,13 @@ final class _AsideSource implements _LineSource {
   }
 
   @override
-  Future<int> lineStart(int offset) => aside._startOf(file, offset);
+  Future<int> lineStart(int offset) => aside.startOf(file, offset);
 
   @override
   void tooLong(int start, int end) {
-    lines._takeOlder(start, end, [_Line.tooLong(start, end)]);
+    final line = [_Line.tooLong(start, end)];
+    lines._takeOlder(start, end, line);
+    pass?.held[file.path]?._takeOlder(start, end, line);
     _from = _min(_from, start);
   }
 
@@ -1678,7 +1747,8 @@ final class _AsideSource implements _LineSource {
   }
 
   @override
-  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) {}
+  void parsed(int first, int stop, Iterable<_Line> lines, int lookAhead) =>
+      pass?.held[file.path]?._takeOlder(first, stop, [...lines]);
 }
 
 /// What a chat's map hasn't cut yet of one of its transcripts, as its reads
@@ -1714,6 +1784,19 @@ final class HeldLines {
   /// Oldest first.
   var _lines = <_Line>[];
 
+  /// The longest line it holds, as a page reads it
+  /// ([TranscriptPager.maxWindow]); of one longer, where it starts and ends.
+  static const longest = 32 * 1024 * 1024;
+
+  /// How far its lines go.
+  int get to => _to;
+
+  /// Takes the lines of [newer], read on from where its own end.
+  void _takeNewer(HeldLines newer) {
+    _lines.addAll(newer._lines);
+    _to = newer._to;
+  }
+
   /// Whether its lines hold what [file] reads back from [stop].
   bool _holds(TranscriptFile file, int stop) =>
       file.agent == agent && _from <= file.from && stop <= _to;
@@ -1726,6 +1809,17 @@ final class HeldLines {
     if (from <= _from) return;
     _lines = _lines.sublist(_at(from));
     _from = from;
+  }
+
+  /// Lets go of the lines that end past [to].
+  void _letGoPast(int to) {
+    var kept = _lines.length;
+    while (kept > 0 && _lines[kept - 1].end > to) {
+      kept--;
+    }
+    if (kept == _lines.length) return;
+    _to = _lines[kept].start;
+    _lines = _lines.sublist(0, kept);
   }
 
   /// The lines [ask] asks for, read from their file and parsed, and where
@@ -1781,7 +1875,7 @@ final class HeldLines {
   Future<void> readTo(
     String path,
     int end, {
-    int maxWindow = 32 * 1024 * 1024,
+    int maxWindow = longest,
   }) async {
     if (end <= _to) return;
     const window = 1024 * 1024;

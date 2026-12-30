@@ -778,6 +778,11 @@ final class ChatList {
     await agents.seen(chatId, upTo: upTo);
   }
 
+  /// The transcripts of the chats the devices show, whose long reads go before
+  /// the other chats' (S945; firstReadApart).
+  Iterable<String> get transcriptsShown =>
+      startReads.shown.expand(transcripts.pathsHeld);
+
   /// Reads [chat]'s turn as its model reads it, for a device that shows it;
   /// for one whose transcript the server writes itself, once that is caught
   /// up and its row read of it ([catchUp]): what its mirror waits for is

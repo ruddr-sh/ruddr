@@ -41,7 +41,7 @@ final class SaidWorld {
       folder: folder ?? '${(await scratchFolder()).path}/words',
       transcripts: chats.transcripts,
       threads: threads,
-      rests: false,
+      rest: (_) async {},
       // Nothing is kept but as a scenario says ([keepsAll]).
       settles: const Duration(hours: 1),
     );

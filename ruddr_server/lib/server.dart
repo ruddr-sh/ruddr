@@ -164,7 +164,7 @@ import 'src/transcripts/chat_work.dart';
 import 'src/transcripts/chat_map.dart';
 import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/last_words.dart';
-import 'src/transcripts/launch_reads.dart' show stopReadsApart;
+import 'src/transcripts/launch_reads.dart' show firstReadApart, stopReadsApart;
 import 'src/transcripts/session_files.dart';
 import 'src/transcripts/session_titles.dart';
 import 'src/transcripts/kept_words.dart';
@@ -632,6 +632,13 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('reads: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Reads aside', readsAside.close);
+  // What a long history's map is cut from (S945), one part after another on a
+  // core of its own, so that nothing you wait for goes behind it.
+  final mapsAside = ReadsAside(
+    most: 1,
+    log: (message) => stderr.writeln('maps: $message'),
+  );
+  pod.experimental.shutdownTasks.addTask('Maps aside', mapsAside.close);
   // Beside the hooks: the checkout's own, or the service's (README).
   // Yours everywhere, and your team templates beside them (S101); each
   // project's own are in its repository's .agents/.
@@ -1440,6 +1447,7 @@ Future<Serverpod> _start(
       log: diskWrites.once((message) => stderr.writeln('maps: $message')),
     ),
     readAside: readsAside.run,
+    readPartsAside: mapsAside.run,
     log: (message) => stderr.writeln('transcripts: $message'),
   );
   // A stop keeps what they told and isn't kept yet, and lets go of whoever
@@ -1529,6 +1537,8 @@ Future<Serverpod> _start(
         )
         ..routines = routines
         ..lastWords = lastWords;
+  // What you look at is read before what nobody asked for (S945).
+  firstReadApart = () => chatList.transcriptsShown;
   // Told at once as each changes, in the machine's reading and in the agents
   // each device lists to run on (A652).
   void agentsMoved() {
@@ -2147,7 +2157,11 @@ Future<Serverpod> _start(
       agents.stopLoading();
       transcripts.stopReading();
       stopReadsApart();
-      await Future.wait([warming.close(), readsAside.close()]);
+      await Future.wait([
+        warming.close(),
+        readsAside.close(),
+        mapsAside.close(),
+      ]);
     }
   };
   // A Mac app newer than the server it carries asks it, once as it starts,

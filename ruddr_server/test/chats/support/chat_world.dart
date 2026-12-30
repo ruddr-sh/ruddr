@@ -21,6 +21,7 @@ import 'package:ruddr_server/src/machine/subscriptions.dart';
 import 'package:ruddr_server/src/pages/page_pictures.dart';
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/projects/project_service.dart';
+import 'package:ruddr_server/src/reads_aside.dart' show ReadAside, readOnLoop;
 import 'package:ruddr_server/src/roles/roles.dart';
 import 'package:ruddr_server/src/team/member_asks.dart';
 import 'package:ruddr_server/src/team/team_service.dart';
@@ -114,7 +115,8 @@ final class ChatWorld {
   /// With [outside], sessions come in from its homes (§8.5). With
   /// [images], your messages' images are kept there (S72), and one with
   /// images holds its agent's lane for [pasteHold] at most (L103). With [pager],
-  /// pages are read as it reads them; with [links], what its transcripts
+  /// pages are read as it reads them, their lines read and parsed by
+  /// [readAside], on the loop unless given (S808); with [links], what its transcripts
   /// told of links is kept as it keeps it (S103), with [work], what they
   /// told of its work (S130), and with [maps], each chat's map (S119).
   /// With [readsArtifacts],
@@ -187,6 +189,7 @@ final class ChatWorld {
     OutsideSessions? outside,
     ChatImages? images,
     TranscriptPager Function(TranscriptAdapter adapter)? pager,
+    ReadAside readAside = readOnLoop,
     int turnPages = 20,
     ChatLinkReader? links,
     ChatWorkReader? work,
@@ -342,6 +345,7 @@ final class ChatWorld {
       work: work,
       maps: maps,
       pager: pager,
+      readAside: readAside,
       turnPages: turnPages,
       compactionLine: compactionLine,
     );

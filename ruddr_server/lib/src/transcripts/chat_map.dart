@@ -494,6 +494,11 @@ final class KeptMap {
   /// came into (S922). None for one loaded, until its first read.
   var lines = const <String, WholeLines?>{};
 
+  /// How many stretches it had as a part of a long history last gave nothing to
+  /// cut onto it, all that's left waiting for a call that still runs (S945):
+  /// until it has more, that's read in one go. Null where none did.
+  int? waitsAt;
+
   /// Its stretches as its chat's map tells them, each made once (S803): a
   /// chat of years has thousands, which a line its agent writes doesn't
   /// change. All but its newest, whose cursor the next cut moves.

@@ -13,23 +13,31 @@ import 'fixtures.dart';
 /// its own (mechanics only). Ended after the test or group that took them,
 /// if not before.
 Future<Future<void> Function()> holdReadsApart() async {
+  final ends = await holdEachReadApart();
+  return () => Future.wait([for (final end in ends) end()]);
+}
+
+/// [holdReadsApart], each read ended by a function of its own.
+Future<List<Future<void> Function()>> holdEachReadApart() async {
   final folder = (await scratchFolder()).path;
   final pipes = [for (var n = 0; n < readsApart; n++) '$folder/held-$n'];
   final made = await Process.run('mkfifo', pipes);
   if (made.exitCode != 0) throw StateError('mkfifo: ${made.stderr}');
-  final held = [for (final pipe in pipes) _heldOn(pipe)];
-  var ended = false;
-  Future<void> end() async {
-    if (ended) return;
-    ended = true;
-    for (final pipe in pipes) {
-      // Its read waits for the pipe's writer: one that writes nothing
-      // lets it end.
-      await (await File(pipe).open(mode: FileMode.writeOnly)).close();
-    }
-    await Future.wait(held);
-  }
+  return [
+    for (final pipe in pipes)
+      if (_heldOn(pipe) case final held) _endOf(pipe, held),
+  ];
+}
 
+/// What ends [held], the read that waits on [pipe], once.
+Future<void> Function() _endOf(String pipe, Future<void> held) {
+  Future<void>? ended;
+  Future<void> end() => ended ??= () async {
+    // Its read waits for the pipe's writer: one that writes nothing lets it
+    // end.
+    await (await File(pipe).open(mode: FileMode.writeOnly)).close();
+    await held;
+  }();
   addTearDown(end);
   return end;
 }

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -348,7 +347,7 @@ abstract base class BackgroundReader {
     TranscriptScan scan,
     String path,
     int end,
-  ) => readApart(() => scan.readTo(path, end));
+  ) => readApart(() => scan.readTo(path, end), of: path);
 }
 
 /// The longest stretch of a transcript read on the server's own loop
@@ -361,7 +360,17 @@ const inlineBytes = 1024 * 1024;
 /// 2.4 s).
 const readsApart = 2;
 var _apart = 0;
-final _waiting = Queue<Completer<void>>();
+
+/// Those that wait for their turn, in the order they came, each with the
+/// transcript it reads.
+final _waiting = <({Completer<void> turn, String? of})>[];
+
+/// How many long reads wait for their turn now.
+int get longReadsWaiting => _waiting.length;
+
+/// The transcripts whose long reads go before the others that wait, asked as a
+/// turn comes: those of the chats you look at (S945). None without it.
+Iterable<String> Function()? firstReadApart;
 
 /// Those under way, and whether the server stops.
 final _reads = <ReadAlone<Object?>>{};
@@ -375,26 +384,41 @@ void stopReadsApart() {
   for (final read in _reads) {
     read.end();
   }
-  while (_waiting.isNotEmpty) {
-    _waiting.removeFirst().completeError(ReadsOver());
+  for (final (:turn, of: _) in _waiting) {
+    turn.completeError(ReadsOver());
   }
+  _waiting.clear();
+}
+
+/// Gives the turn of a read that ended to the first of those that wait, those
+/// of the transcripts [firstReadApart] names before any other.
+void _turnEnded() {
+  if (_waiting.isEmpty) {
+    _apart--;
+    return;
+  }
+  final first = {...?firstReadApart?.call()};
+  final at = _waiting.indexWhere((waiting) => first.contains(waiting.of));
+  _waiting.removeAt(max(at, 0)).turn.complete();
 }
 
 /// What [read] gives, run in an isolate of its own after the reads apart
 /// before it, [readsApart] at once at most (S91): what it reads with goes
 /// there as a copy, and what it gives comes back. A transcript's background
-/// commands read so (S58), and its links and artifacts (S103, S113). Its
-/// wait for them counts for the call running now ([CallPart.longRead]).
+/// commands read so (S58), and its links and artifacts (S103, S113). One [of]
+/// a transcript of a chat you look at goes before those that wait
+/// ([firstReadApart]), and stops none under way. Its wait for them counts for
+/// the call running now ([CallPart.longRead]).
 ///
 /// Throws [ReadsOver] once [stopReadsApart] was called, in the middle of it
 /// too.
-Future<T> readApart<T>(FutureOr<T> Function() read) async {
+Future<T> readApart<T>(FutureOr<T> Function() read, {String? of}) async {
   if (_over) throw ReadsOver();
   if (_apart < readsApart) {
     _apart++;
   } else {
     final turn = Completer<void>();
-    _waiting.add(turn);
+    _waiting.add((turn: turn, of: of));
     await CallTiming.timed(CallPart.longRead, () => turn.future);
     // The server stopped as its turn came.
     if (_over) {
@@ -408,11 +432,7 @@ Future<T> readApart<T>(FutureOr<T> Function() read) async {
     return await alone.answer;
   } finally {
     _reads.remove(alone);
-    if (_waiting.isEmpty) {
-      _apart--;
-    } else {
-      _waiting.removeFirst().complete();
-    }
+    _turnEnded();
   }
 }
 

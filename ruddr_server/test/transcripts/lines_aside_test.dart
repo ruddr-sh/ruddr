@@ -7,6 +7,7 @@ import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import 'support/counted_reads.dart';
 import 'support/fixtures.dart';
 
 /// A page whose lines are read and parsed off the server's loop (S808) is the
@@ -83,6 +84,49 @@ void main() {
       final pages = await pagesOf(file, pager, aside: aside);
 
       expect(held(pages), held(await pagesOf(file, pager)));
+    },
+  );
+
+  test(
+    'Given a transcript of 400 messages, '
+    'when it is paged aside from its end to its start in windows of 4 KiB, looking 2 KiB ahead, '
+    'then each of its lines is read once, but for one cut in two by each go at the file (S945).',
+    () async {
+      final path = '${(await scratchFolder()).path}/s-1.jsonl';
+      final lines = [
+        for (var n = 100; n < 500; n++) prompt('u-$n', 'Message $n.'),
+      ];
+      await writeLines(path, lines);
+      final reads = CountedReads(only: (path) => path.endsWith('.jsonl'));
+      var goes = 0;
+      final onLoop = LinesAside(<R>(read) async {
+        goes++;
+        return read();
+      }, (_) => ClaudeAdapter.new);
+
+      await reads.run(
+        () => pagesOf(
+          TranscriptFile(
+            key: 's-1',
+            path: path,
+            to: File(path).lengthSync(),
+            agent: AgentKind.claude,
+          ),
+          (adapter) => TranscriptPager(
+            adapter: adapter,
+            window: 4096,
+            minItems: 3,
+            lookAhead: 2048,
+          ),
+          aside: onLoop,
+        ),
+      );
+
+      final line = utf8.encode('${lines.first}\n').length;
+      expect(
+        reads.bytes,
+        lessThanOrEqualTo(File(path).lengthSync() + goes * line),
+      );
     },
   );
 

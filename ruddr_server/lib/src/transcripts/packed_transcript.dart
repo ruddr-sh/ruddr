@@ -367,7 +367,7 @@ _Unpacked _unpacked(String path, int from, int to) {
 
 /// [_unpacked], apart from the server's loop.
 Future<_Unpacked> _apart(String path, int from, int to) =>
-    readApart(() => _unpacked(path, from, to));
+    readApart(() => _unpacked(path, from, to), of: transcriptNamed(path));
 
 /// One read of a packed file from its start, a piece at a time: neither
 /// what's packed nor what it holds is ever in memory whole.

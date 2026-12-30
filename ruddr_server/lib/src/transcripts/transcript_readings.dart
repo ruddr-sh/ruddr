@@ -328,7 +328,10 @@ final class TranscriptReadings<T extends TranscriptReading> {
     T reading,
     int end,
     LineTaker Function(T reading, AgentKind kind) takerOf,
-  ) => readApart(() => _readOn(path, kind, reading, end, takerOf));
+  ) => readApart(
+    () => _readOn(path, kind, reading, end, takerOf),
+    of: path,
+  );
 
   /// [reading] once it has read on through [path], of a [kind] agent, from
   /// where it was up to [end], each line taken by what [takerOf] gives.
