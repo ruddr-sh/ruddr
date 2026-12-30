@@ -51,10 +51,23 @@ class JumpButton extends StatelessWidget {
     required double above,
     int count = 1,
     double between = 0,
+  }) => FormFactor.of(context) == FormFactor.phone
+      ? reachOf(context, above: above, count: count, between: between)
+      : 0;
+
+  /// How far up from the foot of what it scrolls [count] of them reach, as
+  /// [footOf] says, on the desktop too, where they have no touch room.
+  static double reachOf(
+    BuildContext context, {
+    required double above,
+    int count = 1,
+    double between = 0,
   }) {
-    if (FormFactor.of(context) != FormFactor.phone) return 0;
     final size = sizeOf(context);
-    return above + count * size + (count - 1) * between + (minTouch - size) / 2;
+    final touch = FormFactor.of(context) == FormFactor.phone
+        ? (minTouch - size) / 2
+        : 0.0;
+    return above + count * size + (count - 1) * between + touch;
   }
 
   /// How wide the dot is, and the ring of the page's ground around it.

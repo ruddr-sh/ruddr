@@ -538,4 +538,56 @@ void main() {
       });
     },
   );
+
+  group(
+    "Given Pause beside the name's line at the foot of what shows of the phone's Threads, a 40-line answer in it you haven't seen,",
+    () {
+      Future<void> open(WidgetTester tester) async {
+        final backend = Threaded.backend()
+          ..writeToThread(Threaded.context.id, [longReply]);
+        await startThreadedPhone(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+        await replyIn(tester, backend, Threaded.pause, longReply.text);
+        final scroll = threadsScroll(tester);
+        scroll.jumpTo(scroll.maxScrollExtent);
+        await settle(tester);
+        await scrollToFootOf(tester, Threaded.pause);
+      }
+
+      testWidgets('when it is tapped, and Open in the panel in its head, '
+          'then the thread shows on its own screen (L748).', (tester) async {
+        await open(tester);
+
+        await tapThenSettle(tester, cardOf(Threaded.pause));
+        await tapThenSettle(tester, iconNamed('Open in the panel'));
+
+        expect(
+          tester
+              .widgetList<ThreadWhole>(find.byType(ThreadWhole))
+              .map((whole) => whole.thread.id),
+          [Threaded.pause.id],
+        );
+      });
+
+      testWidgets(
+        'when it is tapped, and the list scrolled until its head stands at the top, '
+        'then To the latest shows with its dot (L748).',
+        (tester) async {
+          await open(tester);
+
+          await tapThenSettle(tester, cardOf(Threaded.pause));
+          await tester.ensureVisible(headOfCard(Threaded.pause));
+          await settle(tester);
+
+          expect(
+            (
+              shown: latestShown(tester, theThreads),
+              dot: latestDotShown(tester, theThreads),
+            ),
+            (shown: 1, dot: 1),
+          );
+        },
+      );
+    },
+  );
 }
