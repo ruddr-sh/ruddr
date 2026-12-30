@@ -1373,10 +1373,12 @@ abstract final class _Commands {
         // back, as after a resume (S782).
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null && (record.heldNow > 0 || live.blockedOnYou):
-        // Behind what's held for it, in its line (§22); or behind what it
-        // asks you, an Allow? or a question, which hc types nothing over: it
-        // goes in once you answered (S755).
+          when live != null &&
+              (record.heldNow > 0 || live.blockedOnYou || move.behindYours):
+        // Behind what's held for it, in its line (§22), or what you wrote
+        // before it (S967); or behind what it asks you, an Allow? or a
+        // question, which hc types nothing over: it goes in once you answered
+        // (S755).
         hold(s, yours: true);
       case Running() || Compacting() || Interrupted() || Stopped()
           when live != null:
@@ -1388,7 +1390,7 @@ abstract final class _Commands {
         hold(s, yours: true);
       case Pausing()
           when !record.openPause!.marked && !record.openPause!.onItsWay:
-        _intoPause(s);
+        _intoPause(s, waits: record.heldYours > 0 || move.behindYours);
       case Pausing() || Paused() || Ended():
         return _wakeAsleep(s, move, sessionKept: move.sessionKept);
     }
@@ -1397,13 +1399,13 @@ abstract final class _Commands {
 
   /// Types yours, your message or your note, into an agent pausing short of
   /// its mark, which its pause waits for again (§21): the weekly pause's it
-  /// calls off. While it waits on you, or yours from before do, it's held
-  /// for it, which its pause waits for alike (S755), and so it is before its
-  /// agent's first word (S899).
-  static void _intoPause(_Step s) {
+  /// calls off. While it waits on you, or this one [waits] behind yours from
+  /// before, it's held for it, which its pause waits for alike (S755), and so it
+  /// is before its agent's first word (S899).
+  static void _intoPause(_Step s, {required bool waits}) {
     final pause = s.record.openPause!;
     final live = s.record.liveTerminal!;
-    if (live.blockedOnYou || live.awaitsWord || s.record.heldYours > 0) {
+    if (live.blockedOnYou || live.awaitsWord || waits) {
       hold(s, yours: true);
     } else {
       typeIn(s, live.address, Typing.message);
@@ -1454,7 +1456,8 @@ abstract final class _Commands {
   /// agent pausing short of its mark (S685), where it's yours, or the pause is
   /// the weekly one, which any turn calls off; else typed as its agent stands,
   /// where a message would be. One typed [YourNote.back] was in it before, and
-  /// goes in as it stands.
+  /// goes in as it stands. None goes past what's held for that agent, but one you
+  /// wrote before that, [YourNote.ahead] of it (S967).
   static Refused? _noteGoesIn(_Step s, YourNote move) {
     final live = s.record.liveTerminal;
     // Nor before its agent's first word (S899).
@@ -1470,20 +1473,23 @@ abstract final class _Commands {
           pause.marked ||
           pause.onItsWay ||
           asks ||
-          s.record.heldYours > 0) {
+          s.record.heldYours > 0 && !move.ahead) {
         return const Refused(
           'it takes nothing more before it pauses',
           words: 'It\'s pausing. Send this once it has.',
         );
       }
-      _intoPause(s);
+      _intoPause(s, waits: false);
     } else {
       final takes = switch (s.stand) {
         Compacting(:final holds) => !holds,
         Running() || Interrupted() || Stopped() => true,
         _ => false,
       };
-      if (!takes || live == null || asks || s.record.heldNow > 0) {
+      if (!takes ||
+          live == null ||
+          asks ||
+          s.record.heldNow > 0 && !move.ahead) {
         return const Refused('it takes no note as it stands');
       }
       typeIn(s, live.address, Typing.message);

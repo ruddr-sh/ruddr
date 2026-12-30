@@ -212,4 +212,99 @@ void main() {
       );
     },
   );
+
+  group('Given an agent at rest on "t1",', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.restingOn('t1');
+    });
+
+    test(
+      'when your message comes, a note you wrote before it owed still, '
+      'then it\'s held, and its typing is asked at once (S967).',
+      () {
+        final asked = run.ask(const YourMessage(behindYours: true));
+
+        expect(
+          [
+            for (final effect in (asked as Moved).effects)
+              if (effect case Hold() || TypeIn()) _named(effect),
+          ],
+          ['hold', 'held'],
+        );
+      },
+    );
+  });
+
+  group('Given an agent at rest on "t1", your message held for it,', () {
+    late AgentRun run;
+
+    setUp(() {
+      run = AgentRun.restingOn('t1')..ask(const YourMessage(behindYours: true));
+    });
+
+    test(
+      'when a note you wrote before that goes in, '
+      'then it\'s typed (S967).',
+      () {
+        final asked = run.ask(const YourNote(goesIn: true, ahead: true));
+
+        expect(
+          [
+            for (final effect in (asked as Moved).effects)
+              if (effect case TypeIn()) _named(effect),
+          ],
+          ['message'],
+        );
+      },
+    );
+
+    test(
+      'when a note you wrote after that goes in, '
+      'then it\'s refused, as it waits for what\'s held.',
+      () {
+        final asked = run.ask(const YourNote(goesIn: true));
+
+        expect(asked, isA<Refused>());
+      },
+    );
+  });
+
+  group(
+    'Given an agent on "t1" pausing at its turn\'s end, your message held for it,',
+    () {
+      late AgentRun run;
+
+      setUp(() {
+        run = AgentRun.workingOn('t1')
+          ..ask(const Pause())
+          ..ask(const YourMessage(behindYours: true));
+      });
+
+      test(
+        'when a note you wrote before that goes in, '
+        'then it\'s typed, and its pause waits for its turn (S967).',
+        () {
+          final asked = run.ask(const YourNote(goesIn: true, ahead: true));
+
+          expect(
+            [
+              for (final effect in (asked as Moved).effects)
+                if (effect case TypeIn()) _named(effect),
+              run.record.openPause?.step,
+            ],
+            ['message', PauseStep.turnEnd],
+          );
+        },
+      );
+    },
+  );
 }
+
+/// What [effect] does with your words: held, or what it types.
+String _named(AgentEffect effect) => switch (effect) {
+  Hold() => 'hold',
+  TypeIn(:final what) => what.name,
+  _ => '$effect',
+};

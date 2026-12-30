@@ -24,6 +24,7 @@ import '../agents/agent_service.dart'
 import '../agents/message_chips.dart';
 import '../agents/owner_voice.dart';
 import '../agents/send_once.dart' show SendAttempt;
+import '../agents/yours_owed.dart';
 import '../chats/box_drafts.dart';
 import '../chats/chat_images.dart';
 import '../chats/chat_place.dart';
@@ -163,7 +164,7 @@ part 'work.dart';
 /// the decision's chat shows its card, where its agent opened it, and a
 /// line for each of your notes and answers and each patch, from its
 /// records, never a copy of the talk.
-final class DecisionService {
+final class DecisionService implements YoursOwed {
   DecisionService({
     required this.directory,
     required this.withSession,
@@ -511,7 +512,8 @@ final class DecisionService {
   /// Each chat's notes going in, until hc's answer is kept ([_typing]).
   final _goingIn = KeyedSerial<int>('notes going in');
 
-  /// Each chat as its notes' typing ends, hc's answer kept.
+  /// Each chat as its notes' typing ends, hc's answer kept, and as its agent is
+  /// asked nothing of them any more ([_asking]).
   final _typingEnded = TellsInOrder<int>();
 
   /// The checks and decisions the server opened itself (S146, AutoResume;
@@ -568,6 +570,10 @@ final class DecisionService {
   /// started, from 1, by their chat lines' ids, as `decision:4:n2` or
   /// `page:1:n3`: delivery orders those of the same time by it (S81).
   final _takenOrder = <String, int>{};
+
+  /// Each Send whose entry its thread couldn't keep, by that thread's file
+  /// ([_sendEntryIn]): what it sent still goes in as sent ([_sendsOf]; S967).
+  final _sendsUnkept = <String, List<_Send>>{};
 
   /// The chats whose agent was ready again while their notes went in.
   final _readyMeanwhile = <int>{};
@@ -793,7 +799,9 @@ final class DecisionService {
       for (final source in [..._lineSources, ?runs]) {
         _linesOwed.add(source.owed.listen(_noteCame));
       }
-      agents?.workWaits = _workWaits;
+      agents
+        ?..workWaits = _workWaits
+        ..yoursOwed = this;
       // What a paused agent was owed goes in once it's ready.
       _ready = agents?.readyChats.listen((chatId) {
         _waitsReady.remove(chatId);
@@ -2216,7 +2224,9 @@ final class DecisionService {
   /// once it's back (S685). One that waits on you, on an Allow? or a question,
   /// takes them all once you answered, at work too (S916). What found its agent
   /// taking no typing waits for that ready, and a later note goes with it then,
-  /// never before it (S236).
+  /// never before it (S236). Yours that you wrote before a message held for that
+  /// agent goes in ahead of it, by that message's own line ([typeBefore]; S967),
+  /// and what you wrote after it here, once none is held.
   ///
   /// A routine's run goes by itself, a message whole, once nothing else is
   /// owed (S682): one at each of its agent's rests, as each opens a turn;
@@ -2265,64 +2275,20 @@ final class DecisionService {
           }
           _typing.add(chatId);
           _readyMeanwhile.remove(chatId);
-          return run ??
-              (
-                text: () async => typedNote(owed.lines),
-                gives: _Gives(
-                  upTo: owed.upTo,
-                  pagesUpTo: owed.pagesUpTo,
-                  questionsUpTo: owed.questionsUpTo,
-                  lines: {
-                    for (final MapEntry(key: name, value: source)
-                        in _keptSources.entries)
-                      name: ?owed.asked[source],
-                  },
-                ),
-                given: () => _given(owed.upTo, owed.pagesUpTo),
-                linesGiven: () async {
-                  await questions?.given(owed.questionsUpTo);
-                  for (final MapEntry(key: source, value: ids)
-                      in owed.asked.entries) {
-                    await source.given(ids);
-                  }
-                },
-              );
+          return run ?? _goingOf(owed);
         },
       );
       if (going == null) return;
-      final taken = await _goingIn.run(chatId, () async {
-        var taken = false;
-        try {
-          if (await going.text() case final text?) {
-            taken = await agents.typeFor(
-              chatId,
-              text,
-              yours: yoursAlone,
-              gives: going.gives.written,
-            );
-          }
-        } on Object catch (error) {
-          _log('chat $chatId\'s agent didn\'t take its notes: $error');
-        }
-        try {
-          if (taken) {
-            Future<void>? linesGiven;
-            await _write(() async {
-              await going.given();
-              linesGiven = _linesGiven.run(going.linesGiven);
-            });
-            // Beside the writes, which wait for no other lock (L589): until
-            // it's kept, the chat is typed nothing more, so no line goes
-            // twice.
-            await linesGiven;
-            agents.marked(chatId, going.gives.written);
-          }
-        } finally {
-          _typing.remove(chatId);
-          if (!_typingEnded.isClosed) _typingEnded.add(chatId);
-        }
-        return taken;
-      });
+      final taken = await _goIn(
+        chatId,
+        going,
+        (text, gives) => agents.typeFor(
+          chatId,
+          text,
+          yours: yoursAlone,
+          gives: gives,
+        ),
+      );
       // Marked as they went, its agent takes them once it's back, woken for
       // yours as a paused one is (S685).
       if (!taken && yoursAlone) unawaited(_wakeFor(chatId));
@@ -2331,6 +2297,99 @@ final class DecisionService {
       if (_readyMeanwhile.remove(chatId) || taken) await _typeOwed(chatId);
     } on Object catch (error) {
       _log('could not type chat $chatId\'s notes: $error');
+    }
+  }
+
+  /// What goes in of [owed] ([_owedTo]), one message, and what counts as given
+  /// once it did.
+  _Going _goingOf(_Owed owed) => (
+    text: () async => typedNote(owed.lines),
+    gives: _Gives(
+      upTo: owed.upTo,
+      pagesUpTo: owed.pagesUpTo,
+      questionsUpTo: owed.questionsUpTo,
+      lines: {
+        for (final MapEntry(key: name, value: source) in _keptSources.entries)
+          name: ?owed.asked[source],
+      },
+    ),
+    given: () => _given(owed.upTo, owed.pagesUpTo),
+    linesGiven: () async {
+      await questions?.given(owed.questionsUpTo);
+      for (final MapEntry(key: source, value: ids) in owed.asked.entries) {
+        await source.given(ids);
+      }
+    },
+  );
+
+  /// Has [type] type [going] into chat [chatId]'s agent, whose notes are held
+  /// from others meanwhile ([_typing]), and keeps it given where that says it went
+  /// in. Returns whether it did.
+  Future<bool> _goIn(
+    int chatId,
+    _Going going,
+    Future<bool> Function(String text, String gives) type,
+  ) => _goingIn.run(chatId, () async {
+    var taken = false;
+    try {
+      if (await going.text() case final text?) {
+        taken = await type(text, going.gives.written);
+      }
+    } on Object catch (error) {
+      _log('chat $chatId\'s agent didn\'t take its notes: $error');
+    }
+    try {
+      if (taken) {
+        Future<void>? linesGiven;
+        await _write(() async {
+          await going.given();
+          linesGiven = _linesGiven.run(going.linesGiven);
+        });
+        // Beside the writes, which wait for no other lock (L589): until
+        // it's kept, the chat is typed nothing more, so no line goes
+        // twice.
+        await linesGiven;
+        agents!.marked(chatId, going.gives.written);
+      }
+    } finally {
+      _typing.remove(chatId);
+      if (!_typingEnded.isClosed) _typingEnded.add(chatId);
+    }
+    return taken;
+  });
+
+  @override
+  bool owesYours(int chatId) => _owesYours(chatId);
+
+  /// As a message you sent waits for chat [chatId]'s agent, what you wrote before
+  /// it goes in ahead of it (S967): typed by the line that message stands in,
+  /// where [_typeOwed] would wait for that line to be empty. It holds what
+  /// [_typeOwed] does meanwhile, so nothing of yours goes twice. None goes in as
+  /// the server stops, and that message waits with it for the next start.
+  @override
+  Future<bool?> typeBefore(
+    int chatId, {
+    required DateTime? before,
+    required Future<bool> Function(String text, String gives) type,
+  }) async {
+    await _rememberOnce(chatId);
+    while (true) {
+      await _freed(chatId);
+      if (_closed) return false;
+      final (:free, :going) = await _write(() async {
+        if (!_isFreed(chatId)) return (free: false, going: null);
+        final owed = await _owedTo(chatId, yoursAlone: true, before: before);
+        if (owed.lines.isEmpty) return (free: true, going: null);
+        _typing.add(chatId);
+        _readyMeanwhile.remove(chatId);
+        return (free: true, going: _goingOf(owed));
+      });
+      if (!free) continue;
+      if (going == null) return null;
+      final taken = await _goIn(chatId, going, type);
+      // What came while they went in goes next.
+      if (_readyMeanwhile.remove(chatId)) unawaited(_typeOwed(chatId));
+      return taken;
     }
   }
 
@@ -2468,6 +2527,7 @@ final class DecisionService {
           final asks = _asking[chatId]! - 1;
           if (asks == 0) {
             _asking.remove(chatId);
+            if (!_typingEnded.isClosed) _typingEnded.add(chatId);
           } else {
             _asking[chatId] = asks;
           }
@@ -2536,6 +2596,21 @@ final class DecisionService {
       return given.isNew(noted) && noted < number;
     });
     if (!waits) await _wentIn(row, [number]);
+  }
+
+  /// Whether chat [chatId]'s notes may be typed now: none go in, and its agent is
+  /// asked nothing of them ([_asking]).
+  bool _isFreed(int chatId) => _free(chatId) && !_asking.containsKey(chatId);
+
+  /// Done once chat [chatId]'s notes may be typed ([_isFreed]), or the server
+  /// stops.
+  Future<void> _freed(int chatId) async {
+    while (!_closed && !_isFreed(chatId)) {
+      await _typingEnded.stream.firstWhere(
+        (ended) => ended == chatId,
+        orElse: () => chatId,
+      );
+    }
   }
 
   /// Done once no notes go into chat [chatId]'s agent typed, hc's answer
@@ -3649,37 +3724,33 @@ final class DecisionService {
   /// writes on the pages it holds, and your [questions] on its state, none
   /// typed in yet, with its members' asks (S55), its units' lines (S79) and
   /// its wakes' (S157) it wasn't given: their lines, as they're typed in,
-  /// oldest first, by decision, by page and by block the latest of them, and
+  /// in the order you sent them ([_inGivenOrder]), by decision, by page and by
+  /// block the latest of them, and
   /// by source the ids of its lines, for those with any; with [yoursAlone],
-  /// yours alone (S685). Read in the write that types them, so it reads the
+  /// yours alone (S685), and with [before], what you wrote or sent before then
+  /// ([_owesBefore]; S967). Read in the write that types them, so it reads the
   /// threads of only those rows whose latest of yours is past what their agent
   /// was given ([_lastNoted], [PageService._lastYours]; S491): any other has
   /// none, and a chat of hundreds held every write while it read them all, one
   /// after another.
-  Future<
-    ({
-      List<String> lines,
-      Map<int, int> upTo,
-      Map<int, int> pagesUpTo,
-      Map<int, int> questionsUpTo,
-      Map<OwedLines, List<int>> asked,
-    })
-  >
-  _owedTo(int chatId, {required bool yoursAlone}) async {
-    final onPages = await pages._owedTo(chatId);
+  Future<_Owed> _owedTo(
+    int chatId, {
+    required bool yoursAlone,
+    DateTime? before,
+  }) async {
+    final onPages = await pages._owedTo(chatId, before: before);
     final asked = {
       if (!yoursAlone)
         for (final source in _lineSources) source: source.owedTo(chatId),
     };
-    final onState = questions?.owedTo(chatId);
+    final onState = questions?.owedTo(chatId, before: before);
     final owed = <OwedOfYours>[
       ...onPages.lines,
       ...?onState?.lines,
       for (final lines in asked.values)
         for (final ask in lines)
           (
-            at: ask.at,
-            taken: 0,
+            stand: (sent: ask.at, place: -1, wrote: ask.at, taken: 0),
             line: ask.line,
             paths: const <String>[],
             then: null,
@@ -3690,12 +3761,21 @@ final class DecisionService {
       if (_heardIn(row) != chatId) continue;
       final given = _givenOf(row);
       if (!given.owesAny) continue;
-      final owes = _yoursIn(row, await _threadOf(row), given.owes);
+      final thread = await _threadOf(row);
+      final owes = _yoursIn(
+        row,
+        thread,
+        _owesBefore(
+          given,
+          _sendsOf(_threadFileOf(row), thread),
+          thread,
+          before,
+        ),
+      );
       for (final yours in owes) {
         if (!_isServersDone(row, yours.entry)) {
           owed.add((
-            at: yours.at,
-            taken: yours.taken,
+            stand: yours.stand,
             line: _watchedLineOf(row, _asGiven(chatId, yours.entry)),
             paths: _pathsOf(row.chatId, yours.entry),
             then: _settleOf(row, yours.entry),
@@ -3709,10 +3789,7 @@ final class DecisionService {
     // Each one's images by their place among the message's (S97).
     final lines = <String>[];
     var first = 1;
-    for (final note in _inGivenOrder(
-      owed,
-      (note) => (at: note.at, taken: note.taken),
-    )) {
+    for (final note in _inGivenOrder(owed, (note) => note.stand)) {
       lines.add(
         ChatImages.watchLineWith(note.line, note.paths, first, then: note.then),
       );
@@ -3771,11 +3848,66 @@ final class DecisionService {
         ),
   ];
 
+  /// The sends of [thread], which [file] keeps ([_sendsIn]), and those it
+  /// couldn't keep ([_sendsUnkept]): where yours stand among all their agent is
+  /// given goes by each ([_standOf]).
+  List<_Send> _sendsOf(ThreadFile file, List<Map<String, Object?>> thread) => [
+    ..._sendsIn(thread),
+    ...?_sendsUnkept[file.path],
+  ];
+
   /// The one of [sends] that sent your note or write numbered [number];
   /// null for none: it never waited, or waits still.
   static _Send? _sendOf(List<_Send> sends, int number) => sends
       .where((send) => number > send.from && number <= send.upTo)
       .firstOrNull;
+
+  /// Whether the agent is owed the one of yours in [thread], which [sends] sent
+  /// from, numbered as asked, as [given] has it, and with [before], up to the
+  /// first you wrote after then, or sent, where it waited for your Send (S81):
+  /// its row keeps one mark for all of them, so none goes in past one that waits
+  /// (S967).
+  static bool Function(int number) _owesBefore(
+    GivenYours given,
+    List<_Send> sends,
+    List<Map<String, Object?>> thread,
+    DateTime? before,
+  ) {
+    if (before == null) return given.owes;
+    final gone = deletedIn(thread);
+    int? after;
+    for (final entry in thread) {
+      if (entry case {
+        'kind': 'note' || 'answer' || 'write',
+        'id': final Object id,
+      } when !gone.contains(id)) {
+        final number = entryNumberOf(id);
+        if (!given.owes(number)) continue;
+        if (_standOf(sends, entry, 0).sent.isBefore(before)) continue;
+        after = number;
+        break;
+      }
+    }
+    return (number) => given.owes(number) && (after == null || number < after);
+  }
+
+  /// Where [entry], yours, of a thread that [sends] sent from, stands among all
+  /// its agent is given, the server having [taken] it in that order: with the
+  /// Send it waited for, at its place in it (S81), else as you wrote it.
+  static YoursStand _standOf(
+    List<_Send> sends,
+    Map<String, Object?> entry,
+    int taken,
+  ) {
+    final wrote = DateTime.parse(entry['at'] as String);
+    final send = _sendOf(sends, entryNumberOf(entry['id']));
+    return (
+      sent: send?.at ?? wrote,
+      place: send?.places[entry['id']] ?? -1,
+      wrote: wrote,
+      taken: taken,
+    );
+  }
 
   /// When the one of [sends] that sent your note or write numbered
   /// [number] did ([_sendOf]); null for none.
@@ -3796,6 +3928,7 @@ final class DecisionService {
     bool Function(int number) owes,
   ) {
     final gone = deletedIn(thread);
+    final sends = _sendsOf(_threadFileOf(row), thread);
     return [
       for (final entry in thread)
         if ((entry['kind'] == 'note' || entry['kind'] == 'answer') &&
@@ -3803,31 +3936,39 @@ final class DecisionService {
             !gone.contains(entry['id']))
           (
             id: 'decision:${row.id}:${entry['id']}',
-            at: DateTime.parse(entry['at'] as String),
-            taken: _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
+            stand: _standOf(
+              sends,
+              entry,
+              _takenOrder['decision:${row.id}:${entry['id']}'] ?? 0,
+            ),
             entry: entry,
           ),
     ];
   }
 
-  /// [yours], each with its time and its place in the order the server
-  /// took them since it started ([keyOf]; [_took], 0 for one from before),
-  /// in the order its agent is given them: by time, at the same time in
-  /// the order taken (S81), and else in the order collected, a page's
-  /// before its questions', each thread's in its order, a review's notes
-  /// on itself first ([PageService._itselfFirst]; S206). The one order of
-  /// a batch of yours: its agent's message is in it ([_owedTo]), and so is
-  /// a Send's, whose places its chat reads, as they come and opened again
+  /// [yours], each with where it stands ([standOf]), in the order its agent is
+  /// given them: by when you sent it, so what waited for a Send stands where you
+  /// pressed that, among what went at once and your messages (S967); of one
+  /// Send, by its places; else by when you wrote it, at the same time in the
+  /// order the server took them (S81), and else in the order collected, a page's
+  /// before its questions', each thread's in its order. A Send's places have a
+  /// review's notes on itself first ([PageService._itselfFirst]; S206). The one
+  /// order of a batch of yours: its agent's message is in it ([_owedTo]), and so
+  /// is a Send's, whose places its chat reads, as they come and opened again
   /// ([_placesOf]; S494).
   static List<T> _inGivenOrder<T>(
     List<T> yours,
-    ({DateTime at, int taken}) Function(T) keyOf,
+    YoursStand Function(T) standOf,
   ) {
     final ordered = yours.indexed.toList()
       ..sort((a, b) {
-        final (first, second) = (keyOf(a.$2), keyOf(b.$2));
-        final byTime = first.at.compareTo(second.at);
-        if (byTime != 0) return byTime;
+        final (first, second) = (standOf(a.$2), standOf(b.$2));
+        final bySending = first.sent.compareTo(second.sent);
+        if (bySending != 0) return bySending;
+        final byPlace = first.place.compareTo(second.place);
+        if (byPlace != 0) return byPlace;
+        final byWriting = first.wrote.compareTo(second.wrote);
+        if (byWriting != 0) return byWriting;
         final byTaking = first.taken.compareTo(second.taken);
         return byTaking != 0 ? byTaking : a.$1.compareTo(b.$1);
       });
@@ -3839,7 +3980,7 @@ final class DecisionService {
   static Map<String, int> _placesOf(List<_Yours> batch) => {
     for (final (place, yours) in _inGivenOrder(
       batch,
-      (yours) => (at: yours.at, taken: yours.taken),
+      (yours) => yours.stand,
     ).indexed)
       yours.id: place,
   };
@@ -4030,9 +4171,9 @@ final class DecisionService {
   /// Send's batch, by their ids ([_placesIn]), which its chat reads them
   /// in. It's written once what it records is sent, its rows moved, so a
   /// thread never holds a send that wasn't; one that can't be written is
-  /// logged and left out, and what was sent stays sent, its lines reading
-  /// at their own times in its chat's history. Returns the entry as kept;
-  /// none for one left out.
+  /// logged and left out, and what was sent stays sent, going in as sent
+  /// ([_sendsUnkept]), its lines reading at their own times in its chat's
+  /// history. Returns the entry as kept; none for one left out.
   Future<Map<String, Object?>?> _sendEntryIn(
     ThreadFile file,
     String what,
@@ -4052,6 +4193,9 @@ final class DecisionService {
       _log(
         '$what: its send of yours after n$from up to n$upTo is sent, and its '
         'thread can\'t keep it: ${error.message}',
+      );
+      (_sendsUnkept[file.path] ??= []).add(
+        (from: from, upTo: upTo, at: at, places: places),
       );
       return null;
     }
@@ -5688,6 +5832,15 @@ typedef _Going = ({
   _Gives gives,
   Future<void> Function() given,
   Future<void> Function() linesGiven,
+});
+
+/// What a chat's agent is owed ([DecisionService._owedTo]).
+typedef _Owed = ({
+  List<String> lines,
+  Map<int, int> upTo,
+  Map<int, int> pagesUpTo,
+  Map<int, int> questionsUpTo,
+  Map<OwedLines, List<int>> asked,
 });
 
 /// What a chat's agent is given as its notes go in ([DecisionService._typeOwed]),

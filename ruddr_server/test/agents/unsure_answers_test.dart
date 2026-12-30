@@ -3,7 +3,12 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+    show
+        claudeCompaction,
+        claudeEnqueue,
+        claudePrompt,
+        claudeReply,
+        claudeTurnEnd;
 import '../chats/support/held_sessions.dart';
 import '../chats/support/pause_chats.dart' show noEarlierChats;
 import '../chats/support/pause_world.dart';
@@ -434,6 +439,35 @@ void main() {
               world.list,
               agent.chatId,
               (row) => row.line?.text == 'Done.',
+            );
+            writes.release();
+            await noted;
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(typed, [note]);
+          },
+        );
+
+        test(
+          'when a note of the server\'s, "Keep the plan.", goes to it, which hc types and can\'t tell of, and Claude, at work by then, queues it while the server still keeps it, '
+          'then it went in once.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            writes.holdAnswer((answer) => answer is HeldMessage);
+            final noted = look.run(
+              () => world.agents.typeFor(agent.chatId, note),
+            );
+            await untilDone(writes.held, 'the note\'s row written');
+            await world.status(agent.id, 'working');
+            await appendLines(transcriptOf(world, agent), [
+              claudeEnqueue(note, DateTime.now().toUtc()),
+            ]);
+            await until(
+              () => world.agents
+                  .recordOf(agent.chatId)!
+                  .liveAsks
+                  .any((ask) => ask.waiting),
+              what: 'the note read in Claude\'s queue',
             );
             writes.release();
             await noted;

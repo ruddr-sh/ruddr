@@ -2686,7 +2686,10 @@ final class StateService implements OwedQuestions {
       _rows.values.any((row) => row.chatId == chatId && _givenOf(row).owesAny);
 
   @override
-  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(int chatId) {
+  ({List<OwedOfYours> lines, Map<int, int> upTo}) owedTo(
+    int chatId, {
+    DateTime? before,
+  }) {
     final lines = <OwedOfYours>[];
     final upTo = <int, int>{};
     for (final row in _rowsOf(chatId)) {
@@ -2694,11 +2697,15 @@ final class StateService implements OwedQuestions {
       final owed = [
         for (final asked in _questionsOn(row))
           if (given.owes(_numberOf(asked.id))) asked,
-      ];
+      ].takeWhile((asked) => before == null || asked.at.isBefore(before));
       for (final entry in owed) {
         lines.add((
-          at: entry.at,
-          taken: decisions?.takenAt(_keyOf(row, entry)) ?? 0,
+          stand: (
+            sent: entry.at,
+            place: -1,
+            wrote: entry.at,
+            taken: decisions?.takenAt(_keyOf(row, entry)) ?? 0,
+          ),
           // Its picks in the form of the agent that takes it now (S757). A
           // question of images alone has no words to quote.
           line: switch (agents?.withChips(
