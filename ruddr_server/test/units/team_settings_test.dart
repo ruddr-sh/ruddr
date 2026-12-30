@@ -143,6 +143,45 @@ projects:
   );
 
   test(
+    'Given no team.yaml yet, as at a first install\'s first start, '
+    'when the server reads it, '
+    'then the workflow is the one it falls back on, and the log says nothing.',
+    () async {
+      final logged = <String>[];
+      final settings = TeamSettings(
+        path: '${await scratchFolder('team')}/team.yaml',
+        log: logged.add,
+      );
+
+      final workflow = settings.current;
+
+      expect([workflow, logged], [TeamWorkflow.fallback, isEmpty]);
+    },
+  );
+
+  test(
+    'Given a team.yaml the server read, '
+    'when it goes, and the server reads it again, '
+    'then the log says that it\'s missing.',
+    () async {
+      final path = '${await scratchFolder('team')}/team.yaml';
+      await File(
+        path,
+      ).writeAsString('projects:\n  kestrel:\n    branch: main\n');
+      final logged = <String>[];
+      final settings = TeamSettings(path: path, log: logged.add);
+      settings.current;
+
+      await File(path).delete();
+      settings.current;
+
+      expect(logged, [
+        'no team settings: $path is missing; the fallback holds',
+      ]);
+    },
+  );
+
+  test(
     'Given a team.yaml whose project kestrel lands on fix/ação, when the server reads it, then kestrel lands on fix/ação.',
     () async {
       final path = '${await scratchFolder('team')}/team.yaml';

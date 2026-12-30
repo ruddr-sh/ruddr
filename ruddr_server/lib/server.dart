@@ -133,6 +133,7 @@ import 'src/machine/this_machine.dart';
 import 'src/machine/token_reads.dart';
 import 'src/machine/wsl_distro.dart';
 import 'src/machine/wsl_hold.dart';
+import 'src/machine/yours_alone.dart';
 import 'src/numbered_rows.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/raw_bodies.dart';
@@ -365,6 +366,13 @@ Future<Serverpod> _start(
     stderr.writeln('machine: $error');
     await stderr.flush();
     exit(1);
+  }
+  // What the installed server keeps is yours alone (S952), before it writes
+  // any of it; a development run's folder is its checkout, as you have it.
+  if (installed) {
+    await closeToOthers([
+      thisMachine.dataFolder,
+    ], log: (message) => stderr.writeln('machine: $message'));
   }
   // The one reader of the system's processes (S271): the machine's
   // readings, the agents' sessions outside the app, and every process
@@ -600,7 +608,8 @@ Future<Serverpod> _start(
   final home = thisMachine.home;
   // The folder of the chats in no project (S353), there from the start,
   // before anything can ask about it: a draft's lists in No project are
-  // asked in it before any chat there has started (L354).
+  // asked in it before any chat there has started (L354). What your agents
+  // write there is yours alone too (S952).
   if (home != null) {
     try {
       await RuddrFolder.makeNoProject(home);
@@ -610,6 +619,9 @@ Future<Serverpod> _start(
         '${error.osError?.message ?? error.message}',
       );
     }
+    await closeToOthers([
+      '$home/${RuddrFolder.name}',
+    ], log: (message) => stderr.writeln('agents: $message'));
   }
   // Each tool by the full path the machine found it at (S137); git by its
   // name when it found none, so each part that reads a repository fails
@@ -670,14 +682,6 @@ Future<Serverpod> _start(
     gitHub: github,
     log: (message) => stderr.writeln('projects: $message'),
   );
-  // What each agent's home needs before the server starts any of it, in
-  // the folder it finds itself: Codex's rule for a member's `ruddr unit`
-  // verbs and its sends (S107, L161; AgentProgram.prepareHome).
-  for (final program in agentPrograms) {
-    if (thisMachine.homes[program.kind] case final home?) {
-      await program.prepareHome(home, stderr.writeln);
-    }
-  }
   // Ruddr's entries in your Cursor's `hooks.json`, which its launches
   // added (L242), taken back out now that Cursor is gone (S316), by the
   // installed server alone; yours stay.
@@ -746,6 +750,7 @@ Future<Serverpod> _start(
   // runs them, as the server starts and every 30 minutes (S147).
   final versions = AgentVersions(
     shell: loginShell.exec,
+    mayBeHere: adds.mayHave,
     log: (message) => stderr.writeln('versions: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Versions', versions.close);

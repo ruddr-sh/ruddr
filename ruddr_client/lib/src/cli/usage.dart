@@ -39,8 +39,9 @@ final class CommandHelp {
 /// What `ruddr --help` prints: one line per command.
 String topHelp() => [
   'Usage: $cliName <group> <command> …, a line each below.',
-  '`$cliName <group> --help` prints a group\'s commands in full, and',
-  '`$cliName <group> <command> --help` one command\'s.',
+  '`$cliName <group> --help` prints a group\'s commands in full,',
+  '`$cliName <group> <command> --help` one command\'s, and',
+  '`$cliName --version` Ruddr\'s version.',
   for (final help in commandHelps)
     if (help.listed) '  ${help.call.padRight(18)}${help.line}',
   'Only an agent the app started can call, as it carries RUDDR_TOKEN, but',

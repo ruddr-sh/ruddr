@@ -508,10 +508,10 @@ final class AgentService {
   /// own when it has one; without it, yours alone.
   final Future<String?> Function(int projectId)? projectFolder;
 
-  /// Trusts a folder a chat's agent is about to run in (S353, S604;
-  /// AgentKeeps.trust), for each agent in its own files, so none asks its
-  /// own trust question there; none, and each asks it.
-  final Future<void> Function(String folder)? trust;
+  /// Trusts a folder a chat's agent of a kind is about to run in (S353, S604;
+  /// AgentKeeps.trust), in its own files, so it doesn't ask its own trust
+  /// question there; none, and each asks it.
+  final Future<void> Function(String folder, AgentKind kind)? trust;
 
   /// Whether an agent asks its own trust question in a folder [trust] leaves
   /// it to, as your home for Claude (S612; AgentKeeps.asksIn): Ruddr answers
@@ -8948,12 +8948,12 @@ final class AgentService {
     return folder;
   }
 
-  /// Trusts [folder] before each launch there ([trust]; S604): you asked
-  /// for it, so no agent asks you again. One it couldn't is logged, and its
-  /// agent asks its own question there.
-  Future<void> _trust(String folder) async {
+  /// Trusts [folder] for an agent of [kind] before each launch of it there
+  /// ([trust]; S604): you asked for it, so it doesn't ask you again. One it
+  /// couldn't is logged, and its agent asks its own question there.
+  Future<void> _trust(String folder, AgentKind kind) async {
     try {
-      await trust?.call(folder);
+      await trust?.call(folder, kind);
     } on Object catch (error) {
       _log('could not trust $folder: $error');
     }
@@ -9156,20 +9156,10 @@ final class AgentService {
     final cwd = chat.cwd;
     final chatId = chat.id!;
     final kept = _chats[chatId]!;
-    await _trust(cwd);
     final String? rulesFolder;
     final _Credential? credential;
     try {
-      // Its role and the skills in its own folder, for an agent that reads
-      // them there (S337), written first, so one that fails leaves no
-      // token's file behind.
-      rulesFolder = await _writeRules(
-        chatId,
-        request.kind,
-        body: chat.roleBody,
-        coordinatorChatId: chat.coordinatorChatId,
-      );
-      credential = await _credentialOf(kept);
+      (:rulesFolder, :credential) = await _readies(kept, body: chat.roleBody);
     } on Object catch (error) {
       // Its rules or its token's file couldn't be written: hc runs
       // nothing, and the chat goes as a launch hc refused goes (S385).
@@ -10015,16 +10005,10 @@ final class AgentService {
     // As its launch ran (§8.5): what the chat kept, else what the repeat
     // names, for a chat from before it kept them.
     final kept = _chats[chatId]!;
-    await _trust(chat.cwd);
-    // Its rules first, as a first launch writes them: one that can't be
-    // written runs nothing, as a token's file that can't (S385).
-    final rulesFolder = await _writeRules(
-      chatId,
-      chat.agentKind,
+    final (:rulesFolder, :credential) = await _readies(
+      kept,
       body: chat.roleBody,
-      coordinatorChatId: chat.coordinatorChatId,
     );
-    final credential = await _credentialOf(kept);
     final recipe = LaunchRecipe.forAgent(
       kind: chat.agentKind,
       chatId: chatId,
@@ -11756,6 +11740,42 @@ final class AgentService {
         quiet: coordinatorChatId == null,
         way: program.textWay,
       );
+
+  /// What [chat]'s launch has on the disk before its agent starts, each in
+  /// turn: the one place every launch passes, a new chat's or a member's, a
+  /// resume's, a fresh start's, and one hc's answer was lost for. What Ruddr
+  /// writes in an agent's own home is written here and by nothing else (S952),
+  /// so nobody who runs none of it has anything there.
+  ///
+  /// - Its folder, trusted ([_trust]), and its agent's own home prepared
+  ///   ([AgentProgram.prepareHome]), one launch at a time for a home. Before
+  ///   its login, whose own home links that one's entries (CodexHomes).
+  /// - Its rules' folder, with its role's [body], for an agent that reads
+  ///   them there ([_writeRules]).
+  /// - Its subscription's login, or its token's file ([_credentialOf]), last,
+  ///   so what fails before it leaves no token's file behind.
+  ///
+  /// Throws [AgentException] `unavailable` for rules or a token's file that
+  /// couldn't be written: hc runs nothing then (S385).
+  Future<({String? rulesFolder, _Credential? credential})> _readies(
+    Chat chat, {
+    required String? body,
+  }) async {
+    final kind = chat.agentKind;
+    await _trust(chat.cwd, kind);
+    if ((programOf(kind), homes[kind]) case (final program?, final home?)) {
+      await _homesReadied.run(home, () => program.prepareHome(home, _log));
+    }
+    final rulesFolder = await _writeRules(
+      chat.id!,
+      kind,
+      body: body,
+      coordinatorChatId: chat.coordinatorChatId,
+    );
+    return (rulesFolder: rulesFolder, credential: await _credentialOf(chat));
+  }
+
+  final _homesReadied = KeyedSerial<String>('agents\' homes');
 
   /// Writes the rules chat [chatId]'s agent of [kind] reads in its own
   /// folder of [rulesFolders] (S337; AgentProgram.rulesFiles): its role's
@@ -17451,7 +17471,6 @@ final class AgentService {
       null => (model: launch.pick?.model, effort: launch.pick?.effort),
     };
     final picked = pickedModel != null || pickedEffort != null;
-    await _trust(chat.cwd);
     // Else, for a chat that follows a tab, the tab's latest (S568;
     // other-agents.md, *Models from the agent*): one that moved since it
     // last ran comes back on it, at the effort nearest its own, and its
@@ -17472,20 +17491,12 @@ final class AgentService {
           ),
           _ => chat.effort,
         };
-    // Its rules as its role's file holds it now, for an agent that reads
-    // them in its folder (S337), written first, so one that fails leaves no
-    // token's file behind; then the subscription it ran on (S203): a
-    // resume as it ran (§8.6).
+    // Its rules as its role's file holds it now, and the subscription it ran
+    // on (S203): a resume as it ran (§8.6).
     final String? rulesFolder;
     final _Credential? credential;
     try {
-      rulesFolder = await _writeRules(
-        chatId,
-        chat.agentKind,
-        body: body,
-        coordinatorChatId: chat.coordinatorChatId,
-      );
-      credential = await _credentialOf(chat);
+      (:rulesFolder, :credential) = await _readies(chat, body: body);
     } on Object catch (error) {
       // Its rules or its token's file couldn't be written: hc runs
       // nothing, and its move fails as one hc refused does, a relaunch's

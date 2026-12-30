@@ -142,10 +142,11 @@ void main() {
             });
 
             test(
-              'then Second\'s home links Main\'s sessions and config.toml, so its session is Main\'s.',
+              'then Second\'s home links Main\'s sessions, config.toml and rules, so its session is Main\'s, and Ruddr\'s own rule there is its too.',
               () {
                 expect(linksIn(home), {
                   'config.toml': '$main/config.toml',
+                  'rules': '$main/rules',
                   'sessions': '$main/sessions',
                 });
               },

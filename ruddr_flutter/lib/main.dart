@@ -104,7 +104,11 @@ final installedBuildNumber = int.tryParse(
   const String.fromEnvironment('RUDDR_BUILD_NUMBER'),
 );
 
-Future<void> main(List<String> given) async {
+/// Starts the app once what it keeps here is yours alone (S952).
+Future<void> main(List<String> given) =>
+    onceYoursAlone(ownFoldersHere, () => _starts(given));
+
+Future<void> _starts(List<String> given) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Started in the place of a Ruddr whose window was closed, by itself, this
   // one's stays closed too (A546).

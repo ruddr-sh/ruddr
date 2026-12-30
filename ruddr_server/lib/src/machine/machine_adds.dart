@@ -143,6 +143,12 @@ final class MachineAdds {
   /// [operator []] finds it.
   String? commandOf(AgentProgram program) => this[Tool.of(program)];
 
+  /// Whether [program]'s own command may be on this machine: it's found, or
+  /// your login shell's PATH couldn't be read, which may hold it, as a launch
+  /// finds it there.
+  bool mayHave(AgentProgram program) =>
+      commandOf(program) != null || _shellPath == null;
+
   /// What the start couldn't find on this machine, less what was added
   /// since, and what's gone since.
   List<MachineGap> get missing => [
@@ -213,13 +219,12 @@ final class MachineAdds {
   }
 
   /// Whether [program]'s own command is gone, looked for again now unless
-  /// it's where it was: never said while your login shell's PATH couldn't be
-  /// read, which may hold it, as a launch finds it there.
+  /// it's where it was: never said of one the machine [mayHave].
   Future<bool> gone(AgentProgram program) async {
     final path = commandOf(program);
     if (path != null && (await runnableOf([path])).isNotEmpty) return false;
     await look();
-    return _shellPath != null && commandOf(program) == null;
+    return !mayHave(program);
   }
 
   /// Whether [adding] tells of [tool].

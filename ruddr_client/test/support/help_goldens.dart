@@ -41,10 +41,11 @@ final class HelpGoldens {
   }
 
   /// A wrong command line's whose first word names no group.
-  String unknownGroup(String group) => 'Unknown group: $group\n$top';
+  String unknownGroup(String group) =>
+      'Unknown command: $group. See `ruddr --help`.\n';
 
   /// A wrong command line's whose second word names none of its group's
   /// commands.
   String unknownCommand(String group, String command) =>
-      'Unknown command: $group $command\n$top';
+      'Unknown command: $group $command. See `ruddr $group --help`.\n';
 }

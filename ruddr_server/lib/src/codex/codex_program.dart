@@ -125,8 +125,8 @@ final class CodexProgram extends AgentProgram {
 
   /// Ruddr's own rules beside yours, for a Codex member's `ruddr unit`
   /// verbs and its sends (S107, L161), and the navigator's `ruddr rows`
-  /// (S372): written before the server starts any Codex, as Codex reads
-  /// its rules only as it starts, and only when it differs.
+  /// (S372): written before each launch, as Codex reads its rules only as
+  /// it starts, and only when it differs.
   @override
   Future<void> prepareHome(String home, void Function(String line) log) async {
     try {

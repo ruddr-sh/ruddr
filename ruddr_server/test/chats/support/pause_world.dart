@@ -272,7 +272,7 @@ final class PauseWorld {
       home: home,
       // The folder trusted as a launch runs in it, which a test can hold
       // ([stopBeforeLaunch]).
-      trust: (folder) async => trusts.trust?.call(folder),
+      trust: (folder, _) async => trusts.trust?.call(folder),
       log: logLines.add,
     );
     serverGateway.sessionStarts.unread = agents.restsUnread;

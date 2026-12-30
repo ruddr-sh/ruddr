@@ -101,18 +101,20 @@ final class AgentKeeps {
     }
   }
 
-  /// Trusts [folder], one a chat runs in, for each agent in its own files,
-  /// so none asks its own trust question there (S353, S604;
-  /// other-agents.md): you asked for it, with whichever agent. It goes where
-  /// their Yes saves it ([_savedAt]). Each agent's that fails is logged, and
-  /// that agent asks. Your home itself isn't trusted for an agent whose
-  /// trust reaches inside ([FolderKeeps.trustsInside]): it asks there, and
-  /// is answered for that session ([asksIn]).
-  Future<void> trust(String folder) async {
+  /// Trusts [folder], one a chat's agent of [kind] is about to run in, in
+  /// that agent's own files, so it doesn't ask its own trust question there
+  /// (S353, S604; other-agents.md): you asked for it. Another agent's trust
+  /// goes in as that one starts there, so nobody who runs none of it has
+  /// anything of its made (S952). It goes where its Yes saves it
+  /// ([_savedAt]). One that fails is logged, and the agent asks. Your home
+  /// itself isn't trusted for an agent whose trust reaches inside
+  /// ([FolderKeeps.trustsInside]): it asks there, and is answered for that
+  /// session ([asksIn]).
+  Future<void> trust(String folder, AgentKind kind) async {
     final runsIn = await Repositories.realPath(folder);
     final savedAt = await _savedAt(runsIn);
     final home = await _isHome(runsIn);
-    for (final agent in agents) {
+    for (final agent in agents.where((agent) => agent.kind == kind)) {
       if (home && agent.trustsInside) continue;
       try {
         await agent.trust(runsIn, savedAt: savedAt);

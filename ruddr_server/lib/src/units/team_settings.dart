@@ -422,10 +422,15 @@ final class TeamSettings {
         ? 'missing'
         : '${stat.modified.microsecondsSinceEpoch}:${stat.size}';
     if (now == _readAt) return;
+    final first = _readAt == null;
     _readAt = now;
     if (missing) {
       _refusal = null;
-      _log('no team settings: $path is missing; the fallback holds');
+      // None at the first look is a first install's: install.sh puts it in
+      // once the server answers, and says so itself where it can't (S952).
+      if (!first) {
+        _log('no team settings: $path is missing; the fallback holds');
+      }
       _workflow = TeamWorkflow.fallback;
       return;
     }

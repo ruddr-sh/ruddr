@@ -35,9 +35,11 @@ final class AgentVersions {
   /// default ([LoginShell.bash]), as a launch runs it, each check killed
   /// once it has run [checkFor], each update with the process group it
   /// leads, which [group] gives it, once it has run [updateFor]; or
-  /// through [run], a test's, instead.
+  /// through [run], a test's, instead. A program that [mayBeHere] says isn't
+  /// on this machine is asked nothing (S952).
   AgentVersions({
     this.run,
+    this.mayBeHere = _anyIsHere,
     this.every = const Duration(minutes: 30),
     this.updateEvery = const Duration(days: 1),
     List<String>? shell,
@@ -91,6 +93,12 @@ final class AgentVersions {
 
   /// What each program runs through instead of [shell], a test's.
   final RunProgram? run;
+
+  /// Whether a program may be on this machine, as it's asked now
+  /// (MachineAdds.mayHave): one that isn't has no version and no update.
+  final bool Function(AgentProgram program) mayBeHere;
+
+  static bool _anyIsHere(AgentProgram program) => true;
 
   /// The checks and updates running now, each with how to stop it, as the
   /// versions close.
@@ -190,7 +198,7 @@ final class AgentVersions {
     final ran = <AgentProgram>[];
     for (final program in agentPrograms) {
       final AgentProgram(:command, :updateArgs) = program;
-      if (updateArgs == null) continue;
+      if (updateArgs == null || !mayBeHere(program)) continue;
       if (_closed) return;
       ran.add(program);
       final what = [command, ...updateArgs].join(' ');
@@ -227,24 +235,11 @@ final class AgentVersions {
   /// under way as an update installed a new version, tells nothing: its
   /// version is the older.
   Future<void> _read(Iterable<AgentProgram> programs) async {
-    for (final AgentProgram(:kind, command: program) in programs) {
+    for (final each in programs) {
       if (_closed) return;
+      final AgentProgram(:kind, command: program) = each;
       final check = ++_checks;
-      String? version;
-      try {
-        final ran = await (run ?? _throughShell)(program, const [
-          '--version',
-        ]);
-        version = ran.exitCode == 0 ? versionIn('${ran.stdout}') : null;
-        if (version == null) {
-          _log(
-            'no version from $program --version: exit ${ran.exitCode}, '
-            '${'${ran.stderr}'.trim()}',
-          );
-        }
-      } on Object catch (error) {
-        _log('could not run $program --version: $error');
-      }
+      final version = mayBeHere(each) ? await _versionOf(program) : null;
       if (_closed) return;
       if (check < (_told[kind] ?? 0)) continue;
       _told[kind] = check;
@@ -263,6 +258,25 @@ final class AgentVersions {
           _log('could not tell $program\'s version: $error');
         }
       }
+    }
+  }
+
+  /// The version [program] prints, asked now; null for one that can't be
+  /// read, which is logged.
+  Future<String?> _versionOf(String program) async {
+    try {
+      final ran = await (run ?? _throughShell)(program, const ['--version']);
+      final version = ran.exitCode == 0 ? versionIn('${ran.stdout}') : null;
+      if (version == null) {
+        _log(
+          'no version from $program --version: exit ${ran.exitCode}, '
+          '${'${ran.stderr}'.trim()}',
+        );
+      }
+      return version;
+    } on Object catch (error) {
+      _log('could not run $program --version: $error');
+      return null;
     }
   }
 

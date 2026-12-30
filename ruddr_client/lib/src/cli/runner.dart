@@ -25,13 +25,15 @@ import 'team.dart';
 import 'thread.dart';
 import 'unit.dart';
 import 'usage.dart';
+import 'version.dart';
 import 'wake.dart';
 import 'worktree.dart';
 
 final class RuddrCommandRunner
     extends BetterCommandRunner<OptionDefinition, int> {
   RuddrCommandRunner(Map<String, String> environment, Stream<List<int>> input)
-    : _textWay = TextWay.of(environment),
+    : _environment = environment,
+      _textWay = TextWay.of(environment),
       super(
         cliName,
         '',
@@ -62,6 +64,8 @@ final class RuddrCommandRunner
       HookCommand(context),
     ]);
   }
+
+  final Map<String, String> _environment;
 
   /// How the agent that calls gives a text.
   final TextWay _textWay;
@@ -104,8 +108,8 @@ final class RuddrCommandRunner
   }
 
   /// What a wrong command line prints: the help of what its words name, or
-  /// for a group or a command there is none of, the top list after it
-  /// says so.
+  /// for a group or a command there is none of, one line that says so and
+  /// where the help is (S952).
   String _wrong(List<String> raw) => raw.isEmpty
       ? topHelp()
       : switch (commands[raw[0]]) {
@@ -115,8 +119,10 @@ final class RuddrCommandRunner
           final RuddrFamily family
               when family.subcommands[raw[1]] is RuddrAction =>
             _helpOfCall(raw[0], raw[1]),
-          RuddrFamily() => 'Unknown command: ${raw[0]} ${raw[1]}\n${topHelp()}',
-          _ => 'Unknown group: ${raw[0]}\n${topHelp()}',
+          RuddrFamily(:final hidden) =>
+            'Unknown command: ${raw[0]} ${raw[1]}. See `$cliName '
+                '${hidden ? '' : '${raw[0]} '}--help`.',
+          _ => 'Unknown command: ${raw[0]}. See `$cliName --help`.',
         };
 
   String _helpOfCall(String group, [String? name]) =>
@@ -157,11 +163,15 @@ final class RuddrCommandRunner
     return parsed;
   }
 
-  /// Runs the command line: help asked for goes to stdout, a call's line
-  /// out, a wrong command line's help to stderr, exit 2.
+  /// Runs the command line: help asked for, and its version, go to stdout, a
+  /// call's line out, a wrong command line's help to stderr, exit 2.
   @override
   Future<int> run(Iterable<String> args) async {
     final raw = args.toList();
+    if (raw case ['--version']) {
+      stdout.writeln(versionLine(_environment));
+      return 0;
+    }
     if (_asked(raw) case final help?) {
       stdout.writeln(help);
       return 0;

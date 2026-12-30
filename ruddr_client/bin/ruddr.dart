@@ -10,8 +10,9 @@
 // call's syntax lives alone: `ruddr --help` a line per command,
 // `ruddr <group> --help` that group's commands in full, and
 // `ruddr <group> <command> --help` that command's. A wrong command line
-// prints the help of what it names, an unknown group or command the top
-// list after saying so, on stderr with exit 2.
+// prints the help of what it names, an unknown group or command one line
+// that says so and where the help is, on stderr with exit 2.
+// `ruddr --version` prints its version (S952).
 //
 // The call carries the agent's token, RUDDR_TOKEN, which the app gives
 // each agent it starts; `ruddr savings`, read-only, is the owner's too,

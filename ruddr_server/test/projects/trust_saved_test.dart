@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_server/src/generated/protocol.dart' show AgentKind;
 import 'package:ruddr_server/src/projects/agent_keeps.dart';
 import 'package:ruddr_server/src/projects/repositories.dart';
 import 'package:test/test.dart';
@@ -43,6 +44,12 @@ void main() {
     };
   }
 
+  /// Trusts [folder] as a Claude chat, then a Codex one, starting there do.
+  Future<void> trust(String folder) async {
+    await keeps.trust(folder, AgentKind.claude);
+    await keeps.trust(folder, AgentKind.codex);
+  }
+
   /// Codex's table trusting [folder], as its own Yes writes it.
   String codexTable(String folder) =>
       '\n[projects."$folder"]\ntrust_level = "trusted"\n';
@@ -68,7 +75,7 @@ void main() {
     });
 
     group('when the worktree beside it is trusted,', () {
-      setUp(() => keeps.trust('$atlas-map'));
+      setUp(() => trust('$atlas-map'));
 
       test('then Claude trusts atlas itself.', () {
         expect(claudeTrusts(), {atlas});
@@ -86,7 +93,7 @@ void main() {
     });
 
     group('when the worktree inside it is trusted,', () {
-      setUp(() => keeps.trust('$atlas/.wt/tide'));
+      setUp(() => trust('$atlas/.wt/tide'));
 
       test('then Claude trusts atlas itself.', () {
         expect(claudeTrusts(), {atlas});
@@ -108,7 +115,7 @@ void main() {
       'then Claude trusts atlas by its own path, which it goes by.',
       () async {
         await Link('$home/shortcut').create(atlas);
-        await keeps.trust('$home/shortcut');
+        await trust('$home/shortcut');
 
         expect(claudeTrusts(), {atlas});
       },
@@ -117,8 +124,8 @@ void main() {
     group('when both its worktrees are trusted at once,', () {
       setUp(
         () => Future.wait([
-          keeps.trust('$atlas-map'),
-          keeps.trust('$atlas/.wt/tide'),
+          trust('$atlas-map'),
+          trust('$atlas/.wt/tide'),
         ]),
       );
 
@@ -141,7 +148,7 @@ void main() {
     });
 
     group('when both are trusted at once,', () {
-      setUp(() => Future.wait([keeps.trust(atlas), keeps.trust(harbor)]));
+      setUp(() => Future.wait([trust(atlas), trust(harbor)]));
 
       test('then Claude trusts both.', () {
         expect(claudeTrusts(), {atlas, harbor});
@@ -176,7 +183,7 @@ void main() {
     });
 
     group('when it is trusted again,', () {
-      setUp(() => keeps.trust(worktree));
+      setUp(() => trust(worktree));
 
       test("then Claude's config isn't written.", () {
         expect(claude().lastModifiedSync(), written);
@@ -205,7 +212,7 @@ void main() {
     });
 
     group('when a worktree of it is trusted,', () {
-      setUp(() => keeps.trust('$atlas-map'));
+      setUp(() => trust('$atlas-map'));
 
       test("then Claude trusts atlas, its entry's other keys kept.", () {
         expect(jsonDecode(claude().readAsStringSync()), {
@@ -241,7 +248,7 @@ void main() {
 
     test('when it is trusted, '
         "then Codex's config is as it was.", () async {
-      await keeps.trust(worktree);
+      await trust(worktree);
 
       expect(codex().readAsStringSync(), before);
     });
@@ -258,7 +265,7 @@ void main() {
     });
 
     group('when it is trusted,', () {
-      setUp(() => keeps.trust(folder));
+      setUp(() => trust(folder));
 
       test('then Claude trusts it itself.', () {
         expect(claudeTrusts(), {folder});
@@ -276,7 +283,7 @@ void main() {
     });
 
     group('when the home itself is trusted,', () {
-      setUp(() => keeps.trust(home));
+      setUp(() => trust(home));
 
       test('then Claude trusts no folder, so it still asks in tide.', () {
         expect(claudeTrusts(), isEmpty);
@@ -303,7 +310,7 @@ void main() {
       'when the home is trusted, '
       "then Claude's config stays as it was.",
       () async {
-        await keeps.trust(home);
+        await trust(home);
 
         expect(File('$home/.claude.json').readAsStringSync(), config);
       },
@@ -317,7 +324,7 @@ void main() {
     });
 
     group('when the home itself is trusted,', () {
-      setUp(() => keeps.trust(home));
+      setUp(() => trust(home));
 
       test('then Claude trusts no folder.', () {
         expect(claudeTrusts(), isEmpty);
@@ -329,7 +336,7 @@ void main() {
     });
 
     group('when a folder in it is trusted,', () {
-      setUp(() => keeps.trust('$home/code/tide'));
+      setUp(() => trust('$home/code/tide'));
 
       test('then Claude trusts that folder alone, never your home.', () {
         expect(claudeTrusts(), {'$home/code/tide'});
@@ -355,7 +362,7 @@ void main() {
 
     test('when atlas is trusted, '
         'then it joins harbor on that line, the rest as it was.', () async {
-      await keeps.trust(atlas);
+      await trust(atlas);
 
       expect(
         codex().readAsStringSync(),
@@ -376,7 +383,7 @@ void main() {
 
     test('when atlas is trusted, '
         'then it is the one there.', () async {
-      await keeps.trust(atlas);
+      await trust(atlas);
 
       expect(
         codex().readAsStringSync(),
@@ -398,7 +405,7 @@ void main() {
 
     test('when atlas is trusted, '
         'then it joins harbor on that line.', () async {
-      await keeps.trust(atlas);
+      await trust(atlas);
 
       expect(
         codex().readAsStringSync(),
@@ -426,7 +433,7 @@ void main() {
 
     test('when atlas is trusted, '
         'then its own table says so, the rest as it was.', () async {
-      await keeps.trust(atlas);
+      await trust(atlas);
 
       expect(
         codex().readAsStringSync(),
@@ -462,7 +469,7 @@ void main() {
 
       test('when it is trusted, '
           'then atlas stays refused, byte for byte.', () async {
-        await keeps.trust(worktree);
+        await trust(worktree);
 
         expect(codex().readAsStringSync(), before);
       });
@@ -479,7 +486,7 @@ void main() {
     });
 
     group('when atlas is trusted,', () {
-      setUp(() => keeps.trust(atlas));
+      setUp(() => trust(atlas));
 
       test('then it is as you left it.', () {
         expect(codex().readAsStringSync(), broken);

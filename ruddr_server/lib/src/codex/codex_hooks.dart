@@ -341,7 +341,7 @@ const codexUnitRule =
     'decision="allow")\n';
 
 /// Writes [codexUnitRule] as `rules/ruddr.rules` in [codexHome], the file
-/// of Ruddr's own beside the owner's, as the server starts (S107): whole,
+/// of Ruddr's own beside the owner's, before a Codex starts (S107): whole,
 /// so one from before is replaced, and only when it differs. Returns
 /// whether it changed the file.
 Future<bool> installCodexUnitRule({required String codexHome}) async {
