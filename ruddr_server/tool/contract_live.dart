@@ -18,7 +18,9 @@
 //    terminals, its account and models, a refused login and a lost
 //    connection, each where its kit supports the check, and its work session,
 //    what Claude and Codex write as they work beside a plain turn (S850;
-//    tool/live/work.dart), on the agent's
+//    tool/live/work.dart), at whose end it looks at whether its Claude can be
+//    handed a message without typing it yet, which it says and never fails by
+//    (S914; tool/live/way_in.dart), on the agent's
 //    cheapest model and neutral prompts, in scratch folders, each on a
 //    scratch hc core of its own, never the owner's; what each of the run's
 //    picks wrote into `~/.claude/settings.json` is put back once its
@@ -65,6 +67,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_server/src/claude/claude_sessions.dart';
+import 'package:ruddr_server/src/generated/protocol.dart' show AgentKind;
 import 'package:ruddr_server/src/projects/repositories.dart';
 import 'package:ruddr_server/src/starts/starts.dart';
 
@@ -82,6 +85,7 @@ import 'live/shortcuts.dart';
 import 'live/stops.dart';
 import 'live/terminal.dart';
 import 'live/trust.dart';
+import 'live/way_in.dart';
 import 'live/work.dart';
 
 export 'live/shape.dart' show groupOf;
@@ -499,6 +503,9 @@ Future<List<String>?> _record(
       cli: cli,
       exports: exports,
       note: note,
+      then: live.kind == AgentKind.claude
+          ? (session) => lookForWayIn(session, note: note)
+          : null,
     );
   }
 
@@ -635,6 +642,11 @@ Future<List<String>?> _record(
     ),
   );
   note('$agent: ${written.length} recordings sanitized');
+  if (options.only.isEmpty) {
+    if (lookFor(live.kind) case final what?) {
+      note('$agent: a way in without typing: in its release notes, $what');
+    }
+  }
   return unmade;
 }
 

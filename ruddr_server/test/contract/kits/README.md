@@ -335,6 +335,15 @@ which hold the account's details, in the run's scratch folder
 (`--scratch`); `--recorded <agent>=<folder>` takes recordings made before.
 `test/contract/live_test.dart` holds the runner to it, on copies.
 
+At the work session's end, the run looks at whether Claude can be handed a
+message without typing it yet (S914, `tool/live/way_in.dart`): it hands its own
+Claude a few by a mod, code that runs inside its session, and says of each what
+it found, and `CHANGED` where 2.1.358 did otherwise: whether one at rest is
+taken, how the transcript marks it, whether a permission it gives counts as
+yours in auto mode, at rest and in a turn, and whether one goes in after an Esc.
+For the other agents it names what to look for in their release notes. No
+recording holds any of it, and it never fails the run.
+
 ## What stays a stand-in
 
 A stand-in of an agent stays only for what no live run can produce, and

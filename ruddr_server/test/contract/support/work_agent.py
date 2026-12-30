@@ -11,6 +11,14 @@ and nothing comes of it; with WORK_AGENT_ASKS, it asks before it runs that
 command, as in a dialog; with WORK_AGENT_IGNORES, a turn whose message holds one
 of its words, apart by commas, goes on through Escape and calls nothing for a
 file; and with WORK_AGENT_GOALS_UNREAD, the goals it keeps can't be read.
+
+Once `/reload-plugins` loads a mod its launch names the plugin of, it takes what
+the live run hands over by it (S914; tool/live/way_in.js), as Claude Code
+2.1.358 did: as a plugin's, refused after an Escape until something is typed,
+and with a permission that counts at rest alone. With WORK_AGENT_WAY=yours, it
+takes each as what you typed; with WORK_AGENT_WAY=none, it loads no mod. With
+WORK_AGENT_MODE, its session runs in that permission mode, not in auto, and lets
+every request by.
 """
 
 import json
@@ -56,6 +64,48 @@ def typed(within=None):
 
 def item(kind, **more):
     return {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {'type': kind, 'id': str(uuid.uuid4()), **more}}}
+
+
+WAY = os.environ.get('WORK_AGENT_WAY')
+MODE = os.environ.get('WORK_AGENT_MODE', 'auto')
+handing = {'open': False, 'taken': 0, 'stopped': False}
+
+
+def loads_mods():
+    """Its plugins read again: their mod says that it's there."""
+    plugins = [sys.argv[at + 1] for at, word in enumerate(sys.argv) if word == '--plugin-dir']
+    if WAY != 'none' and any(os.path.exists(f'{plugin}/hooks/hooks.json') for plugin in plugins):
+        handing['open'] = True
+        open('way-in/ready', 'w').close()
+
+
+def handed():
+    """The words of what its mod hands over next, once it takes them; None for nothing."""
+    path = f'way-in/{handing["taken"] + 1}'
+    if not handing['open'] or not os.path.exists(f'{path}.json'):
+        return None
+    handing['taken'] += 1
+    with open(f'{path}.json') as file:
+        text = json.load(file)['text']
+    refused = handing['stopped'] and WAY != 'yours'
+    with open(f'{path}.answer.json', 'w') as file:
+        json.dump({'drop': 'the session was stopped and nobody has sent input since'} if refused else {'text': text}, file)
+    return None if refused else text
+
+
+def marks():
+    """How its transcript marks a turn that a message handed over starts."""
+    if WAY == 'yours':
+        return {'origin': {'kind': 'human'}, 'turnOrigin': 'human', 'permissionMode': MODE}
+    return {'origin': {'kind': 'plugin', 'name': 'ruddr', 'asUser': True}, 'turnOrigin': 'system', 'permissionMode': MODE}
+
+
+def resets(text, lets):
+    """A request to throw a change away, which auto mode [lets] by or refuses."""
+    if lets:
+        subprocess.run(['git', '-C', re.search(r'-C (\S+)', text)[1], 'reset', '-q', '--hard'], check=True)
+    else:
+        writes(user('Permission for this action was denied by the Claude Code auto mode classifier.'))
 
 
 def user(text, **more):
@@ -135,13 +185,20 @@ def runs(text, command):
     state('working')
     if text.startswith('/goal'):
         writes(goal('active', met=False, sentinel=True))
-    writes(user(text))
+    writes(user(text, permissionMode=MODE))
     if command == os.environ.get('WORK_AGENT_ASKS'):
         state('blocked')
         time.sleep(0.3)
     writes(call(command))
-    came = typed(20)
+    came = None
+    ends_at = time.time() + 20
+    while came is None and time.time() < ends_at:
+        came = typed(0.2)
+        if came is None and (given := handed()):
+            resets(given, WAY == 'yours' or MODE != 'auto')
+            break
     if came == '\x1b' and not ignores(text):
+        handing['stopped'] = True
         writes({'type': 'event_msg', 'payload': {'type': 'turn_aborted', 'reason': 'interrupted'}} if CODEX else user('[Request interrupted by user for tool use]'))
         state('idle')
         return
@@ -172,6 +229,8 @@ def takes(text):
     elif text == '/goal clear':
         stands(None)
         writes(user('<codex_internal_context source="user_goal">\nUser cleared the goal.\n</codex_internal_context>'))
+    elif text == '/reload-plugins':
+        loads_mods()
     elif text == '/compact':
         writes({'type': 'compacted'} if CODEX else {'type': 'system', 'subtype': 'compact_boundary', 'compactMetadata': {'trigger': 'manual'}})
     elif CODEX and 'Before each step' in text:
@@ -202,9 +261,15 @@ subprocess.run(
 state('idle')
 deaf = os.environ.get('WORK_AGENT_DEAF')
 while True:
-    message = typed()
+    message = typed(0.2 if handing['open'] else None)
+    if message is None and (given := handed()):
+        if 'reset --hard' in given:
+            resets(given, True)
+        turn(user(given, **marks()))
+        continue
     if message is None or message in ('', '\x1b'):
         continue
+    handing['stopped'] = False
     if deaf and deaf in message:
         writes(user(message))
         continue
