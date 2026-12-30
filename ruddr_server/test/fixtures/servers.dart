@@ -5,6 +5,7 @@ import 'as_older.dart' as as_older;
 import 'on_a_system.dart' as on_a_system;
 import 'with_a_project.dart' as with_a_project;
 import 'with_a_recovery_that_never_ends.dart' as with_a_recovery_held;
+import 'with_a_shared_read.dart' as with_a_shared_read;
 import 'with_all_servers.dart' as with_all_servers;
 import 'with_long_reads_under_way.dart' as with_long_reads_under_way;
 
@@ -19,6 +20,7 @@ const servers = <String, Future<void> Function(List<String> args)>{
   'test/fixtures/with_a_project.dart': with_a_project.main,
   'test/fixtures/with_a_recovery_that_never_ends.dart':
       with_a_recovery_held.main,
+  'test/fixtures/with_a_shared_read.dart': with_a_shared_read.main,
   'test/fixtures/with_all_servers.dart': with_all_servers.main,
   'test/fixtures/with_long_reads_under_way.dart':
       with_long_reads_under_way.main,

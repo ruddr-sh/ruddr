@@ -757,11 +757,9 @@ Future<T> talkWith<T>(
 /// `agy usage` says why there (L317).
 final class AccountTalk {
   AccountTalk._(this._process, this._vendor) {
-    // Its ends fail quietly where no one waits on them, marked here, in the
-    // zone it began in, whatever zone fails them: the server's shutdown
-    // fails the reads under way from a zone of its own, and a handler of
-    // its own there would cross into theirs, where its error goes
-    // unhandled and ends the server (S580; [fail]).
+    // Its ends fail quietly where no one waits on them, marked here, whoever
+    // fails them, as the server's stop does the reads under way (S580;
+    // [fail]).
     for (final end in [_printed.future, _whole.future, _end.future]) {
       end.ignore();
     }

@@ -140,6 +140,7 @@ import 'src/machine/wsl_distro.dart';
 import 'src/machine/wsl_hold.dart';
 import 'src/machine/yours_alone.dart';
 import 'src/numbered_rows.dart';
+import 'src/one_zone.dart';
 import 'src/pages/page_pictures.dart';
 import 'src/raw_bodies.dart';
 import 'src/reads_aside.dart';
@@ -243,6 +244,18 @@ Future<Serverpod> run(
   String root = '',
 }) async {
   if (args case [startsArgument]) exit(await serveStarts(stdin, stdout));
+  return inOneZone(
+    () => _run(args, os: os, root: root),
+    log: (message) => stderr.writeln('server: $message'),
+  );
+}
+
+/// [run]'s server, in the one zone it lives in ([inOneZone]).
+Future<Serverpod> _run(
+  List<String> args, {
+  required MachineOs? os,
+  required String root,
+}) async {
   // Its spawner stands as long as it does, so no start ever forks it (S825).
   Starts.here.keep();
   WayBack? update;
@@ -2305,7 +2318,7 @@ Future<Serverpod> _start(
       log: (message) => stderr.writeln('pairing: $message'),
     );
   }
-  await onLoopbackOnly(pod.start);
+  await _serve(pod);
   // From here Serverpod hears a signal, and has it wait for its stop: before,
   // one ends the process as it comes.
   inTime = await EndsInTime.start();
@@ -2707,6 +2720,23 @@ Future<Serverpod> _start(
   unawaited(routines.follow());
   notSeen.follow();
   return pod;
+}
+
+/// Starts [pod]'s servers in the zone the server lives in (S971; [inOneZone]),
+/// on the loopback alone. Where one of them can't be, whether or not the API's
+/// is up, the server says why and ends, as Serverpod's own zone has it. A step of
+/// Serverpod's beside them that failed is in its log, and ends none: once they're
+/// all up it tells of that too, by the exit's code alone.
+Future<void> _serve(Serverpod pod) async {
+  try {
+    await onLoopbackOnly(() => pod.start(runInGuardedZone: false));
+  } on ExitException catch (error) {
+    if (error.message.isEmpty && pod.server.running) return;
+    if (error.message.isNotEmpty) stderr.writeln('server: ${error.message}');
+    await stdout.flush();
+    await stderr.flush();
+    exit(error.exitCode);
+  }
 }
 
 /// The run mode Serverpod takes from [args] and [environment]: `--mode`'s
