@@ -225,6 +225,62 @@ void main() {
         );
 
         test(
+          'when its row opens its review, '
+          'then its row has the server\'s own line after your notes (A675).',
+          () async {
+            final page = await harbor.world.reviews.openPull(
+              harbor.projectId,
+              11,
+            );
+
+            expect(page.notesLine, changesLine);
+          },
+        );
+
+        test(
+          'when you leave "Fix what each note says." after your notes on its review and the server restarts, '
+          'then its row still has your line (A675).',
+          () async {
+            final page = await harbor.world.reviews.openPull(
+              harbor.projectId,
+              11,
+            );
+            await harbor.world.pages.setNotesLine(
+              page.id!,
+              'Fix what each note says.',
+            );
+            await harbor.world.restart();
+
+            expect(
+              harbor.world.pages.rowOf(page.id!)!.notesLine,
+              'Fix what each note says.',
+            );
+          },
+        );
+
+        test(
+          'when you empty the line after your notes on its review while a device watches the pages, '
+          'then the device is told it\'s empty (A675).',
+          () async {
+            final page = await harbor.world.reviews.openPull(
+              harbor.projectId,
+              11,
+            );
+            final told = <String?>[];
+            final watching = harbor.world.pages
+                .watch(holdsNone: true)
+                .listen((event) => told.add(event.page?.notesLine));
+            addTearDown(watching.cancel);
+            await until(() => told.isNotEmpty, what: 'the pages listed');
+
+            await harbor.world.pages.setNotesLine(page.id!, '');
+            await until(() => told.length > 1, what: 'the page told');
+
+            expect(told.last, '');
+          },
+        );
+
+        test(
           'when its row opens its review twice, then both open the same page.',
           () async {
             final first = await harbor.world.reviews.openPull(
@@ -425,6 +481,108 @@ void main() {
             );
           });
         });
+
+        test(
+          'when you leave "Fix what each note says." after your notes and ask the coordinator, '
+          'then your line goes in your words, after your ask, and none goes after your notes (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(
+              page.id!,
+              'Fix what each note says.',
+            );
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              'Look at the moorings',
+            );
+
+            expect(
+              await nextAsk(harbor, coordinator),
+              askTyped(
+                'Look at the moorings${typedBlank}Fix what each note says.',
+                [url, mooringLine(harbor, page)],
+              ),
+            );
+          },
+        );
+
+        test(
+          'when you leave "Fix what each note says." after your notes and ask the coordinator with the words the box came with, '
+          'then your line alone is yours (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(
+              page.id!,
+              'Fix what each note says.',
+            );
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              asItCame,
+            );
+
+            expect(
+              await nextAsk(harbor, coordinator),
+              askTyped('Fix what each note says.', [
+                asItCame,
+                url,
+                mooringLine(harbor, page),
+              ]),
+            );
+          },
+        );
+
+        test(
+          'when you empty the line after your notes and ask the coordinator, '
+          'then your note\'s line is the message\'s last (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(page.id!, '');
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              'Look at the moorings',
+            );
+
+            expect(
+              await nextAsk(harbor, coordinator),
+              askTyped('Look at the moorings', [
+                url,
+                mooringLine(harbor, page),
+              ]),
+            );
+          },
+        );
+
+        test(
+          'when you leave "Fix what each note says." after your notes, ask the coordinator, take the review back and ask a second coordinator, '
+          'then your line goes to the second too (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(
+              page.id!,
+              'Fix what each note says.',
+            );
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              coordinator.chatId,
+              'Look at the moorings',
+            );
+            await nextAsk(harbor, coordinator);
+            await harbor.world.reviews.takeBack(page.id!);
+            final second = await harbor.world.coordinatorBeside(coordinator);
+            await harbor.world.reviews.giveTo(
+              page.id!,
+              second.chatId,
+              'Look at the moorings',
+            );
+
+            expect(
+              await nextAsk(harbor, second),
+              askTyped(
+                'Look at the moorings${typedBlank}Fix what each note says.',
+                [url, mooringLine(harbor, page)],
+              ),
+            );
+          },
+        );
 
         group(
           'when you ask the coordinator with the words the box came with,',

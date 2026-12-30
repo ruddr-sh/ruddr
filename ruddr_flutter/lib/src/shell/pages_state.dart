@@ -14,6 +14,7 @@ import '../model/chat_model.dart' show ChatPageState;
 import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/page_changes.dart';
+import '../model/project.dart' show ProjectId;
 import '../model/review.dart' show reviewDraftsOf;
 import 'chat_models.dart' show modelPagesProvider;
 import 'count_label.dart';
@@ -596,6 +597,37 @@ final pageNotesToSendProvider = Provider.autoDispose.family<int, PageId>((
             const <DecisionEntry>[],
       ),
   ]);
+});
+
+/// The page of project [ProjectId]'s issue [int], once it was opened in Ruddr
+/// (S591); null for none.
+final issuePageProvider = Provider.autoDispose
+    .family<AgentPage?, (ProjectId, int)>((ref, key) {
+      final (project, number) = key;
+      bool its(AgentPage page) =>
+          page.project == project && page.issue == number;
+      return ref.watch(
+            issuePagesProvider.select(
+              (pages) => pages.value?.where(its).firstOrNull,
+            ),
+          ) ??
+          ref.watch(
+            openedIssuePagesProvider.select(
+              (pages) => pages.values.where(its).firstOrNull,
+            ),
+          );
+    });
+
+/// How many of your notes on page [PageId] no agent was given yet, which go
+/// with an ask that gives it to one, waiting or not: an issue's go at once,
+/// and none of them went while no chat works on it (S591).
+final pageNotesToGiveProvider = Provider.autoDispose.family<int, PageId>((
+  ref,
+  id,
+) {
+  final page = ref.watch(agentPageProvider(id));
+  if (page == null) return 0;
+  return ref.watch(pageViewProvider(id)).value?.notGivenOn(page).length ?? 0;
 });
 
 /// How many of your notes wait to be sent on [page], as [view], its latest

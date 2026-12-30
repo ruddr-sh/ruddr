@@ -166,6 +166,7 @@ const asTheFakeDoes = {
   'readState',
   'closeState',
   'setReviewAsk',
+  'setNotesLine',
   'giveReview',
   'startReviewer',
   'takeReviewBack',

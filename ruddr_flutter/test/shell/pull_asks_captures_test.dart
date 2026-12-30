@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/ask_fields.dart';
 import '../support/captures.dart';
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart';
@@ -11,8 +12,9 @@ import '../support/system.dart';
 // coordinator to draw their As built from: the sheet from the row's
 // hover, New reviewer's card open in it, the review beside the lane
 // with Ask an agent in its head, its sheet with a note of yours going, and
-// the lane after Start reviewer, with its toast; and the sheet over the
-// button of the lane's lowest row, its card open (A429).
+// the lane after Start reviewer, with its toast; the sheet over the
+// button of the lane's lowest row, its card open (A429); and the line after
+// your notes changed, and emptied (A675).
 
 /// Larger desktop windows than the drawing's.
 const _wide = Size(1600, 900);
@@ -172,6 +174,94 @@ void main() {
       await askFromReview(tester);
 
       final size = await captureWindow(tester, 'project-prs-review-ask.dark');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, PR #5602's review with your note on the picker's lines 42 to 43 waiting, and the light theme, "
+    "when PR #5602's row is clicked, Ask an agent in its review's head is clicked, the line under the ask changed to Fix what each note says. Ask me before you touch the tests. and the window is captured, "
+    'then the capture is the size of a desktop drawing (A675).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarbor(tester, HarborAsk.backend(thread: [HarborAsk.note]));
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(
+        tester,
+        lineFieldIn(askSheet),
+        'Fix what each note says. Ask me before you touch the tests.',
+      );
+
+      final size = await captureWindow(
+        tester,
+        'project-prs-review-ask-changed',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, PR #5602's review with your note on the picker's lines 42 to 43 waiting, and the dark theme, "
+    "when PR #5602's row is clicked, Ask an agent in its review's head is clicked, the line under the ask changed to Fix what each note says. Ask me before you touch the tests. and the window is captured, "
+    'then the capture is the size of a desktop drawing (A675).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarbor(tester, HarborAsk.backend(thread: [HarborAsk.note]));
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(
+        tester,
+        lineFieldIn(askSheet),
+        'Fix what each note says. Ask me before you touch the tests.',
+      );
+
+      final size = await captureWindow(
+        tester,
+        'project-prs-review-ask-changed.dark',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, PR #5602's review with your note on the picker's lines 42 to 43 waiting, and the light theme, "
+    "when PR #5602's row is clicked, Ask an agent in its review's head is clicked, the line under the ask emptied and the window is captured, "
+    'then the capture is the size of a desktop drawing (A675).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarbor(tester, HarborAsk.backend(thread: [HarborAsk.note]));
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(tester, lineFieldIn(askSheet), '');
+
+      final size = await captureWindow(
+        tester,
+        'project-prs-review-ask-emptied',
+      );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs, PR #5602's review with your note on the picker's lines 42 to 43 waiting, and the dark theme, "
+    "when PR #5602's row is clicked, Ask an agent in its review's head is clicked, the line under the ask emptied and the window is captured, "
+    'then the capture is the size of a desktop drawing (A675).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarbor(tester, HarborAsk.backend(thread: [HarborAsk.note]));
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(tester, lineFieldIn(askSheet), '');
+
+      final size = await captureWindow(
+        tester,
+        'project-prs-review-ask-emptied.dark',
+      );
 
       expect(size, desktopDrawing);
     },

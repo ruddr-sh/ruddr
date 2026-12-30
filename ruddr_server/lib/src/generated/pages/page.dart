@@ -43,6 +43,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.droppedAt,
     this.issue,
     this.repository,
+    this.notesLineKept,
+    this.notesLine,
     this.title,
     this.waits,
     this.waitsSince,
@@ -74,6 +76,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? droppedAt,
     int? issue,
     String? repository,
+    String? notesLineKept,
+    String? notesLine,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -115,6 +119,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
           : _is.DateTimeJsonExtension.fromJson(jsonSerialization['droppedAt']),
       issue: jsonSerialization['issue'] as int?,
       repository: jsonSerialization['repository'] as String?,
+      notesLineKept: jsonSerialization['notesLineKept'] as String?,
+      notesLine: jsonSerialization['notesLine'] as String?,
       title: jsonSerialization['title'] as String?,
       waits: jsonSerialization['waits'] == null
           ? null
@@ -236,6 +242,18 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
   /// other page.
   String? repository;
 
+  /// What you left in the place of the line that goes after your notes on it
+  /// as they go with an ask, a review's or an issue's (A675; github.md, *The
+  /// box holds the ask*): empty once you emptied it, and null while it's the
+  /// server's own.
+  String? notesLineKept;
+
+  /// That line as it goes now, worked out each time the row is sent, never
+  /// kept in its table (A675): what you left there, empty where none goes, or
+  /// the server's own. Null for a file's page, whose notes go with no ask, and
+  /// from a server before A675, which takes none of yours.
+  String? notesLine;
+
   /// Its latest version's `<title>`, read from its folder each time the
   /// row is sent, never kept in its table: null for none.
   String? title;
@@ -278,6 +296,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     int? issue,
     String? repository,
+    String? notesLineKept,
+    String? notesLine,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince = const _is.$UndefinedDateTime(),
@@ -306,6 +326,8 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (issue != null) 'issue': issue,
       if (repository != null) 'repository': repository,
+      if (notesLineKept != null) 'notesLineKept': notesLineKept,
+      if (notesLine != null) 'notesLine': notesLine,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -334,6 +356,7 @@ abstract class Page implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (droppedAt != null) 'droppedAt': droppedAt?.toJson(),
       if (issue != null) 'issue': issue,
       if (repository != null) 'repository': repository,
+      if (notesLine != null) 'notesLine': notesLine,
       if (title != null) 'title': title,
       if (waits != null) 'waits': waits?.toJson(),
       if (waitsSince != null) 'waitsSince': waitsSince?.toJson(),
@@ -392,6 +415,8 @@ class _PageImpl extends Page {
     DateTime? droppedAt,
     int? issue,
     String? repository,
+    String? notesLineKept,
+    String? notesLine,
     String? title,
     _i1bp5t7n.WorkWaits? waits,
     DateTime? waitsSince,
@@ -416,6 +441,8 @@ class _PageImpl extends Page {
          droppedAt: droppedAt,
          issue: issue,
          repository: repository,
+         notesLineKept: notesLineKept,
+         notesLine: notesLine,
          title: title,
          waits: waits,
          waitsSince: waitsSince,
@@ -446,6 +473,8 @@ class _PageImpl extends Page {
     DateTime? droppedAt = const _is.$UndefinedDateTime(),
     Object? issue = _Undefined,
     Object? repository = _Undefined,
+    Object? notesLineKept = _Undefined,
+    Object? notesLine = _Undefined,
     Object? title = _Undefined,
     Object? waits = _Undefined,
     DateTime? waitsSince = const _is.$UndefinedDateTime(),
@@ -473,6 +502,10 @@ class _PageImpl extends Page {
           : droppedAt,
       issue: issue is int? ? issue : this.issue,
       repository: repository is String? ? repository : this.repository,
+      notesLineKept: notesLineKept is String?
+          ? notesLineKept
+          : this.notesLineKept,
+      notesLine: notesLine is String? ? notesLine : this.notesLine,
       title: title is String? ? title : this.title,
       waits: waits is _i1bp5t7n.WorkWaits? ? waits : this.waits,
       waitsSince: waitsSince is _is.UndefinedSentinel
@@ -586,6 +619,12 @@ class PageUpdateTable extends _is.UpdateTable<PageTable> {
     table.repository,
     value,
   );
+
+  _is.ColumnValue<String, String> notesLineKept(String? value) =>
+      _is.ColumnValue(
+        table.notesLineKept,
+        value,
+      );
 }
 
 class PageTable extends _is.Table<int?> {
@@ -673,6 +712,10 @@ class PageTable extends _is.Table<int?> {
     );
     repository = _is.ColumnString(
       'repository',
+      this,
+    );
+    notesLineKept = _is.ColumnString(
+      'notesLineKept',
       this,
     );
   }
@@ -781,6 +824,12 @@ class PageTable extends _is.Table<int?> {
   /// other page.
   late final _is.ColumnString repository;
 
+  /// What you left in the place of the line that goes after your notes on it
+  /// as they go with an ask, a review's or an issue's (A675; github.md, *The
+  /// box holds the ask*): empty once you emptied it, and null while it's the
+  /// server's own.
+  late final _is.ColumnString notesLineKept;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -803,6 +852,7 @@ class PageTable extends _is.Table<int?> {
     droppedAt,
     issue,
     repository,
+    notesLineKept,
   ];
 }
 

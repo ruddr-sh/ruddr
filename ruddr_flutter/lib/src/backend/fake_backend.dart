@@ -9154,6 +9154,41 @@ class FakeBackend implements Backend {
     _letGo(page, notes: notes);
   }
 
+  /// Whether the server takes a line of yours after your notes with an ask
+  /// (A675): one from before doesn't, and none of its pages names one.
+  bool takesNotesLine = true;
+
+  /// [page], a review's or an issue's, with the server's own line after its
+  /// notes, unless it names one.
+  AgentPage _withLine(AgentPage page) =>
+      takesNotesLine && page.notesLine == null
+      ? page.copyWith(notesLine: notesGoLine)
+      : page;
+
+  /// Each line kept after a page's notes, by its page, in order.
+  final notesLinesSet = <(PageId, String)>[];
+
+  /// Keeps [line] on page [id] as the server's `pages.setNotesLine` does, and
+  /// tells its row.
+  @override
+  Future<void> setNotesLine(PageId id, String line) async {
+    await _takesPageAct();
+    notesLinesSet.add((id, line));
+    _changePage(id, (page) => page.copyWith(notesLine: line));
+  }
+
+  /// What a give's message ends with (S567, S591): the words of each of your
+  /// notes on [page] no agent was given, then, with any, the line after them.
+  List<String> _notesGiving(AgentPage page) {
+    final notes = [
+      for (final entry
+          in _pageViews[page.id]?.notGivenOn(page) ?? const <PageEntry>[])
+        if (entry.kind == PageEntryKind.note) entry.words ?? '',
+    ];
+    final line = (page.notesLine ?? notesGoLine).trim();
+    return [...notes, if (notes.isNotEmpty && line.isNotEmpty) line];
+  }
+
   /// Sends what waits of page [id]'s notes as the server does.
   @override
   Future<void> sendPageNotes(PageId id) async {
@@ -9591,11 +9626,12 @@ class FakeBackend implements Backend {
   Future<AgentPage> openPull(ProjectId project, int number) async {
     pullsOpened.add((project, number));
     await pullOpensAfter;
-    final row =
+    final opened =
         _pullOpens[(project, number)] ??
         (throw Refused('no review of #$number'));
-    final listed = _pages.where((page) => page.id == row.id).firstOrNull;
+    final listed = _pages.where((page) => page.id == opened.id).firstOrNull;
     if (listed != null) return listed;
+    final row = _withLine(opened);
     _pageViews[row.id] ??= AgentPageView(page: row.id, version: 0, file: '');
     if (!pullOpensUnlisted) agentPages = [..._pages, row];
     return row;
@@ -9748,7 +9784,7 @@ class FakeBackend implements Backend {
   }
 
   /// The one message a give sends (S567): [ask], the PR's address, each of
-  /// your notes no agent was given, then, with notes, [notesGoLine].
+  /// your notes no agent was given, then the line after them ([_notesGiving]).
   String _givingOf(PageId page, String ask) {
     final row = _pages.firstWhere((each) => each.id == page);
     final project = _projects
@@ -9759,19 +9795,11 @@ class FakeBackend implements Backend {
         .firstOrNull
         ?.key
         .$2;
-    final view = _pageViews[page];
-    final notes = [
-      for (final entry in view?.thread ?? const <PageEntry>[])
-        if (entry.kind == PageEntryKind.note &&
-            entryNumberOf(entry.id) > row.watchedUpTo)
-          entry.words ?? '',
-    ];
     return [
       ask,
       if (project?.gitHub case final repository? when number != null)
         'https://github.com/$repository/pull/$number',
-      ...notes,
-      if (notes.isNotEmpty) notesGoLine,
+      ..._notesGiving(row),
     ].join('\n\n');
   }
 
@@ -11205,7 +11233,8 @@ class FakeBackend implements Backend {
   }
 
   /// The one message Start sends (S579): [ask], then the issue's number,
-  /// its title and its address.
+  /// its title and its address, then your notes on its page, if it has one
+  /// ([_notesGiving]).
   String _issueGivingOf(ProjectId project, int number, String ask) {
     final row = _issueRow(project, number);
     final repository = _projects
@@ -11215,6 +11244,8 @@ class FakeBackend implements Backend {
       ask,
       '#$number: ${row.title}',
       if (repository != null) 'https://github.com/$repository/issues/$number',
+      if (_issuePages[issuePageOf(number)] case final page?)
+        ..._notesGiving(page),
     ].join('\n\n');
   }
 
@@ -11699,16 +11730,18 @@ class FakeBackend implements Backend {
     if (_issuePages[id] case final opened?) return opened;
     _pageViews[id] ??= AgentPageView(page: id, version: 1, file: '');
     final name = _projects.firstWhere((each) => each.id == project).name;
-    final opened = _issuePages[id] = AgentPage(
-      id: id,
-      project: project,
-      topic: 'issue-${name.toLowerCase()}-$number',
-      chat: glance?.chat ?? row?.chat,
-      file: '',
-      latestVersion: 1,
-      kind: PageKind.issue,
-      title: glance?.title ?? row?.title,
-      issue: number,
+    final opened = _issuePages[id] = _withLine(
+      AgentPage(
+        id: id,
+        project: project,
+        topic: 'issue-${name.toLowerCase()}-$number',
+        chat: glance?.chat ?? row?.chat,
+        file: '',
+        latestVersion: 1,
+        kind: PageKind.issue,
+        title: glance?.title ?? row?.title,
+        issue: number,
+      ),
     );
     _issuePageChanges.add(null);
     return opened;

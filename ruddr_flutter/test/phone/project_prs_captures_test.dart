@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/ask_fields.dart';
 import '../support/captures.dart';
 import '../support/fixtures.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
@@ -335,6 +336,110 @@ void main() {
       await askFromReview(tester);
 
       final size = await captureWindow(tester, 'phone-prs-notes-ask.dark');
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the light theme, "
+    "when you tap Ask an agent at its review's foot, change the line under the ask to Fix what each note says. Ask me before you touch the tests. and the screen is captured, "
+    "then the capture is the size of the phone's screen (A675).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(
+        tester,
+        lineFieldIn(askSheet),
+        'Fix what each note says. Ask me before you touch the tests.',
+      );
+
+      final size = await captureWindow(
+        tester,
+        'phone-prs-notes-ask-changed.light',
+      );
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the dark theme, "
+    "when you tap Ask an agent at its review's foot, change the line under the ask to Fix what each note says. Ask me before you touch the tests. and the screen is captured, "
+    "then the capture is the size of the phone's screen (A675).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(
+        tester,
+        lineFieldIn(askSheet),
+        'Fix what each note says. Ask me before you touch the tests.',
+      );
+
+      final size = await captureWindow(
+        tester,
+        'phone-prs-notes-ask-changed.dark',
+      );
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the light theme, "
+    "when you tap Ask an agent at its review's foot, empty the line under the ask and the screen is captured, "
+    "then the capture is the size of the phone's screen (A675).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(tester, lineFieldIn(askSheet), '');
+
+      final size = await captureWindow(
+        tester,
+        'phone-prs-notes-ask-emptied.light',
+      );
+
+      expect(size, _screen);
+    },
+  );
+
+  testWidgets(
+    "Given #5602's review on the phone with your note on the picker waiting, in the dark theme, "
+    "when you tap Ask an agent at its review's foot, empty the line under the ask and the screen is captured, "
+    "then the capture is the size of the phone's screen (A675).",
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await startOnHarborPhone(
+        tester,
+        HarborAsk.backend(thread: [HarborAsk.note]),
+        size: _screen,
+      );
+      await openPullFromRow(tester, 5602);
+      await askFromReview(tester);
+      await writeIn(tester, lineFieldIn(askSheet), '');
+
+      final size = await captureWindow(
+        tester,
+        'phone-prs-notes-ask-emptied.dark',
+      );
 
       expect(size, _screen);
     },

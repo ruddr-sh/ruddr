@@ -21,8 +21,8 @@ const harbor = 3;
 const review = 40;
 
 /// PR #5602's review as the server tells it, held by chat [chatId], 0 for
-/// none.
-wire.Page reviewRow({int chatId = 0}) => wire.Page(
+/// none, the line after your notes on it [notesLine], none told unless given.
+wire.Page reviewRow({int chatId = 0, String? notesLine}) => wire.Page(
   id: review,
   projectId: harbor,
   topic: 'pr-harbor-dev-harbor-5602',
@@ -33,6 +33,7 @@ wire.Page reviewRow({int chatId = 0}) => wire.Page(
   openedAt: DateTime.utc(2026, 12, 20, 19),
   heldSince: DateTime.utc(2026, 12, 20, 19),
   kind: wire.PageKind.review,
+  notesLine: notesLine,
 );
 
 void main() {
@@ -77,6 +78,49 @@ void main() {
           ]);
         },
       );
+
+      test(
+        'when Fix what each note says. is kept after your notes on it, '
+        "then the server is asked to keep it on PR #5602's review (A675).",
+        () async {
+          await backendOver(
+            api,
+          ).setNotesLine(const PageId(review), 'Fix what each note says.');
+
+          expect(api.calls.last, [
+            'setNotesLine',
+            review,
+            'Fix what each note says.',
+          ]);
+        },
+      );
+
+      test(
+        "when the app opens PR #5602's review, the server telling no line after your notes, as an older one, "
+        'then the app has none of it to change (A675).',
+        () async {
+          final page = await backendOver(
+            api,
+          ).openPull(const ProjectId(harbor), 5602);
+
+          expect(page.notesLine, isNull);
+        },
+      );
+    },
+  );
+
+  test(
+    "Given the server keeping no line after your notes on PR #5602's review, as you emptied it, "
+    'when the app opens the review, '
+    'then the app has it empty (A675).',
+    () async {
+      final api = FakeApi()..pullPage = reviewRow(notesLine: '');
+
+      final page = await backendOver(
+        api,
+      ).openPull(const ProjectId(harbor), 5602);
+
+      expect(page.notesLine, '');
     },
   );
 

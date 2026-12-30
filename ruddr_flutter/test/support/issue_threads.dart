@@ -20,6 +20,8 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:ruddr_flutter/src/widgets/marked_words.dart';
 
 import 'app.dart' show ctrlEnter, drawingClock;
+import 'ask_fields.dart' show askFieldIn;
+import 'begun.dart' show heldIn;
 import 'cut_off.dart' show CutOff;
 import 'fixtures.dart';
 import 'issues.dart';
@@ -221,10 +223,8 @@ Future<void> clickStartInHead(WidgetTester tester) async {
 }
 
 /// What Start's sheet's box holds.
-String askInStart(WidgetTester tester) => tester
-    .widget<EditableText>(inStartSheet(find.byType(EditableText)))
-    .controller
-    .text;
+String askInStart(WidgetTester tester) =>
+    heldIn(tester, askFieldIn(startSheet));
 
 /// Clicks Undo in the toast that names where the issue went.
 Future<void> undoStart(WidgetTester tester) async {

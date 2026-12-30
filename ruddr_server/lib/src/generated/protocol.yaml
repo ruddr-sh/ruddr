@@ -233,6 +233,7 @@ pages:
   - note:
   - write:
   - setNotes:
+  - setNotesLine:
   - sendNotes:
   - delete:
   - edit:

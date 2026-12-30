@@ -353,11 +353,13 @@ class PostsOnce {
   /// they're back in the box, which says so, once Ruddr closed on them. With
   /// their answer lost they're the box's own again, their id beside them, so
   /// that what you write there since, or clear, is what stands after a
-  /// restart; with no words, the send itself keeps the id.
+  /// restart; with no words, the send itself keeps the id. They go once the
+  /// server has [first] ([DraftSync.sending]).
   Future<T> press<T>(
     KeptBox box, {
     required String what,
     required String words,
+    Future<void>? first,
     required Future<T> Function(BoxSends sends, String sendId) go,
   }) async {
     final keeps = _ref.read(keptSendsProvider);
@@ -395,7 +397,7 @@ class PostsOnce {
         );
     final sends = _ref
         .read(draftSyncProvider)
-        .sending(box, wentBefore: before != null);
+        .sending(box, wentBefore: before != null, first: first);
     try {
       final made = (await keeps.until(
         send,

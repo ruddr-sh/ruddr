@@ -4553,6 +4553,23 @@ class EndpointPages extends _isc.EndpointRef {
     },
   );
 
+  /// Keeps [line] as what goes after your notes on page [pageId], a review's
+  /// or an issue's, as they go to an agent with an ask (A675), in the place of
+  /// the server's own: empty, none goes. Every device's row has it
+  /// ([Page.notesLine]). An agent's process is refused (§20, Only the app
+  /// speaks for you).
+  _ida.Future<void> setNotesLine(
+    int pageId,
+    String line,
+  ) => caller.callServerEndpoint<void>(
+    'pages',
+    'setNotesLine',
+    {
+      'pageId': pageId,
+      'line': line,
+    },
+  );
+
   /// Send notes (S81): what waits of your notes on page [pageId] and its
   /// questions reaches its agent, in one `<ruddr-watch>` line. An agent's
   /// process is refused (§20, Only the app speaks for you).

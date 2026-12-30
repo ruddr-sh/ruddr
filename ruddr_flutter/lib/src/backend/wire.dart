@@ -992,6 +992,7 @@ AgentPage? agentPageOf(wire.Page row) => switch (row.id) {
     droppedAt: row.droppedAt,
     waitsOnYou: workWaitsOf(row.waits),
     waitsOnYouSince: row.waits == null ? null : row.waitsSince,
+    notesLine: row.notesLine,
   ),
   null => null,
 };

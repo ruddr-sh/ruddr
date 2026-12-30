@@ -474,24 +474,27 @@ final class _IssuePages {
   /// Gives [link]'s issue's page, if it has one, to the chat it links the
   /// issue to: it becomes that chat's, and your notes no agent was given
   /// count as given. Returns those notes as the chat's message holds them,
-  /// a line each, and where they stood before, for Undo; null for no page.
-  Future<({List<String> lines, int before})?> _given(IssueChat link) =>
-      _decisions._write(() async {
-        var page = _pageOf(_linkedBy(link));
-        if (page == null) return null;
-        final before = page.watchedUpTo;
-        if (page.holder != link.chatId) {
-          page = await _pages._moveTo(page, link.chatId, line: false);
-        }
-        final notes = await _pages._toGive(page);
-        if (notes.upTo > page.watchedUpTo) {
-          await _pages._update(
-            page.copyWith(watchedUpTo: notes.upTo),
-            (t) => [t.watchedUpTo],
-          );
-        }
-        return (lines: notes.lines, before: before);
-      });
+  /// a line each, what the page keeps of the line on them
+  /// ([Page.notesLineKept]), and where they stood before, for Undo; null for
+  /// no page.
+  Future<({List<String> lines, String? kept, int before})?> _given(
+    IssueChat link,
+  ) => _decisions._write(() async {
+    var page = _pageOf(_linkedBy(link));
+    if (page == null) return null;
+    final before = page.watchedUpTo;
+    if (page.holder != link.chatId) {
+      page = await _pages._moveTo(page, link.chatId, line: false);
+    }
+    final notes = await _pages._toGive(page);
+    if (notes.upTo > page.watchedUpTo) {
+      await _pages._update(
+        page.copyWith(watchedUpTo: notes.upTo),
+        (t) => [t.watchedUpTo],
+      );
+    }
+    return (lines: notes.lines, kept: page.notesLineKept, before: before);
+  });
 
   /// The issue [link] gives to its chat.
   static _IssueKey _linkedBy(IssueChat link) => (

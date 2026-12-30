@@ -89,6 +89,16 @@ fields:
   ### of its own for that one's issue of the same number. Null for any
   ### other page.
   repository: String?
+  ### What you left in the place of the line that goes after your notes on it
+  ### as they go with an ask, a review's or an issue's (A675; github.md, *The
+  ### box holds the ask*): empty once you emptied it, and null while it's the
+  ### server's own.
+  notesLineKept: String?, scope=serverOnly
+  ### That line as it goes now, worked out each time the row is sent, never
+  ### kept in its table (A675): what you left there, empty where none goes, or
+  ### the server's own. Null for a file's page, whose notes go with no ask, and
+  ### from a server before A675, which takes none of yours.
+  notesLine: String?, !persist
   ### Its latest version's `<title>`, read from its folder each time the
   ### row is sent, never kept in its table: null for none.
   title: String?, !persist

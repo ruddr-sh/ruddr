@@ -11,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 
 import '../support/app.dart';
+import '../support/ask_fields.dart' show askFieldIn;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/decision_fixtures.dart';
 import '../support/decision_panel.dart' hide wordsIn;
@@ -76,7 +77,7 @@ Finder get glanceField => find.descendant(
 );
 
 /// Ask an agent's box's field.
-Finder get askField => inAskSheet(find.byType(EditableText));
+Finder get askField => askFieldIn(askSheet);
 
 void main() {
   readsSemantics();

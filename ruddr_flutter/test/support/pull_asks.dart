@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' show Divider;
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -146,16 +145,14 @@ int sheetLinesUnder(WidgetTester tester, String words) {
       .length;
 }
 
-/// Whether [words] in Ask an agent's sheet read whole, on as many lines as
-/// they take, none of them cut.
-bool readsWhole(WidgetTester tester, String words) => !tester
-    .renderObject<RenderParagraph>(
-      find.descendant(
-        of: inAskSheet(find.text(words)),
-        matching: find.byType(RichText),
-      ),
-    )
-    .didExceedMaxLines;
+/// Whether [words] in a field of Ask an agent's sheet read whole, on as many
+/// lines as they take, none of them out of its room.
+bool readsWhole(WidgetTester tester, String words) =>
+    tester
+        .state<EditableTextState>(inAskSheet(find.text(words)))
+        .renderEditable
+        .maxScrollExtent ==
+    0;
 
 /// The lane's scroll, by how far down it stands.
 double laneScrolled(WidgetTester tester) => tester

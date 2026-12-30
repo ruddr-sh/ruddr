@@ -2431,6 +2431,10 @@ class FakeApi implements ServerApi {
       calls.add(['setPageNotes', pageId, notes]);
 
   @override
+  Future<void> setNotesLine(int pageId, String line) async =>
+      calls.add(['setNotesLine', pageId, line]);
+
+  @override
   Future<void> sendPageNotes(int pageId) async =>
       calls.add(['sendPageNotes', pageId]);
 

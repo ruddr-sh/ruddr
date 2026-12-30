@@ -539,6 +539,59 @@ void main() {
           await noteOn(harbor, page, 'issue', 'Who books it?');
         });
 
+        test(
+          'when you leave "Answer both." after your notes on #5 and start it in the coordinator with "Work on it.", '
+          'then your words are "Work on it." and your line, and all the rest is Ruddr\'s, your notes its last (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(page.id!, 'Answer both.');
+            await harbor.world.reviews.giveIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              'Work on it.',
+            );
+
+            final typed = await typedAboutFive(
+              harbor,
+              coordinator.agent.id,
+              count: 1,
+            );
+            expect(
+              typed.single,
+              allOf(
+                startsWith(
+                  'Work on it.${typedBlank}Answer both.$typedBlank<ruddr-ask>\n',
+                ),
+                endsWith('“Who books it?”\n</ruddr-ask>'),
+              ),
+            );
+          },
+        );
+
+        test(
+          'when you empty the line after your notes on #5 and start it in the coordinator with "Work on it.", '
+          'then its message ends with your notes (A675).',
+          () async {
+            await harbor.world.pages.setNotesLine(page.id!, '');
+            await harbor.world.reviews.giveIssueTo(
+              harbor.projectId,
+              5,
+              coordinator.chatId,
+              'Work on it.',
+            );
+
+            final typed = await typedAboutFive(
+              harbor,
+              coordinator.agent.id,
+              count: 1,
+            );
+            expect(
+              typed.single,
+              endsWith('“Who books it?”\n</ruddr-ask>'),
+            );
+          },
+        );
+
         group('when you start #5 in the coordinator with "Work on it.",', () {
           late List<String> typed;
 

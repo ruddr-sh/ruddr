@@ -72,6 +72,26 @@ void main() {
             await world.pages.setNotes(pageId, PageNotes.together);
           });
 
+          test(
+            'when a line is kept after its notes, '
+            'then it\'s refused, as its notes go with no ask (A675).',
+            () async {
+              await expectLater(
+                world.pages.setNotesLine(pageId, 'Fix what each note says.'),
+                throwsA(
+                  isA<AgentException>().having(
+                    (e) => (e.kind, e.message),
+                    'its refusal',
+                    (
+                      AgentErrorKind.invalid,
+                      'design is a file\'s page: its notes go with no ask',
+                    ),
+                  ),
+                ),
+              );
+            },
+          );
+
           group(
             'when you note "Fewer?" on #rules, "Bigger?" on #cards and "And the App tab?" in n1, '
             'and you note A "Docked." on layout/p1, a decision off the page,',
