@@ -2040,7 +2040,7 @@ class _Band extends HookConsumerWidget {
         : null;
     final words = switch (kind) {
       _BandKind.goes =>
-        '${look.chat} goes on with ${decision.goesOnWith}. '
+        '${_goesOnMeanwhile(decision, look.chat, decision.goesOnWith!)}. '
             'Another answer redoes what it built on ${decision.goesOnWith}.',
       _BandKind.answered when check =>
         'You ${decision.checkAnswer.youGave} ${_when(at!, now)}, so it '
@@ -2687,7 +2687,7 @@ class _Says {
         ['Your answer', ?look.answeredWhen].join(', ')
       else if (had > 0 && (counted || settled))
         '${countLabel(had, 'capture')}${settled ? ', frozen' : ''}',
-      if (goesOn) '${look.chat} goes on with this one',
+      if (goesOn) _goesOnMeanwhile(decision, look.chat, 'this one'),
       if (notes > 0) countLabel(notes, 'note'),
     ];
   }
@@ -2696,6 +2696,13 @@ class _Says {
   Color ink(Palette palette) => gone || withdrawn ? palette.ink3 : palette.ink;
   Color words(Palette palette) => gone ? palette.ink3 : palette.ink2;
 }
+
+/// That [chat] goes on with [option] of [decision], and, while you haven't
+/// answered it, that it's until you do: the option needn't be the one its
+/// agent recommends (the owner, 2026-12-28; L728).
+String _goesOnMeanwhile(Decision decision, String chat, String option) =>
+    '$chat goes on with $option'
+    '${decision.answered == null ? ' until you answer' : ''}';
 
 /// The tick of an option that is chosen, or yours ([_Says.ticked]).
 class _Tick extends StatelessWidget {

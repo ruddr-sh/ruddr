@@ -109,14 +109,14 @@ void main() {
   testWidgets(
     'Given P17, its agent going on with A, '
     'when it shows in the side panel, '
-    'then its band says Design pages goes on with A and what another answer redoes.',
+    'then its band says Design pages goes on with A until you answer, and what another answer redoes.',
     (tester) async {
       await showDecision(tester, p17Goes(), DecisionsPage.p17.id);
 
       expect(
         inPanel(
           find.text(
-            'Design pages goes on with A. '
+            'Design pages goes on with A until you answer. '
             'Another answer redoes what it built on A.',
           ),
         ),
@@ -127,17 +127,49 @@ void main() {
 
   testWidgets('Given P17, its agent going on with A, '
       'when it shows in the side panel, '
-      'then A says Design pages goes on with it.', (tester) async {
+      'then A says Design pages goes on with it until you answer.', (
+    tester,
+  ) async {
     await showDecision(tester, p17Goes(), DecisionsPage.p17.id);
 
     expect(
       inOption(
         "A. What's new and needs your move",
-        'Design pages goes on with this one',
+        'Design pages goes on with this one until you answer',
       ),
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'Given P17, its agent going on with A, and your answer C with it, '
+    'when it shows in the side panel, '
+    'then A says Design pages goes on with it, and no longer until when.',
+    (tester) async {
+      await showDecision(
+        tester,
+        DecisionsPage.backend(
+          decisions: DecisionsPage.decisionsWith(
+            DecisionsPage.p17.copyWith(
+              waitsOn: () => WaitsOn.agent,
+              answered: () => const [
+                TitledOption('C', 'Your whole review queue'),
+              ],
+            ),
+          ),
+        ),
+        DecisionsPage.p17.id,
+      );
+
+      expect(
+        inOption(
+          "A. What's new and needs your move",
+          'Design pages goes on with this one',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets("Given Observações's screen, a check its agent goes on without, "
       'when it shows in the side panel, '
