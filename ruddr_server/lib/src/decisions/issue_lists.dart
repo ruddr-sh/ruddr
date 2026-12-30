@@ -371,7 +371,13 @@ final class _IssueLists {
     }
     final kept = links[key]?.chatId == chatId
         ? links[key]!
-        : await _link(projectId, key, chatId, started: false);
+        : await _link(
+            projectId,
+            key,
+            chatId,
+            title: issue.row.title,
+            started: false,
+          );
     try {
       await _hand(kept, issue, ask, chips, attempt);
     } on Object {
@@ -544,6 +550,7 @@ final class _IssueLists {
         projectId,
         key,
         started.chatId,
+        title: issue.row.title,
         started: true,
         firstNote: noted?.entry.id,
       );
@@ -637,6 +644,34 @@ final class _IssueLists {
           link.number,
     ];
   }
+
+  /// The cards of the issues Start gave chat [chatId] (A688): each at the time
+  /// you pressed it, for as long as the chat has the issue.
+  List<ChatItem> _cardsIn(int chatId) => [
+    for (final links in _links.values)
+      for (final link in links.values)
+        if (link.chatId == chatId) ?_cardOf(link),
+  ];
+
+  /// [link]'s card in its chat; null for one made before the server kept its
+  /// title, as nothing is made up for a chat from before.
+  static ChatItem? _cardOf(IssueChat link) => switch (link.title) {
+    final title? => ChatItem(
+      id: 'issue:${link.id}',
+      kind: ChatItemKind.issueCard,
+      truncated: false,
+      running: false,
+      queued: false,
+      issue: IssueGiven(
+        projectId: link.projectId,
+        repository: link.repository,
+        number: link.number,
+        title: title,
+      ),
+      at: link.at,
+    ),
+    null => null,
+  };
 
   /// The issue last started in chat [chatId], of those its row names
   /// ([issuesOf]), and when, as its row says it until someone writes there
@@ -1402,12 +1437,14 @@ final class _IssueLists {
 
   /// Links project [projectId]'s issue [key], its repository, in lower
   /// case, and its number, to chat [chatId], in place of a link that
-  /// stands, [started] when Start made the chat, with the [firstNote] it
-  /// started with; its row and the chat's are told.
+  /// stands, by its [title] now, [started] when Start made the chat, with the
+  /// [firstNote] it started with; its row and the chat's are told, and its card
+  /// comes into the chat.
   Future<IssueChat> _link(
     int projectId,
     (String, int) key,
     int chatId, {
+    required String title,
     required bool started,
     String? firstNote,
   }) async {
@@ -1429,17 +1466,19 @@ final class _IssueLists {
             started: started,
             at: _decisions._now().toUtc(),
             firstNote: firstNote,
+            title: title,
           ),
         );
       },
     );
     links[key] = row;
+    _decisions._tellLine(chatId, _cardOf(row)!);
     _linkMoved(projectId, key, [?held?.chatId, chatId]);
     return row;
   }
 
   /// Takes project [projectId]'s issue [key]'s link back; its row and its
-  /// chat's are told.
+  /// chat's are told, and its card leaves the chat.
   Future<void> _unlink(int projectId, (String, int) key) async {
     final links = await _linksOf(projectId);
     final held = links.remove(key);
@@ -1447,6 +1486,9 @@ final class _IssueLists {
     await _decisions.withSession(
       (session) => IssueChat.db.deleteRow(session, held),
     );
+    if (_cardOf(held) case final card?) {
+      _decisions._lineWent(held.chatId, card.id);
+    }
     _linkMoved(projectId, key, [held.chatId]);
   }
 

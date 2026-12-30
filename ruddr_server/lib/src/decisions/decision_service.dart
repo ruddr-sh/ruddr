@@ -478,6 +478,9 @@ final class DecisionService {
   /// Each chat's cards and lines, as each comes ([chatLines]).
   final _chatLines = TellsInOrder<({int chatId, ChatItem line})>();
 
+  /// Each card that left its chat ([linesGone]).
+  final _linesGone = TellsInOrder<({int chatId, String id})>();
+
   /// The order the decisions' and the pages' watchers are told in, and
   /// join in (S155): after your reply, as the writes stored it.
   late final _inOrder = ToldInOrder(log: _log);
@@ -850,6 +853,7 @@ final class DecisionService {
     await projectPages.close();
     await wholeProjectPages.close();
     await _chatLines.close();
+    await _linesGone.close();
     await _typingEnded.close();
     await _serverAnswers.close();
     await _answers.close();
@@ -2516,9 +2520,9 @@ final class DecisionService {
     }
   }
 
-  /// The lines chat [chatId] takes from its own decisions and the pages it
-  /// holds. Its decisions', those its agent opened (decisions.md, Thread
-  /// and patch): each one's card, at its open
+  /// The lines chat [chatId] takes from its own decisions, the pages it holds
+  /// and the issues Start gave it. Its decisions', those its agent opened
+  /// (decisions.md, Thread and patch): each one's card, at its open
   /// time, then a line for each of your notes and answers and each of its
   /// patches, at its time, never a copy of the talk; none for the settle,
   /// a link or a reply. By time, and a Send's, at its one time, at the
@@ -2540,6 +2544,8 @@ final class DecisionService {
       for (final (:line, place: _) in _inChatOrder([
         ...lines,
         ...await pages._chatLinesOf(chatId),
+        for (final card in reviews._issueLists._cardsIn(chatId))
+          (line: card, place: null),
       ], (placed) => placed))
         line,
     ];
@@ -2590,6 +2596,10 @@ final class DecisionService {
   /// its decision opens, a line as its entry is added, and a note's that
   /// waited with its page's as it's sent (S81).
   Stream<({int chatId, ChatItem line})> get chatLines => _chatLines.stream;
+
+  /// Each of [chatLines] that left its chat, by its id: an issue's card, as
+  /// Undo takes the issue back (A688).
+  Stream<({int chatId, String id})> get linesGone => _linesGone.stream;
 
   /// Each new entry of every decision's thread, as it is taken (S51's
   /// calls).
@@ -2962,6 +2972,10 @@ final class DecisionService {
         },
         ChatItemKind.pageCard => switch (pages.rowOf(card.pageId!)) {
           final page? => (name: page.title ?? page.topic, code: null),
+          null => null,
+        },
+        ChatItemKind.issueCard => switch (card.issue) {
+          final issue? => (name: issue.title, code: '#${issue.number}'),
           null => null,
         },
         _ => null,
@@ -4695,10 +4709,16 @@ final class DecisionService {
   }
 
   /// Tells [chatLines] [line], of [row]'s chat.
-  void _tellChat(Decision row, ChatItem line) => _inOrder.tell(() {
-    if (!_chatLines.isClosed) {
-      _chatLines.add((chatId: row.chatId, line: line));
-    }
+  void _tellChat(Decision row, ChatItem line) => _tellLine(row.chatId, line);
+
+  /// Tells [chatLines] [line], of chat [chatId].
+  void _tellLine(int chatId, ChatItem line) => _inOrder.tell(() {
+    if (!_chatLines.isClosed) _chatLines.add((chatId: chatId, line: line));
+  });
+
+  /// Tells [linesGone] that line [id] left chat [chatId].
+  void _lineWent(int chatId, String id) => _inOrder.tell(() {
+    if (!_linesGone.isClosed) _linesGone.add((chatId: chatId, id: id));
   });
 
   /// A line of a thread, as the app gets it.

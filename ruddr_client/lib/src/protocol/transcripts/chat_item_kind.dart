@@ -267,6 +267,12 @@ enum ChatItemKind implements _isc.SerializableModel {
   /// records, at `at`, when it was back, with id `disk:<id>`; from when to
   /// when in disk. "Your PC's disk took no writes from 21:39 to 22:10".
   diskOutage,
+
+  /// An issue Start gave this chat (A688; github.md, *Issues*), at `at`,
+  /// when you pressed Start, from the server's records (IssueChat): the
+  /// issue in issue; with id `issue:<id>`. Its card, as a review's is a
+  /// [pageCard]'s. Undo takes it away.
+  issueCard,
   unknown;
 
   static ChatItemKind fromJson(String name) {
@@ -371,6 +377,8 @@ enum ChatItemKind implements _isc.SerializableModel {
         return ChatItemKind.stopped;
       case 'diskOutage':
         return ChatItemKind.diskOutage;
+      case 'issueCard':
+        return ChatItemKind.issueCard;
       case 'unknown':
         return ChatItemKind.unknown;
       default:

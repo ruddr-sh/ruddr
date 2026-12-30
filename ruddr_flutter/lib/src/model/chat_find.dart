@@ -20,9 +20,10 @@ enum FoundKind {
   /// A message its agent sent another.
   mailOut,
 
-  /// A decision, a page or a thread of the chat's, by its name.
+  /// A decision, a page, an issue or a thread of the chat's, by its name.
   decision,
   page,
+  issue,
   thread,
 
   /// A file or an image a message of yours carried, by its name.

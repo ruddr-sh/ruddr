@@ -262,7 +262,7 @@ class LargestChatView {
   /// a line, however long.
   double leastOf(ThreadEntry entry) => switch (entry) {
     Bubble() => bubbleExtra + lineHeight,
-    DecisionCardPiece() || PageCardPiece() => cardHeight,
+    DecisionCardPiece() || PageCardPiece() || IssueCardPiece() => cardHeight,
     _ => rowHeight,
   };
 }

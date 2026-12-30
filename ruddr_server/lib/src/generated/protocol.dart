@@ -254,6 +254,7 @@ import 'github/issue_copy_comment.dart' as _iln68t9t;
 import 'github/issue_copy_read.dart' as _ir3plvk2;
 import 'github/issue_found.dart' as _i8w51v2d;
 import 'github/issue_found_in.dart' as _idumqfu9;
+import 'github/issue_given.dart' as _ixcvq8ny;
 import 'github/issue_glance.dart' as _idvieb44;
 import 'github/issue_group.dart' as _iftmie1b;
 import 'github/issue_looks.dart' as _impy0val;
@@ -742,6 +743,7 @@ export 'github/issue_copy_comment.dart';
 export 'github/issue_copy_read.dart';
 export 'github/issue_found.dart';
 export 'github/issue_found_in.dart';
+export 'github/issue_given.dart';
 export 'github/issue_glance.dart';
 export 'github/issue_group.dart';
 export 'github/issue_looks.dart';
@@ -1245,6 +1247,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ir3plvk2.IssueCopyRead>,
           _is.getType<_i8w51v2d.IssueFound>,
           _is.getType<_idumqfu9.IssueFoundIn>,
+          _is.getType<_ixcvq8ny.IssueGiven>,
           _is.getType<_idvieb44.IssueGlance>,
           _is.getType<_iftmie1b.IssueGroup>,
           _is.getType<_impy0val.IssueLooks>,
@@ -1734,6 +1737,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<_ir3plvk2.IssueCopyRead?>,
           _is.getType<_i8w51v2d.IssueFound?>,
           _is.getType<_idumqfu9.IssueFoundIn?>,
+          _is.getType<_ixcvq8ny.IssueGiven?>,
           _is.getType<_idvieb44.IssueGlance?>,
           _is.getType<_iftmie1b.IssueGroup?>,
           _is.getType<_impy0val.IssueLooks?>,
@@ -2477,6 +2481,7 @@ class Protocol extends _is.DatabaseSerializationManager
           'IssueCopyRead',
           'IssueFound',
           'IssueFoundIn',
+          'IssueGiven',
           'IssueGlance',
           'IssueGroup',
           'IssueLooks',
@@ -5696,6 +5701,12 @@ class Protocol extends _is.DatabaseSerializationManager
         ),
         _isp.ColumnDefinition(
           name: 'firstNote',
+          columnType: _isp.ColumnType.text,
+          isNullable: true,
+          dartType: 'String?',
+        ),
+        _isp.ColumnDefinition(
+          name: 'title',
           columnType: _isp.ColumnType.text,
           isNullable: true,
           dartType: 'String?',
@@ -11694,6 +11705,9 @@ class Protocol extends _is.DatabaseSerializationManager
     if (t == _idumqfu9.IssueFoundIn) {
       return _idumqfu9.IssueFoundIn.fromJson(data) as T;
     }
+    if (t == _ixcvq8ny.IssueGiven) {
+      return _ixcvq8ny.IssueGiven.fromJson(data) as T;
+    }
     if (t == _idvieb44.IssueGlance) {
       return _idvieb44.IssueGlance.fromJson(data) as T;
     }
@@ -13250,6 +13264,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (t == _is.getType<_idumqfu9.IssueFoundIn?>()) {
       return (data != null ? _idumqfu9.IssueFoundIn.fromJson(data) : null) as T;
+    }
+    if (t == _is.getType<_ixcvq8ny.IssueGiven?>()) {
+      return (data != null ? _ixcvq8ny.IssueGiven.fromJson(data) : null) as T;
     }
     if (t == _is.getType<_idvieb44.IssueGlance?>()) {
       return (data != null ? _idvieb44.IssueGlance.fromJson(data) : null) as T;
@@ -16135,6 +16152,7 @@ class Protocol extends _is.DatabaseSerializationManager
       _ir3plvk2.IssueCopyRead => 'IssueCopyRead',
       _i8w51v2d.IssueFound => 'IssueFound',
       _idumqfu9.IssueFoundIn => 'IssueFoundIn',
+      _ixcvq8ny.IssueGiven => 'IssueGiven',
       _idvieb44.IssueGlance => 'IssueGlance',
       _iftmie1b.IssueGroup => 'IssueGroup',
       _impy0val.IssueLooks => 'IssueLooks',
@@ -16839,6 +16857,8 @@ class Protocol extends _is.DatabaseSerializationManager
         return 'IssueFound';
       case _idumqfu9.IssueFoundIn():
         return 'IssueFoundIn';
+      case _ixcvq8ny.IssueGiven():
+        return 'IssueGiven';
       case _idvieb44.IssueGlance():
         return 'IssueGlance';
       case _iftmie1b.IssueGroup():
@@ -18035,6 +18055,9 @@ class Protocol extends _is.DatabaseSerializationManager
     }
     if (dataClassName == 'IssueFoundIn') {
       return deserialize<_idumqfu9.IssueFoundIn>(data['data']);
+    }
+    if (dataClassName == 'IssueGiven') {
+      return deserialize<_ixcvq8ny.IssueGiven>(data['data']);
     }
     if (dataClassName == 'IssueGlance') {
       return deserialize<_idvieb44.IssueGlance>(data['data']);

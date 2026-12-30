@@ -72,6 +72,12 @@ Future<void> tapIssueRow(WidgetTester tester, int number) async {
   await waitOutMotion(tester);
 }
 
+/// Presses issue [number]'s row on the phone until its menu's sheet stands.
+Future<void> pressIssueLong(WidgetTester tester, int number) async {
+  await tester.longPress(issueRow(number));
+  await waitOutMotion(tester);
+}
+
 /// Goes back, as Android's Back does, whose word reaches the screen a
 /// moment after it's told.
 Future<void> goBack(WidgetTester tester) async {

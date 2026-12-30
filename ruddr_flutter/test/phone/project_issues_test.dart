@@ -80,12 +80,6 @@ List<String> issueRowRead(WidgetTester tester, int number) {
   ];
 }
 
-/// Presses issue [number]'s row on the phone until its menu's sheet stands.
-Future<void> pressIssueLong(WidgetTester tester, int number) async {
-  await tester.longPress(issueRow(number));
-  await waitOutMotion(tester);
-}
-
 /// What the row's menu's sheet reads, in order.
 List<String> menuRead(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(

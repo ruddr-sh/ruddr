@@ -1595,8 +1595,8 @@ Future<Serverpod> _start(
     log: diskWrites.once((message) => stderr.writeln('words: $message')),
   );
   pod.experimental.shutdownTasks.addTask('Words', words.close);
-  // What was said in a chat, found by its words, with its decisions, pages
-  // and threads by their names (S758), and in every one (S836).
+  // What was said in a chat, found by its words, with its decisions, pages,
+  // issues and threads by their names (S758), and in every one (S836).
   final finds = RuddrServices.finds = ChatFinds(
     transcripts: transcripts,
     kept: words,

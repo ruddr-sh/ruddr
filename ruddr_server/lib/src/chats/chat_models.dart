@@ -246,6 +246,12 @@ final class ChatModels {
             (recorded) => _items(recorded.chatId, [recorded.line]),
           ),
         )
+        // An issue's card goes with Undo (A688).
+        ..add(
+          decisions.linesGone.listen(
+            (gone) => _items(gone.chatId, const [], removed: [gone.id]),
+          ),
+        )
         ..add(decisions.moved.listen(_onDecision))
         ..add(decisions.pages.moved.listen(_onPage))
         // The threads where its agent answered you (S356).

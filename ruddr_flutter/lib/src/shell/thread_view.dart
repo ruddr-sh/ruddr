@@ -72,6 +72,7 @@ import 'page_card.dart';
 import 'in_turn.dart';
 import 'info_run.dart';
 import 'interrupted.dart';
+import 'issue_card.dart';
 import 'last_answer.dart';
 import 'live_line.dart';
 import 'margin.dart' show AgentNote, YourNote;
@@ -2650,6 +2651,8 @@ class _EntryState extends ConsumerState<_Entry>
               now: now,
               ringed: _draws.ringed,
             ),
+            // The issue you gave it by Start (A688).
+            IssueCardPiece(:final item) => IssueCardView(card: item, now: now),
             // What its agent runs on from here, with when (picker.md).
             RunsOnLine(:final item) => InfoLineRow(
               glyph: Glyphs.tune,

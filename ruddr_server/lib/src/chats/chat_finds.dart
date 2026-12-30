@@ -157,15 +157,16 @@ final class ChatFinds {
     }
   }
 
-  /// The decisions, pages and threads among [recorded], a chat's lines, whose
-  /// names hold [words], or whose code they are, typed alone, the newest
-  /// first.
+  /// The decisions, pages, issues and threads among [recorded], a chat's
+  /// lines, whose names hold [words], or whose code they are, typed alone, the
+  /// newest first.
   List<ChatFoundItem> _cardsIn(List<ChatItem> recorded, FindWords words) {
     final found = <ChatFoundItem>[];
     for (final card in recorded) {
       final kind = switch (card.kind) {
         ChatItemKind.decisionCard => ChatFoundKind.decision,
         ChatItemKind.pageCard => ChatFoundKind.page,
+        ChatItemKind.issueCard => ChatFoundKind.issue,
         ChatItemKind.threadLine => ChatFoundKind.thread,
         _ => null,
       };

@@ -25,7 +25,6 @@ import '../support/review_marks.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
-import 'project_issues_test.dart' show pressIssueLong;
 
 // Each of the phone's menus whose opener can go while it's open (A570;
 // loading.md, *Out of reach*), as a row leaves its list or a head loses what

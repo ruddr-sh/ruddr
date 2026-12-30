@@ -40,6 +40,7 @@ import 'package:flutter/foundation.dart'
         listEquals,
         protected,
         setEquals;
+import 'package:ruddr_client/asks.dart' show issueAsk;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
 import 'package:ruddr_client/message_words.dart'
@@ -11095,8 +11096,10 @@ class FakeBackend implements Backend {
       issueStartRefusal = null;
       throw refusal;
     }
+    // As the server does, before the message goes.
+    _linkIssue(project, number, chat, at: _pressedNow());
     await send(chat, _issueGivingOf(project, number, ask), chips: chips);
-    _linkIssue(project, number, chat);
+    _yoursAlone(chat, number, ask, chips);
   });
 
   @override
@@ -11120,6 +11123,7 @@ class FakeBackend implements Backend {
       throw refusal;
     }
     final row = _issueRow(project, number);
+    final pressed = _pressedNow();
     final chat = await launch(
       kind: kind,
       folder: _projects.firstWhere((each) => each.id == project).folder,
@@ -11141,8 +11145,12 @@ class FakeBackend implements Backend {
       name: startedNameOf(row.title),
     );
     issueCoordinatorsStarted.add((project, number, chat));
-    if (note != null) _issuePageOf(project, number);
-    _linkIssue(project, number, chat);
+    if (note == null) {
+      _yoursAlone(chat, number, ask, chips);
+    } else {
+      _issuePageOf(project, number);
+    }
+    _linkIssue(project, number, chat, at: pressed);
     if (note != null) {
       issueStartNotes.add((project, number, note));
       await _takeFirstNote(
@@ -11191,10 +11199,66 @@ class FakeBackend implements Backend {
         orElse: () => throw Refused('no issue #$number'),
       );
 
+  /// Leaves [chat]'s last message, which carried [ask] with issue [number], as
+  /// the server draws it (S900): your own words alone, with their [chips], or,
+  /// where the ask went as its box came, an ask of yours, which draws nothing.
+  void _yoursAlone(
+    ChatId chat,
+    int number,
+    String ask,
+    List<MessageChip> chips,
+  ) {
+    final sent = _threads[chat]?.whereType<YourMessage>().lastOrNull;
+    if (sent == null) return;
+    if (ask.trim() == issueAsk(number)) {
+      return write(chat, [YourAsk(id: sent.id, at: sent.at)]);
+    }
+    write(chat, [
+      YourMessage(
+        id: sent.id,
+        at: sent.at,
+        text: _inAgentsForm(chat, ask, chips).trim(),
+        images: sent.images,
+        queued: sent.queued,
+        held: sent.held,
+        heldFor: sent.heldFor,
+        sendId: sent.sendId,
+      ),
+    ]);
+  }
+
+  /// When Start is pressed, before the message it sends.
+  DateTime _pressedNow() =>
+      _clock.now().subtract(const Duration(milliseconds: 1));
+
   /// Links [project]'s issue [number] to [chat], or to none, and tells each
-  /// watch.
-  void _linkIssue(ProjectId project, int number, ChatId? chat) {
-    final was = _issueRow(project, number).chat;
+  /// watch; its card's [at] in the chat is when Start was pressed.
+  void _linkIssue(ProjectId project, int number, ChatId? chat, {DateTime? at}) {
+    final row = _issueRow(project, number);
+    final was = row.chat;
+    // Its card stands in the chat it was started in, once, and leaves with
+    // Undo (A688).
+    if (chat != was) {
+      final card = 'issue:${project.value}:$number';
+      if (was != null) write(was, const [], gone: [card]);
+      if (chat != null) {
+        write(chat, [
+          IssueCard(
+            id: card,
+            at: at ?? _clock.now(),
+            project: project,
+            repository:
+                _projects
+                    .firstWhere((each) => each.id == project)
+                    .gitHub
+                    ?.toLowerCase() ??
+                '',
+            number: number,
+            title: row.title,
+          ),
+        ]);
+      }
+    }
     if (_issues[(project, number)] case final glance?) {
       tellIssue(project, glance.answeredBy(chat));
     }

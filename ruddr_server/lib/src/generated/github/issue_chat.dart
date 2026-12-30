@@ -28,6 +28,7 @@ abstract class IssueChat
     required this.at,
     this.givenBefore,
     this.firstNote,
+    this.title,
   }) : started = started ?? false;
 
   factory IssueChat({
@@ -40,6 +41,7 @@ abstract class IssueChat
     required DateTime at,
     int? givenBefore,
     String? firstNote,
+    String? title,
   }) = _IssueChatImpl;
 
   factory IssueChat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -55,6 +57,7 @@ abstract class IssueChat
       at: _is.DateTimeJsonExtension.fromJson(jsonSerialization['at']),
       givenBefore: jsonSerialization['givenBefore'] as int?,
       firstNote: jsonSerialization['firstNote'] as String?,
+      title: jsonSerialization['title'] as String?,
     );
   }
 
@@ -91,6 +94,12 @@ abstract class IssueChat
   /// issue's page, which its Undo takes back too; null for none.
   String? firstNote;
 
+  /// Its title as Start gave it (A688), which its card in the chat shows,
+  /// as the copy holds an issue only while it's open. Null for one given
+  /// before this server's version, whose chat gets no card. Last, as a
+  /// migration adds its column.
+  String? title;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -107,6 +116,7 @@ abstract class IssueChat
     DateTime? at,
     int? givenBefore,
     String? firstNote,
+    String? title,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -121,6 +131,7 @@ abstract class IssueChat
       'at': at.toJson(),
       if (givenBefore != null) 'givenBefore': givenBefore,
       if (firstNote != null) 'firstNote': firstNote,
+      if (title != null) 'title': title,
     };
   }
 
@@ -170,6 +181,7 @@ class _IssueChatImpl extends IssueChat {
     required DateTime at,
     int? givenBefore,
     String? firstNote,
+    String? title,
   }) : super._(
          id: id,
          projectId: projectId,
@@ -180,6 +192,7 @@ class _IssueChatImpl extends IssueChat {
          at: at,
          givenBefore: givenBefore,
          firstNote: firstNote,
+         title: title,
        );
 
   /// Returns a shallow copy of this [IssueChat]
@@ -196,6 +209,7 @@ class _IssueChatImpl extends IssueChat {
     DateTime? at,
     Object? givenBefore = _Undefined,
     Object? firstNote = _Undefined,
+    Object? title = _Undefined,
   }) {
     return IssueChat(
       id: id is int? ? id : this.id,
@@ -207,6 +221,7 @@ class _IssueChatImpl extends IssueChat {
       at: at ?? this.at,
       givenBefore: givenBefore is int? ? givenBefore : this.givenBefore,
       firstNote: firstNote is String? ? firstNote : this.firstNote,
+      title: title is String? ? title : this.title,
     );
   }
 }
@@ -253,6 +268,11 @@ class IssueChatUpdateTable extends _is.UpdateTable<IssueChatTable> {
     table.firstNote,
     value,
   );
+
+  _is.ColumnValue<String, String> title(String? value) => _is.ColumnValue(
+    table.title,
+    value,
+  );
 }
 
 class IssueChatTable extends _is.Table<int?> {
@@ -291,6 +311,10 @@ class IssueChatTable extends _is.Table<int?> {
       'firstNote',
       this,
     );
+    title = _is.ColumnString(
+      'title',
+      this,
+    );
   }
 
   late final IssueChatUpdateTable updateTable;
@@ -321,6 +345,12 @@ class IssueChatTable extends _is.Table<int?> {
   /// issue's page, which its Undo takes back too; null for none.
   late final _is.ColumnString firstNote;
 
+  /// Its title as Start gave it (A688), which its card in the chat shows,
+  /// as the copy holds an issue only while it's open. Null for one given
+  /// before this server's version, whose chat gets no card. Last, as a
+  /// migration adds its column.
+  late final _is.ColumnString title;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -332,6 +362,7 @@ class IssueChatTable extends _is.Table<int?> {
     at,
     givenBefore,
     firstNote,
+    title,
   ];
 }
 
