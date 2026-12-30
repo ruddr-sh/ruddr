@@ -15,6 +15,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
 import '../model/count_label.dart';
 import '../model/files.dart' show fileLinesOf;
+import '../model/highlight.dart' show CodeToken;
 import '../model/page.dart';
 import '../model/page_change.dart' show PageChange;
 import '../model/review.dart';
@@ -3099,6 +3100,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   @override
   bool placesReadOn(CodeLine row) {
+    if (_waits) return false;
     final code = ref
         .read(reviewScopedProvider(widget.page))
         .value
@@ -3158,6 +3160,25 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   ) => ref
       .read(backendProvider)
       .reviewHover(widget.page, path, side, line, start);
+
+  /// Whether its packages wait for your word, so that none of its names has a
+  /// card, a definition or places (S961).
+  bool get _waits => ref.read(reviewWaitsProvider(widget.page));
+
+  /// A click says so while they wait, and opens nothing (design page 147).
+  @override
+  Future<void> openPeek(CodeLine row, CodeToken name) async {
+    if (!_waits) return super.openPeek(row, name);
+    sayNotPrepared(ref, widget.page);
+  }
+
+  /// One that crossed the server's word is refused by it: as the click is.
+  @override
+  bool peekSaysFor(Object error) {
+    if (error is! PackagesNotPrepared) return false;
+    sayNotPrepared(ref, widget.page);
+    return true;
+  }
 
   @override
   ({bool inReview, bool inDiff}) codeHolds(ReviewDefinition place) {
@@ -4543,10 +4564,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// [review]'s code, as its language's server read it (S410), each file's
   /// lines read for a fold taking the tokens read with them where the
   /// whole file's haven't come (S117): the whole file's stand where they
-  /// have.
+  /// have. None of either while its packages wait for your word (S961).
   Map<String, ReviewFileCode> _codeWithReads(Review review) {
     final held = ref.read(reviewLinesHeldProvider(widget.page));
-    if (held.isEmpty) return review.code;
+    if (held.isEmpty || _waits) return review.code;
     final code = {...review.code};
     for (final MapEntry(key: (path, side), :value) in held.entries) {
       if (value.tokens.isEmpty || value.head != review.endsOf(path).head) {
@@ -5257,6 +5278,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     ref.listen(serverReachProvider.select((reach) => reach.lost), (_, lost) {
       if (!lost) _pictures.readAgain();
     });
+    // As its packages come to wait for your word, what was said of a name goes;
+    // a definition you asked for, still on its way, says why it won't come.
+    ref.listen(reviewWaitsProvider(widget.page), (_, waits) {
+      if (!waits) return;
+      if (popups.asking) sayNotPrepared(ref, widget.page);
+      popups.hush();
+    });
     // The review's one card, opened and closed by your hand, in this pane
     // or another (A213).
     ref.listen<ReviewCard?>(reviewCardProvider(widget.page), _cardMoved);
@@ -5358,7 +5386,13 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // with their tokens, for a fold or around a test's changes.
     final folded = ref.watch(reviewFoldedProvider(widget.page));
     final held = ref.watch(reviewLinesHeldProvider(widget.page));
+    // Its names have no card, and none is read ahead ([_waits]).
+    final waits = ref.watch(reviewWaitsProvider(widget.page));
+    // As its packages are prepared, its code builds again, which shows each
+    // file in view again for its code to be read ([_shownFile]).
+    ref.watch(reviewPreparedProvider(widget.page));
     final languageFor = (
+      waits,
       review?.code,
       sections,
       testsShown,
@@ -5865,9 +5899,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               _codeFocus.requestFocus();
               unawaited(openPeek(row, name));
             },
-            onLink: linkPeek,
+            onLink: waits ? null : linkPeek,
             onPageLink: _openLink,
-            hoverOf: hoverOf,
+            hoverOf: waits ? null : hoverOf,
+            namesWait: waits,
             comingOf: (path) =>
                 (shown: _shownOf(path), failed: _comingFailedOf(review, path)),
             onFold: (fold, how) => unawaited(_openFold(fold, how)),

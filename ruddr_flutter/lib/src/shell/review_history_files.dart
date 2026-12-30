@@ -70,13 +70,15 @@ final historyFileProvider = FutureProvider.autoDispose
 /// The code of the file at [key].$3 as commit [key].$2 of review [key].$1
 /// changed it, at its first parent and at itself, as its language's
 /// server reads it (S410): its lines' colours refined; none for a file of
-/// no language.
+/// no language, nor while the review's packages wait for your word (S961),
+/// asked for again once they're prepared.
 final historyFileCodeProvider = FutureProvider.autoDispose
-    .family<ReviewFileCode?, (PageId, String, String)>(
-      (ref, key) =>
-          ref.watch(backendProvider).reviewCommitCode(key.$1, key.$2, key.$3),
-      retry: (_, _) => null,
-    );
+    .family<ReviewFileCode?, (PageId, String, String)>((ref, key) {
+      final (page, commit, path) = key;
+      if (ref.watch(reviewWaitsProvider(page))) return null;
+      ref.watch(reviewPreparedProvider(page));
+      return ref.watch(backendProvider).reviewCommitCode(page, commit, path);
+    }, retry: (_, _) => null);
 
 /// How far in from History's sides its rows stand, and how far in from a
 /// commit's row its files, and a file's lines, stand under it: where its
@@ -1294,6 +1296,10 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
   Widget build(BuildContext context) {
     final review = widget.review;
     final page = review.page;
+    // As its packages come to wait for your word, what was said of a name goes.
+    ref.listen(reviewWaitsProvider(page), (_, waits) {
+      if (waits) _popups.hush();
+    });
     // A commit of today says its time until midnight, then its day
     // (lineTimeLabelChanges), its year from New Year's Day.
     final now = useTime(
@@ -1737,6 +1743,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
         ? const <PageQuoted>[]
         : widget.quotesOf?.call(opened, read?.file ?? shownFile) ??
               const <PageQuoted>[];
+    final waits = ref.watch(reviewWaitsProvider(widget.review.page));
     final Widget view = widget.phone
         // The phone's code, as the review's is there: a long press on a
         // line starts a note, a tap on its ringed lines opens their thread
@@ -1795,7 +1802,7 @@ class _ReviewHistoryState extends ConsumerState<ReviewHistory>
               onNoteWords: (on) => _note(on.lines, diff, words: on.words),
               quotes: quotes,
               onCursor: _focus.requestFocus,
-              hoverOf: hoverOf,
+              hoverOf: waits ? null : hoverOf,
               comingOf: (_) => (shown: _comingShown, failed: failed),
               riseOf: (_) => _rise.isAnimating ? _riseCurved : null,
               threadOf: widget.threadOf,

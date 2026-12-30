@@ -43,6 +43,7 @@ import '../widgets/view_swap.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/tip.dart';
+import '../widgets/toast.dart' show ToastsKeepClear;
 import '../widgets/zoom.dart';
 import 'card_in_code.dart';
 import 'code_cursor.dart';
@@ -3051,6 +3052,7 @@ class ReviewCode extends StatefulWidget {
     this.quotes = const [],
     this.onLink,
     this.hoverOf,
+    this.namesWait = false,
     this.peekOf,
     this.comingOf,
     this.onFold,
@@ -3164,6 +3166,12 @@ class ReviewCode extends StatefulWidget {
 
   /// What a name's language says of it, which resting on it shows.
   final Future<String?> Function(CodeLine row, CodeToken name)? hoverOf;
+
+  /// Whether its names wait for its packages to be prepared (S961): none is
+  /// pointed at or a link, as none says what it is or goes anywhere yet, and
+  /// [onName] says so of any, those its grammar leaves plain too
+  /// ([plainNameAt]).
+  final bool namesWait;
 
   /// A definition's peek as the code draws it under its line.
   final Widget Function(CodePeek peek)? peekOf;
@@ -4037,6 +4045,8 @@ class _ReviewCodeState extends State<ReviewCode>
       oldWidget.popups.removeListener(_popped);
       widget.popups.addListener(_popped);
     }
+    // One under a pointer held still is pointed at no more once none tells.
+    if (!_namesTell) _pointed = null;
     // What the code reads of its names may have changed under a pointer
     // held still with Ctrl down, as its language's tokens come: the link
     // follows, as this build draws it, and is read ahead once it's drawn.
@@ -4284,7 +4294,8 @@ class _ReviewCodeState extends State<ReviewCode>
   /// The name at [at], by its row's id, and its line, while Ctrl is held
   /// there; none off every name, or with Ctrl up.
   ({CodeLine row, CodeName link})? _linkFor(Offset? at) {
-    if (at == null || !primaryHeld() || widget.onName == null) return null;
+    if (at == null || !primaryHeld()) return null;
+    if (widget.onName == null || widget.namesWait) return null;
     final index = _rowAt(at.dy);
     final row = index == null ? null : widget.layout.rows[index];
     if (row is! CodeLine) return null;
@@ -4340,7 +4351,8 @@ class _ReviewCodeState extends State<ReviewCode>
     // The gutter stands over the text scrolled across under it.
     if (at.dx < _gutterEnd) return null;
     final tokens = _tokensOf(row);
-    if (!tokens.any((token) => token.kind.isName)) return null;
+    final plain = widget.namesWait && leavesNamesPlain(row.file.path);
+    if (!plain && !tokens.any((token) => token.kind.isName)) return null;
     final layout = widget.layout;
     final index = layout.indexOf(row.id);
     if (index == null) return null;
@@ -4364,6 +4376,7 @@ class _ReviewCodeState extends State<ReviewCode>
         caretOf: (position) => painter.getOffsetForCaret(position, Rect.zero),
         tokens: tokens,
         from: from,
+        plainIn: plain ? row.line.text : null,
       );
     } finally {
       painter.dispose();
@@ -4466,11 +4479,14 @@ class _ReviewCodeState extends State<ReviewCode>
   /// definitions.
   CodeName? _pointed;
 
+  /// Whether its names say what they are, or go to their definitions.
+  bool get _namesTell =>
+      !widget.namesWait && (widget.hoverOf != null || widget.onName != null);
+
   /// The pointer came onto [name], or off every name ([_pointed]): the
   /// lines it leaves and comes to draw it again.
   void _point(CodeName? name) {
-    final named = widget.hoverOf != null || widget.onName != null;
-    final now = named ? name : null;
+    final now = _namesTell ? name : null;
     if (CodePopups.sameName(now, _pointed)) return;
     setState(() => _pointed = now);
   }
@@ -9681,7 +9697,8 @@ class ReviewPeekLine extends StatelessWidget {
 /// [width] wide from [from] along the line, is over: by the code unit under
 /// it, not the caret nearest it, as [positionOf] and [caretOf] place them;
 /// none off the text, or off every name. The code's lines and a peek's
-/// find a click's name alike.
+/// find a click's name alike. With [plainIn], the line's whole text, a word of
+/// it no token stands on is a name too ([plainNameAt]).
 CodeToken? nameUnder(
   Offset at, {
   required double width,
@@ -9689,6 +9706,7 @@ CodeToken? nameUnder(
   required Offset Function(TextPosition position) caretOf,
   required List<CodeToken> tokens,
   int from = 0,
+  String? plainIn,
 }) {
   if (at.dx < 0 || at.dx >= width) return null;
   var position = positionOf(at);
@@ -9696,7 +9714,9 @@ CodeToken? nameUnder(
     position = TextPosition(offset: position.offset - 1);
   }
   if (position.offset < 0) return null;
-  return nameAt(tokens, from + position.offset);
+  final offset = from + position.offset;
+  return nameAt(tokens, offset) ??
+      (plainIn == null ? null : plainNameAt(tokens, plainIn, offset));
 }
 
 /// A row of a peek's line, [child], its text from [from] along the line,
@@ -11623,7 +11643,7 @@ class ReviewPill extends StatelessWidget {
             ),
           ),
         );
-    return Semantics(
+    final pill = Semantics(
       container: true,
       label: "The code's pill",
       child: Container(
@@ -11699,6 +11719,8 @@ class ReviewPill extends StatelessWidget {
         ),
       ),
     );
+    // The phone's toasts stand at its top.
+    return phone ? pill : ToastsKeepClear(child: pill);
   }
 }
 

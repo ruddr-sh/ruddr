@@ -2047,6 +2047,10 @@ class Review implements ReviewHead {
   Review withCode(String path, ReviewFileCode read) =>
       _with(code: Map.unmodifiable({...code, path: read}));
 
+  /// It with none of its files' code as their languages' servers read it,
+  /// while its packages wait for your word (S961).
+  Review get withoutCode => code.isEmpty ? this : _with(code: const {});
+
   /// It with [read], its file's changes with their lines and commits, as
   /// they're read once it shows (S224): kept only while they're read at
   /// its file's ends and are its changes, by their ids in order, and its

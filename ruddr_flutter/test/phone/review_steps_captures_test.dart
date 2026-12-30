@@ -10,7 +10,8 @@ import '../support/system.dart';
 
 // A PR's review as it comes, on the phone, captured (A662; design page 138's
 // `#phone`): its steps in the review's list, its files in with its packages
-// going over the foot.
+// going over the foot, and those that wait for your word, with their line's
+// tip (A744; design page 147).
 
 /// harbor's PRs on the phone, in [theme], PR #5602's row tapped, its
 /// conversation in and git at 1,240 of 2,918 objects after three seconds.
@@ -81,6 +82,52 @@ void main() {
       await waitOutMotion(tester);
 
       final size = await captureWindow(tester, 'review-steps-phone-code.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone in the light theme, "
+    "when PR #5602's files come, its packages wait for your word, their line is tapped and the window is captured, "
+    'then the capture is the size of a phone drawing (A744).',
+    (tester) async {
+      final review = await _talking(tester, Brightness.light);
+      review
+        ..tells(coming: packagesWait)
+        ..comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+      await tester.tap(find.text('Packages not prepared'));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(
+        tester,
+        'review-not-prepared-phone.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs on the phone in the dark theme, "
+    "when PR #5602's files come, its packages wait for your word, their line is tapped and the window is captured, "
+    'then the capture is the size of a phone drawing (A744).',
+    (tester) async {
+      final review = await _talking(tester, Brightness.dark);
+      review
+        ..tells(coming: packagesWait)
+        ..comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+      await tester.tap(find.text('Packages not prepared'));
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(
+        tester,
+        'review-not-prepared-phone.dark',
+      );
 
       expect(size, phoneDrawing);
     },

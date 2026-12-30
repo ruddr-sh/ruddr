@@ -1144,6 +1144,9 @@ abstract interface class ServerApi {
   /// `reviews.prepareAgain(pageId)` (L725).
   Future<void> prepareAgain(int pageId);
 
+  /// `reviews.prepare(pageId)` (S961).
+  Future<void> prepare(int pageId);
+
   /// `reviews.discardDraft(pageId, note)` (S258): a server from before
   /// [dropDraft]'s.
   Future<wire.PageEntry> discardDraft(int pageId, String note);
@@ -4094,6 +4097,9 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> prepareAgain(int pageId) => client.reviews.prepareAgain(pageId);
+
+  @override
+  Future<void> prepare(int pageId) => client.reviews.prepare(pageId);
 
   @override
   Future<wire.PageEntry> discardDraft(int pageId, String note) =>

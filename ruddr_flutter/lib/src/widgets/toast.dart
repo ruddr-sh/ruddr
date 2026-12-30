@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 
@@ -143,6 +144,164 @@ class ToastSwitcher extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// What a window shows, [child], its notifications over it: where those at its
+/// foot ([ToastAtFoot]) find what they keep clear of ([ToastsKeepClear]).
+class ToastsRoom extends StatefulWidget {
+  const ToastsRoom({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ToastsRoom> createState() => _ToastsRoomState();
+}
+
+class _ToastsRoomState extends State<ToastsRoom> {
+  final _clear = <_ToastsKeepClearState>{};
+
+  /// Where each of them that shows stands, as [layer] has it.
+  List<Rect> clearIn(RenderObject layer) => [
+    for (final each in _clear) ?each.standsIn(layer),
+  ];
+
+  @override
+  Widget build(BuildContext context) =>
+      _ToastsRoomScope(room: this, child: widget.child);
+}
+
+class _ToastsRoomScope extends InheritedWidget {
+  const _ToastsRoomScope({required this.room, required super.child});
+
+  final _ToastsRoomState room;
+
+  static _ToastsRoomState? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ToastsRoomScope>()?.room;
+
+  @override
+  bool updateShouldNotify(_ToastsRoomScope oldWidget) => room != oldWidget.room;
+}
+
+/// [child], which a notification at the window's foot never stands on or
+/// against, as the review's bar ([ToastAtFoot]).
+class ToastsKeepClear extends StatefulWidget {
+  const ToastsKeepClear({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ToastsKeepClear> createState() => _ToastsKeepClearState();
+}
+
+class _ToastsKeepClearState extends State<ToastsKeepClear> {
+  _ToastsRoomState? _room;
+
+  /// Where it stands in [layer]; null while it's kept out of sight.
+  Rect? standsIn(RenderObject layer) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+    if (!TickerMode.getValuesNotifier(context).value.enabled) return null;
+    return MatrixUtils.transformRect(
+      box.getTransformTo(layer),
+      Offset.zero & box.size,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _room?._clear.remove(this);
+    _room = _ToastsRoomScope.of(context)?.._clear.add(this);
+  }
+
+  @override
+  void dispose() {
+    _room?._clear.remove(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// [toast] at the window's foot, at its end, [end] and [foot] in from them,
+/// [clear] of what it keeps clear of ([ToastsKeepClear]): beside it, or,
+/// where there's no room for that, over it. It stands where it came, whatever
+/// moves under it, until another comes.
+class ToastAtFoot extends HookWidget {
+  const ToastAtFoot({
+    super.key,
+    required this.end,
+    required this.foot,
+    required this.toast,
+  });
+
+  final double end;
+  final double foot;
+  final ToastSwitcher toast;
+
+  /// How far from what it keeps clear of it stands, at the least.
+  static const clear = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = _ToastsRoomScope.of(context);
+    final came = useRef<(Key?, List<Rect>)>((null, const []));
+    if (toast.showing case final showing? when showing != came.value.$1) {
+      came.value = (
+        showing,
+        switch (context.findRenderObject()) {
+          final layer? when room != null => room.clearIn(layer),
+          _ => const [],
+        },
+      );
+    }
+    return Positioned.fill(
+      child: CustomSingleChildLayout(
+        delegate: _AtFoot(end: end, foot: foot, over: came.value.$2),
+        child: toast,
+      ),
+    );
+  }
+}
+
+/// Lays a notification out at its width, its foot and its end where they
+/// stand, or over what it would stand on or against, [over].
+class _AtFoot extends SingleChildLayoutDelegate {
+  const _AtFoot({required this.end, required this.foot, required this.over});
+
+  final double end;
+  final double foot;
+  final List<Rect> over;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      BoxConstraints(
+        maxHeight: constraints.maxHeight,
+      ).tighten(width: ToastFrame.width + 2 * ToastFrame.line);
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    var stands =
+        Offset(
+          size.width - end - childSize.width,
+          size.height - foot - childSize.height,
+        ) &
+        childSize;
+    for (final each in over) {
+      if (!each.inflate(ToastAtFoot.clear).overlaps(stands)) continue;
+      stands = stands.shift(
+        Offset(0, each.top - ToastAtFoot.clear - stands.bottom),
+      );
+    }
+    return stands.topLeft;
+  }
+
+  @override
+  bool shouldRelayout(_AtFoot oldDelegate) =>
+      end != oldDelegate.end ||
+      foot != oldDelegate.foot ||
+      !listEquals(over, oldDelegate.over);
 }
 
 /// [child], a notification, which goes once it has shown [stays]: its time

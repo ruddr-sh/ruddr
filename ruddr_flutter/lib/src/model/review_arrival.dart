@@ -35,6 +35,7 @@ class ReviewComing {
     this.failed = const [],
     this.whyFailed = const {},
     this.whyNoFolder,
+    this.waitsFor,
   });
 
   final ReviewComingStep step;
@@ -62,6 +63,12 @@ class ReviewComing {
   /// one that was, and from a server before it told (S933).
   final String? whyNoFolder;
 
+  /// Whose code it is, by their name on GitHub, while nothing of it runs until
+  /// you say so (S961): its packages aren't prepared, and its names have no
+  /// card and no definition. Null for one that waits for nothing, and from a
+  /// server before it.
+  final String? waitsFor;
+
   @override
   bool operator ==(Object other) =>
       other is ReviewComing &&
@@ -72,7 +79,8 @@ class ReviewComing {
       other.packages == packages &&
       listEquals(other.failed, failed) &&
       mapEquals(other.whyFailed, whyFailed) &&
-      other.whyNoFolder == whyNoFolder;
+      other.whyNoFolder == whyNoFolder &&
+      other.waitsFor == waitsFor;
 
   @override
   int get hashCode => Object.hash(
@@ -84,6 +92,7 @@ class ReviewComing {
     Object.hashAll(failed),
     Object.hashAllUnordered(whyFailed.values),
     whyNoFolder,
+    waitsFor,
   );
 }
 

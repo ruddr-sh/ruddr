@@ -24,6 +24,7 @@ import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
 import '../widgets/turning.dart';
 import 'list_groups.dart' show ChangedLines;
+import 'menu_toast.dart' show menuToastProvider;
 import 'on_its_way.dart'
     show TriesAgain, againAfter, onItsWayAfter, readingOf, whyOf;
 import 'out_of_reach.dart' show FootWords, serverReachProvider;
@@ -161,6 +162,7 @@ class ReviewStepsNow {
     this.failed = const [],
     this.whyFailed = const {},
     this.whyNoFolder,
+    this.waitsFor,
     this.said,
     this.still,
   });
@@ -213,6 +215,10 @@ class ReviewStepsNow {
   /// Why the folder they're prepared in couldn't be made, which leaves none of
   /// them (S933); null for one that was.
   final String? whyNoFolder;
+
+  /// Whose code it is, while its packages wait for your word (S961); null for
+  /// one that waits for nothing.
+  final String? waitsFor;
 
   /// What a screen reader is told as a step ends: the last that did.
   final String? said;
@@ -271,12 +277,21 @@ class ReviewStepsNow {
     failed: failed,
     whyFailed: whyFailed,
     whyNoFolder: whyNoFolder,
+    waitsFor: waitsFor,
     said: said,
   );
 
-  /// Whether its list's foot says how its packages go: while they do, and
-  /// once one couldn't be prepared, or their folder made.
+  /// Whether it says that its packages wait for your word: its files are in,
+  /// whose list's foot does.
+  bool get _saysWaits =>
+      waitsFor != null &&
+      this[ReviewStep.files]?.stands == ReviewStepStands.done;
+
+  /// Whether its list's foot says how its packages go: while they do, while
+  /// they wait for your word, and once one couldn't be prepared, or their
+  /// folder made.
   bool get packagesStand =>
+      waitsFor != null ||
       whyNoFolder != null ||
       failed.isNotEmpty ||
       this[ReviewStep.packages]?.stands == ReviewStepStands.going;
@@ -425,6 +440,10 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
     ),
   );
 
+  /// Prepares its packages, which waited for your word (S961). An ask that
+  /// doesn't reach the server leaves their line as it is, to ask again.
+  void preparePackages() => _preparePackages(ref.read(backendProvider), page);
+
   ReviewStepsNow _now(ReviewStepsNow? before) {
     final now = ref.read(clockProvider).now();
     final lost = ref.read(serverReachProvider).lost;
@@ -472,7 +491,8 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       ReviewStep.files => goesOr(isIn),
       ReviewStep.packages => switch (coming?.step) {
         ReviewComingStep.packages when error == null => ReviewStepStands.going,
-        ReviewComingStep.ready => ReviewStepStands.done,
+        ReviewComingStep.ready when coming?.waitsFor == null =>
+          ReviewStepStands.done,
         _ => ReviewStepStands.toCome,
       },
     };
@@ -516,11 +536,14 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       failed: failed,
       whyFailed: whyFailed,
       whyNoFolder: whyNoFolder,
+      waitsFor: coming?.waitsFor,
       said:
           _said(
             was,
             steps,
             error: lost ? null : error,
+            waits:
+                isIn && coming?.waitsFor != null && !(was?._saysWaits ?? false),
             packages: whyNoFolder != null
                 ? noFolderLabel
                 : failed.isNotEmpty
@@ -585,11 +608,13 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
 
   /// What a screen reader is told of the steps that ended since [was], each
   /// once: none for one too short to have shown. [packages] is what couldn't
-  /// be of its packages, told as they end.
+  /// be of its packages, told as they end; and where they wait for your word
+  /// from now on, [waits], it's told so.
   static String? _said(
     ReviewStepsNow? was,
     List<ReviewStepNow> steps, {
     required Object? error,
+    required bool waits,
     required String? packages,
   }) {
     bool ended(ReviewStepNow each, ReviewStepStands stands) =>
@@ -607,11 +632,35 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
       if (done.isNotEmpty)
         '${done.map((step) => step.name).join(' and ')} done',
       if (done.contains(ReviewStep.packages)) ?packages,
+      if (waits) notPreparedLabel,
       if (broke != null && error != null) stepFailedLabel(broke.step, error),
     ];
     return words.isEmpty ? null : words.join('. ');
   }
 }
+
+/// Whether review [page]'s packages wait for your word (S961): its names have no
+/// card, no definition and no places until you say Prepare.
+final reviewWaitsProvider = Provider.autoDispose.family<bool, PageId>(
+  (ref, page) => ref.watch(
+    reviewArrivalProvider(
+      page,
+    ).select((arrival) => arrival.value?.coming?.waitsFor != null),
+  ),
+);
+
+/// Whether review [page]'s packages are prepared, as far as they could be. The
+/// server has its files' code only since, of one whose packages waited for your
+/// word (S961), and nothing else tells: what shows a file shows it again as
+/// this turns ([Backend.showReviewFile]).
+final reviewPreparedProvider = Provider.autoDispose.family<bool, PageId>(
+  (ref, page) => ref.watch(
+    reviewArrivalProvider(page).select((arrival) {
+      final coming = arrival.value?.coming;
+      return coming?.step == ReviewComingStep.ready && coming?.waitsFor == null;
+    }),
+  ),
+);
 
 /// What came of review [page] while its files are on their way (design page
 /// 138, 3), as a review of none yet: a pull request's conversation and its
@@ -657,6 +706,36 @@ String stepFailedLabel(ReviewStep step, Object? error) =>
     (step == ReviewStep.code
         ? "GitHub didn't send its code."
         : "Its files couldn't be read.");
+
+/// That a review's packages wait for your word (S961; design page 147).
+const notPreparedLabel = 'Packages not prepared';
+
+/// What Prepare runs, and what waits for it, as the tip of their line says it.
+const _notPreparedWhy =
+    'Preparing runs code this pull request brings, on your PC. Until then a '
+    'name shows no card and opens no definition.';
+
+void _preparePackages(Backend backend, PageId page) => unawaited(
+  quietly(backend.preparePackages(page), 'while preparing packages'),
+);
+
+/// Says that review [page]'s packages aren't prepared, as you ask what only
+/// they give, with Prepare (design page 147).
+void sayNotPrepared(WidgetRef ref, PageId page) {
+  // The review may have closed by the time you press it.
+  final backend = ref.read(backendProvider);
+  ref
+      .read(menuToastProvider.notifier)
+      .show(
+        "Its packages aren't prepared",
+        action: (
+          label: _prepareLabel,
+          onTap: () => _preparePackages(backend, page),
+        ),
+      );
+}
+
+const _prepareLabel = 'Prepare';
 
 /// That the folder a review's packages are prepared in couldn't be made.
 const noFolderLabel = "Its folder couldn't be made";
@@ -1046,10 +1125,15 @@ class _StepRow extends StatelessWidget {
 /// Try again at the end of what failed, in its [style] but underlined, in the
 /// ink.
 class _TryAgain extends StatelessWidget {
-  const _TryAgain({required this.onTap, required this.style});
+  const _TryAgain({
+    required this.onTap,
+    required this.style,
+    this.label = 'Try again',
+  });
 
   final VoidCallback onTap;
   final TextStyle style;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -1059,7 +1143,7 @@ class _TryAgain extends StatelessWidget {
       line: true,
       tip: null,
       child: Text(
-        'Try again',
+        label,
         style: style.copyWith(
           fontWeight: FontWeight.w500,
           color: palette.ink,
@@ -1115,7 +1199,8 @@ class _StepMark extends StatelessWidget {
 /// are prepared, and since when. One that couldn't be is told in its place,
 /// why in its tip, with Try again, which prepares those that failed alone
 /// (L725); with neither from a server that doesn't say why. Their folder that
-/// couldn't be made is told as one of them is (S933).
+/// couldn't be made is told as one of them is (S933). Those that wait for your
+/// word say so, with Prepare (design page 147; S961).
 class ReviewPackagesLine extends HookConsumerWidget {
   const ReviewPackagesLine({super.key, required this.page});
 
@@ -1147,7 +1232,8 @@ class ReviewPackagesLine extends HookConsumerWidget {
     final noFolder = done ? steps.whyNoFolder : null;
     final failed = done ? steps.failed : const <String>[];
     final broke = noFolder != null || failed.isNotEmpty;
-    stood.value = goes || broke;
+    final waits = steps.waitsFor != null;
+    stood.value = goes || broke || waits;
     final why =
         noFolder ??
         (failed.any(steps.whyFailed.containsKey)
@@ -1183,6 +1269,48 @@ class ReviewPackagesLine extends HookConsumerWidget {
               Text(
                 elapsedLabel(began, now),
                 style: ReviewSteps._timeStyle(palette, phone: false),
+              ),
+            ],
+          )
+        : waits
+        ? Row(
+            key: const ValueKey(ReviewStepStands.toCome),
+            spacing: 10,
+            children: [
+              Expanded(
+                child: Tip(
+                  tip: _notPreparedWhy,
+                  above: true,
+                  onPhoneTap: true,
+                  widest: FootWords.widestTip,
+                  child: Row(
+                    spacing: 9,
+                    children: [
+                      TurningRing(
+                        size: ReviewRingCheck.side,
+                        ring: palette.line2,
+                        lead: palette.line2,
+                        turning: false,
+                      ),
+                      Expanded(
+                        child: Text(
+                          notPreparedLabel,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _TryAgain(
+                style: small,
+                label: _prepareLabel,
+                onTap: ref
+                    .read(reviewStepsProvider(page).notifier)
+                    .preparePackages,
               ),
             ],
           )

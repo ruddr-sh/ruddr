@@ -38,6 +38,7 @@ import 'threads_open.dart' show threadsOpenProvider;
 import 'window_frame.dart';
 import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/once_moved.dart';
+import '../widgets/toast.dart' show ToastsRoom;
 
 /// How long without input, keyboard or mouse, before the PC counts as left
 /// (calls.md, *A42's answers*): the window's focus alone keeps no call from
@@ -377,15 +378,17 @@ class Calls extends HookConsumerWidget {
     ref.listen(notificationsOffProvider, (_, _) {});
     final pairedTold = _usePairedToast(ref);
     _usePush(ref, now, latestShows, before, pairedTold: pairedTold);
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        child,
-        const CallToastLayer(),
-        const FreshToastLayer(),
-        const NoteToastLayer(),
-        const MenuToastLayer(),
-      ],
+    return ToastsRoom(
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          child,
+          const CallToastLayer(),
+          const FreshToastLayer(),
+          const NoteToastLayer(),
+          const MenuToastLayer(),
+        ],
+      ),
     );
   }
 }

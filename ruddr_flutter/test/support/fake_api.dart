@@ -3178,6 +3178,10 @@ class FakeApi implements ServerApi {
   /// hasn't.
   final reviewHovers = <(int, String, wire.ReviewSide, int, int), String>{};
 
+  /// What a definition, its uses and a hover asked of a review's code throw, as
+  /// the server's refusal; none while null.
+  wire.AgentException? reviewLanguageRefusal;
+
   @override
   Future<List<wire.ReviewPlace>> reviewDefinition(
     int pageId,
@@ -3187,6 +3191,7 @@ class FakeApi implements ServerApi {
     int start,
   ) async {
     calls.add(['reviewDefinition', pageId, path, side, line, start]);
+    if (reviewLanguageRefusal case final refusal?) throw asRefused(refusal);
     return reviewDefinitionPlaces[(pageId, path, side, line, start)] ??
         const [];
   }
@@ -3207,6 +3212,7 @@ class FakeApi implements ServerApi {
     int start,
   ) async {
     calls.add(['reviewUsages', pageId, path, side, line, start]);
+    if (reviewLanguageRefusal case final refusal?) throw asRefused(refusal);
     return reviewUsagePlaces[(pageId, path, side, line, start)] ?? const [];
   }
 
@@ -3219,6 +3225,7 @@ class FakeApi implements ServerApi {
     int start,
   ) async {
     calls.add(['reviewImplementations', pageId, path, side, line, start]);
+    if (reviewLanguageRefusal case final refusal?) throw asRefused(refusal);
     return reviewImplementationPlaces[(pageId, path, side, line, start)] ??
         const [];
   }
@@ -3233,6 +3240,7 @@ class FakeApi implements ServerApi {
     String? commit,
   }) async {
     calls.add(['reviewHover', pageId, path, side, line, start, ?commit]);
+    if (reviewLanguageRefusal case final refusal?) throw asRefused(refusal);
     return reviewHovers[(pageId, path, side, line, start)];
   }
 
@@ -3538,6 +3546,9 @@ class FakeApi implements ServerApi {
   @override
   Future<void> prepareAgain(int pageId) async =>
       calls.add(['prepareAgain', pageId]);
+
+  @override
+  Future<void> prepare(int pageId) async => calls.add(['prepare', pageId]);
 
   @override
   Future<wire.PageEntry> discardDraft(int pageId, String note) async {

@@ -822,6 +822,265 @@ void main() {
         },
       );
 
+      testWidgets('when its files come and its packages wait for your word, '
+          "then the line at its list's foot says so, with Prepare.", (
+        tester,
+      ) async {
+        final review = ComingReview();
+        await startOnHarbor(
+          tester,
+          review.backend,
+          window: _wide,
+          frame: _beside(),
+        );
+        await openComing(tester);
+
+        review
+          ..comes()
+          ..tells(coming: packagesWait);
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            says: packagesSay(tester),
+            prepare: packagesPrepare.hitTestable().evaluate().length,
+          ),
+          (says: 'Packages not prepared', prepare: 1),
+        );
+      });
+
+      testWidgets(
+        'when its packages wait for your word, and the pointer rests on their line, '
+        'then its tip says what preparing runs, and what waits for it.',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesWait);
+          await waitOutMotion(tester);
+
+          await restOn(tester, find.text('Packages not prepared'));
+
+          expect(tipSays(tester), [
+            'Preparing runs code this pull request brings, on your PC. Until then a name shows no card and opens no definition.',
+          ]);
+        },
+      );
+
+      testWidgets(
+        'when its packages wait for your word, and Prepare is clicked, '
+        'then its server is told once, and the line stays until it answers.',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesWait);
+          await waitOutMotion(tester);
+
+          await tester.tap(packagesPrepare);
+          await waitOutMotion(tester);
+
+          expect(review.backend.packagesPrepared, [HarborAsk.page]);
+          expect(packagesSay(tester), 'Packages not prepared');
+        },
+      );
+
+      testWidgets(
+        'when its server prepares the packages that waited for your word, '
+        'then their line counts them in the next frame, where it stood.',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(coming: packagesWait);
+          await waitOutMotion(tester);
+          final stood = tester.getRect(find.byType(ReviewPackagesLine));
+
+          review.tells(coming: packagesAt(1));
+          await deliver(tester);
+          final line = tester.getRect(find.byType(ReviewPackagesLine));
+          await waitOutMotion(tester);
+
+          expect(
+            (says: packagesSay(tester), line: line),
+            (says: 'Packages, 1 of 7', line: stood),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its packages were prepared, and it waits for your word again, as its author left your collaborators, '
+        "then the line at its list's foot says so again.",
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..comes()
+            ..tells(
+              coming: const ReviewComing(
+                ReviewComingStep.ready,
+                prepared: 7,
+                packages: 7,
+              ),
+            );
+          await waitOutMotion(tester);
+          final prepared = packagesSay(tester);
+
+          review.tells(coming: packagesWait);
+          await waitOutMotion(tester);
+
+          expect(
+            (prepared: prepared, since: packagesSay(tester)),
+            (prepared: null, since: 'Packages not prepared'),
+          );
+        },
+      );
+
+      testWidgets('when its files come and its packages wait for your word, '
+          'then a screen reader is told so.', (tester) async {
+        final review = ComingReview();
+        await startOnHarbor(
+          tester,
+          review.backend,
+          window: _wide,
+          frame: _beside(),
+        );
+        await openComing(tester);
+
+        review
+          ..comes()
+          ..tells(coming: packagesWait);
+        await waitOutMotion(tester);
+
+        expect(stepsSaid(tester), endsWith('Packages not prepared'));
+      });
+
+      testWidgets(
+        'when its files are in, and then its packages come to wait for your word, '
+        'then a screen reader is told so after its files (A744).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..talks()
+            ..tells(coming: const ReviewComing(ReviewComingStep.files));
+          await after(tester, const Duration(seconds: 1));
+
+          review.comes();
+          await letCome(tester);
+          final files = stepsSaid(tester);
+          review.tells(coming: packagesWait);
+          await letCome(tester);
+
+          expect(
+            (files, stepsSaid(tester)),
+            ('Files done', 'Packages not prepared'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its packages come to wait for your word, and then its files are in, '
+        'then a screen reader is told so with its files, and not before (A744).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..talks()
+            ..tells(coming: fetched(200));
+          await after(tester, const Duration(seconds: 1));
+
+          review.tells(coming: packagesWait);
+          await after(tester, const Duration(seconds: 1));
+          final waits = stepsSaid(tester);
+          review.comes();
+          await letCome(tester);
+
+          expect(
+            (waits, stepsSaid(tester)),
+            ('Code done', 'Files done. Packages not prepared'),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its files are in, its packages waiting for your word, and a push brings an eighth package, '
+        'then a screen reader is not told so again (A744).',
+        (tester) async {
+          final review = ComingReview();
+          await startOnHarbor(
+            tester,
+            review.backend,
+            window: _wide,
+            frame: _beside(),
+          );
+          await openComing(tester);
+          review
+            ..talks()
+            ..tells(coming: packagesWait);
+          await after(tester, const Duration(seconds: 1));
+          review.comes();
+          await letCome(tester);
+          final told = stepsSaid(tester);
+
+          review.tells(
+            coming: const ReviewComing(
+              ReviewComingStep.ready,
+              packages: 8,
+              waitsFor: 'pallas-o',
+            ),
+          );
+          await letCome(tester);
+
+          expect(
+            (told, stepsSaid(tester)),
+            (
+              'Files done. Packages not prepared',
+              'Files done. Packages not prepared',
+            ),
+          );
+        },
+      );
+
       testWidgets(
         'when its files are in, and a push has its server prepare its packages again, '
         'then its files stay, with that line alone (A662).',
