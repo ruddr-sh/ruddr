@@ -2269,6 +2269,7 @@ class Protocol extends _is.DatabaseSerializationManager
           _is.getType<List<_iv26w7fn.ReviewCodePart>?>,
           _is.getType<Map<String, String>?>,
           _is.getType<List<_idwnjs5l.ReviewFile>>,
+          _is.getType<List<_inr2scs9.PullRequestIssue>?>,
           _is.getType<List<_ikcajcoq.ReviewTalk>>,
           _is.getType<List<_i9ndl5do.ReviewGitHubThread>>,
           _is.getType<List<_iodztgep.ReviewGitHubComment>>,
@@ -15725,6 +15726,14 @@ class Protocol extends _is.DatabaseSerializationManager
       return (data as List)
               .map((e) => deserialize<_idwnjs5l.ReviewFile>(e))
               .toList()
+          as T;
+    }
+    if (t == _is.getType<List<_inr2scs9.PullRequestIssue>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_ikcajcoq.ReviewTalk>) {

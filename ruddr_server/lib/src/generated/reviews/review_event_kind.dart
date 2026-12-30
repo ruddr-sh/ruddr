@@ -53,6 +53,10 @@ enum ReviewEventKind implements _is.SerializableModel {
   /// How far its code came ([ReviewEvent.coming]; S875), before its snapshot
   /// too: to an app that reads steps alone.
   coming,
+
+  /// The issues a PR closes, whole ([ReviewEvent.closes]; S980): as they move
+  /// from those told last, none to begin with, before its snapshot too.
+  closes,
   unknown;
 
   static ReviewEventKind fromJson(String name) {
@@ -77,6 +81,8 @@ enum ReviewEventKind implements _is.SerializableModel {
         return ReviewEventKind.checksMoved;
       case 'coming':
         return ReviewEventKind.coming;
+      case 'closes':
+        return ReviewEventKind.closes;
       case 'unknown':
         return ReviewEventKind.unknown;
       default:
