@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ThreadChange;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_agents.dart';
@@ -73,15 +75,28 @@ void main() {
           );
           written = await transcript.lastModified();
 
-          final told = await backend
-              .watchThread(chat)
-              .firstWhere((change) => change.expiry?.at != null)
+          expires = await backend
+              .watchModels()
+              .expand(
+                (change) => switch (change) {
+                  ChatModelWhole(:final model) when model.chat == chat => [
+                    ?model.expiry?.at,
+                  ],
+                  ChatThreadChanged(
+                    chat: final on,
+                    change: ThreadChange(:final expiry?),
+                  )
+                      when on == chat =>
+                    [?expiry.at],
+                  _ => const <DateTime>[],
+                },
+              )
+              .first
               .timeout(patience);
-          expires = told.expiry!.at!;
         });
 
         test(
-          'then its stream says history expires ten days after the transcript was written.',
+          'then its model says history expires ten days after the transcript was written.',
           () {
             expect(
               expires.difference(written.add(const Duration(days: 10))).abs(),

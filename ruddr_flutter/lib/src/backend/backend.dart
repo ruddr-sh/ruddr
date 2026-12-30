@@ -24,7 +24,6 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/issues.dart';
 import '../model/chat_find.dart';
-import '../model/chat_map.dart';
 import '../model/chat_model.dart';
 import '../model/links.dart';
 import '../model/live_terminal.dart';
@@ -156,12 +155,6 @@ abstract interface class Backend {
   /// A page of [chat]'s thread: its newest, or the one that ends where
   /// [before] says.
   Future<ThreadPage> page(ChatId chat, {String? before});
-
-  /// What [chat]'s thread gains and loses from now on, after the messages
-  /// queued now, which no page holds: each new item, each item that changes,
-  /// such as a call whose result came, and each queued message the agent
-  /// took.
-  Stream<ThreadChange> watchThread(ChatId chat);
 
   /// Sends [text] to [chat]'s agent, straight in even while it works: it
   /// takes it at its next step (shell.md, *Send as in the TUI*). Its
@@ -658,12 +651,6 @@ abstract interface class Backend {
   /// takes them only in what they go with. Throws as [send] does: one it
   /// never takes is [Refused], in its words.
   Future<void> putUpImages(List<YourImage> images);
-
-  /// [chat]'s map (S119's chat.map; scroll.md): its history in stretches,
-  /// the oldest first, and where each of its days starts, by which its
-  /// thread's scrollbar measures the whole chat; empty from a server that
-  /// has none for it. The chat's stream brings what changes in it.
-  Future<ChatMap> chatMap(ChatId chat);
 
   /// What was said in [chat] that holds [words], as you typed them (S758's
   /// chat.find; [FindWords]): the newest first, as the server reads its
@@ -2218,19 +2205,13 @@ abstract interface class Backend {
   /// they were started, then again at each change of one, a new one too.
   Stream<List<ChatThread>> watchFilesNotes(ProjectId project, String worktree);
 
-  /// Chat [chat]'s state (quiet.md, *The state*): its blocks and when you
-  /// last looked, as they are now, then again after each change: a block
-  /// written, dropped or gone, a question or an answer on one, or the mark
-  /// moved, as from another window.
-  Stream<StateView> watchState(ChatId chat);
-
   /// [chat]'s state's block [id] whole: its lines, the newest first, and
   /// its thread, which its model leaves out, as its item opens (S154).
   Future<StateBlock> stateBlock(ChatId chat, String id);
 
-  /// Marks chat [chat]'s state seen up to [at], when the newest version the
-  /// window showed you was written, as [watchState] gave it; the server
-  /// never moves the mark back. [opened] as the state opens, or the chat's
+  /// Marks chat [chat]'s state (quiet.md, *The state*) seen up to [at], when
+  /// the newest version the window showed you was written, as its model gave
+  /// it ([watchModels]); the server never moves the mark back. [opened] as the state opens, or the chat's
   /// first shows in it, which the server counts as a time you opened it
   /// (S87); not for a newer version shown while it stays open.
   Future<void> seeState(ChatId chat, DateTime at, {required bool opened});
@@ -2241,12 +2222,12 @@ abstract interface class Backend {
 
   /// Reads chat [chat]'s item [block] up to [version], the version the
   /// window showed you, by ✓ on its row, a rest on it or a click on it, on
-  /// every device (S102); [watchState] then tells it with nothing new.
+  /// every device (S102); its model then tells it with nothing new.
   Future<void> readState(ChatId chat, String block, int version);
 
   /// Chat [chat]'s state panel closed at [at], on this device (S367;
   /// state.md, *Today and Next*: the dashed line marks it): kept for every
-  /// device, never moved back, and [watchState] tells it.
+  /// device, never moved back, and its model tells it.
   Future<void> closeState(ChatId chat, DateTime at);
 
   /// Your question [text] on chat [chat]'s block [block], typed into its
@@ -2267,11 +2248,6 @@ abstract interface class Backend {
     String? sendId,
     DraftPlace? box,
   });
-
-  /// Chat [chat]'s threads (S94; threads.md), in the order they were
-  /// started, as the server lists them, then again at each change of
-  /// one, a new one too.
-  Stream<List<ChatThread>> watchThreads(ChatId chat);
 
   /// A page of [thread]'s messages, as [page] reads a chat's: its newest,
   /// or the one that ends where [before] says. The message it started

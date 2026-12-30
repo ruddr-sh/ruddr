@@ -18,7 +18,7 @@ class QueueStream extends FakeBackend {
   final changes = StreamController<ThreadChange>.broadcast();
 
   @override
-  Stream<ThreadChange> watchThread(ChatId chat) => changes.stream;
+  Stream<ThreadChange> tailOf(ChatId chat) => changes.stream;
 }
 
 const chat = ChatId(2);

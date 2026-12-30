@@ -353,6 +353,9 @@ final class ServerBackend implements Backend {
 
   @override
   Stream<List<Chat>> watchChats() => Stream.multi((listener) {
+    // Each as the server told it, which the phone keeps, and as you saw it
+    // here ([_seenIn]).
+    final told = <int, wire.ChatListRow>{};
     final rows = <int, wire.ChatListRow>{};
     // Whether the agents come ahead of the rows, since its stream last
     // opened ([_agentsWithList]).
@@ -432,6 +435,7 @@ final class ServerBackend implements Backend {
 
     if (asKept.value.contains(KeptList.chats)) {
       for (final row in _asTold!.lists.rows!.values) {
+        told[row.chatId] = row;
         rows[row.chatId] = _seenIn(row);
       }
       _rows
@@ -448,34 +452,30 @@ final class ServerBackend implements Backend {
           return _api.watchList();
         }).listen(
           (event) {
-            _tellsRows(event);
             switch (event.kind) {
               case wire.ChatListEventKind.snapshot:
                 hears(agents: false);
                 if (_agentsKept) unawaited(agents());
-                rows
+                told
                   ..clear()
                   ..addAll({
                     for (final row in event.rows ?? const <wire.ChatListRow>[])
-                      row.chatId: _seenIn(row),
+                      row.chatId: row,
+                  });
+                rows
+                  ..clear()
+                  ..addAll({
+                    for (final row in told.values) row.chatId: _seenIn(row),
                   });
                 made.removeWhere((chat, _) => !rows.containsKey(chat));
               case wire.ChatListEventKind.added ||
                   wire.ChatListEventKind.changed:
-                final told = event.row;
-                if (told == null) return;
-                final row = _seenIn(told);
-                final had = made[row.chatId]?.$4;
-                rows[row.chatId] = row;
-                // One that draws as it did moves none of the list (A653).
-                if (listed &&
-                    !relisted &&
-                    had != null &&
-                    identical(chatFor(row), had)) {
-                  _rows[row.chatId] = row;
-                  return;
-                }
+                final row = event.row;
+                if (row == null) return;
+                told[row.chatId] = row;
+                rows[row.chatId] = _seenIn(row);
               case wire.ChatListEventKind.removed:
+                told.remove(event.chatId);
                 rows.remove(event.chatId);
                 made.remove(event.chatId);
               // What each agent can do, as the stream opens (A621), or told anew
@@ -488,6 +488,16 @@ final class ServerBackend implements Backend {
                 return;
               case wire.ChatListEventKind.unknown:
                 return;
+            }
+            _tells(KeptList.chats, (lists) => lists.copyWith(rows: {...told}));
+            // One that draws as it did moves none of the list (A653).
+            if (rows[event.row?.chatId] case final row?
+                when listed && !relisted) {
+              final had = made[row.chatId]?.$4;
+              if (had != null && identical(chatFor(row), had)) {
+                _rows[row.chatId] = row;
+                return;
+              }
             }
             _rows
               ..clear()
@@ -538,28 +548,6 @@ final class ServerBackend implements Backend {
       await _unfollow();
     };
   });
-
-  /// Takes [event], the chats' rows, for the phone to keep.
-  void _tellsRows(wire.ChatListEvent event) {
-    final rows = _asTold?.lists.rows ?? const <int, wire.ChatListRow>{};
-    final now = switch (event) {
-      wire.ChatListEvent(kind: wire.ChatListEventKind.snapshot) => {
-        for (final row in event.rows ?? const <wire.ChatListRow>[])
-          row.chatId: row,
-      },
-      wire.ChatListEvent(
-        kind: wire.ChatListEventKind.added || wire.ChatListEventKind.changed,
-        :final row?,
-      ) =>
-        {...rows, row.chatId: row},
-      wire.ChatListEvent(kind: wire.ChatListEventKind.removed, :final chatId) =>
-        {...rows}..remove(chatId),
-      _ => null,
-    };
-    if (now != null) {
-      _tells(KeptList.chats, (lists) => lists.copyWith(rows: now));
-    }
-  }
 
   @override
   Stream<List<Project>> watchProjects() => Stream.multi((listener) {
@@ -652,8 +640,8 @@ final class ServerBackend implements Backend {
         if (!deleted(project))
           switch (_told[project.id.value]) {
             // Its notes' count, and when one last moved, as the newer of the
-            // two tells them: a save tells the stream nothing, and lists them
-            // again.
+            // two tells them: a server from before A608 tells its stream
+            // nothing of a save, a delete or a post, and they're listed again.
             final told? when (_toldAt[project.id.value] ?? 0) > _listedAt =>
               told,
             final told? => told.withNotesOf(project),
@@ -952,8 +940,9 @@ final class ServerBackend implements Backend {
       };
 
   /// Its images go with it, those the server keeps by their ids and the new
-  /// ones' bytes, and come back each by the id it's kept as (L114). The projects
-  /// are listed again after it, with their notes' counts.
+  /// ones' bytes, and come back each by the id it's kept as (L114). Only a
+  /// server from before A608 is given a note whole, and its projects' stream
+  /// tells no count after it: they're listed again.
   @override
   Future<Note> saveNote(Note note, {DraftPlace? box}) async {
     final Note saved;
@@ -972,7 +961,9 @@ final class ServerBackend implements Backend {
     return saved.copyWith(images: keptImagesOf(note, saved.images));
   }
 
-  /// The projects are listed again after it, with their notes' counts.
+  /// The projects are listed again after it, as after a post ([postIssue]): the
+  /// server tells its project's count, but one from before A608 doesn't, and
+  /// neither's answer says which it is.
   @override
   Future<void> deleteNote(String id) async {
     await _api.deleteNote(id);
@@ -986,9 +977,6 @@ final class ServerBackend implements Backend {
     return noteOfView(await _api.moveNote(id, project.value));
   }
 
-  /// The projects tell its flags seen once the server has (S150).
-  /// The projects are listed again after it, the note gone from their
-  /// counts; the server's refusal, as [Refused], in its words (S150).
   @override
   Future<String> gitHubWords(ProjectId project, String words) =>
       _api.gitHubWords(project.value, words);
@@ -996,6 +984,9 @@ final class ServerBackend implements Backend {
   @override
   Future<List<String>> homeFolders() => _api.homeFolders();
 
+  /// The projects are listed again after it, the note gone from their counts, as
+  /// after a delete ([deleteNote]); the server's refusal, as [Refused], in its
+  /// words (S150).
   @override
   Future<PostedIssue> postIssue(
     String note, {
@@ -1403,44 +1394,6 @@ final class ServerBackend implements Backend {
     return itemOf(whole) ?? (throw StateError('$named draws nothing'));
   }
 
-  /// The server's answer that ends the stream, such as that it has no such
-  /// chat, comes as the stream's last change, then as its error.
-  @override
-  Stream<ThreadChange> watchThread(ChatId chat) {
-    var opened = 0;
-    // What the results the stream brought answered their calls with, by the
-    // call's id, so that a take of a call it brings after one reads as
-    // answered.
-    final answers = <String, CliAnswer>{};
-    return reconnecting(
-      () {
-        // The first opening's resync is the thread's start; each later one
-        // follows a drop, after which the thread reads its newest page again.
-        final again = opened++ > 0;
-        return _api
-            .watchChat(chat.value)
-            .expand(
-              (event) => [
-                ?_changeOf(chat.value, event, again: again, answers: answers),
-              ],
-            );
-      },
-      wait: wait,
-      reach: reach,
-      repaired: _repaired,
-      dropped: () => const ThreadChange(dropped: true),
-    ).transform(
-      StreamTransformer.fromHandlers(
-        handleError: (error, stack, sink) {
-          if (error is RefusedByServer) {
-            sink.add(ThreadChange(ended: refusalOf(error)));
-          }
-          sink.addError(error, stack);
-        },
-      ),
-    );
-  }
-
   /// What [turn], [chat]'s turn as its model tells it whole, holds of the
   /// chat's threads, for them; null when it holds none.
   ChatThreadChanged? _threadsInTurn(
@@ -1455,85 +1408,6 @@ final class ServerBackend implements Backend {
       ChatId(chat),
       ThreadChange(threaded: threaded.items, answers: threaded.answers),
     );
-  }
-
-  /// What [event] of [chat]'s stream changes in its thread, if anything. Its
-  /// status and Allow?s come with the rail's rows; the screen text it brings
-  /// goes to them too. Its calls take what its results answered them with,
-  /// or those the stream brought before, its [answers], which its results
-  /// join.
-  ThreadChange? _changeOf(
-    int chat,
-    wire.ChatEvent event, {
-    required bool again,
-    required Map<String, CliAnswer> answers,
-  }) {
-    switch (event.kind) {
-      case wire.ChatEventKind.resync:
-        _screen(chat, event.screenText);
-        final split = byThreadOf(event.items);
-        final drawn = _heardOf(split.chat, answers);
-        final threaded = _threadedOf(split.threads, answers);
-        return ThreadChange(
-          items: drawn.items,
-          threaded: threaded.items,
-          answers: {...drawn.answers, ...threaded.answers},
-          resync: again,
-          reread: again,
-          start: !again,
-          lines: [
-            for (final item in itemsOf(event.approvalLines))
-              if (item is ApprovalLine) item,
-          ],
-          expiry: HistoryExpiry(event.historyExpiresAt),
-          draft: switch (event.draft) {
-            final draft? => draftOf(draft),
-            null => null,
-          },
-        );
-      case wire.ChatEventKind.historyExpiry:
-        return ThreadChange(expiry: HistoryExpiry(event.historyExpiresAt));
-      case wire.ChatEventKind.draft:
-        return switch (event.draft) {
-          final draft? => ThreadChange(draft: draftOf(draft)),
-          null => null,
-        };
-      case wire.ChatEventKind.items:
-        // The chat's threads' apart (S94), which the chat leaves out.
-        final split = byThreadOf(event.items);
-        final drawn = _heardOf(split.chat, answers);
-        final threaded = _threadedOf(split.threads, answers);
-        return ThreadChange(
-          items: drawn.items,
-          threaded: threaded.items,
-          answers: {...drawn.answers, ...threaded.answers},
-          gone: event.removedIds ?? const [],
-          pulled: event.pulledIds ?? const [],
-        );
-      // An Allow? that went brings its line (S31), which takes its card's
-      // place; its row lets it go apart.
-      case wire.ChatEventKind.approvalResolved:
-        final lines = itemsOf(event.items);
-        return lines.isEmpty ? null : ThreadChange(items: lines);
-      case wire.ChatEventKind.approval || wire.ChatEventKind.needsAttention:
-        if (event.screenText case final text?) _screen(chat, text);
-        return null;
-      case wire.ChatEventKind.transcriptSwitched:
-        return const ThreadChange(reread: true);
-      // What changed in the chat's map, from its first stretch that changed
-      // on (S119).
-      case wire.ChatEventKind.map:
-        return switch (event.map) {
-          final map? => ThreadChange(
-            map: ChatMapChange(first: map.first, map: chatMapOf(map)),
-          ),
-          null => null,
-        };
-      // Its status and Allow?s come with the rail's rows; a turn's end and a
-      // kind the app doesn't know yet change nothing in it.
-      default:
-        return null;
-    }
   }
 
   /// Each of the chat's threads' [items] as [_heardOf] draws them (S94),
@@ -2185,10 +2059,6 @@ final class ServerBackend implements Backend {
       );
 
   @override
-  Future<ChatMap> chatMap(ChatId chat) async =>
-      chatMapOf(await _api.chatMap(chat.value));
-
-  @override
   Future<ChatDraft> stage(
     ChatId chat,
     String text, {
@@ -2651,66 +2521,62 @@ final class ServerBackend implements Backend {
     return ChatId(coordinator.chatId);
   }
 
-  /// After a drop, the server's snapshot lists every decision again.
+  /// By their row's id, in the order they were opened, as [_keyedRows] holds
+  /// them: after a drop, the server's snapshot lists every one again. The ones
+  /// the phone kept stand until it does, the open ones first and then, once
+  /// read, the others among them (A619).
   @override
-  Stream<List<Decision>> watchDecisions() => Stream.multi((listener) {
-    // By their row's id, in the order they were opened: a changed row keeps
-    // its place, and a new one comes last.
-    final rows = <int, Decision>{};
-    void heard(wire.DecisionEvent event) {
-      switch (event.kind) {
-        case wire.DecisionEventKind.snapshot:
-          rows
-            ..clear()
-            ..addAll({
-              for (final decision in [
-                for (final row in event.decisions ?? const <wire.Decision>[])
-                  ?decisionOf(row),
-              ])
-                decision.id.value: decision,
-            });
-        case wire.DecisionEventKind.changed:
-          final row = event.decision;
-          final id = row?.id;
-          if (row == null || id == null) return;
-          switch (decisionOf(row)) {
-            case final decision?:
-              rows[id] = decision;
-            case null:
-              rows.remove(id);
-          }
-        // A kind the server adds later, which the app doesn't know yet.
-        default:
-          return;
-      }
-      listener.add(List.unmodifiable(rows.values));
-    }
-
-    void tellsKept() => heard(
+  Stream<List<Decision>> watchDecisions() => _keyedRows(
+    _watched(_api.watchDecisions),
+    keyOf: (_Told<wire.Decision, Decision> told) => told.id,
+    moveOf: (event) => switch (event) {
+      wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot) =>
+        _RowsSnapshot(_toldDecisions(event.decisions ?? const [])),
       wire.DecisionEvent(
-        kind: wire.DecisionEventKind.snapshot,
-        decisions: [..._asTold!.lists.decisions!.values],
-      ),
-    );
-    if (asKept.value.contains(KeptList.decisions)) {
-      tellsKept();
+        kind: wire.DecisionEventKind.changed,
+        decision: final row? && wire.Decision(:final id?),
+      ) =>
+        _RowChanged((id: id, row: row, shown: decisionOf(row))),
+      _ => null,
+    },
+    told: _shownOf,
+    kept: (stand) {
+      if (!asKept.value.contains(KeptList.decisions)) return;
+      void stands() => stand(_toldDecisions(_asTold!.lists.decisions!.values));
+      stands();
       final past = _keptPast;
       _keptPast = null;
-      if (past != null) {
-        unawaited(
-          past().then((past) {
-            if (listener.isClosed || !_takesPast(past)) return;
-            tellsKept();
-          }),
-        );
-      }
-    }
-    final changes = _watched(_api.watchDecisions).listen((event) {
-      _tellsDecisions(event);
-      heard(event);
-    }, onError: listener.addError);
-    listener.onCancel = changes.cancel;
-  });
+      if (past == null) return;
+      unawaited(
+        past().then((past) {
+          if (_takesPast(past)) stands();
+        }),
+      );
+    },
+    keep: (rows) => _tells(
+      KeptList.decisions,
+      (lists) => lists.copyWith(decisions: _rowsOf(rows), openAlone: false),
+    ),
+  );
+
+  static List<_Told<wire.Decision, Decision>> _toldDecisions(
+    Iterable<wire.Decision> rows,
+  ) => [
+    for (final row in rows)
+      if (row.id case final id?) (id: id, row: row, shown: decisionOf(row)),
+  ];
+
+  /// What the window shows of [rows], each a row the server told.
+  static List<S> _shownOf<W, S>(
+    List<_Told<W, S>> rows, {
+    required bool read,
+    String? repository,
+  }) => List.unmodifiable([for (final told in rows) ?told.shown]);
+
+  /// [rows] as the server told them, for the phone to keep.
+  static Map<int, W> _rowsOf<W, S>(Map<int, _Told<W, S>> rows) => {
+    for (final MapEntry(key: id, value: told) in rows.entries) id: told.row,
+  };
 
   /// Takes [past], the decisions this phone kept that aren't open, among
   /// those that are, in the order they were opened, unless the server told
@@ -2725,28 +2591,6 @@ final class ServerBackend implements Backend {
       openAlone: false,
     );
     return true;
-  }
-
-  /// Takes [event], the decisions' rows, for the phone to keep.
-  void _tellsDecisions(wire.DecisionEvent event) {
-    final now = switch (event) {
-      wire.DecisionEvent(kind: wire.DecisionEventKind.snapshot) => {
-        for (final row in event.decisions ?? const <wire.Decision>[])
-          ?row.id: row,
-      },
-      wire.DecisionEvent(
-        kind: wire.DecisionEventKind.changed,
-        decision: final row? && wire.Decision(:final id?),
-      ) =>
-        {...?_asTold?.lists.decisions, id: row},
-      _ => null,
-    };
-    if (now != null) {
-      _tells(
-        KeptList.decisions,
-        (lists) => lists.copyWith(decisions: now, openAlone: false),
-      );
-    }
   }
 
   /// After a drop, the server's snapshot gives the view again, and its
@@ -2980,33 +2824,41 @@ final class ServerBackend implements Backend {
 
   /// The server's one watch of the pages' rows, which tells the issues' too
   /// (S591): [watchAgentPages] and [watchIssuePages] each take theirs.
+  /// By their row's id, in the order they were opened, as [_keyedRows] holds
+  /// them, those the phone kept until the server tells them.
   late final _pages = _PagesHeard(
-    () => _watched(_api.watchPages).map((event) {
-      _tellsPages(event);
-      return event;
-    }),
-    kept: asKept.value.contains(KeptList.pages)
-        ? _asTold!.lists.pages!.values
-        : null,
+    () => _keyedRows(
+      _watched(_api.watchPages),
+      keyOf: (_Told<wire.Page, AgentPage> told) => told.id,
+      moveOf: (event) => switch (event) {
+        wire.PageEvent(kind: wire.PageEventKind.snapshot) => _RowsSnapshot(
+          _toldPages(event.pages ?? const []),
+        ),
+        wire.PageEvent(
+          kind: wire.PageEventKind.changed,
+          page: final row? && wire.Page(:final id?),
+        ) =>
+          _RowChanged((id: id, row: row, shown: agentPageOf(row))),
+        _ => null,
+      },
+      told: _shownOf,
+      kept: (stand) {
+        if (!asKept.value.contains(KeptList.pages)) return;
+        stand(_toldPages(_asTold!.lists.pages!.values));
+      },
+      keep: (rows) => _tells(
+        KeptList.pages,
+        (lists) => lists.copyWith(pages: _rowsOf(rows)),
+      ),
+    ),
   );
 
-  /// Takes [event], the pages' rows, for the phone to keep.
-  void _tellsPages(wire.PageEvent event) {
-    final now = switch (event) {
-      wire.PageEvent(kind: wire.PageEventKind.snapshot) => {
-        for (final row in event.pages ?? const <wire.Page>[]) ?row.id: row,
-      },
-      wire.PageEvent(
-        kind: wire.PageEventKind.changed,
-        page: final row? && wire.Page(:final id?),
-      ) =>
-        {...?_asTold?.lists.pages, id: row},
-      _ => null,
-    };
-    if (now != null) {
-      _tells(KeptList.pages, (lists) => lists.copyWith(pages: now));
-    }
-  }
+  static List<_Told<wire.Page, AgentPage>> _toldPages(
+    Iterable<wire.Page> rows,
+  ) => [
+    for (final row in rows)
+      if (row.id case final id?) (id: id, row: row, shown: agentPageOf(row)),
+  ];
 
   @override
   Stream<List<AgentPage>> watchAgentPages() => _pages.listed(issues: false);
@@ -4398,7 +4250,7 @@ final class ServerBackend implements Backend {
     told: (rows, {required read, repository}) => WorkRows(rows, read: read),
   );
 
-  /// A project's rows as a keyed stream of the server's tells them (S159,
+  /// A list's rows as a keyed stream of the server's tells them (S159,
   /// S556), by their keys ([keyOf]): a changed row keeps its place, and a
   /// new one comes last. A snapshot gives them again, whole, as after a
   /// drop, not read until its `read` comes, unless it says so itself, and
@@ -4408,7 +4260,12 @@ final class ServerBackend implements Backend {
   /// move beside them ([_RowsBeside]) tells them again as they stand, and
   /// a server that can't tell them ([_RowsUntold]) gives [untold]. Each
   /// move that changed them is told whole ([told]), its list unmodifiable;
-  /// the server's error is the stream's.
+  /// the server's error is the stream's, and so is its end.
+  ///
+  /// Those a phone keeps (A619) stand first, as [kept] gives them, until the
+  /// server tells its own; and each move of the server's goes to [keep] ahead
+  /// of the window, the rows as it left them: the phone keeps what the window
+  /// has, whatever told it.
   static Stream<T> _keyedRows<E, K, R, T>(
     Stream<E> events, {
     required K Function(R row) keyOf,
@@ -4416,41 +4273,55 @@ final class ServerBackend implements Backend {
     required T Function(List<R> rows, {required bool read, String? repository})
     told,
     T Function()? untold,
+    void Function(void Function(List<R> rows) stand)? kept,
+    void Function(Map<K, R> rows)? keep,
   }) => Stream.multi((listener) {
     final rows = <K, R>{};
     var read = false;
     String? of;
-    final changes = events.listen((event) {
-      switch (moveOf(event)) {
-        case _RowsSnapshot(
-          rows: final snapshot,
-          :final repository,
-          read: final stands,
-        ):
-          read = stands;
-          of = repository;
-          rows
-            ..clear()
-            ..addAll({for (final row in snapshot) keyOf(row): row});
-        case _RowChanged(:final row):
-          rows[keyOf(row)] = row;
-        case _RowRemoved(:final key):
-          if (rows.remove(key) == null) return;
-        case _RowsRead():
-          if (read) return;
-          read = true;
-        case _RowsBeside(read: final ends):
-          if (ends) read = true;
-        case _RowsUntold():
-          if (untold != null) listener.add(untold());
-          return;
-        case null:
-          return;
-      }
-      listener.add(
-        told(List.unmodifiable(rows.values), read: read, repository: of),
-      );
-    }, onError: listener.addError);
+    void hold(List<R> all) => rows
+      ..clear()
+      ..addAll({for (final row in all) keyOf(row): row});
+    void tell() => listener.add(
+      told(List.unmodifiable(rows.values), read: read, repository: of),
+    );
+    kept?.call((kept) {
+      if (listener.isClosed) return;
+      hold(kept);
+      tell();
+    });
+    final changes = events.listen(
+      (event) {
+        switch (moveOf(event)) {
+          case _RowsSnapshot(
+            rows: final snapshot,
+            :final repository,
+            read: final stands,
+          ):
+            read = stands;
+            of = repository;
+            hold(snapshot);
+          case _RowChanged(:final row):
+            rows[keyOf(row)] = row;
+          case _RowRemoved(:final key):
+            if (rows.remove(key) == null) return;
+          case _RowsRead():
+            if (read) return;
+            read = true;
+          case _RowsBeside(read: final ends):
+            if (ends) read = true;
+          case _RowsUntold():
+            if (untold != null) listener.add(untold());
+            return;
+          case null:
+            return;
+        }
+        keep?.call(rows);
+        tell();
+      },
+      onError: listener.addError,
+      onDone: listener.close,
+    );
     listener.onCancel = changes.cancel;
   });
 
@@ -4888,18 +4759,6 @@ final class ServerBackend implements Backend {
   late final _aheadKey =
       'app-${DateTime.now().microsecondsSinceEpoch}-${identityHashCode(this)}';
 
-  /// After a drop, the server's snapshot gives the state again, whole. A
-  /// kind the server adds later changes nothing.
-  @override
-  Stream<StateView> watchState(ChatId chat) {
-    StateView? view;
-    return _watched(() => _api.watchState(chat.value)).expand((event) {
-      final next = stateAfter(view, event);
-      if (next == null) return const <StateView>[];
-      return [view = next];
-    });
-  }
-
   @override
   Future<StateBlock> stateBlock(ChatId chat, String id) async =>
       stateBlockOf(await _api.stateBlock(chat.value, id));
@@ -4944,46 +4803,6 @@ final class ServerBackend implements Backend {
     );
     return stateEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
-  }
-
-  /// After a drop, the server's first snapshot gives the chat's threads
-  /// again, whole, and the last list stands until it comes. A kind the
-  /// server adds later changes nothing.
-  @override
-  Stream<List<ChatThread>> watchThreads(ChatId chat) =>
-      _threadsOf(() => _api.watchThreads(chat.value));
-
-  /// The threads [events] tells, a snapshot first, then each change of
-  /// one, as [watchThreads] and [watchFilesNotes] read them.
-  Stream<List<ChatThread>> _threadsOf(
-    Stream<wire.ThreadEvent> Function() events,
-  ) {
-    List<ChatThread>? threads;
-    return _watched(events).expand((event) {
-      final listed = threads;
-      switch (event.kind) {
-        case wire.ThreadEventKind.snapshot:
-          threads = List.unmodifiable([
-            for (final thread in event.threads ?? const <wire.ChatThread>[])
-              chatThreadOf(thread),
-          ]);
-        // One whole as it is now, in its place, or last when it's new.
-        case wire.ThreadEventKind.changed:
-          final thread = event.thread;
-          if (listed == null || thread == null) {
-            return const <List<ChatThread>>[];
-          }
-          final changed = chatThreadOf(thread);
-          final known = listed.any((each) => each.id == changed.id);
-          threads = List.unmodifiable([
-            for (final each in listed) each.id == changed.id ? changed : each,
-            if (!known) changed,
-          ]);
-        default:
-          return const <List<ChatThread>>[];
-      }
-      return [threads!];
-    });
   }
 
   @override
@@ -5383,13 +5202,27 @@ final class ServerBackend implements Backend {
     ),
   );
 
-  /// After a drop, the server's first snapshot gives the threads again,
-  /// whole, as [watchThreads] does.
+  /// In the order they were started, as [_keyedRows] holds them: after a
+  /// drop, the server's first snapshot gives them again, whole, and the last
+  /// list stands until it comes.
   @override
   Stream<List<ChatThread>> watchFilesNotes(
     ProjectId project,
     String worktree,
-  ) => _threadsOf(() => _api.watchFilesNotes(project.value, worktree));
+  ) => _keyedRows(
+    _watched(() => _api.watchFilesNotes(project.value, worktree)),
+    keyOf: (ChatThread thread) => thread.id,
+    moveOf: (event) => switch (event) {
+      wire.ThreadEvent(kind: wire.ThreadEventKind.snapshot) => _RowsSnapshot([
+        for (final thread in event.threads ?? const <wire.ChatThread>[])
+          chatThreadOf(thread),
+      ]),
+      wire.ThreadEvent(kind: wire.ThreadEventKind.changed, :final thread?) =>
+        _RowChanged(chatThreadOf(thread)),
+      _ => null,
+    },
+    told: (rows, {required read, repository}) => rows,
+  );
 
   /// After a drop, the server's first event gives where the machine stands
   /// again, and the last one stands until it comes.
@@ -6711,34 +6544,41 @@ final class ServerBackend implements Backend {
   );
 }
 
-/// The pages' rows as the server's one watch of them tells them, for the
-/// window's lists of them, the agents' pages and the issues' (S591), each
-/// told its own: the watch opens for the first list that hears it and ends
-/// with the last, and a list that comes meanwhile starts on the rows as
-/// they stand.
+/// The pages as the server's one watch of them tells them, for the window's
+/// lists of them, the agents' pages and the issues' (S591), each told its own:
+/// the watch opens for the first list that hears it and ends with the last,
+/// and a list that comes meanwhile starts on them as they stand.
 class _PagesHeard {
-  _PagesHeard(this._watch, {Iterable<wire.Page>? kept})
-    : _rows = kept == null ? null : _byId(kept);
+  _PagesHeard(this._watch);
 
-  final Stream<wire.PageEvent> Function() _watch;
+  final Stream<List<AgentPage>> Function() _watch;
 
-  /// By their row's id, in the order they were opened: a changed row keeps
-  /// its place, and a new one comes last. None before the snapshot.
-  Map<int, AgentPage>? _rows;
-  StreamSubscription<wire.PageEvent>? _changes;
+  /// As last told; none before they are.
+  List<AgentPage>? _pages;
+  StreamSubscription<List<AgentPage>>? _changes;
 
-  /// Each list that hears it, and whether it's the issues'.
-  final _lists = <MultiStreamController<List<AgentPage>>, bool>{};
+  /// Each list that hears it: whether it's the issues', and its own as it last
+  /// heard them, none before it did, or since it heard an error.
+  final _lists =
+      <
+        MultiStreamController<List<AgentPage>>,
+        ({bool issues, List<AgentPage>? heard})
+      >{};
 
   /// The issues' pages, or every other.
   Stream<List<AgentPage>> listed({required bool issues}) =>
       Stream.multi((list) {
-        _lists[list] = issues;
+        _lists[list] = (issues: issues, heard: null);
         _tell(list);
         _changes ??= _watch().listen(
-          _heard,
+          (pages) {
+            _pages = pages;
+            _lists.keys.toList().forEach(_tell);
+          },
           onError: (Object error, StackTrace stack) {
-            for (final list in [..._lists.keys]) {
+            for (final MapEntry(key: list, value: (:issues, heard: _))
+                in _lists.entries.toList()) {
+              _lists[list] = (issues: issues, heard: null);
               list.addError(error, stack);
             }
           },
@@ -6750,50 +6590,38 @@ class _PagesHeard {
           if (_lists.isNotEmpty) return null;
           final changes = _changes;
           _changes = null;
-          _rows = null;
+          _pages = null;
           return changes?.cancel();
         };
       });
 
-  void _heard(wire.PageEvent event) {
-    switch (event.kind) {
-      case wire.PageEventKind.snapshot:
-        _rows = _byId(event.pages ?? const []);
-        _lists.keys.toList().forEach(_tell);
-      case wire.PageEventKind.changed:
-        final page = switch (event.page) {
-          final row? => agentPageOf(row),
-          null => null,
-        };
-        if (page == null) return;
-        (_rows ??= {})[page.id.value] = page;
-        for (final MapEntry(key: list, value: issues) in [..._lists.entries]) {
-          if (issues == (page.issue != null)) _tell(list);
-        }
-      // A kind the server adds later, which the app doesn't know yet.
-      default:
-        return;
-    }
-  }
-
-  static Map<int, AgentPage> _byId(Iterable<wire.Page> rows) => {
-    for (final page in [for (final row in rows) ?agentPageOf(row)])
-      page.id.value: page,
-  };
-
+  /// Tells [list] its own among the pages, unless they stand as it heard them.
   void _tell(MultiStreamController<List<AgentPage>> list) {
-    final rows = _rows;
-    if (rows == null) return;
-    list.add(
-      List.unmodifiable([
-        for (final page in rows.values)
-          if ((page.issue != null) == _lists[list]) page,
-      ]),
-    );
+    final (pages, at) = (_pages, _lists[list]);
+    if (pages == null || at == null) return;
+    final (:issues, :heard) = at;
+    final its = List<AgentPage>.unmodifiable([
+      for (final page in pages)
+        if ((page.issue != null) == issues) page,
+    ]);
+    if (heard != null && _same(its, heard)) return;
+    _lists[list] = (issues: issues, heard: its);
+    list.add(its);
   }
+
+  /// Whether [now] holds the very pages [before] did, in their order: one told
+  /// again is another.
+  static bool _same(List<AgentPage> now, List<AgentPage> before) =>
+      now.length == before.length &&
+      now.indexed.every((each) => identical(each.$2, before[each.$1]));
 }
 
-/// A move of a project's keyed rows, as [ServerBackend._keyedRows] holds
+/// A row the server told, by its [id]: the server's own, which the phone
+/// keeps, and what the window shows of it, null for one of a kind or a state
+/// the app doesn't know.
+typedef _Told<W, S> = ({int id, W row, S? shown});
+
+/// A move of a list's keyed rows, as [ServerBackend._keyedRows] holds
 /// them: all of them again, one changed or come, one gone, or read.
 sealed class _RowsMove<K, R> {
   const _RowsMove();

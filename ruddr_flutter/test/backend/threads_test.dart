@@ -4,6 +4,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
@@ -14,8 +15,8 @@ import '../support/thread_fixtures.dart';
 import 'server_backend_test.dart' show backendOver, heard;
 import 'team_lines_test.dart' show resultOf, teamItem;
 
-// A chat's threads through the server's threads endpoint (S94): the list
-// kept current from its snapshot and each change, the calls that start,
+// A chat's threads from the server (S94): the list its model holds, kept
+// current by each change, the calls that start,
 // write in, resolve and read one, a refusal as Refused; and what the
 // chat's live tail brings of a thread, which goes to the thread and not
 // the chat (AGENTS.md, one core).
@@ -37,33 +38,39 @@ wire.ChatThread contextRow({int replies = 4}) => wire.ChatThread(
   unread: true,
 );
 
+/// Chat 3's model from the server, its threads [threads].
+wire.ChatModel modelWith(List<wire.ChatThread> threads) =>
+    wireModelOf(3, turn: wire.ChatTurn(items: [])).copyWith(threads: threads);
+
 void main() {
-  group("Given chat 3's threads' stream from the server,", () {
+  group("Given chat 3's model followed,", () {
     late FakeApi api;
     late List<List<ChatThread>> lists;
 
     setUp(() async {
       api = FakeApi();
-      lists = heard(backendOver(api).watchThreads(const ChatId(3)));
+      lists = heard(
+        backendOver(api).watchModels().expand(
+          (change) => switch (change) {
+            ChatModelWhole(:final model) => [model.threads],
+            ChatThreadsChanged(:final threads) => [threads],
+            _ => const [],
+          },
+        ),
+      );
       await pumpEventQueue();
     });
 
-    test('when its snapshot comes and a change of A context with no window, '
+    test('when it comes whole and A context with no window changes, '
         'then the list holds the thread as it changed.', () async {
-      api.threadStreams[3]!.last
-        ..add(
-          wire.ThreadEvent(
-            kind: wire.ThreadEventKind.snapshot,
-            threads: [contextRow()],
-          ),
-        )
-        ..add(
-          wire.ThreadEvent(
-            kind: wire.ThreadEventKind.changed,
-            thread: contextRow(replies: 5),
-          ),
-        );
-      await pumpEventQueue();
+      await api.tellModel(modelWith([contextRow()]));
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.threads,
+          chatId: 3,
+          threads: [contextRow(replies: 5)],
+        ),
+      );
 
       expect(
         [
@@ -78,20 +85,16 @@ void main() {
     });
 
     test(
-      'when its snapshot comes with a thread on the words "the composer" of your ask, '
+      'when it comes with a thread on the words "the composer" of your ask, '
       'then the list holds the thread on those words, where they start.',
       () async {
-        api.threadStreams[3]!.last.add(
-          wire.ThreadEvent(
-            kind: wire.ThreadEventKind.snapshot,
-            threads: [
-              contextRow().copyWith(
-                words: wire.QuotedWords(text: 'the composer', start: 14),
-              ),
-            ],
-          ),
+        await api.tellModel(
+          modelWith([
+            contextRow().copyWith(
+              words: wire.QuotedWords(text: 'the composer', start: 14),
+            ),
+          ]),
         );
-        await pumpEventQueue();
 
         expect(
           lists.last.single.words,
@@ -101,18 +104,14 @@ void main() {
     );
 
     test(
-      'when its snapshot comes with a thread you started under the id w1-4 and resolved under w1-9, '
+      'when it comes with a thread you started under the id w1-4 and resolved under w1-9, '
       'then the list holds the thread carrying both ids (S629).',
       () async {
-        api.threadStreams[3]!.last.add(
-          wire.ThreadEvent(
-            kind: wire.ThreadEventKind.snapshot,
-            threads: [
-              contextRow().copyWith(sendId: 'w1-4', resolveSendId: 'w1-9'),
-            ],
-          ),
+        await api.tellModel(
+          modelWith([
+            contextRow().copyWith(sendId: 'w1-4', resolveSendId: 'w1-9'),
+          ]),
         );
-        await pumpEventQueue();
 
         expect(
           [lists.last.single.sendId, lists.last.single.resolveSendId],
@@ -121,24 +120,15 @@ void main() {
       },
     );
 
-    test(
-      'when its snapshot comes from a server before S629, its thread carrying no id, '
-      'then the list holds the thread with none.',
-      () async {
-        api.threadStreams[3]!.last.add(
-          wire.ThreadEvent(
-            kind: wire.ThreadEventKind.snapshot,
-            threads: [contextRow()],
-          ),
-        );
-        await pumpEventQueue();
+    test('when it comes from a server before S629, its thread carrying no id, '
+        'then the list holds the thread with none.', () async {
+      await api.tellModel(modelWith([contextRow()]));
 
-        expect(
-          [lists.last.single.sendId, lists.last.single.resolveSendId],
-          [null, null],
-        );
-      },
-    );
+      expect(
+        [lists.last.single.sendId, lists.last.single.resolveSendId],
+        [null, null],
+      );
+    });
   });
 
   group('Given the server,', () {

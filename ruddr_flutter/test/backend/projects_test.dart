@@ -280,16 +280,42 @@ void main() {
     });
 
     test(
-      'when a note is saved in it, '
+      'when a note is saved whole in it, as to a server from before A608, which tells no count, '
       'then the app lists the projects again, pebble_sync counting it.',
       () async {
         api.projectViews = [pebbleSyncView(notes: 1)];
 
-        final relisted = projects.next;
         await backend.saveNote(retryNote());
-        final listed = await relisted;
+        await pumpEventQueue();
 
-        expect(listed.single.notes, 1);
+        expect(projects.said.last.single.notes, 1);
+      },
+    );
+
+    test(
+      "when a note's title is written in it and the server tells its count, "
+      'then pebble_sync counts it, the projects read once, as they opened (A608).',
+      () async {
+        final read = api.projectListings;
+        await backend.setNoteTitle(
+          '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+          const ProjectId(5),
+          'Retry window',
+        );
+        await api.tellProjects(
+          wire.ProjectEvent(
+            kind: wire.ProjectEventKind.changed,
+            project: pebbleSyncView(notes: 1),
+          ),
+        );
+
+        expect(
+          (
+            notes: projects.said.last.single.notes,
+            readAgain: api.projectListings - read,
+          ),
+          (notes: 1, readAgain: 0),
+        );
       },
     );
   });
@@ -417,16 +443,32 @@ void main() {
     });
 
     test(
-      'when its note is deleted, '
+      'when its note is deleted on a server from before A608, which tells no count, '
       'then the app lists the projects again, pebble_sync counting none.',
       () async {
         api.projectViews = [pebbleSyncView()];
 
-        final relisted = projects.next;
         await backend.deleteNote('0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70');
-        final listed = await relisted;
+        await pumpEventQueue();
 
-        expect(listed.single.notes, 0);
+        expect(projects.said.last.single.notes, 0);
+      },
+    );
+
+    test(
+      'when its note is posted as an issue on a server from before A608, which tells no count, '
+      'then the app lists the projects again, pebble_sync counting none.',
+      () async {
+        api.projectViews = [pebbleSyncView()];
+
+        await backend.postIssue(
+          '0b6f3c1e-8f2a-4d7b-9c55-3e1a2b4c6d70',
+          title: 'Retry window',
+          body: 'Three tries, a minute apart.',
+        );
+        await pumpEventQueue();
+
+        expect(projects.said.last.single.notes, 0);
       },
     );
 

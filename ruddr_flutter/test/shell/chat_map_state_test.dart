@@ -1,20 +1,18 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
 import 'package:ruddr_flutter/src/model/chat_map.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/shell/chat_map_state.dart';
 import 'package:ruddr_flutter/src/shell/thread_state.dart';
 
-import '../backend/server_backend_test.dart' show backendOver;
+import '../backend/server_backend_test.dart' show backendOver, heard;
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 
-// A chat's map (S119), as the app reads it over the wire and keeps it as
-// the chat's stream tells what changed (A105): what the stream told is
-// never lost to a read's answer that is older than it.
+// A chat's map (S119), as its model brings it over the wire and the app keeps
+// it as the chat's stream tells what changed (A105).
 
 /// Search's id on the wire.
 const search = 2;
@@ -45,19 +43,6 @@ wire.ChatMap mapOf(
   );
 }
 
-/// A server whose next read of a chat's map waits for [mapAnswer] once set,
-/// and answers with the map as it was asked for.
-class HeldMapApi extends FakeApi {
-  Completer<void>? mapAnswer;
-
-  @override
-  Future<wire.ChatMap> chatMap(int chatId) async {
-    final map = await super.chatMap(chatId);
-    await mapAnswer?.future;
-    return map;
-  }
-}
-
 /// Search's thread open over [api], and its map read, as its view does.
 Future<ProviderContainer> openSearch(FakeApi api) async {
   final container = ProviderContainer.test(
@@ -81,9 +66,12 @@ void main() {
     'then its cursor, its counts and its day come across the wire.',
     () async {
       final api = FakeApi()
+        ..pages[(search, null)] = wire.ChatPage(items: [])
         ..chatMapOf[search] = mapOf('2026-11-15', cursor: 'p1');
 
-      final map = await backendOver(api).chatMap(ChatState.search.id);
+      final changes = heard(backendOver(api).watchModels());
+      await pumpEventQueue();
+      final map = changes.whereType<ChatModelWhole>().single.model.map;
 
       expect(
         map,

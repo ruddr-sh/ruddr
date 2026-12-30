@@ -4432,12 +4432,12 @@ StateView chatStateOf(wire.ChatState state) => StateView(
   lands: stateLandsOf(state.lands),
 );
 
-/// [view] after [event], a change of a chat's state as its stream or its
-/// model's tell it: a snapshot whole; a block or a unit whole, in its place
+/// [view] after [event], a change of a chat's state as its model's stream
+/// tells it: a snapshot whole; a block or a unit whole, in its place
 /// or last when it's new; a block gone; the mark moved; the panel closed;
-/// the land queue whole. Null for an event that changes nothing, as one
-/// before any view, or of a kind the app doesn't know.
-StateView? stateAfter(StateView? view, wire.StateEvent event) {
+/// the land queue whole. Null for an event that changes nothing, as one of a
+/// kind the app doesn't know.
+StateView? stateAfter(StateView view, wire.StateEvent event) {
   switch (event.kind) {
     case wire.StateEventKind.snapshot:
       return StateView(
@@ -4456,7 +4456,7 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
     // A unit stepped or moved.
     case wire.StateEventKind.unit:
       final unit = event.unit;
-      if (view == null || unit == null) return null;
+      if (unit == null) return null;
       final changed = stateUnitOf(unit);
       final known = view.units.any((each) => each.name == changed.name);
       return view.copyWith(
@@ -4469,7 +4469,7 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
     // A block written, a question or an answer on it, or its drop.
     case wire.StateEventKind.changed:
       final block = event.block;
-      if (view == null || block == null) return null;
+      if (block == null) return null;
       final changed = stateBlockOf(block);
       final known = view.blocks.any((each) => each.id == changed.id);
       return view.copyWith(
@@ -4481,7 +4481,7 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
       );
     case wire.StateEventKind.gone:
       final gone = event.gone;
-      if (view == null || gone == null) return null;
+      if (gone == null) return null;
       return view.copyWith(
         blocks: List.unmodifiable([
           for (final each in view.blocks)
@@ -4489,16 +4489,13 @@ StateView? stateAfter(StateView? view, wire.StateEvent event) {
         ]),
       );
     case wire.StateEventKind.seen:
-      if (view == null) return null;
       return view.copyWith(seenAt: event.seenAt);
     // Its panel closed, on either device (S367).
     case wire.StateEventKind.closed:
-      if (view == null) return null;
       return view.copyWith(closedAt: event.closedAt);
     // The land queue changed: a land queued, started, ended, split or
     // moved (S367).
     case wire.StateEventKind.lands:
-      if (view == null) return null;
       return view.copyWith(lands: stateLandsOf(event.lands));
     default:
       return null;
@@ -4803,14 +4800,6 @@ String saidOf(wire.AgentException error) => switch (error) {
         ? says
         : says.replaceAll('{at}', tryLabel(at, clock.now(), SystemHours.now)),
   _ => sentenceOf(error.message),
-};
-
-/// What the thread's last line says of [refused], the server's answer that
-/// ended a chat's stream: in the window's words where it has them, else in the
-/// server's for you.
-String refusalOf(RefusedByServer refused) => switch (refused.kind) {
-  wire.AgentErrorKind.notFound => 'This chat is no longer on your PC',
-  _ => refused.reason,
 };
 
 /// [view] as the app shows it: null for a kind of call the app doesn't

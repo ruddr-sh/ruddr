@@ -6,6 +6,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,39 +145,36 @@ void main() {
       );
     });
 
-    test('when its chat\'s stream starts with the screen, '
-        'then the dialog\'s Allow? shows it.', () async {
-      heard(backend.watchThread(const ChatId(1)));
+    test("when its chat's model comes with the screen, "
+        "then the dialog's Allow? shows it.", () async {
+      heard(backend.watchModels());
       await pumpEventQueue();
 
-      await api.tell(
-        1,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          approvals: [pushRequest(kind: wire.ApprovalKind.dialog)],
-          screenText: FailedState.screen,
-        ),
+      await api.tellModel(
+        wireModelOf(
+          1,
+          turn: wire.ChatTurn(items: []),
+        ).copyWith(screenText: FailedState.screen),
       );
 
       expect(lists.last.single.approvals.single.screen, FailedState.screen);
     });
 
-    test('when its agent\'s screen changes as it needs you, '
+    test("when its agent's screen changes as it needs you, "
         'then the chat shows the new screen.', () async {
-      heard(backend.watchThread(const ChatId(1)));
+      heard(backend.watchModels());
       await pumpEventQueue();
-      await api.tell(
-        1,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          screenText: FailedState.screen,
-        ),
+      await api.tellModel(
+        wireModelOf(
+          1,
+          turn: wire.ChatTurn(items: []),
+        ).copyWith(screenText: FailedState.screen),
       );
 
-      await api.tell(
-        1,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.needsAttention,
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.screen,
+          chatId: 1,
           screenText: 'Which branch?',
         ),
       );
@@ -758,239 +756,240 @@ void main() {
     },
   );
 
-  group('Given Search\'s thread followed,', () {
+  group("Given the chats' models followed,", () {
     late FakeApi api;
-    late List<ThreadChange> changes;
+    late List<ChatModelChange> changes;
 
     setUp(() async {
       api = FakeApi();
-      changes = heard(backendOver(api).watchThread(ChatState.search.id));
+      changes = heard(backendOver(api).watchModels());
       await pumpEventQueue();
     });
 
-    test('when its stream starts with your queued message, '
-        'then the thread takes it, as its start.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          items: [
-            itemOfKind(
-              wire.ChatItemKind.userText,
-              text: 'And the same in dark theme.',
-              queued: true,
-            ),
-          ],
-        ),
-      );
+    test("when Search's model comes with your queued message, "
+        'then its turn holds it, queued.', () async {
+      await api.tellModel(searchModel([queuedInDark()]));
 
       expect(
-        changes.map(
-          (change) => (change.items.length, change.resync, change.reread),
-        ),
-        [(1, false, false)],
+        [
+          for (final item in wholeIn(changes).turn.items)
+            if (item case YourMessage(:final text, :final queued))
+              (text, queued),
+        ],
+        [('And the same in dark theme.', true)],
       );
     });
 
-    test("when the push's Allow? goes and the stream brings its line, "
+    test("when the push's Allow? goes and its line comes, "
         'then the thread takes that line.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.approvalResolved,
+      await api.tellModel(searchModel([]));
+
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
           items: [pushLine(end: wire.ApprovalEnd.denied)],
         ),
       );
 
-      expect(
-        [
-          for (final change in changes)
-            for (final item in change.items)
-              if (item case ApprovalLine(:final id, :final end)) (id, end),
-        ],
-        [('approval:push', ApprovalEnd.denied)],
-      );
+      expect(approvalLinesOf(threadChangesIn(changes).single.items), [
+        ('approval:push', ApprovalEnd.denied),
+      ]);
     });
 
     test(
-      "when its stream starts with the lines of its Allow?s that went, the push's among them, "
-      'then the thread takes them to place among what it holds.',
+      "when Search's model comes with the line of the push's Allow? that went with no answer, "
+      'then its turn holds that line.',
       () async {
-        await api.tell(
-          2,
-          wire.ChatEvent(
-            kind: wire.ChatEventKind.resync,
-            approvalLines: [pushLine(end: wire.ApprovalEnd.noAnswer)],
-          ),
+        await api.tellModel(
+          searchModel([pushLine(end: wire.ApprovalEnd.noAnswer)]),
         );
 
-        expect(
-          [
-            for (final change in changes)
-              for (final line in change.lines) (line.id, line.end),
-          ],
-          [('approval:push', ApprovalEnd.noAnswer)],
-        );
+        expect(approvalLinesOf(wholeIn(changes).turn.items), [
+          ('approval:push', ApprovalEnd.noAnswer),
+        ]);
       },
     );
 
     test('when the agent takes your queued message, '
         'then the thread loses it.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          items: [
-            itemOfKind(
-              wire.ChatItemKind.userText,
-              text: 'And the same in dark theme.',
-              queued: true,
-            ),
-          ],
+      await api.tellModel(searchModel([queuedInDark()]));
+
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
+          removedIds: ['i-1'],
         ),
       );
 
-      await api.tell(
-        2,
-        wire.ChatEvent(kind: wire.ChatEventKind.items, removedIds: ['i-1']),
-      );
-
-      expect(changes.last.gone, ['i-1']);
+      expect(threadChangesIn(changes).single.gone, ['i-1']);
     });
 
     test(
-      'when the connection drops and the stream starts again, '
-      'then the thread takes the queued messages as all there are, and reads its newest page again.',
+      "when the connection drops and Search's model comes again with your queued message alone, "
+      'then the app hears the drop, then the model whole, that message all its turn holds.',
       () async {
-        await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+        await api.tellModel(
+          searchModel([
+            itemOfKind(wire.ChatItemKind.assistantText, text: 'Pushed.'),
+          ]),
+        );
 
         await api.drop();
-        await api.tell(
-          2,
-          wire.ChatEvent(
-            kind: wire.ChatEventKind.resync,
-            items: [
-              itemOfKind(
-                wire.ChatItemKind.userText,
-                text: 'And the same in dark theme.',
-                queued: true,
-              ),
-            ],
-          ),
-        );
+        await api.tellModel(searchModel([queuedInDark()]));
 
-        expect(api.chats[2], hasLength(2));
-        expect(
-          (changes.last.items.length, changes.last.resync, changes.last.reread),
-          (1, true, true),
-        );
+        expect(api.modelStreams, hasLength(2));
+        expect(changes.skip(1), [
+          isA<ChatModelsDropped>(),
+          isA<ChatModelWhole>().having(
+            (whole) => [
+              for (final item in whole.model.turn.items)
+                if (item case YourMessage(:final text)) text else item.id,
+            ],
+            'its turn',
+            ['And the same in dark theme.'],
+          ),
+        ]);
       },
     );
 
-    test('when the agent\'s transcript switches, '
-        'then the thread reads its newest page again.', () async {
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+    test("when the agent's transcript switches and its turn comes whole, "
+        "then the thread takes that turn in its own's place.", () async {
+      await api.tellModel(searchModel([queuedInDark()]));
 
-      await api.tell(
-        2,
-        wire.ChatEvent(kind: wire.ChatEventKind.transcriptSwitched),
-      );
-
-      expect((changes.last.resync, changes.last.reread), (false, true));
-    });
-
-    test('when its stream starts with when Claude deletes its history, '
-        'then the thread hears that day.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.turn,
+          chatId: 2,
+          turn: wire.ChatTurn(
+            items: [
+              itemOfKind(wire.ChatItemKind.assistantText, text: 'Pushed.'),
+            ],
+          ),
         ),
       );
 
-      expect(changes.single.expiry?.at, DateTime.utc(2026, 11, 18, 9, 40));
+      expect(
+        changes.last,
+        isA<ChatTurnMoved>().having(
+          (moved) => [
+            for (final item in moved.turn.items)
+              if (item case AgentMessage(:final text)) text else item.id,
+          ],
+          'its turn',
+          ['Pushed.'],
+        ),
+      );
+    });
+
+    test("when Search's model comes with when Claude deletes its history, "
+        'then the thread hears that day.', () async {
+      await api.tellModel(
+        searchModel(
+          [],
+        ).copyWith(historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40)),
+      );
+
+      expect(wholeIn(changes).expiry?.at, DateTime.utc(2026, 11, 18, 9, 40));
     });
 
     test('when the day Claude deletes its history moves, '
         'then the thread hears the new day.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
-        ),
+      await api.tellModel(
+        searchModel(
+          [],
+        ).copyWith(historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40)),
       );
 
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.historyExpiry,
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.historyExpiry,
+          chatId: 2,
           historyExpiresAt: DateTime.utc(2026, 12, 18, 9, 40),
         ),
       );
 
-      expect(changes.last.expiry?.at, DateTime.utc(2026, 12, 18, 9, 40));
+      expect(
+        threadChangesIn(changes).single.expiry?.at,
+        DateTime.utc(2026, 12, 18, 9, 40),
+      );
     });
 
-    test('when its stream starts with no day, '
+    test("when Search's model comes with no day, "
         'then the thread hears Claude deletes none of its history.', () async {
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+      await api.tellModel(searchModel([]));
 
       expect(
-        changes.single.expiry,
+        wholeIn(changes).expiry,
         isA<HistoryExpiry>().having((expiry) => expiry.at, 'its day', isNull),
       );
     });
 
     test('when Claude no longer deletes any of its history, '
         'then the thread hears there is no day.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40),
+      await api.tellModel(
+        searchModel(
+          [],
+        ).copyWith(historyExpiresAt: DateTime.utc(2026, 11, 18, 9, 40)),
+      );
+
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.historyExpiry,
+          chatId: 2,
         ),
       );
 
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.historyExpiry));
-
       expect(
-        changes.last.expiry,
+        threadChangesIn(changes).single.expiry,
         isA<HistoryExpiry>().having((expiry) => expiry.at, 'its day', isNull),
       );
     });
 
-    test('when its status, an answer and the end of a turn come, '
-        'then the thread changes for none of them.', () async {
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+    test(
+      "when Search's screen changes and an event of a kind the app doesn't know comes, "
+      'then the thread changes for neither.',
+      () async {
+        await api.tellModel(searchModel([]));
 
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.status,
-          status: statusOf(wire.AgentState.done),
-        ),
-      );
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.approvalResolved,
-          approvalId: 'push',
-        ),
-      );
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.turnFinished,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+        await api.tellModels(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.screen,
+            chatId: 2,
+            screenText: FailedState.screen,
+          ),
+        );
+        await api.tellModels(
+          wire.ChatModelEvent(kind: wire.ChatModelEventKind.unknown, chatId: 2),
+        );
 
-      expect(changes, hasLength(1));
-    });
+        expect(changes, [isA<ChatModelWhole>()]);
+      },
+    );
   });
 }
+
+/// Search's model from the server, [items] its turn's.
+wire.ChatModel searchModel(List<wire.ChatItem> items) =>
+    wireModelOf(2, turn: wire.ChatTurn(items: items));
+
+/// Your message, waiting in the agent's queue.
+wire.ChatItem queuedInDark() => itemOfKind(
+  wire.ChatItemKind.userText,
+  text: 'And the same in dark theme.',
+  queued: true,
+);
+
+/// The one model [changes] bring whole.
+ChatModel wholeIn(List<ChatModelChange> changes) =>
+    changes.whereType<ChatModelWhole>().single.model;
+
+/// The lines among [items] of Allow?s that went, each with how.
+List<(String, ApprovalEnd)> approvalLinesOf(List<ThreadItem> items) => [
+  for (final item in items)
+    if (item case ApprovalLine(:final id, :final end)) (id, end),
+];
 
 /// What a terminal's view told its watch: its kind's name, then its size,
 /// its count drawn, or what was typed, as text.

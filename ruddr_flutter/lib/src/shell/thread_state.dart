@@ -28,7 +28,6 @@ import 'kept_sends.dart';
 import 'left_kept.dart';
 import 'send_to.dart';
 import 'new_chat.dart';
-import 'open_chat.dart';
 import 'sent_once.dart';
 import 'thread_acts.dart' show onItsWay, writing;
 import 'time.dart';
@@ -66,7 +65,6 @@ class Thread {
     this.pages = 0,
     this.fromQueue = const {},
     this.taken = const {},
-    this.ended,
     this.expiry,
     this.started = false,
     this.lead,
@@ -181,10 +179,6 @@ class Thread {
   /// hasn't come for 2 s leaves as removed.
   final Map<String, String> taken;
 
-  /// What the server said when it ended the chat's stream, which ends the
-  /// thread until the chat opens again; null while the stream lasts.
-  final String? ended;
-
   /// When Claude starts deleting the chat's history, as its stream last said,
   /// or null before it said.
   final HistoryExpiry? expiry;
@@ -217,7 +211,6 @@ class Thread {
     int? pages,
     Map<String, String>? fromQueue,
     Map<String, String>? taken,
-    String? ended,
     HistoryExpiry? expiry,
     bool? started,
     Object? lead = _asItWas,
@@ -249,7 +242,6 @@ class Thread {
     pages: pages ?? this.pages,
     fromQueue: fromQueue ?? this.fromQueue,
     taken: taken ?? this.taken,
-    ended: ended ?? this.ended,
     expiry: expiry ?? this.expiry,
     started: started ?? this.started,
     lead: identical(lead, _asItWas) ? this.lead : lead as PageLead?,
@@ -465,7 +457,6 @@ ThreadChange _ownOf(ThreadChange change, ChatThreadId thread) => ThreadChange(
   resync: change.resync,
   reread: change.reread,
   start: change.start,
-  ended: change.ended,
   dropped: change.dropped,
 );
 
@@ -771,7 +762,7 @@ class ThreadNotifier extends Notifier<Thread> {
       final keptAll = ref.read(threadsKeptProvider);
       final kept = keptAll[thread];
       listenSelf((_, now) {
-        if (now.loaded && now.ended == null) keptAll[thread] = now;
+        if (now.loaded) keptAll[thread] = now;
       });
       final place = (chat: chat, thread: thread);
       final all = ref.read(leftKeptProvider)..opened(place);
@@ -824,11 +815,6 @@ class ThreadNotifier extends Notifier<Thread> {
       attentionsProvider.select((all) => all[chat] ?? const <ThreadItem>[]),
       (_, pieces) => _attend(pieces),
     );
-    // A thread the server ended starts again as its chat opens again, even
-    // while the view it left still holds it as it fades out.
-    ref.listen(openChatIdProvider, (_, open) {
-      if (open == chat && state.ended != null) ref.invalidateSelf();
-    });
     // The chat's model, as the window's one store keeps it (A131), is what
     // the thread draws: it opens from it at once, where you left it, and
     // follows what the store takes after it. Nothing is read as it opens.
@@ -1126,15 +1112,14 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the live tail holds. One away from the chat's foot keeps what it draws
   /// there, from where the page its view's top stands in begins, else from
   /// its first, and none of the foot below it, which the chat's turn brings
-  /// as it opens again (A106; A249). One ended keeps none.
+  /// as it opens again (A106; A249).
   void _leave(Thread now) {
     final ids = _newestIds;
     final models = ref.read(chatModelsProvider.notifier);
     if (ids == null ||
         thread != null ||
         !models.state.containsKey(chat) ||
-        !now.loaded ||
-        now.ended != null) {
+        !now.loaded) {
       return;
     }
     final end = now.drawnEnd;
@@ -1347,13 +1332,6 @@ class ThreadNotifier extends Notifier<Thread> {
     // the newest page or after it, and what comes after it opens in (A63).
     if (change.start) state = state.copyWith(started: true);
     final news = !change.start;
-    if (change.ended case final ended?) {
-      _newestAgain.stop();
-      _olderAgain.stop();
-      _newerAgain.stop();
-      state = state.copyWith(ended: ended);
-      return;
-    }
     if (change.answers.isNotEmpty) _answer(change.answers);
     if (change.lines.isNotEmpty) _takeLines(change.lines, news: news);
     if (change.resync) {
@@ -1423,8 +1401,7 @@ class ThreadNotifier extends Notifier<Thread> {
     }
   }
 
-  /// Reports what ended the chat's stream, such as a chat the server doesn't
-  /// have, and a page that couldn't be read.
+  /// Reports a page that couldn't be read.
   static void _failed(Object error, StackTrace stack) {
     reportError(error, stack, "while following a chat's thread");
   }
@@ -1916,13 +1893,11 @@ class ThreadNotifier extends Notifier<Thread> {
       if (ref.mounted && read.lands) {
         _ended(read);
         if (_newestAgain.first) _failed(error, stack);
-        if (state.ended == null) {
-          // The thread says when it asks again, while it waits (L100).
-          final wait = _newestAgain.after(_readAgain);
-          state = state.copyWith(
-            retryAt: ref.read(clockProvider).now().add(wait),
-          );
-        }
+        // The thread says when it asks again, while it waits (L100).
+        final wait = _newestAgain.after(_readAgain);
+        state = state.copyWith(
+          retryAt: ref.read(clockProvider).now().add(wait),
+        );
       }
       return;
     }

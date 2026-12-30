@@ -234,9 +234,9 @@ class LateDrafts extends FakeBackend {
   final _late = StreamController<(ChatId, ChatDraft)>.broadcast();
 
   @override
-  Stream<ThreadChange> watchThread(ChatId chat) => Stream.multi((listener) {
+  Stream<ThreadChange> tailOf(ChatId chat) => Stream.multi((listener) {
     final early = super
-        .watchThread(chat)
+        .tailOf(chat)
         .where((change) => change.draft == null)
         .listen(listener.add, onError: listener.addError);
     final late = _late.stream

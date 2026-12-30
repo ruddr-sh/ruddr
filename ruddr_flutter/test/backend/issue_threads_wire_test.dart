@@ -134,6 +134,77 @@ void main() {
     },
   );
 
+  test(
+    "Given the window hearing the agents' pages, whose watch the server refused, "
+    "when it hears the issues' too, "
+    'then the watch opens again for both.',
+    () async {
+      final api = FakeApi();
+      final backend = backendOver(api);
+      final agents = <List<AgentPage>>[];
+      final hearing = backend.watchAgentPages().listen(
+        agents.add,
+        onError: (Object _) {},
+      );
+      addTearDown(hearing.cancel);
+      await pumpEventQueue();
+      api.pageLists.last.addError(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.failed,
+          message: 'Your pages are being moved.',
+        ),
+      );
+      await pumpEventQueue();
+
+      final issues = Heard(backend.watchIssuePages());
+      await pumpEventQueue();
+      api.pageLists.last.add(pagesOf([decisionsPageRow(), issuePageRow()]));
+      await pumpEventQueue();
+
+      expect(
+        (
+          watches: api.pageLists.length,
+          agents: topicsOf(agents.single),
+          issues: topicsOf(issues.said.single),
+        ),
+        (watches: 2, agents: 'decisions-page', issues: 'issue-harbor-7'),
+      );
+    },
+  );
+
+  test(
+    "Given the window hearing the agents' pages, none yet, and then the server's refusal of their watch, "
+    "when it hears the issues' too, and the server tells that there are none, "
+    "then the agents' list hears it too, after the refusal.",
+    () async {
+      final api = FakeApi();
+      final backend = backendOver(api);
+      final agents = <String>[];
+      final hearing = backend.watchAgentPages().listen(
+        (pages) => agents.add('${pages.length} pages'),
+        onError: (Object _) => agents.add('refused'),
+      );
+      addTearDown(hearing.cancel);
+      await pumpEventQueue();
+      api.pageLists.last.add(pagesOf([]));
+      await pumpEventQueue();
+      api.pageLists.last.addError(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.failed,
+          message: 'Your pages are being moved.',
+        ),
+      );
+      await pumpEventQueue();
+
+      Heard(backend.watchIssuePages());
+      await pumpEventQueue();
+      api.pageLists.last.add(pagesOf([]));
+      await pumpEventQueue();
+
+      expect(agents, ['0 pages', 'refused', '0 pages']);
+    },
+  );
+
   group(
     "Given #7's page on the server, a note on silt in its comment 701,",
     () {

@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/backend/reconnecting.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 
+import '../support/fake_api.dart' show wireModelOf;
 import '../support/iroh.dart' show until;
 import '../support/local_servers.dart';
 import '../support/on_phone.dart';
@@ -141,19 +142,25 @@ void main() {
           readsEvery: const Duration(seconds: 5),
           calls: {'/agents/sendToChat': (_) => true},
           tells: {
-            'chat.watch': wire.ChatEvent(
-              kind: wire.ChatEventKind.resync,
-              items: [
-                wire.ChatItem(
-                  id: 'log',
-                  kind: wire.ChatItemKind.assistantText,
-                  at: DateTime.utc(2026, 12, 26, 9),
-                  text: _log(kilobytes: 160),
-                  running: false,
-                  truncated: false,
-                  queued: false,
+            'chats.watchModels': wire.ChatModelEvent(
+              kind: wire.ChatModelEventKind.model,
+              chatId: 1,
+              model: wireModelOf(
+                1,
+                turn: wire.ChatTurn(
+                  items: [
+                    wire.ChatItem(
+                      id: 'log',
+                      kind: wire.ChatItemKind.assistantText,
+                      at: DateTime.utc(2026, 12, 26, 9),
+                      text: _log(kilobytes: 160),
+                      running: false,
+                      truncated: false,
+                      queued: false,
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           },
         );
@@ -217,15 +224,15 @@ void main() {
       );
 
       test(
-        "when its network carries 12 KB a second, and a chat it opens takes longer to come down than a silence lasts, "
-        'then the chat opens, and the PC was never out of reach.',
+        "when its network carries 12 KB a second, and a chat's model takes longer to come down than a silence lasts, "
+        'then the model comes, and the PC was never out of reach.',
         () async {
           network.goesSlow(
             bytesPerSecond: 12 * 1024,
             later: const Duration(milliseconds: 300),
           );
           final opening = Stopwatch()..start();
-          await phone.opensChat();
+          await phone.hearsModel();
           final took = opening.elapsed;
           final stands = await phone.stands();
 

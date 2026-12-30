@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/chat_models.dart';
+import 'package:ruddr_flutter/src/shell/thread_state.dart';
 
 import '../support/fake_agents.dart';
 import '../support/scratch_core.dart';
@@ -311,6 +312,28 @@ void main() {
               held[atlas]!.turn.items,
               held[harbor]!.turn.items,
             ],
+          );
+        },
+      );
+
+      test(
+        'when atlas is opened, its agent replies "Shipped." meanwhile, the server starts anew, and it comes back, '
+        'then its thread ends with "Shipped.".',
+        () async {
+          window.listen(threadProvider(atlas), (_, _) {});
+          await replies(atlas, 'atlas', 'Shipped.');
+          await server.restart();
+          api.away!.complete();
+          await api.caughtUp([atlas, harbor]);
+
+          expect(
+            window
+                .read(threadProvider(atlas))
+                .items
+                .whereType<AgentMessage>()
+                .last
+                .text,
+            'Shipped.',
           );
         },
       );

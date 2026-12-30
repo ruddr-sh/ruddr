@@ -180,8 +180,9 @@ final class StandingPhone {
   /// Watches its chats too, as the backend does: once it heard them.
   Future<void> watchesChats() => _ask(_watchesChats);
 
-  /// Opens chat 1, as its screen does: once it heard its first event.
-  Future<void> opensChat() => _ask(_opensChat);
+  /// Watches its chats' models, as the backend does: once it heard its first
+  /// event.
+  Future<void> hearsModel() => _ask(_hearsModel);
 
   /// Signs in to Claude's subscription in its Providers panel, as the
   /// backend opens the sign-in: once it told its first.
@@ -328,8 +329,8 @@ Future<void> _hearsAgain(_Standing phone) => phone.heard.stream.first;
 Future<void> _watchesChats(_Standing phone) =>
     _watches(phone, phone.api.watchList);
 
-Future<void> _opensChat(_Standing phone) =>
-    _watches(phone, () => phone.api.watchChat(1));
+Future<void> _hearsModel(_Standing phone) =>
+    _watches(phone, () => phone.api.watchModels(null));
 
 /// Watches what [open] opens until the phone ends: once it heard its first.
 Future<void> _watches<T>(_Standing phone, Stream<T> Function() open) {

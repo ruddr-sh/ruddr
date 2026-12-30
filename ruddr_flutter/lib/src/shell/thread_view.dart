@@ -250,13 +250,7 @@ class _Thread extends HookConsumerWidget {
     final shown = useMemoized(() => <String>{});
     final wasAtEnd = useRef(true);
     final cameBack = useState(0);
-    // What the server said as it ended the chat's stream ends the thread,
-    // and waits like what arrives.
-    final ended = useRef<String?>(null);
-    if (atEnd()) {
-      shown.addAll(thread.arrived);
-      ended.value = thread.ended;
-    }
+    if (atEnd()) shown.addAll(thread.arrived);
     // A message the agent took from your queue arrived when its queued one
     // did: it waits, and opens in, as that one would have.
     String arrivedAs(String id) => thread.fromQueue[id] ?? id;
@@ -1561,7 +1555,6 @@ class _Thread extends HookConsumerWidget {
       leavingFace: face.leaving,
       loaded: thread.loaded,
       roomAbove: thread.loaded && !thread.atStart,
-      ended: farHere ? null : ended.value,
       notice: (words: farHere ? null : notice.value, started: thread.started),
       top: face.top,
       jumps: (away: farHere, news: news, waits: waiting.isNotEmpty),
@@ -1667,9 +1660,9 @@ class _ThreadHold {
 
 /// The parts of a chat's thread that each read what they draw of it: how
 /// much of the chat its scrollbar measures, the face in its middle, what
-/// scrolls, what its foot says, its pieces' order, the face at its top and
+/// scrolls, its history's notice, its pieces' order, the face at its top and
 /// the buttons that jump through it. A piece is a part by its key.
-enum _Part { bar, middle, scroll, ended, notice, pieces, top, jumps }
+enum _Part { bar, middle, scroll, notice, pieces, top, jumps }
 
 /// What a chat's thread tells each part of its view, by [_Part] or by a
 /// piece's key, as its build has it: a part builds again as what it reads
@@ -1684,7 +1677,6 @@ class _ThreadTells extends InheritedModel<Object> {
     required this.leavingFace,
     required this.loaded,
     required this.roomAbove,
-    required this.ended,
     required this.notice,
     required this.top,
     required this.jumps,
@@ -1722,9 +1714,6 @@ class _ThreadTells extends InheritedModel<Object> {
   /// Whether it holds its newest page, and whether the chat has history
   /// older than what's drawn.
   final bool loaded, roomAbove;
-
-  /// What the server said as it ended the chat's stream, once shown.
-  final String? ended;
 
   /// The history's notice, once shown, and whether the stream started.
   final ({String? words, bool started}) notice;
@@ -1828,7 +1817,6 @@ class _ThreadTells extends InheritedModel<Object> {
       _Part.middle => atOnce != oldWidget.atOnce || middle != oldWidget.middle,
       _Part.scroll =>
         loaded != oldWidget.loaded || roomAbove != oldWidget.roomAbove,
-      _Part.ended => ended != oldWidget.ended,
       _Part.notice => notice != oldWidget.notice,
       _Part.pieces => !_sameKeys(keyed, oldWidget.keyed),
       _Part.top => top != oldWidget.top,
@@ -2204,7 +2192,6 @@ class _Scroll extends StatelessWidget {
                       column: sizes.threadColumn,
                       sliver: SliverMainAxisGroup(
                         slivers: [
-                          const _SaidEnded(),
                           // There with the newest page, or with the stream's
                           // start once it comes after that page (A63).
                           if (loaded) const _ExpiryNotice(),
@@ -2249,7 +2236,7 @@ class _Scroll extends StatelessWidget {
   return (over: stands && free, stands: stands);
 }
 
-/// The room a chat's thread keeps at its foot, under what ends it, while the
+/// The room a chat's thread keeps at its foot, under its last piece, while the
 /// tab of what's staged stands over it (chat.md, *Stage a message, send
 /// another, bring it back*), so that the tab never covers Cancel under a
 /// message on its way, or Send again. It opens and folds with the tab
@@ -2271,28 +2258,9 @@ class _StagedRoom extends HookConsumerWidget {
   }
 }
 
-/// Under everything, what you queued and the cards too, what the server said
-/// as it ended the chat's stream.
-class _SaidEnded extends StatelessWidget {
-  const _SaidEnded();
-
-  @override
-  Widget build(BuildContext context) => SliverToBoxAdapter(
-    child: Fold(
-      child: switch (_ThreadTells.of(context, _Part.ended).ended) {
-        final said? => Padding(
-          padding: EdgeInsets.only(top: Sizes.of(context).threadGap),
-          child: InfoLineRow(glyph: Glyphs.alert, what: said),
-        ),
-        null => null,
-      },
-    ),
-  );
-}
-
-/// Above that, the day Claude starts deleting the chat's history, from 15
-/// days before (SPEC §9.1): it opens in or folds away as the day comes near
-/// or moves off.
+/// Under everything, what you queued and the cards too, the day Claude starts
+/// deleting the chat's history, from 15 days before (SPEC §9.1): it opens in
+/// or folds away as the day comes near or moves off.
 class _ExpiryNotice extends StatelessWidget {
   const _ExpiryNotice();
 

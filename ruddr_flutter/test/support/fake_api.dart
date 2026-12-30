@@ -9,7 +9,9 @@ import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/picture.dart';
+import 'package:ruddr_flutter/src/model/thread.dart' show ThreadChange;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'wire_fixtures.dart';
@@ -30,6 +32,13 @@ wire.ChatModel wireModelOf(
   state: wire.ChatState(blocks: [], units: []),
   threads: [],
 );
+
+/// What [changes], the chats' models' stream's, bring of a chat's thread, in
+/// order.
+List<ThreadChange> threadChangesIn(List<ChatModelChange> changes) => [
+  for (final change in changes)
+    if (change case ChatThreadChanged(change: final brought)) brought,
+];
 
 /// A server for the backend's own tests: each stream the backend opens is
 /// one the test drives, each page it reads is one the test set, and each
@@ -62,8 +71,7 @@ class FakeApi implements ServerApi {
 
   /// Each chat's stream, in order: one for each time the models' stream
   /// told its model whole, which [watchModels] tells what's added to it
-  /// as the server tells a chat's model's changes (S154), and each the
-  /// backend opened itself.
+  /// as the server tells a chat's model's changes (S154).
   final chats = <int, List<StreamController<wire.ChatEvent>>>{};
 
   /// The page each chat's [page] reads, by where it ends.
@@ -131,13 +139,6 @@ class FakeApi implements ServerApi {
   /// after a drop.
   Future<void> get listOpened => (_listOpened ??= Completer()).future;
   Completer<void>? _listOpened;
-
-  @override
-  Stream<wire.ChatEvent> watchChat(int chatId) {
-    final stream = StreamController<wire.ChatEvent>();
-    (chats[chatId] ??= []).add(stream);
-    return _heard(stream.stream);
-  }
 
   /// The chats' models' streams opened, in order (S154).
   final modelStreams = <StreamController<wire.ChatModelEvent>>[];
@@ -456,6 +457,16 @@ class FakeApi implements ServerApi {
     modelStreams.last.add(event);
     await pumpEventQueue();
   }
+
+  /// Tells [model] whole on the chats' models' stream opened last, and lets
+  /// it arrive.
+  Future<void> tellModel(wire.ChatModel model) => tellModels(
+    wire.ChatModelEvent(
+      kind: wire.ChatModelEventKind.model,
+      chatId: model.chatId,
+      model: model,
+    ),
+  );
 
   /// Each chat's model whole, by the chat, which [model] gives.
   final wholeModels = <int, wire.ChatModel>{};
@@ -1431,13 +1442,9 @@ class FakeApi implements ServerApi {
     return _staged(chatId);
   }
 
-  /// Each chat's map, by chat, which [chatMap] gives; an empty one where
+  /// Each chat's map, by chat, which its model holds; an empty one where
   /// none is set.
   final chatMapOf = <int, wire.ChatMap>{};
-
-  @override
-  Future<wire.ChatMap> chatMap(int chatId) async =>
-      chatMapOf[chatId] ?? wire.ChatMap(first: 0, stretches: [], days: []);
 
   /// Each search of a chat's words, by its chat, in order: what the test
   /// sends on it (S758).
@@ -3677,25 +3684,6 @@ class FakeApi implements ServerApi {
     );
   }
 
-  /// Each opening of each chat's state's stream, by its chat's id, in
-  /// order.
-  final states = <int, List<StreamController<wire.StateEvent>>>{};
-
-  @override
-  Stream<wire.StateEvent> watchState(int chatId) {
-    final stream = StreamController<wire.StateEvent>();
-    (states[chatId] ??= []).add(stream);
-    final opened = _stateOpened;
-    _stateOpened = null;
-    opened?.complete();
-    return _heard(stream.stream);
-  }
-
-  /// The next opening of a chat's state's stream, as the backend opens it
-  /// again after a drop.
-  Future<void> get stateOpened => (_stateOpened ??= Completer()).future;
-  Completer<void>? _stateOpened;
-
   @override
   Future<void> seenState(
     int chatId,
@@ -3750,15 +3738,11 @@ class FakeApi implements ServerApi {
     );
   }
 
-  /// Each opening of each chat's threads' stream, in order (S94).
-  final threadStreams = <int, List<StreamController<wire.ThreadEvent>>>{};
-
   /// Files' worktrees, folders, files and what Find finds, by project,
   /// worktree and what they're asked by (S132; A118); a file's tokens by
   /// its text's hash too (S148); the trees' and the files' notes' streams
   /// by project and worktree, each opening in order.
   final filesWorktreesOf = <int, List<wire.FilesWorktree>>{};
-  final filesTrees = <(int, String, String), List<wire.FilesEntry>>{};
   final filesFiles = <(int, String, String), wire.FilesFile>{};
   final filesTreeStreams =
       <(int, String), List<StreamController<wire.FilesTreeEvent>>>{};
@@ -3797,16 +3781,6 @@ class FakeApi implements ServerApi {
     calls.add(['filesWriter', projectId, worktree, path]);
     _has('files.writer');
     return filesWriters[(projectId, worktree, path)];
-  }
-
-  @override
-  Future<List<wire.FilesEntry>> filesTree(
-    int projectId,
-    String worktree,
-    String folder,
-  ) async {
-    calls.add(['filesTree', projectId, worktree, folder]);
-    return filesTrees[(projectId, worktree, folder)] ?? const [];
   }
 
   @override
@@ -4093,13 +4067,6 @@ class FakeApi implements ServerApi {
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) {
     final controller = StreamController<wire.ThreadEvent>();
     (filesNoteStreams[(projectId, worktree)] ??= []).add(controller);
-    return _heard(controller.stream);
-  }
-
-  @override
-  Stream<wire.ThreadEvent> watchThreads(int chatId) {
-    final controller = StreamController<wire.ThreadEvent>();
-    (threadStreams[chatId] ??= []).add(controller);
     return _heard(controller.stream);
   }
 
@@ -4751,13 +4718,6 @@ class FakeApi implements ServerApi {
   /// what the app makes of it.
   void send(wire.ChatListEvent event) => lists.last.add(event);
 
-  /// Sends [event] on [chatId]'s state's stream opened last, and lets it
-  /// arrive.
-  Future<void> tellState(int chatId, wire.StateEvent event) async {
-    states[chatId]!.last.add(event);
-    await pumpEventQueue();
-  }
-
   /// Sends [event] on [chatId]'s stream opened last, and lets it arrive.
   /// A chat no row told, and no newest page, the server lists as it first
   /// tells of it, with an empty turn.
@@ -4814,7 +4774,6 @@ class FakeApi implements ServerApi {
     for (final each in decisionViews.values) ...each,
     ...pageLists,
     for (final each in pageViews.values) ...each,
-    for (final each in states.values) ...each,
     for (final each in reviewStreams.values) ...each,
     ...machines,
     ...pauseAllWatches,
