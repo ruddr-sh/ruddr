@@ -6,7 +6,7 @@ import 'package:ruddr_server/src/reads_aside.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show chatItem, resumeNote;
+    show chatItem, resumeNote, typedNote;
 import 'package:ruddr_server/src/transcripts/chat_map.dart';
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
@@ -26,6 +26,7 @@ import 'support/compaction_world.dart'
         claudeTurnEnd,
         codexPrompt,
         codexReply;
+import 'support/kept_maps.dart' show keptMapOfRules2;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
 import '../support/sessions.dart';
 
@@ -1747,6 +1748,187 @@ void main() {
               final again = await readAgain(recorded: const []);
 
               expect(again.pages, greaterThan(0));
+            },
+          );
+        },
+      );
+
+      group(
+        "Given a Claude chat of a session of your message, one of another agent's mail and a note of yours, and one of another message, each answered, whose map the version before a note's answer was a bubble kept: that answer in the mail's run,",
+        () {
+          late ChatWorld before;
+          late AgentView agent;
+          late List<String> paths;
+          late Directory folder;
+          late File kept;
+
+          /// Another agent's mail at [at] and the agent's answer to it, then
+          /// your note an hour later, as the server types it, and the answer
+          /// to that; each line's id ends in [id].
+          List<String> mailThenNote(String id, DateTime at) => [
+            claudePrompt(
+              'm$id',
+              '<hc from="t7 review">Tests pass on main.</hc>',
+              at,
+            ),
+            claudeReply(
+              'a$id',
+              'Noted.',
+              at.add(const Duration(minutes: 1)),
+              tokens: 40500,
+            ),
+            claudeTurnEnd('d$id', at.add(const Duration(minutes: 2))),
+            claudePrompt(
+              'n$id',
+              typedNote([
+                'harbor-review page note n3 on lib/mooring.dart:12 at 74271bd · “Can this be fixed?”',
+              ]),
+              at.add(const Duration(hours: 1)),
+            ),
+            claudeReply(
+              'r$id',
+              'It can: the lock goes in the setUp.',
+              at.add(const Duration(hours: 1, minutes: 1)),
+              tokens: 41000,
+            ),
+            claudeTurnEnd('e$id', at.add(const Duration(hours: 1, minutes: 2))),
+          ];
+
+          setUp(() async {
+            folder = await Directory.systemTemp.createTemp('maps.');
+            addTearDown(() => folder.delete(recursive: true));
+            before = await worldOf(maps: MapKeeper(directory: folder.path));
+            (agent, paths) = await chatOf(before, [
+              ('s-1', fourteenth),
+              ('s-2', mailThenNote('2', DateTime.utc(2026, 11, 15, 11))),
+              (
+                's-3',
+                [
+                  claudePrompt('p3', 'Go on.', DateTime.utc(2026, 11, 16, 12)),
+                  claudeReply(
+                    'r3',
+                    'Going on.',
+                    DateTime.utc(2026, 11, 16, 12, 1),
+                    tokens: 42000,
+                  ),
+                  claudeTurnEnd('e3', DateTime.utc(2026, 11, 16, 12, 2)),
+                ],
+              ),
+            ]);
+            await before.streams.map(agent.chatId);
+            await before.close();
+            kept = File('${folder.path}/${agent.chatId}.json');
+            await kept.writeAsString(
+              keptMapOfRules2.replaceAll(
+                '@folder',
+                File(paths.first).parent.path,
+              ),
+            );
+          });
+
+          /// The chat's map as a server started again reads it, and how many
+          /// pages of the history it read for it.
+          Future<({ChatWorld world, ChatMap map, int pages})>
+          readAgain() async {
+            var pages = 0;
+            final after = await worldOf(
+              before: before,
+              maps: MapKeeper(directory: folder.path),
+              counted: (pager) {
+                pages++;
+                return pager;
+              },
+            );
+            await until(
+              () => after.agents.chat(agent.chatId) != null,
+              what: 'the chat on the server started again',
+            );
+            pages = 0;
+            final map = await after.streams.map(agent.chatId);
+            return (world: after, map: map, pages: pages);
+          }
+
+          List<(int, int)> countsOf(ChatMap map) => [
+            for (final stretch in map.stretches)
+              (stretch.messages, stretch.runs),
+          ];
+
+          test(
+            'when this server reads it, '
+            'then its stretches count as they did, with no page of the history read (S992).',
+            () async {
+              final again = await readAgain();
+
+              expect(
+                (again.pages, '${countsOf(again.map)}'),
+                (
+                  0,
+                  '[(2, 0), (0, 1), (2, 0)]',
+                ),
+              );
+            },
+          );
+
+          test(
+            'when a part of what this version tells in it is gone, and this server reads it, '
+            'then it\'s made anew, the note\'s answer a bubble (S992).',
+            () async {
+              final map = jsonDecode(await kept.readAsString()) as Map;
+              map['noted'] = false;
+              await kept.writeAsString(jsonEncode(map));
+
+              final again = await readAgain();
+
+              expect('${countsOf(again.map)}', '[(2, 0), (1, 1), (2, 0)]');
+            },
+          );
+
+          test(
+            'when the agent answers another mail and another note of yours on this server, '
+            'then that answer is a bubble, and the one before stays in its run (S941, S992).',
+            () async {
+              final again = await readAgain();
+              await appendLines(
+                paths.last,
+                mailThenNote('4', DateTime.utc(2026, 11, 16, 13)),
+              );
+              final map = await again.world.streams.map(agent.chatId);
+
+              expect(
+                (
+                  map.stretches[1].messages,
+                  map.stretches.fold(0, (sum, each) => sum + each.messages),
+                ),
+                (0, 5),
+              );
+            },
+          );
+
+          test(
+            'when the agent answers another mail and another note of yours, and a server started again after reads it, '
+            'then it reads no page of the history for it either, and each line of the file is one the version before takes (S992).',
+            () async {
+              final again = await readAgain();
+              await appendLines(
+                paths.last,
+                mailThenNote('4', DateTime.utc(2026, 11, 16, 13)),
+              );
+              final grown = await again.world.streams.map(agent.chatId);
+              await again.world.close();
+              before = again.world;
+              final last = await readAgain();
+
+              expect(
+                (
+                  last.pages,
+                  '${countsOf(last.map)}',
+                  [
+                    for (final line in kept.readAsLinesSync())
+                      (jsonDecode(line) as Map)['foldRules'],
+                  ].join(' '),
+                ),
+                (0, '${countsOf(grown)}', '2 2'),
+              );
             },
           );
         },

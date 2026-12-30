@@ -337,9 +337,14 @@ final class ThreadFold {
 
   /// Which rules of whose turn it is it folds by, which what was folded by
   /// others can't go on from: 2 since Ruddr's resume goes on with the turn
-  /// it cut short (team/p29 A), where the turn was Ruddr's before (A165); 3
-  /// since the words that end a turn your note began are a bubble (S941).
-  static const rules = 3;
+  /// it cut short (team/p29 A), where the turn was Ruddr's before (A165).
+  ///
+  /// Another number has every chat's map folded anew, from all its transcripts,
+  /// 41 GB of them on one PC, and again by the version before where someone goes
+  /// back to it. So a change that what was folded before can stand beside keeps
+  /// it, as S941's, since which the words that end a turn your note began are a
+  /// bubble: those folded before it stay in their runs (S992).
+  static const rules = 2;
 
   /// A fold that begins where [lead] says the turns stand, as entriesOf
   /// begins a page's items (A170): at the chat's start when [fromStart];
