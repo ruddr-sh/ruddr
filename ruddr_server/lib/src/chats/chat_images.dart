@@ -6,11 +6,13 @@ import 'package:ruddr_client/pictures.dart';
 
 import '../file_bytes.dart';
 import '../generated/protocol.dart';
+import '../image_bytes.dart';
 import '../machine/libc.dart';
 import '../server_clock.dart';
 import '../transcripts/adapter.dart' show imageMark;
 import '../transcripts/transcript_order.dart';
 import '../transcripts/transcript_place.dart';
+import '../word_list.dart';
 
 /// Your messages' images (S72; BRIEF, A pasted image; shell.md, The
 /// composer): each saved in WSL under the server's data directory, in its
@@ -162,13 +164,9 @@ final class ChatImages {
     final places = [for (var n = 0; n < paths.length; n++) '${first + n}'];
     final named = paths.length == 1
         ? "${own.single} is this message's image ${places.single}"
-        : "${_inWords(own)} are this message's images ${_inWords(places)}";
+        : "${wordList(own)} are this message's images ${wordList(places)}";
     return messageWith('$line · $named$answers', paths);
   }
-
-  /// [items] as words: `a and b`, `a, b and c`.
-  static String _inWords(List<String> items) =>
-      '${items.take(items.length - 1).join(', ')} and ${items.last}';
 
   /// Refuses [images], those of your words on a decision, a page or a
   /// block, as [check] does, and any at all with no [store] to keep
@@ -975,21 +973,17 @@ final class ChatImages {
   /// Throws [AgentException] `invalid` for one that isn't a PNG, JPEG, GIF
   /// or WebP.
   static _Format _formatOf(String name, ByteData bytes) {
-    bool holds(List<int> magic, [int at = 0]) {
-      if (bytes.lengthInBytes < at + magic.length) return false;
-      for (var i = 0; i < magic.length; i++) {
-        if (bytes.getUint8(at + i) != magic[i]) return false;
-      }
-      return true;
-    }
-
+    final first = Uint8List.sublistView(bytes);
     final format = switch (null) {
-      _ when holds(const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) =>
-        _Format.png,
-      _ when holds(const [0xFF, 0xD8, 0xFF]) => _Format.jpeg,
-      _ when holds('GIF87a'.codeUnits) || holds('GIF89a'.codeUnits) =>
+      _ when isPng(first) => _Format.png,
+      _ when holdsAt(first, const [0xFF, 0xD8, 0xFF]) => _Format.jpeg,
+      _
+          when holdsAt(first, 'GIF87a'.codeUnits) ||
+              holdsAt(first, 'GIF89a'.codeUnits) =>
         _Format.gif,
-      _ when holds('RIFF'.codeUnits) && holds('WEBP'.codeUnits, 8) =>
+      _
+          when holdsAt(first, 'RIFF'.codeUnits) &&
+              holdsAt(first, 'WEBP'.codeUnits, 8) =>
         _Format.webp,
       _ => null,
     };

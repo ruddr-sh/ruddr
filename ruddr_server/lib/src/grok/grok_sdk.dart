@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart' show sha256, sha512;
 import 'package:http/http.dart' as http;
 
 import '../machine/copy_tree.dart';
+import '../said_duration.dart';
 import '../serial.dart';
 import 'grok_reader.dart';
 
@@ -365,7 +366,7 @@ final class GrokSdk {
     final registry = package.from.authority;
     final silent = GrokSdkException(
       '$registry didn\'t answer for ${package.name} within '
-      '${_said(answersWithin)}',
+      '${limitWords(answersWithin)}',
     );
     final file = await File(tarball).open(mode: FileMode.writeOnly);
     try {
@@ -560,9 +561,6 @@ final class GrokSdk {
       GrokSdkException('a package or its lock can\'t be read: $message'),
     _ => GrokSdkException('$error'),
   };
-
-  static String _said(Duration time) =>
-      time.inSeconds > 0 ? '${time.inSeconds} s' : '${time.inMilliseconds} ms';
 }
 
 /// A package a lock names: its name, its place in the SDK's folder, such as

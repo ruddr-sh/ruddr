@@ -100,8 +100,8 @@ Future<String> newTranscript(String session) async {
   return path;
 }
 
-/// [at] as the note of a move names it, in local time: `22 December,
-/// 21:40` (design page 112, `#gets-a`).
+/// [at] as the note of a move names it, in local time: `21:40 on
+/// 22 December` (L721; design page 112, `#gets-a`).
 String noteClock(DateTime at) {
   const months = [
     'January',
@@ -120,7 +120,7 @@ String noteClock(DateTime at) {
   final local = at.toLocal();
   final minute = local.minute.toString().padLeft(2, '0');
   final hour = local.hour.toString().padLeft(2, '0');
-  return '${local.day} ${months[local.month - 1]}, $hour:$minute';
+  return '$hour:$minute on ${local.day} ${months[local.month - 1]}';
 }
 
 /// Moves chat [chatId], whose agent is [left], to [kind] as you would:

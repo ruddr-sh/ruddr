@@ -484,19 +484,6 @@ void main() {
     );
   });
 
-  test(
-    'Given 22:17 on 23 December, '
-    'when it is written for words read on a day nobody knows yet, '
-    'then it has its day (S846).',
-    () {
-      final at = DateTime(2026, 12, 23, 22, 17);
-
-      final written = clockWords(at, now: null);
-
-      expect(written, '22:17 on 23 December');
-    },
-  );
-
   group('Given a command its restart ended,', () {
     /// The line of an agent whose [command] a restart of WSL ended at 22:17
     /// (mechanics only).

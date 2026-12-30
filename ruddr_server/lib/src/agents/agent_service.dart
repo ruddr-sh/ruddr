@@ -7,7 +7,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/hc_client.dart';
 import 'package:meta/meta.dart';
-import 'package:ruddr_client/agent_name.dart';
+import 'package:ruddr_client/message_words.dart' show chatNameOf;
 import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:serverpod/serverpod.dart';
 
@@ -21,6 +21,7 @@ import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart';
 import '../machine/process_reads.dart';
 import '../machine/system_reader.dart';
+import '../one_line.dart';
 import '../projects/repositories.dart';
 import '../projects/ruddr_folder.dart';
 import '../reads_aside.dart' show ReadAside, readOnLoop;
@@ -43,7 +44,6 @@ import '../transcripts/adapter.dart'
         lineForm,
         messageItem,
         moveNote,
-        oneLine,
         resumeLine,
         resumeNoteOf,
         isResumeNote,
@@ -6166,7 +6166,7 @@ final class AgentService {
       text,
       from: from,
       name:
-          (chatId == null ? null : _nameShown(chatId)) ??
+          (chatId == null ? null : nameShown(chatId)) ??
           sender.name ??
           gateway.terminals[from]?.name,
     );
@@ -6180,7 +6180,7 @@ final class AgentService {
     return (
       caller: caller,
       chatId: chatId,
-      name: chatId == null ? null : _nameShown(chatId),
+      name: chatId == null ? null : nameShown(chatId),
     );
   }
 
@@ -6197,8 +6197,9 @@ final class AgentService {
 
   /// The name chat [chatId] shows, as the app names it: a member's in its
   /// team, else yours for it, else its agent's title ([shownName]); null
-  /// for none, or a chat this server doesn't have.
-  String? _nameShown(int chatId) => switch (_chats[chatId]) {
+  /// for one with none yet, which reads as the rail's does ([chatNameOf]),
+  /// or a chat this server doesn't have.
+  String? nameShown(int chatId) => switch (_chats[chatId]) {
     final chat? => chat.memberName ?? shownName?.call(chatId) ?? chat.name,
     null => null,
   };
@@ -12953,7 +12954,7 @@ final class AgentService {
       back == null
           ? without
           : '$without until '
-                '${clockWords(back.toLocal(), now: _now().toLocal())}',
+                '${timeInWords(back.toLocal(), now: _now().toLocal())}',
       says: back == null ? '$without.' : '$without until {at}.',
       at: back,
     );
@@ -15020,7 +15021,7 @@ final class AgentService {
     throw AgentException(
       kind: AgentErrorKind.invalid,
       message:
-          'the owner pinned ${_nameInTeam(chatId)} to '
+          'the owner pinned ${nameTold(chatId)} to '
           '${_goesOnWith(chatId).name}: only they move or unpin it',
     );
   }
@@ -15039,8 +15040,7 @@ final class AgentService {
     if (last.pinned! || last.by != null || taken.by == null) return;
     throw AgentException(
       kind: AgentErrorKind.invalid,
-      message:
-          'the owner unpinned ${_nameInTeam(chatId)}: only they pin it now',
+      message: 'the owner unpinned ${nameTold(chatId)}: only they pin it now',
     );
   }
 
@@ -15051,10 +15051,9 @@ final class AgentService {
       .lastOrNull
       ?.subscription;
 
-  /// Chat [chatId] as a refusal to its coordinator names it: its name in
-  /// the team, else its number.
-  String _nameInTeam(int chatId) =>
-      _chats[chatId]?.memberName ?? 'chat $chatId';
+  /// Chat [chatId] as words for an agent name it: as the rail does
+  /// ([nameShown]).
+  String nameTold(int chatId) => chatNameOf(title: nameShown(chatId));
 
   /// Keeps chat [chatId]'s line of its pin, or, with [pinned] false, of its
   /// unpin, at [at] by [by], naming the subscription it holds it on, one
@@ -17522,18 +17521,6 @@ final class AgentService {
       }
     }
     return newest ?? newestEnded;
-  }
-
-  /// [chatId]'s agent's name, as the app names it everywhere
-  /// ([agentNameOf]; L454, L539): a member's name for a member, and any
-  /// other chat's own name, one with members too.
-  String? _teamName(int chatId) {
-    final chat = _chats[chatId];
-    if (chat == null) return null;
-    return agentNameOf(
-      memberName: chat.memberName,
-      chatName: chat.name ?? 'chat $chatId',
-    );
   }
 
   /// Whether what waits on [chatId] may go in (§21): its agent is ready,
@@ -21054,7 +21041,7 @@ final class AgentService {
             id: message.id!,
             at: message.at,
             line:
-                'your message to ${_teamName(to) ?? 'chat $to'} didn\'t go '
+                'your message to ${nameTold(to)} didn\'t go '
                 'in, ${message.notSent}: '
                 '"${oneLine(message.text, max: 80)}"',
           ),
@@ -21145,7 +21132,7 @@ final class AgentService {
         _ => null,
       },
       toName: switch (message.forChatId) {
-        final named? => _teamName(named),
+        final named? => nameShown(named),
         null => null,
       },
       toChatId: message.forChatId,

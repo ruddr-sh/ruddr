@@ -74,7 +74,7 @@ final class StateWorld {
     );
     // As `run` wires it: a note an agent left names its chat as the rail
     // does.
-    projects.chatName = ((chatId) => world._rail?.rowOf(chatId)?.name);
+    projects.chatName = ((chatId) => world._rail?.shownNameOf(chatId));
     // A server of its own: the log of the state's opens holds none of
     // another world's (S87), as its chats are its own.
     await StateOpen.db.deleteWhere(

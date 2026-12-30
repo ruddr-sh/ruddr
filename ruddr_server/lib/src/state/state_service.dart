@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:pool/pool.dart';
 import 'package:ruddr_client/counts.dart';
+import 'package:ruddr_client/message_words.dart' show chatNameOf;
 import 'package:ruddr_client/review_moves.dart' show reviewMoveIn;
 import 'package:serverpod/serverpod.dart'
     show Column, ColumnOrderingOperations, Session, Transaction;
@@ -29,6 +30,7 @@ import '../sent_in.dart';
 import '../serial.dart';
 import '../tells_in_order.dart';
 import '../units/unit_rows.dart';
+import '../whole_file.dart';
 
 /// The chats' state (quiet.md, The state; design page 8, What the agent
 /// writes; SPEC §20): a chat's agent keeps where things stand in items
@@ -2166,16 +2168,13 @@ final class StateService implements OwedQuestions {
     ].join(', ');
   }
 
-  /// Chat [chatId] as [savings] names it: its number, then its name on the
-  /// rail, else its member's, else its folder's.
-  String _chatLabel(int chatId) {
-    final row = rowOf?.call(chatId);
-    final name =
-        row?.name ??
-        row?.memberName ??
-        row?.cwd.substring(row.cwd.lastIndexOf('/') + 1);
-    return name == null || name.isEmpty ? 'chat $chatId' : 'chat $chatId $name';
-  }
+  /// Chat [chatId] as [savings] names it: its number, then its name as the
+  /// rail has it; the number alone for one deleted since.
+  String _chatLabel(int chatId) => switch (rowOf?.call(chatId)) {
+    final row? =>
+      'chat $chatId ${chatNameOf(member: row.memberName, title: row.name)}',
+    null => 'chat $chatId',
+  };
 
   /// [day] as `2026-11-12`.
   static String _dayOf(DateTime day) =>
@@ -2686,11 +2685,8 @@ final class StateService implements OwedQuestions {
 
   /// Writes [text] to [path] whole, through a part file beside it,
   /// replacing one a version never written left.
-  static Future<void> _writeWhole(String path, String text) async {
-    final part = File('$path.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(path);
-  }
+  static Future<void> _writeWhole(String path, String text) =>
+      writeFileWhole(path, text, makesFolder: false);
 
   /// Writes [text] to [path] whole, once: a version already there is never
   /// changed.

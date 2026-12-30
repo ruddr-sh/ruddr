@@ -2,6 +2,7 @@ import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
 import 'support/state_world.dart';
@@ -472,7 +473,7 @@ void main() {
       );
 
       group(
-        'Given sync at 100,000 tokens of context, opened on 2026-11-04 with 1 item new, on 2026-11-10 with 2 and on 2026-11-11 with 1; batch at 50,000 tokens, opened on 2026-11-11 with nothing new; and review, whose context is unknown, opened on 2026-11-12,',
+        'Given chats you named "Sync" and "Batch", and one with no name yet: Sync at 100,000 tokens of context, opened on 2026-11-04 with 1 item new, on 2026-11-10 with 2 and on 2026-11-11 with 1; Batch at 50,000 tokens, opened on 2026-11-11 with nothing new; and the one with no name, whose context is unknown, opened on 2026-11-12,',
         () {
           late StateWorld world;
           late Teammate sync;
@@ -492,6 +493,14 @@ void main() {
             final rail = world.rail();
             await world.giveContext(rail, sync, 100000);
             await world.giveContext(rail, batch, 50000);
+            await world.chats.agents.rename(sync.chatId, 'Sync');
+            await world.chats.agents.rename(batch.chatId, 'Batch');
+            await until(
+              () =>
+                  rail.rowOf(sync.chatId)?.name == 'Sync' &&
+                  rail.rowOf(batch.chatId)?.name == 'Batch',
+              what: 'their names on the rail',
+            );
             await world.state.item(
               sync.token,
               'conflict',
@@ -583,11 +592,11 @@ void main() {
                   '  2026-11-12: opened once, 0 items read, 0 tokens, 1 '
                   'open\'s context unknown\n'
                   'by chat:\n'
-                  '  chat ${sync.chatId} sync: opened twice, 3 items read, '
+                  '  chat ${sync.chatId} Sync: opened twice, 3 items read, '
                   '200,000 tokens\n'
-                  '  chat ${batch.chatId} batch: opened once, 0 items read, '
+                  '  chat ${batch.chatId} Batch: opened once, 0 items read, '
                   '50,000 tokens\n'
-                  '  chat ${review.chatId} review: opened once, 0 items read, '
+                  '  chat ${review.chatId} New chat: opened once, 0 items read, '
                   '0 tokens, 1 open\'s context unknown',
                 );
               },
@@ -601,20 +610,23 @@ void main() {
               read = await world.state.savings(days: 1);
             });
 
-            test('then it reads review\'s one open of today.', () {
-              expect(
-                read,
-                '2026-11-12: where things stand opened once, 0 items read, '
-                '0 tokens a question would have had the agent read again, 1 '
-                'open\'s context unknown\n'
-                'by day:\n'
-                '  2026-11-12: opened once, 0 items read, 0 tokens, 1 open\'s '
-                'context unknown\n'
-                'by chat:\n'
-                '  chat ${review.chatId} review: opened once, 0 items read, '
-                '0 tokens, 1 open\'s context unknown',
-              );
-            });
+            test(
+              'then it reads the one open of today, of the chat with no name, as the rail has it.',
+              () {
+                expect(
+                  read,
+                  '2026-11-12: where things stand opened once, 0 items read, '
+                  '0 tokens a question would have had the agent read again, 1 '
+                  'open\'s context unknown\n'
+                  'by day:\n'
+                  '  2026-11-12: opened once, 0 items read, 0 tokens, 1 open\'s '
+                  'context unknown\n'
+                  'by chat:\n'
+                  '  chat ${review.chatId} New chat: opened once, 0 items read, '
+                  '0 tokens, 1 open\'s context unknown',
+                );
+              },
+            );
           });
 
           group('when the CLI asks for the last 3 days through the endpoint,', () {
@@ -638,11 +650,11 @@ void main() {
                   '  2026-11-12: opened once, 0 items read, 0 tokens, 1 '
                   'open\'s context unknown\n'
                   'by chat:\n'
-                  '  chat ${sync.chatId} sync: opened twice, 3 items read, '
+                  '  chat ${sync.chatId} Sync: opened twice, 3 items read, '
                   '200,000 tokens\n'
-                  '  chat ${batch.chatId} batch: opened once, 0 items read, '
+                  '  chat ${batch.chatId} Batch: opened once, 0 items read, '
                   '50,000 tokens\n'
-                  '  chat ${review.chatId} review: opened once, 0 items read, '
+                  '  chat ${review.chatId} New chat: opened once, 0 items read, '
                   '0 tokens, 1 open\'s context unknown',
                 );
               },

@@ -4,6 +4,7 @@ import 'package:ruddr_client/text_way.dart';
 
 import '../agents/agent_program.dart';
 import '../agents/feature_part.dart';
+import '../agents/launch_choices.dart';
 import '../agents/launch_recipe.dart' show tomlString;
 import '../agents/left_out.dart';
 import '../agents/no_effort.dart';
@@ -113,28 +114,12 @@ final class CodexProgram extends AgentProgram {
   String get resumeWord => 'resume';
 
   @override
-  ({String? model, String? effort, String? permissionMode}) choicesIn(
-    List<String> argv,
-  ) {
-    String? model;
-    String? effort;
-    String? permissionMode;
-    for (var i = 0; i + 1 < argv.length; i++) {
-      final (flag, value) = (argv[i], argv[i + 1]);
-      switch (flag) {
-        case '-m':
-          model = value;
-        case '-c' when value.startsWith('model_reasoning_effort='):
-          effort = value.substring('model_reasoning_effort='.length);
-        case '-a':
-          permissionMode = value;
-        default:
-          continue;
-      }
-      i++;
-    }
-    return (model: model, effort: effort, permissionMode: permissionMode);
-  }
+  LaunchChoices choicesIn(List<String> argv) => launchChoicesIn(
+    argv,
+    model: const ['-m'],
+    effort: const ['-c model_reasoning_effort='],
+    permissionMode: const ['-a'],
+  );
 
   // 2. Its role and Ruddr's skills.
 

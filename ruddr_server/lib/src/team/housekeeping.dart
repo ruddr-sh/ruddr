@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ruddr_client/message_words.dart' show chatNameOf;
 import 'package:serverpod/serverpod.dart' show Uuid;
 
 import '../agents/agent_service.dart';
@@ -7,11 +8,13 @@ import '../chats/chat_deletes.dart';
 import '../chats/chat_list.dart';
 import '../chats/pauses.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../projects/project_archives.dart';
 import '../projects/project_deletes.dart';
 import '../projects/project_renames.dart';
 import '../projects/project_service.dart';
 import '../projects/repositories.dart';
+import '../said_time.dart';
 import '../transcripts/team_calls.dart' show chatNumberOf;
 import '../units/units.dart';
 import 'team_service.dart';
@@ -226,14 +229,16 @@ final class Housekeeping {
           [
             'chat ${row.chatId}',
             // A member by its name in its team (L232).
-            _oneLine(list.shownNameOf(row.chatId)) ?? '(no name)',
+            onOneLine(
+              chatNameOf(title: list.shownNameOf(row.chatId)),
+            ),
             projectNames[row.projectId] ?? '(no project)',
             switch (row) {
               ChatListRow(archivedAt: _?) => 'archived',
               ChatListRow(pausing: true) => 'pausing',
               _ => team.standOf(chat),
             },
-            _timeOf(newsOf(row)),
+            timeNamed(newsOf(row), null),
           ].join(' · '),
     ];
     return lines.isEmpty ? 'no chats' : lines.join('\n');
@@ -528,20 +533,6 @@ final class Housekeeping {
         '${[for (final p in byName) p.folder].join(' or ')}',
       ),
     };
-  }
-
-  /// [text] on one line, or null for none.
-  static String? _oneLine(String? text) {
-    final line = text?.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return line == null || line.isEmpty ? null : line;
-  }
-
-  /// [at] in the server's local time, as `2026-12-06 09:14`.
-  String _timeOf(DateTime at) {
-    final local = at.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
   }
 
   static AgentException _invalid(String message) =>

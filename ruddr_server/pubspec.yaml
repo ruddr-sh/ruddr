@@ -14,6 +14,9 @@ dependencies:
   # npm's packages unpacked (S575; GrokSdk): its tar reader, each entry's
   # kind and checksum read before anything is written.
   archive: ^4.6.0
+  # A text cut by whole characters as they're read, a flag's or a family's
+  # too (L721; one_line.dart): the version the server's packages bring.
+  characters: ^1.4.1
   # SHA-256, for the team's tokens, which the database keeps as a hash only.
   crypto: ^3.0.8
   # Linux's own services (S892; LinuxHolder), which keep a computer awake and

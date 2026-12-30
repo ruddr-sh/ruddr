@@ -1,8 +1,8 @@
 import 'package:ruddr_server/src/agents/agent_machine.dart' show MoveKind;
 import 'package:ruddr_server/src/agents/launch_recipe.dart';
-import 'package:ruddr_server/src/agents/restart_words.dart' show clockWords;
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/machine/login_shell.dart';
+import 'package:ruddr_server/src/said_time.dart' show timeInWords;
 import 'package:test/test.dart';
 
 import '../chats/support/pause_world.dart';
@@ -412,7 +412,7 @@ void main() {
                     (
                       AgentErrorKind.invalid,
                       'Second has no month left until '
-                          '${clockWords(DateTime.utc(2026, 12, 20).toLocal(), now: DateTime.now())}',
+                          '${timeInWords(DateTime.utc(2026, 12, 20).toLocal(), now: DateTime.now())}',
                     ),
                   ),
                   isNull,
@@ -489,7 +489,7 @@ void main() {
                     (
                       AgentErrorKind.invalid,
                       'Second has no week left until '
-                          '${clockWords(DateTime.utc(2026, 12, 13).toLocal(), now: DateTime.now())}',
+                          '${timeInWords(DateTime.utc(2026, 12, 13).toLocal(), now: DateTime.now())}',
                     ),
                   ),
                   isNull,

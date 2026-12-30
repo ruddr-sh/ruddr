@@ -8,10 +8,12 @@ import 'package:serverpod/serverpod.dart' show ColumnOrderingOperations;
 
 import '../agents/agent_service.dart' show WithSession;
 import '../generated/protocol.dart';
+import '../said_duration.dart';
 import '../said_time.dart';
 import '../server_clock.dart';
 import '../shell_word.dart';
 import '../sleeps.dart';
+import '../word_list.dart';
 import 'dart_reads.dart';
 import 'land_steps.dart';
 import 'landing.dart';
@@ -19,7 +21,6 @@ import 'review_worktrees.dart';
 import 'team_runs.dart';
 import 'team_settings.dart';
 import 'units.dart';
-import 'word_list.dart';
 
 /// A file that failed in a night, or didn't run (S807): the [file], the one
 /// of the night's list it's told by, [listed], itself or one that stands for
@@ -811,7 +812,7 @@ final class Nightlies {
                   '${_short(commit)} '
                       '${lands[each]!.firstWhere((land) => land.commit == commit).subject}',
                 final its =>
-                  '${[for (final (:unit, patch: _) in its) unit.name].join(' and ')} '
+                  '${wordList([for (final (:unit, patch: _) in its) unit.name])} '
                       'as ${_short(commit)}',
               },
           ],
@@ -893,7 +894,7 @@ final class Nightlies {
     String log, {
     required bool said,
   }) {
-    final took = _took(_now().toUtc().difference(run.startedAt));
+    final took = saidDuration(_now().toUtc().difference(run.startedAt));
     final at = 'the nightly of ${run.project} at ${_short(run.tip)}';
     if (ran == null) {
       return '$at was lost, its runner gone with no exit, after $took: '
@@ -960,13 +961,6 @@ final class Nightlies {
           if (tests.length > _testsNamed)
             'and ${tests.length - _testsNamed} more',
         ].join('; ');
-
-  /// [took] in words: `1 h 24 min`, `52 min`, `40 s`.
-  static String _took(Duration took) {
-    if (took.inMinutes < 1) return '${took.inSeconds} s';
-    if (took.inHours < 1) return '${took.inMinutes} min';
-    return '${took.inHours} h ${took.inMinutes % 60} min';
-  }
 
   static String _short(String commit) =>
       commit.length > 9 ? commit.substring(0, 9) : commit;

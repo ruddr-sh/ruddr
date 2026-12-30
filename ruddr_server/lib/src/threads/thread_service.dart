@@ -13,11 +13,11 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/thread_file.dart';
 import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../reads_aside.dart' show ReadAside;
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
-import '../transcripts/adapter.dart' show oneLine;
 import '../transcripts/answered.dart' show isAgentWords, rowTextOf;
 import '../transcripts/chat_tail.dart';
 import '../transcripts/thread_routing.dart';
@@ -1035,7 +1035,7 @@ final class ThreadService implements ThreadIndex {
   /// Throws [AgentException] `notFound` for no such thread.
   Future<ChatThread> retitle(int threadId, String title) async {
     await _read.future;
-    final typed = oneLine(title.replaceAll(RegExp(r'\s+'), ' '), max: 120);
+    final typed = onOneLine(title, max: 120);
     final topic = typed.isNotEmpty
         ? typed
         : _firstWords(await _firstMessageOf(_rowOf(threadId)));

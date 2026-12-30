@@ -3,6 +3,7 @@ import '../claude/claude_program.dart';
 import '../codex/codex_program.dart';
 import '../generated/protocol.dart';
 import '../grok/grok_program.dart';
+import '../word_list.dart';
 import 'agent_program.dart';
 import 'agents_here.dart';
 import 'model_reads.dart';
@@ -68,9 +69,7 @@ const leaveAgentsArgument = '--leave-agents';
 /// them, in words: `claude or codex`.
 String get agentNames {
   final names = [for (final program in agentPrograms) program.kind.name];
-  return names.length < 2
-      ? names.join()
-      : '${names.take(names.length - 1).join(', ')} or ${names.last}';
+  return wordList(names, last: 'or');
 }
 
 /// Each agent's descriptor, in the registry's order, its account's models as

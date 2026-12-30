@@ -13,6 +13,7 @@ import '../worktree_turns.dart';
 import 'migration_remake.dart';
 import 'patch_apply.dart';
 import 'team_settings.dart' show LandGenerator;
+import 'test_names.dart';
 import 'tests_patch.dart' show patchWithout;
 
 /// A repository's main folder, and its common git folder, which its
@@ -1021,7 +1022,7 @@ final class ReviewWorktrees {
       from,
       to,
       '--',
-      '*_test.dart',
+      '*$testFileEnding',
     ]);
     if (diff.exitCode != 0) throw ReviewWorktreeException(gitWords(diff));
     return diff.stdout as String;

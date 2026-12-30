@@ -34,7 +34,8 @@ import '../raw_columns.dart';
 import '../refusals.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
-import '../said_time.dart' show timeNamed;
+import '../said_duration.dart';
+import '../said_time.dart';
 import '../server_clock.dart';
 import '../sleeps.dart';
 import '../state/state_service.dart';
@@ -63,8 +64,9 @@ import 'unit_files.dart';
 import 'unit_report.dart';
 import 'unit_rows.dart';
 import '../serial.dart';
+import '../whole_file.dart';
+import '../word_list.dart';
 import 'wakes.dart';
-import 'word_list.dart';
 
 /// A step written with a unit's row: its kind, who took it, its text, its
 /// patch's sha256, and a done's base and the units it was checked over
@@ -2869,7 +2871,7 @@ final class Units implements OwedLines, TeamUnits {
       for (final unit in units)
         if (!unit.addedAt.isBefore(from)) unit,
     ]..sort((a, b) => a.addedAt.compareTo(b.addedAt));
-    if (shown.isEmpty) return 'no units added since ${_timeOf(from)}';
+    if (shown.isEmpty) return 'no units added since ${timeNamed(from, null)}';
     // Those whose holds may take a request made since: one shown, one that
     // stepped since, or one held still.
     final held = [
@@ -5294,11 +5296,8 @@ final class Units implements OwedLines, TeamUnits {
               : _units[entry.unit]?.name ?? '#${entry.unit}',
       ],
     ];
-    return 'queued to land on $branch$how, behind ${switch (names) {
-      [] => 'the lands before it',
-      [final only] => only,
-      [...final rest, final last] => '${rest.join(', ')} and $last',
-    }}';
+    return 'queued to land on $branch$how, behind '
+        '${names.isEmpty ? 'the lands before it' : wordList(names)}';
   }
 
   /// [land]'s entries (S227): as its row keeps them, or, for a land from
@@ -5455,9 +5454,7 @@ final class Units implements OwedLines, TeamUnits {
       final path = migration == null
           ? '$named.generated-${from.substring(0, 12)}.patch'
           : '$named.migration-${migration.version ?? 'none'}.patch';
-      final part = File('$path.part');
-      await part.writeAsBytes(bytes, flush: true);
-      await part.rename(path);
+      await writeBytesWhole(path, bytes, makesFolder: false);
       kept[at] = entry.copyWith(
         remade: LandRemade(
           patch: path,
@@ -7437,7 +7434,7 @@ final class Units implements OwedLines, TeamUnits {
     _keep(made.owed);
     _log(
       'the check of ${names.join(' ')} failed: ${failure.words}; split into '
-      '${[for (final each in made.halves) _landNames(each).join(' ')].join(' and ')}',
+      '${wordList([for (final each in made.halves) _landNames(each).join(' ')])}',
     );
   }
 
@@ -12391,7 +12388,7 @@ final class Units implements OwedLines, TeamUnits {
     ];
     return _LandEnds(
       'landed as ${land.commit!.substring(0, 7)}, but $what'
-      '${skipped.isEmpty ? '' : ', so ${skipped.join(' and ')}'}'
+      '${skipped.isEmpty ? '' : ', so ${wordList(skipped)}'}'
       '${steps.isEmpty ? '' : ': ${steps.join(', then ')}'}',
       tail,
     );
@@ -13325,11 +13322,7 @@ final class Units implements OwedLines, TeamUnits {
   /// 1a2b3c4 and 5d6e7f8`.
   static String _landedWords(List<String?> commits) {
     final named = {for (final commit in commits) ?commit}.toList();
-    return switch (named) {
-      [] => 'landed',
-      [final only] => 'landed as $only',
-      [...final rest, final last] => 'landed as ${rest.join(', ')} and $last',
-    };
+    return named.isEmpty ? 'landed' : 'landed as ${wordList(named)}';
   }
 
   /// The members that reviewed [unit], each once, in the order they did:
@@ -14525,12 +14518,12 @@ final class Units implements OwedLines, TeamUnits {
       if (current.handedAt != lookedAt || holder.id != lookedBy) return;
       line =
           'unit ${current.name} stalls: $name rests with no step for '
-          '${_durationOf(stall)}, waiting on nothing it recorded · '
+          '${saidDuration(stall)}, waiting on nothing it recorded · '
           '${last == null ? 'it recorded no wait for ${current.name}' : 'it last waited on $last'}';
     } else {
       line =
           'unit ${current.name} stalls: $name has rested '
-          '${_durationOf(stall)} and wasn\'t handed it · ruddr agent peek '
+          '${saidDuration(stall)} and wasn\'t handed it · ruddr agent peek '
           '$name';
     }
     await _write(
@@ -15818,7 +15811,7 @@ final class Units implements OwedLines, TeamUnits {
     final over = _overChain(unit);
     final applied = [
       if (over.isNotEmpty)
-        '${[for (final each in over) '${each.name}\'s'].join(' and ')} '
+        '${wordList([for (final each in over) '${each.name}\'s'])} '
             'patch${over.length > 1 ? 'es' : ''}',
       if (!UnitRows.isReport(unit)) 'its patch',
     ];
@@ -15842,7 +15835,7 @@ final class Units implements OwedLines, TeamUnits {
           if (await _placeOf(coordinator, checked: false) case final place)
             'worktree ${await worktrees.pathOf(place.folder, unit.name)}, '
                 'at ${place.head}${applied.isEmpty ? '' : ' with '
-                          '${applied.join(' and ')} applied'}',
+                          '${wordList(applied)} applied'}',
         if (unit.patchSha case final sha?)
           'patch ${files.patchOf(teamId, unit.name, unit.round)} · sha256 $sha',
         ?_reportLine(unit),
@@ -15989,7 +15982,7 @@ final class Units implements OwedLines, TeamUnits {
         ? _reported
         : step.kind.name;
     final head =
-        '  ${_timeOf(step.at)} $kind by ${step.by}'
+        '  ${timeNamed(step.at, null)} $kind by ${step.by}'
         '${step.round > 0 ? ', round ${step.round}' : ''}';
     final text = step.text;
     if (text == null) return [head];
@@ -16083,20 +16076,6 @@ final class Units implements OwedLines, TeamUnits {
       _ => '${n}th',
     },
   };
-
-  static String _timeOf(DateTime at) {
-    final local = at.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
-  }
-
-  static String _durationOf(Duration duration) =>
-      duration.inHours > 0 && duration.inMinutes % 60 == 0
-      ? '${duration.inHours}h'
-      : duration.inMinutes > 0 && duration.inSeconds % 60 == 0
-      ? '${duration.inMinutes}m'
-      : '${duration.inSeconds}s';
 
   /// Forgets what's kept here of [chatIds], deleted (S101; agents.md,
   /// Delete), whose rows went with their chats': a coordinator's units and

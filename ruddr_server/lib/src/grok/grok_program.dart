@@ -25,6 +25,7 @@
 // SOFTWARE.
 
 import '../agents/agent_program.dart';
+import '../agents/launch_choices.dart';
 import '../agents/left_out.dart';
 import '../agents/model_part.dart';
 import '../agents/no_effort.dart';
@@ -162,28 +163,12 @@ final class GrokProgram extends AgentProgram {
   }
 
   @override
-  ({String? model, String? effort, String? permissionMode}) choicesIn(
-    List<String> argv,
-  ) {
-    String? model;
-    String? effort;
-    String? permissionMode;
-    for (var i = 0; i + 1 < argv.length; i++) {
-      final value = argv[i + 1];
-      switch (argv[i]) {
-        case '-m' || '--model':
-          model = value;
-        case '--effort' || '--reasoning-effort':
-          effort = value;
-        case '--permission-mode':
-          permissionMode = value;
-        default:
-          continue;
-      }
-      i++;
-    }
-    return (model: model, effort: effort, permissionMode: permissionMode);
-  }
+  LaunchChoices choicesIn(List<String> argv) => launchChoicesIn(
+    argv,
+    model: const ['-m', '--model'],
+    effort: const ['--effort', '--reasoning-effort'],
+    permissionMode: const ['--permission-mode'],
+  );
 
   /// Its grok.com connectors, when its role leaves them out (S386): its
   /// managed MCPs, which it fetches as it starts, and their gateway's

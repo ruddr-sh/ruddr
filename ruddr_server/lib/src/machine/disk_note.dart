@@ -60,6 +60,8 @@ final class DiskNote {
   Future<void> write(Map<String, Object?> Function() note) =>
       _writes.run(() async {
         for (final file in await _files) {
+          // By hand, not by writeFileWhole, which tells the server's disk of a
+          // write that fails: this one is off that disk.
           final part = File('${file.path}.part');
           try {
             await file.parent.create(recursive: true);

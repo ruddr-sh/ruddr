@@ -70,12 +70,12 @@ void main() {
             });
 
             test(
-              'then you are woken with its line: it failed at main\'s tip, in 0 s, 1 of its 2 files not passing whole, each test that failed twice by its file, the file that passed alone, and S80 since that file last passed, by its commit (S473; lands-speed/p5 C; S807).',
+              'then you are woken with its line: it failed at main\'s tip, in 0s, 1 of its 2 files not passing whole, each test that failed twice by its file, the file that passed alone, and S80 since that file last passed, by its commit (S473; lands-speed/p5 C; S807).',
               () {
                 final night = nights.last;
                 expect(wake, [
                   'the nightly of app at ${tip.substring(0, 9)} failed, in '
-                      '0 s: 1 of 2 files didn\'t pass whole · its log '
+                      '0s: 1 of 2 files didn\'t pass whole · its log '
                       '${night.worktree}.log',
                   '- test/a_test.dart: Given a, then it holds.',
                   'passed alone, each a flake: test/b_test.dart',
@@ -322,11 +322,11 @@ void main() {
             });
 
             test(
-              'then you are woken with its line: it\'s clean at main\'s tip, in 0 s, a file failed then passed alone, its log, naming the file, a flake (S473; S473\'s answer, 3 and 7).',
+              'then you are woken with its line: it\'s clean at main\'s tip, in 0s, a file failed then passed alone, its log, naming the file, a flake (S473; S473\'s answer, 3 and 7).',
               () {
                 expect(wake, [
                   'the nightly of app at ${tip.substring(0, 9)} is clean, in '
-                      '0 s: 1 file failed, then passed alone · its log '
+                      '0s: 1 file failed, then passed alone · its log '
                       '${nights.last.worktree}.log',
                   'passed alone, each a flake: test/b_test.dart',
                 ]);
@@ -559,7 +559,7 @@ void main() {
                 () {
                   expect(wake, [
                     'the nightly of app at ${team.before.substring(0, 9)} is '
-                        'clean, in 1 h 24 min · its log ${night.worktree}.log',
+                        'clean, in 1h 24m · its log ${night.worktree}.log',
                   ]);
                 },
               );
@@ -605,7 +605,7 @@ void main() {
               () {
                 expect(wake.take(2), [
                   'the nightly of app at ${clean.substring(0, 9)} failed, in '
-                      '0 s: 1 of 2 files didn\'t pass whole; nothing ran '
+                      '0s: 1 of 2 files didn\'t pass whole; nothing ran '
                       'again: their output names no failing test · its log '
                       '${nights.last.worktree}.log',
                   '- test/units/land_pool_test.dart: not run',
@@ -838,7 +838,7 @@ void main() {
               test('then the 17th\'s, which ran, says it\'s clean (S807).', () {
                 expect(told[2].skip(told[1].length), [
                   'the nightly of app at ${team.before.substring(0, 9)} is '
-                      'clean, in 0 s · its log ${nights[2].worktree}.log',
+                      'clean, in 0s · its log ${nights[2].worktree}.log',
                 ]);
               });
 
@@ -989,7 +989,7 @@ void main() {
                 (await team.nightlyWakes()).skip(1),
                 [
                   'the nightly of app at ${team.before.substring(0, 9)} '
-                      'failed, in 0 s: 1 of 2 files didn\'t pass whole; '
+                      'failed, in 0s: 1 of 2 files didn\'t pass whole; '
                       '1 didn\'t run, for the reason said · '
                       'its log ${night.worktree}.log\n'
                       '- test/a_test.dart: Given a, then it holds.\n'
@@ -1028,7 +1028,7 @@ void main() {
               final night = (await team.world.nightsOf('app')).single;
               expect(await team.nightlyWake(), [
                 'the nightly of app at ${team.before.substring(0, 9)} failed, '
-                    'in 0 s: 1 of 2 files didn\'t pass whole; 1 didn\'t run: '
+                    'in 0s: 1 of 2 files didn\'t pass whole; 1 didn\'t run: '
                     'GitHub refused it (Actions has been disabled for this '
                     'repository) · its log ${night.worktree}.log',
                 '- test/a_test.dart: Given a, then it holds.',

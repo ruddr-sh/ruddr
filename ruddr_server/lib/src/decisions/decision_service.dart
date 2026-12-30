@@ -36,6 +36,7 @@ import '../github/pull_facts.dart';
 import '../github/pull_questions.dart';
 import '../github/unanswered.dart';
 import '../github/whose_move.dart';
+import '../image_bytes.dart';
 import '../languages/language_server.dart';
 import '../languages/languages.dart';
 import '../machine/libc.dart' show LinkFile, hardLink;
@@ -87,6 +88,7 @@ import 'ref_follow.dart';
 import 'thread_file.dart';
 import 'thread_rules.dart';
 import '../keyed_reads.dart';
+import '../one_line.dart';
 import '../refusals.dart';
 import '../serial.dart';
 import '../starts/starts.dart';
@@ -96,6 +98,9 @@ import '../reviews/blob_text.dart';
 import '../git_runs.dart';
 import '../process_tree.dart';
 import '../languages/fault_line.dart';
+import '../said_time.dart';
+import '../whole_file.dart';
+import '../word_list.dart';
 
 part 'answers.dart';
 part 'clones_at_rest.dart';
@@ -1463,9 +1468,7 @@ final class DecisionService {
         if (await File(path).exists()) {
           throw StateError('$path is written already');
         }
-        final part = File('$path.part');
-        await part.writeAsString(text, flush: true);
-        await part.rename(path);
+        await writeFileWhole(path, text, makesFolder: false);
       });
 
   /// Writes version [version]'s [markdown], as `v<N>.md` in [folder], once
@@ -1489,12 +1492,11 @@ final class DecisionService {
     List<DecisionCode> lines,
   ) async {
     final path = _codePath(folder, version);
-    final part = File('$path.part');
-    await part.writeAsString(
+    await writeFileWhole(
+      path,
       jsonEncode([for (final code in lines) code.toJson()]),
-      flush: true,
+      makesFolder: false,
     );
-    await part.rename(path);
     _codes[folder] = (version: version, lines: List.unmodifiable(lines));
   }
 
@@ -1824,7 +1826,7 @@ final class DecisionService {
       if (!options.contains(option)) {
         throw _invalid('"$name" is of no option of ${_idOf(row)}');
       }
-      if (!await _isPng(path)) throw _invalid('$path is no PNG');
+      if (!await _holdsPng(path)) throw _invalid('$path is no PNG');
       named['$option${name.substring(option.length)}'] = path;
     }
     return named;
@@ -5278,19 +5280,14 @@ final class DecisionService {
   }
 
   /// Whether the file at [path] is a PNG, by its signature.
-  static Future<bool> _isPng(String path) async {
-    const signature = [137, 80, 78, 71, 13, 10, 26, 10];
+  static Future<bool> _holdsPng(String path) async {
     final file = File(path);
     if (!await file.exists()) return false;
     final head = <int>[];
-    await for (final chunk in file.openRead(0, signature.length)) {
+    await for (final chunk in file.openRead(0, pngSignature.length)) {
       head.addAll(chunk);
     }
-    if (head.length != signature.length) return false;
-    for (var i = 0; i < signature.length; i++) {
-      if (head[i] != signature[i]) return false;
-    }
-    return true;
+    return isPng(head);
   }
 
   /// The CLI's line for captures [added] and [replaced].

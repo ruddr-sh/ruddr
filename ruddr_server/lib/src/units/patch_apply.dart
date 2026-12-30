@@ -6,10 +6,10 @@ import 'package:yaml/yaml.dart';
 
 import '../git_runs.dart' show gitWords;
 import '../reviews/review_diff.dart' show patchedFilesOf;
+import '../word_list.dart';
 import 'migration_remake.dart';
 import 'part_paths.dart';
 import 'team_settings.dart' show LandGenerator;
-import 'word_list.dart';
 
 /// Runs git with the arguments it's given where a unit's patch applies:
 /// its caller's folder, index and objects; with [index], that index file

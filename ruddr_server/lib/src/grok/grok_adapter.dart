@@ -1,4 +1,5 @@
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../transcripts/adapter.dart';
 import '../transcripts/entry.dart';
 import '../transcripts/goal_book.dart';

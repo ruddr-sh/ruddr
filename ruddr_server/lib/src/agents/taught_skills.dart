@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:ruddr_client/text_way.dart';
 
+import '../front_matter.dart';
+
 /// The skills an agent with no plugins the app launches is taught, as
 /// Codex (S45, S180; SPEC §20; quiet.md, Every chat's own agent runs
 /// quiet; AgentProgram.takesSkillsAsText): the text of Claude's plugins,
@@ -42,34 +44,19 @@ final class TaughtSkills {
   /// its front matter, under `## <name>: <description>`, so what says when
   /// it applies stays with it.
   static String sectionOf(String skill) {
-    final lines = const LineSplitter().convert(skill);
-    final end = _frontEnd(lines);
-    if (end == null) return skill.trim();
-    String? field(String name) => lines
-        .sublist(1, end)
+    final front = frontMatterOf(skill);
+    if (front == null) return skill.trim();
+    String? field(String name) => front.lines
         .where((line) => line.startsWith('$name:'))
         .map((line) => line.substring(name.length + 1).trim())
         .firstOrNull;
-    return '## ${field('name')}: ${field('description')}\n\n'
-        '${bodyOf(skill)}';
+    return '## ${field('name')}: ${field('description')}\n\n${front.body}';
   }
 
   /// A skill file's body, after its front matter, trimmed: what Claude
   /// loads of it under its folder's line (S289; heldSkillOf).
-  static String bodyOf(String skill) {
-    final lines = const LineSplitter().convert(skill);
-    final end = _frontEnd(lines);
-    if (end == null) return skill.trim();
-    return lines.sublist(end + 1).join('\n').trim();
-  }
-
-  /// The index of the line that ends [lines]' front matter; null for a
-  /// file with none.
-  static int? _frontEnd(List<String> lines) {
-    if (lines.firstOrNull != '---') return null;
-    final end = lines.indexOf('---', 1);
-    return end < 0 ? null : end;
-  }
+  static String bodyOf(String skill) =>
+      frontMatterOf(skill)?.body ?? skill.trim();
 
   /// The skills' text for a chat's agent: the `ruddr` skill's section, then
   /// the quiet skill's for a chat's own agent ([quiet]), never a member's;

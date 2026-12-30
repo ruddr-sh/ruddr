@@ -17,6 +17,7 @@ import '../starts/limits.dart';
 import '../starts/starts.dart';
 import '../tells_in_order.dart';
 import '../transcripts/adapter.dart' show jsonObject;
+import '../whole_file.dart';
 import 'core_start.dart' show CoreStart;
 import 'disk_service.dart';
 import 'disk_troubles.dart';
@@ -763,12 +764,10 @@ $out.Flush()
     final file = File('$folder/$scriptName');
     final String? named;
     try {
-      final part = File('${file.path}.part');
-      await part.writeAsBytes([
+      await writeBytesWhole(file.path, [
         ...utf8.encoder.convert('﻿'),
         ...utf8.encoder.convert(scriptFor(distro)),
-      ], flush: true);
-      await part.rename(file.path);
+      ], makesFolder: false);
       named = await windowsPath(file.path);
     } on FileSystemException catch (error) {
       return unavailable(

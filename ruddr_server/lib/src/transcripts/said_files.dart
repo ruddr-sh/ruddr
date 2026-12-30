@@ -7,8 +7,10 @@ import '../agents/no_effort.dart' show runsOnWords;
 import '../agents/send_once.dart' show SendOnce;
 import '../chats/chat_images.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
+import '../said_time.dart';
 import '../whole_file.dart';
-import 'adapter.dart' show isQuietEnd, oneLine, sentText;
+import 'adapter.dart' show isQuietEnd, sentText;
 import 'transcript_service.dart';
 
 /// Where a chat's said file stands once it's written (S649): its path, its
@@ -682,7 +684,7 @@ final class SaidFiles {
             '${local.minute.toString().padLeft(2, '0')}';
         final when = today == day
             ? time
-            : '${local.day} ${_months[local.month - 1]}, $time';
+            : '${local.day} ${monthNames[local.month - 1]}, $time';
         final where = one.thread == null
             ? ''
             : ', in the thread *${one.thread}*';
@@ -706,21 +708,6 @@ final class SaidFiles {
       last: (who: who, thread: thread, day: day, piece: piece),
     );
   }
-
-  static const _months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
 
   /// What's kept of chat [chatId]'s file, from memory or beside it; null
   /// for none, or one its file no longer matches.

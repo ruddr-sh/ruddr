@@ -1,4 +1,4 @@
-import '../transcripts/adapter.dart' show oneLine;
+import '../one_line.dart';
 
 /// [command], one an agent ran, as a line of Ruddr's names it (S866): as the
 /// agent wrote it, its first line, cut to [namedLength], with `…` in place of

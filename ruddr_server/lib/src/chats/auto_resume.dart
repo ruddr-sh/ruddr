@@ -16,6 +16,7 @@ import '../machine/provider_accounts.dart' show AccountException, LoginStatus;
 import '../machine/subscription_room.dart';
 import '../machine/subscriptions.dart' show Subscriptions;
 import '../refusals.dart';
+import '../said_time.dart';
 import '../server_clock.dart';
 import '../sleeps.dart';
 import 'limit_rules.dart';
@@ -2564,23 +2565,8 @@ final class AutoResume {
   /// 5".
   static String _dayOf(DateTime at) {
     final local = at.toLocal();
-    return '${_months[local.month - 1]} ${local.day}';
+    return '${shortMonthOf(local)} ${local.day}';
   }
-
-  static const _months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
 
   /// A chat that changed: paused, archived, held by Pause all, started
   /// fresh, or gone drops its interruption; any other may be ready now.

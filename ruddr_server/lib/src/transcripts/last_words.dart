@@ -5,6 +5,7 @@ import 'package:ruddr_client/disk_words.dart' show diskStopped;
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../generated/protocol.dart';
 import '../machine/disk_writes.dart';
+import '../one_line.dart';
 import '../server_clock.dart';
 import '../tells_in_order.dart';
 import 'adapter.dart' show isQuietEnd;
@@ -212,12 +213,9 @@ final class LastWords {
         item.at.difference(at).abs() > near) {
       return false;
     }
-    final said = _plain(item.text ?? '');
-    return said.isNotEmpty && _plain(text).endsWith(said);
+    final said = onOneLine(item.text ?? '');
+    return said.isNotEmpty && onOneLine(text).endsWith(said);
   }
-
-  static String _plain(String text) =>
-      text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   void _onTail(({int chatId, TailEvent event}) told) {
     final chatId = told.chatId;

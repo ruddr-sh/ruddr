@@ -13,6 +13,7 @@ import '../agents/agent_views.dart' show noStatusWords;
 import '../chats/chat_list.dart';
 import '../decisions/decision_service.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../projects/project_service.dart';
 import '../server_clock.dart';
 import '../team/member_asks.dart';
@@ -1489,7 +1490,7 @@ final class CallService {
       threadId: row.threadId,
       at: row.at,
       showAs: showAs,
-      chatName: listed?.name ?? chat?.name,
+      chatName: list.shownNameOf(row.chatId) ?? chat?.memberName ?? chat?.name,
       avatarSeed: listed?.avatarSeed ?? chat?.avatarSeed ?? 'chat',
       projectName: await _projectNameOf(listed?.projectId ?? chat?.projectId),
       decisionKind: decision?.kind,
@@ -1575,22 +1576,11 @@ final class CallService {
     }
   }
 
-  /// [text]'s first line that has any, at most 200 characters, counted
-  /// and cut as code points, so a cut never splits one in two halves: an
-  /// emoji's lone half is no Unicode, and an iPhone opens no note that
-  /// holds one (S557).
-  static String? _lineOf(String? text) {
-    final line = text
-        ?.split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty)
-        .firstOrNull;
-    if (line == null) return null;
-    final characters = line.runes;
-    return characters.length <= 200
-        ? line
-        : '${String.fromCharCodes(characters.take(199))}…';
-  }
+  /// [text]'s first line that has any words ([oneLine]); null for none.
+  static String? _lineOf(String? text) => switch (oneLine(text ?? '')) {
+    '' => null,
+    final line => line,
+  };
 
   static String _key(CallType type, String item) => '${type.name} $item';
 

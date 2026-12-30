@@ -10,6 +10,7 @@ import 'dart:math';
 
 import 'ci_deal.dart';
 import 'ci_jobs.dart';
+import 'test_names.dart';
 
 /// The part whose script runs the test files of each package's folder of
 /// them that no part of the checks runs, with that part's own setup (S686):
@@ -268,10 +269,10 @@ String? _partOf(Map<String, List<String>> tests, String file) =>
     } else if (files.length == 1 && files.single == path) {
       if (!File('$root/$path').existsSync()) {
         refused[path] = 'isn\'t there';
-      } else if (!path.endsWith('_test.dart')) {
+      } else if (!isNamedAsTest(path)) {
         refused[path] =
             'isn\'t a test file, as its name doesn\'t end in '
-            '_test.dart';
+            '$testFileEnding';
       }
     }
   }

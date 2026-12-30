@@ -407,7 +407,7 @@ final class PageService {
     final now = _decisions._now();
     final eyebrow = [
       if (project != null) project.name,
-      '${_months[now.month - 1]} ${now.day}',
+      '${shortMonthOf(now)} ${now.day}',
       'v1',
     ].join(' · ');
     final words = topic.replaceAll('-', ' ');
@@ -571,10 +571,7 @@ final class PageService {
         '#$at: $page didn\'t draw within ${pictures.deadline.inSeconds} s',
       );
     }
-    final part = File('$target.part');
-    await part.parent.create(recursive: true);
-    await part.writeAsBytes(png, flush: true);
-    await part.rename(target);
+    await writeBytesWhole(target, png);
     return '$target · #$at at ${_figure(size.width)}×${_figure(size.height)}, '
         '${_figure(size.ratio)}×, ${size.dark ? 'dark' : 'light'}, $from';
   }
@@ -598,12 +595,11 @@ final class PageService {
 
   /// The size a PNG says in its first bytes, [head]; null for no PNG's.
   static (int, int)? _pngSizeIn(List<int> head) {
-    const signature = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
     if (head.length < _pngHead) return null;
-    for (var i = 0; i < signature.length; i++) {
-      if (head[i] != signature[i]) return null;
+    // Its header, 13 bytes long, comes first.
+    if (!isPng(head) || !holdsAt(head, const [0, 0, 0, 13, ...pngHeader], 8)) {
+      return null;
     }
-    if (String.fromCharCodes(head.sublist(12, 16)) != 'IHDR') return null;
     int at(int offset) =>
         head[offset] << 24 |
         head[offset + 1] << 16 |
@@ -627,11 +623,6 @@ final class PageService {
     final tenths = (value * 10).round();
     return tenths % 10 == 0 ? '${tenths ~/ 10}' : '${tenths / 10}';
   }
-
-  static const _months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
 
   /// Opens the page on [topic] on [caller]'s chat, as `ruddr page open`
   /// and `ruddr review open` do (S115): [fresh] makes it when the topic has
@@ -3585,10 +3576,8 @@ final class PageService {
   /// whole: `the words “opens” in #rules > li:nth-of-type(7) “Try it
   /// opens…” in #d-card`.
   static String _clickedOf(Map<String, Object?> entry) {
-    final element = _oneLine('${entry['element'] ?? ''}');
-    final quoted = element.isEmpty
-        ? ''
-        : ' “${element.length <= _elementChars ? element : '${element.substring(0, _elementChars - 1)}…'}”';
+    final element = onOneLine('${entry['element'] ?? ''}');
+    final quoted = element.isEmpty ? '' : ' “${cutTo(element, _elementChars)}”';
     final address = switch (entry['address']) {
       final String address when address.isNotEmpty => ' in $address',
       _ => '',
@@ -3599,9 +3588,6 @@ final class PageService {
     };
     return '$words${entry['path']}$quoted$address';
   }
-
-  static String _oneLine(String text) =>
-      text.replaceAll(RegExp(r'\s+'), ' ').trim();
 
   /// The lines chat [chatId] takes from the pages it holds, or held when
   /// its agent dropped them (S83): each one's card, at the time the chat
@@ -4044,7 +4030,7 @@ final class PageService {
       r'<title[^>]*>([\s\S]*?)</title>',
       caseSensitive: false,
     ).firstMatch(html);
-    final title = _oneLine(_unescaped(match?.group(1) ?? ''));
+    final title = onOneLine(_unescaped(match?.group(1) ?? ''));
     return title.isEmpty ? null : title;
   }
 

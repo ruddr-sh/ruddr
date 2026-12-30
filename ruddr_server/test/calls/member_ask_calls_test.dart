@@ -312,6 +312,48 @@ void main() {
       },
     );
 
+    group(
+      'Given a member "implementer", whose chat you titled "Push the tags", and its Allow? its coordinator forwarded,',
+      () {
+        late CallWorld world;
+        late Teammate member;
+        late String id;
+
+        setUp(() async {
+          world = await worldOf();
+          final coordinator = await coordinatorIn(world.chats);
+          member = await implementerOf(world, coordinator);
+          await world.chats.agents.rename(member.chatId, 'Push the tags');
+          await until(
+            () =>
+                world.chats.list.rowOf(member.chatId)?.name == 'Push the tags',
+            what: 'its title on the rail\'s row',
+          );
+          id = await world.ask(member.agent, 'git push origin main');
+          await world.made();
+          await answersIn(
+            world,
+            approvalsIn(world),
+          ).forward(coordinator.token, 'implementer', id, 'Yours.');
+          await callsOf(world, CallType.approval, member.chatId);
+        });
+
+        test(
+          'when the phone reads its call, '
+          'then the call\'s head names it "implementer", as the rail does.',
+          () async {
+            final call = await world.calls.read(
+              member.chatId,
+              CallType.approval,
+              approvalId: id,
+            );
+
+            expect(call?.chatName, 'implementer');
+          },
+        );
+      },
+    );
+
     group('Given a member\'s Allow? its coordinator forwarded,', () {
       late CallWorld world;
       late Teammate coordinator;

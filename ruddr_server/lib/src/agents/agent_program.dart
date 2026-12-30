@@ -204,9 +204,7 @@ abstract base class AgentProgram {
 
   /// The model, effort and permission mode a launch passed in [argv], its
   /// command line as hc keeps it; null for one it didn't pass.
-  ({String? model, String? effort, String? permissionMode}) choicesIn(
-    List<String> argv,
-  );
+  LaunchChoices choicesIn(List<String> argv);
 
   /// The word its command line names the session it resumes after, as
   /// [launchArgv] writes it: Claude's and Grok's `--resume`, Codex's

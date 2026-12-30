@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart' show sha256;
 
 import '../changes/baked_changes.dart';
 import '../grok/grok_sdk.dart';
+import '../whole_file.dart';
 import 'copy_tree.dart';
 
 /// Fills the server's data folder from a build of it (S308; platform.md,
@@ -322,11 +323,8 @@ final class DataFill {
   }
 
   /// Writes [text] at [path] whole: beside it first, then moved into place.
-  static Future<void> _writeWhole(String path, String text) async {
-    final part = File('$path.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(path);
-  }
+  static Future<void> _writeWhole(String path, String text) =>
+      writeFileWhole(path, text, makesFolder: false);
 }
 
 /// The argument that runs the server's binary as install.sh's fill of the

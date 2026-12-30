@@ -5,6 +5,7 @@ import 'dart:io' as io show pid;
 import 'dart:typed_data';
 
 import '../process_end.dart';
+import '../said_duration.dart';
 
 /// A call a language server answered with an error, or one it couldn't
 /// answer: it ended, was stopped, or let the call's deadline pass.
@@ -276,7 +277,7 @@ final class LspClient {
     final timer = Timer(wait, () {
       if (_pending.remove(id) == null) return;
       answer.completeError(
-        LspException('$method had no answer within ${_said(wait)}'),
+        LspException('$method had no answer within ${limitWords(wait)}'),
       );
       notify(r'$/cancelRequest', {'id': id});
     });
@@ -543,10 +544,6 @@ final class LspClient {
     }
     return null;
   }
-
-  static String _said(Duration wait) => wait.inMilliseconds % 1000 == 0
-      ? '${wait.inSeconds} s'
-      : '${wait.inMilliseconds} ms';
 }
 
 /// A call waiting for its answer.

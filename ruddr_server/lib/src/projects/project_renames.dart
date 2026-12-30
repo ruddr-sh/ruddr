@@ -10,6 +10,7 @@ import '../refusals.dart';
 import '../starts/starts.dart';
 import '../threads/thread_service.dart';
 import '../units/team_settings.dart';
+import '../word_list.dart';
 import '../worktree_turns.dart';
 import 'agent_keeps.dart';
 import 'folder_moves.dart';
@@ -537,13 +538,7 @@ final class ProjectRenames {
   static String _named(FolderWorkView what) {
     final kind = what.kind == FolderWorkKind.land ? 'land' : 'review';
     final units = what.units;
-    return switch (units.length) {
-      0 => 'a $kind',
-      1 => '${units.single}\'s $kind',
-      _ =>
-        '${units.sublist(0, units.length - 1).join(', ')} and '
-            '${units.last}\'s $kind',
-    };
+    return units.isEmpty ? 'a $kind' : '${wordList(units)}\'s $kind';
   }
 
   static bool _same(List<String> a, List<String> b) =>

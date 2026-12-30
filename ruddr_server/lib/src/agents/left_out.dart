@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import '../generated/protocol.dart';
+import '../word_list.dart';
 import 'agent_programs.dart';
 import 'feature_reads.dart';
 
@@ -33,9 +34,7 @@ Map<String, Object?> denying(Object? permissions, List<String> tools) {
 /// What a chat says as it starts without turning off [names], features its
 /// role names that [program] doesn't have (S631).
 String unknownFeaturesLine(String program, List<String> names) {
-  final named = names.length == 1
-      ? names.single
-      : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
+  final named = wordList(names);
   return names.length == 1
       ? 'Its role turns off $named, a feature $program doesn\'t have, so it '
             'started without that'

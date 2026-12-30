@@ -5,9 +5,9 @@ import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as cloud;
 
 import '../account/cloud_account.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 import '../refusals.dart';
 import '../serial.dart';
-import '../transcripts/adapter.dart' show oneLine;
 import '../whole_file.dart';
 
 /// The agents' answers people reported to Ruddr's makers (S652; feedback.md,

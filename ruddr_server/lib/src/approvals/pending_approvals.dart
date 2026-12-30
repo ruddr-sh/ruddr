@@ -4,6 +4,7 @@ import 'package:hc_client/hc_client.dart';
 
 import '../agents/agent_programs.dart';
 import '../generated/protocol.dart';
+import '../one_line.dart';
 
 /// The `PermissionRequest` hook's labels (SPEC §7.4, §8.4): the request it
 /// asks, the server's reply, and what the hook did with it.
@@ -446,7 +447,7 @@ const whatLength = 160;
 /// it (SPEC §6): each of its line breaks a space, its first [max]
 /// characters.
 String summaryLine(String text, int max) =>
-    String.fromCharCodes(text.replaceAll('\n', ' ').runes.take(max));
+    startOf(text.replaceAll('\n', ' '), max);
 
 ApprovalRequest _ask(
   HcTerminal terminal,

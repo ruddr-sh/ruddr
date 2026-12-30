@@ -5,10 +5,10 @@ import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 
 import '../reviews/review_diff.dart' show PatchedFile, patchedFilesOf;
+import '../word_list.dart';
 import 'landing.dart';
 import 'migration_remake.dart' show MigrationRemake, PatchMigration;
 import 'review_worktrees.dart';
-import 'word_list.dart';
 
 /// A line of units (S806; lands.md, *A line of units*): units that stand one
 /// over another, joined and tested on a machine of their team's own, each a

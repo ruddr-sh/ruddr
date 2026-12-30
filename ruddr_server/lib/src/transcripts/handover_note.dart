@@ -8,6 +8,7 @@
 library;
 
 import '../agents/restart_words.dart' show movedEndingLine;
+import '../said_time.dart';
 
 /// An agent's own transcript, as the note names it: the agent by its name,
 /// its file's path, and its size in bytes.
@@ -60,7 +61,7 @@ String handoverNote({
 }) {
   final lines = <String>[
     '${back ? _back : _over}$from${runsOn == null ? '' : ' ($runsOn)'}, '
-        'which had it since ${_dateOf(since)}. The folder, the branch and '
+        'which had it since ${timeInWords(since, now: null)}. The folder, the branch and '
         'the person you work for are the same.'
         '${ended == null ? '' : ' $ended'}',
   ];
@@ -135,25 +136,4 @@ String sizeWords(int bytes) {
   if (bytes >= mb) return '${(bytes / mb).round()} MB';
   final kbs = (bytes / kb).round();
   return '${kbs < 1 ? 1 : kbs} KB';
-}
-
-const _months = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-/// [at] as the note names it: `22 December, 21:40`.
-String _dateOf(DateTime at) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${at.day} ${_months[at.month - 1]}, ${two(at.hour)}:${two(at.minute)}';
 }

@@ -1,5 +1,6 @@
 import '../reviews/review_diff.dart' show DiffHunk, patchedFilesOf;
 import '../generated/protocol.dart' show ReviewLineKind;
+import 'test_names.dart';
 
 /// A test that a patch changes or drops, and the decisions it pins (S373;
 /// checks.md, check 5): its file, as the patch names it before, its
@@ -95,7 +96,7 @@ Future<List<PinnedChange>> pinnedChangesOf(
   final changes = <PinnedChange>[];
   for (final file in patchedFilesOf(patch)) {
     final path = file.from;
-    if (path == null || !_isTest(path)) continue;
+    if (path == null || !isNamedAsTest(path)) continue;
     final object = file.oldBlob ?? '$at:$path';
     final before =
         await blobOf(object) ??
@@ -103,16 +104,13 @@ Future<List<PinnedChange>> pinnedChangesOf(
           '$path before the patch, blob $object, isn\'t in the repository',
         ));
     final after = switch (file.to) {
-      final to? when _isTest(to) => _applied(before, file.hunks),
+      final to? when isNamedAsTest(to) => _applied(before, file.hunks),
       _ => '',
     };
     changes.addAll(_changedIn(path, before, after));
   }
   return changes;
 }
-
-/// Whether [path] is a Dart test file's.
-bool _isTest(String path) => path.endsWith('_test.dart');
 
 /// [before] with [hunks] applied, which were made on it.
 String _applied(String before, List<DiffHunk> hunks) {
