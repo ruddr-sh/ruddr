@@ -740,7 +740,9 @@ void main() {
 
       setUp(() async {
         answer = Completer<void>();
-        api = FakeApi()..descriptorsHeld = answer.future;
+        api = FakeApi()
+          ..tellsAgents = false
+          ..descriptorsHeld = answer.future;
         lists = heard(backendOver(api).watchChats());
         await pumpEventQueue();
       });

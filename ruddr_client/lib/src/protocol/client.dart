@@ -1573,15 +1573,18 @@ class EndpointChats extends _isc.EndpointRef {
   @override
   String get name => 'chats';
 
-  /// Every chat, the most recently active first, then each change.
-  _ida.Stream<_iqafsgwb.ChatListEvent> watchList() =>
+  /// Every chat, the most recently active first, then each change. With
+  /// [agents], as an app since A621 asks, each agent's descriptor comes
+  /// ahead of them, at once, as `agents.descriptors` reads it, so that the
+  /// app asks for none; an app from before names nothing, and asks.
+  _ida.Stream<_iqafsgwb.ChatListEvent> watchList({bool? agents}) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_iqafsgwb.ChatListEvent>,
         _iqafsgwb.ChatListEvent
       >(
         'chats',
         'watchList',
-        {},
+        {'agents': agents},
         {},
       );
 

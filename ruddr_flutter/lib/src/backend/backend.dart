@@ -414,11 +414,12 @@ abstract interface class Backend {
 
   /// Each agent Ruddr runs, as the server's registry describes it, in its
   /// order (S180's agents.descriptors; A147): its name, its program, its
-  /// mark and what it can do, read once as the app starts, and once again
-  /// after the server is back from a drop ([Reach.heardAgain]), as from
-  /// its update's restart. The chat list waits for it, as each chat's stop
-  /// reads what its agent can do. As the server describes them anew meanwhile,
-  /// they're those ([agentsMoved]).
+  /// mark and what it can do, as they come with the chat list (A621), or as
+  /// they're read once as the app starts, the first to answer; and once again
+  /// after the server is back from a drop ([Reach.heardAgain]), as from its
+  /// update's restart, read only from a server whose list has none. The chat
+  /// list waits for it, as each chat's stop reads what its agent can do. As
+  /// the server describes them anew meanwhile, they're those ([agentsMoved]).
   Future<Agents> agents();
 
   /// Told as the server describes its agents anew (S534), or changes what

@@ -858,13 +858,14 @@ final class ChatList {
   /// Each device is told the agents as they're described now.
   void _tellAgents() {
     _here = _hereNow;
-    _tell(
-      ChatListEvent(
-        kind: ChatListEventKind.agents,
-        agents: descriptorsOf(agents.models?.reads, here: agents.here),
-      ),
-    );
+    _tell(_agentsNow);
   }
+
+  /// Each agent's descriptor as it is now, for the apps that follow the list.
+  ChatListEvent get _agentsNow => ChatListEvent(
+    kind: ChatListEventKind.agents,
+    agents: descriptorsOf(agents.models?.reads, here: agents.here),
+  );
 
   /// Which agents this machine has, or which of them are signed in, may have
   /// changed (A652; AgentsHere), as one was added or its login read: each
@@ -986,7 +987,11 @@ final class ChatList {
   /// heard that snapshot (S213). If the server stops first, the
   /// stream ends with no error, as when its connection drops, for the app
   /// to open it again.
-  Stream<ChatListEvent> watchList() {
+  ///
+  /// With [tellsAgents], the agents come first (A621), as they're told while
+  /// it stands ([_onModels]), and wait for nothing: a machine with no hc yet
+  /// has them too.
+  Stream<ChatListEvent> watchList({bool tellsAgents = false}) {
     StreamSubscription<ChatListEvent>? changes;
     var cancelled = false;
     late final StreamController<ChatListEvent> controller;
@@ -1002,8 +1007,16 @@ final class ChatList {
 
     controller = StreamController<ChatListEvent>(
       onListen: () async {
+        if (tellsAgents) controller.add(_agentsNow);
         if (_isReady) return follow();
+        // As a start reads each agent's models, they're told anew meanwhile.
+        if (tellsAgents) {
+          changes = _changes.stream
+              .where((event) => event.kind == ChatListEventKind.agents)
+              .listen(controller.add);
+        }
         await _ready.future;
+        unawaited(changes?.cancel());
         if (cancelled) return;
         if (_isReady) return follow();
         await controller.close();

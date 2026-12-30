@@ -93,8 +93,28 @@ class FakeApi implements ServerApi {
     final opened = _listOpened;
     _listOpened = null;
     opened?.complete();
-    return stream.stream;
+    if (!tellsAgents) return stream.stream;
+    return Stream.multi((listener) {
+      listener.add(
+        wire.ChatListEvent(
+          kind: wire.ChatListEventKind.agents,
+          agents: [...agentDescriptors],
+        ),
+      );
+      final rows = stream.stream.listen(
+        listener.addSync,
+        onError: listener.addErrorSync,
+        onDone: listener.closeSync,
+      );
+      // Its future is the root zone's, which a widget test never runs: handed
+      // on, the stream's end would wait for it and never come.
+      listener.onCancel = () => unawaited(rows.cancel());
+    });
   }
+
+  /// Whether the server tells its agents, [agentDescriptors], as the rail's
+  /// rows' stream opens, ahead of them (A621); false as one from before it.
+  var tellsAgents = true;
 
   /// The next opening of the rail's rows, as the backend opens them again
   /// after a drop.
