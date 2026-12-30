@@ -607,6 +607,22 @@ void main() {
         ),
       );
 
+      testWidgets('when the mouse rests on its dot and it starts at 18:52, '
+          "then the card that shows says it's under way since 18:52 (A738).", (
+        tester,
+      ) async {
+        await openTeam(tester, backend);
+
+        await restMouseOn(tester, unitDotOf('Schema export'));
+        backend.tellState(StatePage.syncV2.id, schemaStarted);
+        await deliver(tester);
+
+        expect(
+          onCard(find.text('Under way since 18:52 · a feature')),
+          findsOneWidget,
+        );
+      });
+
       testWidgets('when it starts and half a short motion passes, '
           'then its dot is filling.', (tester) async {
         await openTeam(tester, backend);

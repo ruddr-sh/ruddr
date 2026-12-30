@@ -5,7 +5,7 @@ import 'dart:collection' show SplayTreeSet;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -4239,24 +4239,19 @@ class NextRow extends HookWidget {
 class UnitDots extends StatelessWidget {
   const UnitDots({
     super.key,
-    required this.team,
-    required this.member,
-    required this.now,
+    required this.units,
+    required this.card,
     required this.onOpen,
-    this.onReview,
   });
 
-  final TodayTeam team;
+  /// The member's own.
+  final MemberUnits units;
 
-  /// The member's name in its team.
-  final String member;
-  final DateTime now;
+  /// A unit's card, as a rest on its dot shows it.
+  final Widget Function(StateUnit unit) card;
 
   /// Opens a unit as the state's item.
   final ValueChanged<StateUnit> onOpen;
-
-  /// Opens a unit's row in its team's review, from its card (A117).
-  final ValueChanged<StateUnit>? onReview;
 
   /// The column's width, as the page draws it.
   static const width = 84.0;
@@ -4266,41 +4261,18 @@ class UnitDots extends StatelessWidget {
   static const _more = 24.0;
 
   @override
-  Widget build(BuildContext context) {
-    final held = {
-      for (final unit in team.inHand[member] ?? const <StateUnit>[]) unit.name,
-    };
-    final seen = <String>{};
-    final units = [
-      for (final unit in [...?team.inHand[member], ...?team.next[member]])
-        if (seen.add(unit.name)) unit,
-    ];
-    // In the room its row gives it, which a narrow window makes less than
-    // the page's.
-    return LayoutBuilder(
-      builder: (context, room) =>
-          _dots(units, held, room.hasBoundedWidth ? room.maxWidth : width),
-    );
-  }
+  Widget build(BuildContext context) =>
+      // In the room its row gives it, which a narrow window makes less than
+      // the page's.
+      LayoutBuilder(
+        builder: (context, room) =>
+            _dots(room.hasBoundedWidth ? room.maxWidth : width),
+      );
 
-  /// [shown]'s card, as a rest on its dot shows it: the unit where it
-  /// stands now ([TodayTeam.nowOf]).
-  Widget _card(StateUnit shown) {
-    final unit = team.nowOf(shown);
-    return UnitCard(
-      unit: unit,
-      place: team.placeOf(unit),
-      now: now,
-      onReview: switch (onReview) {
-        final onReview? when reviewsUnit(unit) => () => onReview(unit),
-        _ => null,
-      },
-    );
-  }
-
-  /// [units], those [held] in hand filled, as many as fit in [room] and how
-  /// many more.
-  Widget _dots(List<StateUnit> units, Set<String> held, double room) {
+  /// Its [units], those in hand filled, as many as fit in [room] and how many
+  /// more.
+  Widget _dots(double room) {
+    final MemberUnits(:units, :inHand, :waitOnYou) = this.units;
     // As many places as the column has room for, whatever comes and goes,
     // so that a dot keeps its place as it folds away, the last one too.
     final places = (room + 6) ~/ _step;
@@ -4326,12 +4298,12 @@ class UnitDots extends StatelessWidget {
                       across: 6,
                       child: _ofUnit(
                         unit: unit,
-                        card: _card,
+                        card: card,
                         onOpen: onOpen,
                         child: UnitDot(
                           unit: unit,
-                          inHand: held.contains(unit.name),
-                          waits: team.waitOnYou.contains(unit.name),
+                          inHand: inHand.contains(unit.name),
+                          waits: waitOnYou.contains(unit.name),
                         ),
                       ),
                     ),
@@ -4346,7 +4318,7 @@ class UnitDots extends StatelessWidget {
                 count: more,
                 units: units.skip(fit).toList(),
                 height: UnitDot.height,
-                card: _card,
+                card: card,
                 onOpen: onOpen,
               ),
             ),
@@ -4354,6 +4326,63 @@ class UnitDots extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What of its [team]'s units a member's row draws ([UnitDots]): those it has
+/// in hand, then its Next's, each once, and which of them wait on you. It's the
+/// same as another that draws the same, so that a step of one unit builds the
+/// rows it shows in, and no other of a long team's (A738). What its [units] say
+/// beyond that may be behind: a card reads its unit as it stands
+/// ([TodayTeam.nowOf]).
+@immutable
+class MemberUnits {
+  const MemberUnits._({
+    required this.units,
+    required this.inHand,
+    required this.waitOnYou,
+  });
+
+  factory MemberUnits.of(TodayTeam team, String member) {
+    final held = team.inHand[member] ?? const <StateUnit>[];
+    final names = <String>{};
+    final units = [
+      for (final unit in [...held, ...?team.next[member]])
+        if (names.add(unit.name)) unit,
+    ];
+    return MemberUnits._(
+      units: units,
+      inHand: {for (final unit in held) unit.name},
+      waitOnYou: names.intersection(team.waitOnYou),
+    );
+  }
+
+  final List<StateUnit> units;
+
+  /// The names of those it has in hand, and of those that wait on you.
+  final Set<String> inHand;
+  final Set<String> waitOnYou;
+
+  /// What a dot, or a row of the list behind +N, draws of [unit], and the item
+  /// a click on it opens.
+  static Object _draws(StateUnit unit) =>
+      (unit.name, unit.title, unit.kind, unit.item);
+
+  @override
+  bool operator ==(Object other) =>
+      other is MemberUnits &&
+      listEquals(
+        [for (final unit in other.units) _draws(unit)],
+        [for (final unit in units) _draws(unit)],
+      ) &&
+      setEquals(other.inHand, inHand) &&
+      setEquals(other.waitOnYou, waitOnYou);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(units.map(_draws)),
+    Object.hashAllUnordered(inHand),
+    Object.hashAllUnordered(waitOnYou),
+  );
 }
 
 /// A unit's dot in its member's row of the team's strip (the page's

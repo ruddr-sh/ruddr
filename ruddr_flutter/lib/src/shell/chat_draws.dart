@@ -41,10 +41,15 @@ ProviderListenable<T?> drawnOf<T extends Object>(
 /// What [drawn] tells, and once its chat is gone from the window, what it told
 /// last, while the view that draws it goes; null before it told any. While
 /// that view folds away ([Leaving]), it's what it told last too, whatever
-/// becomes of its chat.
-T? useDrawn<T extends Object>(WidgetRef ref, ProviderListenable<T?> drawn) {
+/// becomes of its chat. What it draws [instead], while there is any, stands in
+/// its place, as of a new chat, which the window doesn't list.
+T? useDrawn<T extends Object>(
+  WidgetRef ref,
+  ProviderListenable<T?> drawn, {
+  T? instead,
+}) {
   final last = useRef<T?>(null);
-  final told = ref.watch(drawn);
+  final told = instead ?? ref.watch(drawn);
   if (last.value != null && Leaving.of(useContext())) return last.value;
   return last.value = told ?? last.value;
 }

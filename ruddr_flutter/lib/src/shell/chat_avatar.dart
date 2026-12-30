@@ -107,10 +107,16 @@ class ChatAvatar extends HookConsumerWidget {
     this.agentMark,
     this.ring,
     this.moving,
+    this.quiet,
   });
 
   final Chat chat;
   final double size;
+
+  /// Whether its agent is quiet, for one whose [chat] can be behind in when its
+  /// latest line came, as a list's row's is ([chatQuietProvider]); null reads
+  /// it of [chat].
+  final bool? quiet;
 
   /// Whether it moves as a working agent's does, whatever its agent does,
   /// as while its chat's history is on its way (L100); null moves it while
@@ -135,13 +141,16 @@ class ChatAvatar extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = useTime(ref.watch(clockProvider), (_) => chat.quietFrom);
+    final now = useTime(
+      ref.watch(clockProvider),
+      (_) => quiet == null ? chat.quietFrom : null,
+    );
     return ChatFace(
       chatFaceOf(chat),
       size: size,
       mark: dot ? rowMarkOf(ref, chat) : null,
       moving: moving,
-      quiet: chat.quietAt(now),
+      quiet: quiet ?? chat.quietAt(now),
       waits: waits,
       agentMark: agentMark,
       ring: ring,

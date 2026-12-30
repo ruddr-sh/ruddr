@@ -264,20 +264,33 @@ class ChatComposer extends HookConsumerWidget {
 }
 
 /// [chat]'s context beside its composer's Send, as it fills ([ContextDonut]),
-/// which builds alone (A524).
+/// which builds alone (A524), and only as what it draws changes
+/// ([DrawnContext]).
 class _Donut extends HookConsumerWidget {
   const _Donut({required this.chat});
 
   final ChatId chat;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (useDrawn(
-    ref,
-    drawnOf(chat, (chat) => chat.context),
-  )) {
-    final agentContext? => ContextDonut(chat: chat, agentContext: agentContext),
-    null => const SizedBox.shrink(),
-  };
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pixels = Donut.pixelsIn(context);
+    return switch (useDrawn(
+      ref,
+      drawnOf(
+        chat,
+        (chat) => switch (chat.context) {
+          final agentContext? => DrawnContext(agentContext, pixels: pixels),
+          null => null,
+        },
+      ),
+    )) {
+      DrawnContext(:final agentContext) => ContextDonut(
+        chat: chat,
+        agentContext: agentContext,
+      ),
+      null => const SizedBox.shrink(),
+    };
+  }
 }
 
 /// The parts [ComposerUnder] lays out: what the composer writes to, above

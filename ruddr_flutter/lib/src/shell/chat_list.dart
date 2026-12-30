@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show mapEquals, setEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -1379,6 +1379,111 @@ Color rowRing(BuildContext context, {required bool ground}) {
 /// each ([ChatRow]; the owner, 2026-12-01).
 enum RowReads { news, needs, notBlocking }
 
+/// A chat as its row in a list draws it ([ChatRow]), the same as another that
+/// draws the same: its agent's calls, its steps, its context and when each of
+/// its lines came change nothing there, and ask for no frame (A738). What
+/// [chat] says beyond that may be behind, as [PlacedChats]' chats may.
+@immutable
+class RowChat {
+  const RowChat(this.chat, {required this.timed});
+
+  final Chat chat;
+
+  /// Whether its list or what a Find found gives it its time, so that it draws
+  /// none of its chat's.
+  final bool timed;
+
+  /// Its name, its times and its line at rest.
+  Object get _says => (
+    (chat.name, chat.agentName, chat.titled, chat.project, chat.coordinator),
+    (chat.archivedAt, timed ? null : chat.newsAt ?? chat.latestAt),
+    chat.latest,
+    // Its line's item only where it's one of Ruddr's, which the row words
+    // itself ([_insteadOfLatest]).
+    switch (chat.line) {
+      final Pause line => line,
+      final SubscriptionChange line => line,
+      final LostConnection line => line,
+      final line => line == null,
+    },
+    chat.comingIn,
+  );
+
+  /// What stands in its line's place: a thread's news and an answer in one,
+  /// where they're newer than its latest message; a command left running; and
+  /// its start.
+  Object get _saysInstead => (
+    (chat.newsThread, chat.answeredThreads.firstOrNull),
+    chat.newsThread == null && chat.answeredThreads.isEmpty
+        ? null
+        : chat.latestWrittenAt,
+    chat.runsInBackground ? (chat.command, chat.commandSince) : null,
+    chat.starting ? (chat.startingSince, chat.startsFresh) : null,
+  );
+
+  /// Where its agent stands, for its dot, its line and its time.
+  Object get _stands => (
+    (chat.state, chat.stop, chat.startLimit, chat.approvals.isNotEmpty),
+    (chat.interruption, chat.interrupted, chat.switchingTo),
+    (chat.atWork, chat.works, chat.paused, chat.restsPaused),
+  );
+
+  /// Its face, and what its tip and Ctrl say it runs on ([agentTip]).
+  Object get _runs => (
+    chatFaceOf(chat),
+    (chat.role, chat.runsOn, chat.pick, chat.takesRole, chat.nextAgent),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RowChat &&
+      (chat.drawsAs(other.chat) && timed == other.timed ||
+          chat.id == other.chat.id &&
+              _says == other._says &&
+              _saysInstead == other._saysInstead &&
+              _stands == other._stands &&
+              _runs == other._runs &&
+              // By whose names it says a member's Allow? ([askWords]).
+              listEquals(chat.members, other.chat.members));
+
+  @override
+  int get hashCode => Object.hash(chat.id, chat.name, chat.latest);
+}
+
+/// [builder]'s row of chat [chat], built again as what it draws of it changes
+/// ([RowChat]), and alone. It stands as it was once its chat is gone from the
+/// window, or as it folds away ([useDrawn]).
+class _OfRowChat extends HookConsumerWidget {
+  const _OfRowChat({
+    required this.chat,
+    required this.draft,
+    required this.timed,
+    required this.builder,
+  });
+
+  final ChatId chat;
+
+  /// As [ListedRow]'s.
+  final Chat? draft;
+
+  /// As [RowChat]'s.
+  final bool timed;
+  final Widget Function(Chat chat) builder;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => switch (useDrawn(
+    ref,
+    drawnOf(chat, (chat) => RowChat(chat, timed: timed)),
+    instead: switch (draft) {
+      final draft? => RowChat(draft, timed: timed),
+      null => null,
+    },
+  )) {
+    RowChat(:final chat) => builder(chat),
+    null => const SizedBox.shrink(),
+  };
+}
+
 /// A chat's row as its list places it, which reads what it draws itself. So a
 /// list builds as its rows come, go or move, a row as what it draws of its
 /// chat changes, and its team's faces as theirs do (A507).
@@ -1442,10 +1547,11 @@ class ListedRow extends StatelessWidget {
         }
       });
     }
-    return OfChat(
+    return _OfRowChat(
       chat: chat,
       draft: draft,
-      builder: (context, chat) => ChatRow(
+      timed: newsAt != null || found != null,
+      builder: (chat) => ChatRow(
         chat: chat,
         left: left,
         newsAt: newsAt,
@@ -1557,6 +1663,8 @@ class ChatRow extends HookConsumerWidget {
     this.found,
   });
 
+  /// Its chat, as far as the row draws it: what [RowChat] leaves out can be
+  /// behind.
   final Chat chat;
 
   /// The message in it that a Find among your chats found, which it says in
@@ -1800,6 +1908,7 @@ class ChatRow extends HookConsumerWidget {
     final runs = left == null && opens;
     final agent = ref.watch(agentProvider(chat.kind));
     final runsOnShown = naming && runs && !ref.watch(onPhoneProvider);
+    final quiet = ref.watch(chatQuietProvider(chat.id));
     final dims = previewed != null && previewed != chat.id && !selected;
     Widget row(VoidCallback? openMenu) => Control(
       onLongPress: openMenu,
@@ -1869,10 +1978,16 @@ class ChatRow extends HookConsumerWidget {
                 size: sizes.avatar,
                 ring: ring,
                 agentMark: runsOnShown,
+                quiet: quiet,
               ),
             )
           else
-            ChatAvatar(chat: chat, size: sizes.avatar, ring: ring),
+            ChatAvatar(
+              chat: chat,
+              size: sizes.avatar,
+              ring: ring,
+              quiet: quiet,
+            ),
           SizedBox(width: sizes.rowSpacing),
           Expanded(
             // The page's grid: the time takes the room it needs at the

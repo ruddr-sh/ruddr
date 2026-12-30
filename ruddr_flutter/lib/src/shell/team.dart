@@ -1208,7 +1208,7 @@ class TeamStrip extends HookConsumerWidget {
 }
 
 /// The units of the member called [name] in [coordinator]'s team, a dot each
-/// ([UnitDots]).
+/// ([UnitDots]), built again as its own change alone ([MemberUnits]).
 class _RowUnits extends HookConsumerWidget {
   const _RowUnits({required this.name, required this.coordinator});
 
@@ -1217,10 +1217,12 @@ class _RowUnits extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => UnitDots(
-    team: ref.watch(teamUnitsProvider(coordinator)),
-    member: name,
-    // A unit's card says its times as today's, or another day's.
-    now: useTime(ref.watch(clockProvider), _nextDay),
+    units: ref.watch(
+      teamUnitsProvider(
+        coordinator,
+      ).select((team) => MemberUnits.of(team, name)),
+    ),
+    card: (unit) => _UnitNow(unit: unit, coordinator: coordinator),
     // As a click on its bar or block does, it reads the item it opens.
     onOpen: (unit) {
       final block = _itemOf(ref.read(stateViewProvider(coordinator)), unit);
@@ -1228,14 +1230,42 @@ class _RowUnits extends HookConsumerWidget {
       ref.read(stateReadsProvider(coordinator).notifier).read(block);
       ref.read(openStateProvider.notifier).openAt(coordinator, block.id);
     },
-    onReview: (unit) => ref
-        .read(chatActionsProvider)
-        .reviewUnit(
-          coordinator,
-          unit.name,
-          phone: FormFactor.of(context) == FormFactor.phone,
-        ),
   );
+}
+
+/// [unit]'s card over its dot in [coordinator]'s strip, as the unit stands now
+/// ([TodayTeam.nowOf]) while the card shows, built again as that unit's change
+/// alone. Its Review opens the unit's row in its team's review (A117).
+class _UnitNow extends HookConsumerWidget {
+  const _UnitNow({required this.unit, required this.coordinator});
+
+  final StateUnit unit;
+  final ChatId coordinator;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:unit, :place) = ref.watch(
+      teamUnitsProvider(coordinator).select((team) {
+        final now = team.nowOf(this.unit);
+        return (unit: now, place: team.placeOf(now));
+      }),
+    );
+    return UnitCard(
+      unit: unit,
+      place: place,
+      // It says its times as today's, or another day's.
+      now: useTime(ref.watch(clockProvider), _nextDay),
+      onReview: reviewsUnit(unit)
+          ? () => ref
+                .read(chatActionsProvider)
+                .reviewUnit(
+                  coordinator,
+                  unit.name,
+                  phone: FormFactor.of(context) == FormFactor.phone,
+                )
+          : null,
+    );
+  }
 }
 
 /// [child], which takes the room it's given, saying it is [width] wide,
