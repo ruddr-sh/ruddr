@@ -4,7 +4,6 @@ import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:ruddr_client/message_words.dart' show titleWordsOf;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
@@ -16,21 +15,14 @@ import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
 import '../widgets/beam.dart' show AvatarPalettes;
-import '../widgets/chips.dart' show Tabs;
 import '../widgets/buttons.dart';
 import '../widgets/end_actions.dart';
 import '../widgets/github_face.dart';
-import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/none_found.dart';
-import '../widgets/popover.dart' show RightClickMenu, SheetTitle;
-import '../widgets/switch_band.dart';
-import '../widgets/view_swap.dart';
-import '../widgets/wheel_glide.dart';
 import '../widgets/whole_or_none.dart' show WholeOrElse;
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskRowMenu, StartIssueButton, StartIssueSheet;
@@ -40,16 +32,13 @@ import 'issue_view.dart' show issueOpenedProvider;
 import 'find_field.dart';
 import 'github_reach.dart';
 import 'github_row.dart';
+import 'github_tabs.dart';
 import 'issues_state.dart';
-import 'list_spots.dart';
 import 'list_groups.dart';
-import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
+import 'message_text.dart' show launchLinkProvider;
 import 'on_its_way.dart';
 import 'open_chat.dart' show openChatIdProvider;
-import 'project_prs.dart'
-    show ColumnName, PullRequestTile, projectPullRequestsProvider;
-import 'chat_area.dart' show viewRise;
-import 'project_unposted.dart';
+import 'project_prs.dart' show projectPullRequestsProvider;
 import 'project_work.dart' show WorkChip;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
@@ -66,17 +55,14 @@ import 'unposted_state.dart';
 Uri issueOnGitHub(String repository, int number) =>
     Uri.https('github.com', '/$repository/issues/$number');
 
-/// The columns of an issue's row (page 106's `.ir`): its author's face,
-/// [face] wide, the issue, the rest, its Work, [work] wide, its Last word,
-/// [lastWord] wide, and its time, [time] wide, [gap] apart, [side] in from
-/// the row's sides.
+/// The columns of an issue's row (page 106's `.ir`): its author's face, the
+/// issue, the rest, its Work, [work] wide, its Last word, [lastWord] wide,
+/// and its time, [time] wide, [gap] apart.
 abstract final class IssueColumns {
-  static const face = 24.0;
   static const work = 170.0;
   static const lastWord = 132.0;
   static const time = GitHubRowTime.width;
-  static const gap = 12.0;
-  static const side = 8.0;
+  static const gap = GitHubRows.gap;
 
   /// How tall a row stands.
   static const height = 50.0;
@@ -84,7 +70,8 @@ abstract final class IssueColumns {
   /// How narrow a row stands at its least: its columns, and the issue as
   /// wide as its Work. Narrower, as the list gives way to a review taking
   /// the window, it's cut at its end rather than pressed.
-  static const least = face + work + work + lastWord + time + 4 * gap;
+  static const least =
+      GitHubRows.face + work + work + lastWord + time + 4 * gap;
 
   /// [face], [issue], [work], [lastWord] and [time] in their columns.
   static Widget row({
@@ -98,7 +85,7 @@ abstract final class IssueColumns {
       final row = Row(
         spacing: gap,
         children: [
-          SizedBox(width: IssueColumns.face, child: face),
+          SizedBox(width: GitHubRows.face, child: face),
           Expanded(child: issue),
           SizedBox(width: IssueColumns.work, child: work),
           SizedBox(width: IssueColumns.lastWord, child: lastWord),
@@ -116,56 +103,28 @@ abstract final class IssueColumns {
   );
 }
 
-/// Project [project]'s Issues view's tabs, beside its heading (design page
-/// 106's `.tabs.prt`): Yours, Collaborators and Community, each with how
-/// many it holds, the rail's tabs (look.md, *Tabs*); then Unposted, with how
-/// many wait there, while something does ([unposted]; page 122; A398). On
-/// the phone they take the whole width ([fill]), each as wide as its words
-/// need (design page 120).
-class IssueTabSwitch extends ConsumerWidget {
-  const IssueTabSwitch({
-    super.key,
-    required this.project,
-    this.unposted = UnpostedTab.none,
-    this.fill = false,
-  });
-
-  final ProjectId project;
-
-  /// Unposted after its tabs ([useUnpostedTab]).
-  final UnpostedTab unposted;
-
-  /// Whether its tabs take the whole width they're given
-  /// ([Tabs.fillsByWords]).
-  final bool fill;
-
-  /// How wide project [project]'s switch stands in [context]'s type, as a
-  /// head lays out what stands beside it ([PullRequestLaneSwitch.widthsIn]).
-  static ({double whole, double least}) widthsIn(
-    BuildContext context,
-    WidgetRef ref,
-    ProjectId project, {
-    UnpostedTab unposted = UnpostedTab.none,
-  }) {
-    final tabs = _tabs(
-      context,
-      _sizesIn(ref, project),
-      unposted,
-      IssueTab.collaborators,
-      onChosen: (_) {},
+/// Which tab project [ProjectId]'s Issues view shows: the one you left it
+/// on, kept by the window while it runs (github.md: "The list opens on the
+/// tab you left it on"), Collaborators before you've left one.
+final issueTabProvider =
+    NotifierProvider.family<GitHubTabShown<IssueTab>, IssueTab, ProjectId>(
+      (_) => GitHubTabShown(IssueTab.collaborators),
     );
-    return (
-      whole: tabs.wholeWidthIn(context),
-      least: tabs.leastWidthIn(context),
-    );
-  }
 
-  /// How many issues each of project [project]'s tabs holds, as [ref]
-  /// watches them, equal while its counts are.
-  static ({int yours, int collaborators, int community}) _sizesIn(
-    WidgetRef ref,
-    ProjectId project,
-  ) => ref.watch(
+/// A project's Issues' tabs (design page 106's `.tabs.prt`): Yours,
+/// Collaborators and Community, each with how many it holds.
+final issueTabs = GitHubTabs<IssueTab>(
+  values: IssueTab.values,
+  labelOf: (tab) => tab.label,
+  sizesIn: _tabSizesIn,
+  shown: issueTabProvider.call,
+  unposted: UnpostedKind.reply,
+);
+
+/// How many issues each of project [project]'s tabs holds, as [ref] watches
+/// them, by a record, equal while its counts are.
+int Function(IssueTab tab) _tabSizesIn(WidgetRef ref, ProjectId project) {
+  final sizes = ref.watch(
     projectIssuesProvider(project).select((read) {
       var yours = 0;
       var collaborators = 0;
@@ -182,50 +141,15 @@ class IssueTabSwitch extends ConsumerWidget {
       return (yours: yours, collaborators: collaborators, community: community);
     }),
   );
-
-  /// Its tabs, then Unposted, null among them, while it [unposted] stands.
-  static Tabs<IssueTab?> _tabs(
-    BuildContext context,
-    ({int yours, int collaborators, int community}) sizes,
-    UnpostedTab unposted,
-    IssueTab? chosen, {
-    required ValueChanged<IssueTab?> onChosen,
-    bool fill = false,
-  }) => Tabs<IssueTab?>(
-    fillsByWords: fill,
-    values: [...IssueTab.values, if (unposted.stands) null],
-    chosen: chosen,
-    labelOf: (tab) => tab?.label ?? UnpostedTab.label,
-    sizeOf: (tab) => switch (tab) {
-      IssueTab.yours => sizes.yours,
-      IssueTab.collaborators => sizes.collaborators,
-      IssueTab.community => sizes.community,
-      null => unposted.count,
-    },
-    comesOf: (tab) => tab == null ? unposted.comes : 1,
-    onChosen: onChosen,
-    height: Tabs.heightOn(context),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _tabs(
-    context,
-    _sizesIn(ref, project),
-    unposted,
-    ref.watch(unpostedShownProvider((project, UnpostedKind.reply)))
-        ? null
-        : ref.watch(issueTabProvider(project)),
-    onChosen: (tab) {
-      final chosen = ref.read(
-        unpostedChosenProvider((project, UnpostedKind.reply)).notifier,
-      );
-      if (tab == null) return chosen.show();
-      chosen.leave();
-      ref.read(issueTabProvider(project).notifier).show(tab);
-    },
-    fill: fill,
-  );
+  return (tab) => switch (tab) {
+    IssueTab.yours => sizes.yours,
+    IssueTab.collaborators => sizes.collaborators,
+    IssueTab.community => sizes.community,
+  };
 }
+
+/// A project's Issues' switch ([issueTabs]).
+typedef IssueTabSwitch = GitHubTabSwitch<IssueTab>;
 
 /// What Find holds in project [ProjectId]'s Issues view, kept by the window
 /// while it runs.
@@ -384,15 +308,11 @@ String? foundInLabel(IssueFound found) => switch (found.where) {
 };
 
 /// Project [project]'s open issues in the tab its switch shows
-/// ([IssueTabSwitch]), another tab fading in as another view does
-/// (motion.md, *Another view fades in*): one to its right forward, from
-/// below, one to its left back, from above ([IssuesTabList]). A row's
-/// click opens its issue in the list's place, which ‹ brings back as it
-/// was (A432); with Shift, at a glance over the list ([IssueGlanceOver]),
-/// which goes as the view does. Leaving the view moves the tab's look, for
-/// every device. Under Unposted, a further tab, your replies that wait for
-/// Post ([UnpostedList]; design page 122; A398), the tab you were on back in
-/// its place once the last goes.
+/// ([IssueTabSwitch], [IssuesTabList]), or your replies that wait for Post
+/// under Unposted ([GitHubTabsView]). A row's click opens its issue in the
+/// list's place, which ‹ brings back as it was (A432); with Shift, at a glance
+/// over the list ([IssueGlanceOver]), which goes as the view does. Leaving the
+/// view moves the tab's look, for every device.
 class ProjectIssuesList extends HookConsumerWidget {
   const ProjectIssuesList({
     super.key,
@@ -402,22 +322,8 @@ class ProjectIssuesList extends HookConsumerWidget {
 
   final Project project;
 
-  /// Whether its tabs stand over it, in a band of their own
-  /// ([SwitchBand]), where its view's head can't hold them beside its
-  /// heading, as the PRs' lanes' switch does, and on the phone, whose app
-  /// bar holds none (A473).
+  /// Whether its tabs stand over it ([GitHubTabsView.switchOver]).
   final bool switchOver;
-
-  /// The room at the list's sides.
-  static const sides = 12.0;
-
-  /// The room at the list's sides in [context], which on the phone stands
-  /// its rows' faces where every list there stands its own, as the PRs'
-  /// lanes do (design page 120).
-  static double sidesOf(BuildContext context) =>
-      FormFactor.of(context) == FormFactor.phone
-      ? Sizes.phone.rowPadding.left - IssueColumns.side
-      : sides;
 
   /// Its line for [count] issues that came in since the tab opened.
   static String cameInLabel(int count) => '$count new since you opened it';
@@ -432,7 +338,6 @@ class ProjectIssuesList extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final id = project.id;
-    final tab = ref.watch(issueTabProvider(id));
     final looking = ref.read(issuesLookProvider(id).notifier);
     final glance = ref.read(issueGlanceProvider(id).notifier);
     // As the view goes, you leave the tab, and a glance it opened goes with
@@ -444,67 +349,26 @@ class ProjectIssuesList extends HookConsumerWidget {
       },
       const [],
     );
-    final of = (id, UnpostedKind.reply);
-    final unposted = useUnpostedShown(ref, of);
-    final unpostedTab = useUnpostedTab(context, ref, of);
+    final unposted = ref.watch(unpostedShownProvider((id, UnpostedKind.reply)));
     // Unposted takes you off the tab as another does.
     useEffect(() {
       if (unposted) looking.leave();
       return null;
     }, [unposted]);
-    final at = unposted ? IssueTab.values.length : tab.index;
-    final was = useRef(at);
-    final forward = at >= was.value;
-    was.value = at;
-    final list = IssueGlanceScope(
-      project: id,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          UnpostedPost(
-            project: id,
-            builder: (context, post) => ViewSwap(
-              rise: forward ? viewRise : -viewRise,
-              child: unposted
-                  ? UnpostedList(
-                      key: const ValueKey(#unposted),
-                      project: project,
-                      kind: UnpostedKind.reply,
-                      sides: sidesOf(context),
-                      find: ref.watch(issuesFindProvider(id)),
-                      onPost: post,
-                    )
-                  // Another repository's is a list of its own, in this one's
-                  // place at once: none of what it held, its order or its
-                  // look, is that one's (A493).
-                  : KeyedSubtree(
-                      key: ValueKey(tab),
-                      child: IssuesTabList(
-                        key: ValueKey(project.gitHub),
-                        project: project,
-                        tab: tab,
-                      ),
-                    ),
-            ),
-          ),
-          IssueGlanceOver(project: id, fromIssues: true),
-        ],
+    return GitHubTabsView(
+      project: project,
+      tabs: issueTabs,
+      // Another repository's is a list of its own, in this one's place at
+      // once: none of what it held, its order or its look, is that one's
+      // (A493).
+      list: (tab) => IssuesTabList(
+        key: ValueKey(project.gitHub),
+        project: project,
+        tab: tab,
       ),
-    );
-    if (!switchOver) return list;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SwitchBand(
-          side: sidesOf(context) + IssueColumns.side,
-          child: IssueTabSwitch(
-            project: id,
-            unposted: unpostedTab,
-            fill: FormFactor.of(context) == FormFactor.phone,
-          ),
-        ),
-        Expanded(child: list),
-      ],
+      find: unposted ? ref.watch(issuesFindProvider(id)) : '',
+      glance: IssueGlanceOver(project: id, fromIssues: true),
+      switchOver: switchOver,
     );
   }
 }
@@ -659,67 +523,48 @@ class IssuesTabList extends HookConsumerWidget {
                 .read(issueOpenedProvider(id).notifier)
                 .open(row.number, from: ProjectPage.issues),
     );
-    final spots = ref.read(listSpotsProvider);
-    final listed = (tab, project.gitHub);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final sides = ProjectIssuesList.sidesOf(context);
-    // Under the phone's tabs, which keep their own room.
-    final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
     return WaitsFor(
       wait: wait,
       frame: (face) => UnderGitHubReach(
         since: issues?.outOfReachSince,
-        padding: padding,
+        padding: GitHubList.paddingOf(context),
         face: face,
       ),
-      builder: (context) => Semantics(
-        container: true,
+      builder: (context) => GitHubList(
+        project: project,
+        tab: tab,
+        narrowed: found != null,
         label: "The project's issues",
-        child: GlideScrollView.slivers(
-          // Each tab stands where you left it, what Find finds from its
-          // top (A344).
-          spot: found != null ? null : spots.projectScrollOf(id, listed),
-          padding: padding,
-          slivers: [
-            // No column is named on the phone, whose rows stand in lines.
-            if (!phone) const SliverToBoxAdapter(child: IssueColumnsHead()),
-            GlideList(
-              rows: found != null ? null : spots.projectRowsOf(id, listed),
-              children: [
-                if (issues?.outOfReachSince case final since?)
-                  GitHubOutOfReach(
-                    key: const ValueKey(#outOfReach),
-                    since: since,
-                  ),
-                if (cameIn > 0)
-                  _CameIn(
-                    key: const ValueKey(#cameIn),
-                    count: cameIn,
-                    onTap: () {
-                      if (issues != null) {
-                        look.value = looking.open(issues, tab);
-                      }
-                    },
-                  ),
-                if (fresh.isEmpty && earlier.isEmpty && found != null)
-                  const NoneFound(
-                    ProjectIssuesList.nothingFoundLabel,
-                    key: ValueKey(#nothingFound),
-                  ),
-                if (fresh.isNotEmpty) ...[
-                  ListSection(
-                    'New since you last looked',
-                    fresh.length,
-                    key: const ValueKey(#fresh),
-                  ),
-                  for (final row in fresh) tile(row),
-                  const ListSection('Earlier', null, key: ValueKey(#earlier)),
-                ],
-                for (final row in earlier) tile(row),
-              ],
+        names: phone ? null : const IssueColumnsHead(),
+        since: issues?.outOfReachSince,
+        rows: [
+          if (cameIn > 0)
+            _CameIn(
+              key: const ValueKey(#cameIn),
+              count: cameIn,
+              onTap: () {
+                if (issues != null) {
+                  look.value = looking.open(issues, tab);
+                }
+              },
             ),
+          if (fresh.isEmpty && earlier.isEmpty && found != null)
+            const NoneFound(
+              ProjectIssuesList.nothingFoundLabel,
+              key: ValueKey(#nothingFound),
+            ),
+          if (fresh.isNotEmpty) ...[
+            ListSection(
+              'New since you last looked',
+              fresh.length,
+              key: const ValueKey(#fresh),
+            ),
+            for (final row in fresh) tile(row),
+            const ListSection('Earlier', null, key: ValueKey(#earlier)),
           ],
-        ),
+          for (final row in earlier) tile(row),
+        ],
       ),
     );
   }
@@ -732,20 +577,12 @@ class IssueColumnsHead extends StatelessWidget {
   const IssueColumnsHead({super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      IssueColumns.side,
-      10,
-      IssueColumns.side,
-      6,
-    ),
-    child: IssueColumns.row(
-      face: const SizedBox.shrink(),
-      issue: const ColumnName('Issue'),
-      work: const ColumnName('Work'),
-      lastWord: const ColumnName('Last word'),
-      time: const SizedBox.shrink(),
-    ),
+  Widget build(BuildContext context) => IssueColumns.row(
+    face: const SizedBox.shrink(),
+    issue: const ColumnName('Issue'),
+    work: const ColumnName('Work'),
+    lastWord: const ColumnName('Last word'),
+    time: const SizedBox.shrink(),
   );
 }
 
@@ -814,17 +651,8 @@ class IssueTile extends HookConsumerWidget {
   final String? found;
   final void Function(Offset at, {required bool atGlance}) onOpen;
 
-  /// A row's label, as its semantics say it: its number and its title.
-  static String labelOf(ProjectIssue row) =>
-      'Issue #${row.number}, ${titleWordsOf(row.title)}';
-
   /// GitHub's door's words.
   static const gitHubLabel = 'Open on GitHub';
-
-  /// The room above and under its lines on the phone (page 120's
-  /// `.ppr.is`), and between them.
-  static const _phoneRoom = 9.0;
-  static const _linesGap = 5.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -852,12 +680,8 @@ class IssueTile extends HookConsumerWidget {
             ),
           );
     final bylineSize = GitHubRowByline.sizeOn(context);
-    final title = GitHubRowTitle(row.title);
-    final byline = GitHubRowByline(
-      number: row.number,
-      by: row.byYou ? 'you' : row.author,
-      found: found,
-    );
+    final by = row.byYou ? 'you' : row.author;
+    final byline = GitHubRowByline(number: row.number, by: by, found: found);
     final time = GitHubRowTime(ageLabel(row.at, now));
     final lastWord = switch (row.lastWord) {
       final word? => Row(
@@ -888,23 +712,24 @@ class IssueTile extends HookConsumerWidget {
       tapped.value,
       atGlance: !phone && HardwareKeyboard.instance.isShiftPressed,
     );
+    final label = gitHubRowLabel('Issue', row.number, row.title);
     if (phone) {
       return Semantics(
-        label: labelOf(row),
-        child: RightClickMenu(
+        label: label,
+        child: GitHubPhoneRow(
+          number: row.number,
+          title: row.title,
+          by: by,
+          login: row.author,
+          avatarUrl: row.avatarUrl,
+          time: time,
           // What the desktop's row shows on a hover, Start, or the chat that
           // works on it in its place, then GitHub's door (github.md, *Issues
           // on the phone*; design page 120).
-          menu: (context, ref, asked) => AskRowMenu(
-            openOn: asked,
-            title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
-            under: TextSpan(
-              children: gitHubTitleSpans(
-                row.title,
-                palette: palette,
-                fontSize: SheetTitle.underSize,
-              ),
-            ),
+          menu: (ref, asked) => AskRowMenu(
+            openOn: asked.openOn,
+            title: asked.title,
+            under: asked.under,
             works: switch (chat) {
               final chat? => (
                 chat: chat,
@@ -925,67 +750,34 @@ class IssueTile extends HookConsumerWidget {
                   ),
             onGitHub: onGitHub == null ? null : () => onGitHub(ref),
           ),
-          child: ListRowGround(
-            padding: const EdgeInsets.symmetric(
-              horizontal: IssueColumns.side,
-              vertical: _phoneRoom,
-            ),
-            onTap: opened,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: IssueColumns.gap,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: GitHubFace(
-                    login: row.author,
-                    url: row.avatarUrl,
-                    size: PullRequestTile.phoneFace,
+          onOpen: opened,
+          lines: [
+            // Short of room, who spoke last gives way at half the line, its
+            // number and its author taking the rest.
+            WidthBuilder(
+              builder: (context, width) => Row(
+                spacing: GitHubPhoneRow.toEnd,
+                children: [
+                  Expanded(child: byline),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: width / 2),
+                    child: lastWord,
                   ),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: _linesGap,
-                    children: [
-                      Row(
-                        spacing: 10,
-                        children: [
-                          Expanded(child: title),
-                          time,
-                        ],
-                      ),
-                      // Short of room, who spoke last gives way at half the
-                      // line, its number and its author taking the rest.
-                      WidthBuilder(
-                        builder: (context, width) => Row(
-                          spacing: 10,
-                          children: [
-                            Expanded(child: byline),
-                            ConstrainedBox(
-                              constraints: BoxConstraints(maxWidth: width / 2),
-                              child: lastWord,
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (chat != null || row.pulls.isNotEmpty)
-                        _Work(project: project, row: row, chat: chat),
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+            if (chat != null || row.pulls.isNotEmpty)
+              _Work(project: project, row: row, chat: chat),
+          ],
         ),
       );
     }
     return Semantics(
-      label: labelOf(row),
+      label: label,
       child: Listener(
         onPointerDown: (event) => tapped.value = event.position,
         child: ListRowGround(
-          padding: const EdgeInsets.symmetric(horizontal: IssueColumns.side),
+          padding: const EdgeInsets.symmetric(horizontal: GitHubRows.side),
           minHeight: IssueColumns.height,
           onHover: (over) => hovered.value = over,
           onTap: opened,
@@ -994,7 +786,7 @@ class IssueTile extends HookConsumerWidget {
               child: GitHubFace(
                 login: row.author,
                 url: row.avatarUrl,
-                size: IssueColumns.face,
+                size: GitHubRows.face,
               ),
             ),
             // Its actions over its title's end, clear of every column with a
@@ -1020,7 +812,7 @@ class IssueTile extends HookConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 3.5,
-                children: [title, byline],
+                children: [GitHubRowTitle(row.title), byline],
               ),
             ),
             work: _Work(project: project, row: row, chat: chat),

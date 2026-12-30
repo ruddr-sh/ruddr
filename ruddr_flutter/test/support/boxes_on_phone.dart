@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/model/issues.dart' show IssueTab;
+import 'package:ruddr_flutter/src/shell/ask_agent.dart' show StartIssueSheet;
 import 'package:ruddr_flutter/src/shell/chat_threads.dart'
     show NewThreadBox, ThreadWhole;
 import 'package:ruddr_flutter/src/shell/composer.dart';
@@ -11,6 +13,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetPanel;
 
 import '../phone/page_screen_test.dart'
     show firstRulePressed, n1OnPhone, n4OnPhone;
+import '../phone/project_issues_test.dart' show pressIssueLong;
 import '../phone/review_github_comment_test.dart' show openSheetOn;
 import '../phone/review_note_card_test.dart' show inSheetNote;
 import '../phone/review_phone_test.dart' show phoneThreads;
@@ -23,6 +26,7 @@ import '../shell/review_notes_test.dart' show line44;
 import 'app.dart';
 import 'calls.dart' show containerOf;
 import 'issue_threads.dart' show backendOn;
+import 'issues.dart' show HarborIssues, inStartSheet, showIssueTab;
 import 'keys.dart' show findTip;
 import 'motion.dart';
 import 'page_fixtures.dart';
@@ -396,5 +400,17 @@ Future<PhoneBox> openAsk(WidgetTester tester) async {
   return (
     field: _in(sheet, find.byType(EditableText)),
     beside: {'New reviewer': _in(sheet, find.textContaining('New reviewer'))},
+  );
+}
+
+/// The box of Start's sheet on #6158, from its row in harbor's issues.
+Future<PhoneBox> openStartBox(WidgetTester tester) async {
+  await startOnIssuesPhone(tester, HarborIssues.backend());
+  await showIssueTab(tester, IssueTab.community);
+  await pressIssueLong(tester, 6158);
+  await tapInRowMenu(tester, StartIssueSheet.head);
+  return (
+    field: inStartSheet(find.byType(EditableText)),
+    beside: const <String, Finder>{},
   );
 }

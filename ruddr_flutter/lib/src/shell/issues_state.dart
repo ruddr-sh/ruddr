@@ -60,25 +60,6 @@ class ProjectIssuesFollow extends KeptFollow<ProjectId, ProjectIssues> {
   bool ended(ProjectIssues value) => value.read && !value.neverRead;
 }
 
-/// Which tab project [ProjectId]'s Issues view shows: the one you left it
-/// on, kept by the window while it runs (github.md: "The list opens on the
-/// tab you left it on"), Collaborators before you've left one.
-final issueTabProvider =
-    NotifierProvider.family<IssueTabShown, IssueTab, ProjectId>(
-      IssueTabShown.new,
-    );
-
-class IssueTabShown extends Notifier<IssueTab> {
-  IssueTabShown(this.project);
-
-  final ProjectId project;
-
-  @override
-  IssueTab build() => IssueTab.collaborators;
-
-  void show(IssueTab tab) => state = tab;
-}
-
 /// The issues of [all] in [tab], the latest first ([ProjectIssue.at]).
 List<ProjectIssue> issuesIn(List<ProjectIssue> all, IssueTab tab) =>
     [

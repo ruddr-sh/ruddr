@@ -17,6 +17,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/unposted.dart';
 import '../support/work_fixtures.dart';
 import 'project_code_test.dart' show openCode, openReviewed, workRow;
 import 'review_waits_test.dart' show startOnChats;
@@ -97,6 +98,25 @@ void main() {
         expect(
           lineOf(tester, titleIn(prRow(5602), 'BerthUri')).height,
           lineOf(tester, titleIn(prRow(5603), 'Drop the dock id')).height,
+        );
+      });
+
+      testWidgets('when the lane is read aloud, '
+          "then #5602's row is named as a pull request's, with no backticks.", (
+        tester,
+      ) async {
+        await startOnHarbor(tester, backend);
+
+        expect(
+          find.descendant(
+            of: prRow(5602),
+            matching: find.bySemanticsLabel(
+              RegExp(
+                '^Pull request #5602, fix: Accept BerthUri in every __reader__',
+              ),
+            ),
+          ),
+          findsOneWidget,
         );
       });
 
@@ -383,6 +403,32 @@ void main() {
           of: find.byType(IssueTile),
           matching: find.bySemanticsLabel(
             RegExp('^Issue #5921, Fix __init__ when --berth is unset'),
+          ),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given your reply to #5921, "Embedded test berths keep running after `dart test` exits and hold port 9090", listed under Unposted, '
+    'when the list is read aloud, '
+    'then its row is named with no backticks.',
+    (tester) async {
+      await startOnIssues(
+        tester,
+        HarborUnposted.backend(waits: [HarborUnposted.yours]),
+      );
+      await chooseTab(tester, 'Unposted');
+
+      expect(
+        inUnpostedRow(
+          5921,
+          find.bySemanticsLabel(
+            RegExp(
+              '^Issue #5921, Embedded test berths keep running after dart '
+              'test exits and hold port 9090',
+            ),
           ),
         ),
         findsOneWidget,

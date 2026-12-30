@@ -15,44 +15,34 @@ import '../model/review.dart' show CheckCounts, CheckCountsEnd, linesLabel;
 import '../model/unposted.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
-import '../widgets/chips.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart' show Control;
 import '../widgets/end_actions.dart';
 import '../widgets/facts_flow.dart';
 import '../widgets/github_face.dart';
-import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
-import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
-import '../widgets/switch_band.dart';
-import '../widgets/view_swap.dart';
-import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart' show PixelLine;
 import '../widgets/width_builder.dart';
-import 'chat_area.dart' show viewRise;
 import 'github_reach.dart';
+import 'github_row.dart';
+import 'github_tabs.dart';
 import 'issue_glance.dart';
-import 'github_row.dart' show GitHubRowTime;
 import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
-import 'list_spots.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
 import 'phone_line.dart' show PanelHereOf;
-import 'project_unposted.dart';
 import 'project_work.dart' show WorkChip;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
-import 'unposted_state.dart';
 
 // A project's PRs view (A381; github.md, *PR lanes and a project's PRs*;
 // the GitHub page's Collaborators and Community; design page 98): its
@@ -154,21 +144,55 @@ class ProjectPullRequestsFollow extends KeptFollow<ProjectId, PullRequests> {
 /// Which lane project [ProjectId]'s PRs view shows: Collaborators until you
 /// switch, kept by the window while it runs.
 final pullRequestLaneProvider =
-    NotifierProvider.family<PullRequestLaneShown, PullRequestLane, ProjectId>(
-      PullRequestLaneShown.new,
-    );
+    NotifierProvider.family<
+      GitHubTabShown<PullRequestLane>,
+      PullRequestLane,
+      ProjectId
+    >((_) => GitHubTabShown(PullRequestLane.collaborators));
 
-/// Switches the lane a project's PRs view shows.
-class PullRequestLaneShown extends Notifier<PullRequestLane> {
-  PullRequestLaneShown(this.project);
+/// A project's PRs' tabs: its lanes, Collaborators then Community, each with
+/// how many it holds, its folds' included (design page 98) but for those you
+/// ignored (A663).
+final pullRequestTabs = GitHubTabs<PullRequestLane>(
+  values: PullRequestLane.values,
+  labelOf: (lane) => lane.label,
+  sizesIn: _laneSizesIn,
+  shown: pullRequestLaneProvider.call,
+  unposted: UnpostedKind.review,
+  alike: true,
+);
 
-  final ProjectId project;
-
-  @override
-  PullRequestLane build() => PullRequestLane.collaborators;
-
-  void show(PullRequestLane lane) => state = lane;
+/// How many pull requests each of project [project]'s lanes holds, those you
+/// ignored left out, as [ref] watches them: by a record, equal while its
+/// counts are, so that a row's pin or CI changing leaves the switch be.
+int Function(PullRequestLane lane) _laneSizesIn(
+  WidgetRef ref,
+  ProjectId project,
+) {
+  final sizes = ref.watch(
+    projectPullRequestsProvider(project).select((read) {
+      var collaborators = 0;
+      var community = 0;
+      for (final row in read.value?.rows ?? const <PullRequest>[]) {
+        if (row.ignored ?? false) continue;
+        switch (row.lane) {
+          case PullRequestLane.collaborators:
+            collaborators++;
+          case PullRequestLane.community:
+            community++;
+        }
+      }
+      return (collaborators: collaborators, community: community);
+    }),
+  );
+  return (lane) => switch (lane) {
+    PullRequestLane.collaborators => sizes.collaborators,
+    PullRequestLane.community => sizes.community,
+  };
 }
+
+/// A project's PRs' switch ([pullRequestTabs]).
+typedef PullRequestLaneSwitch = GitHubTabSwitch<PullRequestLane>;
 
 /// [lane]'s pull requests among [all], in the order its view lists them
 /// (the GitHub page's Collaborators, rules 2 and 7): its [rows], then
@@ -276,130 +300,10 @@ String upgradesInfo(List<PullRequest> upgrades) {
   ].join();
 }
 
-/// Project [project]'s PRs view's switch, beside its heading, or in a band
-/// of its own over its lane where its head can't hold it (A385): its lanes,
-/// Collaborators then Community, each with how many it holds, its folds'
-/// included (design page 98) but for those you ignored (A663), the rail's
-/// tabs (look.md, *Tabs*); on the phone across the whole width ([fill];
-/// design page 116). Then Unposted, with how many wait there, while something
-/// does ([unposted]; page 122; A398).
-class PullRequestLaneSwitch extends ConsumerWidget {
-  const PullRequestLaneSwitch({
-    super.key,
-    required this.project,
-    this.unposted = UnpostedTab.none,
-    this.fill = false,
-  });
-
-  final ProjectId project;
-
-  /// Unposted after its lanes ([useUnpostedTab]).
-  final UnpostedTab unposted;
-
-  /// Whether its tabs fill the width they're given: its lanes each as wide,
-  /// and with Unposted, each as wide as its words need (page 122's phone).
-  final bool fill;
-
-  /// How wide project [project]'s switch stands in [context]'s type, each
-  /// tab saying how many its lane holds as [ref] reads them: with its tabs'
-  /// sides whole, and at its least, their sides narrowed as far as a picker
-  /// short of room narrows them (look.md, *Tabs*), as a head lays out what
-  /// stands beside it.
-  static ({double whole, double least}) widthsIn(
-    BuildContext context,
-    WidgetRef ref,
-    ProjectId project, {
-    UnpostedTab unposted = UnpostedTab.none,
-  }) {
-    final tabs = _tabs(
-      context,
-      _sizesIn(ref, project),
-      unposted,
-      PullRequestLane.collaborators,
-      onChosen: (_) {},
-    );
-    return (
-      whole: tabs.wholeWidthIn(context),
-      least: tabs.leastWidthIn(context),
-    );
-  }
-
-  /// How many pull requests each of project [project]'s lanes holds, those
-  /// you ignored left out, as [ref] watches them: a record, equal while its
-  /// counts are, so that a row's pin or CI changing leaves the switch be.
-  static ({int collaborators, int community}) _sizesIn(
-    WidgetRef ref,
-    ProjectId project,
-  ) => ref.watch(
-    projectPullRequestsProvider(project).select((read) {
-      var collaborators = 0;
-      var community = 0;
-      for (final row in read.value?.rows ?? const <PullRequest>[]) {
-        if (row.ignored ?? false) continue;
-        switch (row.lane) {
-          case PullRequestLane.collaborators:
-            collaborators++;
-          case PullRequestLane.community:
-            community++;
-        }
-      }
-      return (collaborators: collaborators, community: community);
-    }),
-  );
-
-  /// Its tabs, each saying how many its lane holds, [sizes], then
-  /// Unposted, null among them, while it [unposted] stands; [chosen]
-  /// raised, a click on one [onChosen].
-  static Tabs<PullRequestLane?> _tabs(
-    BuildContext context,
-    ({int collaborators, int community}) sizes,
-    UnpostedTab unposted,
-    PullRequestLane? chosen, {
-    required ValueChanged<PullRequestLane?> onChosen,
-    bool fill = false,
-  }) => Tabs<PullRequestLane?>(
-    fill: fill && !unposted.stands,
-    fillsByWords: fill && unposted.stands,
-    values: [...PullRequestLane.values, if (unposted.stands) null],
-    chosen: chosen,
-    labelOf: (lane) => lane?.label ?? UnpostedTab.label,
-    sizeOf: (lane) => switch (lane) {
-      PullRequestLane.collaborators => sizes.collaborators,
-      PullRequestLane.community => sizes.community,
-      null => unposted.count,
-    },
-    comesOf: (lane) => lane == null ? unposted.comes : 1,
-    onChosen: onChosen,
-    height: Tabs.heightOn(context),
-  );
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => _tabs(
-    context,
-    _sizesIn(ref, project),
-    unposted,
-    ref.watch(unpostedShownProvider((project, UnpostedKind.review)))
-        ? null
-        : ref.watch(pullRequestLaneProvider(project)),
-    onChosen: (lane) {
-      final chosen = ref.read(
-        unpostedChosenProvider((project, UnpostedKind.review)).notifier,
-      );
-      if (lane == null) return chosen.show();
-      chosen.leave();
-      ref.read(pullRequestLaneProvider(project).notifier).show(lane);
-    },
-    fill: fill,
-  );
-}
-
 /// [project]'s open pull requests in the lane its switch shows
-/// ([PullRequestLaneSwitch]), the other lane fading in as another view
-/// does (motion.md, *Another view fades in*): one to its right, forward,
-/// from below, and one to its left, back, from above; or under Unposted, a
-/// further tab, your reviews that wait for Post ([UnpostedList]; design page
-/// 122; A398), the lane you were on back in its place once the last goes.
-class ProjectPullRequests extends HookConsumerWidget {
+/// ([PullRequestLaneSwitch]), or your reviews that wait for Post under
+/// Unposted ([GitHubTabsView]).
+class ProjectPullRequests extends StatelessWidget {
   const ProjectPullRequests({
     super.key,
     required this.project,
@@ -408,68 +312,19 @@ class ProjectPullRequests extends HookConsumerWidget {
 
   final Project project;
 
-  /// Whether its lanes' switch stands over them, in a band of its own
-  /// ([SwitchBand]) on their rows' edge, as where its view's header can't
-  /// hold it beside its heading (A385), and on the phone, whose app bar
-  /// holds none (A472).
+  /// Whether its lanes' switch stands over them
+  /// ([GitHubTabsView.switchOver]).
   final bool switchOver;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final lane = ref.watch(pullRequestLaneProvider(project.id));
-    final phone = FormFactor.of(context) == FormFactor.phone;
-    final of = (project.id, UnpostedKind.review);
-    final unposted = useUnpostedShown(ref, of);
-    final tab = useUnpostedTab(context, ref, of);
-    final at = unposted ? PullRequestLane.values.length : lane.index;
-    final was = useRef(at);
-    final forward = at >= was.value;
-    was.value = at;
-    final rows = UnpostedPost(
-      project: project.id,
-      builder: (context, post) => ViewSwap(
-        rise: forward ? viewRise : -viewRise,
-        child: unposted
-            ? UnpostedList(
-                key: const ValueKey(#unposted),
-                project: project,
-                kind: UnpostedKind.review,
-                sides: _Lane._sidesOf(context),
-                onPost: post,
-              )
-            : _Lane(key: ValueKey(lane), project: project, lane: lane),
-      ),
-    );
-    // An issue a row closes opens at a glance over the lane (A397), and on
-    // the phone on its own screen (A473).
-    final lanes = IssueGlanceScope(
-      project: project.id,
-      child: phone
-          ? rows
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                rows,
-                IssueGlanceOver(project: project.id),
-              ],
-            ),
-    );
-    if (!switchOver) return lanes;
-    // Under a sheet you write in, the keyboard can leave it less than its
-    // switch takes, on a phone on its side (L686).
-    return GiveWay(
-      top: SwitchBand(
-        side: _Lane.rowsSideOf(context),
-        child: PullRequestLaneSwitch(
-          project: project.id,
-          unposted: tab,
-          fill: phone,
-        ),
-      ),
-      body: lanes,
-      foot: const SizedBox.shrink(),
-    );
-  }
+  Widget build(BuildContext context) => GitHubTabsView(
+    project: project,
+    tabs: pullRequestTabs,
+    list: (lane) => _Lane(project: project, lane: lane),
+    // An issue a row closes opens there.
+    glance: IssueGlanceOver(project: project.id),
+    switchOver: switchOver,
+  );
 }
 
 /// The columns of a lane's rows and of its head (the GitHub page's
@@ -508,7 +363,7 @@ class LaneColumns {
     // The pull request's room with the columns given.
     double left({required bool ci, required bool load}) =>
         width -
-        faceWidth -
+        GitHubRows.face -
         moveWidth -
         ageWidth -
         (ci ? ciWidth + gap : 0) -
@@ -535,15 +390,11 @@ class LaneColumns {
     );
   }
 
-  static const faceWidth = 24.0;
   static const moveWidth = 168.0;
   static const leastLoad = 80.0;
   static const ciWidth = 178.0;
   static const ageWidth = GitHubRowTime.width;
-  static const gap = 12.0;
-
-  /// The room at a row's sides.
-  static const side = 8.0;
+  static const gap = GitHubRows.gap;
 
   /// Review load's width for a lane whose widest is [loads].
   static double loadWidth(double loads) => math.max(leastLoad, loads);
@@ -575,7 +426,7 @@ class LaneColumns {
     return Row(
       spacing: gap,
       children: [
-        SizedBox(width: faceWidth, child: face),
+        SizedBox(width: GitHubRows.face, child: face),
         Expanded(child: pullRequest),
         SizedBox(width: this.move, child: move),
         if (loadWidth != null) SizedBox(width: loadWidth, child: load),
@@ -610,7 +461,7 @@ class _PinnedEnd extends StatelessWidget {
   Widget build(BuildContext context) => PixelLine(
     margin: const EdgeInsets.symmetric(
       vertical: 4,
-      horizontal: LaneColumns.side,
+      horizontal: GitHubRows.side,
     ),
     color: Palette.of(context).line,
   );
@@ -629,22 +480,10 @@ class _PinnedEnd extends StatelessWidget {
 /// when they stand, as the issues' tabs' does ([GitHubOutOfReach]; S672);
 /// with none ever read, it says it couldn't read them, with Try again.
 class _Lane extends HookConsumerWidget {
-  const _Lane({super.key, required this.project, required this.lane});
+  const _Lane({required this.project, required this.lane});
 
   final Project project;
   final PullRequestLane lane;
-
-  /// The room at the lane's sides, which on the phone stands its rows'
-  /// faces where every list there stands its own (design page 116).
-  static double _sidesOf(BuildContext context) =>
-      FormFactor.of(context) == FormFactor.phone
-      ? Sizes.phone.rowPadding.left - LaneColumns.side
-      : 12;
-
-  /// How far in from the lane's sides its rows stand their faces, and its
-  /// head its columns' names.
-  static double rowsSideOf(BuildContext context) =>
-      _sidesOf(context) + LaneColumns.side;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -723,13 +562,9 @@ class _Lane extends HookConsumerWidget {
             failed: failed,
             again: readAgain,
           );
-    final spots = ref.read(listSpotsProvider);
-    final listed = (lane, project.gitHub);
     // The PR whose review stands beside the lane, its row marked (A659).
     final shown = ref.pullBeside();
-    final sides = _sidesOf(context);
-    // Under the phone's switch, which keeps its own room.
-    final padding = EdgeInsets.fromLTRB(sides, phone ? 0 : 6, sides, 24);
+    final padding = GitHubList.paddingOf(context);
     // Its pinned rows stand first ([laneRows]).
     final pinned = rows.where((row) => row.pin != null).length;
     Widget tile(PullRequest row, LaneColumns? columns) => PullRequestTile(
@@ -782,8 +617,7 @@ class _Lane extends HookConsumerWidget {
     }) => Padding(
       key: ValueKey(key),
       padding: EdgeInsets.fromLTRB(
-        (phone ? PullRequestTile.phoneFace : LaneColumns.faceWidth) +
-            LaneColumns.gap,
+        (phone ? GitHubRows.phoneFace : GitHubRows.face) + GitHubRows.gap,
         5,
         0,
         5,
@@ -803,121 +637,70 @@ class _Lane extends HookConsumerWidget {
         padding: padding,
         face: face,
       ),
-      builder: (context) => Semantics(
-        container: true,
-        label: "The project's PRs",
-        child: WidthBuilder(
-          builder: (context, width) {
-            final columns = phone
-                ? null
-                : LaneColumns.of(
-                    width - 2 * sides - 2 * LaneColumns.side,
-                    loads: loads,
-                    moves: moves,
-                  );
-            return GlideScrollView.slivers(
-              // Each lane stands where you left it (A344, L713).
-              spot: spots.projectScrollOf(project.id, listed),
-              padding: padding,
-              slivers: [
-                if (columns != null)
-                  SliverToBoxAdapter(child: _ColumnsHead(columns: columns)),
-                GlideList(
-                  rows: spots.projectRowsOf(project.id, listed),
-                  children: [
-                    if (pulls?.outOfReachSince case final since?)
-                      GitHubOutOfReach(
-                        key: const ValueKey(#outOfReach),
-                        since: since,
-                      ),
-                    for (final (index, row) in rows.indexed) ...[
-                      tile(row, columns),
-                      if (index == pinned - 1 && pinned < held)
-                        const _PinnedEnd(key: ValueKey(#pinnedEnd)),
-                    ],
-                    if (upgrades.isNotEmpty) ...[
-                      fold(
-                        'upgrades',
-                        label: countLabel(upgrades.length, 'upgrade'),
-                        info: upgradesInfo(upgrades),
-                        open: upgradesOpen,
-                      ),
-                      if (upgradesOpen.value)
-                        for (final row in upgrades) tile(row, columns),
-                    ],
-                    if (drafts.isNotEmpty) ...[
-                      fold(
-                        'drafts',
-                        label: countLabel(drafts.length, 'draft'),
-                        info: ', never your move until marked ready',
-                        open: draftsOpen,
-                      ),
-                      if (draftsOpen.value)
-                        for (final row in drafts) tile(row, columns),
-                    ],
-                    if (ignored.isNotEmpty) ...[
-                      fold(
-                        'ignored',
-                        label: '${ignored.length} ignored',
-                        info: ', until your review is asked again',
-                        open: ignoredOpen,
-                      ),
-                      if (ignoredOpen.value)
-                        for (final row in ignored) tile(row, columns),
-                    ],
-                  ],
-                ),
+      builder: (context) => WidthBuilder(
+        builder: (context, width) {
+          final columns = phone
+              ? null
+              : LaneColumns.of(
+                  width - padding.horizontal - 2 * GitHubRows.side,
+                  loads: loads,
+                  moves: moves,
+                );
+          return GitHubList(
+            project: project,
+            tab: lane,
+            label: "The project's PRs",
+            names: columns?.row(
+              face: const SizedBox.shrink(),
+              pullRequest: const ColumnName('Pull request'),
+              move: const ColumnName('Whose move'),
+              load: const ColumnName('Review load'),
+              ci: const ColumnName('CI'),
+              age: const ColumnName('Age'),
+            ),
+            since: pulls?.outOfReachSince,
+            rows: [
+              for (final (index, row) in rows.indexed) ...[
+                tile(row, columns),
+                if (index == pinned - 1 && pinned < held)
+                  const _PinnedEnd(key: ValueKey(#pinnedEnd)),
               ],
-            );
-          },
-        ),
+              if (upgrades.isNotEmpty) ...[
+                fold(
+                  'upgrades',
+                  label: countLabel(upgrades.length, 'upgrade'),
+                  info: upgradesInfo(upgrades),
+                  open: upgradesOpen,
+                ),
+                if (upgradesOpen.value)
+                  for (final row in upgrades) tile(row, columns),
+              ],
+              if (drafts.isNotEmpty) ...[
+                fold(
+                  'drafts',
+                  label: countLabel(drafts.length, 'draft'),
+                  info: ', never your move until marked ready',
+                  open: draftsOpen,
+                ),
+                if (draftsOpen.value)
+                  for (final row in drafts) tile(row, columns),
+              ],
+              if (ignored.isNotEmpty) ...[
+                fold(
+                  'ignored',
+                  label: '${ignored.length} ignored',
+                  info: ', until your review is asked again',
+                  open: ignoredOpen,
+                ),
+                if (ignoredOpen.value)
+                  for (final row in ignored) tile(row, columns),
+              ],
+            ],
+          );
+        },
       ),
     );
   }
-}
-
-/// The names of a lane's columns over its rows (the GitHub page's
-/// `.col-h`), the last at its column's end.
-class _ColumnsHead extends StatelessWidget {
-  const _ColumnsHead({required this.columns});
-
-  final LaneColumns columns;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      LaneColumns.side,
-      10,
-      LaneColumns.side,
-      6,
-    ),
-    child: columns.row(
-      face: const SizedBox.shrink(),
-      pullRequest: const ColumnName('Pull request'),
-      move: const ColumnName('Whose move'),
-      load: const ColumnName('Review load'),
-      ci: const ColumnName('CI'),
-      age: const ColumnName('Age'),
-    ),
-  );
-}
-
-/// A column's name over a list's rows, as a PRs' lane and the Issues view
-/// name theirs: small and muted, ending in … as its column narrows, as
-/// whose move does.
-class ColumnName extends StatelessWidget {
-  const ColumnName(this.words, {super.key});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    words,
-    maxLines: 1,
-    softWrap: false,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(fontSize: FontSizes.xs, color: Palette.of(context).ink3),
-  );
 }
 
 /// A pull request's row (the GitHub page's `.pr`): its author's face
@@ -989,6 +772,10 @@ class PullRequestTile extends HookConsumerWidget {
   /// Whether it stands in its lane's fold of those you ignored.
   bool get _ignored => row.ignored ?? false;
 
+  /// Whether its title is lighter ([GitHubRowTitle.lighter]): a draft's, and
+  /// that of one you ignored.
+  bool get _lighter => row.draft || _ignored;
+
   /// What pins and ignores it, given to [ref], as its hover and the phone's
   /// menu hold them alike, after Ask an agent: Pin, or Unpin, then Ignore,
   /// and once it's ignored, Bring back alone.
@@ -1008,9 +795,6 @@ class PullRequestTile extends HookConsumerWidget {
         onTap: () => ignore(ref),
       ),
   ];
-
-  /// How big its author's face is on the phone (page 116's `.ppr .gav`).
-  static const phoneFace = 28.0;
 
   /// Its review load's lines' type, and its files'.
   static TextStyle _linesStyle(Palette palette) => TextStyle(
@@ -1055,19 +839,20 @@ class PullRequestTile extends HookConsumerWidget {
 
   /// It in three lines, on the phone.
   Widget _inLines(BuildContext context) {
-    final palette = Palette.of(context);
-    return RightClickMenu(
-      enabled: FormFactor.of(context) == FormFactor.phone,
-      menu: (context, ref, asked) => AskRowMenu(
-        openOn: asked,
-        title: '#${row.number} · ${row.byYou ? 'you' : row.author}',
-        under: TextSpan(
-          children: gitHubTitleSpans(
-            row.title,
-            palette: palette,
-            fontSize: SheetTitle.underSize,
-          ),
-        ),
+    const style = TextStyle(fontSize: GitHubRowByline.phoneSize);
+    return GitHubPhoneRow(
+      number: row.number,
+      title: row.title,
+      lighter: _lighter,
+      by: row.byYou ? 'you' : row.author,
+      login: row.author,
+      avatarUrl: row.avatarUrl,
+      time: GitHubRowTime(ageLabel(row.openedAt, now)),
+      room: 10,
+      menu: (ref, asked) => AskRowMenu(
+        openOn: asked.openOn,
+        title: asked.title,
+        under: asked.under,
         items: _putsBy(ref),
         onGitHub: switch (onGitHub) {
           final open? => () => open(ref),
@@ -1078,83 +863,46 @@ class PullRequestTile extends HookConsumerWidget {
           null => null,
         },
       ),
-      child: ListRowGround(
-        padding: const EdgeInsets.symmetric(
-          horizontal: LaneColumns.side,
-          vertical: 10,
-        ),
-        onTap: onOpen ?? () {},
-        child: Row(
+      onOpen: onOpen ?? () {},
+      lines: [
+        Row(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: LaneColumns.gap,
+          spacing: GitHubPhoneRow.toEnd,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: GitHubFace(
-                login: row.author,
-                url: row.avatarUrl,
-                size: phoneFace,
-              ),
-            ),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 5,
-                children: [
-                  Row(
-                    spacing: 10,
-                    children: [
-                      Expanded(child: _Title(row)),
-                      GitHubRowTime(ageLabel(row.openedAt, now)),
-                    ],
-                  ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 10,
-                    children: [
-                      Expanded(
-                        child: PullRequestByline(row: row, now: now),
-                      ),
-                      ChecksLine(row: row),
-                    ],
-                  ),
-                  // Its load goes under its tag where they don't both fit,
-                  // as in a larger type.
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 10,
-                    runSpacing: 2,
-                    children: [
-                      MoveTag(
-                        words: row.move,
-                        yours: row.yourMove,
-                        quiet: _ignored,
-                        flush: true,
-                      ),
-                      Text(
-                        loadLineOf(row),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          fontSize: _phoneText,
-                          color: palette.ink3,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (row.reviewPending)
-                    const ReviewPendingMark(
-                      style: TextStyle(fontSize: _phoneText),
-                    ),
-                ],
+              child: PullRequestByline(row: row, now: now),
+            ),
+            ChecksLine(row: row),
+          ],
+        ),
+        // Its load goes under its tag where they don't both fit, as in a
+        // larger type.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: GitHubPhoneRow.toEnd,
+          runSpacing: 2,
+          children: [
+            MoveTag(
+              words: row.move,
+              yours: row.yourMove,
+              quiet: _ignored,
+              flush: true,
+            ),
+            Text(
+              loadLineOf(row),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: Palette.of(context).ink3,
               ),
             ),
           ],
         ),
-      ),
+        if (row.reviewPending) const ReviewPendingMark(style: style),
+      ],
     );
   }
 
@@ -1185,110 +933,89 @@ class PullRequestTile extends HookConsumerWidget {
     final hovered = useState(false);
     final asking = useState(false);
     final columns = this.columns;
-    if (columns == null) return _inLines(context);
+    final label = gitHubRowLabel('Pull request', row.number, row.title);
+    if (columns == null) {
+      return Semantics(label: label, child: _inLines(context));
+    }
     final putsBy = _putsBy(ref);
     final icons = putsBy.length + (onGitHub == null ? 0 : 1);
-    return ListRowGround(
-      padding: const EdgeInsets.symmetric(
-        horizontal: LaneColumns.side,
-        vertical: 5,
-      ),
-      minHeight: 48,
-      selected: selected,
-      onHover: (over) => hovered.value = over,
-      onTap: onOpen ?? () {},
-      child: columns.row(
-        face: Center(
-          child: GitHubFace(
-            login: row.author,
-            url: row.avatarUrl,
-            size: LaneColumns.faceWidth,
-          ),
+    return Semantics(
+      label: label,
+      child: ListRowGround(
+        padding: const EdgeInsets.symmetric(
+          horizontal: GitHubRows.side,
+          vertical: 5,
         ),
-        // Its actions over its title's end, clear of every column with a
-        // name, and of the line under it, whose badges take the pointer
-        // (github-prs/p2 B). Where the title would keep less than half its
-        // column beside them, Ask an agent is its icon.
-        pullRequest: WidthBuilder(
-          builder: (context, width) => _TitleLines(
-            row: row,
-            now: now,
-            shown: hovered.value || asking.value,
-            actions: [
-              ?ask?.call(
-                onOpen: (open) => asking.value = open,
-                button: width >= 2 * _actionsWidth(context, icons: icons)
-                    ? null
-                    : (toggle) => IconButtonGhost(
-                        glyph: Glyphs.agent,
-                        label: AskAgentSheet.title,
-                        onPressed: toggle,
-                      ),
-              ),
-              for (final (:glyph, :label, :onTap) in putsBy)
-                IconButtonGhost(glyph: glyph, label: label, onPressed: onTap),
-              if (onGitHub case final open?)
-                IconButtonGhost(
-                  glyph: Glyphs.external,
-                  label: 'Open on GitHub',
-                  onPressed: () => open(ref),
+        minHeight: 48,
+        selected: selected,
+        onHover: (over) => hovered.value = over,
+        onTap: onOpen ?? () {},
+        child: columns.row(
+          face: Center(
+            child: GitHubFace(
+              login: row.author,
+              url: row.avatarUrl,
+              size: GitHubRows.face,
+            ),
+          ),
+          // Its actions over its title's end, clear of every column with a
+          // name, and of the line under it, whose badges take the pointer
+          // (github-prs/p2 B). Where the title would keep less than half its
+          // column beside them, Ask an agent is its icon.
+          pullRequest: WidthBuilder(
+            builder: (context, width) => _TitleLines(
+              row: row,
+              lighter: _lighter,
+              now: now,
+              shown: hovered.value || asking.value,
+              actions: [
+                ?ask?.call(
+                  onOpen: (open) => asking.value = open,
+                  button: width >= 2 * _actionsWidth(context, icons: icons)
+                      ? null
+                      : (toggle) => IconButtonGhost(
+                          glyph: Glyphs.agent,
+                          label: AskAgentSheet.title,
+                          onPressed: toggle,
+                        ),
                 ),
+                for (final (:glyph, :label, :onTap) in putsBy)
+                  IconButtonGhost(glyph: glyph, label: label, onPressed: onTap),
+                if (onGitHub case final open?)
+                  IconButtonGhost(
+                    glyph: Glyphs.external,
+                    label: 'Open on GitHub',
+                    onPressed: () => open(ref),
+                  ),
+              ],
+            ),
+          ),
+          move: Align(
+            alignment: Alignment.centerLeft,
+            child: MoveTag(
+              words: row.move,
+              yours: row.yourMove,
+              quiet: _ignored,
+              short: columns.shortMoves,
+            ),
+          ),
+          load: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 2,
+            children: [
+              Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
+              Text(
+                loadFilesLabel(row),
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: _filesStyle(palette),
+              ),
             ],
           ),
+          ci: _Checks(row: row),
+          age: GitHubRowTime(ageLabel(row.openedAt, now)),
         ),
-        move: Align(
-          alignment: Alignment.centerLeft,
-          child: MoveTag(
-            words: row.move,
-            yours: row.yourMove,
-            quiet: _ignored,
-            short: columns.shortMoves,
-          ),
-        ),
-        load: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 2,
-          children: [
-            Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
-            Text(
-              loadFilesLabel(row),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: _filesStyle(palette),
-            ),
-          ],
-        ),
-        ci: _Checks(row: row),
-        age: GitHubRowTime(ageLabel(row.openedAt, now)),
-      ),
-    );
-  }
-}
-
-/// A row's title, a draft's in the lighter weight and ink (the GitHub page's
-/// `.pr-t`), and that of one you ignored (page 138's `.pl.ig`).
-class _Title extends StatelessWidget {
-  const _Title(this.row);
-
-  final PullRequest row;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final size = Sizes.of(context).rowName;
-    final lighter = row.draft || (row.ignored ?? false);
-    return Text.rich(
-      TextSpan(
-        children: gitHubTitleSpans(row.title, palette: palette, fontSize: size),
-      ),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: size,
-        fontWeight: lighter ? FontWeight.w400 : FontWeight.w500,
-        color: lighter ? palette.ink2 : palette.ink,
       ),
     );
   }
@@ -1299,12 +1026,16 @@ class _Title extends StatelessWidget {
 class _TitleLines extends StatelessWidget {
   const _TitleLines({
     required this.row,
+    required this.lighter,
     required this.now,
     required this.shown,
     required this.actions,
   });
 
   final PullRequest row;
+
+  /// Whether its title is ([GitHubRowTitle.lighter]).
+  final bool lighter;
   final DateTime now;
   final bool shown;
   final List<Widget> actions;
@@ -1325,17 +1056,13 @@ class _TitleLines extends StatelessWidget {
           spacing: PullRequestTile._actionsGap,
           past: _past,
           actions: actions,
-          child: _Title(row),
+          child: GitHubRowTitle(row.title, lighter: lighter, height: null),
         ),
       ),
       PullRequestByline(row: row, now: now),
     ],
   );
 }
-
-/// The type of a row's second and third lines on the phone, but for its tag
-/// (page 116's `.ppr .p2`, `.pl`).
-const _phoneText = 13.0;
 
 /// The line under a row's title: its number, its author, you for yours,
 /// its pin once pinned ([PinnedMark]), a badge for each issue it closes
@@ -1360,18 +1087,10 @@ class PullRequestByline extends StatelessWidget {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
     final style = TextStyle(
-      fontSize: phone ? _phoneText : FontSizes.s,
+      fontSize: phone ? GitHubRowByline.phoneSize : FontSizes.s,
       color: palette.ink3,
     );
-    final number = TextSpan(
-      text: '#${row.number}',
-      style: TextStyle(
-        fontFamily: Fonts.mono,
-        fontSize: phone ? 12.5 : 12,
-        fontWeight: FontWeight.w500,
-        color: palette.ink2,
-      ),
-    );
+    final number = GitHubRowByline.numberIn(context, row.number);
     // Its number and …, the narrowest its lead goes.
     final painter = TextPainter(
       text: TextSpan(
@@ -1930,7 +1649,7 @@ class ChecksLine extends StatelessWidget {
       row: row,
       words: checksOf(row).line,
       style: TextStyle(
-        fontSize: _phoneText,
+        fontSize: GitHubRowByline.phoneSize,
         color: row.checks == 0 ? palette.ink3 : palette.ink2,
       ),
     );

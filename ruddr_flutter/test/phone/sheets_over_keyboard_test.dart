@@ -247,4 +247,23 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    "Given Start's sheet open over a project's issues on the phone, its status bar 24 px tall, "
+    'when you write ten lines in its box with the phone on its side, 915 wide and 412 tall, over a keyboard 300 px tall, '
+    'then the issues under it give way to what the keyboard leaves, nothing overflowing.',
+    (tester) async {
+      final box = await openStartBox(tester);
+
+      await writeOverKeyboard(
+        tester,
+        box,
+        size: phoneSideways,
+        keyboard: 300,
+        statusBar: 24,
+      );
+
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
