@@ -3,9 +3,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../backend/keyed_reads.dart';
+import '../model/code_blame.dart';
 import '../model/code_grammar.dart' show linesRead;
+import '../model/code_symbols.dart' show CodePlace;
 import '../model/highlight.dart';
 import '../model/review.dart'
     show CodeSide, CodeUse, CodeUses, ReviewDefinition, placeInRepository;
@@ -13,9 +16,13 @@ import '../theme/highlight.dart' show CodeLinkShown;
 import '../theme/motion.dart';
 import '../widgets/floating.dart' show FloatSide;
 import '../widgets/hover_rest.dart';
+import 'code_blame.dart' show CodeBlameEnd;
+import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'on_its_way.dart' show ViewFailed;
 import 'review_code.dart';
+import 'time.dart' show clockProvider;
+import 'vs_code.dart' show openInVsCode;
 
 // The code's popups, as a pane of code holds them, Files' and the review's
 // alike (A102; lifted from the review's pane for Files' code, A118; one
@@ -951,8 +958,12 @@ class _Told extends ChangeNotifier {
 
 /// A pane of code's popups ([CodePopups]), the pane building again only as
 /// its definition comes, goes or reads what it shows, never for a frame of
-/// one's motion.
-mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
+/// one's motion; and the cursor that reads its code (A152), with the places
+/// of the name it's on and the blame its line ends with (A153). Files' code
+/// and the review's are read by this alone (A672): each says how it reads a
+/// file, and where what it reads leads.
+mixin CodePeeks<W extends ConsumerStatefulWidget, A>
+    on ConsumerState<W>, TickerProvider {
   /// The code's popups, which its code draws.
   late final CodePopups<A> popups = CodePopups<A>(
     this,
@@ -970,8 +981,11 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// Paces them as [context]'s motion says, from its dependencies.
   void pacePeek() => popups.pace(Motion.of(context));
 
-  /// Lets them go, as the pane goes.
-  void disposePeek() => popups.dispose();
+  /// Lets them go, and the cursor, as the pane goes.
+  void disposePeek() {
+    popups.dispose();
+    cursor.dispose();
+  }
 
   /// What the pane does as its peek opens, closes, follows a name or goes
   /// back in it, which changes what it shows: the review's view counts it
@@ -1042,6 +1056,315 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
     void Function(CodeLine row, CodeToken name) open,
   ) => popups.keyed(event, open);
 
+  // ---- How the pane reads its files, its own (A672).
+
+  /// What the file at [path] stands at as the pane holds it, as its text's
+  /// hash, or the base and head it's read at: what's read of it lands, and
+  /// shows, only while it still stands there (SPEC §12.5). Null while the pane
+  /// holds none.
+  Object? codeStandsAt(String path);
+
+  /// What the pane reads its code's names by, as its grammar and its
+  /// language's server do.
+  CodeLanguage get codeLanguage;
+
+  /// Whether the cursor reads anything: not on the phone, where its line's
+  /// edges alone show.
+  bool get cursorReads => true;
+
+  /// Whether the places of a name on [row]'s line can be read: not where the
+  /// language's server has none.
+  bool placesReadOn(CodeLine row);
+
+  /// The places of the name at [start] of line [line] of the file at [path],
+  /// at [side], as its language's server marks them.
+  Future<List<CodePlace>> codePlacesAt(
+    String path,
+    CodeSide side,
+    int line,
+    int start,
+  );
+
+  /// The blame of the file at [path] where it stands now; none for one of
+  /// another text or head, which is read again.
+  Future<CodeBlame?> codeBlameOf(String path);
+
+  /// Opens [commit], which wrote [row]'s line, in History; none where no
+  /// History of the pane's lists it.
+  VoidCallback? codeHistoryOf(CodeLine row, CodeBlameCommit commit);
+
+  /// What the language's server says of the name at [start] of line [line] of
+  /// the file at [path], at [side].
+  Future<String?> codeHoverAt(String path, CodeSide side, int line, int start);
+
+  /// Lines [from] to [to] of the file of [place], a definition in the pane's
+  /// repository, coloured, none past its end.
+  Future<CodePeekLines> codeLinesAt(ReviewDefinition place, int from, int to);
+
+  /// Whether [place]'s file is one the pane opens, and whether its line is
+  /// among the changes it shows.
+  ({bool inReview, bool inDiff}) codeHolds(ReviewDefinition place);
+
+  /// VS Code's link to [place]; none where it can't open it.
+  Uri? codeLinkOf(ReviewDefinition place);
+
+  /// Opens the file the peek shows in the pane, closing the peek.
+  void openPeekFile();
+
+  /// What [row]'s peek is asked over, by which the pane keeps it.
+  A peekAskedOn(CodeLine row);
+
+  // ---- The cursor, the places of its name and its line's blame.
+
+  /// The cursor that reads the code (A152), and the places of the symbol at
+  /// it, read as it comes onto a name, only the newest landing.
+  late final cursor = CodeCursor()..addListener(cursorMoved);
+  CodePlaces? cursorPlaces;
+  Object? _placesFor;
+
+  /// The places' read, one at a time, by its file's path.
+  late final _placesRead = KeyedReads<String>(codeStandsAt);
+
+  /// Each file's blame the cursor came onto (A153), by its path, where the file
+  /// stood as it was read; and their reads.
+  final _blames = <String, ({Object at, CodeBlame blame})>{};
+  late final _blameReads = KeyedReads<String>(codeStandsAt);
+
+  /// The cursor moved, or the text it's in: its file's blame is read, and the
+  /// places of the name it's on, as its language's server marks them; those of
+  /// a name it left go.
+  void cursorMoved() {
+    if (!cursorReads) return;
+    final at = cursor.at;
+    final index = at == null ? null : peekLayout.indexOf(at.row);
+    final row = index == null ? null : peekLayout.rows[index];
+    if (at == null || row is! CodeLine) return _placesGone();
+    final stands = codeStandsAt(row.file.path);
+    if (stands == null) return _placesGone();
+    _readBlame(row.file.path, stands);
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    final name = peekLayout.lines
+        .tokensOf(codeLanguage, row)
+        .where(
+          (token) =>
+              token.kind.isName &&
+              token.start <= at.offset &&
+              at.offset <= token.end,
+        )
+        .firstOrNull;
+    if (number == null || name == null || !placesReadOn(row)) {
+      return _placesGone();
+    }
+    final path = pathAt(row.file, side);
+    // In its file as it stands: another text, or a new commit, asks again.
+    final asked = (path, side, number, name.start, stands);
+    if (asked == _placesFor) return;
+    _placesFor = asked;
+    if (cursorPlaces != null) setState(() => cursorPlaces = null);
+    _placesRead.dropAll();
+    final read = _placesRead.begin(row.file.path);
+    unawaited(
+      codePlacesAt(path, side, number, name.start).then((places) {
+        if (!mounted || !read.lands) return;
+        read.end();
+        setState(() => cursorPlaces = (path: path, side: side, places: places));
+      }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The cursor is on no name: no places show, and none read lands.
+  void _placesGone() {
+    _placesFor = null;
+    _placesRead.dropAll();
+    if (cursorPlaces != null && mounted) setState(() => cursorPlaces = null);
+  }
+
+  /// The blame of the file at [path], which [stands] there, read once for each
+  /// text of it as the cursor comes onto it (S199).
+  void _readBlame(String path, Object stands) {
+    if (_blames[path]?.at == stands || _blameReads.reading(path)) return;
+    final read = _blameReads.begin(path);
+    unawaited(
+      codeBlameOf(path).then((blame) {
+        if (!mounted || !read.lands) return;
+        read.end();
+        if (blame == null) return;
+        setState(() => _blames[path] = (at: stands, blame: blame));
+      }, onError: (Object _) => read.end()),
+    );
+  }
+
+  /// The blame [row], the cursor's line, ends with (round 4's *Blame on the
+  /// cursor's line*): its commit's, as its file's blame at the head names it,
+  /// its card's button opening it in History ([codeHistoryOf]). None for a
+  /// removed line, which the head doesn't hold, nor before its blame is read.
+  /// Its room is its words' at [scaler].
+  CodeCursorEnd? cursorEndOf(CodeLine row, TextScaler scaler) {
+    final number = row.line.newLine;
+    final kept = _blames[row.file.path];
+    if (number == null ||
+        kept == null ||
+        kept.at != codeStandsAt(row.file.path)) {
+      return null;
+    }
+    final commit = kept.blame.on(number);
+    if (commit == null) return null;
+    final (:room, :lead) = CodeBlameEnd.roomOf(
+      commit,
+      ref.read(clockProvider).now(),
+      scaler,
+    );
+    return (
+      end: CodeBlameEnd(commit: commit, onHistory: codeHistoryOf(row, commit)),
+      room: room,
+      lead: lead,
+    );
+  }
+
+  /// How many lines the code's pane shows, less one: what the page keys move
+  /// the cursor by.
+  int get cursorPage => !peekScroll.hasClients
+      ? 1
+      : math.max(
+          1,
+          (peekScroll.position.viewportDimension / codeLineHeight).floor() - 1,
+        );
+
+  // ---- A name's definition, asked on its line.
+
+  /// Opens the definition of [name], on [row]'s line, in a peek under the
+  /// line, as its language's server says where it is (A102): its lines around
+  /// it, its own marked, or, for one outside the pane's repository, as the
+  /// SDK's are, its one line; at once when Ctrl+hover read it ahead (A129). One
+  /// for a name with no definition says so (A251).
+  Future<void> openPeek(CodeLine row, CodeToken name) => askPeek(
+    row,
+    spelledIn(row, name),
+    peekAskedOn(row),
+    (ask) => _peekOf(row, name, ask),
+    key: _peekKeyOf(row, name),
+    onShown: _revealHere,
+  );
+
+  /// Reads [name]'s peek ahead, as Ctrl+hover shows it as a link (A129).
+  void linkPeek(CodeLine row, CodeToken name) =>
+      readPeekAhead(_peekKeyOf(row, name), (ask) => _peekOf(row, name, ask));
+
+  /// What [name]'s peek on [row]'s line is read for: where the name stands on
+  /// its line, whatever kind it reads as, in its file as it stands, over what
+  /// the pane shows, so that one read ahead of another text, or over another
+  /// lens, is read again.
+  Object _peekKeyOf(CodeLine row, CodeToken name) => (
+    row.id,
+    name.start,
+    name.length,
+    codeStandsAt(row.file.path),
+    peekAskedOn(row),
+  );
+
+  /// What the peek shows of [name], on [row]'s line ([peekReadAt]).
+  Future<CodePeekRead?> _peekOf(CodeLine row, CodeToken name, PeekAsk ask) {
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return Future.value();
+    return peekReadAt(
+      pathAt(row.file, side),
+      side,
+      number,
+      name.start,
+      spelledIn(row, name),
+      ask,
+    );
+  }
+
+  /// What the language's server says of [name], on [row]'s line, as the
+  /// pointer rests on it.
+  Future<String?> hoverOf(CodeLine row, CodeToken name) {
+    final side = sideOf(row.line);
+    final number = numberAt(row.line, side);
+    if (number == null) return Future.value();
+    return codeHoverAt(pathAt(row.file, side), side, number, name.start);
+  }
+
+  /// The definition at [place] as the peek shows it, its lines around it as
+  /// the pane reads its file; one outside its repository, as the SDK's are, its
+  /// one line. None while the pane holds no code, or once it's gone.
+  Future<CodePeekRead?> definitionRead(ReviewDefinition place) async {
+    if (codeStandsAt(place.path) == null) return null;
+    final CodePeekLines shown = placeInRepository(place)
+        ? await codeLinesAt(
+            place,
+            place.line - peekAbove,
+            place.line + peekBelow,
+          )
+        : (
+            first: place.line,
+            lines: [place.text],
+            tokens: await linesRead(place.path, place.line, [place.text]),
+          );
+    if (!mounted) return null;
+    final (:inReview, :inDiff) = codeHolds(place);
+    return (
+      place: place,
+      first: shown.first,
+      lines: shown.lines,
+      tokens: shown.tokens,
+      inReview: inReview,
+      inDiff: inDiff,
+      uses: null,
+    );
+  }
+
+  /// [definitionRead], none once [ask] says no longer.
+  Future<CodePeekRead?> peekDefinitionOf(
+    ReviewDefinition place,
+    PeekAsk ask,
+  ) async => ask.still ? definitionRead(place) : null;
+
+  /// What reads the lines of [read]'s file as its peek scrolls (L382): a
+  /// definition's in the pane's repository; none for a list's, or one with no
+  /// file behind it, as the SDK's.
+  Future<CodePeekLines> Function(int from, int to)? peekLinesOf(
+    CodePeekRead? read,
+  ) {
+    if (read == null || read.uses != null) return null;
+    final place = read.place;
+    if (!placeInRepository(place)) return null;
+    return (from, to) => codeLinesAt(place, from, to);
+  }
+
+  /// [peek] as the code draws it under its line, laid out in [layout], with
+  /// what it leads to; [onGoTo] takes the code to a definition among the
+  /// changes it shows.
+  Widget peekDrawn(CodePeek peek, CodeLayout layout, {VoidCallback? onGoTo}) {
+    final read = peek.read;
+    // Open in VS Code, for a definition alone (A136).
+    final link = read == null || read.uses != null
+        ? null
+        : codeLinkOf(read.place);
+    return ReviewPeek(
+      read,
+      name: peek.name,
+      settle: peek.settle,
+      failed: peek.failed,
+      none: peek.none,
+      finding: peek.finding,
+      onClose: closePeek,
+      onOpenFile: read?.inReview ?? false ? openPeekFile : null,
+      onGoTo: read?.inDiff ?? false ? onGoTo : null,
+      onVsCode: link == null ? null : () => openInVsCode(ref, link),
+      onImplementations: peekImplementations(read),
+      onBack: peekBack,
+      onName: followPeekName,
+      onUse: goToPeekUse,
+      rows: layout.peekRowsOf(peek),
+      rowsOf: layout.peekLineRowsOf,
+      readLines: peekLinesOf(read),
+      wraps: layout.wrap.wraps,
+    );
+  }
+
   // ---- What the peek reads and where it goes, the pane's own (A136).
 
   /// The definitions of the name at [start] of line [line] of the file at
@@ -1057,10 +1380,6 @@ mixin CodePeeks<W extends StatefulWidget, A> on State<W>, TickerProvider {
   /// The places that use the name declared at [at], or implement it, as
   /// [kind] says, as the pane's language's server finds them.
   Future<List<CodeUse>> peekUsesOf(CodeUses kind, ReviewDefinition at);
-
-  /// The definition at [place] as the peek shows it, its lines around it
-  /// as the pane holds its file; none once [ask] says no longer.
-  Future<CodePeekRead?> peekDefinitionOf(ReviewDefinition place, PeekAsk ask);
 
   /// Takes the pane to [use], a place its peek lists, closing the peek, as
   /// it opens its own places: whether it holds it.

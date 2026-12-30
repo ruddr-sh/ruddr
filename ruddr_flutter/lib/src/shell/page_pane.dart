@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart'
         ValueListenable,
         clampDouble,
         defaultTargetPlatform,
-        mapEquals,
         setEquals;
 import 'package:flutter/gestures.dart'
     show
@@ -146,6 +145,7 @@ import 'note_edits.dart'
     show WaitingOnPage, noteEditsProvider, openEditOf, waitingNoteOf;
 import 'page_acts.dart';
 import 'page_edit.dart';
+import 'page_host.dart';
 import 'page_life.dart';
 import 'page_markdown.dart';
 import 'page_views.dart';
@@ -326,9 +326,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// The page's view's life (patches/c1): its version, its place, whether
   /// it has painted and what the window drew of it; kept as the last pane
   /// of it in its panel left it, or new ([PageViews]; L192). What its view
-  /// tells, the pane hears, whichever view it is.
+  /// tells, the pane hears through its host ([PageHost]), whichever view it is.
   late final AgentPageLife _life;
-  late final StreamSubscription<PageEvent> _heard;
+  late final PageHost _host;
   late final PageSpots _spots;
 
   /// Where its view comes from, kept or new, and goes (L192).
@@ -433,9 +433,8 @@ class _PagePaneState extends ConsumerState<PagePane>
   ));
   final _focus = FocusNode();
 
-  /// Where each note's and question's element is, as the page last told,
-  /// and which of them show at its state, each one's card in the margin.
-  final _places = ValueNotifier<PagePlaces?>(null);
+  /// Which of its notes and questions show at its state, each one's card in
+  /// the margin, where its host has them ([PageHost.places]).
   Set<String> _showingNotes = const {};
   Set<String> _showingQuestions = const {};
 
@@ -447,10 +446,6 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Whether its sheet takes all the room the keyboard leaves, on a phone
   /// turned sideways, its bar out of sight meanwhile ([PageSheet.takesAll]).
   final _sheetTakesAll = ValueNotifier(false);
-
-  /// How far down the page is and how tall, in its own pixels, as it last
-  /// told, for the scrollbar beside its margin (L95).
-  final _scroll = ValueNotifier<PageScroll>(const PageScroll());
 
   /// How far in the margin stands beside the page as its threads come and
   /// go, docked and given the window (L95, A78): it slides in from the
@@ -507,7 +502,13 @@ class _PagePaneState extends ConsumerState<PagePane>
     _views = ref.read(pageViewsProvider);
     final (life, left) = _views.take(widget.owner, widget.page);
     _life = life;
-    _heard = _life.events.listen(_hear);
+    _host = PageHost(
+      life,
+      hears: _hear,
+      onPlaces: _placesMoved,
+      here: () => _here,
+      shows: () => OnShow.now(context),
+    );
     if (left is _Left) {
       _takeUp(left);
     } else {
@@ -545,7 +546,6 @@ class _PagePaneState extends ConsumerState<PagePane>
       },
       sent: _closeComposer,
     );
-    HardwareKeyboard.instance.addHandler(_key);
     ref.listenManual(pageViewProvider(widget.page), (last, next) {
       // Away, what comes waits until it's back.
       if (!_holds.value) return;
@@ -598,7 +598,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       _awayMoved();
     }
     // The layer follows the app's theme, as it changes.
-    unawaited(_theme());
+    if (_holds.value) _host.colour(Palette.of(context));
     _marginIn.duration = Motion.of(context).medium;
     // It stands as it opens, and moves as it changes after.
     if (!_marginInSet) {
@@ -621,15 +621,6 @@ class _PagePaneState extends ConsumerState<PagePane>
         !_marginIn.isDismissed) {
       unawaited(_marginIn.reverse());
     }
-  }
-
-  /// Gives the page's layer the app's colours, once they changed.
-  Future<void> _theme() async {
-    if (!_holds.value) return;
-    await quietly(
-      _life.theme(pageLayerColors(Palette.of(context))),
-      "while giving a page the app's colours",
-    );
   }
 
   /// Has its view take Ctrl+Enter from the page while [toSend] of your
@@ -685,7 +676,7 @@ class _PagePaneState extends ConsumerState<PagePane>
       _loadIfNew(view);
     }
     _takeSendKey(ref.read(pageNotesToSendProvider(widget.page)));
-    unawaited(_theme());
+    _host.colour(Palette.of(context));
     _scheduleSync();
   }
 
@@ -701,8 +692,8 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// Takes up where the preview left the page, which showed it while its
   /// panel was away: moving only what moved there.
   void _catchUp(_Left left) {
-    _places.value = left.places;
-    _scroll.value = left.scroll;
+    _host.places.value = left.places;
+    _host.scroll.value = left.scroll;
     _element.value = (at: _element.value.at, viewport: left.viewport);
     if (!identical(left.showingNotes, _showingNotes) ||
         !identical(left.showingQuestions, _showingQuestions)) {
@@ -745,10 +736,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   void _takeUp(_Left left) {
     _wentFor = widget.goes;
     _element.value = (at: _element.value.at, viewport: left.viewport);
-    _places.value = left.places;
+    _host.places.value = left.places;
     _showingNotes = left.showingNotes;
     _showingQuestions = left.showingQuestions;
-    _scroll.value = left.scroll;
+    _host.scroll.value = left.scroll;
     // Warm, out of sight, it tells it shows, as a page that loaded does
     // (A65), once the frame it builds in is done.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -764,10 +755,10 @@ class _PagePaneState extends ConsumerState<PagePane>
   _Left? _left() => switch (_life.shown) {
     _? => _Left(
       viewport: _element.value.viewport,
-      places: _places.value,
+      places: _host.places.value,
       showingNotes: _showingNotes,
       showingQuestions: _showingQuestions,
-      scroll: _scroll.value,
+      scroll: _host.scroll.value,
     ),
     null => null,
   };
@@ -801,10 +792,10 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_key);
+    final left = _composing ? null : _left();
+    _host.dispose();
     _leaveEscapes?.call();
     _spots.forget(widget.page, _spotNow);
-    unawaited(_heard.cancel());
     _life.removeListener(_lifeMoved);
     if (identical(_life.editing.actions, this)) _life.editing.actions = null;
     _awayOf?.removeListener(_awayMoved);
@@ -814,17 +805,15 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (_composing) _life.hold(false);
     // Kept while its chat is away, or let go (L192); lent, the preview's,
     // if it shows it (A283).
-    _views.release(_life, _composing ? null : _left(), away: !_holds.value);
+    _views.release(_life, left, away: !_holds.value);
     _holds.dispose();
     _stills.dispose();
     _optionRings?.cancel();
     _focus.dispose();
-    _places.dispose();
     _element.dispose();
     _cards.dispose();
     _rested.dispose();
     _sheetTakesAll.dispose();
-    _scroll.dispose();
     _marginInCurved.dispose();
     _marginIn.dispose();
     _marginWidth.dispose();
@@ -898,7 +887,6 @@ class _PagePaneState extends ConsumerState<PagePane>
   bool get _phone => FormFactor.of(context) == FormFactor.phone;
 
   void _hear(PageEvent event) {
-    if (!_here) return;
     if (event is PageReady || event is PageAt || event is PagePlaces) {
       _spots.moved();
     }
@@ -975,37 +963,27 @@ class _PagePaneState extends ConsumerState<PagePane>
       // ([AgentPageLife.aside]; A727).
       case PageFailed() || PageTitled() || PageAside():
         break;
-      case PagePlaces(:final notes, :final questions, :final y, :final height):
-        _scroll.value = PageScroll(
-          y: y,
-          height: height,
-          viewport: event.viewport,
-        );
-        // As far down alone, the page scrolling with nothing on it to
-        // follow, moves nothing of the app's.
-        final last = _places.value;
-        if (last != null &&
-            mapEquals(last.notes, notes) &&
-            mapEquals(last.questions, questions) &&
-            last.viewport == event.viewport) {
-          return;
-        }
-        _places.value = event;
-        Set<String> showing(Map<String, Rect?> places) => {
-          for (final MapEntry(:key, :value) in places.entries)
-            if (value != null) key,
-        };
-        final showingNotes = showing(notes);
-        final showingQuestions = showing(questions);
-        // The cards follow the page in layout alone, but for one that
-        // comes or goes.
-        if (!setEquals(showingNotes, _showingNotes) ||
-            !setEquals(showingQuestions, _showingQuestions)) {
-          setState(() {
-            _showingNotes = showingNotes;
-            _showingQuestions = showingQuestions;
-          });
-        }
+      // Its host keeps them ([_placesMoved]).
+      case PagePlaces():
+        break;
+    }
+  }
+
+  /// Where the page's notes and questions stand moved, to [places]: the cards
+  /// follow the page in layout alone, but for one that comes or goes.
+  void _placesMoved(PagePlaces places) {
+    Set<String> showing(Map<String, Rect?> places) => {
+      for (final MapEntry(:key, :value) in places.entries)
+        if (value != null) key,
+    };
+    final showingNotes = showing(places.notes);
+    final showingQuestions = showing(places.questions);
+    if (!setEquals(showingNotes, _showingNotes) ||
+        !setEquals(showingQuestions, _showingQuestions)) {
+      setState(() {
+        _showingNotes = showingNotes;
+        _showingQuestions = showingQuestions;
+      });
     }
   }
 
@@ -1030,18 +1008,6 @@ class _PagePaneState extends ConsumerState<PagePane>
               ?idOf(key): value,
           },
         );
-  }
-
-  /// Tells the page the primary key, Ctrl or ⌘ on macOS, is held alone, or
-  /// not, while it shows: the page itself may not hear it, under the
-  /// window's keys. Another key with it makes it a shortcut's, which notes
-  /// nothing.
-  bool _key(KeyEvent event) {
-    if (!_here) return false;
-    if (_life.heardKey(event, shows: OnShow.now(context)) case final told?) {
-      unawaited(quietly(told, 'while telling the page Ctrl'));
-    }
-    return false;
   }
 
   /// Whether the phone's sheet is up: on a note being written, which it
@@ -2063,7 +2029,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                           line: (sheetAt, moving) => PageThreadLine(
                             card: sheetThread,
                             cards: _cards,
-                            places: _places,
+                            places: _host.places,
                             element: null,
                             pageWidth: pageWidth,
                             marginLeft: marginLeft,
@@ -2091,52 +2057,11 @@ class _PagePaneState extends ConsumerState<PagePane>
                           width:
                               marginWidth +
                               PageMarginScroll.besidePage(questionWhole),
-                          child: PageMarginScroll(
-                            scroll: _scroll,
+                          child: PageBeside(
+                            host: _host,
                             pageWidth: pageWidth,
+                            marginLeft: marginLeft,
                             atPage: questionWhole,
-                            onScrollTo: (y) => unawaited(
-                              quietly(
-                                _life.surface.scrollTo(y),
-                                'while scrolling a page from its scrollbar',
-                              ),
-                            ),
-                            onScrollDown: (by, {required glides}) => unawaited(
-                              quietly(
-                                _life.surface.scrollDown(by, glides: glides),
-                                'while scrolling a page from its margin',
-                              ),
-                            ),
-                            onFlick: (by, {required speed}) => unawaited(
-                              _quietly(
-                                _life.surface.flyOn(by, speed: speed),
-                                'while flying a page on from its margin',
-                              ),
-                            ),
-                            onTouch: () => unawaited(
-                              _quietly(
-                                _life.surface.land(),
-                                'while standing a page from its margin',
-                              ),
-                            ),
-                            // The page's own wheel, at its edge beside the
-                            // margin, level with the pointer (L371).
-                            onWheel: (by, {required y}) => unawaited(
-                              quietly(
-                                _life.surface.wheel(
-                                  Offset(0, by),
-                                  at: Offset(
-                                    math.max(
-                                      0,
-                                      math.min(marginLeft, pageWidth) - 1,
-                                    ),
-                                    y,
-                                  ),
-                                  ratio: View.of(context).devicePixelRatio,
-                                ),
-                                'while turning a page\'s wheel from its margin',
-                              ),
-                            ),
                             child: ReadSelection(
                               // As the element a new note is on moves, its
                               // card follows it.
@@ -2147,7 +2072,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                   return PageMargin(
                                     page: widget.page,
                                     shows: widget.shows,
-                                    places: _places,
+                                    places: _host.places,
                                     showingNotes: _showingNotes,
                                     showingQuestions: _showingQuestions,
                                     pageWidth: pageWidth,
@@ -2156,19 +2081,8 @@ class _PagePaneState extends ConsumerState<PagePane>
                                     rested: _rested,
                                     onShowVersion: showVersion,
                                     onClose: _putThreadsAway,
-                                    // Gliding as the card does, at once under
-                                    // reduced motion (motion.md).
-                                    onLevel: (by) => unawaited(
-                                      quietly(
-                                        _life.surface.scrollDown(
-                                          by,
-                                          glides:
-                                              Motion.of(context).medium !=
-                                              Duration.zero,
-                                        ),
-                                        'while levelling a page with its thread',
-                                      ),
-                                    ),
+                                    onLevel: (by) =>
+                                        _host.level(by, Motion.of(context)),
                                     composer: click == null || element == null
                                         ? null
                                         : (
@@ -2221,7 +2135,7 @@ class _PagePaneState extends ConsumerState<PagePane>
                                       ? _lineCard(element, _rested.value)
                                       : null,
                                   cards: _cards,
-                                  places: _places,
+                                  places: _host.places,
                                   element: element,
                                   pageWidth: pageWidth,
                                   marginLeft: marginLeft,
@@ -2293,10 +2207,7 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// The page comes on show, or goes off it ([OnShow]): Ctrl let go as it
   /// hides stays let go, and what it shows is seen as it shows.
   void _onShowChanged(bool active) {
-    if (active) return _scheduleSync();
-    if (_life.holdCtrl(false) case final told?) {
-      unawaited(quietly(told, 'while letting Ctrl go'));
-    }
+    active ? _scheduleSync() : _host.hides();
   }
 
   void _composerGone() {
