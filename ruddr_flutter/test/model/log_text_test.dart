@@ -42,6 +42,34 @@ void main() {
     );
   });
 
+  test('Given a line written red, the cursor hidden before its first word, '
+      "when it's read, "
+      'then its words stand alone, those in red as what failed.', () {
+    final line = logTextOf('\x1b[31m\x1b[?25lfailed\x1b[0m after 3 s');
+
+    expect(
+      {'text': line.text, 'coloured': _coloured(line)},
+      {
+        'text': 'failed after 3 s',
+        'coloured': [('failed', CodeKind.failed)],
+      },
+    );
+  });
+
+  test('Given a line written red, its colour ended as tput ends one, '
+      "when it's read, "
+      'then its words stand alone, those in red as what failed.', () {
+    final line = logTextOf('\x1b[31mfailed\x1b(B\x1b[m after 3 s');
+
+    expect(
+      {'text': line.text, 'coloured': _coloured(line)},
+      {
+        'text': 'failed after 3 s',
+        'coloured': [('failed', CodeKind.failed)],
+      },
+    );
+  });
+
   test('Given a line written over itself, as a download is, '
       "when it's read, "
       'then what it said last stands.', () {

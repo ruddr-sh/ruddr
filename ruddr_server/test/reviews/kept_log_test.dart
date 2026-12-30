@@ -316,6 +316,99 @@ void main() {
     },
   );
 
+  group(
+    'Given a log with a line that said "Resolving packages 10%", and then "Downloading packages 100%" over it,',
+    () {
+      late KeptLog log;
+
+      setUp(() async {
+        log = await kept(
+          'low\nResolving packages 10%\rDownloading packages 100%\n',
+        );
+      });
+
+      test(
+        'when "resolving 100%" is looked for in it, '
+        'then none is found, as the line no longer says it.',
+        () async {
+          final found = await log.find('resolving 100%', most: 5000);
+
+          expect((found.all, found.lines.length), (0, 0));
+        },
+      );
+
+      test(
+        'when "downloading 100%" is looked for in it, '
+        'then its line is found.',
+        () async {
+          final found = await log.find('downloading 100%', most: 5000);
+
+          expect([found.all, ...found.lines], [1, 2]);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a log with "the tide table" as a link to tides.example, for a terminal,',
+    () {
+      late KeptLog log;
+
+      setUp(() async {
+        log = await kept(
+          'low\nsee \x1b]8;;https://tides.example/\x1b\\the tide table'
+          '\x1b]8;;\x1b\\\n',
+        );
+      });
+
+      test(
+        'when "example" is looked for in it, '
+        'then none is found, as the line doesn\'t show it.',
+        () async {
+          final found = await log.find('example', most: 5000);
+
+          expect((found.all, found.lines.length), (0, 0));
+        },
+      );
+
+      test(
+        'when "see the tide table" is looked for in it, in quotes, '
+        'then its line is found.',
+        () async {
+          final found = await log.find('"see the tide table"', most: 5000);
+
+          expect([found.all, ...found.lines], [1, 2]);
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a log with "reading kestrel", the cursor hidden midway, '
+    'when "reading kestrel" is looked for in it, in quotes, '
+    'then its line is found.',
+    () async {
+      final log = await kept('low\nreading \x1b[?25lkestrel\x1b[?25h\n');
+      final found = await log.find('"reading kestrel"', most: 5000);
+
+      expect([found.all, ...found.lines], [1, 2]);
+    },
+  );
+
+  test(
+    'Given a log with "reading kestrel", its first word red and its colour ended as tput ends one, '
+    'when "reading kestrel" is looked for in it, in quotes, '
+    'then its line is found.',
+    () async {
+      final log = await kept(
+        'low\n\x1b[31mreading\x1b(B\x1b[m kestrel\n',
+      );
+      final found = await log.find('"reading kestrel"', most: 5000);
+
+      expect([found.all, ...found.lines], [1, 2]);
+    },
+  );
+
   test(
     'Given a log that ends with no newline, '
     'when it\'s kept, '

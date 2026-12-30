@@ -1,3 +1,5 @@
+import 'package:ruddr_client/log_words.dart';
+
 import 'highlight.dart';
 
 // The words of a line of a check's log (A750; design page 149, *What holds for
@@ -9,22 +11,10 @@ import 'highlight.dart';
 /// reads in it, and its colours, in order along it, as the code's are.
 typedef LogText = ({String text, List<CodeToken> tokens});
 
-/// What a terminal reads in a line, and never shows: a colour (`ESC[1;31m`),
-/// any other order (`ESC[2K`), a link or a title (`ESC]…`), and one of a
-/// letter alone.
-final _escapes = RegExp(
-  '\x1b(?:'
-  r'\[([0-9;:]*)([@-~])'
-  '|'
-  r'\][^\x07\x1b]*(?:\x07|\x1b\\)?'
-  '|[@-Z\\\\^_]'
-  ')',
-);
-
-/// [raw], a line of a log as it was written, as it's drawn. A line written over
-/// itself, as a download's progress is, shows what it said last.
+/// [raw], a line of a log as it was written, as it's drawn: the words the
+/// server's Find reads in it too ([logWordsOf]), with their colours.
 LogText logTextOf(String raw) {
-  final line = _overwritten(raw);
+  final line = lastWrittenIn(raw);
   if (!line.contains('\x1b')) return (text: line, tokens: _timeIn(line));
   final text = StringBuffer();
   final tokens = <CodeToken>[];
@@ -37,10 +27,10 @@ LogText logTextOf(String raw) {
     text.write(line.substring(at, to));
   }
 
-  for (final escape in _escapes.allMatches(line)) {
-    take(escape.start);
-    at = escape.end;
-    if (escape[2] == 'm') ink = ink.after(escape[1]!);
+  for (final order in terminalOrders.allMatches(line)) {
+    take(order.start);
+    at = order.end;
+    if (order[1] case final colours?) ink = ink.after(colours);
   }
   take(line.length);
   final drawn = text.toString();
@@ -63,13 +53,6 @@ List<CodeToken> _timeIn(String text) => switch (_time.firstMatch(text)) {
   ],
   null => const [],
 };
-
-/// What of [raw] stands once it's written whole: past its last return to its
-/// start, but for one that ends it.
-String _overwritten(String raw) {
-  final line = raw.endsWith('\r') ? raw.substring(0, raw.length - 1) : raw;
-  return line.substring(line.lastIndexOf('\r') + 1);
-}
 
 /// The ink a terminal writes in: one of its colours, faint or not.
 class _Ink {

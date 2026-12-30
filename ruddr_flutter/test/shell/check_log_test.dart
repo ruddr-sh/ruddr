@@ -786,6 +786,106 @@ void main() {
   );
 
   group(
+    "Given PR #212's failed check, whose log has a line written over itself, one with a link and one that hides the cursor midway,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() {
+        const lines = [
+          CheckLogLine('Resolving packages 10%\rDownloading packages 100%'),
+          CheckLogLine(
+            'see \x1b]8;;https://tides.example/\x1b\\the tide table'
+            '\x1b]8;;\x1b\\',
+          ),
+          CheckLogLine('reading \x1b[?25lkestrel\x1b[?25h'),
+          CheckLogLine(CheckLogs.exitWords, mark: CheckLineMark.error),
+        ];
+        backend = CheckLogs.backend()
+          ..setCheck(
+            CheckLogs.oneStepOf(CheckLogs.failed, lines),
+            lines: lines,
+          );
+      });
+
+      testWidgets('when Checks is clicked, '
+          'then each line reads as a terminal would show it.', (tester) async {
+        await openChecksOn(tester, backend);
+
+        expect(logShown(tester), [
+          '1 Downloading packages 100%',
+          '2 see the tide table',
+          '3 reading kestrel',
+          '4 ${CheckLogs.exitWords}',
+        ]);
+      });
+
+      testWidgets(
+        'when Checks is clicked and resolving 10% is typed in Find in this log, '
+        'then none is found, as the line no longer says it.',
+        (tester) async {
+          await openChecksOn(tester, backend);
+          await pressOn(tester, logButton('Find in this log'));
+
+          await findInLog(tester, 'resolving 10%');
+
+          expect(logFindSays(tester), 'No results');
+        },
+      );
+
+      testWidgets(
+        'when Checks is clicked and downloading 100% is typed in Find in this log, '
+        'then those words are lit in the one line that says them.',
+        (tester) async {
+          await openChecksOn(tester, backend);
+          await pressOn(tester, logButton('Find in this log'));
+
+          await findInLog(tester, 'downloading 100%');
+
+          expect(
+            {'says': logFindSays(tester), 'lit': litIn(tester, logCode)},
+            {
+              'says': '1 of 1',
+              'lit': ['Downloading', '100%'],
+            },
+          );
+        },
+      );
+
+      testWidgets(
+        'when Checks is clicked and example is typed in Find in this log, '
+        "then none is found, as the link's address isn't shown.",
+        (tester) async {
+          await openChecksOn(tester, backend);
+          await pressOn(tester, logButton('Find in this log'));
+
+          await findInLog(tester, 'example');
+
+          expect(logFindSays(tester), 'No results');
+        },
+      );
+
+      testWidgets(
+        'when Checks is clicked and "reading kestrel" is typed in Find in this log, in quotes, '
+        'then those words are lit in the one line that says them.',
+        (tester) async {
+          await openChecksOn(tester, backend);
+          await pressOn(tester, logButton('Find in this log'));
+
+          await findInLog(tester, '"reading kestrel"');
+
+          expect(
+            {'says': logFindSays(tester), 'lit': litIn(tester, logCode)},
+            {
+              'says': '1 of 1',
+              'lit': ['reading kestrel'],
+            },
+          );
+        },
+      );
+    },
+  );
+
+  group(
     "Given PR #212's failed check, whose last 20 lines come first, its log scrolled until the command it ran stands at its top,",
     () {
       late ({double at, List<String> lines}) stood;
