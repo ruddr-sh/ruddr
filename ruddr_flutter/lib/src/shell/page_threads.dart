@@ -482,10 +482,10 @@ String questionTextOf(WidgetRef ref, Decision question) =>
 
 /// Where [note] stands, as a list's row and a folded card say it after its
 /// first line, by its last word ([PageNote.lastWord]; A205's ruling):
-/// `Not sent` while it is words of yours that wait for Send notes on
-/// [page], its row (S81; small/p1 A, n12), `Queued` until its agent is
-/// given them (L96), else its replies ([repliesOf]), as any thread waiting
-/// on you says them.
+/// as its card says it while it is words of yours that wait for Send notes on
+/// [page], its row (S81; small/p1 A, n12), `Queued` until its agent is given
+/// them (L96), else its replies, as any thread waiting on you says them
+/// ([threadStandsLabel]).
 String standsOf(PageNote note, AgentPage? page) =>
     _standsBy(note.lastWord, note, page);
 
@@ -508,15 +508,21 @@ String reviewThreadStandsOf(
   _ => '',
 };
 
-/// `Not sent` or `Queued` while [last], a thread's last word, is words of
-/// yours that wait to go on [page] ([AgentPage.waitsToGo]), or went to its
-/// agent not yet given them; else [note]'s replies.
+/// Where a thread stands by its [last] word: yours while it waits to go on
+/// [page] ([AgentPage.waitsToGo]), or went to its agent not yet given it; else
+/// by [note]'s replies.
 String _standsBy(PageEntry? last, PageNote note, AgentPage? page) =>
-    switch ((last, page)) {
-      (final last?, final page?) when page.waitsToGo(last) => 'Not sent',
-      (final last?, final page?) when page.queued(last) => 'Queued',
-      _ => repliesOf(note),
-    };
+    threadStandsLabel(
+      switch ((last, page)) {
+        (final last?, final page?) when page.waitsToGo(last) =>
+          page.unheldReview ? YourWords.waitsForAgent : YourWords.waits,
+        (final last?, final page?) when page.queued(last) => YourWords.queued,
+        _ => null,
+      },
+      replies: note.thread
+          .where((entry) => entry.kind == PageEntryKind.reply)
+          .length,
+    );
 
 /// The head of the page's list in its sheet, on the phone, its title row
 /// (design page 21, A page's threads; L128): Threads at a sheet's title's
@@ -685,24 +691,6 @@ class ThreadEnd extends StatelessWidget {
     );
   }
 }
-
-/// How many replies [note]'s agent wrote in it, as a list's row and a
-/// folded card say it: none for none.
-String repliesOf(PageNote note) {
-  final replies = note.thread
-      .where((entry) => entry.kind == PageEntryKind.reply)
-      .length;
-  return switch (replies) {
-    0 => '',
-    1 => '1 reply',
-    _ => '$replies replies',
-  };
-}
-
-/// What a resolved thread's line in a review's code says at its end, where
-/// an open one's says how many replies it has (review-threads/p1 A; design
-/// page 62's `.tf .rs`).
-const resolvedLabel = 'Resolved';
 
 /// [replies], how many a thread has, as its row and its folded card say
 /// it, a review's row in Threads too, led by a dot while one is a reply you

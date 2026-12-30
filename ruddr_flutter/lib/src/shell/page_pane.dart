@@ -201,6 +201,7 @@ import 'send_to.dart';
 import 'count_label.dart';
 import 'draft_in_place.dart';
 import '../widgets/shown_fade.dart';
+import 'thread_says.dart';
 
 part 'page_bar.dart';
 part 'page_threads.dart';

@@ -96,13 +96,15 @@ Future<void> startThreadedPhone(
 
 /// Starts on Design pages, on [backend], with its Threads open in the
 /// panel, in a window [size] big, framed by [frame] where a drag sets its
-/// sides, with any other [overrides], and waits out what that moves.
+/// sides, with any other [overrides], telling [clock]'s time where it's given,
+/// and waits out what that moves.
 Future<void> showThreads(
   WidgetTester tester,
   FakeBackend backend, {
   Size size = desktopDrawing,
   WindowFrame? frame,
   List<Override> overrides = const [],
+  Clock? clock,
 }) async {
   await startThreaded(
     tester,
@@ -110,6 +112,7 @@ Future<void> showThreads(
     size: size,
     frame: frame,
     overrides: overrides,
+    clock: clock,
   );
   await goThrough(tester, PanelKind.threads);
   await settle(tester);

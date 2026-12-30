@@ -1775,7 +1775,15 @@ List<Widget> _usePageEntries(
                 (_, UnitStatus.passed) => 'Passed',
                 (PageEntry(kind: PageEntryKind.finding, :final round?), _?) =>
                   'Fixed in round ${round + 1}',
-                _ => 'Resolved',
+                (PageEntry(kind: PageEntryKind.finding), _) => resolvedLabel,
+                _ => whenLabelOf(
+                  resolvedByLabel(
+                    byAgent: !entry.byYou,
+                    agent: ref.watch(drawnOf(chat, (chat) => chat.agentName)),
+                  ),
+                  entry.at,
+                  now,
+                ),
               },
             ),
             // Its agent's own note (S333), as its reply is drawn, by the

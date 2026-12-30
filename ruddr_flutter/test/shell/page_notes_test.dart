@@ -594,7 +594,7 @@ void main() {
 
       testWidgets(
         'when Threads is clicked docked, '
-        "then n4's folded card says it's not sent, and n1's says its reply.",
+        "then n4's folded card says it waits for Send notes, and n1's says its reply.",
         (tester) async {
           await startWithPage(tester, backend, webWith(), size: wideWindow);
           await openPageIn(tester);
@@ -602,7 +602,10 @@ void main() {
           await openThreads(tester);
 
           expect(
-            find.descendant(of: n4Card, matching: find.text('Not sent')),
+            find.descendant(
+              of: n4Card,
+              matching: find.text('Waits for Send notes'),
+            ),
             findsOneWidget,
           );
           expect(
@@ -650,14 +653,19 @@ void main() {
       );
 
       testWidgets('when Threads is clicked docked, '
-          "then n1's folded card says it's not sent.", (tester) async {
+          "then n1's folded card says it waits for Send notes.", (
+        tester,
+      ) async {
         await startWithPage(tester, backend, webWith(), size: wideWindow);
         await openPageIn(tester);
 
         await openThreads(tester);
 
         expect(
-          find.descendant(of: n1Card, matching: find.text('Not sent')),
+          find.descendant(
+            of: n1Card,
+            matching: find.text('Waits for Send notes'),
+          ),
           findsOneWidget,
         );
       });
@@ -739,6 +747,8 @@ void main() {
           await noteTheRule(tester, web);
 
           await sendNote(tester, 'Shorter?');
+          // Its card comes as a line, which says it waits too, and opens.
+          await settle(tester);
 
           expect(drawnAt(tester, threadWordsIn('Shorter?')), PendingDim.dim);
           expect(waitsLine, findsOneWidget);
@@ -1148,7 +1158,7 @@ void main() {
 
       testWidgets(
         'when it opens docked and Threads is clicked, '
-        "then n1's folded card says its reply, as a thread waiting on you does, and not that it's not sent.",
+        "then n1's folded card says its reply, as a thread waiting on you does, and not that it waits for Send notes.",
         (tester) async {
           await startWithPage(tester, backend, webWith(), size: wideWindow);
           await openPageIn(tester);
@@ -1160,8 +1170,8 @@ void main() {
               .evaluate()
               .length;
           expect(
-            (reply: saying('1 reply'), notSent: saying('Not sent')),
-            (reply: 1, notSent: 0),
+            (reply: saying('1 reply'), waits: saying('Waits for Send notes')),
+            (reply: 1, waits: 0),
           );
         },
       );

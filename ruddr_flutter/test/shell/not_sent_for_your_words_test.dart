@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/shell/decision_thread.dart'
+    show WaitingToSend;
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
 
@@ -15,9 +17,10 @@ import 'page_answers_test.dart' show actionOf;
 import 'page_notes_test.dart' show restOn;
 import 'review_outdated_test.dart' show showThreads;
 
-// A thread says Not sent for words of yours that wait to go to an agent, and
-// for nothing else (A715; decisions.md, *What waits to go shows from outside
-// its thread*): by the rule Send notes counts them by. A comment for GitHub
+// A thread says what your words to its agent wait for, and nothing else does
+// (A715; decisions.md, *What waits to go shows from outside its thread*): by
+// the rule Send notes counts them by, and by Ask an agent where none holds the
+// review. A comment for GitHub
 // says Draft, as one in GitHub's own thread does. The phone's:
 // test/phone/not_sent_for_your_words_test.dart.
 
@@ -27,7 +30,7 @@ void main() {
   testWidgets(
     "Given your comment for GitHub on the picker's line 44 waiting for Post review, "
     "when Threads is clicked in the review's list, "
-    'then its row says Draft, never Not sent.',
+    'then its row says Draft, never that it waits.',
     (tester) async {
       await startWithReview(tester, PullReview.backend(thread: commentWaits));
       await openReviewExpanded(tester);
@@ -38,9 +41,9 @@ void main() {
         (
           row: reviewListed(tester).contains('Line 44  picker.dart'),
           draft: reviewListed(tester).contains('DRAFT'),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (row: true, draft: true, notSent: false),
+        (row: true, draft: true, waits: false),
       );
     },
   );
@@ -48,7 +51,7 @@ void main() {
   testWidgets(
     "Given your comment for GitHub on the picker's line 44 waiting for Post review, and Or drop it. written to its agent after it, waiting for Send notes, "
     "when Threads is clicked in the review's list, "
-    'then its row says Not sent, your words to its agent its last, not Draft.',
+    'then its row says they wait for Send notes, its last words, not Draft.',
     (tester) async {
       await startWithReview(
         tester,
@@ -71,10 +74,10 @@ void main() {
 
       expect(
         (
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
           draft: reviewListed(tester).contains('DRAFT'),
         ),
-        (notSent: true, draft: false),
+        (waits: true, draft: false),
       );
     },
   );
@@ -82,7 +85,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, "
     "when Threads is clicked in the review's list, "
-    "then it stands under Resolved, and nothing says Not sent.",
+    "then it stands under Resolved, and nothing says it waits.",
     (tester) async {
       await startWithReview(
         tester,
@@ -95,9 +98,9 @@ void main() {
       expect(
         (
           resolved: listedUnder(tester, 'RESOLVED').take(2).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (resolved: 'RESOLVED / 1', notSent: false),
+        (resolved: 'RESOLVED / 1', waits: false),
       );
     },
   );
@@ -105,7 +108,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, then opened again by what you wrote to its agent, waiting for Send notes, "
     "when Threads is clicked in the review's list, "
-    'then it stands under Answered, and says Not sent.',
+    'then it stands under Answered, and says it waits for Send notes.',
     (tester) async {
       await startWithReview(
         tester,
@@ -118,9 +121,9 @@ void main() {
       expect(
         (
           answered: listedUnder(tester, 'ANSWERED').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', notSent: true),
+        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', waits: true),
       );
     },
   );
@@ -128,7 +131,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, then opened again by a comment of theirs, "
     "when Threads is clicked in the review's list, "
-    'then it stands under Waiting on you, and nothing says Not sent.',
+    'then it stands under Waiting on you, and nothing says it waits for Send notes.',
     (tester) async {
       await startWithReview(
         tester,
@@ -141,11 +144,11 @@ void main() {
       expect(
         (
           waiting: listedUnder(tester, 'WAITING ON YOU').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
         (
           waiting: 'WAITING ON YOU / 1 / Lines 42–43  picker.dart',
-          notSent: false,
+          waits: false,
         ),
       );
     },
@@ -165,7 +168,7 @@ void main() {
 
       testWidgets(
         "when Threads is clicked in the review's list, "
-        "then its row says Not sent, as Ask an agent counts it, never Queued.",
+        "then its row says it waits for Ask an agent, which counts it, never Queued.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -174,10 +177,10 @@ void main() {
 
           expect(
             (
-              notSent: reviewListed(tester).contains('Not sent'),
+              waits: reviewListed(tester).contains('Waits for Ask an agent'),
               queued: reviewListed(tester).contains('Queued'),
             ),
-            (notSent: true, queued: false),
+            (waits: true, queued: false),
           );
         },
       );
@@ -199,7 +202,12 @@ void main() {
           expect(
             (
               waits: tester
-                  .widgetList<Text>(inReview(find.textContaining('Waits for')))
+                  .widgetList<Text>(
+                    find.descendant(
+                      of: find.byType(WaitingToSend),
+                      matching: find.textContaining('Waits for'),
+                    ),
+                  )
                   .map((line) => line.data)
                   .join(' / '),
               edit: actionOf(words, 'Edit').evaluate().length,

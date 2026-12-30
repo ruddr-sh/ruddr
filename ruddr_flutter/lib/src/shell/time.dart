@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 
+import '../backend/clock.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 
@@ -72,6 +74,49 @@ String stampLabel(DateTime at, DateTime now) {
   }
   final date = '${_months[day.month - 1]} ${day.day}';
   return day.year == today.year ? date : '$date, ${day.year}';
+}
+
+/// [what] and when it was, at [at], as a line in words says it: at its time
+/// today, then yesterday, then on its date, as "Paused at 18:42", "Resolved by
+/// you yesterday". It changes as [stampLabel] does.
+String whenLabelOf(String what, DateTime at, DateTime now) {
+  final when = stampLabel(at, now);
+  if (_sameDay(at.toLocal(), now.toLocal())) return '$what at $when';
+  return '$what ${when == 'Yesterday' ? 'yesterday' : 'on $when'}';
+}
+
+/// When something was, [at], as [says] words it, [stampLabel]'s time where
+/// it's left out, following the clock: said again as it changes, at midnight
+/// and on New Year's Day ([stampLabelChanges]).
+class Stamp extends HookConsumerWidget {
+  const Stamp(
+    this.at, {
+    super.key,
+    this.says = stampLabel,
+    this.style,
+    this.maxLines,
+  });
+
+  final DateTime at;
+  final String Function(DateTime at, DateTime now) says;
+  final TextStyle? style;
+
+  /// How many lines it takes at the most, cut at its end.
+  final int? maxLines;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final now = useTime(
+      ref.watch(clockProvider),
+      (now) => stampLabelChanges(at, now),
+    );
+    return Text(
+      says(at, now),
+      maxLines: maxLines,
+      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      style: style,
+    );
+  }
 }
 
 /// The time of day [at] is, as a message's label says it on its day:

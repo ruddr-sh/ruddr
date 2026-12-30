@@ -1456,7 +1456,7 @@ void main() {
 
       testWidgets(
         'when it opens and Threads is tapped, '
-        "then the thread's row in its list doesn't say it's not sent, his comment its last word.",
+        "then the thread's row in its list doesn't say it waits for Send notes, his comment its last word.",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -1468,9 +1468,11 @@ void main() {
               rows: inReviewList(
                 find.textContaining('tvaldez: ', findRichText: true),
               ).evaluate().length,
-              notSent: inReviewList(find.text('Not sent')).evaluate().length,
+              waits: inReviewList(
+                find.text('Waits for Send notes'),
+              ).evaluate().length,
             ),
-            (rows: 1, notSent: 0),
+            (rows: 1, waits: 0),
           );
         },
       );

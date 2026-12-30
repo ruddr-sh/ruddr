@@ -702,7 +702,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its notes going together, the reply its agent drafted in tvaldez's thread where you asked for one, and your write after the draft not sent yet, "
     'when Threads is clicked in its list, '
-    "then the thread's row says it's not sent, your write its last word, not Draft.",
+    "then the thread's row says it waits for Send notes, your write its last word, not Draft.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [
@@ -739,10 +739,10 @@ void main() {
 
       expect(
         (
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
           draft: reviewListed(tester).contains('DRAFT'),
         ),
-        (notSent: true, draft: false),
+        (waits: true, draft: false),
       );
     },
   );
@@ -890,7 +890,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, its notes going together, and your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, "
     'when Threads is clicked in its list, '
-    "then the thread stands under Answered, its row saying it's not sent, none under Waiting on you.",
+    "then the thread stands under Answered, its row saying it waits for Send notes, none under Waiting on you.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [
@@ -916,12 +916,12 @@ void main() {
           answered: reviewListed(
             tester,
           ).skipWhile((each) => each != 'ANSWERED').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
         (
           waiting: false,
           answered: 'ANSWERED / 1 / Lines 42–43  picker.dart',
-          notSent: true,
+          waits: true,
         ),
       );
     },
@@ -994,7 +994,7 @@ void main() {
 
       testWidgets(
         'when Threads is clicked in its list, '
-        "then the thread's row doesn't say it's not sent, his comment its last word.",
+        "then the thread's row doesn't say it waits for Send notes, his comment its last word.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewExpanded(tester);
@@ -1004,9 +1004,9 @@ void main() {
           expect(
             (
               row: reviewListed(tester).contains('Lines 42–43  picker.dart'),
-              notSent: reviewListed(tester).contains('Not sent'),
+              waits: reviewListed(tester).contains('Waits for Send notes'),
             ),
-            (row: true, notSent: false),
+            (row: true, waits: false),
           );
         },
       );
@@ -1031,7 +1031,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window as you-there, its notes going together, your reply in tvaldez's thread on the picker's lines 42 to 43 not sent yet, and your own comment on GitHub after it, "
     'when Threads is clicked in its list, '
-    "then the thread stands under Answered, its row not saying it's not sent.",
+    "then the thread stands under Answered, its row not saying it waits for Send notes.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [
@@ -1079,9 +1079,9 @@ void main() {
           answered: reviewListed(
             tester,
           ).skipWhile((each) => each != 'ANSWERED').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', notSent: false),
+        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', waits: false),
       );
     },
   );
