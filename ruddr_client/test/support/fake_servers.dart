@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ruddr_client/local_server.dart';
 import 'package:test/test.dart';
 
 export 'free_ports.dart';
@@ -11,11 +12,11 @@ export 'free_ports.dart';
 
 /// A server on [port], or with 0 on one the system gives it as it binds,
 /// that answers as Ruddr's: `ruddr.identify` with
-/// `ruddr`, once [answersAfter] completes when it's given, and every other
+/// `ruddr`, once what [answersAfter] gives for it completes, and every other
 /// call with 404. [identified] completes once it has answered.
 Future<({HttpServer server, Future<void> identified})> fakeRuddr(
   int port, {
-  Future<void>? answersAfter,
+  Future<void> Function()? answersAfter,
 }) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
   addTearDownOf(server);
@@ -27,13 +28,28 @@ Future<({HttpServer server, Future<void> identified})> fakeRuddr(
       await request.response.close();
       return;
     }
-    await answersAfter;
+    await answersAfter?.call();
     request.response.headers.contentType = ContentType.json;
     request.response.write(jsonEncode('ruddr'));
     await request.response.close();
     if (!identified.isCompleted) identified.complete();
   });
   return (server: server, identified: identified.future);
+}
+
+/// Ruddr's server as [fakeRuddr]'s, so busy that a look which waits
+/// [findWithin], begun as a call came, gives up before that call is answered.
+Future<HttpServer> busyRuddr() async {
+  final silent = await fakeRuddr(
+    0,
+    answersAfter: () => Completer<void>().future,
+  );
+  final address = Uri.parse('http://localhost:${silent.server.port}/');
+  final busy = await fakeRuddr(
+    0,
+    answersAfter: () => answersAsRuddr(address),
+  );
+  return busy.server;
 }
 
 /// A server on [port], or with 0 on one the system gives it as it binds,

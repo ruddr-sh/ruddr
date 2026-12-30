@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ruddr_client/local_server.dart' show whyNotStartedIn;
+import 'package:ruddr_client/local_server.dart'
+    show answersAsRuddr, findWithin, whyNotStartedIn;
 import 'package:ruddr_server/src/backups/way_back.dart';
 import 'package:ruddr_server/src/chats/chat_marks.dart' show MarkMaker;
 import 'package:sqlite3/sqlite3.dart' show sqlite3;
@@ -385,6 +386,87 @@ void main() {
   );
 
   group(
+    'Given data an update brought to migration 3, its copy from before that there, an install.sh waiting, and its server, so busy that an ask which waits 2 s gives up before it answers,',
+    () {
+      late String folder;
+      late WayBack wayBack;
+
+      setUp(() async {
+        folder = await _data(version: '3', notes: ['atlas']);
+        _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+        await Directory('$folder/build.old').create();
+        await _answersOnPortIn(folder, after: await _lookGivesUp());
+        wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+      });
+
+      test(
+        'when it asks itself, '
+        'then it says there that it answers (S942).',
+        () async {
+          await untilDone(wayBack.answered(), 'the update to be done');
+
+          expect(_saysDoneIn(folder), isTrue);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given data an update brought to migration 3, its copy from before that there, an install.sh waiting, and its server, which takes each ask and answers none,',
+    () {
+      late String folder;
+      late Completer<void> asked;
+
+      setUp(() async {
+        folder = await _data(version: '3', notes: ['atlas']);
+        _makeData('$folder/ruddr.db.way-back', version: '2', notes: ['atlas']);
+        await Directory('$folder/build.old').create();
+        asked = Completer<void>();
+        await _answersOnPortIn(
+          folder,
+          after: () {
+            if (!asked.isCompleted) asked.complete();
+            return Completer<void>().future;
+          },
+        );
+      });
+
+      test(
+        'when it stops while it asks itself, '
+        'then its ask ends, and nothing says that it answers (S942).',
+        () async {
+          final wayBack = await _serverWith(['1', '2', '3'], folder: folder);
+          final asks = wayBack.answered();
+          await untilDone(asked.future, 'its ask of itself');
+
+          wayBack.close();
+          await untilDone(asks, 'its ask to end');
+
+          expect(_saysDoneIn(folder), isFalse);
+        },
+      );
+
+      test(
+        'when the time in which the server before it would be back is over, '
+        'then it says that the update is done, as nobody brings that one back (S942).',
+        () async {
+          final wayBack = await _serverWith(
+            ['1', '2', '3'],
+            folder: folder,
+            takenBackBy: const Duration(seconds: 1),
+          );
+          addTearDown(wayBack.close);
+          await wayBack.keep();
+
+          await untilDone(wayBack.answered(), 'the update to be done');
+
+          expect(_saysDoneIn(folder), isTrue);
+        },
+      );
+    },
+  );
+
+  group(
     'Given data of migration 2, an install.sh waiting, and a server with migration 3 too, which kept the data as it was and answers on its port,',
     () {
       late WayBack wayBack;
@@ -468,6 +550,108 @@ void main() {
   );
 
   group(
+    'Given data of migration 2, an install.sh waiting, and a server with migration 3 too, which kept the data as it was, its start not through yet as the time in which the server before it would be back is over,',
+    () {
+      late String folder;
+      late WayBack wayBack;
+
+      setUp(() async {
+        folder = await _data(version: '2', notes: ['atlas']);
+        await writeFiles(folder, {'build.old/bundle/version': 'old'});
+        wayBack = await _serverWith(
+          ['1', '2', '3'],
+          folder: folder,
+          takenBackBy: Duration.zero,
+        );
+        addTearDown(wayBack.close);
+        await wayBack.keep();
+        await pumpEventQueue(times: 200);
+      });
+
+      test(
+        'when its start goes on, '
+        'then nothing says that the update is done, and what waits to be written waits on (S942).',
+        () async {
+          await pumpEventQueue(times: 200);
+
+          expect(
+            [_saysDoneIn(folder), wayBack.settled],
+            [false, isNotNull],
+          );
+        },
+      );
+
+      test(
+        'when its start fails, and it puts the copy back, '
+        'then the data is as it was, and nothing says that the update is done (S942).',
+        () async {
+          await wayBack.putBack();
+
+          expect(rowsOf('$folder/ruddr.db', 'note', 'text'), ['atlas']);
+          expect(_saysDoneIn(folder), isFalse);
+        },
+      );
+
+      test(
+        'when its start is through, and it can\'t reach itself, '
+        'then it says that the update is done before what waits to be written goes on (S942).',
+        () async {
+          final saidByThen = wayBack.settled!.then(
+            (_) => _saysDoneIn(folder),
+          );
+
+          unawaited(wayBack.answered());
+
+          expect(
+            await untilDone(saidByThen, 'what waits to go on'),
+            isTrue,
+          );
+        },
+      );
+
+      test(
+        'when its start is through, and it answers itself, '
+        'then it asked once all the same, and says that the update is done (S942).',
+        () async {
+          var asks = 0;
+          await _answersOnPortIn(folder, after: () async => asks++);
+
+          await untilDone(wayBack.answered(), 'the update to be done');
+
+          expect((_saysDoneIn(folder), asks), (true, 1));
+        },
+      );
+    },
+  );
+
+  test(
+    'Given data of migration 2, an install.sh waiting, and a server with migration 3 too, which kept the data as it was, another program answering on its port, '
+    'when it asks itself, and the time in which the server before it would be back is over before it asks again, '
+    'then it asks no more, and says that the update is done (S942).',
+    () async {
+      final folder = await _data(version: '2', notes: ['atlas']);
+      await writeFiles(folder, {'build.old/bundle/version': 'old'});
+      final wayBack = await _serverWith(
+        ['1', '2', '3'],
+        folder: folder,
+        takenBackBy: const Duration(milliseconds: 500),
+      );
+      addTearDown(wayBack.close);
+      var asks = 0;
+      await _answersOnPortIn(
+        folder,
+        name: 'weather',
+        after: () async => asks++,
+      );
+      await wayBack.keep();
+
+      await untilDone(wayBack.answered(), 'the update to be done');
+
+      expect((_saysDoneIn(folder), asks), (true, 1));
+    },
+  );
+
+  group(
     'Given data of migration 2, and a server with migration 3 too, whose port could not be written, and no server before it that comes back in time,',
     () {
       late String folder;
@@ -503,7 +687,7 @@ void main() {
 
           await untilDone(wayBack.answered(), 'the update to be done');
 
-          expect(File('$folder/build.old/.answered').existsSync(), isTrue);
+          expect(_saysDoneIn(folder), isTrue);
         },
       );
     },
@@ -676,6 +860,58 @@ void main() {
   );
 
   test(
+    'Given a server so busy that an ask which waits 2 s gives up before it answers, its port in its data folder, '
+    'when install.sh asks whether it answers, with 100 s left, '
+    'then it does (S942).',
+    () async {
+      final folder = await scratchFolder('way-back');
+      await _answersOnPortIn(folder, after: await _lookGivesUp());
+
+      final answers = await answersIn(
+        folder,
+        within: answerWithinOf({'ANSWER_WITHIN': '100'}),
+      );
+
+      expect(answers, isTrue);
+    },
+  );
+
+  test(
+    'Given an install.sh waiting for its server, which said that the update is done, and answers nobody since, '
+    'when it asks whether that server answers, with an hour left, '
+    'then it does, and the ask waits for nothing (S942).',
+    () async {
+      final folder = await scratchFolder('way-back');
+      await writeFiles(folder, {'build.old/.answered': ''});
+      await _answersOnPortIn(folder, after: () => Completer<void>().future);
+
+      final answers = await untilDone(
+        answersIn(folder, within: const Duration(hours: 1)),
+        'the ask to end',
+      );
+
+      expect(answers, isTrue);
+    },
+  );
+
+  test(
+    'Given a data folder whose port another program answers on, '
+    'when install.sh asks whether its server answers, with an hour left, '
+    'then it doesn\'t, and the ask waits for nothing (S942).',
+    () async {
+      final folder = await scratchFolder('way-back');
+      await _answersOnPortIn(folder, name: 'weather');
+
+      final answers = await untilDone(
+        answersIn(folder, within: const Duration(hours: 1)),
+        'the ask to end',
+      );
+
+      expect(answers, isFalse);
+    },
+  );
+
+  test(
     'Given a data folder whose server is stopped, its last port there, '
     'when install.sh asks whether it answers, '
     'then it doesn\'t.',
@@ -685,7 +921,10 @@ void main() {
       await writeFiles(folder, {'port': '${closed.port}\n'});
       await closed.close();
 
-      final answers = await answersIn(folder);
+      final answers = await untilDone(
+        answersIn(folder, within: const Duration(hours: 1)),
+        'the ask to end',
+      );
 
       expect(answers, isFalse);
     },
@@ -752,18 +991,38 @@ void _addNote(String path, String text) {
   }
 }
 
-/// A server that answers as Ruddr's until the test ends, its port in the data
-/// folder [folder].
-Future<void> _answersOnPortIn(String folder) async {
+/// A server that answers as the one that names itself [name], Ruddr's unless
+/// given, until the test ends, each answer [after] what's given, its port in the
+/// data folder [folder].
+Future<void> _answersOnPortIn(
+  String folder, {
+  String name = 'ruddr',
+  Future<void> Function()? after,
+}) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   server.listen((request) async {
+    await after?.call();
     request.response
       ..headers.contentType = ContentType.json
-      ..write('"ruddr"');
+      ..write('"$name"');
     await request.response.close();
   });
   await writeFiles(folder, {'port': '${server.port}\n'});
+}
+
+/// Whether the server said, in the data folder [folder], to the install.sh that
+/// waits for it that the update is done.
+bool _saysDoneIn(String folder) =>
+    File('$folder/build.old/.answered').existsSync();
+
+/// What a busy server's answer waits for: a look begun as it was asked, which
+/// waits [findWithin], giving up on one that never answers.
+Future<Future<void> Function()> _lookGivesUp() async {
+  final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(silent.close);
+  final address = Uri.parse('http://localhost:${silent.port}/');
+  return () => answersAsRuddr(address);
 }
 
 /// The way back of a server with [migrations], and with the empty folders of

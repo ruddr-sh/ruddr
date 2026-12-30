@@ -48,7 +48,8 @@
 #   for that copy, the install stops before it changes anything.
 # - The install waits for its answer, ANSWER_WITHIN seconds at most, 120
 #   unless named: on a busy PC, with 120 MB of data, a server answers in under
-#   2 s, its migrations applied (S809), and a longer migration has the rest.
+#   2 s, its migrations applied (S809), and a longer migration has the rest. A
+#   server that's there and busy has all of it for its one answer (S942).
 # - One that ends, or hasn't answered by then, is taken back: it's stopped,
 #   what build.old/ holds and the database's copy go back, what the install
 #   added where there was none goes, and the server before it starts again.
@@ -572,11 +573,11 @@ take_up() {
   if [ -e "$old/.answered" ]; then keep_new; else put_back; fi
 }
 
-# How long this machine has been up, in seconds: setting its clock changes no
-# wait.
+# How long this machine has been up, in hundredths of a second: setting its
+# clock changes no wait.
 up() {
   read -r since rest < /proc/uptime
-  printf '%s' "${since%%.*}"
+  printf '%s' "${since%.*}${since#*.}"
 }
 
 # Whether the server the service started has ended, as systemd has it,
@@ -594,23 +595,56 @@ ended() {
 # The service's log, which its user's journal may keep by its unit alone.
 log="journalctl --user-unit=ruddr-server"
 
-# Waits for the server the service started to answer, asked by the one in
-# $bundle; $why says how one that doesn't fared.
+# Whether the new server said that the update is done, its start through: once it
+# answered, or once its time was over with no answer (WayBack.answered). From then
+# on what you do is in the data, so nothing ends that server, whatever comes
+# after, and nobody needs to ask it (S862; S871; S942).
+said_done() {
+  [ -e "$old/.answered" ]
+}
+
+# Asks the server the service started whether it answers, by the one in
+# $bundle, which waits for that answer $1 s at most: a busy server takes its
+# time, and one that isn't there refuses at once (S942). It's a job that sh
+# waits for, so that a stop asked of this script ends it ($asking, below): sh
+# hears a signal only after a command it runs itself.
+asking=""
+asks() {
+  (cd "$bundle" && ANSWER_WITHIN=$1 exec ./bundle/bin/main --answers "$service_dir") \
+    > /dev/null 2>&1 9<&- &
+  asking=$!
+  # Stopped before its number was known.
+  [ -z "$cut" ] || kill "$asking" 2> /dev/null || :
+  if wait "$asking"; then
+    asking=""
+    return 0
+  fi
+  asking=""
+  return 1
+}
+
+# Waits for the server the service started to answer; $why says how one that
+# doesn't fared. Nothing is asked once the time is over, or once this install
+# was stopped.
 cut=""
 answered() {
-  deadline=$(($(up) + answer_within))
-  while ! (cd "$bundle" && ./bundle/bin/main --answers "$service_dir") > /dev/null 2>&1; do
+  deadline=$(($(up) + answer_within * 100))
+  while ! said_done; do
     if ended; then
       why="ended as it started"
       return 1
-    elif [ -n "$cut" ]; then
+    fi
+    # After that look, which a busy machine can hold up.
+    left=$((deadline - $(up)))
+    if [ -n "$cut" ]; then
       why="hadn't answered when this install was stopped"
       return 1
-    elif [ "$(up)" -ge "$deadline" ]; then
+    elif [ "$left" -le 0 ]; then
       why="hadn't answered after $answer_within s"
       return 1
     fi
-    sleep 1
+    if asks "$(((left + 99) / 100))"; then return 0; fi
+    [ -n "$cut" ] || sleep 1
   done
 }
 
@@ -1030,7 +1064,7 @@ short=$(cd "$bundle" && ./bundle/bin/main --update-room "$service_dir" 2> /dev/n
 # From here on, a stop asked of this script, as the app asks of one that takes
 # too long, waits for the swap, then takes the update back.
 cut=""
-trap 'cut=1' HUP INT TERM
+trap 'cut=1; [ -z "$asking" ] || kill "$asking" 2> /dev/null || :' HUP INT TERM
 
 # Everything is staged: stop the service, when it's installed, and swap.
 stopped=""
@@ -1103,9 +1137,14 @@ fi
 
 # Takes the update back, as its server $1: that server is killed, since
 # nothing it holds stays, then what ran before it comes back and answers.
-# Why is a line of its own, before what it comes to, which the app shows.
+# Why is a line of its own, before what it comes to, which the app shows. One
+# that said that the update is done, as take_up has it, is never taken back: this
+# fails, and that server runs on, or, where it said so as it was killed, is
+# started again.
+unstarted=""
 take_back() {
   its_log="Its log: $log"
+  if said_done; then return 1; fi
   "$systemctl" --user kill --signal=KILL "$unit" > /dev/null 2>&1 || :
   if ! "$systemctl" --user stop "$unit"; then
     printf '%s\n' "The new server $1." \
@@ -1113,7 +1152,12 @@ take_back() {
     return
   fi
   "$systemctl" --user reset-failed "$unit" > /dev/null 2>&1 || :
-  rm -f "$old/.answered"
+  # That server is gone, so it says nothing more.
+  if said_done; then
+    keep_new || :
+    "$systemctl" --user start "$unit" || unstarted=1
+    return 1
+  fi
   # Why, where the server said it (sayNotStarted, way_back.dart).
   said=$(cat "$not_started" 2> /dev/null) || said=""
   printf '%s\n' "The new server $1${said:+, as $said}." >&2
@@ -1138,19 +1182,21 @@ rm -f "$not_started"
 status=0
 { "$systemctl" --user enable "$unit" &&
   "$systemctl" --user restart "$unit"; } || status=$?
+fared=""
 if [ "$status" -ne 0 ]; then
-  take_back "couldn't be started"
+  fared="couldn't be started"
+else
+  status=1
+  printf '%s\n' "Waiting for the new server to answer, $answer_within s at most"
+  answered || fared=$why
+fi
+if [ -n "$fared" ] && take_back "$fared"; then
   rm -rf "$unpacked"
   exit "$status"
 fi
-printf '%s\n' "Waiting for the new server to answer, $answer_within s at most"
-if ! answered; then
-  take_back "$why"
-  rm -rf "$unpacked"
-  exit 1
-fi
 # What can't go now goes at the next start, as the new server has started.
-keep_new || :
+# Nothing is left to do where take_back kept it.
+[ ! -d "$old" ] || keep_new || :
 trap - HUP INT TERM
 if [ -n "$cli_kept" ]; then
   printf '%s\n' "install.sh: putting $cli in $bin_home failed; the server runs, but its agents can't call it. Run the install again." >&2
@@ -1187,6 +1233,10 @@ rm -rf "$unpacked"
 if [ "$("$loginctl" show-user "$user" --property=Linger --value 2>/dev/null)" != yes ] &&
   ! "$loginctl" enable-linger "$user"; then
   printf '%s\n' "install.sh: Ruddr stops when you log out. To keep it running, run: loginctl enable-linger $user" >&2
+fi
+if [ -n "$unstarted" ]; then
+  printf '%s\n' "install.sh: The update is installed, with your data, but its server couldn't be started. $its_log" >&2
+  exit 1
 fi
 printf '%s\n' "Ruddr's server is installed and running. Your data is in $service_dir."
 

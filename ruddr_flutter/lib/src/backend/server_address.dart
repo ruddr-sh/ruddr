@@ -74,7 +74,7 @@ LocalServer? localServerFor({
   required TargetPlatform platform,
   required Map<String, String> environment,
   List<int> ports = serverPorts,
-  Duration within = findWithin,
+  Duration within = lookWithin,
 }) {
   if (defined.isNotEmpty) return null;
   final macOS = platform == TargetPlatform.macOS;

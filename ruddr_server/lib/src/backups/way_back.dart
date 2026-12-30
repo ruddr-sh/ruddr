@@ -85,7 +85,8 @@ final class WayBack {
   /// replaces, until the new server has answered.
   static const installName = 'build.old';
 
-  /// The file there by which the new server says that it answers.
+  /// The file there by which the new server says that the update is done
+  /// ([answered]): its being there is the word, whatever is in it (S942).
   static const answeredName = '.answered';
 
   /// The file there that says this install's copy was made ([_isCopied]), and
@@ -116,16 +117,16 @@ final class WayBack {
   var _comesBack = false;
   final _settled = Completer<void>();
 
-  /// Ends the wait for the update once [takenBackBy] passed, when it's
-  /// [_over].
-  Timer? _limit;
-  var _over = false;
+  /// How long this server has run since it kept the data ([keep]).
+  final _since = Stopwatch();
+
+  /// Done once the server stops, which ends the ask that waits for its answer
+  /// ([answered]).
+  final _stops = Completer<void>();
 
   /// Done once what's written to the data stays, as the update is
   /// ([answered]): until then the copy can come back over it, and a call that
-  /// writes would be lost with no word (S871; holdWrites). Past [takenBackBy]
-  /// with this server still here, nobody takes it back, and it's done too, as
-  /// for one that can't reach itself, which its log says. Null with no copy
+  /// writes would be lost with no word (S871; holdWrites). Null with no copy
   /// that could, as where the server had nothing to migrate. It fails with
   /// [UpdateUndone] once the server stops first ([close]).
   Future<void>? get settled => _comesBack ? _settled.future : null;
@@ -233,15 +234,7 @@ final class WayBack {
     if (why != null || !underWay) return why;
     // One from an earlier start too, whose update isn't done.
     _comesBack = File(_underWay).existsSync() && !_leftAsItWas;
-    _limit = Timer(takenBackBy, () {
-      _over = true;
-      log(
-        'it isn\'t told as done after ${takenBackBy.inSeconds} s, and the '
-        'version before isn\'t back: what you do from here on is kept, and '
-        'what waited for it goes on',
-      );
-      stays();
-    });
+    _since.start();
     return null;
   }
 
@@ -330,21 +323,57 @@ final class WayBack {
   /// port in its data folder ([_servesIn]), then says so, which ends the
   /// update: to the install.sh that waits for it, or the next start's where
   /// that one was cut short; else the copy becomes the one from before the
-  /// update. One that never answers says nothing while the server before it
-  /// can still come back; past [takenBackBy], nobody brings that one back, and
-  /// with this one still here the update is done too (S862), so that no later
-  /// start takes the copy for one to put over newer data. The wait ends with
-  /// [close].
+  /// update. One ask waits for its answer as long as the update can: a server
+  /// that reads every chat is so busy that its own answer takes many seconds to
+  /// come round, and one asked anew every other second had none in 120 s (S942).
   ///
-  /// It's asked only past the last step that the server's start awaits (`run`,
-  /// server.dart): one that throws before it takes the update back.
+  /// One that never answers says nothing while the server before it can still
+  /// come back; past [takenBackBy] since it kept the data, and one ask at the
+  /// least, nobody brings that one back, and with this one still here the update
+  /// is done too (S862), so that no later start takes the copy for one to put
+  /// over newer data. With no update under way it asks until it answers. The
+  /// wait ends with [close].
+  ///
+  /// It's the one place that says so, called past the last step that the
+  /// server's start awaits (`run`, server.dart): a start that isn't through has
+  /// said nothing, however long it takes, so one that fails is taken back. Only
+  /// once it's said does what's written stay ([settled]): an install.sh that a
+  /// busy machine held up goes by that word alone (S942).
   ///
   /// Throws [FileSystemException] when it couldn't be said.
   Future<void> answered() async {
-    while (!await _servesIn(_folder) && !_over) {
+    final limited = underWay;
+    var within = takenBackBy - _since.elapsed;
+    if (within < findWithin) within = findWithin;
+    var answers = false;
+    do {
+      answers = await _servesIn(
+        _folder,
+        within: within,
+        unless: _stops.future,
+      );
       if (_closed) return;
+      if (answers) break;
       await Future<void>.delayed(_askAgain);
+      if (_closed) return;
+      within = takenBackBy - _since.elapsed;
+    } while (!limited || within > Duration.zero);
+    await _saysDone();
+    if (!answers) {
+      log(
+        'it isn\'t told as done after ${takenBackBy.inSeconds} s, and the '
+        'version before isn\'t back: what you do from here on is kept, and '
+        'what waited for it goes on',
+      );
     }
+    stays();
+  }
+
+  /// Says that the update is done, where the next start and an install.sh go by
+  /// it. From then on neither puts the copy back over your data.
+  ///
+  /// Throws [FileSystemException] when it couldn't be said.
+  Future<void> _saysDone() async {
     if (installing) {
       await File(
         '$_folder/$installName/$answeredName',
@@ -352,16 +381,14 @@ final class WayBack {
     } else if (File(_underWay).existsSync()) {
       await File(_underWay).rename(_kept);
     }
-    final said = File('$_folder/$notStartedFileName');
-    if (await said.exists()) await said.delete();
-    stays();
+    final failed = File('$_folder/$notStartedFileName');
+    if (await failed.exists()) await failed.delete();
   }
 
   /// Has what's written from here on stay ([settled]): the update is done, or
   /// the server goes on though that couldn't be said.
   void stays() {
     if (_settled.isCompleted) return;
-    _limit?.cancel();
     _comesBack = false;
     _settled.complete();
   }
@@ -392,7 +419,7 @@ final class WayBack {
   /// none of them.
   void close() {
     _closed = true;
-    _limit?.cancel();
+    if (!_stops.isCompleted) _stops.complete();
     _standing?.cancel();
     if (!_settled.isCompleted) {
       _settled
@@ -457,8 +484,23 @@ Future<void> sayNotStarted(String folder, String why) async {
 
 /// The argument that runs the server's binary as install.sh's ask of the
 /// server it started (S814): `bundle/bin/main --answers <data folder>`,
-/// which ends well once that one answers ([answersIn]).
+/// which ends well once that one answers ([answersIn]), within the seconds
+/// that install still waits ([answerWithinVariable]).
 const answersArgument = '--answers';
+
+/// The variable that says how many seconds [answersArgument]'s ask may wait for
+/// its answer (S942): install.sh's own, with what's left of its time. Not an
+/// argument: a server from before it would take one more for a start's own, and
+/// start.
+const answerWithinVariable = 'ANSWER_WITHIN';
+
+/// How long an ask that [environment] comes with may wait ([answersIn]):
+/// [findWithin] where it says none.
+Duration answerWithinOf(Map<String, String> environment) =>
+    switch (int.tryParse(environment[answerWithinVariable] ?? '')) {
+      final said? => Duration(seconds: said),
+      null => findWithin,
+    };
 
 /// The argument that runs the server's binary as install.sh's look at the
 /// room for the copy an update keeps (S814): `bundle/bin/main --update-room
@@ -497,21 +539,29 @@ Future<String?> whyNotBackOnData(
 }
 
 /// Whether the server that serves on the data folder [folder] answers
-/// ([_servesIn]); one an install put in, only once it said so itself, its
-/// whole start gone through ([WayBack.answered]).
-Future<bool> answersIn(String folder) async {
+/// ([_servesIn]) within [within]; for one an install put in, whether it said so
+/// itself, its whole start gone through ([WayBack.answered]), and nobody asks it.
+Future<bool> answersIn(String folder, {Duration within = findWithin}) async {
   final install = '$folder/${WayBack.installName}';
-  if (Directory(install).existsSync() &&
-      !File('$install/${WayBack.answeredName}').existsSync()) {
-    return false;
+  if (Directory(install).existsSync()) {
+    return File('$install/${WayBack.answeredName}').existsSync();
   }
-  return _servesIn(folder);
+  return _servesIn(folder, within: within);
 }
 
-/// Whether a server answers on the port in the data folder [folder], as the
-/// app asks it who it is ([answersAsRuddr]).
-Future<bool> _servesIn(String folder) async {
+/// Whether a server answers on the port in the data folder [folder] within
+/// [within], as the app asks it who it is ([answersAsRuddr]); not once
+/// [unless] is done first.
+Future<bool> _servesIn(
+  String folder, {
+  required Duration within,
+  Future<void>? unless,
+}) async {
   final port = portIn(folder);
   return port != null &&
-      await answersAsRuddr(Uri.parse('http://localhost:$port/'));
+      await answersAsRuddr(
+        Uri.parse('http://localhost:$port/'),
+        within: within,
+        unless: unless,
+      );
 }
