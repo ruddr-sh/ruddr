@@ -13,6 +13,9 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/code_grammar.dart' show CodeGrammar;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewLineKind;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayLine;
+import 'package:ruddr_flutter/src/shell/page_blocks.dart'
+    show PageLook, ReviewBlockRow;
+import 'package:ruddr_flutter/src/shell/page_card.dart' show PageCardView;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show CardFoot, CommitWaits, NoteCard, PageBar;
 import 'package:ruddr_flutter/src/shell/margin.dart'
@@ -538,7 +541,9 @@ String _textsOf(WidgetTester tester, Finder finder) {
 /// sign and its text read, then what stands at its end, as show diff; a
 /// fold as how many lines it folds, a reviewed change that only removes
 /// lines as how many it removes, a file's head as its path and how many
-/// changes show.
+/// changes show; a block of a Markdown file's page as its sign and its words,
+/// those that went of them in `[-…-]` and those that came in `{+…+}`
+/// ([wordsAsMarked]).
 List<String> codeShown(WidgetTester tester) => codeShownIn(tester, reviewCode);
 
 /// What [codeShown] reads, in the code [code] finds.
@@ -549,6 +554,7 @@ List<String> codeShownIn(WidgetTester tester, Finder code) {
       (widget) =>
           widget is ReviewLineRow ||
           widget is ReviewPhoneLine ||
+          widget is ReviewBlockRow ||
           widget is ReviewFoldRow ||
           widget is ReviewRemovedRow ||
           widget is ReviewHeadRow,
@@ -570,8 +576,9 @@ String _rowTextsOf(WidgetTester tester, Finder row) {
         of: row,
         matching: find.byType(OnItsWayLine),
       ).evaluate().isEmpty) {
+    final lines = fold.hides ?? fold.lines;
     return [
-      '${withThousands(fold.lines)} ${fold.lines == 1 ? 'line' : 'lines'}',
+      '${withThousands(lines)} ${lines == 1 ? 'line' : 'lines'}',
       ?(scope?.trim() ?? symbol),
     ].join(' ');
   }
@@ -581,9 +588,59 @@ String _rowTextsOf(WidgetTester tester, Finder row) {
   return [
     line.numberShown,
     line.signShown,
-    _textsOf(tester, row),
+    if (tester.widget(row) is ReviewBlockRow)
+      _blockTextsOf(tester, row)
+    else
+      _textsOf(tester, row),
   ].where((text) => text.trim().isNotEmpty).join(' ');
 }
+
+/// Every text of the page's block [row] finds, joined by spaces, its words as
+/// their grounds mark them ([wordsAsMarked]).
+String _blockTextsOf(WidgetTester tester, Finder row) {
+  final palette = Palette.of(tester.element(row));
+  return [
+    for (final text in tester.widgetList<RichText>(
+      descendant(of: row, matching: find.byType(RichText)),
+    ))
+      _groundedIn(text.text, {
+        PageLook.wentGround(palette): '-',
+        PageLook.cameGround(palette): '+',
+      }).map(wordsAsMarked).join(),
+  ].where((text) => text.trim().isNotEmpty).join(' ');
+}
+
+/// [span]'s runs of words, each with the mark its ground has among [marks],
+/// none for any other.
+List<(String, String)> _groundedIn(InlineSpan span, Map<Color, String> marks) {
+  final runs = <(String, String)>[];
+  void walk(InlineSpan each, Color? around) {
+    if (each is! TextSpan) return;
+    final ground = each.style?.backgroundColor ?? around;
+    if (each.text case final text? when text.isNotEmpty) {
+      final mark = marks[ground] ?? '';
+      if (runs.lastOrNull case (final last, final words) when last == mark) {
+        runs.last = (mark, '$words$text');
+      } else {
+        runs.add((mark, text));
+      }
+    }
+    for (final child in each.children ?? const <InlineSpan>[]) {
+      walk(child, ground);
+    }
+  }
+
+  walk(span, null);
+  return runs;
+}
+
+/// A run of a page's words as its test reads it: in `[-…-]` where its mark says
+/// that it went, in `{+…+}` where it came.
+String wordsAsMarked((String, String) run) => switch (run) {
+  ('-', final words) => '[-$words-]',
+  ('+', final words) => '{+$words+}',
+  (_, final words) => words,
+};
 
 /// The room of the end of the file at [path] under its last line, its
 /// words none (review-eof/p1 A).
@@ -1175,9 +1232,9 @@ Finder get commitWaits => inReview(find.text(CommitWaits.words));
 // The review on the phone (A103).
 
 /// Opens Design pages on the phone, on [backend], the phone [size] if
-/// given, else the drawings', and taps the review's card's Open review,
-/// which opens the review full screen on its list, and waits out what that
-/// moves.
+/// given, else the drawings', and taps the review's card's Open review, or a
+/// chat's work's line, which opens the review full screen on its list, and
+/// waits out what that moves.
 Future<void> openReviewOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
@@ -1192,7 +1249,15 @@ Future<void> openReviewOnPhone(
     overrides: overrides,
   );
   await showChat(tester, ReviewPage.chat.id);
-  await tester.tap(find.text('Open review'));
+  final card = find.text('Open review');
+  await tester.tap(
+    card.evaluate().isNotEmpty
+        ? card
+        : descendant(
+            of: find.byType(PageCardView),
+            matching: find.text('Its work'),
+          ),
+  );
   await letPageOpen(tester);
 }
 

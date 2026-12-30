@@ -3404,17 +3404,25 @@ final class ServerBackend implements Backend {
           if (!now.texts.containsKey(blob) && textsAsked.add(blob)) blob,
       ];
       if (blobs.isEmpty) return;
+      void came(Map<String, String> read) {
+        textsAsked.removeAll(blobs);
+        final shown = review;
+        if (shown == null) return;
+        final given = shown
+            .withTexts(read)
+            .withTextsFailed(blobs.where((blob) => !read.containsKey(blob)));
+        if (identical(given, shown)) return;
+        review = given;
+        if (!out.isClosed) out.add(given);
+      }
+
       unawaited(
-        _api.reviewTexts(page.value, blobs).then((texts) {
-          final read = {for (final text in texts) text.blob: text.text};
-          textsAsked.removeAll(blobs);
-          final shown = review;
-          if (shown == null) return;
-          final given = shown.withTexts(read);
-          if (identical(given, shown)) return;
-          review = given;
-          if (!out.isClosed) out.add(given);
-        }, onError: (Object _) => textsAsked.removeAll(blobs)),
+        _api
+            .reviewTexts(page.value, blobs)
+            .then(
+              (texts) => came({for (final text in texts) text.blob: text.text}),
+              onError: (Object _) => came(const {}),
+            ),
       );
     }
 

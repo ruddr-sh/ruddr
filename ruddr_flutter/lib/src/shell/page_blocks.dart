@@ -1,0 +1,1214 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:ruddr_client/markdown_file.dart';
+
+import '../model/code_grammar.dart' show CodeGrammar, grammarOfFence;
+import '../model/highlight.dart' show CodeToken;
+import '../model/page_change.dart';
+import '../model/review.dart' show CodeTokens, ReviewLineKind;
+import '../theme/highlight.dart' show codeSpan;
+import '../theme/palette.dart';
+import '../theme/tokens.dart';
+import '../widgets/whole_pixels.dart';
+import '../widgets/zoom.dart';
+import 'alert_head.dart';
+import 'code_layout.dart' show CodeEnds;
+import 'code_wrap.dart' show codeAdvanceOf, codeSliceOf;
+import 'decision_view.dart' show ChoiceMark;
+import 'message_text.dart' show LineMarksDrawn, ListMark;
+import 'review_code.dart';
+
+// A Markdown file's page as a review's code draws it (review.md, *A Markdown
+// file reads as its page*; design page 143's `.bk`), a block a row of the
+// code's own ([CodeBlock]): its words as a message draws its own
+// ([LineMarksDrawn]), at the page's sizes (`markdownPageStyle`). How tall each
+// stands is told from its words, before it's built, as a line's is.
+
+/// How a block's words are set (`markdownPageStyle`): their type, the room over
+/// and under them, and the ink they stand in, the page's own for none.
+@immutable
+class _Set {
+  const _Set(
+    this.size,
+    this.height, {
+    this.over = 5,
+    this.under = 5,
+    this.weight = FontWeight.w400,
+    this.spacing = 0,
+    this.code = false,
+  });
+
+  final double size;
+  final double height;
+  final double over;
+  final double under;
+  final FontWeight weight;
+  final double spacing;
+  final bool code;
+
+  static const _words = _Set(14.5, 1.6);
+  static const _code = _Set(13, 1.5, code: true);
+  static const _row = _Set(12.5, 1.6);
+  static const _headRow = _Set(12.5, 1.6, weight: FontWeight.w600);
+  static const _headings = [
+    _Set(24, 1.25, over: 17, under: 9, weight: FontWeight.w600, spacing: -.24),
+    _Set(18, 1.3, over: 17, weight: FontWeight.w600, spacing: -.18),
+    _Set(15.5, 1.4, over: 15, weight: FontWeight.w600, spacing: -.155),
+    _Set(14.5, 1.5, over: 13, weight: FontWeight.w600, spacing: -.145),
+  ];
+
+  static _Set of(MarkdownBlock block) => switch (block) {
+    MarkdownHeading(:final level) => _headings[math.min(level, 4) - 1],
+    MarkdownRow(:final isHead) => isHead ? _headRow : _row,
+    MarkdownCodeLine() => _code,
+    _ => _words,
+  };
+
+  /// A line of it as tall as it's set, whatever stands in it, as code among its
+  /// words.
+  double get line => size * height;
+
+  TextStyle style(Color ink) => TextStyle(
+    fontFamily: code ? Fonts.code : Fonts.ui,
+    fontFamilyFallback: Fonts.fallback,
+    fontSize: size,
+    height: height,
+    leadingDistribution: TextLeadingDistribution.even,
+    fontWeight: weight,
+    letterSpacing: spacing,
+    color: ink,
+  );
+
+  StrutStyle get strut => StrutStyle(
+    fontFamily: code ? Fonts.code : Fonts.ui,
+    fontSize: size,
+    height: height,
+    leadingDistribution: TextLeadingDistribution.even,
+    leading: 0,
+    forceStrutHeight: true,
+  );
+}
+
+/// Where a block stands in its row, in the page's own pixels: how [tall] the
+/// row is, its words from [top] down, their first line [line] tall, and each of
+/// its texts from its [lefts] in, as wide as its [widths], a table's row's one
+/// for each cell.
+@immutable
+class PageStood {
+  const PageStood({
+    required this.tall,
+    required this.top,
+    required this.line,
+    required this.lefts,
+    required this.widths,
+    required this.card,
+    this.named = 0,
+    double? first,
+  }) : first = first ?? top;
+
+  final double tall;
+  final double top;
+  final double line;
+
+  /// Where the first line it draws stands, whose level its gutter takes: its
+  /// words', or an alert's name's, over them; and the room that name takes.
+  final double first;
+  final double named;
+  final List<double> lefts;
+  final List<double> widths;
+
+  /// The ground of the code block or the table it's in, across; none for any
+  /// other.
+  final ({double left, double width})? card;
+}
+
+/// One of the two ways an edited block shows, or a block's only one: its diff,
+/// what went beside what came, or as it reads now; and what its end says, show
+/// diff or hide diff where it's shown, and in how many places its change stands.
+typedef PageForm = ({bool diff, bool shown, int? same});
+
+/// How a page's blocks are set on the screen: their colours, the scale of their
+/// text, and the room show diff and a same change's count take at an end. It
+/// says how tall each block stands across a pane, each worked out once for a
+/// width.
+@immutable
+class PageLook {
+  PageLook({
+    required this.palette,
+    required this.scaler,
+    this.ends = CodeEnds.none,
+    this.gutter = CodeGutter.page,
+    this.zoom = codeScale,
+  });
+
+  final Palette palette;
+  final TextScaler scaler;
+  final CodeEnds ends;
+  final CodeGutter gutter;
+
+  /// How many of the pane's points one of its pixels is.
+  final double zoom;
+
+  /// How wide a page's words stand at most (`.bk > .in`).
+  static const widest = 748.0;
+
+  /// How far a list's item and a quote hold their words in, and how wide a
+  /// quote's bar is.
+  static const itemIn = 20.0;
+  static const quoteIn = 10.0;
+  static const quoteBar = 2.0;
+
+  /// A code block's room beside its lines and over its first, and how wide it
+  /// stands at least; a table's, and that after each cell.
+  static const codeBeside = 12.0;
+  static const codeOver = 7.0;
+  static const codeLeast = 330.0;
+  static const tableBeside = 10.0;
+  static const tableOver = 4.0;
+  static const cellOver = 4.0;
+  static const cellUnder = 5.0;
+  static const cellAfter = 14.0;
+
+  /// The room under an alert's name, over its words (A714).
+  static const alertUnder = 4.0;
+
+  /// The room the name of [block]'s alert takes over its words, where one begins
+  /// with it, at [scaler].
+  static double _namedOver(PageBlock block, TextScaler scaler) =>
+      block.alert == null
+      ? 0
+      : AlertHead.heightOf(_Set._words.style(const Color(0xff000000)), scaler) +
+            alertUnder;
+
+  /// Where a [block] with this room [over] its words begins to be drawn: its
+  /// code block's or its table's ground, else its words.
+  static double _beginsAt(MarkdownBlock block, double over) => switch (block) {
+    MarkdownCodeLine() => over - codeOver,
+    MarkdownRow() => over - cellOver - tableOver,
+    _ => over,
+  };
+
+  /// How far apart two items of one list stand, half over and half under.
+  static const itemsApart = 2.0;
+  static const ruleTall = 21.0;
+
+  final _stood = Expando<Map<(double, PageForm), PageStood>>(
+    'where a block stands',
+  );
+  final _columns = Expando<(double, List<double>)>("a table's columns");
+  final _wide = Expando<List<double>>("how wide a table's cells stand");
+
+  /// In how many widths and forms a block's places are kept: past them, as its
+  /// pane is dragged through many, the older go.
+  static const _kept = 12;
+  final _tokens = Expando<Map<PagePart, List<CodeToken>>>("a code's colours");
+
+  /// The room for a block's words in a pane [across] wide, in the page's own
+  /// pixels.
+  double roomIn(double across) => math.max(
+    0,
+    math.min(widest, across / zoom - gutter.textStart - gutter.end),
+  );
+
+  /// How [row] shows at rest, or, while its change folds away or opens back,
+  /// how it shows once [diff] or as it reads now.
+  PageForm formOf(CodeBlock row, {required bool diff, bool says = true}) {
+    final edits = row.stands == PageStands.edited;
+    return (
+      diff: diff || !edits,
+      shown: says && (diff ? row.saysHide : row.saysShow) && row.saysDiff,
+      same: row.same,
+    );
+  }
+
+  /// Where [row]'s words stand in a pane [across] wide, as it shows in [form].
+  PageStood stoodOf(CodeBlock row, double across, PageForm form) {
+    final room = roomIn(across);
+    final stood = _stood[row.part] ??= {};
+    if (stood[(room, form)] case final kept?) return kept;
+    if (stood.length >= _kept) stood.clear();
+    return stood[(room, form)] = _measure(row, room, form);
+  }
+
+  /// How far down [row], in a pane [across] wide, what's [tall] in its gutter
+  /// stands, level with its first line, in its own pixels.
+  double levelOf(CodeBlock row, double across, double tall) {
+    final PageStood(:first, :line) = stoodOf(
+      row,
+      across,
+      formOf(row, diff: true),
+    );
+    return first + (line - tall) / 2;
+  }
+
+  /// How tall [row] stands in a pane [across] wide, in the pane's points: at
+  /// rest; or, while its change's mark or its diff moves, as far as they have.
+  double heightOf(CodeBlock row, double across) {
+    double tall({required bool diff, required bool says}) =>
+        stoodOf(row, across, formOf(row, diff: diff, says: says)).tall;
+    final folded = row.folded;
+    final marked = row.markedBy;
+    double shown({required bool diff}) => tall(diff: diff, says: false);
+    final double height;
+    if (row.stands == PageStands.gone || row.stands == PageStands.same) {
+      height = tall(diff: true, says: false);
+    } else {
+      final before = folded < 1 ? shown(diff: true) : 0.0;
+      final after = folded > 0 ? shown(diff: false) : 0.0;
+      height = before + (after - before) * folded;
+    }
+    if (!row.first || (folded <= 0 && marked <= 0)) return height * zoom;
+    // What show diff takes, or hide diff, as far as its room stands.
+    final shows = row.saysShow && folded > 0
+        ? (tall(diff: false, says: true) - shown(diff: false)) * folded
+        : 0.0;
+    final hides = row.saysHide && folded < 1
+        ? (tall(diff: true, says: true) - shown(diff: true)) *
+              marked *
+              (1 - folded)
+        : 0.0;
+    return (height + shows + hides) * zoom;
+  }
+
+  /// About how tall [row] stands, as far as the length of its words tells.
+  double estimateOf(CodeBlock row, double across) {
+    final block = row.part.block;
+    final set = _Set.of(block.block);
+    final (:over, :under) = _roomOf(row.part, set);
+    final room = math.max(1.0, roomIn(across) - _inOf(block.block));
+    final count = block.words.fold(
+      0,
+      (most, words) => math.max(most, words.text.length),
+    );
+    // A letter is about half as wide as its type is tall.
+    final letters = math.max(1.0, room / (scaler.scale(set.size) * .5));
+    final lines = math.max(1, (count / letters).ceil());
+    final named = _namedOver(row.part.block, scaler);
+    return (over + named + under + lines * scaler.scale(set.line)) * zoom;
+  }
+
+  /// How far in [block]'s words stand, past what holds it.
+  static double _inOf(MarkdownBlock block) => block.within.fold(
+    0,
+    (sum, holder) => sum + (holder is MarkdownItem ? itemIn : quoteIn),
+  );
+
+  /// The room over [part]'s words and under them: less between two pieces of
+  /// one list, or of one code block or table.
+  static ({double over, double under}) _roomOf(PagePart part, _Set set) {
+    final block = part.block.block;
+    return switch (block) {
+      MarkdownCodeLine() => (
+        over: part.joins ? 0 : set.over + codeOver,
+        under: part.joined ? 0 : set.under + codeOver,
+      ),
+      MarkdownRow() => (
+        over: (part.joins ? 0 : set.over + tableOver) + cellOver,
+        under: (part.joined ? 0 : set.under + tableOver) + cellUnder,
+      ),
+      _ when block.within.firstOrNull is MarkdownItem => (
+        over: part.joins ? itemsApart : set.over,
+        under: part.joined ? itemsApart : set.under,
+      ),
+      _ => (over: set.over, under: set.under),
+    };
+  }
+
+  PageStood _measure(CodeBlock row, double room, PageForm form) {
+    final part = row.part;
+    final block = part.block.block;
+    final set = _Set.of(block);
+    final line = scaler.scale(set.line);
+    final named = _namedOver(part.block, scaler);
+    if (block is MarkdownBreak) {
+      return PageStood(
+        tall: named + ruleTall,
+        top: named + (ruleTall - line) / 2,
+        named: named,
+        first: named > 0 ? 0 : null,
+        line: line,
+        lefts: const [],
+        widths: const [],
+        card: null,
+      );
+    }
+    final inset = _inOf(block);
+    final whole = math.max(0.0, room - inset);
+    final (:over, :under) = _roomOf(part, set);
+    final List<double> lefts;
+    final List<double> widths;
+    ({double left, double width})? card;
+    switch (block) {
+      case MarkdownCodeLine():
+        final width = _codeWidth(row, whole);
+        card = (left: inset, width: width);
+        lefts = [inset + codeBeside];
+        widths = [math.max(0, width - 2 * codeBeside)];
+      case MarkdownRow():
+        final columns = _columnsOf(row, whole);
+        lefts = [];
+        widths = [];
+        var left = inset + tableBeside;
+        for (final (at, column) in columns.indexed) {
+          final wide = at < columns.length - 1 ? column - cellAfter : column;
+          lefts.add(left);
+          widths.add(math.max(0, wide));
+          left += column;
+        }
+        card = (left: inset, width: left + tableBeside - inset);
+      default:
+        lefts = [inset];
+        widths = [whole];
+    }
+    var words = line;
+    final texts = _textsOf(row, form);
+    for (final (at, text) in texts.indexed) {
+      if (at >= widths.length) break;
+      final end = at == texts.length - 1 ? _endRoom(form) : 0.0;
+      words = math.max(words, _tall(text, set, widths[at], end));
+    }
+    return PageStood(
+      tall: over + named + words + under,
+      top: over + named,
+      named: named,
+      first: named > 0 ? math.max(0, _beginsAt(block, over)) : null,
+      line: line,
+      lefts: lefts,
+      widths: widths,
+      card: card,
+    );
+  }
+
+  /// The room what [form]'s end says takes past its words.
+  double _endRoom(PageForm form) =>
+      (form.shown ? ends.diff : 0) +
+      switch (form.same) {
+        final count? => ends.sameOf(count),
+        null => 0,
+      };
+
+  TextPainter _painter(InlineSpan span, _Set set) => TextPainter(
+    text: span,
+    textDirection: TextDirection.ltr,
+    textScaler: scaler,
+    strutStyle: set.strut,
+  );
+
+  double _tall(TextSpan span, _Set set, double width, double end) {
+    final painter = _painter(
+      end <= 0
+          ? span
+          : TextSpan(
+              children: [
+                span,
+                const WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: SizedBox.shrink(),
+                ),
+              ],
+            ),
+      set,
+    );
+    if (end > 0) {
+      painter.setPlaceholderDimensions([
+        PlaceholderDimensions(
+          size: Size(math.min(end, width), 1),
+          alignment: PlaceholderAlignment.middle,
+        ),
+      ]);
+    }
+    painter.layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  /// Whether what [row]'s code block or table it's a piece of holds stands
+  /// changed in one way, as one new whole: its ground is the row's then, and
+  /// each piece's own among others.
+  bool changesWhole(CodeBlock row) =>
+      _of(row).every((part) => part.stands == row.part.stands);
+
+  /// How wide the code block [row] is a line of stands, as wide as its longest
+  /// line, up to [room], past which its lines wrap.
+  double _codeWidth(CodeBlock row, double room) {
+    final longest = _of(row).fold(
+      0,
+      (most, part) => math.max(
+        most,
+        part.stands == PageStands.edited
+            ? part.pieces.first.fold(
+                0,
+                (sum, piece) => sum + piece.run.words.length,
+              )
+            : part.block.words.first.text.length,
+      ),
+    );
+    final advance = codeAdvanceOf(_Set._code.style(palette.ink), scaler);
+    // A little over, so that a rounding doesn't wrap the longest.
+    final wide = longest * advance + 2 * codeBeside + 1;
+    return math.min(room, math.max(codeLeast, wide));
+  }
+
+  /// The parts of the code block or the table [row] is of.
+  static List<PagePart> _of(CodeBlock row) =>
+      row.page.cards[row.part.card] ?? [row.part];
+
+  /// How wide each column of the table [row] is of stands, the room after it
+  /// with it: as wide as its widest cell, or, past [room], the wide ones
+  /// sharing what the others leave, their cells wrapping.
+  List<double> _columnsOf(CodeBlock row, double room) {
+    final parts = _of(row);
+    if (_columns[parts] case (final at, final columns) when at == room) {
+      return columns;
+    }
+    final columns = _shared(
+      _wide[parts] ??= _wideOf(parts),
+      math.max(0, room - 2 * tableBeside),
+    );
+    _columns[parts] = (room, columns);
+    return columns;
+  }
+
+  /// How wide each column of a table of [parts] would stand with the room for
+  /// it: its widest cell, the room after it with it.
+  List<double> _wideOf(List<PagePart> parts) {
+    final wide = <double>[];
+    for (final part in parts) {
+      final set = _Set.of(part.block.block);
+      final diff = part.stands == PageStands.edited;
+      for (final (at, span) in _spansOf(part, set, diff: diff).indexed) {
+        final painter = _painter(span, set)..layout();
+        final width = painter.width.ceilToDouble();
+        painter.dispose();
+        if (at == wide.length) wide.add(0);
+        wide[at] = math.max(wide[at], width);
+      }
+    }
+    for (var at = 0; at < wide.length - 1; at++) {
+      wide[at] += cellAfter;
+    }
+    return wide;
+  }
+
+  static List<double> _shared(List<double> wide, double room) {
+    final sum = wide.fold(0.0, (sum, each) => sum + each);
+    if (sum <= room || wide.isEmpty) return wide;
+    // The narrow ones keep their own; what's left is the others', alike.
+    var left = room;
+    var others = wide.length;
+    var share = left / others;
+    final kept = <int>{};
+    for (var more = true; more && others > 0;) {
+      more = false;
+      for (final (at, each) in wide.indexed) {
+        if (kept.contains(at) || each > share) continue;
+        kept.add(at);
+        left -= each;
+        others--;
+        more = true;
+      }
+      if (others > 0) share = left / others;
+    }
+    return [
+      for (final (at, each) in wide.indexed) kept.contains(at) ? each : share,
+    ];
+  }
+
+  /// [row]'s texts as it shows in [form], a table's row's one for each cell.
+  List<TextSpan> _textsOf(CodeBlock row, PageForm form) => _spansOf(
+    row.part,
+    _Set.of(row.part.block.block),
+    diff: form.diff && row.stands == PageStands.edited,
+    faint: row.stands == PageStands.gone,
+    row: row,
+  );
+
+  List<TextSpan> _spansOf(
+    PagePart part,
+    _Set set, {
+    required bool diff,
+    bool faint = false,
+    CodeBlock? row,
+  }) {
+    final block = part.block;
+    final ink = faint
+        ? palette.ink3
+        : block.block is MarkdownHeading || block.block is MarkdownCodeLine
+        ? palette.ink
+        : palette.ink2;
+    final style = set.style(ink);
+    return [
+      for (final (at, words) in block.words.indexed)
+        if (set.code && row != null)
+          _codeOf(
+            row,
+            diff ? part.pieces[at] : words.read(PageWord.stays),
+            style,
+          )
+        else
+          TextSpan(
+            style: style,
+            children: [
+              for (final piece
+                  in diff ? part.pieces[at] : words.read(PageWord.stays))
+                TextSpan(
+                  text: piece.run.words,
+                  style: _drawn(piece, set, faint: faint),
+                ),
+            ],
+          ),
+    ];
+  }
+
+  /// How [piece] of a block's words is drawn: its marks as a message draws
+  /// them, a link underlined; what went struck and faint, and what came in ink,
+  /// each on its colour; a link's address in the code's type.
+  TextStyle? _drawn(PagePiece piece, _Set set, {required bool faint}) {
+    final marks = piece.run.marks;
+    final address =
+        piece.word == PageWord.addressWent ||
+        piece.word == PageWord.addressCame;
+    final base = marks.style(palette, set.size) ?? const TextStyle();
+    final link = marks.link != null && !address;
+    var style = base.copyWith(
+      height: set.height,
+      color: faint
+          ? palette.ink3
+          : marks.bold && !marks.code
+          ? palette.ink
+          : base.color,
+      decoration: TextDecoration.combine([
+        ?base.decoration,
+        if (link) TextDecoration.underline,
+      ]),
+      decorationColor: link ? palette.accent : null,
+    );
+    if (address) {
+      style = style.merge(_codeType(set));
+    }
+    return switch (piece.word) {
+      PageWord.stays => style,
+      PageWord.went || PageWord.addressWent => style.copyWith(
+        color: palette.ink3,
+        backgroundColor: wentGround(palette),
+        decoration: TextDecoration.lineThrough,
+        decorationColor: palette.ink3,
+      ),
+      PageWord.came || PageWord.addressCame => style.copyWith(
+        color: address || marks.code ? palette.code : palette.ink,
+        backgroundColor: cameGround(palette),
+      ),
+    };
+  }
+
+  static TextStyle _codeType(_Set set) => TextStyle(
+    fontFamily: Fonts.code,
+    fontFamilyFallback: Fonts.fallback,
+    fontSize: set.size * _codeShare,
+    fontWeight: FontWeight.w400,
+    fontStyle: FontStyle.normal,
+  );
+
+  /// How large code stands among the page's words (`.md code`).
+  static const _codeShare = 13 / 14.5;
+
+  /// The words that went and those that came, as the code grounds them
+  /// ([wordsGroundOf]).
+  static Color wentGround(Palette palette) =>
+      palette.negative.withValues(alpha: .20);
+  static Color cameGround(Palette palette) =>
+      palette.positive.withValues(alpha: .32);
+
+  /// A code block's line in the colours of the language its fence names, as a
+  /// message draws one, its [pieces] in order.
+  TextSpan _codeOf(CodeBlock row, List<PagePiece> pieces, TextStyle style) {
+    final part = row.part;
+    TextSpan whole(PageBlock? block, {required bool now}) {
+      final text = block?.words.first.text ?? '';
+      return codeSpan(
+        text,
+        _tokensOf(row, now: now),
+        const TextStyle(),
+        palette,
+      );
+    }
+
+    if (row.stands == PageStands.gone) {
+      return TextSpan(text: part.block.words.first.text, style: style);
+    }
+    final now = whole(part.now, now: true);
+    if (row.stands != PageStands.edited) {
+      return TextSpan(style: style, children: [now]);
+    }
+    return TextSpan(
+      style: style,
+      children: [
+        for (final (:word, :run, :at) in pieces)
+          switch ((word, at)) {
+            (PageWord.went, _) => TextSpan(
+              text: run.words,
+              style: TextStyle(
+                color: palette.ink3,
+                backgroundColor: wentGround(palette),
+                decoration: TextDecoration.lineThrough,
+                decorationColor: palette.ink3,
+              ),
+            ),
+            (_, final at?) => TextSpan(
+              style: word == PageWord.came
+                  ? TextStyle(backgroundColor: cameGround(palette))
+                  : null,
+              children: [codeSliceOf(now, (at, at + run.words.length))],
+            ),
+            _ => TextSpan(text: run.words),
+          },
+      ],
+    );
+  }
+
+  /// The colours of [row]'s line of its code block as it reads [now], the block
+  /// read whole; none for one too long to read in a frame, or of no language.
+  List<CodeToken> _tokensOf(CodeBlock row, {required bool now}) {
+    final block = row.part.now?.block;
+    if (!now || block is! MarkdownCodeLine) return const [];
+    final code = block.code;
+    final read = _tokens[code] ??= () {
+      final parts = [
+        for (final part in _of(row))
+          if (part.now?.block case MarkdownCodeLine(
+            code: final its,
+          ) when identical(its, code))
+            part,
+      ];
+      final language = switch (code.language) {
+        final fence? => grammarOfFence(fence),
+        null => null,
+      };
+      final CodeTokens? tokens = language == null
+          ? null
+          : CodeGrammar.shared.readNow(
+              [
+                for (final part in parts)
+                  (part.now!.block as MarkdownCodeLine).text,
+              ].join('\n'),
+              language,
+            );
+      return {
+        for (final (at, part) in parts.indexed)
+          part: tokens?[at + 1] ?? const <CodeToken>[],
+      };
+    }();
+    return read[row.part] ?? const [];
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageLook &&
+      identical(other.palette, palette) &&
+      other.scaler == scaler &&
+      other.ends == ends &&
+      identical(other.gutter, gutter) &&
+      other.zoom == zoom;
+
+  @override
+  int get hashCode => Object.hash(palette, scaler, ends, gutter, zoom);
+}
+
+/// A block of a page as the code draws a line ([ReviewLineRow]), one piece with
+/// its ground, its gutter and its text ([LinePaint]): its change's box on the
+/// first block it changes, its sign, and, down every block of the change in
+/// front of you, a bar. Its words stand once, what went beside what came, and
+/// cross to how they read now as its change is marked; one gone folds away.
+class ReviewBlockRow extends HookWidget {
+  const ReviewBlockRow({
+    super.key,
+    required this.row,
+    required this.look,
+    required this.across,
+    required this.marked,
+    required this.light,
+    required this.accepted,
+    required this.check,
+    required this.faded,
+    this.fading = kAlwaysCompleteAnimation,
+    required this.front,
+    this.boxInFront = false,
+    required this.ringed,
+    required this.taken,
+    required this.ends,
+    required this.onMark,
+    required this.onTap,
+    required this.onActivate,
+    this.under,
+    this.notes = false,
+    this.over,
+    this.overTall = codeFoldHeight,
+    bool? barred,
+    this.stoodOn = false,
+    this.onDown,
+    this.onHold,
+  }) : barred = barred ?? front;
+
+  final CodeBlock row;
+  final PageLook look;
+
+  /// How wide its pane stands, in the pane's points.
+  final double across;
+  final bool marked;
+  final Animation<double> light;
+  final Animation<double> accepted;
+  final Animation<double> check;
+  final bool faded;
+  final Animation<double> fading;
+  final bool front;
+
+  /// Whether its box marks the change in front of you, and is ringed for it.
+  final bool boxInFront;
+  final Color? ringed;
+  final Color? taken;
+  final List<Widget> ends;
+  final ValueChanged<bool> onMark;
+  final VoidCallback? onTap;
+  final VoidCallback? onActivate;
+  final ValueNotifier<Object?>? under;
+  final bool notes;
+
+  /// Its change's divider over it, as it folds into it, [overTall] in the
+  /// pane's points.
+  final Widget? over;
+  final double overTall;
+
+  /// Whether a bar runs down its gutter: the change in front of you's on the
+  /// desktop, and a thread's on the phone, as each device's lines have it.
+  final bool barred;
+
+  /// Whether the phone's code was last taken to it ([ReviewPhoneLine.stoodOn]).
+  final bool stoodOn;
+
+  /// Told as a finger goes down on it, and as a screen reader holds it.
+  final PointerDownEventListener? onDown;
+  final VoidCallback? onHold;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = look.palette;
+    final under = this.under;
+    final hovered = useListenableSelector(under, () => under?.value == row.id);
+    final plussed = notes && hovered;
+    final sign = row.changes.isEmpty ? null : row.part.sign;
+    final edge = taken ?? ringed;
+    final over = this.over;
+    // As its diff, where any of it still shows, else as it reads now.
+    final form = look.formOf(row, diff: row.folded < 1);
+    final now = look.formOf(row, diff: false);
+    final stood = look.stoodOf(row, across, form);
+    final crosses = row.stands == PageStands.edited && row.folding != null;
+    final tall = crosses
+        ? math.max(stood.tall, look.stoodOf(row, across, now).tall)
+        : stood.tall;
+    // What's a widget in it knows the screen at the page's real size.
+    Widget atRealSize(Widget part) => InZoom(factor: look.zoom, child: part);
+    PageBody body(PageForm form) => PageBody(
+      row: row,
+      look: look,
+      across: across,
+      form: form,
+      ends: [for (final end in ends) atRealSize(end)],
+    );
+    final moving = row.folding;
+    return LinePaint(
+      zoom: look.zoom,
+      gutter: look.gutter,
+      block: (tall: tall, first: stood.first, line: stood.line),
+      onTap: onTap,
+      onActivate: onActivate,
+      onDown: onDown,
+      onHold: onHold,
+      cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
+      button: onActivate != null,
+      onHover: under == null
+          ? null
+          : (on) {
+              if (on) {
+                under.value = row.id;
+              } else if (under.value == row.id) {
+                under.value = null;
+              }
+            },
+      letsThrough: under != null,
+      boxed: row.first,
+      plussed: plussed,
+      over: over == null ? 0 : overTall / look.zoom,
+      gestures: MediaQuery.maybeGestureSettingsOf(context),
+      ground: _groundOf(palette) ?? (hovered ? palette.codeInks.hovered : null),
+      fadesGround: taken == null,
+      band: row.kind == ReviewLineKind.added && taken == null
+          ? acceptedBand(palette)
+          : null,
+      accepted: accepted,
+      number: const TextSpan(),
+      sign: TextSpan(
+        text: sign?.sign ?? '',
+        style: TextStyle(
+          fontFamily: Fonts.code,
+          fontSize: 13,
+          color: switch (sign) {
+            PageSign.came => palette.positive,
+            PageSign.gone => palette.negative,
+            PageSign.edited || null => palette.ink3,
+          },
+        ),
+      ),
+      style: DefaultTextStyle.of(context).style,
+      textScaler: look.scaler,
+      edge: switch (edge) {
+        final edge? => PixelBorder.of(
+          context,
+          zoom: look.zoom,
+          right: BorderSide(color: edge, width: 2),
+        ),
+        null => null,
+      },
+      bar: barred ? palette.ink3 : null,
+      light: light,
+      faded: faded,
+      fading: fading,
+      children: [
+        atRealSize(
+          crosses && moving != null
+              ? ClipRect(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      FadeTransition(
+                        opacity: ReverseAnimation(moving),
+                        child: body(look.formOf(row, diff: true)),
+                      ),
+                      FadeTransition(opacity: moving, child: body(now)),
+                    ],
+                  ),
+                )
+              : body(form),
+        ),
+        if (row.first)
+          atRealSize(
+            ReviewMarkBox(
+              marked: marked,
+              front: boxInFront,
+              fill: check,
+              onMark: onMark,
+            ),
+          ),
+        if (plussed) atRealSize(const NotePlus()),
+        ?over,
+      ],
+    );
+  }
+
+  /// The ground across its row: a new note's, or its own where it's gone or new
+  /// whole; none for one edited, whose words carry their own, nor for a piece
+  /// of a code block or a table that changed in part, which grounds it itself.
+  Color? _groundOf(Palette palette) {
+    if (taken case final taken?) {
+      return notedOver(
+        row.stands == PageStands.edited ? ReviewLineKind.context : row.kind,
+        palette,
+        taken,
+      );
+    }
+    if (row.part.card != null && !look.changesWhole(row)) return null;
+    return switch (row.stands) {
+      PageStands.gone => removedGround(palette),
+      PageStands.came => addedGround(palette),
+      PageStands.same || PageStands.edited => null,
+    };
+  }
+}
+
+/// A block's words where they stand in its row ([PageStood]), with what holds
+/// them: a list's mark or a task's box before an item's first, a quote's bar,
+/// and the ground of a code block or a table, each piece of one its own part of
+/// it.
+class PageBody extends StatelessWidget {
+  const PageBody({
+    super.key,
+    required this.row,
+    required this.look,
+    required this.across,
+    required this.form,
+    this.ends = const [],
+  });
+
+  final CodeBlock row;
+  final PageLook look;
+  final double across;
+  final PageForm form;
+  final List<Widget> ends;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = look.palette;
+    final part = row.part;
+    final block = part.block.block;
+    final set = _Set.of(block);
+    final stood = look.stoodOf(row, across, form);
+    final texts = look._textsOf(row, form);
+    final under = stood.tall - stood.top;
+    // Where what it's a piece of starts down its row, and ends: its own foot
+    // and head at an end of it, else out to the next piece.
+    final (:over, under: past) = PageLook._roomOf(part, set);
+    final head = PageLook._beginsAt(block, over);
+    final foot = switch (block) {
+      MarkdownCodeLine() => past - PageLook.codeOver,
+      MarkdownRow() => past - PageLook.cellUnder - PageLook.tableOver,
+      _ => past,
+    };
+    final marks = <Widget>[];
+    var inset = 0.0;
+    for (final (at, holder) in block.within.indexed) {
+      final begins = at >= block.within.length - part.block.begins;
+      switch (holder) {
+        case MarkdownQuote(:final alert):
+          marks.add(
+            Positioned(
+              left: inset,
+              top: part.joins ? 0 : math.max(0, head),
+              bottom: part.joined ? 0 : math.max(0, foot),
+              width: PageLook.quoteBar,
+              child: ColoredBox(
+                color: alertTone(alert, palette) ?? palette.line2,
+              ),
+            ),
+          );
+          inset += PageLook.quoteIn;
+          if (part.block.alert case final kind?) {
+            marks.add(
+              Positioned(
+                left: inset,
+                right: 0,
+                top: stood.first,
+                child: DefaultTextStyle(
+                  style: _Set._words.style(palette.ink2),
+                  child: AlertHead(kind),
+                ),
+              ),
+            );
+          }
+        case MarkdownItem(:final number, :final checked):
+          if (begins) {
+            marks.add(
+              Positioned(
+                // Room before it for a number of several figures.
+                left: inset - PageLook.itemIn,
+                top: stood.top,
+                width: 2 * PageLook.itemIn,
+                child: _mark(palette, stood, number: number, checked: checked),
+              ),
+            );
+          }
+          inset += PageLook.itemIn;
+      }
+    }
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        if (stood.card case (:final left, :final width))
+          Positioned(
+            left: left,
+            width: width,
+            top: 0,
+            bottom: 0,
+            child: CustomPaint(
+              painter: _CardPiece(
+                palette: palette,
+                first: !part.joins,
+                last: !part.joined,
+                top: math.max(0, head) + stood.named,
+                foot: math.max(0, foot),
+                ringed: block is MarkdownCodeLine,
+                own: _pieceGround(palette),
+                ownFrom: stood.top - (block is MarkdownRow ? over - head : 0),
+                ownTo: block is MarkdownRow
+                    ? stood.tall - math.max(0, foot)
+                    : stood.top + under - past,
+                line: block is MarkdownRow && part.joined ? palette.line : null,
+              ),
+            ),
+          ),
+        ...marks,
+        if (block is MarkdownBreak)
+          Positioned(
+            left: inset,
+            right: ends.isEmpty ? 0 : look._endRoom(form),
+            top: stood.tall - PageLook.ruleTall / 2,
+            height: 1,
+            child: ColoredBox(color: palette.line),
+          ),
+        // A rule has no words for show diff to stand after.
+        if (block is MarkdownBreak && ends.isNotEmpty)
+          Positioned(
+            right: 0,
+            top: stood.top,
+            height: stood.line,
+            child: Row(children: ends),
+          ),
+        for (final (at, text) in texts.indexed)
+          if (at < stood.lefts.length)
+            Positioned(
+              left: stood.lefts[at],
+              top: stood.top,
+              width: stood.widths[at],
+              child: RichText(
+                text: at == texts.length - 1 ? withEnds(text, ends) : text,
+                textScaler: look.scaler,
+                strutStyle: set.strut,
+              ),
+            ),
+      ],
+    );
+  }
+
+  /// The ground of a piece of a code block or a table that changed in part,
+  /// over its own (design page 143's `.pre .ad`, `.pre .rm`).
+  Color? _pieceGround(Palette palette) {
+    if (row.part.card == null || look.changesWhole(row)) return null;
+    return switch (row.stands) {
+      PageStands.came => palette.positive.withValues(alpha: .16),
+      PageStands.gone => palette.negative.withValues(alpha: .13),
+      PageStands.same || PageStands.edited => null,
+    };
+  }
+
+  Widget _mark(
+    Palette palette,
+    PageStood stood, {
+    required int? number,
+    required bool? checked,
+  }) {
+    if (checked != null) {
+      return SizedBox(
+        height: stood.line,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SizedBox.square(
+              dimension: _box,
+              child: ChoiceMark(several: true, picked: checked),
+            ),
+          ),
+        ),
+      );
+    }
+    return DefaultTextStyle(
+      style: _Set._words.style(palette.ink3),
+      child: Align(
+        alignment: Alignment.topRight,
+        heightFactor: 1,
+        child: ListMark(number: number),
+      ),
+    );
+  }
+
+  /// How large a task's box stands.
+  static const _box = 13.0;
+}
+
+/// A piece of a code block's ground, or a table's, down one of its rows: its
+/// corners round at the block's own head and foot, from [top] and to [foot]
+/// over its row's end; [own], the ground of a line that went or came, from
+/// [ownFrom] to [ownTo]; and the [line] under a table's row.
+class _CardPiece extends CustomPainter {
+  const _CardPiece({
+    required this.palette,
+    required this.first,
+    required this.last,
+    required this.top,
+    required this.foot,
+    required this.ringed,
+    required this.own,
+    required this.ownFrom,
+    required this.ownTo,
+    required this.line,
+  });
+
+  final Palette palette;
+  final bool first;
+  final bool last;
+  final double top;
+  final double foot;
+  final bool ringed;
+  final Color? own;
+  final double ownFrom;
+  final double ownTo;
+  final Color? line;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTRB(
+      0,
+      first ? top : 0,
+      size.width,
+      size.height - (last ? foot : 0),
+    );
+    RRect cut(Rect rect, double radius) => RRect.fromRectAndCorners(
+      rect,
+      topLeft: Radius.circular(first ? radius : 0),
+      topRight: Radius.circular(first ? radius : 0),
+      bottomLeft: Radius.circular(last ? radius : 0),
+      bottomRight: Radius.circular(last ? radius : 0),
+    );
+    final whole = cut(rect, Radii.card);
+    canvas.drawRRect(whole, Paint()..color = palette.surface);
+    if (own case final own?) {
+      canvas
+        ..save()
+        ..clipRRect(whole)
+        ..drawRect(
+          Rect.fromLTRB(0, ownFrom, size.width, ownTo),
+          Paint()..color = own,
+        )
+        ..restore();
+    }
+    if (ringed) {
+      final inside = Rect.fromLTRB(
+        rect.left + 1,
+        rect.top + (first ? 1 : 0),
+        rect.right - 1,
+        rect.bottom - (last ? 1 : 0),
+      );
+      canvas.drawDRRect(
+        whole,
+        cut(inside, Radii.card - 1),
+        Paint()..color = palette.line,
+      );
+    }
+    if (line case final line?) {
+      canvas.drawRect(
+        Rect.fromLTRB(
+          PageLook.tableBeside,
+          size.height - 1,
+          size.width - PageLook.tableBeside,
+          size.height,
+        ),
+        Paint()..color = line,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CardPiece old) =>
+      !identical(old.palette, palette) ||
+      old.first != first ||
+      old.last != last ||
+      old.top != top ||
+      old.foot != foot ||
+      old.ringed != ringed ||
+      old.own != own ||
+      old.ownFrom != ownFrom ||
+      old.ownTo != ownTo ||
+      old.line != line;
+}

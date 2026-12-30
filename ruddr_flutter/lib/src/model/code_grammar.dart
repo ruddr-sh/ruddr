@@ -217,6 +217,10 @@ class CodeGrammar {
   @visibleForTesting
   bool readsHere = false;
 
+  /// Whether a text of [units], or several together, is read on the window's own
+  /// thread, for whatever else reads a file's text as this does.
+  bool readsAtOnce(int units) => readsHere || units <= readsNow;
+
   /// A line this long or longer, as a minified file's, is left plain, as
   /// the review's first design leaves it.
   static const _longest = 2000;

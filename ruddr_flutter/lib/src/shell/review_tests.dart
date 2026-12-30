@@ -1523,7 +1523,8 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
                       child: Center(
                         child: LayoutBuilder(
                           builder: (context, room) => ReviewPill(
-                            compact: room.maxWidth < ReviewPill.wordsFrom,
+                            compact:
+                                room.maxWidth < ReviewPill.wordsFromIn(context),
                             place: front == null ? 1 : left.indexOf(front) + 1,
                             left: left.length,
                             onStep: (by) => _stepBy(by, left),

@@ -1,0 +1,1283 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show immutable;
+import 'package:markdown/markdown.dart' as md;
+
+import 'package:ruddr_client/markdown_file.dart';
+import 'package:ruddr_client/message_words.dart'
+    show LineMarks, LineRun, wordRunsOf;
+import 'package:ruddr_client/word_edits.dart';
+
+import 'files.dart' show fileLinesOf;
+import 'review.dart';
+
+// A Markdown file's change read as the page the file makes (review.md, *A
+// Markdown file reads as its page*; design page 143): the file's blocks at
+// both its ends, told apart by the lines the review's change removes and
+// adds, never by a diff of the file's own. What a page can't draw stays the
+// lines it is.
+
+/// How a part of the page stands in its file's change.
+enum PageStands {
+  /// As it stood: around the change, or between two.
+  same,
+
+  /// Once, most of its words staying: what went struck beside what came.
+  edited,
+
+  /// Gone, or rewritten, over what came in its place.
+  gone,
+
+  /// New, or rewritten, under what went.
+  came;
+
+  bool get changed => this != same;
+}
+
+/// What a word of a block changed at one place is to its reader.
+enum PageWord {
+  stays,
+  went,
+  came,
+
+  /// A link's address, which went or came while the link's words stayed.
+  addressWent,
+  addressCame,
+}
+
+/// Some words of a block, drawn alike, from [at] of the block's text at the end
+/// they're of; none for what the page puts among them, as a room or a link's
+/// address.
+typedef PagePiece = ({PageWord word, LineRun run, int? at});
+
+/// The words of a block, or of one of a table's row's cells: a block's lines
+/// joined as a page joins them, its own breaks kept.
+final class PageWords {
+  PageWords(this.runs);
+
+  final List<LineRun> runs;
+
+  late final String text = [for (final run in runs) run.words].join();
+
+  /// Its words as the code's reading of a change's words has them
+  /// ([wordEditsOf]), each where it stands in [text].
+  late final List<EditWord> _words = switch (wordEditsOf([
+    (side: EditSide.removed, text: text),
+  ])) {
+    [final whole] => whole.removed,
+    _ => const [],
+  };
+
+  /// How many of each word it holds.
+  late final Map<String, int> _counts = () {
+    final counts = <String, int>{};
+    for (final (line: _, :start, :end) in _words) {
+      final word = text.substring(start, end);
+      counts[word] = (counts[word] ?? 0) + 1;
+    }
+    return counts;
+  }();
+
+  LineMarks _marksAt(int offset) {
+    var from = 0;
+    for (final run in runs) {
+      from += run.words.length;
+      if (offset < from) return run.marks;
+    }
+    return const LineMarks();
+  }
+
+  /// Its runs from [start] to [end], as [word] is read.
+  List<PagePiece> _pieces(PageWord word, int start, int end) {
+    final pieces = <PagePiece>[];
+    var from = 0;
+    for (final run in runs) {
+      final to = from + run.words.length;
+      final first = math.max(start, from);
+      final last = math.min(end, to);
+      if (first < last) {
+        pieces.add((
+          word: word,
+          run: first == from && last == to
+              ? run
+              : LineRun(
+                  run.words.substring(first - from, last - from),
+                  run.marks,
+                ),
+          at: first,
+        ));
+      }
+      from = to;
+    }
+    return pieces;
+  }
+
+  /// All of it, as [word] is read.
+  List<PagePiece> read(PageWord word) => _pieces(word, 0, text.length);
+}
+
+/// A block of the page at one end of the file: a heading, a paragraph, a
+/// table's row, a code block's line, a rule; or one line of what a page can't
+/// draw ([written]). Its own [lines]; and those it answers for, [reach]: the
+/// blank ones after it too, a code block's fences and a table's line under
+/// its head, so that every line of the file is one block's.
+final class PageBlock {
+  PageBlock(this.block, this.lines, this.reach, {this.begins = 0});
+
+  /// How many of what it stands in begin with it, the innermost of them: its
+  /// item's, whose number or dot it's drawn after.
+  final int begins;
+  final MarkdownBlock block;
+  final FileLines lines;
+  final FileLines reach;
+
+  bool get written => block is MarkdownWritten;
+
+  /// The one of GitHub's alerts that begins with it, whose name stands over its
+  /// words (A714); none for any other. An alert is never in anything else.
+  AlertKind? get alert => switch (block.within.firstOrNull) {
+    MarkdownQuote(:final alert) when begins == block.within.length => alert,
+    _ => null,
+  };
+
+  /// Its words, a cell's each for a table's row.
+  late final List<PageWords> words = switch (block) {
+    MarkdownHeading(:final node) || MarkdownParagraph(:final node) => [
+      PageWords(wordRunsOf(node.children ?? const [])),
+    ],
+    MarkdownRow(:final node) => [
+      for (final cell in node.children ?? const <md.Node>[])
+        if (cell is md.Element)
+          PageWords(wordRunsOf(cell.children ?? const [])),
+    ],
+    MarkdownCodeLine(:final text) => [
+      PageWords([LineRun(text)]),
+    ],
+    MarkdownBreak() || MarkdownWritten() => const [],
+  };
+
+  late final int _count = words.fold(
+    0,
+    (sum, each) => sum + each._words.length,
+  );
+
+  /// What it looks like but for its words: two blocks of different looks are
+  /// never one block edited.
+  late final Object _look = (
+    switch (block) {
+      MarkdownHeading(:final level) => ('heading', level),
+      MarkdownParagraph() => ('paragraph', 0),
+      MarkdownRow(:final isHead) => ('row', isHead ? 1 : 0),
+      MarkdownCodeLine() => ('code', 0),
+      MarkdownBreak() => ('rule', 0),
+      MarkdownWritten() => ('written', 0),
+    },
+    [
+      for (final holder in block.within)
+        switch (holder) {
+          MarkdownQuote(:final alert) => '>${alert?.name ?? ''}',
+          MarkdownItem(:final number, :final checked) =>
+            '${number == null ? '-' : '1'}${checked ?? ''}',
+        },
+    ].join(' '),
+  );
+
+  /// What it's a piece of, as pieces of one stand together: a code block, a
+  /// table, a quote or what a page can't draw; a list for any of its items'
+  /// blocks; itself for any other.
+  Object get _of => switch (block) {
+    _ when block.within.firstOrNull is MarkdownItem => _Kind.list,
+    _ when block.within.firstOrNull is MarkdownQuote => block.within.first,
+    MarkdownCodeLine(:final code) => code,
+    MarkdownRow(:final table) => table,
+    MarkdownWritten() => block,
+    _ => this,
+  };
+
+  _Kind get _kind => switch (block) {
+    _ when block.within.firstOrNull is MarkdownItem => _Kind.list,
+    _ when block.within.firstOrNull is MarkdownQuote => _Kind.quote,
+    MarkdownHeading() => _Kind.heading,
+    MarkdownParagraph() => _Kind.paragraph,
+    MarkdownRow() => _Kind.table,
+    MarkdownCodeLine() => _Kind.code,
+    MarkdownBreak() => _Kind.rule,
+    MarkdownWritten() => _Kind.written,
+  };
+
+  /// The code block or the table it's drawn in, whose ground and columns its
+  /// rows share; none for any other.
+  Object? get _card => switch (block) {
+    MarkdownCodeLine(:final code) => code,
+    MarkdownRow(:final table) => table,
+    _ => null,
+  };
+}
+
+enum _Kind { heading, paragraph, list, quote, table, code, rule, written }
+
+/// A part of the page a file's change makes, in its order down the page: a
+/// block that [stands] as it did, one edited, or one gone or new.
+@immutable
+final class PagePart {
+  const PagePart({
+    required this.stands,
+    this.was,
+    this.now,
+    this.pieces = const [],
+    this.changes = const [],
+    this.edits = const [],
+    this.wasLines,
+    this.nowLines,
+    this.stoodOn,
+    this.card,
+    this.sign,
+    this.joins = false,
+    this.joined = false,
+  });
+
+  final PageStands stands;
+
+  /// It at the file's base and at its head: both for one edited, the base's
+  /// alone for one gone, the head's alone for any other.
+  final PageBlock? was;
+  final PageBlock? now;
+
+  /// Its words with what went and what came among them, one edited; a cell's
+  /// each, for a table's row.
+  final List<List<PagePiece>> pieces;
+
+  /// Which of its file's changes hold it, by their places among them: the one
+  /// it's in, or around, or both where two meet in it; none for one between
+  /// two.
+  final List<int> changes;
+
+  /// Those of them that edit it: that take a line of it out or put one in, or
+  /// join it or part it; the others have it around them.
+  final List<int> edits;
+
+  /// The lines it answers for at each end ([PageBlock.reach]); none at an end
+  /// it isn't in.
+  final FileLines? wasLines;
+  final FileLines? nowLines;
+
+  /// Its own lines at the base, one that stands as it did, which [now] alone
+  /// says; none for any other.
+  final FileLines? stoodOn;
+
+  /// The code block or the table it's drawn in, the same at both ends; none
+  /// for any other.
+  final int? card;
+
+  /// What its gutter says of it; none for one that stands, nor under the
+  /// first of several blocks gone, or new, together.
+  final PageSign? sign;
+
+  /// Whether it goes on what the part over it is a piece of, and whether the
+  /// part under it goes on it: a list's items, a quote's blocks, a table's rows
+  /// or a code block's lines, which stand closer than two blocks do.
+  final bool joins;
+  final bool joined;
+
+  /// The one it's drawn as.
+  PageBlock get block => now ?? was!;
+
+  /// The lines it answers for at [side].
+  FileLines? linesAt(CodeSide side) =>
+      side == CodeSide.head ? nowLines : wasLines;
+
+  /// Its own lines at [side], none of the blank ones it answers for beside
+  /// them; none at an end it isn't at.
+  FileLines? ownAt(CodeSide side) =>
+      side == CodeSide.head ? now?.lines : was?.lines ?? stoodOn;
+
+  PagePart _with({
+    List<int>? changes,
+    List<int>? edits,
+    PageSign? sign,
+    bool? joins,
+    bool? joined,
+  }) => PagePart(
+    stands: stands,
+    was: was,
+    now: now,
+    pieces: pieces,
+    changes: changes ?? this.changes,
+    edits: edits ?? this.edits,
+    wasLines: wasLines,
+    nowLines: nowLines,
+    stoodOn: stoodOn,
+    card: card,
+    sign: sign ?? this.sign,
+    joins: joins ?? this.joins,
+    joined: joined ?? this.joined,
+  );
+
+  /// Whether [next], the part after it, goes on what it's a piece of.
+  bool _goesOnIn(PagePart next) {
+    final card = this.card;
+    if (card != null || next.card != null) return card == next.card;
+    final over = block;
+    final under = next.block;
+    if (over.written || under.written) return over.written == under.written;
+    return switch ((
+      over.block.within.firstOrNull,
+      under.block.within.firstOrNull,
+    )) {
+      (final MarkdownItem a, final MarkdownItem b) => !a.isLoose && !b.isLoose,
+      (final MarkdownQuote a, final MarkdownQuote b) => identical(a, b),
+      _ => false,
+    };
+  }
+}
+
+/// What the gutter says of a changed block: some of it changed, or it went,
+/// or it came.
+enum PageSign {
+  edited('±'),
+  gone('−'),
+  came('+');
+
+  const PageSign(this.sign);
+
+  final String sign;
+}
+
+/// A line of a change, as its page's reading takes it: its number at each end
+/// it's at, and whether it's blank.
+typedef PageLine = ({int? was, int? now, bool blank});
+
+/// The lines of each of [file]'s changes, as [PageChange.read] takes them.
+List<List<PageLine>> pageLinesOf(ReviewFile file) => [
+  for (final change in file.changes)
+    [
+      for (final line in change.lines)
+        (was: line.oldLine, now: line.newLine, blank: line.text.trim().isEmpty),
+    ],
+];
+
+/// A Markdown file's page with its change in it.
+final class PageChange {
+  const PageChange._(this.parts, this.cards, this._boxAt);
+
+  /// The page's parts, in order.
+  final List<PagePart> parts;
+
+  /// The parts of each code block and each table ([PagePart.card]).
+  final Map<int, List<PagePart>> cards;
+
+  /// The part each of the file's changes has its box on, by the change's place
+  /// among them: the first it changes, or, one of blank lines alone, the one
+  /// they're under; -1 for one on no part.
+  final List<int> _boxAt;
+
+  /// The boxes of the changes at [shown], those a review shows of the file, down
+  /// the page: one for each, or for those that change one block between them,
+  /// which you read, and mark, as one. A block that a change only has around it
+  /// is its own change's.
+  List<PageBox> boxesOf(Iterable<int> shown) {
+    final boxes = <PageBox>[];
+    for (final change in shown) {
+      final at = _boxAt[change];
+      if (at < 0) continue;
+      var from = at, to = at + 1;
+      while (from > 0 && parts[from - 1].changes.contains(change)) {
+        from--;
+      }
+      while (to < parts.length && parts[to].changes.contains(change)) {
+        to++;
+      }
+      if (boxes.lastOrNull case final last?) {
+        if (at <= last.at || parts[at].edits.any(last.changes.contains)) {
+          boxes.last = (
+            from: last.from,
+            at: last.at,
+            to: math.max(last.to, to),
+            changes: [...last.changes, change],
+          );
+          continue;
+        }
+        // What both have around them is the first's, up to the second's box.
+        if (from < last.to) {
+          from = math.min(last.to, at);
+          to = math.max(last.to, to);
+          boxes.last = (
+            from: last.from,
+            at: last.at,
+            to: from,
+            changes: last.changes,
+          );
+        }
+      }
+      boxes.add((from: from, at: at, to: to, changes: [change]));
+    }
+    return boxes;
+  }
+
+  /// The page of the file that reads [was] at its base and [now] at its head,
+  /// none at an end it isn't at, its [changes]' lines as the review has them;
+  /// an `.mdx`'s with [mdx]. Null for a file with nothing on its page, whose
+  /// lines stand.
+  ///
+  /// A block its change's lines touch stands anew, and one that holds a line
+  /// in common with it at the other end; any other stands as the head has it.
+  /// Those touched between two that stand are at one place: of them, a block
+  /// gone and one new are one block edited where they look alike and at least
+  /// half the words of the longer stay, in the page's order; the rest stand
+  /// the old over the new, by what they are.
+  static PageChange? read({
+    required String? was,
+    required String? now,
+    required List<List<PageLine>> changes,
+    bool mdx = false,
+  }) {
+    final reading = _Reading(
+      was == null ? const [] : _blocksOf(was, mdx: mdx),
+      now == null ? const [] : _blocksOf(now, mdx: mdx),
+      was: was == null ? 0 : fileLinesOf(was).length,
+      now: now == null ? 0 : fileLinesOf(now).length,
+      changes: changes,
+    );
+    final parts = reading.parts();
+    if (parts.isEmpty) return null;
+    final cards = <int, List<PagePart>>{};
+    for (final part in parts) {
+      if (part.card case final card?) (cards[card] ??= []).add(part);
+    }
+    return PageChange._(parts, cards, [
+      for (var change = 0; change < changes.length; change++)
+        _boxOf(parts, change),
+    ]);
+  }
+
+  /// Where in [parts] the box of the change at [place] stands.
+  static int _boxOf(List<PagePart> parts, int place) {
+    int? held, under;
+    for (final (at, part) in parts.indexed) {
+      if (!part.changes.contains(place)) continue;
+      held ??= at;
+      if (!part.edits.contains(place)) continue;
+      if (part.stands.changed) return at;
+      under ??= at;
+    }
+    return under ?? held ?? -1;
+  }
+}
+
+/// A box of a page's changes ([PageChange.boxesOf]): the [changes] it marks, by
+/// their places among the file's; the part it stands on, [at]; and those they
+/// stand as, with what's around them, [from] one up to another, [to].
+typedef PageBox = ({int from, int at, int to, List<int> changes});
+
+/// [text]'s blocks, each line of what a page can't draw one of its own, each
+/// with the lines it answers for.
+List<PageBlock> _blocksOf(String text, {required bool mdx}) {
+  final count = fileLinesOf(text).length;
+  final found =
+      <({MarkdownBlock block, FileLines lines, int from, int begins})>[];
+  MarkdownCode? code;
+  var stood = const <MarkdownHolder>[];
+  for (final block in markdownBlocksOf(text, mdx: mdx)) {
+    final lines = block.lines;
+    final begins = block.within
+        .where((holder) => !stood.any((each) => identical(each, holder)))
+        .length;
+    stood = block.within;
+    if (block is MarkdownWritten) {
+      for (var line = lines.first; line <= lines.last; line++) {
+        found.add((
+          block: block,
+          lines: (first: line, last: line),
+          from: line,
+          begins: 0,
+        ));
+      }
+      continue;
+    }
+    // An alert's marker over its first block is that block's, and a code
+    // block's fence over its first line that line's.
+    final from = switch (block) {
+      MarkdownBlock(within: [MarkdownQuote(alert: _?, :final lines), ...])
+          when begins == block.within.length =>
+        lines.first,
+      MarkdownCodeLine(code: final its) when !identical(its, code) =>
+        its.lines.first,
+      _ => lines.first,
+    };
+    code = block is MarkdownCodeLine ? block.code : null;
+    found.add((block: block, lines: lines, from: from, begins: begins));
+  }
+  return [
+    for (final (at, (:block, :lines, :from, :begins)) in found.indexed)
+      PageBlock(block, lines, (
+        first: at == 0 ? 1 : from,
+        last: at + 1 < found.length
+            ? math.max(lines.last, found[at + 1].from - 1)
+            : math.max(lines.last, count),
+      ), begins: begins),
+  ];
+}
+
+/// A file's two ends as its change has them, being read into its page.
+final class _Reading {
+  _Reading(
+    this._olds,
+    this._news, {
+    required int was,
+    required int now,
+    required this.changes,
+  }) : _nowOf = List.filled(was + 2, null),
+       _wasOf = List.filled(now + 2, null),
+       _stood = List.filled(was + 2, 0) {
+    _match(was, now);
+    _touch();
+    _pairCards();
+  }
+
+  final List<PageBlock> _olds;
+  final List<PageBlock> _news;
+  final List<List<PageLine>> changes;
+
+  /// Where each line of one end stands at the other, by its number; none for
+  /// one the change removes, or adds.
+  final List<int?> _nowOf;
+  final List<int?> _wasOf;
+
+  /// Where each line of the base stands among the head's: at twice its own
+  /// number there, or, gone, right before twice the next one's.
+  final List<int> _stood;
+
+  /// Which change each line of each end is in, or around.
+  late final List<int?> _changeOfWas = List.filled(_nowOf.length, null);
+  late final List<int?> _changeOfNow = List.filled(_wasOf.length, null);
+
+  /// The lines its change removes, and adds, that aren't blank; and before
+  /// which of the other end's lines each stood.
+  final _went = <int>{};
+  final _came = <int>{};
+  final _wentBefore = <int>{};
+  final _cameBefore = <int>{};
+
+  /// The blocks its change touches, at each end.
+  late final _oldTouched = List.filled(_olds.length, false);
+  late final _newTouched = List.filled(_news.length, false);
+
+  /// Each code block's and each table's number, the same at both ends.
+  final _cards = Map<Object, int>.identity();
+  var _numbered = 0;
+
+  void _match(int was, int now) {
+    var down = 1;
+    var up = 1;
+    void same({required int to, required bool atHead}) {
+      while ((atHead ? up : down) < to && down <= was && up <= now) {
+        _nowOf[down] = up;
+        _wasOf[up] = down;
+        _stood[down] = 2 * up;
+        down++;
+        up++;
+      }
+    }
+
+    for (final (at, change) in changes.indexed) {
+      for (final (was: old, now: fresh, :blank) in change) {
+        if (old != null && old <= was) _changeOfWas[old] = at;
+        if (fresh != null && fresh <= now) _changeOfNow[fresh] = at;
+        if (old != null && fresh == null) {
+          same(to: old, atHead: false);
+          if (old != down || old > was) continue;
+          _stood[old] = 2 * up - 1;
+          if (!blank) {
+            _went.add(old);
+            _wentBefore.add(up);
+          }
+          down++;
+        } else if (fresh != null && old == null) {
+          same(to: fresh, atHead: true);
+          if (fresh != up || fresh > now) continue;
+          if (!blank) {
+            _came.add(fresh);
+            _cameBefore.add(down);
+          }
+          up++;
+        }
+      }
+    }
+    same(to: was + 1, atHead: false);
+  }
+
+  /// A block is touched by a line of its reach that went or came, by one gone
+  /// from inside it or come into it, by a blank line alone where that parted it
+  /// from what it was one with, or joined them, and by a touched block at the
+  /// other end that shares a line with it.
+  void _touch() {
+    bool any(Set<int> lines, FileLines among) {
+      for (var line = among.first; line <= among.last; line++) {
+        if (lines.contains(line)) return true;
+      }
+      return false;
+    }
+
+    final from = <(bool, int)>[];
+    void touch({required bool old, required int at}) {
+      final touched = old ? _oldTouched : _newTouched;
+      if (touched[at]) return;
+      touched[at] = true;
+      from.add((old, at));
+    }
+
+    for (final (old, blocks, lines, inside) in [
+      (true, _olds, _went, _cameBefore),
+      (false, _news, _came, _wentBefore),
+    ]) {
+      if (lines.isEmpty && inside.isEmpty) continue;
+      for (final (at, block) in blocks.indexed) {
+        final (:first, :last) = block.lines;
+        if (any(lines, block.reach) ||
+            (last > first && any(inside, (first: first + 1, last: last)))) {
+          touch(old: old, at: at);
+        }
+      }
+    }
+    for (final old in [true, false]) {
+      for (final (at, block) in (old ? _olds : _news).indexed) {
+        if (block.lines.last == block.lines.first) continue;
+        if (_shares(block, old: old).toSet().length > 1) {
+          touch(old: old, at: at);
+        }
+      }
+    }
+    while (from.isNotEmpty) {
+      final (old, at) = from.removeLast();
+      for (final other in _shares((old ? _olds : _news)[at], old: old)) {
+        touch(old: !old, at: other);
+      }
+    }
+  }
+
+  /// The blocks at the other end that hold a line of [block], one of the base's
+  /// for [old], by their places there: one for each line they share.
+  Iterable<int> _shares(PageBlock block, {required bool old}) sync* {
+    final across = old ? _nowOf : _wasOf;
+    final others = old ? _news : _olds;
+    for (var line = block.lines.first; line <= block.lines.last; line++) {
+      final there = line < across.length ? across[line] : null;
+      if (there == null) continue;
+      final other = _holding(others, there);
+      if (other == null) continue;
+      final its = others[other].lines;
+      if (there >= its.first && there <= its.last) yield other;
+    }
+  }
+
+  /// The block of [blocks] that answers for [line].
+  static int? _holding(List<PageBlock> blocks, int line) {
+    var low = 0;
+    var high = blocks.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (blocks[middle].reach.first <= line) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    return low == 0 ? null : low - 1;
+  }
+
+  /// A code block and a table are the same at both ends where a line of them
+  /// stands at both, a fence among them.
+  void _pairCards() {
+    for (final block in _news) {
+      if (block._card case final card?) _cards[card] ??= _numbered++;
+    }
+    for (final block in _olds) {
+      final card = block._card;
+      if (card == null) continue;
+      final (:first, :last) = switch (block.block) {
+        MarkdownCodeLine(:final code) => code.lines,
+        MarkdownRow(:final table) => table.lines,
+        _ => block.lines,
+      };
+      if (_cards.containsKey(card)) continue;
+      for (var line = first; line <= last; line++) {
+        final there = line < _nowOf.length ? _nowOf[line] : null;
+        if (there == null) continue;
+        final other = _holding(_news, there);
+        final its = other == null ? null : _news[other]._card;
+        if (its != null && its.runtimeType == card.runtimeType) {
+          _cards[card] = _cards[its]!;
+          break;
+        }
+      }
+      _cards[card] ??= _numbered++;
+    }
+  }
+
+  List<PagePart> parts() {
+    final parts = <PagePart>[];
+    final olds = <PageBlock>[];
+    final news = <PageBlock>[];
+    void place() {
+      parts.addAll(_placed(olds, news));
+      olds.clear();
+      news.clear();
+    }
+
+    // One place is one change's: two that meet between no block that stands
+    // are two places.
+    int? placed;
+    void touched(List<PageBlock> blocks, PageBlock block, List<int?> changeOf) {
+      int? change;
+      for (var line = block.lines.first; line <= block.lines.last; line++) {
+        change ??= line < changeOf.length ? changeOf[line] : null;
+      }
+      if (change != placed && olds.length + news.length > 0) place();
+      placed = change;
+      blocks.add(block);
+    }
+
+    var at = 0;
+    // Those gone, or edited, that stood before line [to] of the head.
+    void before(int to) {
+      while (at < _olds.length && _stood[_olds[at].lines.first] < 2 * to) {
+        if (_oldTouched[at]) touched(olds, _olds[at], _changeOfWas);
+        at++;
+      }
+    }
+
+    for (final (index, block) in _news.indexed) {
+      before(block.lines.first);
+      if (_newTouched[index]) {
+        touched(news, block, _changeOfNow);
+        continue;
+      }
+      place();
+      parts.add(_same(block));
+    }
+    before(_wasOf.length + _nowOf.length);
+    place();
+    return _joined(_signed(_held(parts)));
+  }
+
+  PagePart _same(PageBlock block) => PagePart(
+    stands: PageStands.same,
+    now: block,
+    nowLines: block.reach,
+    wasLines: _across(block.reach),
+    stoodOn: _across(block.lines),
+    card: _cards[block._card],
+  );
+
+  PagePart _gone(PageBlock block, {int? card}) => PagePart(
+    stands: PageStands.gone,
+    was: block,
+    wasLines: block.reach,
+    card: card ?? _cards[block._card],
+  );
+
+  PagePart _new(PageBlock block) => PagePart(
+    stands: PageStands.came,
+    now: block,
+    nowLines: block.reach,
+    card: _cards[block._card],
+  );
+
+  /// Where the head's [lines] stand at the base, as far as they do.
+  FileLines? _across(FileLines lines) {
+    int? first;
+    int? last;
+    for (var line = lines.first; line <= lines.last; line++) {
+      final there = line < _wasOf.length ? _wasOf[line] : null;
+      if (there == null) continue;
+      first ??= there;
+      last = there;
+    }
+    return first == null ? null : (first: first, last: last!);
+  }
+
+  /// The parts [olds] and [news], all those touched at one place, stand as.
+  List<PagePart> _placed(List<PageBlock> olds, List<PageBlock> news) {
+    if (olds.isEmpty && news.isEmpty) return const [];
+    final parts = <PagePart>[];
+    var old = 0;
+    var fresh = 0;
+    for (final (o, n, pieces) in _pairs(olds, news)) {
+      parts
+        ..addAll(_rewritten(olds.sublist(old, o), news.sublist(fresh, n)))
+        ..add(
+          PagePart(
+            stands: PageStands.edited,
+            was: olds[o],
+            now: news[n],
+            pieces: pieces,
+            wasLines: olds[o].reach,
+            nowLines: news[n].reach,
+            card: _cards[news[n]._card],
+          ),
+        );
+      old = o + 1;
+      fresh = n + 1;
+    }
+    return parts..addAll(_rewritten(olds.sublist(old), news.sublist(fresh)));
+  }
+
+  /// [olds] over [news], none of them one block edited: what's of one kind
+  /// stands together, a list over a list, in the page's order.
+  Iterable<PagePart> _rewritten(
+    List<PageBlock> olds,
+    List<PageBlock> news,
+  ) sync* {
+    final gone = _groupsOf(olds);
+    final came = _groupsOf(news);
+    var old = 0;
+    var fresh = 0;
+    for (final (o, n) in _alike(gone, came)) {
+      for (; old < o; old++) {
+        yield* gone[old].map(_gone);
+      }
+      for (; fresh < n; fresh++) {
+        yield* came[fresh].map(_new);
+      }
+      // A code block and a table rewritten whole are one still.
+      final card = _cards[came[n].first._card];
+      yield* gone[old++].map((block) => _gone(block, card: card));
+      yield* came[fresh++].map(_new);
+    }
+    for (; old < gone.length; old++) {
+      yield* gone[old].map(_gone);
+    }
+    for (; fresh < came.length; fresh++) {
+      yield* came[fresh].map(_new);
+    }
+  }
+
+  static List<List<PageBlock>> _groupsOf(List<PageBlock> blocks) {
+    final groups = <List<PageBlock>>[];
+    Object? of;
+    for (final block in blocks) {
+      if (groups.isNotEmpty && identical(of, block._of)) {
+        groups.last.add(block);
+      } else {
+        groups.add([block]);
+      }
+      of = block._of;
+    }
+    return groups;
+  }
+
+  /// Which of [gone] and [came] are of one kind, in order: as many as can be.
+  static List<(int, int)> _alike(
+    List<List<PageBlock>> gone,
+    List<List<PageBlock>> came,
+  ) => _inOrder([
+    for (final (o, old) in gone.indexed)
+      for (
+        var n = math.max(0, o - _beside);
+        n < math.min(came.length, o + _beside + 1);
+        n++
+      )
+        if (old.first._kind == came[n].first._kind) (o, n, 1),
+  ]);
+
+  /// The blocks of [olds] and [news] that are one block edited, in order,
+  /// each with its words.
+  List<(int, int, List<List<PagePiece>>)> _pairs(
+    List<PageBlock> olds,
+    List<PageBlock> news,
+  ) {
+    final near = <(int, int, int)>[];
+    for (final (o, old) in olds.indexed) {
+      if (old.written) continue;
+      final to = math.min(news.length, o + _beside + 1);
+      for (var n = math.max(0, o - _beside); n < to; n++) {
+        final stay = _stayingAtMost(old, news[n]);
+        if (stay != null) near.add((o, n, stay));
+      }
+    }
+    return [
+      for (final (o, n) in _inOrder(near))
+        if (_edited(olds[o], news[n]) case final pieces?) (o, n, pieces),
+    ];
+  }
+
+  /// How far from its own place among those touched a block is looked for:
+  /// past it, one moved that far stands gone here and new there.
+  static const _beside = 48;
+
+  /// How many words of [old] and [fresh] can stay, counted without their
+  /// order; null where they're too few, or the two look unlike, to be one
+  /// block.
+  static int? _stayingAtMost(PageBlock old, PageBlock fresh) {
+    if (old._look != fresh._look) return null;
+    if (old.words.length != fresh.words.length) return null;
+    final longer = math.max(old._count, fresh._count);
+    if (2 * math.min(old._count, fresh._count) < longer) return null;
+    var stay = 0;
+    for (final (at, words) in old.words.indexed) {
+      final others = fresh.words[at]._counts;
+      for (final MapEntry(key: word, value: count) in words._counts.entries) {
+        stay += math.min(count, others[word] ?? 0);
+      }
+    }
+    return 2 * stay < longer ? null : stay + 1;
+  }
+
+  /// [old] and [fresh] as one block edited; null where fewer than half the
+  /// words of the longer stay in their order.
+  static List<List<PagePiece>>? _edited(PageBlock old, PageBlock fresh) {
+    final pieces = <List<PagePiece>>[];
+    var stay = 0;
+    for (final (at, words) in old.words.indexed) {
+      final edits = _Edits.of(words, fresh.words[at]);
+      if (edits == null) return null;
+      stay += edits.stay;
+      pieces.add(edits.pieces());
+    }
+    return 2 * stay < math.max(old._count, fresh._count) ? null : pieces;
+  }
+
+  /// The pairs of [near], each a place among those gone, one among those new
+  /// and what it weighs, that weigh the most together in one order.
+  static List<(int, int)> _inOrder(List<(int, int, int)> near) {
+    if (near.isEmpty) return const [];
+    var most = 0;
+    for (final (_, n, _) in near) {
+      most = math.max(most, n + 1);
+    }
+    // The heaviest chain that ends before each new one, kept as a tree of
+    // the best up to it.
+    final best = List<({int weight, int at})>.filled(most + 1, (
+      weight: 0,
+      at: -1,
+    ));
+    ({int weight, int at}) before(int n) {
+      var found = (weight: 0, at: -1);
+      for (var at = n; at > 0; at -= at & -at) {
+        if (best[at].weight > found.weight) found = best[at];
+      }
+      return found;
+    }
+
+    final chained = <int>[];
+    final waiting = <(int, ({int weight, int at}))>[];
+    void enter() {
+      for (final (n, chain) in waiting) {
+        for (var at = n + 1; at <= most; at += at & -at) {
+          if (chain.weight > best[at].weight) best[at] = chain;
+        }
+      }
+      waiting.clear();
+    }
+
+    var last = (weight: 0, at: -1);
+    for (final (index, (o, n, weight)) in near.indexed) {
+      if (index > 0 && near[index - 1].$1 != o) enter();
+      final under = before(n);
+      chained.add(under.at);
+      final chain = (weight: under.weight + weight, at: index);
+      waiting.add((n, chain));
+      if (chain.weight > last.weight) last = chain;
+    }
+    final order = <(int, int)>[];
+    for (var at = last.at; at >= 0; at = chained[at]) {
+      order.add((near[at].$1, near[at].$2));
+    }
+    return order.reversed.toList();
+  }
+
+  /// [parts], each told which changes hold it: those whose lines, and the
+  /// lines around them, it stands on; and, for a change that stands on none,
+  /// as one of blank lines alone, the part that answers for its first; and
+  /// which of them edit it ([PagePart.edits]).
+  List<PagePart> _held(List<PagePart> parts) {
+    FileLines? spans(Iterable<int?> lines) {
+      int? first;
+      int? last;
+      for (final line in lines) {
+        if (line == null) continue;
+        first = math.min(first ?? line, line);
+        last = math.max(last ?? line, line);
+      }
+      return first == null ? null : (first: first, last: last!);
+    }
+
+    bool meet(FileLines? a, FileLines? b) =>
+        a != null && b != null && a.first <= b.last && b.first <= a.last;
+    final editsOf = _editsOf();
+    final edits = [
+      for (final part in parts) {...?editsOf[part.was], ...?editsOf[part.now]},
+    ];
+    final held = [
+      for (final its in edits) {...its},
+    ];
+    for (final (at, lines) in changes.indexed) {
+      final was = spans(lines.map((line) => line.was));
+      final now = spans(lines.map((line) => line.now));
+      var found = false;
+      for (final (index, part) in parts.indexed) {
+        if (meet(part.now?.lines, now) ||
+            (part.now == null && meet(part.was?.lines, was))) {
+          held[index].add(at);
+          found = true;
+        }
+      }
+      if (found) continue;
+      final index = parts.indexWhere(
+        (part) => meet(part.nowLines, now) || meet(part.wasLines, was),
+      );
+      if (index >= 0) held[index].add(at);
+    }
+    return [
+      for (final (index, part) in parts.indexed)
+        held[index].isEmpty
+            ? part
+            : part._with(
+                changes: [...held[index]]..sort(),
+                edits: [...edits[index]]..sort(),
+              ),
+    ];
+  }
+
+  /// Which changes edit each block of either end, by their places: those that
+  /// take a line it answers for out, or put one in, and those that do to one it
+  /// shares a line with at the other end, and on from that one: a blank line
+  /// gone makes one paragraph of two, and edits all three.
+  Map<PageBlock, Set<int>> _editsOf() {
+    final direct = <(bool, int), Set<int>>{};
+    void add(List<PageBlock> blocks, int line, int change) {
+      if (_holding(blocks, line) case final at?) {
+        (direct[(identical(blocks, _olds), at)] ??= {}).add(change);
+      }
+    }
+
+    for (final (at, change) in changes.indexed) {
+      for (final line in change) {
+        if ((line.was, line.now) case (final went?, null)) add(_olds, went, at);
+        if ((line.was, line.now) case (null, final came?)) add(_news, came, at);
+      }
+    }
+    final edits = Map<PageBlock, Set<int>>.identity();
+    final seen = <(bool, int)>{};
+    for (final start in direct.keys) {
+      if (!seen.add(start)) continue;
+      final joined = [start];
+      for (var next = 0; next < joined.length; next++) {
+        final (old, at) = joined[next];
+        for (final other in _shares((old ? _olds : _news)[at], old: old)) {
+          if (seen.add((!old, other))) joined.add((!old, other));
+        }
+      }
+      final its = {for (final each in joined) ...?direct[each]};
+      for (final (old, at) in joined) {
+        edits[(old ? _olds : _news)[at]] = its;
+      }
+    }
+    return edits;
+  }
+
+  /// [parts], each telling its sign: one edited its own; those gone together,
+  /// and those new, of one list, quote, table or code block, one between
+  /// them; a code block's or a table's whose lines went and came at one
+  /// place, one for both.
+  static List<PagePart> _signed(List<PagePart> parts) {
+    final signed = [...parts];
+    var at = 0;
+    while (at < parts.length) {
+      final first = parts[at];
+      if (first.stands == PageStands.edited) {
+        signed[at++] = first._with(sign: PageSign.edited);
+        continue;
+      }
+      if (!first.stands.changed) {
+        at++;
+        continue;
+      }
+      final from = at;
+      var both = false;
+      bool goesOn(PagePart part) {
+        if (part.card != null && part.card == first.card) {
+          return part.stands == PageStands.gone ||
+              part.stands == PageStands.came;
+        }
+        return part.stands == first.stands &&
+            identical(part.block._of, first.block._of);
+      }
+
+      while (at < parts.length && goesOn(parts[at])) {
+        both = both || parts[at].stands != first.stands;
+        at++;
+      }
+      signed[from] = first._with(
+        sign: both
+            ? PageSign.edited
+            : first.stands == PageStands.gone
+            ? PageSign.gone
+            : PageSign.came,
+      );
+    }
+    return signed;
+  }
+}
+
+/// [parts], each told what it goes on with ([PagePart.joins]).
+List<PagePart> _joined(List<PagePart> parts) => [
+  for (final (at, part) in parts.indexed)
+    part._with(
+      joins: at > 0 && parts[at - 1]._goesOnIn(part),
+      joined: at + 1 < parts.length && part._goesOnIn(parts[at + 1]),
+    ),
+];
+
+/// The edits that make [now] of [was], some words of a block: those the code's
+/// reading of a change's words finds ([wordEditsOf]), and each word that stays
+/// but is drawn otherwise, as one made bold.
+final class _Edits {
+  _Edits._(this.was, this.now, this._found, this._addresses, this.stay);
+
+  static _Edits? of(PageWords was, PageWords now) {
+    final gone = <int>{};
+    final came = <int>{};
+    for (final edit in wordEditsOf([
+      (side: EditSide.removed, text: was.text),
+      (side: EditSide.added, text: now.text),
+    ])) {
+      // Past the diff's reach, which of its words stay isn't known.
+      if (edit.whole && edit.removed.isNotEmpty && edit.added.isNotEmpty) {
+        return null;
+      }
+      gone.addAll(edit.removed.map((word) => word.start));
+      came.addAll(edit.added.map((word) => word.start));
+    }
+    final olds = was._words;
+    final news = now._words;
+    final found = <_Edit>[];
+    final addresses = <int, ({String? was, String? now})>{};
+    var stay = 0;
+    var x = 0;
+    var y = 0;
+    void edit(int fromX, int fromY) {
+      // Nearer than two words apart, two edits read as one: a word alone
+      // between them would stand among what went as if it stayed.
+      if (found.lastOrNull case final last? when fromX - last.toX <= 1) {
+        found.last = (fromX: last.fromX, toX: x, fromY: last.fromY, toY: y);
+      } else {
+        found.add((fromX: fromX, toX: x, fromY: fromY, toY: y));
+      }
+    }
+
+    while (x < olds.length || y < news.length) {
+      final fromX = x;
+      final fromY = y;
+      while (x < olds.length && gone.contains(olds[x].start)) {
+        x++;
+      }
+      while (y < news.length && came.contains(news[y].start)) {
+        y++;
+      }
+      if (x > fromX || y > fromY) {
+        edit(fromX, fromY);
+        continue;
+      }
+      if (x == olds.length || y == news.length) return null;
+      final before = was._marksAt(olds[x].start);
+      final after = now._marksAt(news[y].start);
+      stay++;
+      x++;
+      y++;
+      if (!before.drawsAs(after)) {
+        edit(fromX, fromY);
+      } else if (before.link != after.link) {
+        addresses[y - 1] = (was: before.link, now: after.link);
+      }
+    }
+    return _Edits._(was, now, found, addresses, stay);
+  }
+
+  final PageWords was;
+  final PageWords now;
+
+  /// How many of its words stay.
+  final int stay;
+
+  /// Its edits by its words' places, in order.
+  final List<_Edit> _found;
+
+  /// The words that stay in a link whose address went, came or changed, by
+  /// their places in [now].
+  final Map<int, ({String? was, String? now})> _addresses;
+
+  static bool _space(String text, int at) =>
+      at >= 0 && at < text.length && text[at].trim().isEmpty;
+
+  /// [now]'s words with what went before what came, each edit a run of words
+  /// with the spaces between them, and a link's address that changed after
+  /// the link's words.
+  List<PagePiece> pieces() {
+    final pieces = <PagePiece>[];
+    final olds = was._words;
+    final news = now._words;
+    final to = now.text;
+    var drawn = 0;
+    void gap() =>
+        pieces.add((word: PageWord.stays, run: const LineRun(' '), at: null));
+    // The words that stay up to [end], each link's address that changed
+    // after the last of its words.
+    void stays(int end) {
+      for (final MapEntry(key: word, value: address) in _addresses.entries) {
+        final last = news[word].end;
+        if (last <= drawn || last > end) continue;
+        if (_addresses[word + 1] == address) continue;
+        pieces.addAll(now._pieces(PageWord.stays, drawn, last));
+        drawn = last;
+        for (final (word, words) in [
+          (PageWord.addressWent, address.was),
+          (PageWord.addressCame, address.now),
+        ]) {
+          if (words == null) continue;
+          gap();
+          pieces.add((word: word, run: LineRun(words), at: null));
+        }
+      }
+      pieces.addAll(now._pieces(PageWord.stays, drawn, end));
+      drawn = end;
+    }
+
+    for (final (:fromX, :toX, :fromY, :toY) in _found) {
+      final comes = toY > fromY;
+      final at = fromY < news.length ? news[fromY].start : to.length;
+      stays(at);
+      if (toX > fromX) {
+        final first = olds[fromX].start;
+        final last = olds[toX - 1].end;
+        if (at > 0 && !_space(to, at - 1) && _space(was.text, first - 1)) {
+          gap();
+        }
+        pieces.addAll(was._pieces(PageWord.went, first, last));
+        if (comes
+            ? _apart(was.text[last - 1], to[at])
+            : _space(was.text, last) && at < to.length && !_space(to, at)) {
+          gap();
+        }
+      }
+      if (comes) {
+        final end = news[toY - 1].end;
+        pieces.addAll(now._pieces(PageWord.came, at, end));
+        drawn = end;
+      }
+    }
+    stays(to.length);
+    return pieces;
+  }
+
+  /// Whether what went, ending in [last], and what came, starting with
+  /// [first], would read as one word side by side.
+  static bool _apart(String last, String first) =>
+      _wordly.hasMatch(last) && _wordly.hasMatch(first);
+
+  static final _wordly = RegExp(r'[\p{L}\p{N}_$]', unicode: true);
+}
+
+/// An edit by the places of its words: from one up to another, of those that
+/// went and of those that came.
+typedef _Edit = ({int fromX, int toX, int fromY, int toY});

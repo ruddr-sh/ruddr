@@ -9,6 +9,8 @@ import 'handed_view.dart';
 import 'kept_sends.dart';
 import 'live_pages.dart';
 import 'notifications_off.dart';
+import 'page_edit.dart' show PageMode;
+import 'page_reads.dart';
 import 'plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
 import 'rail_choices.dart';
@@ -19,10 +21,11 @@ import 'write_count.dart';
 /// What this device keeps that the app's providers start from, read as a
 /// root of the app starts: each chat's live pages (live.md; L105), the
 /// search engine (L119), whether code's long lines wrap (review-speed/p4
-/// n3), the list's filter and grouping (L202), what your plan's toasts told
-/// (payments.md, *Your plan, in the app*), the windows taken off the status
-/// bar (other-agents.md, *Usage, read alike*), and what the build brought
-/// that the device hadn't shown ([changes]; design page 13); what you sent
+/// n3), how a review reads a Markdown file (A705), the list's filter and
+/// grouping (L202), what your plan's toasts told (payments.md, *Your plan, in
+/// the app*), the windows taken off the status bar (other-agents.md,
+/// *Usage, read alike*), and what the build brought that the device hadn't
+/// shown ([changes]; design page 13); what you sent
 /// that waited for the server ([sends]; A515), once the Ruddr whose place this
 /// one takes has ended, where there's one ([before]; A665); what it says of its
 /// notifications being off ([notificationsOff]; A599); its count of what it
@@ -46,6 +49,7 @@ final class KeptAtStart {
     this.livePages,
     this.searchEngine,
     this.codeWrap,
+    this.reviewPages,
     this.railChoices,
     this.planTold,
     this.barWindows,
@@ -62,6 +66,7 @@ final class KeptAtStart {
   final LivePagesFile? livePages;
   final SearchEngineFile? searchEngine;
   final CodeWrapFile? codeWrap;
+  final ReviewPagesFile? reviewPages;
   final RailChoicesFile? railChoices;
   final PlanToldFile? planTold;
   final BarWindowsFile? barWindows;
@@ -96,6 +101,7 @@ final class KeptAtStart {
     LivePagesFile? livePages,
     SearchEngineFile? searchEngine,
     CodeWrapFile? codeWrap,
+    ReviewPagesFile? reviewPages,
     RailChoicesFile? railChoices,
     PlanToldFile? planTold,
     BarWindowsFile? barWindows,
@@ -108,6 +114,7 @@ final class KeptAtStart {
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
     codeWrapFileProvider.overrideWithValue(codeWrap),
+    reviewPagesFileProvider.overrideWithValue(reviewPages),
     railChoicesFileProvider.overrideWithValue(railChoices),
     planToldFileProvider.overrideWithValue(planTold),
     barWindowsFileProvider.overrideWithValue(barWindows),
@@ -138,6 +145,7 @@ final class KeptAtStart {
     final pages = await now(livePages) ?? const LivePages();
     final engine = await now(searchEngine);
     final wraps = await now(codeWrap);
+    final pagesRead = await now(reviewPages);
     final choices = await now(railChoices);
     final told = await now(planTold);
     final hidden = await now(barWindows);
@@ -161,6 +169,7 @@ final class KeptAtStart {
         livePages: livePages,
         searchEngine: searchEngine,
         codeWrap: codeWrap,
+        reviewPages: reviewPages,
         railChoices: railChoices,
         planTold: planTold,
         barWindows: barWindows,
@@ -175,6 +184,7 @@ final class KeptAtStart {
       livePagesAtStartProvider.overrideWithValue(pages),
       searchEngineAtStartProvider.overrideWithValue(engine),
       codeWrapsAtStartProvider.overrideWithValue(wraps ?? true),
+      reviewPagesAtStartProvider.overrideWithValue(pagesRead ?? PageMode.read),
       railChoicesAtStartProvider.overrideWithValue(
         choices ?? const RailChoices(),
       ),

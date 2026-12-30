@@ -8,6 +8,7 @@ import '../shell/files_test.dart' show socketPathRows;
 import '../shell/review_note_in_sight_test.dart' show helpers, reviewOfLines;
 import '../support/files_fixtures.dart';
 import '../support/pages.dart' show letPageSettle;
+import '../support/phone.dart' show largestText, setTextScale;
 import '../support/review_fixtures.dart';
 import '../support/review_lists.dart';
 import '../support/reviews.dart';
@@ -565,6 +566,52 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  testWidgets(
+    "Given helpers.dart, 120 lines long, open in the review's History on the phone at its largest text, line 20's foot behind that of the file's pinned row, and a finger held on line 25, "
+    "when it is dragged up onto the commit's header, "
+    'then the first line taken is line 21, the first in sight.',
+    (tester) async {
+      setTextScale(tester, largestText);
+      await openHistoryOnPhone(
+        tester,
+        ReviewPage.backend(
+          commitDiffs: [
+            ReviewCommitDiff(
+              key: ReviewPage.second,
+              sha: ReviewPage.second,
+              parent: ReviewPage.first,
+              files: [ReviewPage.addedLines(helpers, 120)],
+            ),
+          ],
+        ),
+      );
+      await tester.tap(historyFileRow(helpers));
+      await letPageSettle(tester);
+      final position = codeScrollIn(tester, phoneCode);
+      while (historyLine('line25').evaluate().isEmpty) {
+        position.jumpTo(position.pixels + 200);
+        await tester.pump();
+      }
+      await letPageSettle(tester);
+      // Behind the row's foot by less than the row has grown with its words.
+      position.jumpTo(
+        position.pixels +
+            tester.getBottomLeft(historyLine('line20')).dy -
+            tester.getBottomLeft(historyFileRow(helpers).first).dy +
+            8,
+      );
+      await letPageSettle(tester);
+      final finger = await holdOn(tester, historyLine('line25'));
+
+      await finger.moveTo(
+        tester.getRect(phoneCode).topCenter + const Offset(0, 4),
+      );
+      await tester.pump();
+
+      expect(linesTaken(tester).split(' ').first, '21');
     },
   );
 }

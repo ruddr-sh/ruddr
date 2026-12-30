@@ -15,6 +15,7 @@ import '../widgets/still_list.dart' show StillStood;
 import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
+import 'page_blocks.dart' show PageLook;
 import 'review_code.dart';
 
 // The rows of a pane of code as they're laid out (A133; lifted from Files'
@@ -162,6 +163,37 @@ class CodeLayout extends ChangeNotifier {
   /// ([wrapAt]): what an aside's words wrap at ([CodeAside.words]).
   double _across = double.infinity;
 
+  /// How wide its pane stands from side to side, as it was last laid out.
+  double get across => _across;
+
+  /// How a page's blocks are set in its pane ([CodeBlock]); none until it's
+  /// laid out.
+  PageLook? _page;
+  PageLook? get page => _page;
+
+  /// How tall [row], a page's block, stands now, as its motions have it, its
+  /// words measured once for each width ([PageLook.heightOf]).
+  double _blockOf(CodeBlock row) =>
+      _page?.heightOf(row, _across) ?? _metrics.line;
+
+  /// The blocks measured at their pane's width ([_blockOf]).
+  final _blocks = Expando<(double, PageLook)>();
+
+  /// Whether [row] was measured as its pane sets it now ([_known]).
+  bool _knownBlock(CodeBlock row) => switch (_blocks[row.part]) {
+    (final across, final page) => across == _across && identical(page, _page),
+    null => false,
+  };
+
+  /// [row]'s own height at rest, measured now.
+  double _measuredBlock(CodeBlock row) {
+    if (_page case final page? when !_knownBlock(row)) {
+      _blocks[row.part] = (_across, page);
+      _linesMeasured++;
+    }
+    return _blockOf(row);
+  }
+
   /// How tall each aside stands as its words wrap, as measured at the width
   /// it was ([_asideOf]).
   final _asides = Expando<(double, double)>();
@@ -220,9 +252,9 @@ class CodeLayout extends ChangeNotifier {
   /// a row more: its line wrapped, its last row not holding them past
   /// what it ends with already ([withEndsRoom]).
   bool _rowMoreOf(CodeLine row, double lead) {
-    if (!_wrap.wraps || lead <= 0) return false;
-    final rows = rowsOf(row);
     final wrap = _wrapOf(row);
+    if (!wrap.wraps || lead <= 0) return false;
+    final rows = rowsOf(row);
     final ends = (row.endsRoom != null ? _ends.diff : 0) + _sameRoomOf(row);
     return withEndsRoom(rows, row.line.text, wrap, ends + lead).count >
         withEndsRoom(rows, row.line.text, wrap, ends).count;
@@ -358,6 +390,33 @@ class CodeLayout extends ChangeNotifier {
   /// draws the code ([CodeRestsOn]).
   final reading = StillRead<Object>();
 
+  /// The line a page's block stands for, by the block's row, where a line of its
+  /// file brought it there, as its file's lines did before its page took their
+  /// place: the one you read in it, until you scroll. A block says no line of
+  /// its own but its first.
+  ({Object row, CodeLineAt line})? _lineIn;
+
+  /// The line you read in [row], a page's block; none for any other, nor one
+  /// that stands for its first.
+  CodeLineAt? lineReadIn(CodeRow row) => switch (_lineIn) {
+    (row: final id, :final line) when row is CodeBlock && row.id == id => line,
+    _ => null,
+  };
+
+  /// What finds row [at] of [rows] again as they stand anew ([codeRowKeyOf]): a
+  /// page's block by the line you read in it.
+  CodeRowKey keyOf(List<CodeRow> rows, int at) =>
+      lineReadIn(rows[at]) ?? codeRowKeyOf(rows, at);
+
+  /// Where the row [key] names stands, that you go on reading there.
+  int? _readsOn(CodeRowKey key) {
+    final at = key.indexIn(this);
+    if (at != null && key is CodeLineAt && _rows[at] is CodeBlock) {
+      _lineIn = (row: _rows[at].id, line: key);
+    }
+    return at;
+  }
+
   /// How far down the view what the code keeps over its rows reaches, as
   /// the scopes around its top line: what stands under it isn't in sight.
   double keptOver = 0;
@@ -396,6 +455,7 @@ class CodeLayout extends ChangeNotifier {
     if (scrolled) {
       reading.scrolled();
       _came = null;
+      _lineIn = null;
     }
     final down = pixels - start;
     if (_notedAs(stood, down) case final noted?) {
@@ -574,7 +634,13 @@ class CodeLayout extends ChangeNotifier {
     if (row is CodeComing) return true;
     final now = indexOf(row.id);
     if (now == null) {
-      return row is! CodeFold || codeRowKeyOf(was, at).indexIn(this) == null;
+      // A block's, or a line's its page's block took the place of, stands on in
+      // what its file reads as now.
+      final stands = keyOf(was, at).indexIn(this);
+      return stands == null ||
+          (row is! CodeFold &&
+              row is! CodeBlock &&
+              _rows[stands] is! CodeBlock);
     }
     // By its motions now, which start as it's told to go.
     if (!_moves || _rows[now].motions.isEmpty) return false;
@@ -633,14 +699,16 @@ class CodeLayout extends ChangeNotifier {
 
   /// How [row]'s line wraps: as its pane's lines do, at the room its inset
   /// leaves it ([CodeWrap.within]; A365), worked out once for each wrap and
-  /// inset.
+  /// inset; one among a page's blocks, always ([CodeLine.onPage]).
   CodeWrap _wrapOf(CodeLine row) {
+    if (row.onPage) return _pageWrap ??= _wrap.wrapped;
     final inset = row.inset;
     if (inset.horizontal <= 0) return _wrap;
     return _within[inset.horizontal] ??= _wrap.within(inset);
   }
 
   final _within = <double, CodeWrap>{};
+  CodeWrap? _pageWrap;
 
   /// Whether [row]'s line was measured as its pane wraps it now: a plain
   /// line stands as it measured then, wherever it stands, so that the rows
@@ -657,6 +725,10 @@ class CodeLayout extends ChangeNotifier {
       _rowsOfLineLength(line) * _metrics.line,
     CodeAside(:final words?) when _asides[words]?.$1 != _across =>
       words.estimateIn(_across),
+    // One that moves, or says show diff, is measured as it's placed.
+    final CodeBlock block
+        when !block.moves && !block.first && !_knownBlock(block) =>
+      _page?.estimateOf(block, _across),
     _ => null,
   };
 
@@ -664,28 +736,31 @@ class CodeLayout extends ChangeNotifier {
   /// known without measuring it, reading nothing of it but its length: as
   /// many as that takes in its type's columns, which are its own
   /// unwrapped, and theirs, or one fewer, wrapped, a row breaking where it
-  /// can; in [columns], a row's own at its inset, for one standing in.
-  int _rowsOfLength(int length, [int? columns]) {
-    final room = columns ?? _columns;
-    return !_wrap.wraps || length <= room ? 1 : (length + room - 1) ~/ room;
+  /// can; as [wrap] has a row that stands otherwise than its pane's.
+  int _rowsOfLength(int length, [CodeWrap? wrap]) {
+    final room = wrap?.columns ?? _columns;
+    final wraps = (wrap ?? _wrap).wraps;
+    return !wraps || length <= room ? 1 : (length + room - 1) ~/ room;
   }
 
   /// How many rows [row]'s line takes as far as its length says
   /// ([_rowsOfLength]), at the room its inset leaves it.
   int _rowsOfLineLength(CodeLine row) => _rowsOfLength(
     row.line.text.length,
-    row.inset.horizontal <= 0 ? null : _wrapOf(row).columns,
+    row.inset.horizontal <= 0 && !row.onPage ? null : _wrapOf(row),
   );
 
   /// How wide [row] stands unwrapped, its line's [rows] whole, with show
   /// diff at its end, past its text, on its check's line, and the same
   /// change's count before it, and its inset's room ([CodeLine.inset]):
-  /// what the lines scroll sideways to take in ([widest]).
-  double _widthOf(CodeLine row, CodeRows rows) =>
-      rows.width +
-      (row.saysDiff ? _ends.diff : 0) +
-      _sameRoomOf(row) +
-      row.inset.horizontal / _wrap.zoom;
+  /// what the lines scroll sideways to take in ([widest]), but for one among
+  /// a page's blocks, which never does.
+  double _widthOf(CodeLine row, CodeRows rows) => row.onPage
+      ? 0
+      : rows.width +
+            (row.saysDiff ? _ends.diff : 0) +
+            _sameRoomOf(row) +
+            row.inset.horizontal / _wrap.zoom;
 
   /// [row]'s rows as its pane draws it now: its line's ([rowsOf]), with
   /// the row of its own show diff takes past its text on the line that says
@@ -755,6 +830,7 @@ class CodeLayout extends ChangeNotifier {
   /// wrap.
   double _heightOf(CodeRow row) => switch (row) {
     CodeAside(:final words?) => _asideOf(words),
+    final CodeBlock block => _blockOf(block),
     final CodePeek peek when _metrics.drawsPeek => peek.heightIn(
       peekRowsOf(peek),
     ),
@@ -870,23 +946,28 @@ class CodeLayout extends ChangeNotifier {
   /// text. A file whose lines are on their way stands a row for each they
   /// will take, a line's height each ([CodeComing]; review.md, *Round 5*'s
   /// *Loading*). An aside's words wrap at the pane's width, [across]
-  /// ([CodeAside.words]). Whether any height changed.
+  /// ([CodeAside.words]), and a page's blocks at the same, set as [page] has
+  /// them ([CodeBlock]). Whether any height changed.
   bool wrapAt(
     CodeWrap wrap, {
     CodeMetrics metrics = CodeMetrics.desktop,
     CodeEnds ends = CodeEnds.none,
     double across = double.infinity,
+    PageLook? page,
   }) {
     if (wrap == _wrap &&
         metrics == _metrics &&
         ends == _ends &&
-        across == _across) {
+        across == _across &&
+        page == _page) {
       return false;
     }
+    if (page != _page) _page = page;
     _wrap = wrap;
     _across = across;
     _columns = wrap.columns;
     _within.clear();
+    _pageWrap = null;
     _peekWrap = peekWrapOf(wrap);
     _metrics = metrics;
     _ends = ends;
@@ -1068,6 +1149,24 @@ class CodeLayout extends ChangeNotifier {
     var from = 0;
     var sum = 0.0;
     var coming = 0;
+    void opening(int at, CodeRow row) {
+      final opens = row.opens;
+      if (opens == null) return;
+      final above = _above ??= Float64List(count);
+      final whole = _whole ??= Float64List(count);
+      if (opens.at == 0) {
+        from = at;
+        sum = 0;
+      }
+      above[at] = sum;
+      sum += own[at];
+      if (opens.at == opens.count - 1) {
+        for (var each = from; each <= at; each++) {
+          whole[each] = sum;
+        }
+      }
+    }
+
     for (var at = 0; at < count; at++) {
       final row = rows[at];
       if (row is! CodeLine) {
@@ -1075,11 +1174,16 @@ class CodeLayout extends ChangeNotifier {
         index.other(at, row);
         if (_estimateOf(row) case final estimate?) {
           own[at] = estimate;
-          continue;
+        } else {
+          // A change's removed lines folding together, as tall as their rows.
+          own[at] = switch (row) {
+            CodeFolding() => restOf(row),
+            final CodeBlock block => _measuredBlock(block),
+            _ => _heightOf(row),
+          };
+          measured[at] = 1;
         }
-        // A change's removed lines folding together, as tall as their rows.
-        own[at] = row is CodeFolding ? restOf(row) : _heightOf(row);
-        measured[at] = 1;
+        opening(at, row);
         continue;
       }
       index.line(at, row);
@@ -1088,21 +1192,7 @@ class CodeLayout extends ChangeNotifier {
         continue;
       }
       _measureLine(at, row);
-      if (row.opens case final opens?) {
-        final above = _above ??= Float64List(count);
-        final whole = _whole ??= Float64List(count);
-        if (opens.at == 0) {
-          from = at;
-          sum = 0;
-        }
-        above[at] = sum;
-        sum += own[at];
-        if (opens.at == opens.count - 1) {
-          for (var each = from; each <= at; each++) {
-            whole[each] = sum;
-          }
-        }
-      }
+      opening(at, row);
     }
     index.done();
     // The cursor's lines, each standing what it ends with, and those whose
@@ -1245,6 +1335,9 @@ class CodeLayout extends ChangeNotifier {
         _measureLine(at, row);
       case CodeAside(:final words?):
         _own[at] = _asideOf(words);
+        _measured[at] = 1;
+      case final CodeBlock block:
+        _own[at] = _measuredBlock(block);
         _measured[at] = 1;
       default:
         return;
@@ -1396,7 +1489,8 @@ class CodeLayout extends ChangeNotifier {
       own += rooms * _metrics.line * room;
     }
     return switch (row) {
-      CodeLine(opens: final opens?) => openedHeightIn(
+      CodeLine(opens: final opens?) ||
+      CodeBlock(opens: final opens?) => openedHeightIn(
         opens,
         own: own,
         above: _above![index],
@@ -1409,6 +1503,11 @@ class CodeLayout extends ChangeNotifier {
       CodeLine(:final folded) ||
       CodeFolding(:final folded) => own * (1 - folded),
       CodeAside(words: _?) => own,
+      // One gone folds away as a line does, or into its change's divider; any
+      // other as its words have it.
+      CodeBlock(kind: ReviewLineKind.removed, :final folded, :final divider) =>
+        divider ? own + (_metrics.fold - own) * folded : own * (1 - folded),
+      final CodeBlock block => block.moves ? _blockOf(block) : own,
       _ => _heightOf(row),
     };
   }
@@ -1476,8 +1575,12 @@ class CodeLayout extends ChangeNotifier {
   /// leaves in its view as it scrolls as far as it goes ([CodeRoomPast]).
   double get fromLastRow {
     for (var at = _rows.length - 1; at >= 0; at--) {
-      if (_rows[at] is CodeLine) {
-        return extent - offsetOf(at + 1) + _metrics.line;
+      switch (_rows[at]) {
+        case CodeLine():
+          return extent - offsetOf(at + 1) + _metrics.line;
+        case CodeBlock():
+          return extent - offsetOf(at);
+        default:
       }
     }
     return extent;
@@ -1704,13 +1807,13 @@ class CodeLayout extends ChangeNotifier {
   static const _lastShown = threadFoldHeight;
 
   /// Where row [at] of [was], the rows as they stood, stands now, and how
-  /// tall: found as [codeRowKeyOf] finds it; with it gone, what took its
-  /// place, under the row over it.
+  /// tall: found as [keyOf] finds it; with it gone, what took its place,
+  /// under the row over it.
   ({int at, double top, double tall}) _nowAt(List<CodeRow> was, int at) {
     ({int at, double top, double tall}) stands(int at) =>
         (at: at, top: offsetOf(at), tall: heightAt(at));
     if (identical(was, _rows)) return stands(at);
-    if (codeRowKeyOf(was, at).indexIn(this) case final now?) return stands(now);
+    if (_readsOn(keyOf(was, at)) case final now?) return stands(now);
     for (var over = at - 1; over >= 0; over--) {
       if (indexOf(was[over].id) case final now?) {
         return (at: now + 1, top: offsetOf(now + 1), tall: 0);
@@ -2587,7 +2690,7 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
     if (layout.held case final held?) {
       layout.reading.scrolled();
       layout._readIn = null;
-      final index = held.key.indexIn(layout);
+      final index = layout._readsOn(held.key);
       if (index == null) return null;
       return math.max(layout.scrollFor(index, held.at), least) - offset.pixels;
     }
