@@ -8,6 +8,10 @@ fields:
   chatId: int
   decisionId: int?
   approvalId: String?
+  ### The other questions of its page that it stands for (S874): its
+  ### notification goes once neither it nor any of them waits for you. Null
+  ### for one that stands for itself alone.
+  also: List<CallNamed>?
   ### The side thread whose answer it is, by its row's id (S834): a turn's
   ### alone, which its words are and its Open opens; null for the chat's own.
   threadId: int?

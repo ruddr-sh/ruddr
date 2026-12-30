@@ -1,0 +1,7 @@
+### One of the things a call stands for beside the one it names (S874;
+### CallView.also): a question of its page, or a reply on one, due with it.
+class: CallNamed
+fields:
+  ### `decision`, or `reply` for a reply on it, which waits until you read it.
+  type: CallType
+  decisionId: int

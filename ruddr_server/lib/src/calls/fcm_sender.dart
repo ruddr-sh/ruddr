@@ -7,7 +7,9 @@ import '../generated/protocol.dart';
 import 'devices.dart';
 
 /// What a push names (SPEC §24): the call's type and the ids of what it
-/// names, which a tap opens, and which its gone names again.
+/// names, which a tap opens. Its gone names the call's own, which a page's
+/// questions' push doesn't once the first of them was answered before it left
+/// (S874): a phone knows it by the call's row.
 typedef PushData = ({
   CallType type,
   int? chatId,

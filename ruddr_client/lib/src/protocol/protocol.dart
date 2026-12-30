@@ -127,6 +127,7 @@ import 'calls/app_place.dart' as _i6b87oad;
 import 'calls/call.dart' as _ik0dxo2n;
 import 'calls/call_event.dart' as _inflqq9d;
 import 'calls/call_event_kind.dart' as _ijwqrzzu;
+import 'calls/call_named.dart' as _iao5ak7z;
 import 'calls/call_show.dart' as _iskhtoa7;
 import 'calls/call_since.dart' as _iltlxgot;
 import 'calls/call_type.dart' as _ihlx01hx;
@@ -534,6 +535,7 @@ export 'calls/app_place.dart';
 export 'calls/call.dart';
 export 'calls/call_event.dart';
 export 'calls/call_event_kind.dart';
+export 'calls/call_named.dart';
 export 'calls/call_show.dart';
 export 'calls/call_since.dart';
 export 'calls/call_type.dart';
@@ -956,6 +958,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ik0dxo2n.Call>,
           _isc.getType<_inflqq9d.CallEvent>,
           _isc.getType<_ijwqrzzu.CallEventKind>,
+          _isc.getType<_iao5ak7z.CallNamed>,
           _isc.getType<_iskhtoa7.CallShow>,
           _isc.getType<_iltlxgot.CallSince>,
           _isc.getType<_ihlx01hx.CallType>,
@@ -1363,6 +1366,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ik0dxo2n.Call?>,
           _isc.getType<_inflqq9d.CallEvent?>,
           _isc.getType<_ijwqrzzu.CallEventKind?>,
+          _isc.getType<_iao5ak7z.CallNamed?>,
           _isc.getType<_iskhtoa7.CallShow?>,
           _isc.getType<_iltlxgot.CallSince?>,
           _isc.getType<_ihlx01hx.CallType?>,
@@ -1725,6 +1729,8 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iiw4xunc.MessageChip>?>,
           _isc.getType<List<int>>,
           _isc.getType<List<int>?>,
+          _isc.getType<List<_iao5ak7z.CallNamed>>,
+          _isc.getType<List<_iao5ak7z.CallNamed>?>,
           _isc.getType<Map<int, String?>>,
           _isc.getType<Map<int, String?>?>,
           _isc.getType<List<_ir1itzfs.ServerChange>>,
@@ -2000,6 +2006,7 @@ class Protocol extends _isc.SerializationManager
           'Call',
           'CallEvent',
           'CallEventKind',
+          'CallNamed',
           'CallShow',
           'CallSince',
           'CallType',
@@ -2561,6 +2568,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _ijwqrzzu.CallEventKind) {
       return _ijwqrzzu.CallEventKind.fromJson(data) as T;
+    }
+    if (t == _iao5ak7z.CallNamed) {
+      return _iao5ak7z.CallNamed.fromJson(data) as T;
     }
     if (t == _iskhtoa7.CallShow) {
       return _iskhtoa7.CallShow.fromJson(data) as T;
@@ -3808,6 +3818,9 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_ijwqrzzu.CallEventKind?>()) {
       return (data != null ? _ijwqrzzu.CallEventKind.fromJson(data) : null)
           as T;
+    }
+    if (t == _isc.getType<_iao5ak7z.CallNamed?>()) {
+      return (data != null ? _iao5ak7z.CallNamed.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_iskhtoa7.CallShow?>()) {
       return (data != null ? _iskhtoa7.CallShow.fromJson(data) : null) as T;
@@ -5127,6 +5140,20 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<List<int>?>()) {
       return (data != null
               ? (data as List).map((e) => deserialize<int>(e)).toList()
+              : null)
+          as T;
+    }
+    if (t == List<_iao5ak7z.CallNamed>) {
+      return (data as List)
+              .map((e) => deserialize<_iao5ak7z.CallNamed>(e))
+              .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_iao5ak7z.CallNamed>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_iao5ak7z.CallNamed>(e))
+                    .toList()
               : null)
           as T;
     }
@@ -6541,6 +6568,7 @@ class Protocol extends _isc.SerializationManager
       _ik0dxo2n.Call => 'Call',
       _inflqq9d.CallEvent => 'CallEvent',
       _ijwqrzzu.CallEventKind => 'CallEventKind',
+      _iao5ak7z.CallNamed => 'CallNamed',
       _iskhtoa7.CallShow => 'CallShow',
       _iltlxgot.CallSince => 'CallSince',
       _ihlx01hx.CallType => 'CallType',
@@ -7034,6 +7062,8 @@ class Protocol extends _isc.SerializationManager
         return 'CallEvent';
       case _ijwqrzzu.CallEventKind():
         return 'CallEventKind';
+      case _iao5ak7z.CallNamed():
+        return 'CallNamed';
       case _iskhtoa7.CallShow():
         return 'CallShow';
       case _iltlxgot.CallSince():
@@ -7933,6 +7963,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'CallEventKind') {
       return deserialize<_ijwqrzzu.CallEventKind>(data['data']);
+    }
+    if (dataClassName == 'CallNamed') {
+      return deserialize<_iao5ak7z.CallNamed>(data['data']);
     }
     if (dataClassName == 'CallShow') {
       return deserialize<_iskhtoa7.CallShow>(data['data']);

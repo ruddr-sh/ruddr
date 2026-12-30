@@ -4674,6 +4674,15 @@ Call? callOf(wire.CallView view) {
         final id? => ChatThreadId(id),
         null => null,
       },
+      also: [
+        for (final each in view.also ?? const <wire.CallNamed>[])
+          if (callTypeOf(each.type) case final type?)
+            CallItem(
+              type,
+              ChatId(view.chatId),
+              decision: DecisionId(each.decisionId),
+            ),
+      ],
     ),
     at: view.at,
     showAs: switch (view.showAs) {
