@@ -14,6 +14,7 @@ import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show SelectionBar, SelectionMenu;
+import 'package:ruddr_flutter/src/widgets/own_menu.dart' show HeldMenu;
 
 import 'motion.dart' show settle;
 
@@ -52,12 +53,20 @@ RenderParagraph paragraphOf(WidgetTester tester, Finder text) =>
       ),
     );
 
+/// The platform's menu over the words held: the phone's, on the app's own
+/// ground, or Flutter's own on the desktop.
+final heldMenu = find.byWidgetPredicate(
+  (widget) => widget is HeldMenu || widget is AdaptiveTextSelectionToolbar,
+);
+
 /// The item [label] in a selection's menu, as Copy or Search: the app's
 /// own on the desktop, the platform's toolbar on the phone.
 Finder inMenu(String label) => find.descendant(
   of: find.byWidgetPredicate(
     (widget) =>
-        widget is SelectionMenu || widget is AdaptiveTextSelectionToolbar,
+        widget is SelectionMenu ||
+        widget is HeldMenu ||
+        widget is AdaptiveTextSelectionToolbar,
   ),
   matching: find.text(label),
 );
@@ -229,10 +238,7 @@ Future<void> longPressAcross(
 /// its row, or its rest once opened.
 List<String> toolbarLabels(WidgetTester tester) => [
   for (final label in tester.widgetList<Text>(
-    find.descendant(
-      of: find.byType(AdaptiveTextSelectionToolbar),
-      matching: find.byType(Text),
-    ),
+    find.descendant(of: heldMenu, matching: find.byType(Text)),
   ))
     ?label.data,
 ];
@@ -310,7 +316,7 @@ Future<void> doubleClickThenRightClickWordIn(
   all: [
     for (final label in tester.widgetList<Text>(
       find.descendant(
-        of: find.byType(AdaptiveTextSelectionToolbar),
+        of: heldMenu,
         // Flutter keeps the items its row has no room for, unpainted.
         matching: find.byType(Text, skipOffstage: false),
         skipOffstage: false,
@@ -330,7 +336,7 @@ Future<void> openToolbarRest(
 }) async {
   await tester.tap(
     find.descendant(
-      of: find.byType(AdaptiveTextSelectionToolbar),
+      of: heldMenu,
       // Flutter's own ⋮, under its own tooltip.
       matching: find.byTooltip('More'),
     ),

@@ -415,6 +415,17 @@ class StandingOn extends InheritedWidget {
     return raised ? palette.hoverRaised : palette.hover;
   }
 
+  /// The ground of what floats over what stands at [context], as the menu
+  /// over the words you hold: a surface over the page, as a menu's own, and
+  /// the raised one over a surface, so that it's never what it floats on
+  /// (L744).
+  static Color floatOver(BuildContext context) {
+    final palette = Palette.of(context);
+    final raised =
+        context.getInheritedWidgetOfExactType<StandingOn>()?.raised ?? false;
+    return raised ? palette.hoverRaised : palette.surface;
+  }
+
   @override
   bool updateShouldNotify(StandingOn oldWidget) => oldWidget.raised != raised;
 }

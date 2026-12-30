@@ -81,6 +81,9 @@ abstract final class Radii {
   /// The phone's sheets, at their top.
   static const sheet = 16.0;
 
+  /// The iPhone's own menu over the words you hold, as iOS draws it.
+  static const iPhoneMenu = 8.0;
+
   /// A phone's own screen where it doesn't say how round it is, as most are.
   static const screen = 34.0;
 

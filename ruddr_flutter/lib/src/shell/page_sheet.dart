@@ -389,7 +389,7 @@ class _PageSheetState extends State<PageSheet>
         // as it goes.
         // A box in what it holds short of room, while you write over the
         // keyboard, has it take all of it.
-        final content = BoxHasAll(
+        final holds = BoxHasAll(
           all: givesAll,
           child: BoxRoomsShort(
             onShort: boxShort,
@@ -425,6 +425,8 @@ class _PageSheetState extends State<PageSheet>
             ),
           ),
         );
+        // What stands in it goes by its ground (L744).
+        final content = StandingOn(raised: true, child: holds);
         final beside = Sizes.of(context).besideSheet(
           room.maxWidth,
           ratio: MediaQuery.devicePixelRatioOf(context),

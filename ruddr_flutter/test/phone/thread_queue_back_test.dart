@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show AdaptiveTextSelectionToolbar;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -9,7 +8,7 @@ import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 import '../support/app.dart';
 import '../support/motion.dart';
 import '../support/pages.dart';
-import '../support/selection.dart' show longPressAt;
+import '../support/selection.dart' show heldMenu, longPressAt;
 import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 
@@ -99,8 +98,7 @@ void main() {
         backend.writeToThread(Threaded.context.id, [queuedReply]);
         await deliver(tester);
         await settle(tester);
-        int menus() =>
-            find.byType(AdaptiveTextSelectionToolbar).evaluate().length;
+        int menus() => heldMenu.evaluate().length;
 
         final touch = await longPressAt(
           tester,
@@ -142,8 +140,7 @@ void main() {
       backend.writeToThread(Threaded.context.id, [queuedReply]);
       await deliver(tester);
       await settle(tester);
-      int menus() =>
-          find.byType(AdaptiveTextSelectionToolbar).evaluate().length;
+      int menus() => heldMenu.evaluate().length;
 
       // Its first word, clear of Interrupt and send.
       await tester.tapAt(tester.getTopLeft(queuedInCard) + const Offset(12, 6));
