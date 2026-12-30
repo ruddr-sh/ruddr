@@ -8,7 +8,10 @@ import 'dart:convert';
 
 import 'package:markdown/markdown.dart' as md;
 
+import 'github_alerts.dart';
 import 'message_words.dart' show ImageWordsSyntax, NearAddressSyntax;
+
+export 'github_alerts.dart' show AlertKind;
 
 part 'src/markdown_blocks.dart';
 
@@ -44,6 +47,8 @@ typedef FileLines = ({int first, int last});
 /// GitHub's syntaxes for blocks, those that hold others and a fence's telling
 /// [starts] what they parsed.
 List<md.BlockSyntax> _gitHubs(_Starts starts) => [
+  // First, as it asks: it reads no line but an alert's marker.
+  starts.alert,
   for (final syntax in md.ExtensionSet.gitHubFlavored.blockSyntaxes)
     switch (syntax) {
       md.UnorderedListWithCheckboxSyntax() => starts.unordered,
@@ -109,6 +114,9 @@ final class _Starts extends md.BlockSyntax {
 
   /// The parser's syntax for a quote, telling [held].
   late final quote = _Quote(this);
+
+  /// The syntax for one of GitHub's alerts, telling [held].
+  late final alert = _Alert(this);
 
   /// The parser's syntax for a block of HTML, telling [words].
   late final html = _Html(this);
@@ -276,6 +284,18 @@ final class _OrderedList extends md.OrderedListWithCheckboxSyntax {
 /// parser of what it holds.
 final class _Quote extends md.BlockquoteSyntax {
   _Quote(this._starts);
+
+  final _Starts _starts;
+
+  @override
+  md.Node parse(md.BlockParser parser) =>
+      _starts._parsed(this, () => super.parse(parser));
+}
+
+/// The syntax for one of GitHub's alerts, as it parses, telling [_Starts] the
+/// parser of what it holds.
+final class _Alert extends AlertSyntax {
+  _Alert(this._starts);
 
   final _Starts _starts;
 

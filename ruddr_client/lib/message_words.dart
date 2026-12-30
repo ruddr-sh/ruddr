@@ -11,6 +11,8 @@ import 'dart:convert';
 
 import 'package:markdown/markdown.dart' as md;
 
+import 'github_alerts.dart';
+
 /// A chat's id: the server's chat row (SPEC §6).
 extension type const ChatId(int value) {}
 
@@ -321,6 +323,8 @@ const _at = 0x40;
 /// `chat 26`, that chat's mention. Your words to an agent draw each skill,
 /// command and file you picked back as its [pickTag] element, as [picks],
 /// the agent's marks and what its box listed for it, name them.
+///
+/// A quote that is one of GitHub's alerts says which ([alertOf]; A714).
 List<md.Node> parseMessage(
   String text, {
   MentionTargets targets = MentionTargets.none,
@@ -351,6 +355,7 @@ List<md.Node> _parse(
     nodes = md.Document(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
+      blockSyntaxes: [AlertSyntax()],
       inlineSyntaxes: [
         ImageWordsSyntax(),
         NearAddressSyntax(),
@@ -856,7 +861,8 @@ List<String> titleTextsOf(String title) => [titleWordsOf(title), title];
 /// their first line break. A block's words are all those of its own line,
 /// formatted or not, and none of a block it holds, such as a list in a
 /// list's item. Otherwise every block's words, each block on lines of its
-/// own, a list's item after its disc or its number. Where Markdown reads
+/// own, a list's item after its disc or its number. One of GitHub's alerts'
+/// first words stand after its name, `Note: ` (A714). Where Markdown reads
 /// none, its first line, or its words, as written. Words that hold no
 /// blocks, [inline], as a table's cell's, are read as GitHub reads a cell.
 ///
@@ -959,6 +965,8 @@ List<LineRun> _readLines(
   // What the next line leads with on lines of their own: its list item's
   // disc, or its number and a stop, as the bubble draws them.
   String? item;
+  // And with an alert's name, before its first words, wherever they show.
+  String? alert;
   void visit(List<md.Node> nodes, {md.Element? list}) {
     var own = <md.Node>[];
     void close() {
@@ -968,10 +976,12 @@ List<LineRun> _readLines(
       own = [];
       if (!runs.any((run) => run.words.trim().isNotEmpty)) return;
       lines.add([
+        if (alert case final name?) LineRun(name),
         if (item case final lead? when !first) LineRun(lead),
         ...runs,
       ]);
       item = null;
+      alert = null;
     }
 
     for (final (index, node) in nodes.indexed) {
@@ -982,8 +992,10 @@ List<LineRun> _readLines(
               ? '${(int.tryParse(list.attributes['start'] ?? '') ?? 1) + index}. '
               : '• ';
         }
+        if (alertOf(node) case final kind?) alert = '${kind.label}: ';
         visit(node.children ?? const [], list: node);
         item = null;
+        if (node.tag == 'blockquote') alert = null;
       } else {
         own.add(node);
       }
