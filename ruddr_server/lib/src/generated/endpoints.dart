@@ -2307,6 +2307,27 @@ class Endpoints extends _is.EndpointDispatch {
                 holds: params['holds'],
               ),
         ),
+        'findSaid': _is.MethodStreamConnector(
+          name: 'findSaid',
+          params: {
+            'words': _is.ParameterDescription(
+              name: 'words',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          streamParams: {},
+          returnType: _is.MethodStreamReturnType.streamType,
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+                Map<String, Stream> streamParams,
+              ) => (endpoints['chats'] as _itdgmvvj.ChatsEndpoint).findSaid(
+                session,
+                params['words'],
+              ),
+        ),
       },
     );
     connectors['drafts'] = _is.EndpointConnector(

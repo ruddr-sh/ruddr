@@ -1,0 +1,12 @@
+### What a Find through every chat found since it last said (S836): the first
+### chats at once, the rest as they're found.
+class: ChatsFound
+fields:
+  ### The chats, the latest first, each told once: one with much of it not kept
+  ### yet is read after the others, and comes after them.
+  chats: List<ChatSaid>
+  ### How far back it has looked, by when a chat was last written in: each chat
+  ### written in since is looked through whole. Null before it can say.
+  lookedBackTo: DateTime?
+  ### Whether it's the last: it looked through every chat.
+  done: bool

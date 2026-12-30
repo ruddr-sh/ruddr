@@ -1,0 +1,16 @@
+### A chat where the words a Find looks for were said (S836; design page 133,
+### *Find*): once, with the newest that holds them, and how many there are.
+### It's told once, looked through whole.
+class: ChatSaid
+fields:
+  chatId: int
+  ### The newest thing said there that holds them, as a Find in the chat finds
+  ### it too, by the same item: what was said in a side thread is the thread's
+  ### line in the chat, of kind `thread`, with that message's words.
+  newest: ChatFoundItem
+  ### When it was said, and as what: yours, its agent's, or a mail in or out,
+  ### a side thread's too; `attached` for an image of yours by its name.
+  at: DateTime
+  said: ChatFoundKind
+  ### How many things said there hold them.
+  count: int

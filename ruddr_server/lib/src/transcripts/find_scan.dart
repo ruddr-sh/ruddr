@@ -5,8 +5,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ruddr_client/find_words.dart';
-import 'package:ruddr_client/message_words.dart'
-    show imageTokens, markedImagesIn, messageWordsOf;
 
 import '../agents/agent_programs.dart';
 import '../chats/chat_images.dart';
@@ -16,6 +14,7 @@ import 'entry.dart';
 import 'launch_reads.dart' show ScanNeedles;
 import 'packed_transcript.dart';
 import 'pager.dart';
+import 'said_words.dart' show KeptSaid, onOneLine, saidIn;
 
 /// How a search reads and tells (S758).
 final class FindPace {
@@ -82,6 +81,8 @@ final class SaidFound {
     required this.kind,
     required this.at,
     required this.excerpt,
+    this.place,
+    this.thread,
     this.mail,
   });
 
@@ -89,6 +90,13 @@ final class SaidFound {
   final ChatFoundKind kind;
   final DateTime at;
   final Excerpt excerpt;
+
+  /// Where its line starts, in the transcript at `path`, by which it may be a
+  /// side thread's (S836); null for what only the chat's record holds.
+  final ({String path, int offset})? place;
+
+  /// The side thread it was said in, for what only Ruddr holds.
+  final int? thread;
 
   /// A mail's line, its words left out, for the chat's own readers to name
   /// the agent it came from or went to; null for any other.
@@ -326,10 +334,22 @@ final class WordBytes {
   }
 }
 
+/// What starts a scan ([FindScan.start]).
+typedef FindScanStart =
+    void Function() Function(
+      FindAsk ask, {
+      required void Function(SaidTold told) told,
+      required void Function(String error) failed,
+    });
+
 /// Reads a chat's transcripts back for the words of a [FindAsk] (S758), in
 /// an isolate of its own: a window at a time, from the end of the newest,
 /// never a whole file, each line's bytes looked through before any is
 /// decoded, so that a chat of gigabytes stays light. It keeps nothing.
+///
+/// It's the one reader of what was said: a chat's kept words are what it
+/// reads there ([everythingIn]; S836), and what they don't have yet it looks
+/// through itself.
 ///
 /// What was said that only the chat's record holds ([FindAsk.recorded]) is
 /// found among them, each in its place by its time.
@@ -337,7 +357,7 @@ final class WordBytes {
 /// It's asked to stop between two windows, and closes its file then: an
 /// isolate killed as it reads would leave it open.
 final class FindScan {
-  FindScan._(this._ask, this._tell)
+  FindScan._(this._ask, this._tell, {this._everything = false})
     : _words = FindWords.of(_ask.words),
       _needles = _ask.images.isEmpty
           ? null
@@ -412,8 +432,37 @@ final class FindScan {
     }
   }
 
+  /// All that was said in [file], the oldest first, each with all its words,
+  /// as its chat's kept words have it (S836): each agent's [folders], and the
+  /// chat's [images] ([FindAsk]), read in the isolate it's called in.
+  static Future<List<SaidFound>> everythingIn(
+    TranscriptFile file, {
+    required Map<AgentKind, AgentFolders> folders,
+    required Map<String, String?> images,
+  }) async {
+    final newestFirst = <SaidFound>[];
+    await FindScan._(
+      FindAsk(
+        words: '',
+        files: [file],
+        folders: folders,
+        images: images,
+        most: 1 << 53,
+      ),
+      (told) => newestFirst.addAll(told.found),
+      everything: true,
+    )._read();
+    return newestFirst.reversed.toList();
+  }
+
   final FindAsk _ask;
   final void Function(SaidTold told) _tell;
+
+  /// Whether it takes all that was said, whatever its words ([everythingIn]).
+  final bool _everything;
+
+  /// Where the line it looks at starts; null past its transcripts.
+  ({String path, int offset})? _place;
   final FindWords _words;
   late final _bytes = WordBytes(_words);
 
@@ -475,6 +524,7 @@ final class FindScan {
       }
     }
     if (_stopped) return;
+    _place = null;
     _takeRecorded();
     _say(done: true, more: _full);
   }
@@ -584,6 +634,7 @@ final class FindScan {
       );
       if (!adapter.maySay(line)) continue;
       final offset = base + start;
+      _place = (path: file.path, offset: offset);
       final entry = placedAt(adapter.parse(line), file.key, offset);
       if (held) {
         if (entry case ImageSources(:final prompt, :final paths)) {
@@ -654,6 +705,7 @@ final class FindScan {
             kind: kind,
             at: item.at,
             excerpt: excerpt,
+            thread: item.threadId,
           ),
         );
       }
@@ -676,6 +728,7 @@ final class FindScan {
         kind: kind,
         at: item.at,
         excerpt: excerpt,
+        place: _place,
         mail: isMail ? await mail(item) : null,
       ),
     );
@@ -684,47 +737,25 @@ final class FindScan {
   /// What [item] is found as, and by which of its words, where they hold
   /// those looked for; null where they don't, or it was found already.
   ({ChatFoundKind kind, Excerpt excerpt})? _matchIn(ChatItem item) {
-    final kind = switch (item.kind) {
-      ChatItemKind.userText => ChatFoundKind.yours,
-      // An error of its program's isn't its agent's words.
-      ChatItemKind.assistantText || ChatItemKind.progressNote
-          when item.failureCause == null =>
-        ChatFoundKind.agent,
-      ChatItemKind.fromAgent => ChatFoundKind.mailIn,
-      ChatItemKind.toAgent ||
-      ChatItemKind.startedAgent => ChatFoundKind.mailOut,
-      // What a tool was given or printed, and Ruddr's own lines, a resume's
-      // too, which are notices.
-      _ => null,
-    };
-    if (kind == null || _full || _seen.contains((item.id, kind))) return null;
-    final text = kind == ChatFoundKind.yours
-        ? _withoutImages(item.text ?? '')
-        : item.text ?? '';
-    final words = messageWordsOf(text);
+    if (_full) return null;
+    final said = saidIn(item);
+    if (said == null) return null;
+    final (:kind, :words) = said;
+    if (_seen.contains((item.id, kind))) return null;
+    if (_everything) {
+      return words.isEmpty ? null : (kind: kind, excerpt: _uncut(words));
+    }
     if (!_words.heldBy(words)) return null;
     return (kind: kind, excerpt: excerptOf(words, _words));
   }
+
+  static Excerpt _uncut(String words) => (text: words, marks: const []);
 
   void _add(SaidFound found) {
     _takeRecorded(since: found.at);
     if (_full || !_seen.add((found.itemId, found.kind))) return;
     _found.add(found);
     _count++;
-  }
-
-  /// [text], a message of yours, without its images' paths and the marks
-  /// that stand for them: they're no words of yours. A mark within your
-  /// words, `[image 1]`, is one where your bubble draws the image there
-  /// ([markedImagesIn]): in code, or past its images, it stays as written.
-  static String _withoutImages(String text) {
-    final (:words, :images) = ChatImages.apart(text);
-    final marked = markedImagesIn(words, images);
-    if (marked.isEmpty) return words;
-    return words.replaceAllMapped(
-      imageTokens,
-      (token) => marked.contains(int.parse(token[1]!)) ? '' : token[0]!,
-    );
   }
 
   static String _nameAt(String path) =>
@@ -743,16 +774,23 @@ final class FindScan {
     ];
   }
 
-  /// Finds [images], which [item] carried, by their names.
+  /// Finds [images], which [item] carried, by their names: each by its own
+  /// alone, so what's kept of them stays apart ([KeptSaid.apart]).
   void _attached(ChatItem item, List<String> images) {
     if (images.isEmpty) return;
-    final names = images.map(ChatImages.nameOf).join(', ');
+    final names = _everything
+        ? images
+              .map((id) => onOneLine(ChatImages.nameOf(id)))
+              .join(KeptSaid.apart)
+        : images.map(ChatImages.nameOf).join(', ');
     _add(
       SaidFound(
         itemId: item.id,
         kind: ChatFoundKind.attached,
         at: item.at,
-        excerpt: excerptOf(names, _words),
+        excerpt: _everything ? _uncut(names) : excerptOf(names, _words),
+        place: _place,
+        thread: _place == null ? item.threadId : null,
       ),
     );
   }

@@ -13,6 +13,7 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/thread_file.dart';
 import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
+import '../reads_aside.dart' show ReadAside;
 import '../server_clock.dart';
 import '../team/team_service.dart';
 import '../tells_in_order.dart';
@@ -543,6 +544,50 @@ final class ThreadService implements ThreadIndex {
     for (final row in _threads.values)
       if (row.chatId == chatId) _lineOf(row),
   ];
+
+  /// Thread [threadId]'s line in its chat, as its pages have it; null for
+  /// none.
+  ChatItem? lineOf(int threadId) => switch (_threads[threadId]) {
+    final row? => _lineOf(row),
+    null => null,
+  };
+
+  /// What chat [chatId]'s agent said in its threads through `ruddr thread`,
+  /// which no transcript has as its words (S836): their files read in one go,
+  /// off the loop.
+  Future<List<ChatItem>> messagesOf(int chatId) async {
+    await _read.future;
+    final rows = [
+      for (final row in _threads.values)
+        if (row.chatId == chatId) row,
+    ];
+    if (rows.isEmpty) return const [];
+    final said = await _saidIn([
+      for (final row in rows) _fileOf(row),
+    ], transcripts.readAside);
+    return [
+      for (final (index, row) in rows.indexed)
+        for (final (number, (:text, :at)) in said[index].indexed)
+          _message(row, number + 1, text, at),
+    ];
+  }
+
+  /// The messages of each of [files]; none of one that can't be read, which
+  /// fails no other.
+  static Future<List<List<({String text, DateTime at})>>> _saidIn(
+    List<ThreadFile> files,
+    ReadAside readAside,
+  ) => readAside(() async {
+    final said = <List<({String text, DateTime at})>>[];
+    for (final file in files) {
+      try {
+        said.add(_messagesIn(await file.read()));
+      } on Exception {
+        said.add(const []);
+      }
+    }
+    return said;
+  });
 
   /// Each thread's line as it starts, and each message of its agent's
   /// through `ruddr thread`, marked with its thread, for its chat's live

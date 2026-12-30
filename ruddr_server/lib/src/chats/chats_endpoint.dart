@@ -57,6 +57,19 @@ class ChatsEndpoint extends Endpoint {
     ),
   );
 
+  /// Every chat where [words] were said (S836), as a Find in one finds them
+  /// (`chat.find`), an archived one too: each once, with the newest line that
+  /// says them and how many do, the latest chats first, as they're found. It
+  /// ends with its last word ([ChatsFound.done]); as you stop listening; or,
+  /// with none, as the app that calls looks for something else: a key typed on
+  /// ends the look before it. Nothing of it is kept. Yours alone, as a Find in
+  /// one chat is: an agent's token is refused.
+  Stream<ChatsFound> findSaid(Session session, String words) =>
+      RuddrServices.ownerVoice.checkedStream(
+        session,
+        () => RuddrServices.finds.findSaid(words, app: Pairing.appOf(session)),
+      );
+
   /// Names chat [chatId] [name], yours: its row shows it over its agent's
   /// titles, on every device. Null or blank clears it, and the latest title
   /// shows again. The last call wins. Answers with nothing once it's named

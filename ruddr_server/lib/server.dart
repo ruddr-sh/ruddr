@@ -150,6 +150,7 @@ import 'src/transcripts/kept_scans.dart';
 import 'src/transcripts/last_words.dart';
 import 'src/transcripts/session_files.dart';
 import 'src/transcripts/session_titles.dart';
+import 'src/transcripts/kept_words.dart';
 import 'src/transcripts/said_files.dart';
 import 'src/transcripts/transcript_service.dart';
 import 'src/units/landing.dart';
@@ -1467,10 +1468,22 @@ Future<Serverpod> _start(
     list: chatList,
     log: (message) => stderr.writeln('threads: $message'),
   );
+  // What was said in each chat, kept apart as it's said (S836), so that a
+  // Find looks through every chat at once.
+  final words = KeptWords(
+    folder: '${pod.serverDirectory.path}/words',
+    transcripts: transcripts,
+    threads: threads,
+    log: diskWrites.once((message) => stderr.writeln('words: $message')),
+  );
+  pod.experimental.shutdownTasks.addTask('Words', words.close);
   // What was said in a chat, found by its words, with its decisions, pages
-  // and threads by their names (S758).
+  // and threads by their names (S758), and in every one (S836).
   final finds = RuddrServices.finds = ChatFinds(
     transcripts: transcripts,
+    kept: words,
+    threads: threads,
+    list: chatList,
     nameOf: (card) => card.kind == ChatItemKind.threadLine
         ? threads.nameOf(card)
         : decisions.cardNameOf(card),
@@ -1826,6 +1839,7 @@ Future<Serverpod> _start(
     wakes: wakes,
     saves: saves,
     said: said,
+    words: words,
     routines: routines,
     drafts: drafts,
     lastWords: lastWords,
@@ -2236,6 +2250,24 @@ Future<Serverpod> _start(
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());
   chatList.start();
+  // How far what was said in each chat is kept, which a Find waits for; each
+  // is brought up to now once the rows say which chat is the latest.
+  unawaited(words.read(agents.chats.keys));
+  unawaited(
+    chatList.ready.then((_) async {
+      if (!chatList.isReady) return;
+      final moves = StreamController<int>(sync: true);
+      final told = [
+        chatList.tailEvents.listen((told) => moves.add(told.chatId)),
+        threads.chatLines.listen((told) => moves.add(told.chatId)),
+      ];
+      moves.onCancel = () =>
+          Future.wait([for (final each in told) each.cancel()]);
+      await words.start([
+        for (final row in chatList.rows) row.chatId,
+      ], moves: moves.stream);
+    }),
+  );
   // Each agent's settings followed as they're written: each device is told
   // where what it starts on changed (S743), and each running Claude chat
   // takes the window for the model it runs on at its rest, its row saying the

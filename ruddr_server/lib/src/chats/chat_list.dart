@@ -113,7 +113,7 @@ final class ChatList {
     );
     startReads = StartReads(
       activityOf: (chatId) => switch (_rows[chatId]) {
-        final row? => _activity(row),
+        final row? => activityOf(row),
         null => null,
       },
       atOnce: startReadsAtOnce,
@@ -1092,9 +1092,10 @@ final class ChatList {
   /// Every row, the most recently active first.
   List<ChatListRow> get rows =>
       _rows.values.toList()
-        ..sort((a, b) => _activity(b).compareTo(_activity(a)));
+        ..sort((a, b) => activityOf(b).compareTo(activityOf(a)));
 
-  static DateTime _activity(ChatListRow row) {
+  /// When [row]'s chat was last written in, as [rows] order them.
+  static DateTime activityOf(ChatListRow row) {
     final message = row.latestMessageAt;
     return message != null && message.isAfter(row.createdAt)
         ? message

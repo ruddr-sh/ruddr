@@ -90,6 +90,24 @@ final class TranscriptFile {
   /// to their ends.
   final bool movedPast;
 
+  /// All its lines as they stand, its threads' among them, as what was said
+  /// is kept (S836).
+  TranscriptFile get whole =>
+      TranscriptFile(key: key, path: path, from: from, to: to, agent: agent);
+
+  /// It from [start], where that's past its own, to [end], else its own.
+  TranscriptFile startingAt(int start, {int? end}) => TranscriptFile(
+    key: key,
+    path: path,
+    from: start > from ? start : from,
+    to: end ?? to,
+    leftOut: leftOut,
+    thread: thread,
+    routed: routed,
+    movedPast: movedPast,
+    agent: agent,
+  );
+
   /// Whether a page takes the line at [offset], [entry]: one in a span left
   /// out only when the run that span is leaves it to this page, as another
   /// agent's message in a thread's turn stays its chat's; one of a run's

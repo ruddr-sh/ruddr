@@ -6,6 +6,7 @@ import '../routines/routines.dart';
 import '../state/state_service.dart';
 import '../team/member_asks.dart';
 import '../threads/thread_service.dart';
+import '../transcripts/kept_words.dart';
 import '../transcripts/last_words.dart';
 import '../transcripts/said_files.dart';
 import '../transcripts/transcript_service.dart';
@@ -27,10 +28,10 @@ import 'place_drafts.dart';
 /// drop what goes with it, its images but its decisions' and pages', then
 /// the rail's row, its transcripts, threads, state, units, asks, asks
 /// to be woken, the lines your saves owe it (S408), the file of what was
-/// said in it (S649), its routines (S682), the lines of its goals met (S534),
-/// what you were writing in it, its pictures too (S748), and the last words
-/// your PC's disk couldn't take (S749). A service this server doesn't run
-/// keeps nothing to forget.
+/// said in it (S649), its words kept for Find (S836), its routines (S682),
+/// the lines of its goals met (S534), what you were writing in it, its
+/// pictures too (S748), and the last words your PC's disk couldn't take
+/// (S749). A service this server doesn't run keeps nothing to forget.
 final class ChatDeletes {
   ChatDeletes({
     required this.agents,
@@ -44,6 +45,7 @@ final class ChatDeletes {
     this.wakes,
     this.saves,
     this.said,
+    this.words,
     this.routines,
     this.drafts,
     this.lastWords,
@@ -64,6 +66,7 @@ final class ChatDeletes {
   final Wakes? wakes;
   final SaveLines? saves;
   final SaidFiles? said;
+  final KeptWords? words;
   final LastWords? lastWords;
   final Routines? routines;
   final PlaceDrafts? drafts;
@@ -101,6 +104,7 @@ final class ChatDeletes {
     for (final id in ids) {
       await said?.forget(id);
     }
+    await words?.forget(ids);
     await routines?.forgetChats(ids);
     await lastWords?.forgetChats(ids);
     metGoals?.forgetChats(ids);
