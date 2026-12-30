@@ -12,6 +12,7 @@ import 'package:ruddr_flutter/src/backend/token_keep.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
 import 'package:ruddr_flutter/src/model/call.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show RanBuild;
+import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/pairing.dart';
 import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/phone/pair_with_pc.dart';
@@ -21,6 +22,7 @@ import 'package:ruddr_flutter/src/phone/push.dart';
 import 'package:ruddr_flutter/src/shell/changes_state.dart';
 import 'package:ruddr_flutter/src/shell/kept_at_start.dart';
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
+import 'package:ruddr_flutter/src/shell/page_edits_kept.dart';
 import 'package:ruddr_flutter/src/shell/send_to.dart';
 import 'package:ruddr_flutter/src/shell/search_engine.dart';
 
@@ -566,6 +568,42 @@ void main() {
           expect(sends.file.existsSync(), isFalse);
         },
       );
+    },
+  );
+
+  test(
+    'Given an Android phone paired with Studio-PC, which keeps your change to a page as Android ended Ruddr, '
+    'when Ruddr is launched again, '
+    'then its root starts with that change.',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('page-edits.');
+      addTearDown(() => folder.delete(recursive: true));
+      final file = File('${folder.path}/page_edits.json');
+      await PageEditsFile(file).write({
+        'page 7': (
+          edits: MarkdownEdits.of(
+            1,
+            'High at ten.\n',
+          ).replaced(1, 1, ['High at nine.']),
+          text: 'High at ten.\n',
+        ),
+      });
+      standPhone(TargetPlatform.android, messenger);
+      final outside = await Outside.stand(messenger);
+
+      final runtimes = await launch(
+        TargetPlatform.android,
+        MemoryTokens('token-1', outside.studio),
+        outside,
+        kept: KeptAtStart(pageEdits: PageEditsFile(file)),
+      );
+      final root = ProviderContainer(overrides: runtimes.root.overrides);
+      addTearDown(root.dispose);
+      final kept = root.read(pageEditsAtStartProvider)['page 7'];
+
+      expect(kept?.edits.changes, const [
+        MarkdownEdit(from: 1, to: 1, lines: ['High at nine.']),
+      ]);
     },
   );
 

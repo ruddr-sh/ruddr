@@ -32,6 +32,10 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
   /// file as it stands, read-only (A269's answer 3).
   bool get editsMarkdown => true;
 
+  /// Whether it's the phone's, where the keyboard waits for your first touch of the
+  /// page, and what's saved or discarded is read again (design page 151; A762).
+  bool get onPhone => false;
+
   PageEditing get _editing => editedLife.editing;
 
   /// What your typing in the whole Markdown made of the text you edit.
@@ -45,7 +49,7 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
   void choose(PageMode mode) {
     _editing.showsChanges.value = false;
     _editing.mode = mode;
-    if (mode == PageMode.edit) editedLife.typesNow();
+    if (mode == PageMode.edit && !onPhone) editedLife.typesNow();
   }
 
   @override
@@ -53,6 +57,7 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
     final shows = !_editing.showsChanges.value;
     if (_editing.mode != PageMode.edit) choose(PageMode.edit);
     _editing.showsChanges.value = shows;
+    if (onPhone) shows ? editedLife.restsKeys() : editedLife.typesNow();
   }
 
   @override
@@ -61,6 +66,7 @@ mixin MarkdownEditor<W extends ConsumerStatefulWidget> on ConsumerState<W>
       typing.edits = typing.edits.dropped();
     }
     _editing.failed = false;
+    if (onPhone) choose(PageMode.read);
   }
 
   @override

@@ -26,7 +26,6 @@ import 'src/shell/desktop_roots.dart';
 import 'src/shell/goes_on_closed.dart';
 import 'src/shell/handed_view.dart';
 import 'src/shell/here_keys.dart';
-import 'src/shell/dialog_folders.dart';
 import 'src/shell/kept_at_start.dart';
 import 'src/shell/key_layout_reader.dart';
 import 'src/shell/kept_sends.dart';
@@ -47,10 +46,8 @@ import 'src/shell/linux_web_kit.dart';
 import 'src/shell/mac_notifications.dart';
 import 'src/shell/mac_presence.dart';
 import 'src/shell/out_of_reach.dart';
-import 'src/shell/page_edits_kept.dart' show PageEditsFile;
 import 'src/shell/page_reads.dart' show ReviewPagesFile;
 import 'src/shell/network_marks.dart';
-import 'src/shell/notifications_off.dart' show OffKeptFile;
 import 'src/shell/pc_network.dart';
 import 'src/shell/pc_presence.dart';
 import 'src/shell/plan.dart' show PlanToldFile;
@@ -83,7 +80,6 @@ import 'src/shell/windows_package.dart';
 import 'src/shell/windows_processor.dart';
 import 'src/shell/windows_store.dart';
 import 'src/shell/windows_version.dart';
-import 'src/shell/write_count.dart' show WriteCountFile;
 import 'src/shell/wsl.dart';
 import 'src/shell/wsl_set_up.dart';
 import 'src/theme/reduced_motion.dart';
@@ -373,7 +369,8 @@ Future<void> _starts(List<String> given) async {
   // What each of those files holds, read as a root starts: the desktop's
   // one, or each of the phone's, which a pairing or a reset makes after
   // the launch (A387).
-  final kept = KeptAtStart(
+  final kept = KeptAtStart.here(
+    desktop: desktop,
     before: InstalledApp.takesPlace(given) ? beforeGone.future : null,
     livePages: livePages,
     searchEngine: searchEngine,
@@ -385,13 +382,6 @@ Future<void> _starts(List<String> given) async {
     builds: offer == null ? builds : null,
     handedView: handedView,
     sends: sends,
-    // Which of its own writes of your boxes it made later, through a restart.
-    counts: WriteCountFile.here(),
-    dialogFolders: desktop ? DialogFoldersFile.here() : null,
-    // Your changes to Markdown pages that wait for Save (A758).
-    pageEdits: desktop ? PageEditsFile.here() : null,
-    // What this device says of its notifications being off (A599).
-    notificationsOff: OffKeptFile.here(),
     changes: () => KnownChanges.load(
       build: installedBuild,
       asset: changesAsset(rootBundle),
@@ -446,6 +436,7 @@ Future<void> _starts(List<String> given) async {
           kept: () async => [...launched, ...await kept.read()],
           unpaired: () {
             sends?.forget();
+            kept.pageEdits?.forget();
             pictures.forget();
             copy?.forget();
           },

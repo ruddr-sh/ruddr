@@ -1274,10 +1274,7 @@ class PageHeadEdits extends ConsumerWidget {
         (final life?, final row?) => PageEditsBar(
           editing: life.editing,
           save: 'Save as v${row.latestVersion + 1}',
-          refusedOf: (edits) =>
-              '${chatName ?? 'Its agent'} changed '
-              '${edits.refused == 1 ? 'it' : 'them'} '
-              'since v${edits.version}',
+          refusedOf: PageEditsBar.refusedBy(chatName),
         ),
         _ => const SizedBox.shrink(),
       },
@@ -1307,6 +1304,14 @@ class PageEditsBar extends StatelessWidget {
 
   /// What it says of [edits], some of which the last save left out.
   final String Function(MarkdownEdits edits) refusedOf;
+
+  /// What it says of a page's some of which the last save left out: that [chat], the
+  /// one that holds it, changed them meanwhile (docs.md, *Build notes*).
+  static String Function(MarkdownEdits edits) refusedBy(String? chat) =>
+      (edits) =>
+          '${chat ?? 'Its agent'} changed '
+          '${edits.refused == 1 ? 'it' : 'them'} '
+          'since v${edits.version}';
 
   /// What it says of [edits] waiting in [editing]: how many, or, once the
   /// last save left some out, what [refusedOf] says of them, or that the
@@ -1536,7 +1541,13 @@ class PagePhoneBar extends ConsumerWidget {
     this.onNoting,
     this.onSeen,
     this.onGitHub,
+    this.editing,
   });
+
+  /// Your edit of the Markdown page it's of (design page 151; A762): a pen before
+  /// Threads begins it, lit until you read again; and while your changes wait, what
+  /// the head holds is theirs ([_PhoneEdits]). Null for a page you can't edit.
+  final PageEditing? editing;
 
   final AgentPage? page;
   final int? shown;
@@ -1591,7 +1602,15 @@ class PagePhoneBar extends ConsumerWidget {
   static const _titleSize = 16.0;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) => switch (editing) {
+    final editing? => ListenableBuilder(
+      listenable: editing,
+      builder: (context, _) => _built(context, ref),
+    ),
+    null => _built(context, ref),
+  };
+
+  Widget _built(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final page = this.page;
     final shown = this.shown;
@@ -1712,6 +1731,99 @@ class PagePhoneBar extends ConsumerWidget {
         ],
       );
     }
+    final tools = [
+      if (onSeen case final onSeen?)
+        _BarButton(
+          // Its own as Seen or another comes before it, which would else turn into it.
+          key: const ValueKey('seen'),
+          glyph: Glyphs.check,
+          label: 'Seen',
+          shows: false,
+          on: false,
+          ghost: true,
+          height: 32,
+          onPressed: onSeen,
+        ),
+      ...actions,
+      if (editing case final editing?)
+        _BarButton(
+          key: const ValueKey('edit'),
+          glyph: Glyphs.rename,
+          label: 'Edit',
+          shows: false,
+          on: editing.mode == PageMode.edit,
+          ghost: true,
+          height: 32,
+          onPressed: () => editing.actions?.choose(
+            editing.mode == PageMode.edit ? PageMode.read : PageMode.edit,
+          ),
+        ),
+      if (onNoting case final onNoting?)
+        _BarButton(
+          glyph: Glyphs.notePlus,
+          label: 'Note',
+          shows: false,
+          on: noting,
+          ghost: true,
+          height: 32,
+          onPressed: onNoting,
+        ),
+      // One action with the bar's gap before it, so that Send notes'
+      // comes and goes with it.
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Send notes while your notes wait, as the desktop's bar has it
+          // (S81; L608); the sheet's list alone has Ask an agent.
+          if (page != null && page.chat != null)
+            _SendNotes(
+              page: page,
+              count: ref.watch(pageNotesToSendProvider(page.id)),
+              shows: false,
+              height: 32,
+              after: PhoneAppBar.gap,
+            ),
+          _BarButton(
+            glyph: Glyphs.thread,
+            label: 'Threads',
+            shows: false,
+            count: threads == 0 ? null : threads,
+            you: true,
+            on: listOpen,
+            ghost: true,
+            // As tall as the phone's other bar buttons (`.phone .appbar
+            // .tbtn`).
+            height: 32,
+            onPressed: onList,
+          ),
+        ],
+      ),
+      if (onGitHub case final onGitHub?)
+        Popover(
+          toEnd: true,
+          anchor: (context, toggle) => IconButtonGhost(
+            glyph: Glyphs.more,
+            label: 'More',
+            small: false,
+            onPressed: toggle,
+          ),
+          panel: (context, close) => MenuPanel(
+            sheetTitle: SheetTitle(
+              title: Text(runs.map((run) => run.words).join()),
+            ),
+            children: [
+              MenuItem(
+                glyph: Glyphs.external,
+                label: OnGitHubMark.opens,
+                onTap: () {
+                  close();
+                  onGitHub();
+                },
+              ),
+            ],
+          ),
+        ),
+    ];
     return PhoneAppBar(
       // ← leaves the page from any depth, where the system's Back goes up
       // the sheet's levels first, as Escape does (L115).
@@ -1723,84 +1835,217 @@ class PagePhoneBar extends ConsumerWidget {
         overflow: TextOverflow.ellipsis,
         child: ScreenHeadLines(title: titled, under: under),
       ),
-      actions: [
-        if (onSeen case final onSeen?)
-          _BarButton(
-            glyph: Glyphs.check,
-            label: 'Seen',
-            shows: false,
-            on: false,
-            ghost: true,
-            height: 32,
-            onPressed: onSeen,
-          ),
-        ...actions,
-        if (onNoting case final onNoting?)
-          _BarButton(
-            glyph: Glyphs.notePlus,
-            label: 'Note',
-            shows: false,
-            on: noting,
-            ghost: true,
-            height: 32,
-            onPressed: onNoting,
-          ),
-        // One action with the bar's gap before it, so that Send notes'
-        // comes and goes with it.
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Send notes while your notes wait, as the desktop's bar has it
-            // (S81; L608); the sheet's list alone has Ask an agent.
-            if (page != null && page.chat != null)
-              _SendNotes(
-                page: page,
-                count: ref.watch(pageNotesToSendProvider(page.id)),
-                shows: false,
-                height: 32,
-                after: PhoneAppBar.gap,
-              ),
-            _BarButton(
-              glyph: Glyphs.thread,
-              label: 'Threads',
-              shows: false,
-              count: threads == 0 ? null : threads,
-              you: true,
-              on: listOpen,
-              ghost: true,
-              // As tall as the phone's other bar buttons (`.phone .appbar
-              // .tbtn`).
-              height: 32,
-              onPressed: onList,
+      actions: switch ((editing, page)) {
+        // Its tools and your changes' take each other's place as a small change of
+        // state does (motion.md).
+        (final editing?, final page?) => [
+          CrossFade(
+            alignment: Alignment.centerRight,
+            child: KeyedSubtree(
+              key: ValueKey(editing.holds),
+              child: editing.holds
+                  ? _PhoneEdits(
+                      page: page,
+                      editing: editing,
+                      threads: threads,
+                      onList: onList,
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: PhoneAppBar.gap,
+                      children: tools,
+                    ),
             ),
-          ],
-        ),
-        if (onGitHub case final onGitHub?)
-          Popover(
-            toEnd: true,
-            anchor: (context, toggle) => IconButtonGhost(
-              glyph: Glyphs.more,
-              label: 'More',
-              small: false,
-              onPressed: toggle,
+          ),
+        ],
+        _ => tools,
+      },
+    );
+  }
+}
+
+/// Your changes to a page, at the end of the phone's head while they wait (design
+/// page 151's `type`): how many, which a tap shows in the page, or goes back to
+/// typing from; Save, which writes the page's next version; and ⋯, with Discard,
+/// which asks first, and the Threads that stood in its place.
+class _PhoneEdits extends HookConsumerWidget {
+  const _PhoneEdits({
+    required this.page,
+    required this.editing,
+    required this.threads,
+    required this.onList,
+  });
+
+  final AgentPage page;
+  final PageEditing editing;
+  final int threads;
+  final VoidCallback onList;
+
+  /// How much of the screen's width the count takes at the most, so that the title
+  /// is still told, and what the last save left out is cut at its end; and what stands
+  /// beside them all, ← and the least of the title, which the largest text leaves.
+  static const _share = .32;
+  static const _beside = 84.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = page.chat;
+    final chatName = chat == null
+        ? null
+        : ref.watch(
+            chatsProvider.select(
+              (chats) => chats.value
+                  ?.where((each) => each.id == chat)
+                  .firstOrNull
+                  ?.name,
             ),
-            panel: (context, close) => MenuPanel(
-              sheetTitle: SheetTitle(
-                title: Text(runs.map((run) => run.words).join()),
-              ),
-              children: [
-                MenuItem(
-                  glyph: Glyphs.external,
-                  label: OnGitHubMark.opens,
-                  onTap: () {
-                    close();
-                    onGitHub();
-                  },
+          );
+    final asked = useState(0);
+    final edits = editing.edits;
+    if (edits == null) return const SizedBox.shrink();
+    final palette = Palette.of(context);
+    final says = PageEditsBar.saysOf(
+      editing,
+      edits,
+      PageEditsBar.refusedBy(chatName),
+    );
+    final count = countLabel(edits.count, 'change');
+    final across = MediaQuery.sizeOf(context).width;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: across - _beside),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // The title's end keeps clear of the count's ground.
+          const SizedBox(width: PhoneAppBar.gap),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: across * _share),
+              child: ValueListenableBuilder(
+                valueListenable: editing.showsChanges,
+                builder: (context, shows, says) => _CountPill(
+                  label: 'Your changes, $count',
+                  on: shows,
+                  onPressed: () => editing.actions?.showChanges(),
+                  child: says!,
                 ),
-              ],
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  child: BarNews(says),
+                ),
+              ),
             ),
           ),
-      ],
+          const SizedBox(width: 4),
+          Button(
+            label: editing.saving
+                ? 'Saving…'
+                : 'Save as v${page.latestVersion + 1}',
+            look: ButtonLook.primary,
+            onPressed: editing.saving ? null : () => editing.actions?.save(),
+          ),
+          const SizedBox(width: PhoneAppBar.gap),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Popover(
+                toEnd: true,
+                anchor: (context, toggle) => IconButtonGhost(
+                  glyph: Glyphs.more,
+                  label: 'More',
+                  small: false,
+                  onPressed: toggle,
+                ),
+                panel: (context, close) => MenuPanel(
+                  children: [
+                    MenuItem(
+                      glyph: Glyphs.trash,
+                      label: 'Discard…',
+                      negative: true,
+                      onTap: editing.saving
+                          ? null
+                          : () {
+                              close();
+                              asked.value++;
+                            },
+                    ),
+                    MenuItem(
+                      glyph: Glyphs.thread,
+                      label: 'Threads',
+                      trailing: threads == 0
+                          ? null
+                          : BarCount(threads, you: true, on: false),
+                      onTap: () {
+                        close();
+                        onList();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              AskedFor(
+                asked: asked.value,
+                builder: (context, asked) => AskOnce(
+                  title: 'Discard $count?',
+                  words:
+                      'What you typed goes, and the page reads as '
+                      'v${edits.version} has it.',
+                  yes: 'Discard',
+                  openOn: asked,
+                  onYes: () {
+                    editing.actions?.discard();
+                    return null;
+                  },
+                  anchor: (context, ask) => const SizedBox.shrink(),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The count of your changes on the phone's head ([child]), a toggle on the raised
+/// ground while the page shows them (design page 151's `.cnt`).
+class _CountPill extends StatelessWidget {
+  const _CountPill({
+    required this.label,
+    required this.on,
+    required this.onPressed,
+    required this.child,
+  });
+
+  final String label;
+  final bool on;
+  final VoidCallback onPressed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Control(
+      label: label,
+      toggled: on,
+      on: on,
+      onTap: onPressed,
+      opaque: true,
+      child: child,
+      builder: (context, look, child) => Container(
+        height: Button.height,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: palette.hoverRaised.withValues(
+            alpha: palette.hoverRaised.a * look.lit,
+          ),
+          borderRadius: BorderRadius.circular(Radii.control(Button.height)),
+        ),
+        child: child,
+      ),
     );
   }
 }
@@ -1817,6 +2062,7 @@ class PagePhoneBar extends ConsumerWidget {
 /// of state does (motion.md).
 class _BarButton extends StatefulWidget {
   const _BarButton({
+    super.key,
     required this.glyph,
     required this.label,
     required this.on,

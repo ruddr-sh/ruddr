@@ -16,19 +16,24 @@ import 'window_place.dart' show KeptWhole, keptFileHere, writeWhole;
 /// [text], as its file has it, by which they're known to be of the page that opens.
 typedef KeptEdit = ({MarkdownEdits edits, String text});
 
-/// The file they're kept in, beside the window's other files ([keptFileHere]), each
-/// by what names its page.
+/// The file they're kept in, each by what names its page: there only while some wait,
+/// in the folder of what you haven't sent, which is in no backup of a phone's.
 class PageEditsFile with KeptWhole<Map<String, KeptEdit>> {
   PageEditsFile(this.file);
 
   final File file;
 
-  /// `page_edits.json` where the app keeps its files on this device. None without
-  /// a folder for it.
-  static PageEditsFile? here() => switch (keptFileHere('page_edits.json')) {
-    final file? => PageEditsFile(file),
-    null => null,
-  };
+  /// `unsent/page_edits.json` where the app keeps its files on this device. None
+  /// without a folder for it.
+  static PageEditsFile? here() =>
+      switch (keptFileHere('unsent/page_edits.json')) {
+        final file? => PageEditsFile(file),
+        null => null,
+      };
+
+  /// Lets go of all it keeps, as the pairing with the computer whose pages they're
+  /// to ends.
+  void forget() => keep(const {});
 
   @override
   Future<Map<String, KeptEdit>> read() async {
@@ -41,8 +46,10 @@ class PageEditsFile with KeptWhole<Map<String, KeptEdit>> {
   }
 
   @override
-  Future<void> write(Map<String, KeptEdit> value) =>
-      writeWhole(file, encode(value));
+  Future<void> write(Map<String, KeptEdit> value) async {
+    if (value.isNotEmpty) return writeWhole(file, encode(value));
+    if (file.existsSync()) await file.delete();
+  }
 
   static Map<String, KeptEdit> decode(String kept) {
     try {

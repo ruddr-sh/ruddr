@@ -100,6 +100,34 @@ Future<List<int>> _walk(
   return stood;
 }
 
+final _iPhone = TargetPlatformVariant.only(TargetPlatform.iOS);
+
+/// What an iPhone is told from now on that its own undo can do, in order.
+List<Object?> _toldOfUndo(WidgetTester tester) {
+  final told = <Object?>[];
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.undoManager, (call) async {
+    if (call.method == 'UndoManager.setUndoState') told.add(call.arguments);
+    return null;
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(SystemChannels.undoManager, null),
+  );
+  return told;
+}
+
+/// Three fingers' swipe, as an iPhone tells the app of one: an undo, or a redo.
+Future<void> _swipe(WidgetTester tester, String direction) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    SystemChannels.undoManager.name,
+    SystemChannels.undoManager.codec.encodeMethodCall(
+      MethodCall('UndoManagerClient.handleUndo', [direction]),
+    ),
+    (_) {},
+  );
+  await tester.pump();
+}
+
 void main() {
   testWidgets('Given a page in a window 1000 wide, the caret at its start, '
       'when ↓ is pressed down to its end, '
@@ -1072,6 +1100,86 @@ void main() {
       expect(written(typing), 'High water¦');
     });
   });
+
+  group(
+    'Given a page on an iPhone, a word typed in it and a pause after it,',
+    () {
+      late PageTyping typing;
+      late List<Object?> told;
+
+      Future<void> type(WidgetTester tester) async {
+        told = _toldOfUndo(tester);
+        typing = typingIn('High¦');
+        await showPageField(tester, typing);
+        await SystemKeyboard(tester).type(' water');
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      testWidgets('when the phone is asked what it can do, '
+          'then it can undo, and redo nothing.', (tester) async {
+        await type(tester);
+
+        final now = told.last;
+
+        expect(now, {'canUndo': true, 'canRedo': false});
+      }, variant: _iPhone);
+
+      testWidgets('when three fingers undo, '
+          'then the word goes, and the phone can redo it, and undo nothing.', (
+        tester,
+      ) async {
+        await type(tester);
+
+        await _swipe(tester, 'undo');
+
+        expect(written(typing), 'High¦');
+        expect(told.last, {'canUndo': false, 'canRedo': true});
+      }, variant: _iPhone);
+
+      testWidgets(
+        'when three fingers undo and then redo, '
+        'then the word is back, and the phone can undo it, and redo nothing.',
+        (tester) async {
+          await type(tester);
+
+          await _swipe(tester, 'undo');
+          await _swipe(tester, 'redo');
+
+          expect(written(typing), 'High water¦');
+          expect(told.last, {'canUndo': true, 'canRedo': false});
+        },
+        variant: _iPhone,
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a page on an iPhone, three words typed in it and a pause after each, '
+    'when three fingers undo twice, '
+    'then after the second the phone is told again that it can undo and redo.',
+    (tester) async {
+      final told = _toldOfUndo(tester);
+      final typing = typingIn('High¦');
+      await showPageField(tester, typing);
+      final keyboard = SystemKeyboard(tester);
+      await keyboard.type(' water');
+      await tester.pump(const Duration(seconds: 1));
+      await keyboard.type(' comes');
+      await tester.pump(const Duration(seconds: 1));
+      await keyboard.type(' late');
+      await tester.pump(const Duration(seconds: 1));
+
+      await _swipe(tester, 'undo');
+      told.clear();
+      await _swipe(tester, 'undo');
+
+      expect(written(typing), 'High water¦');
+      expect(told, [
+        {'canUndo': true, 'canRedo': true},
+      ]);
+    },
+    variant: _iPhone,
+  );
 
   testWidgets(
     'Given a letter spelled, then taken as it stands by the keyboard, and a pause, '

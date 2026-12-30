@@ -4,7 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show ValueListenable, defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart' show AdaptiveTextSelectionToolbar;
+import 'package:flutter/cupertino.dart'
+    show cupertinoTextSelectionHandleControls;
+import 'package:flutter/material.dart'
+    show AdaptiveTextSelectionToolbar, materialTextSelectionHandleControls;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -13,12 +16,22 @@ import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
 
 import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
-import '../model/page_text.dart' show PagePlace, TypedRow;
+import '../model/page_text.dart' show PagePlace, TypedKind, TypedRow;
 import '../model/page_typing.dart';
+import '../model/phone_platform.dart' show isPhone;
 import '../theme/palette.dart';
+import '../theme/tokens.dart' show Fonts;
+import '../widgets/control.dart';
+import '../widgets/glyph.dart';
+import '../widgets/least_height.dart';
+import '../widgets/own_menu.dart' show phoneWordsToolbar;
 import '../widgets/primary_key.dart';
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
+import '../widgets/selection_lens.dart' show phoneReadingLens;
+import '../widgets/sentence_input.dart' show sentenceCapitalization;
 import '../widgets/shown_fade.dart';
+import '../widgets/whole_pixels.dart' show PixelBorder;
+import 'box_first.dart' show GivesBoxAll;
 import 'code_language.dart';
 import 'page_blocks.dart';
 import 'page_letters.dart';
@@ -26,6 +39,10 @@ import 'page_reads.dart';
 import 'page_row.dart';
 import 'page_rows.dart';
 import 'review_code.dart' show PageRead;
+
+part 'page_fingers.dart';
+part 'page_keys.dart';
+part 'page_steps.dart';
 
 // The Markdown page you type in (docs.md, *You type into the page*; A757): the
 // rows of the page you read, drawn by the same piece ([PageBody]), with a caret
@@ -49,6 +66,7 @@ class PageField extends StatefulWidget {
     required this.list,
     this.bodyOf = _wordsOf,
     this.changes,
+    this.keys,
     this.waits = false,
     this.ignores,
     this.autofocus = false,
@@ -99,6 +117,10 @@ class PageField extends StatefulWidget {
   /// document's, what went struck and what came marked, in place of the caret:
   /// till your next key, which types as ever, or your next click.
   final ValueNotifier<bool>? changes;
+
+  /// What the row over a phone's keyboard asks of it, and hears of it
+  /// ([PageKeysRow]).
+  final PageTypingKeys? keys;
 
   /// Whether it takes nothing you type for now, as while a save is on its way: the
   /// caret goes where you take it.
@@ -158,7 +180,8 @@ final class TypedRowsDrawn {
       );
 }
 
-class _PageFieldState extends State<PageField> with TextInputClient {
+class _PageFieldState extends State<PageField>
+    with TextInputClient, UndoManagerClient {
   PageTyping get _typing => widget.typing;
   PageRowPlaces get _where => widget.places;
 
@@ -172,6 +195,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     widget.scroll.addListener(_place);
     widget.changes?.addListener(_asked);
     if (widget.changes?.value ?? false) _asked();
+    widget.keys?._field = this;
   }
 
   @override
@@ -189,6 +213,15 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       old.changes?.removeListener(_asked);
       widget.changes?.addListener(_asked);
       _asked();
+    }
+    if (widget.keys != old.keys) {
+      _leavesKeys(old.keys);
+      widget.keys?._field = this;
+    }
+    if (widget.waits != old.waits) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _stepped();
+      });
     }
     if (widget.places != old.places) _forget();
     if (widget.typing != old.typing) {
@@ -214,7 +247,10 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _blink?.cancel();
     _scroller?.stopAutoScroll();
     if (_menu.isShown) _menu.remove();
+    _fingers.dispose();
+    _leavesKeys(widget.keys);
     _isLit.dispose();
+    if (UndoManager.client == this) UndoManager.client = null;
     _steps.dispose();
     _forget();
     super.dispose();
@@ -297,10 +333,21 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   Rect get _caretRect => _words.caretAt(_spot);
 
   /// Where the caret stands in the list's view; null before it's laid out.
-  Rect? get _caretInView => switch (_where.placeOf(_typing.names[_caret.at])) {
-    final row? => _caretRect.shift(row.topLeft),
-    null => null,
-  };
+  Rect? get _caretInView => _caretAt(_typing.value.extent, ends: _spot.ends);
+
+  /// Where one at [place] would.
+  Rect? _caretAt(PagePlace place, {bool ends = false}) {
+    final caret = _typing.caretAt(place);
+    final row = _where.placeOf(_typing.names[caret.at]);
+    if (row == null) return null;
+    return _wordsOf(
+      caret,
+    )?.caretAt((letter: caret.letter, ends: ends)).shift(row.topLeft);
+  }
+
+  /// The words [caret] is in, once they're laid out.
+  LettersLaid? _wordsOf(TypedCaret caret) =>
+      _lettersOf(caret.row).texts.elementAtOrNull(caret.each);
 
   // Your changes, shown in the page.
 
@@ -312,9 +359,11 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     if (!(widget.changes?.value ?? false)) {
       _asks = null;
       if (_shown != null) setState(() => _shown = null);
-      return;
+      return _tellsKeys();
     }
+    _fingers.letGo();
     final ask = _asks = Object();
+    _tellsKeys();
     void show(PageRead? read) {
       if (!mounted || !identical(ask, _asks)) return;
       if (read?.page case final page?) {
@@ -405,38 +454,120 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     LogicalKeyboardKey.capsLock,
   };
 
+  // The row over a phone's keyboard.
+
+  void _tellsKeys() => widget.keys?.value = _keysNow;
+
+  PageKeysNow? get _keysNow {
+    if (!widget.focus.hasFocus || _asks != null) return null;
+    final kind = _caret.row.kind;
+    final takes = !widget.waits;
+    return (
+      undoes: canUndo,
+      redoes: canRedo,
+      marks: switch (kind) {
+        TypedKind.words || TypedKind.heading || TypedKind.cells => takes,
+        TypedKind.code ||
+        TypedKind.rule ||
+        TypedKind.written ||
+        TypedKind.shut => false,
+      },
+      isInTable: kind == TypedKind.cells,
+      outs: takes && _typing.tabs(back: true),
+      ins: takes && _typing.tabs(),
+    );
+  }
+
+  void _leavesKeys(PageTypingKeys? keys) {
+    if (keys == null || !identical(keys._field, this)) return;
+    keys._field = null;
+    // Told once the tree it's let go from is done with.
+    scheduleMicrotask(() {
+      if (keys._field == null && !keys._isDisposed) keys.value = null;
+    });
+  }
+
   // What changes.
 
   /// What the caret keeps to across, as it goes up and down.
   double? _goal;
 
-  /// The page as each change left it, what Ctrl+Z goes back through; and as it was
-  /// last, wherever the caret went since a change.
-  late ValueNotifier<_Step> _steps;
+  /// The page as each change left it; and as it was last, wherever the caret went
+  /// since a change.
+  late _Steps _steps;
   late PageTyped _last;
 
-  /// The last of them with no letter being spelled, which a spelling taken back
-  /// comes back to.
-  late _Step _settled;
-
   void _beginSteps() =>
-      _steps = ValueNotifier(_settled = _Step(_last = _typing.value, at: 0));
+      _steps = _Steps(_last = _typing.value)..addListener(_stepped);
 
-  /// Takes a step where the page's text isn't what [was] had, or a letter that was
-  /// being spelled is there to stay.
-  void _step(PageTyped was, {bool spells = false}) {
-    final step = _steps.value;
-    final now = _typing.value;
-    if (now.text == step.typed.text && spells == step.spells) return;
-    if (was.text == step.typed.text) step.left = was;
-    if (spells) {
-      _steps.value = _Step(now, at: step.at + 1, spells: true);
-    } else if (now.text == _settled.typed.text) {
-      _steps.value = _settled;
+  /// Takes a step where the page's text isn't what [was] had, but for a letter
+  /// that's still being spelled.
+  void _step(PageTyped was) {
+    _steps.leaves(was);
+    if (!_spells) _steps.takes(_typing.value);
+  }
+
+  /// What's being spelled is there to stay.
+  void _settles() {
+    if (!_spells) return;
+    _composing = TextRange.empty;
+    _step(_last);
+  }
+
+  /// Goes back a change, a word that the keyboard was still spelling as one, or
+  /// [forward] again.
+  void _goes({required bool forward}) {
+    if (widget.waits) return;
+    if (_spells) {
+      _steps.closes();
+      _settles();
+    }
+    if (_steps.goes(forward: forward) case final page?) {
+      // Says what there is to go back to from there, as every change does.
+      _typing.value = page;
+      _follow();
     } else {
-      _steps.value = _settled = _Step(now, at: step.at + 1);
+      _tell();
     }
   }
+
+  /// Whether what's being spelled changed the page: a phone's keyboard has a word you
+  /// only touched as one it spells.
+  bool get _isAhead => _typing.value.text != _steps.now.text;
+
+  @override
+  bool get canUndo => !widget.waits && (_steps.canUndo || _isAhead);
+  @override
+  bool get canRedo => !widget.waits && _steps.canRedo && !_isAhead;
+  @override
+  void undo() => _goes(forward: false);
+  @override
+  void redo() => _goes(forward: true);
+  @override
+  void handlePlatformUndo(UndoDirection direction) {
+    // An iPhone that undoes has used what it was told up, whatever's left to undo.
+    _toldSystem = null;
+    _goes(forward: direction == UndoDirection.redo);
+    _stepped();
+  }
+
+  /// Says what there is to go back to: to the row over a phone's keyboard, and to an
+  /// iPhone, whose own undo is a swipe of three fingers.
+  void _stepped() {
+    _tellsKeys();
+    if (defaultTargetPlatform != TargetPlatform.iOS ||
+        UndoManager.client != this) {
+      return;
+    }
+    final now = (undo: canUndo, redo: canRedo);
+    if (now == _toldSystem) return;
+    _toldSystem = now;
+    UndoManager.setUndoState(canUndo: now.undo, canRedo: now.redo);
+  }
+
+  /// What the iPhone was told last; null once that's used up, or another took its
+  /// undo.
+  ({bool undo, bool redo})? _toldSystem;
 
   bool get _spells => _composing.isValid && !_composing.isCollapsed;
 
@@ -448,7 +579,9 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     }
     _last = _typing.value;
     if (_menu.isShown) _menu.remove();
+    _fingers.changed();
     _tell();
+    _stepped();
     _blinks();
     if (!identical(_listed, _typing.rows)) {
       setState(() => _listed = _typing.rows);
@@ -519,6 +652,21 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _place();
   }
 
+  /// How tall the page's view was last.
+  var _room = 0.0;
+
+  /// The keyboard came up under the page, or what stands over it: the caret's line
+  /// stays over them, where it was in sight.
+  bool _roomChanged(ScrollMetricsNotification told) {
+    if (told.depth != 0) return false;
+    final was = _room;
+    _room = told.metrics.viewportDimension;
+    if (_room >= was || !widget.focus.hasFocus || _asks != null) return false;
+    final caret = _caretInView;
+    if (caret != null && caret.bottom > 0 && caret.top < was) _follow();
+    return false;
+  }
+
   ScrollableState? get _view => switch (widget.scroll) {
     ScrollController(hasClients: true, :final position) =>
       switch (position.context) {
@@ -562,37 +710,110 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   void _focused() {
     if (widget.focus.hasFocus) {
       _connect();
+      UndoManager.client = this;
     } else {
+      if (UndoManager.client == this) UndoManager.client = null;
+      _toldSystem = null;
       _input?.close();
       _input = null;
-      _composing = TextRange.empty;
+      _settles();
+      _fingers.letGo();
     }
+    _stepped();
     _blinks();
   }
 
   void _connect() {
     if (_input?.attached ?? false) return;
-    _told = currentTextEditingValue;
-    _input =
-        TextInput.attach(
-            this,
-            TextInputConfiguration(
-              viewId: View.of(context).viewId,
-              inputType: TextInputType.multiline,
-              inputAction: TextInputAction.newline,
-              // What it writes is a file's: as you typed it.
-              autocorrect: false,
-              enableSuggestions: false,
-              smartDashesType: SmartDashesType.disabled,
-              smartQuotesType: SmartQuotesType.disabled,
-            ),
-          )
-          ..setEditingState(_told)
-          ..show();
+    _attach();
+    _input!.show();
     _place();
   }
 
+  void _attach() {
+    _told = currentTextEditingValue;
+    final corrects = _corrects = _isInProse;
+    // What it writes is a file's: as you typed it, but for what a keyboard on the
+    // screen makes of your words, as in any box you write in.
+    _input = TextInput.attach(
+      this,
+      TextInputConfiguration(
+        viewId: View.of(context).viewId,
+        inputType: TextInputType.multiline,
+        inputAction: TextInputAction.newline,
+        autocorrect: corrects,
+        enableSuggestions: corrects,
+        textCapitalization: corrects
+            ? sentenceCapitalization
+            : TextCapitalization.none,
+        smartDashesType: SmartDashesType.disabled,
+        smartQuotesType: SmartQuotesType.disabled,
+      ),
+    )..setEditingState(_told);
+  }
+
+  /// Whether the system's keyboard is on the screen, as a phone's is.
+  static bool get _isOnScreen => isPhone(defaultTargetPlatform);
+
+  /// Whether such a keyboard corrects and completes what you type, as it was last
+  /// told; and whether it's to where the caret is: in words, never in code nor in
+  /// what stands as the file has it.
+  var _corrects = false;
+  bool get _isInProse =>
+      _isOnScreen &&
+      switch (_caret.row.kind) {
+        TypedKind.words || TypedKind.heading || TypedKind.cells => true,
+        TypedKind.code ||
+        TypedKind.rule ||
+        TypedKind.written ||
+        TypedKind.shut => false,
+      };
+
+  /// What a keyboard on the screen has before the caret's words: the end of a
+  /// sentence, so that it says so of a Backspace at their start, of which it says
+  /// nothing with no letter there to take, and has a capital begin them.
+  static String get _lead => _isOnScreen ? '. ' : '';
+
+  /// [told] with no lead: the words alone.
+  static TextEditingValue _unled(TextEditingValue told) {
+    final by = _lead.length;
+    if (by == 0 || !told.text.startsWith(_lead)) return told;
+    int moved(int at) => math.max(0, at - by);
+    final TextEditingValue(:text, :selection, :composing) = told;
+    return TextEditingValue(
+      text: text.substring(by),
+      selection: selection.isValid
+          ? selection.copyWith(
+              baseOffset: moved(selection.baseOffset),
+              extentOffset: moved(selection.extentOffset),
+            )
+          : selection,
+      composing: composing.isValid && composing.end > by
+          ? TextRange(start: moved(composing.start), end: moved(composing.end))
+          : TextRange.empty,
+    );
+  }
+
+  static TextEditingValue _led(TextEditingValue words) {
+    final by = _lead.length;
+    if (by == 0) return words;
+    final TextEditingValue(:text, :selection, :composing) = words;
+    return TextEditingValue(
+      text: '$_lead$text',
+      selection: selection.copyWith(
+        baseOffset: selection.baseOffset + by,
+        extentOffset: selection.extentOffset + by,
+      ),
+      composing: composing.isValid
+          ? TextRange(start: composing.start + by, end: composing.end + by)
+          : TextRange.empty,
+    );
+  }
+
   void _tell() {
+    if (_isInProse != _corrects && (_input?.attached ?? false)) {
+      return _attach();
+    }
     final now = currentTextEditingValue;
     if (now == _told) return;
     _told = now;
@@ -628,8 +849,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   }
 
   /// The words the caret is in, as they're shown, and what of them is selected.
-  @override
-  TextEditingValue get currentTextEditingValue {
+  TextEditingValue get _shownWords {
     final field = _caret.field;
     return TextEditingValue(
       text: field.text,
@@ -644,6 +864,9 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   }
 
   @override
+  TextEditingValue get currentTextEditingValue => _led(_shownWords);
+
+  @override
   void updateEditingValue(TextEditingValue value) {
     if (widget.waits) {
       // The keyboard has its words again as they were.
@@ -651,9 +874,17 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       return _tell();
     }
     _leaveChanges();
-    final was = _told;
+    final was = _unled(_told);
     final before = _typing.value;
+    final isOverStart = _isOverStart(value);
     _told = value;
+    if (isOverStart != null) {
+      _composing = TextRange.empty;
+      isOverStart ? _do(_typing.erase) : _goesBack();
+      // It has its words again, or the ones over them.
+      return _tell();
+    }
+    value = _unled(value);
     _composing = value.composing;
     _hears = true;
     if (value.text != was.text) _type(was, value);
@@ -661,8 +892,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     final TextEditingValue(:text, :selection) = value;
     if (_caret.field.text != text) {
       _composing = TextRange.empty;
-    } else if (selection.isValid &&
-        selection != currentTextEditingValue.selection) {
+    } else if (selection.isValid && selection != _shownWords.selection) {
       final field = _caret.field;
       _typing.select(
         field.placeAt(selection.baseOffset),
@@ -670,10 +900,28 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       );
     }
     _hears = false;
-    _step(before, spells: _spells);
+    _step(before);
     _tell();
     _follow();
   }
+
+  /// Whether what the keyboard says, [now], is of what's before the caret's words:
+  /// that a Backspace took some of it, or, false, that the caret went there. Null for
+  /// what's of the words.
+  bool? _isOverStart(TextEditingValue now) {
+    if (_lead.isEmpty) return null;
+    if (!now.text.startsWith(_lead)) return true;
+    final TextEditingValue(:text, selection: TextSelection(:extentOffset)) =
+        now;
+    return text == _told.text &&
+            now.selection.isCollapsed &&
+            extentOffset >= 0 &&
+            extentOffset < _lead.length
+        ? false
+        : null;
+  }
+
+  void _goesBack() => _moveTo(_typing.beside(back: true), extend: false);
 
   /// What the keyboard made of [was]: what's typed at the caret, or in the place
   /// of what's selected; or else in the place of letters of its own choosing, as
@@ -726,8 +974,26 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   @override
   void performPrivateCommand(String action, Map<String, dynamic> data) {}
 
+  /// Where the caret was on the screen as a finger began to move it by the keyboard's
+  /// own space, as an iPhone's does.
+  Offset? _floats;
+
   @override
-  void updateFloatingCursor(RawFloatingCursorPoint point) {}
+  void updateFloatingCursor(RawFloatingCursorPoint point) {
+    switch (point.state) {
+      case FloatingCursorDragState.Start:
+        final caret = _caretInView;
+        _floats = caret == null ? null : _viewBox?.localToGlobal(caret.center);
+      case FloatingCursorDragState.Update:
+        final from = _floats;
+        final by = point.offset;
+        if (from == null || by == null) return;
+        final to = _takenAt(from + by, 1);
+        if (to != null) _moveTo(to.from, extend: false, ends: to.ends);
+      case FloatingCursorDragState.End:
+        _floats = null;
+    }
+  }
 
   @override
   void showAutocorrectionPromptRect(int start, int end) {}
@@ -805,6 +1071,8 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _EnterIntent: _key<_EnterIntent>((it) => _typing.enter(soft: it.soft)),
     _TabIntent: _key<_TabIntent>((it) => _typing.tab(back: it.back)),
     _MarkIntent: _key<_MarkIntent>((it) => _typing.mark(bold: it.bold)),
+    UndoTextIntent: CallbackAction<UndoTextIntent>(onInvoke: (_) => undo()),
+    RedoTextIntent: CallbackAction<RedoTextIntent>(onInvoke: (_) => redo()),
     // A letter, a space among them, is the keyboard's.
     DoNothingAndStopPropagationTextIntent: DoNothingAction(consumesKey: false),
     DeleteCharacterIntent: _key<DeleteCharacterIntent>(
@@ -1021,6 +1289,15 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   // The pointer.
 
+  late final _fingers = _Fingers(this);
+
+  /// Asks for what you type, and for the screen's keyboard, which may have gone
+  /// since it was last asked for.
+  void _asksKeys() {
+    widget.focus.requestFocus();
+    if (_input case final input? when input.attached) input.show();
+  }
+
   /// What a drag takes: letters, words or whole paragraphs, by its clicks; and
   /// what the first of them took. None where the click was a box's.
   var _clicks = 1;
@@ -1142,12 +1419,26 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   /// A second click on what the first one was on, or a third.
   void _downAgain(TapDragDownDetails details, int clicks) {
+    if (_touches(details.kind)) {
+      return _fingers.tapAgain(details.globalPosition, clicks);
+    }
     if (_taken == null) return;
     final at = _takenAt(details.globalPosition, clicks);
     if (at == null) return;
     _clicks = clicks;
     _taken = (from: at.from, to: at.to);
     _typing.select(at.from, at.to);
+  }
+
+  /// A drag begins at [at] with [taken], what as many [clicks] take there.
+  void _begins(
+    ({PagePlace from, PagePlace to, bool ends}) taken, {
+    required int clicks,
+    required Offset at,
+  }) {
+    _clicks = clicks;
+    _taken = (from: taken.from, to: taken.to);
+    _dragged = at;
   }
 
   void _dragTo(Offset global) {
@@ -1167,7 +1458,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   void _reach() {
     final taken = _taken;
     final at = _takenAt(_dragged, _clicks);
-    if (taken == null || at == null) return;
+    if (taken == null || at == null || _fingers.reaches(at)) return;
     final back = at.from.compareTo(taken.from) < 0;
     final (base, extent) = back ? (taken.to, at.from) : (taken.from, at.to);
     final PageTyped(base: wasBase, extent: wasExtent) = _typing.value;
@@ -1208,39 +1499,43 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   Future<void> _open(Offset global) async {
     final pastes = await Clipboard.hasStrings();
     if (!mounted) return;
-    void act(VoidCallback does) {
-      _menu.remove();
-      widget.focus.requestFocus();
-      does();
-    }
-
     _menu.show(
       context: context,
       contextMenuBuilder: (context) => AdaptiveTextSelectionToolbar.buttonItems(
         anchors: TextSelectionToolbarAnchors(primaryAnchor: global),
-        buttonItems: [
-          if (_typing.selects) ...[
-            ContextMenuButtonItem(
-              type: ContextMenuButtonType.cut,
-              onPressed: () => act(() => _copy(cuts: true)),
-            ),
-            ContextMenuButtonItem(
-              type: ContextMenuButtonType.copy,
-              onPressed: () => act(() => _copy(cuts: false)),
-            ),
-          ],
-          if (pastes)
-            ContextMenuButtonItem(
-              type: ContextMenuButtonType.paste,
-              onPressed: () => act(() => unawaited(_paste())),
-            ),
-          ContextMenuButtonItem(
-            type: ContextMenuButtonType.selectAll,
-            onPressed: () => act(_typing.selectAll),
-          ),
-        ],
+        buttonItems: _offers(pastes: pastes, closes: _menu.remove),
       ),
     );
+  }
+
+  /// What the menu offers for what's selected now, or for the caret's place; each
+  /// [closes] it.
+  List<ContextMenuButtonItem> _offers({
+    required bool pastes,
+    required VoidCallback closes,
+  }) {
+    ContextMenuButtonItem offer(
+      ContextMenuButtonType type,
+      VoidCallback does,
+    ) => ContextMenuButtonItem(
+      type: type,
+      onPressed: () {
+        closes();
+        widget.focus.requestFocus();
+        does();
+      },
+    );
+    return [
+      if (_typing.selects) ...[
+        offer(ContextMenuButtonType.cut, () => _copy(cuts: true)),
+        offer(ContextMenuButtonType.copy, () => _copy(cuts: false)),
+      ],
+      if (pastes) offer(ContextMenuButtonType.paste, () => unawaited(_paste())),
+      offer(ContextMenuButtonType.selectAll, () {
+        _typing.selectAll();
+        _fingers.offersAgain();
+      }),
+    ];
   }
 
   // What's drawn.
@@ -1339,48 +1634,57 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       widget.bodyOf(row, look, across);
 
   @override
-  Widget build(BuildContext context) => UndoHistory<_Step>(
-    value: _steps,
-    focusNode: widget.focus,
-    // A letter being spelled is none of it.
-    shouldChangeUndoStack: (was, now) =>
-        !now.spells && was?.typed.text != now.typed.text,
-    onTriggered: (step) {
-      if (widget.waits) return;
-      final isBack = step.at < _steps.value.at;
-      _steps.value = _settled = step;
-      _typing.value = isBack ? step.left : step.typed;
-      _follow();
-    },
-    child: Shortcuts(
-      shortcuts: {..._shortcuts, ..._marks},
-      debugLabel: 'PageField',
-      child: Actions(
-        actions: _actions,
-        child: Focus(
-          focusNode: widget.focus,
-          autofocus: widget.autofocus,
-          onKeyEvent: _onKey,
-          debugLabel: 'PageField',
-          child: MouseRegion(
-            cursor: SystemMouseCursors.text,
-            child: TextSelectionGestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTapDown: _down,
-              onDoubleTapDown: (details) => _downAgain(details, 2),
-              onTripleTapDown: (details) => _downAgain(details, 3),
-              onDragSelectionStart: (details) =>
-                  _dragTo(details.globalPosition),
-              onDragSelectionUpdate: (details) =>
-                  _dragTo(details.globalPosition),
-              onDragSelectionEnd: (_) => _up(),
-              onSecondaryTapDown: _secondDown,
-              child: widget.list(
-                _shown ?? _drawn.of(_typing, _where.look),
-                _shown == null ? _bodyOf : _changeOf,
-                // What you type comes at once: a page glides only as you read
-                // it, your changes too.
-                glides: _shown != null,
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: {..._shortcuts, ..._marks},
+    debugLabel: 'PageField',
+    child: Actions(
+      actions: _actions,
+      child: Focus(
+        focusNode: widget.focus,
+        autofocus: widget.autofocus,
+        onKeyEvent: _onKey,
+        debugLabel: 'PageField',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.text,
+          child: TextSelectionGestureDetector(
+            behavior: HitTestBehavior.translucent,
+            // A finger's own is a tap, once it's one and no scroll, and a hold.
+            onTapDown: (details) {
+              if (!_touches(details.kind)) _down(details);
+            },
+            onSingleTapUp: (details) {
+              if (!_touches(details.kind)) return;
+              _fingers.tap(details.globalPosition);
+            },
+            onDoubleTapDown: (details) => _downAgain(details, 2),
+            onTripleTapDown: (details) => _downAgain(details, 3),
+            onDragSelectionStart: (details) {
+              if (!_touches(details.kind)) _dragTo(details.globalPosition);
+            },
+            onDragSelectionUpdate: (details) {
+              if (!_touches(details.kind)) _dragTo(details.globalPosition);
+            },
+            onDragSelectionEnd: (_) => _up(),
+            onSingleLongTapStart: (details) =>
+                _fingers.held(details.globalPosition),
+            onSingleLongTapMoveUpdate: (details) =>
+                _fingers.heldMoves(details.globalPosition),
+            onSingleLongTapEnd: (_) => _fingers.lifts(),
+            onSecondaryTapDown: _secondDown,
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: _roomChanged,
+              child: CompositedTransformTarget(
+                link: _fingers.page,
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: _fingers.scrolls,
+                  child: widget.list(
+                    _shown ?? _drawn.of(_typing, _where.look),
+                    _shown == null ? _bodyOf : _changeOf,
+                    // What you type comes at once: a page glides only as you read
+                    // it, your changes too.
+                    glides: _shown != null,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1388,18 +1692,6 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       ),
     ),
   );
-}
-
-/// The page as a change left it, the [at]th, and whether a letter was still being
-/// spelled; and as the next change found it, the caret where that was made, which is
-/// what Ctrl+Z goes back to.
-class _Step {
-  _Step(this.typed, {required this.at, this.spells = false}) : left = typed;
-
-  final PageTyped typed;
-  final int at;
-  final bool spells;
-  PageTyped left;
 }
 
 class _EnterIntent extends Intent {
@@ -1451,15 +1743,19 @@ class _Row extends HookWidget {
     final palette = look.palette;
     final typing = field._typing;
     final focus = field.widget.focus;
-    final seen = useMemoized(() => Listenable.merge([typing, focus]), [
-      typing,
-      focus,
-    ]);
+    final seen = useMemoized(
+      () => Listenable.merge([typing, focus, field._fingers.holds]),
+      [typing, focus],
+    );
     final selected = useListenableSelector(
       typing,
       () => field._selectedIn(name),
     );
     final caret = useListenableSelector(seen, () => field._caretIn(name));
+    final handles = useListenableSelector(
+      seen,
+      () => field._fingers.standsIn(name),
+    );
     final form = look.formOf(row, diff: true);
     final box = look.boxOf(row, across, form);
     final spelled = caret == null ? const <Rect>[] : field._spelledIn(name);
@@ -1527,6 +1823,19 @@ class _Row extends HookWidget {
             rect: caret.topLeft & Size(_wide, caret.height),
             child: _Caret(isLit: field._isLit, palette: palette),
           ),
+        for (final (link, at) in [
+          (field._fingers.start, handles.start),
+          (field._fingers.end, handles.end),
+        ])
+          if (at != null)
+            Positioned(
+              left: at.dx,
+              top: at.dy,
+              child: CompositedTransformTarget(
+                link: link,
+                child: const SizedBox.shrink(),
+              ),
+            ),
       ],
     );
     if (code == null) return drawn;

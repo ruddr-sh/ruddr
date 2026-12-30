@@ -64,6 +64,7 @@ import '../widgets/reported.dart';
 import '../widgets/scrolled_in.dart';
 import '../widgets/still_bars.dart';
 import '../widgets/swiped_back.dart';
+import '../widgets/ask_once.dart' show AskOnce;
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
@@ -72,7 +73,9 @@ import 'begun_notes.dart';
 import 'card_in_code.dart' show CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
+import '../widgets/control.dart' show Control;
 import '../widgets/count_pill.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/fold.dart';
 import '../widgets/follows_foot.dart';
@@ -1665,6 +1668,9 @@ class _PagePaneState extends ConsumerState<PagePane>
   AgentPageLife get editedLife => _life;
 
   @override
+  bool get onPhone => _phone;
+
+  @override
   MarkdownSend get sendOf {
     final page = widget.page;
     final backend = ref.read(backendProvider);
@@ -1721,6 +1727,11 @@ class _PagePaneState extends ConsumerState<PagePane>
     final shown = _life.shown;
     final seen = page?.seenVersion ?? 0;
     final phone = _phone;
+    if (_life.editing.opens != phone) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _life.editing.opens = _phone;
+      });
+    }
     // What changed since the version you saw, outlined on the phone as on
     // the desktop until Seen, one seen version for both (L262).
     final file = view?.file;
@@ -1891,14 +1902,23 @@ class _PagePaneState extends ConsumerState<PagePane>
           // [PageHeadButtons]; live.md, *Round 2: the head beside the
           // page*).
           // Out of sight while its sheet takes all the room the keyboard
-          // leaves, kept as it was until it comes back.
+          // leaves, or the page you type in does, kept as it was until it
+          // comes back.
           if (phone)
-            ValueListenableBuilder(
-              valueListenable: _sheetTakesAll,
-              builder: (context, all, bar) =>
-                  Fold(keeps: true, child: all ? null : bar),
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                _sheetTakesAll,
+                _life.editing.takesAll,
+              ]),
+              builder: (context, bar) => Fold(
+                keeps: true,
+                child: _sheetTakesAll.value || _life.editing.takesAll.value
+                    ? null
+                    : bar,
+              ),
               child: PagePhoneBar(
                 page: page,
+                editing: PageHeadMode.takes(page) ? _life.editing : null,
                 title: title == null ? null : [LineRun(title)],
                 shown: shown,
                 threads: threads,

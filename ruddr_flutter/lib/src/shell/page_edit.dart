@@ -58,6 +58,7 @@ class PageEditing extends ChangeNotifier {
     _told = typing?.edits;
     onTyped?.call(_told);
     showsChanges.value = false;
+    _settles();
     notifyListeners();
   }
 
@@ -97,6 +98,32 @@ class PageEditing extends ChangeNotifier {
             change.saved == other.saved &&
             change.refused == other.refused;
       });
+
+  /// Whether the page is yours to type in for as long as your changes wait, as on
+  /// the phone, whose head has no way back to typing then (design page 151; A762),
+  /// and never shows its whole Markdown, for which the phone has no room.
+  bool get opens => _opens;
+  var _opens = false;
+  set opens(bool opens) {
+    if (opens == _opens) return;
+    _opens = opens;
+    if (_settles()) notifyListeners();
+  }
+
+  bool _settles() {
+    if (!_opens) return false;
+    final was = _mode;
+    if (holds) {
+      _mode = PageMode.edit;
+    } else if (_mode == PageMode.markdown) {
+      _mode = PageMode.read;
+    }
+    return _mode != was;
+  }
+
+  /// Whether the phone's keyboard leaves so little of the page that its head goes
+  /// meanwhile, where you type in it.
+  final takesAll = ValueNotifier(false);
 
   /// Whether the page shows your changes in it, as a review draws a document's, in
   /// place of the caret.
@@ -154,6 +181,7 @@ class PageEditing extends ChangeNotifier {
   @override
   void dispose() {
     _typing?.removeListener(_typed);
+    takesAll.dispose();
     showsChanges.dispose();
     saved.dispose();
     super.dispose();

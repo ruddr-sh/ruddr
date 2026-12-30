@@ -61,6 +61,9 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   final keys = FocusNode(debugLabel: 'A page');
   final _typed = FocusNode(debugLabel: 'What you type in a page');
 
+  /// What the row over a phone's keyboard asks of the page you type in.
+  final typedKeys = PageTypingKeys();
+
   /// Gives it the keys, as your click in it does.
   void takesKeys() => (_types ? _typed : keys).requestFocus();
 
@@ -173,6 +176,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   var _types = false;
   var _waits = false;
   ValueNotifier<bool>? _showsChanges;
+  ValueNotifier<bool>? _takesAll;
   final _typedRows = TypedRowsDrawn();
 
   /// Draws the page as you type in it from now on, [typing], or as it had it, where
@@ -181,6 +185,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
   void types({
     PageTyping? typing,
     ValueNotifier<bool>? changes,
+    ValueNotifier<bool>? takesAll,
     required bool on,
     bool waits = false,
   }) {
@@ -190,6 +195,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
       _typing?.removeListener(_retyped);
       _typing = typing..addListener(_retyped);
       _showsChanges = changes;
+      _takesAll = takesAll;
       _retyped();
     }
     if (!comes && on == _types && waits == _waits) return;
@@ -1060,6 +1066,7 @@ final class DrawnSurface extends ChangeNotifier implements PageSurface {
     _retypes.dispose();
     _typing?.removeListener(_retyped);
     _typed.dispose();
+    typedKeys.dispose();
     keys.dispose();
     _pictures?.dispose();
     scroll.dispose();
@@ -1105,10 +1112,8 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   DrawnSurface get _page => widget.page;
   PageReading get _reading => _page.reading;
 
-  /// Whether it's typed in here: in the phone's frame a page reads alone, with your
-  /// words, whatever its mode.
-  bool get _types => _page._types && _frame != FormFactor.phone;
-  FormFactor? _frame;
+  /// Whether it's typed in here.
+  bool get _types => _page._types;
 
   late final _selection = PageSelection((row) => _page._at[row]);
   late final _ring = _PageRing(_page, this);
@@ -1138,7 +1143,6 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _frame = FormFactor.of(context);
     _rings();
   }
 
@@ -1416,31 +1420,37 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
       ref.read(pageFindProvider(_reading).notifier).rows,
       _page.says,
     );
-    return Zoom(
-      factor: _reading.zoom.value / Zoom.factorOf(context),
-      child: ColoredBox(
-        color: palette.page,
-        // Its keys scroll it, once it has them.
-        child: PrimaryScrollController(
-          controller: _page.scroll,
-          child: KeysTaken(
-            focusNode: _page.keys,
-            onKeyEvent: _keyed,
-            child: FoundScope(
-              words: finding.open && finding.typed.trim().isNotEmpty
-                  ? FindWords.of(finding.typed)
-                  : null,
-              onId: finds ? finding.line?.toString() : null,
-              child: LayoutBuilder(
-                builder: (context, room) {
-                  _size = room.biggest;
-                  // Until its text is read it has no list: rows that came to one
-                  // that stood with none would open into it, as new ones do, and
-                  // what goes to a place in it would find none.
-                  if (!_page._hasShown) return const SizedBox.expand();
-                  _laidIn(_size);
-                  return _pressed(_drawn(context, palette));
-                },
+    return PageOverKeyboard(
+      keys: _types && FormFactor.of(context) == FormFactor.phone
+          ? _page.typedKeys
+          : null,
+      givesAll: _page._takesAll,
+      child: Zoom(
+        factor: _reading.zoom.value / Zoom.factorOf(context),
+        child: ColoredBox(
+          color: palette.page,
+          // Its keys scroll it, once it has them.
+          child: PrimaryScrollController(
+            controller: _page.scroll,
+            child: KeysTaken(
+              focusNode: _page.keys,
+              onKeyEvent: _keyed,
+              child: FoundScope(
+                words: finding.open && finding.typed.trim().isNotEmpty
+                    ? FindWords.of(finding.typed)
+                    : null,
+                onId: finds ? finding.line?.toString() : null,
+                child: LayoutBuilder(
+                  builder: (context, room) {
+                    _size = room.biggest;
+                    // Until its text is read it has no list: rows that came to one
+                    // that stood with none would open into it, as new ones do, and
+                    // what goes to a place in it would find none.
+                    if (!_page._hasShown) return const SizedBox.expand();
+                    _laidIn(_size);
+                    return _pressed(_drawn(context, palette));
+                  },
+                ),
               ),
             ),
           ),
@@ -1536,6 +1546,7 @@ class _DrawnPageState extends ConsumerState<_DrawnPage>
                   scroll: _page.scroll,
                   focus: _page._typed,
                   changes: _page._showsChanges,
+                  keys: _page.typedKeys,
                   waits: _page._waits,
                   ignores: () => _notes,
                   list: _rowsOf,
