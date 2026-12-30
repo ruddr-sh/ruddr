@@ -29,20 +29,28 @@ import 'time.dart';
 /// null when none. A usage limit that holds it wears the gray dot over
 /// news, the same dot every avatar of it wears (S219, A165; the limits
 /// page's `#wait`, pin 2).
-AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) {
-  final stopped =
-      (chat.members.isEmpty
-          ? teamMarkOf(chat, const [])
-          : ref.watch(
-              chatsProvider.select(
-                (chats) =>
-                    teamMarkOf(chat, membersOf(chat, chats.value ?? const [])),
-              ),
-            )) ==
-      AvatarMark.stop;
-  if (stopped) return AvatarMark.stop;
+AvatarMark? rowMarkOf(WidgetRef ref, Chat chat) => _rowMark(
+  chat,
+  stopped: ref.watch(
+    rowCallsProvider.select((calls) => calls.stopped.contains(chat.id)),
+  ),
+  news: ref.watch(chatNewsProvider(chat.id)),
+);
+
+/// [rowMarkOf], as [calls] mark the window's rows: for what reads the marks of
+/// many of them, which watches those alone, once.
+AvatarMark? rowMarkBy(RowCalls calls, Chat chat) => _rowMark(
+  chat,
+  stopped: calls.stopped.contains(chat.id),
+  news: calls.news.contains(chat.id),
+);
+
+AvatarMark? _rowMark(Chat chat, {required bool stopped, required bool news}) {
+  if (stopped || teamMarkOf(chat, const []) == AvatarMark.stop) {
+    return AvatarMark.stop;
+  }
   if (chat.heldByLimit) return AvatarMark.interrupted;
-  if (ref.watch(chatNewsProvider(chat.id))) return AvatarMark.need;
+  if (news) return AvatarMark.need;
   return interruptedMarks(chat) ? AvatarMark.interrupted : null;
 }
 

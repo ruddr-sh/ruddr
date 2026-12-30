@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -8,6 +9,7 @@ import 'package:ruddr_client/call_words.dart' show conversationNamed;
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/decision.dart';
+import '../widgets/avatar.dart' show AvatarMark;
 import 'calls.dart' show appInSightProvider;
 import 'chat_models.dart' show chatCurrentProvider;
 import 'in_turn.dart' show Opens;
@@ -253,7 +255,12 @@ bool newsIn(
   ChatId? shown,
 }) {
   if (chat.id == shown) return false;
-  return _newsOf(chat, chats, decisions, shown: shown).isNotEmpty;
+  return _newsOf(
+    chat,
+    membersOf(chat, chats),
+    decisions,
+    shown: shown,
+  ).isNotEmpty;
 }
 
 /// Whether something called you after [from] and by [to], and still waited
@@ -265,29 +272,40 @@ bool calledBetween(
   List<Chat> chats,
   List<Decision>? decisions, {
   required DateTime? Function(Chat chat) seenOf,
-}) => chats.any(
-  (chat) => _newsOf(
-    chat,
-    chats,
+}) => _teamsOf(chats).any(
+  (team) => _newsOf(
+    team.chat,
+    team.members,
     decisions,
     seenOf: seenOf,
   ).any((at) => at != null && at.isAfter(from) && !at.isAfter(to)),
 );
 
+/// Each of [chats] with its members among them ([membersOf]), all found in one
+/// pass, however many chats there are.
+Iterable<({Chat chat, List<Chat> members})> _teamsOf(List<Chat> chats) {
+  final byId = {for (final chat in chats) chat.id: chat};
+  return chats.map(
+    (chat) => (
+      chat: chat,
+      members: [for (final member in chat.members) ?byId[member.chat]],
+    ),
+  );
+}
+
 /// When you last saw [chat], on any device, as its row has it.
 DateTime? _seenAt(Chat chat) => chat.seenAt;
 
-/// When each news of [chat]'s team came that [newsIn] marks it for, null for
-/// one that doesn't say, each chat last seen when [seenOf] says.
+/// When each news of [chat]'s team, its [members], came that [newsIn] marks it
+/// for, null for one that doesn't say, each chat last seen when [seenOf] says.
 Iterable<DateTime?> _newsOf(
   Chat chat,
-  List<Chat> chats,
+  List<Chat> members,
   List<Decision>? decisions, {
   ChatId? shown,
   DateTime? Function(Chat chat) seenOf = _seenAt,
 }) sync* {
-  final team = [chat, ...membersOf(chat, chats)];
-  for (final each in team) {
+  for (final each in [chat, ...members]) {
     if (each.id == shown) continue;
     final member = each.id != chat.id;
     final seen = member ? _later(seenOf(each), seenOf(chat)) : seenOf(each);
@@ -327,7 +345,7 @@ DateTime? _latestNewsOf(
 ) {
   final chat = chats?.where((each) => each.id == id).firstOrNull;
   if (chat == null) return null;
-  return _newsOf(chat, chats!, decisions).fold(null, _later);
+  return _newsOf(chat, membersOf(chat, chats!), decisions).fold(null, _later);
 }
 
 /// When the latest event for you of chat [id]'s team came, as [chats] have
@@ -354,16 +372,123 @@ DateTime? _later(DateTime? one, DateTime? other) {
   return one.isAfter(other) ? one : other;
 }
 
+/// What marks the rows of the window's chats past what each chat says of
+/// itself ([rowMarkOf]): those whose team has [news] that needs you
+/// ([newsIn]), and those with an agent of their team [stopped]
+/// ([teamMarkOf]). The same as another that marks the same ones.
+@immutable
+class RowCalls {
+  const RowCalls({required this.news, required this.stopped});
+
+  final Set<ChatId> news;
+  final Set<ChatId> stopped;
+
+  /// Those of [chats] alone.
+  RowCalls among(Set<ChatId> chats) => RowCalls(
+    news: news.intersection(chats),
+    stopped: stopped.intersection(chats),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RowCalls &&
+      setEquals(other.news, news) &&
+      setEquals(other.stopped, stopped);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAllUnordered(news),
+    Object.hashAllUnordered(stopped),
+  );
+}
+
+/// What marks the window's rows now, told only as a mark does: each row, and
+/// the list that orders them, reads its own here. A chat's new row has its own
+/// team's marks read again, and no other's, however many there are (A661).
+final rowCallsProvider = Provider<RowCalls>(
+  (ref) => ref
+      .watch(_callsRead)
+      .read(
+        ref.watch(chatsProvider).value ?? const [],
+        ref.watch(decisionsProvider).value,
+        shown: ref.watch(shownChatProvider),
+      ),
+);
+
+final _callsRead = Provider((ref) => _CallsRead());
+
+/// The marks of the window's rows as they were read last, and what they were
+/// read of, so that only the teams of which something changed are read again.
+class _CallsRead {
+  final _chats = ChatsKept();
+  List<Decision>? _decisions;
+  ChatId? _shown;
+  var _calls = const RowCalls(news: {}, stopped: {});
+
+  /// The chats each is a member of the team of, by the members their rows
+  /// name; and those members, by the chat.
+  final _teams = <ChatId, Set<ChatId>>{};
+  final _members = <ChatId, List<Member>>{};
+
+  /// What marks the rows of [chats], as [decisions] and the chat [shown] have
+  /// them: the same as before where nothing of it changed.
+  RowCalls read(
+    List<Chat> chats,
+    List<Decision>? decisions, {
+    required ChatId? shown,
+  }) {
+    final changed = _chats.take(chats);
+    changed.forEach(_team);
+    if (shown != _shown) changed.addAll([?shown, ?_shown]);
+    final rows = identical(decisions, _decisions)
+        ? {
+            for (final id in changed) ...[id, ...?_teams[id]],
+          }
+        : {...changed, for (final chat in chats) chat.id};
+    _decisions = decisions;
+    _shown = shown;
+    final news = <ChatId>{}, stopped = <ChatId>{};
+    for (final id in rows) {
+      final chat = _chats[id];
+      if (chat == null) continue;
+      final members = [for (final member in chat.members) ?_chats[member.chat]];
+      if (teamMarkOf(chat, members) == AvatarMark.stop) stopped.add(id);
+      if (id != shown &&
+          _newsOf(chat, members, decisions, shown: shown).isNotEmpty) {
+        news.add(id);
+      }
+    }
+    if (rows.every(
+      (id) =>
+          news.contains(id) == _calls.news.contains(id) &&
+          stopped.contains(id) == _calls.stopped.contains(id),
+    )) {
+      return _calls;
+    }
+    return _calls = RowCalls(
+      news: _calls.news.difference(rows)..addAll(news),
+      stopped: _calls.stopped.difference(rows)..addAll(stopped),
+    );
+  }
+
+  /// Chat [id]'s members as its row names them now.
+  void _team(ChatId id) {
+    final now = _chats[id]?.members ?? const <Member>[];
+    final was = _members[id] ?? const <Member>[];
+    if (listEquals(was, now)) return;
+    for (final member in was) {
+      _teams[member.chat]?.remove(id);
+    }
+    for (final member in now) {
+      (_teams[member.chat] ??= {}).add(id);
+    }
+    _members[id] = now;
+  }
+}
+
 /// Whether chat [ChatId]'s team has news that needs you ([newsIn]), as the
 /// window has it now: what the list's dot marks.
-final chatNewsProvider = Provider.family<bool, ChatId>((ref, id) {
-  final chats = ref.watch(chatsProvider).value ?? const <Chat>[];
-  final chat = chats.where((each) => each.id == id).firstOrNull;
-  if (chat == null) return false;
-  return newsIn(
-    chat,
-    chats,
-    ref.watch(decisionsProvider).value,
-    shown: ref.watch(shownChatProvider),
-  );
-});
+final chatNewsProvider = Provider.family<bool, ChatId>(
+  (ref, id) =>
+      ref.watch(rowCallsProvider.select((calls) => calls.news.contains(id))),
+);
