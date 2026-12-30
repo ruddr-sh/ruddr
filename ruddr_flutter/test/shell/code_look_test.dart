@@ -57,7 +57,8 @@ Finder lineRowIn(Finder code, String text) => find.descendant(
 /// near its left edge, and past its text, at its right, both under the
 /// row's top edge, where the cursor's line draws its own. Two points in
 /// from the left, clear of the edge History's box draws over its rows'
-/// sides (page 72's `.hcode`), which is no ground.
+/// sides (page 72's `.hcode`), which is no ground; on a change's first
+/// line, past its box, clear of the halo it wears in front of you.
 ({Color gutter, Color code}) groundsUnder(
   WidgetTester tester,
   PaintedWindow window,
@@ -65,8 +66,12 @@ Finder lineRowIn(Finder code, String text) => find.descendant(
 ) {
   final rect = tester.getRect(row);
   final y = rect.top + 3;
+  final box = find.descendant(of: row, matching: find.byType(ReviewMarkBox));
+  final clear = box.evaluate().isEmpty
+      ? rect.left + 2
+      : tester.getRect(box).right + 5;
   return (
-    gutter: window.at(Offset(rect.left + 2, y)),
+    gutter: window.at(Offset(clear, y)),
     code: window.at(Offset(rect.right - 4, y)),
   );
 }

@@ -18,9 +18,11 @@ import '../model/highlight.dart';
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/word_changes.dart';
+import '../theme/form_factor.dart';
 import '../theme/highlight.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/among_words.dart';
@@ -28,6 +30,7 @@ import '../widgets/buttons.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/shown_fade.dart';
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/view_swap.dart';
@@ -9082,6 +9085,7 @@ class ReviewPhoneCode extends StatefulWidget {
     required this.onThread,
     required this.onOpen,
     this.onDiff,
+    this.front,
     this.bright,
     this.written = ReviewWritten.none,
     this.taken,
@@ -9196,6 +9200,11 @@ class ReviewPhoneCode extends StatefulWidget {
   final ScrollController scroll;
 
   final Set<String> marked;
+
+  /// The change in front of you, by its id, its box ringed, as the
+  /// desktop's ([ReviewCode.front]; review-phone/p1 A); none while none of
+  /// its is.
+  final String? front;
   final Set<String>? bright;
 
   /// Who wrote its files' lines that came bare, as their commits came
@@ -9421,6 +9430,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
           ? null
           : (
               widget.marked.contains(change.id),
+              row.first && widget.front == change.id,
               widget.lightOf?.call(change),
               widget.diffOf?.call(change),
             ),
@@ -9599,6 +9609,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       span: _spanOf(row, palette),
       rows: widget.layout.rowsAt(row),
       marked: reviewed,
+      front: change != null && widget.front == change.id,
       light: look.light,
       accepted: look.accepted,
       check: look.check,
@@ -9822,7 +9833,12 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       final CodeFoldedFile folded => ReviewFoldRow(
         folded,
         ground: widget.ground,
-        box: _boxOf(folded, marked: widget.marked, onMark: widget.onMark),
+        box: _boxOf(
+          folded,
+          marked: widget.marked,
+          front: widget.front,
+          onMark: widget.onMark,
+        ),
         onOpen: (_) => widget.onOpen(folded),
       ),
       // A line stands in one way, folding, opening or not, as the
@@ -9896,6 +9912,7 @@ class ReviewPhoneLine extends StatelessWidget {
     this.gutter = CodeGutter.phone,
     required this.row,
     required this.marked,
+    this.front = false,
     required this.faded,
     this.fading = kAlwaysCompleteAnimation,
     required this.thread,
@@ -9930,6 +9947,10 @@ class ReviewPhoneLine extends StatelessWidget {
   /// Its gutter and how tall its rows are, as large as its type stands.
   final CodeGutter gutter;
   final bool marked;
+
+  /// Whether its change is the one in front of you, its box ringed
+  /// ([ReviewMarkBox.front]).
+  final bool front;
 
   /// How far it shows as accepted, how far its box stands checked, and what
   /// stands at its text's end, as the desktop's ([ReviewLineRow.accepted],
@@ -10075,7 +10096,12 @@ class ReviewPhoneLine extends StatelessWidget {
               overflow: TextOverflow.clip,
             ),
         if (row.first)
-          ReviewMarkBox(marked: marked, fill: check, onMark: onMark),
+          ReviewMarkBox(
+            marked: marked,
+            front: front,
+            fill: check,
+            onMark: onMark,
+          ),
         ?over,
       ],
     );
@@ -10110,14 +10136,18 @@ CodeLines? linesOfRows(List<CodeRow> rows, int began, int to) {
 
 /// The pill at the code's foot (page 4's, round 2's `.pill`): ‹ and › to
 /// the change left before and after the one in front of you, where it is
-/// among them, as `2 of 3`, and Mark and go to the next, in ink (p4 A):
-/// its icon alone, a check in the page's colour on its ink circle, with its
-/// words as its tip, where the code is too narrow for them ([compact]), as
-/// docked beside its threads. Each tip names its key, k, j and Space, never
-/// the pill (round 4's n17). Its corners follow its button's, the button
-/// inset by the pill's room, so that the two curves run side by side
-/// (round 5's `.pill`; look.md, *Corners*): round ends around the circle,
-/// a control's corner and that room around the button with its words.
+/// among them, as `2 of 3`, which screen readers say again as it changes,
+/// and Mark and go to the next, in ink (p4 A): its icon alone, a check in
+/// the page's colour on its ink circle, with its words as its tip, where the
+/// code is too narrow for them ([compact]), as docked beside its threads.
+/// Each tip names its key, k, j and Space, never the pill (round 4's n17).
+/// Its corners follow its button's, the button inset by the pill's room, so
+/// that the two curves run side by side (round 5's `.pill`; look.md,
+/// *Corners*): round ends around the circle, a control's corner and that
+/// room around the button with its words.
+///
+/// On the phone it stands at a finger's size, its check's icon alone at any
+/// width (review-phone/p1 A).
 class ReviewPill extends StatelessWidget {
   const ReviewPill({
     super.key,
@@ -10131,15 +10161,52 @@ class ReviewPill extends StatelessWidget {
   final int place;
   final int left;
   final ValueChanged<int> onStep;
-  final VoidCallback onMarkAndGo;
+
+  /// Marks the change in front of you and goes to the next; none while it
+  /// stands in a file the code doesn't show, as once its own file's last was
+  /// checked by its box: the button rests, faded, and says so ([_restsAs]).
+  final VoidCallback? onMarkAndGo;
   final bool compact;
+
+  /// What its button does, and what it says while it rests.
+  static const _marksAs = 'Mark and go to the next';
+  static const _restsAs = 'Nothing to mark here';
 
   /// How wide the code is at the least for the pill's words.
   static const wordsFrom = 360.0;
 
-  /// How tall it is, and the room around its button in it, from its edge.
-  static const _height = 40.0;
-  static const _room = (_height - Button.height) / 2;
+  /// How far over the code's foot it stands, and the room the code keeps
+  /// under its last row for it.
+  static double fromFootOf(BuildContext context) => _sizesOf(context).foot;
+  static double roomOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone
+      ? 2 * _phone.foot + _phone.height
+      : codeFoot;
+
+  static _PillSizes _sizesOf(BuildContext context) =>
+      FormFactor.of(context) == FormFactor.phone ? _phone : _desktop;
+
+  static const _desktop = (
+    height: 40.0,
+    button: Button.height,
+    step: 24.0,
+    words: 6.0,
+    line: 18.0,
+    lineRoom: EdgeInsets.symmetric(horizontal: 4),
+    foot: 14.0,
+  );
+
+  /// The phone's, in the points its screen draws 15/14 times as large (page
+  /// 134's `.pil`).
+  static const _phone = (
+    height: 47.0,
+    button: 36.0,
+    step: 39.0,
+    words: 2.0,
+    line: 19.0,
+    lineRoom: EdgeInsets.only(left: 3, right: 6),
+    foot: 15.0,
+  );
 
   /// How thick its edge is.
   static const _edge = 1.0;
@@ -10147,22 +10214,43 @@ class ReviewPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
+    final phone = FormFactor.of(context) == FormFactor.phone;
+    final compact = this.compact || phone;
+    final sizes = _sizesOf(context);
+    final marks = onMarkAndGo != null;
+    // The room around its button in it, from its edge.
+    final room = (sizes.height - sizes.button) / 2;
     // Its button's corner: the ink circle's half its side, or a control's.
-    const button = Button.height;
-    final buttonCorner = compact ? button / 2 : Radii.control(button);
+    final buttonCorner = compact
+        ? sizes.button / 2
+        : Radii.control(sizes.button);
+    Widget step(int by, GlyphData glyph, String label, SingleActivator keys) =>
+        SizedBox(
+          width: sizes.step,
+          child: Center(
+            heightFactor: 1,
+            child: IconButtonGhost(
+              glyph: glyph,
+              label: label,
+              keys: keys,
+              small: !phone,
+              color: phone ? palette.ink : null,
+              onPressed: () => onStep(by),
+            ),
+          ),
+        );
     return Semantics(
       container: true,
       label: "The code's pill",
       child: Container(
-        height: _height,
+        // Taller only for words larger than it, as the phone's text grows.
+        constraints: BoxConstraints(minHeight: sizes.height),
         // The room inside its edge, as wide at its ends as over and under
         // its button.
-        padding: const EdgeInsets.symmetric(horizontal: _room - _edge),
+        padding: EdgeInsets.symmetric(horizontal: room - _edge),
         decoration: BoxDecoration(
           color: palette.surface,
-          borderRadius: BorderRadius.circular(
-            Radii.around(buttonCorner, _room),
-          ),
+          borderRadius: BorderRadius.circular(Radii.around(buttonCorner, room)),
           border: Border.all(color: palette.line, width: _edge),
           boxShadow: Shadows.float(Theme.of(context).brightness),
         ),
@@ -10170,65 +10258,114 @@ class ReviewPill extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           spacing: 2,
           children: [
-            IconButtonGhost(
-              glyph: Glyphs.back,
-              label: 'Previous change',
-              keys: Keys.previousChange,
-              onPressed: () => onStep(-1),
-            ),
+            step(-1, Glyphs.back, 'Previous change', Keys.previousChange),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '$place',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: palette.ink,
+              padding: EdgeInsets.symmetric(horizontal: sizes.words),
+              // Heard again as you go on, your focus still on the button
+              // that took you.
+              child: Semantics(
+                container: true,
+                liveRegion: true,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$place',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: palette.ink,
+                        ),
                       ),
-                    ),
-                    TextSpan(text: ' of $left'),
-                  ],
-                ),
-                style: TextStyle(
-                  fontSize: FontSizes.s,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: palette.ink3,
+                      TextSpan(text: ' of $left'),
+                    ],
+                  ),
+                  style: TextStyle(
+                    fontSize: Sizes.of(context).rowText,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: palette.ink3,
+                  ),
                 ),
               ),
             ),
-            IconButtonGhost(
-              glyph: Glyphs.forward,
-              label: 'Next change',
-              keys: Keys.nextChange,
-              onPressed: () => onStep(1),
-            ),
+            step(1, Glyphs.forward, 'Next change', Keys.nextChange),
             Container(
               width: 1,
-              height: 18,
-              margin: const EdgeInsets.symmetric(horizontal: 4),
+              height: sizes.line,
+              margin: sizes.lineRoom,
               color: palette.line2,
             ),
             // Its tip names Space, which does it from the code (A112).
             Tip(
-              tip: 'Mark and go to the next',
-              keys: Keys.markAndGo,
+              tip: marks ? _marksAs : _restsAs,
+              keys: marks ? Keys.markAndGo : null,
               child: compact
                   ? InkIconButton(
                       glyph: Glyphs.check,
-                      label: 'Mark and go to the next',
-                      size: button,
+                      label: marks ? _marksAs : _restsAs,
+                      size: sizes.button,
                       onPressed: onMarkAndGo,
                     )
                   : Button(
-                      label: 'Mark and go to the next',
+                      label: _marksAs,
                       look: ButtonLook.ink,
                       onPressed: onMarkAndGo,
                     ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// How large [ReviewPill] stands: its height, its button's side, how wide
+/// ‹ and › each stand, the room at each side of its words, its line's height
+/// and the room around it, and how far over the code's foot it stands.
+typedef _PillSizes = ({
+  double height,
+  double button,
+  double step,
+  double words,
+  double line,
+  EdgeInsets lineRoom,
+  double foot,
+});
+
+/// [ReviewPill] over the foot of the phone's code (review-phone/p1 A): it
+/// steps aside while [aside], a note's sheet up, or while the keyboard is,
+/// and goes once none is left, fading out as it last stood, and fades in as
+/// it comes back (motion.md).
+class ReviewPhonePill extends HookWidget {
+  const ReviewPhonePill({
+    super.key,
+    required this.place,
+    required this.left,
+    required this.aside,
+    required this.onStep,
+    required this.onMarkAndGo,
+  });
+
+  final int place;
+  final int left;
+  final bool aside;
+  final ValueChanged<int> onStep;
+  final VoidCallback? onMarkAndGo;
+
+  @override
+  Widget build(BuildContext context) {
+    final stood = useRef((place: place, left: left, marks: onMarkAndGo));
+    if (left > 0) {
+      stood.value = (place: place, left: left, marks: onMarkAndGo);
+    }
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return ShownFade(
+      shown: left > 0 && !aside && !keyboard,
+      rest: const SizedBox.shrink(),
+      child: ReviewPill(
+        place: stood.value.place,
+        left: stood.value.left,
+        onStep: onStep,
+        onMarkAndGo: stood.value.marks,
       ),
     );
   }

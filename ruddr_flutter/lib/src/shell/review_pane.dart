@@ -179,7 +179,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// finds them gone.
   late CodeLayout _layout = _layoutOf();
   late ScrollController _scroll = _scrollOf(_layout);
-  final _scrolls = <(ScrollController, CodeLayout)>[];
+  final _scrolls = <(ScrollController, CodeLayout, ScrollController)>[];
   ReviewShows? _scrolled;
 
   /// Its code's scroll, whose view stops below a file whose lines are on
@@ -219,8 +219,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   CodeLayout _layoutOf() => CodeLayout()..addListener(_moves.moved);
 
-  /// The code's scroll and rows for [shows], new ones once the pick
-  /// changed.
+  /// The code's scrolls and rows for [shows], new ones once the pick
+  /// changed, the last one's as they were while it fades out.
   void _scrollFor(ReviewShows? shows) {
     if (shows == _scrolled) return;
     _scrolled = shows;
@@ -228,13 +228,15 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       if (each.$1.hasClients) return false;
       each.$1.dispose();
       each.$2.dispose();
+      each.$3.dispose();
       return true;
     });
-    _scrolls.add((_scroll, _layout));
+    _scrolls.add((_scroll, _layout, _phoneAcross));
     _stands.dispose();
     _layout = _layoutOf();
     _scroll = _scrollOf(_layout);
     _stands = _standsOf();
+    _phoneAcross = ScrollController();
     _laidFor = null;
     _cursor.clear();
   }
@@ -1218,6 +1220,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// name once the code shows it, a fold over it opening first. One before
   /// its file's first change or past its last, which the code doesn't show
   /// ([reachedIn]), opens in the peek, as a definition there does (A136).
+  ///
+  /// On the phone, which has no caret, the line takes the cursor's line's two
+  /// edges ([ReviewPhoneCode.cursor]).
   void _goToWhere(CodeWhere where) {
     _codeFocus.requestFocus();
     final lines = (
@@ -2739,9 +2744,10 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _phoneAcross.dispose();
     _sheetTop.dispose();
     _sheetTakesAll.dispose();
-    for (final (scroll, layout) in _scrolls) {
+    for (final (scroll, layout, across) in _scrolls) {
       scroll.dispose();
       layout.dispose();
+      across.dispose();
     }
     _rested.dispose();
     _foldInCurved.dispose();
@@ -3502,7 +3508,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }
 
   /// What scrolls the phone's code sideways while its lines don't wrap.
-  final _phoneAcross = ScrollController();
+  ScrollController _phoneAcross = ScrollController();
 
   /// Marks the change in front of you and goes to the next one left: in
   /// what the code shows, then the next file's, as the pill's button and
@@ -4837,7 +4843,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _comeBack(review, shows, place.goes);
     if (review != null) _askLenses(review, shows);
     final lensWait = review == null ? null : _lensWaitOf(review, shows);
+    // History stays as its commits open in it, and a lens on its way picked
+    // while the last was keeps its place ([_lensPlaceOf]).
     final lensPlace = _lensPlaceOf(shows, lensWait);
+    final codeKey = ValueKey<Object>(
+      shows is ReviewHistoryShows ? ReviewHistoryShows : lensPlace,
+    );
     final sections = _sectionsOf(review, shows);
     _linesCame(sections);
     // What's left, where you are and Space's next count (S160).
@@ -5414,14 +5425,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                               children: [...previous, ?current],
                             ),
                             child: KeyedSubtree(
-                              // History stays as its commits open in it, and a
-                              // lens on its way picked while the last was keeps
-                              // its place ([_lensPlaceOf]).
-                              key: ValueKey(
-                                shows is ReviewHistoryShows
-                                    ? ReviewHistoryShows
-                                    : lensPlace,
-                              ),
+                              key: codeKey,
                               // History lists the commits in the code's place.
                               child: switch ((shows, review)) {
                                 // A closed review's thread, its lines as
@@ -5467,7 +5471,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           Positioned(
                             left: 0,
                             right: 0,
-                            bottom: 14,
+                            bottom: ReviewPill.fromFootOf(context),
                             child: Center(
                               child: ReviewPill(
                                 compact: width < ReviewPill.wordsFrom,
@@ -5719,6 +5723,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         reviewThreads: threads,
         shows: shows,
         sections: counted,
+        codeKey: codeKey,
+        front: standing.at?.id,
         rows: rows,
         marked: marked,
         threads: waitingThreads,
@@ -5825,6 +5831,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required List<ReviewThread> reviewThreads,
     required ReviewShows? shows,
     required List<ReviewSection> sections,
+    required Key codeKey,
+    required String? front,
     required List<CodeRow> rows,
     required Set<String> marked,
     required int threads,
@@ -5913,6 +5921,42 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             )
           : reviewBar,
     );
+    Widget crossFading(Widget? child) => AnimatedSwitcher(
+      duration: motion.medium,
+      switchInCurve: Motion.curve,
+      switchOutCurve: Motion.reverseCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: child,
+    );
+    // The pill's, through every file while the code shows one alone
+    // (review-phone/p1 A), else through what it shows, as the desktop's.
+    final (through, standing) = switch (shows) {
+      ReviewFileShows(:final path) when review != null => (
+        sectionsThrough(review, path),
+        standingThrough(review, path, marked, front),
+      ),
+      _ => (sections, standingIn(sections, marked, front)),
+    };
+    // Its ‹ and ›: to the change left before or after, its file shown first
+    // where the code shows another alone. With nothing left in this one, the
+    // next file's first, which the pill counts from, isn't in front of you
+    // yet: › goes to it.
+    void stepBy(int by) {
+      final to = front == null && by > 0
+          ? standing.at
+          : stepIn(through, marked, standing.at?.id, by);
+      if (to == null) return;
+      final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+      if (shows case ReviewFileShows(:final path)) {
+        final file = through
+            .firstWhere((section) => section.changes.contains(to))
+            .file;
+        if (file.path != path) places.showFile(file.path);
+      }
+      places.go(to.id);
+    }
+
     // Your open threads' lines, ringed, a tap opening their thread.
     final noted = _standingLines();
     final code = Column(
@@ -5940,76 +5984,103 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              switch ((shows, review)) {
-                // History lists the commits in the code's place.
-                (ReviewHistoryShows(:final commit), final review?) =>
-                  _historyOf(
-                    review,
-                    commit,
-                    threads: reviewThreads,
-                    agent: agent,
-                  ),
-                // A PR's Conversation in the code's place (S258).
-                (ReviewConversationShows(), final review?) => _conversationOf(
-                  review,
-                  reviewThreads,
-                  agent,
-                ),
-                // The review's Tests in the code's place (A364).
-                (ReviewTestsShows(), final review?) => _testsOf(review),
-                // Its lens on its way (S224), as on the desktop.
-                _ => WaitsFor(
-                  wait: lensWait,
-                  chat: ofChat,
-                  builder: (_) => _keptWhereItStands(
-                    ReviewPhoneCode(
-                      ground: palette.codeInks.ground,
-                      comingOf: (path) => (
-                        shown: _shownOf(path),
-                        failed: _comingFailedOf(review, path),
+              // One file's code fades in as the last one's goes, as on the
+              // desktop (motion.md: another view fades in).
+              crossFading(
+                KeyedSubtree(
+                  key: codeKey,
+                  child: switch ((shows, review)) {
+                    // History lists the commits in the code's place.
+                    (ReviewHistoryShows(:final commit), final review?) =>
+                      _historyOf(
+                        review,
+                        commit,
+                        threads: reviewThreads,
+                        agent: agent,
                       ),
-                      onFold: (fold, how) => unawaited(_openFold(fold, how)),
-                      riseOf: _riseOf,
-                      textOf: _textOf,
-                      layout: _layout,
-                      cursor: _cursor,
-                      wraps: ref.watch(codeWrapsProvider),
-                      across: _phoneAcross,
-                      scroll: _scroll,
-                      lightOf: _lightOf,
-                      diffOf: _diffOf,
-                      language: _language,
-                      // The server reads a file's code as it's shown (S161).
-                      onShown: _shownFile,
-                      marked: marked,
-                      bright: review == null || shows == null
-                          ? null
-                          : brightOf(review, shows),
-                      written: _writtenOf(review),
-                      notes: noted,
-                      taken: _composing && _newPlaced ? _new : null,
-                      sheetTop: _sheetTop,
-                      replyOn: switch (widget.shows) {
-                        PageNoteShows(:final note) when review != null =>
-                          switch (_threadNamed(note)) {
-                            final thread? => reviewThreadLinesOf(
-                              thread,
-                              review,
-                            ),
-                            null => null,
+                    // A PR's Conversation in the code's place (S258).
+                    (ReviewConversationShows(), final review?) =>
+                      _conversationOf(review, reviewThreads, agent),
+                    // The review's Tests in the code's place (A364).
+                    (ReviewTestsShows(), final review?) => _testsOf(review),
+                    // Its lens on its way (S224), as on the desktop.
+                    _ => WaitsFor(
+                      wait: lensWait,
+                      chat: ofChat,
+                      builder: (_) => _keptWhereItStands(
+                        ReviewPhoneCode(
+                          ground: palette.codeInks.ground,
+                          comingOf: (path) => (
+                            shown: _shownOf(path),
+                            failed: _comingFailedOf(review, path),
+                          ),
+                          onFold: (fold, how) =>
+                              unawaited(_openFold(fold, how)),
+                          riseOf: _riseOf,
+                          textOf: _textOf,
+                          layout: _layout,
+                          cursor: _cursor,
+                          wraps: ref.watch(codeWrapsProvider),
+                          across: _phoneAcross,
+                          scroll: _scroll,
+                          lightOf: _lightOf,
+                          diffOf: _diffOf,
+                          language: _language,
+                          // The server reads a file's code as it's shown (S161).
+                          onShown: _shownFile,
+                          marked: marked,
+                          front: front,
+                          // Room at its foot for the pill, as the desktop's
+                          // keeps.
+                          foot: ReviewPill.roomOf(context),
+                          bright: review == null || shows == null
+                              ? null
+                              : brightOf(review, shows),
+                          written: _writtenOf(review),
+                          notes: noted,
+                          taken: _composing && _newPlaced ? _new : null,
+                          sheetTop: _sheetTop,
+                          replyOn: switch (widget.shows) {
+                            PageNoteShows(:final note) when review != null =>
+                              switch (_threadNamed(note)) {
+                                final thread? => reviewThreadLinesOf(
+                                  thread,
+                                  review,
+                                ),
+                                null => null,
+                              },
+                            _ => null,
                           },
-                        _ => null,
-                      },
-                      takenKind: _kindOf(review),
-                      onMark: (change, marked) => _mark([change.id], marked),
-                      onDiff: (change, shows) => _showDiffs([change], shows),
-                      onNote: _startNote,
-                      onThread: _openThread,
-                      onOpen: (fold) => unawaited(_open(fold)),
+                          takenKind: _kindOf(review),
+                          onMark: (change, marked) =>
+                              _mark([change.id], marked),
+                          onDiff: (change, shows) =>
+                              _showDiffs([change], shows),
+                          onNote: _startNote,
+                          onThread: _openThread,
+                          onOpen: (fold) => unawaited(_open(fold)),
+                        ),
+                      ),
                     ),
+                  },
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: ReviewPill.fromFootOf(context),
+                child: Center(
+                  child: ReviewPhonePill(
+                    place: standing.place,
+                    left: review == null ? 0 : standing.left,
+                    aside: _threadUp || (_composing && _new != null),
+                    onStep: stepBy,
+                    onMarkAndGo: review == null || front == null
+                        ? null
+                        : () => _markAndGo(review, sections),
                   ),
                 ),
-              },
+              ),
             ],
           ),
         ),
@@ -6037,14 +6108,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       },
       PageList() || PageQuestionShows() => null,
     };
-    Widget crossFading(Widget? child) => AnimatedSwitcher(
-      duration: motion.medium,
-      switchInCurve: Motion.curve,
-      switchOutCurve: Motion.reverseCurve,
-      layoutBuilder: (current, previous) =>
-          Stack(fit: StackFit.expand, children: [...previous, ?current]),
-      child: child,
-    );
     final listed = KeyedSubtree(
       key: const ValueKey('list'),
       // A PR's Post review over its foot (round 2's `pfoot`), Ask an agent

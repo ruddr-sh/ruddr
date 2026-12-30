@@ -1460,7 +1460,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
               textOf: widget.textOf,
               wraps: wraps,
               // Room at its foot for the pill, as the desktop's keeps.
-              foot: codeFoot,
+              foot: ReviewPill.roomOf(context),
               marked: const {},
               notes: const [],
               asideOf: asideOf,
@@ -1522,12 +1522,11 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
                     Positioned(
                       left: 0,
                       right: 0,
-                      bottom: 14,
+                      bottom: ReviewPill.fromFootOf(context),
                       child: Center(
                         child: LayoutBuilder(
                           builder: (context, room) => ReviewPill(
-                            compact:
-                                phone || room.maxWidth < ReviewPill.wordsFrom,
+                            compact: room.maxWidth < ReviewPill.wordsFrom,
                             place: front == null ? 1 : left.indexOf(front) + 1,
                             left: left.length,
                             onStep: (by) => _stepBy(by, left),
