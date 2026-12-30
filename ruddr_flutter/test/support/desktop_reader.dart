@@ -40,6 +40,8 @@ import 'decision_panel.dart';
 import 'files_fixtures.dart';
 import 'first_minutes.dart';
 import 'fixtures.dart';
+import 'issue_beside.dart'
+    show backendGiven, clickOpenIssue, startOnReleaseNotes;
 import 'issues.dart';
 import 'machine.dart';
 import 'machine_fixtures.dart';
@@ -48,6 +50,7 @@ import 'new_project_fixtures.dart';
 import 'page_fixtures.dart';
 import 'pages.dart';
 import 'project_terminals.dart';
+import 'pull_asks.dart' show HarborAsk;
 import 'pull_requests.dart';
 import 'review_fixtures.dart';
 import 'reviews.dart';
@@ -341,6 +344,15 @@ final panelReaderViews = <PanelKind, DesktopReaderView>{
       await goThrough(tester, PanelKind.routines);
     },
   ),
+  PanelKind.issue: DesktopReaderView('Issue beside its chat', () => issueView, (
+    tester,
+  ) async {
+    await startOnReleaseNotes(
+      tester,
+      backendGiven(HarborIssues.cliFlag, worksOn: HarborAsk.releaseNotes.id),
+    );
+    await clickOpenIssue(tester);
+  }),
   PanelKind.find: DesktopReaderView(
     'Chat Find',
     () => find.byType(ChatFindView),

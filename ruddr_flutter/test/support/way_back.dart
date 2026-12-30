@@ -206,6 +206,11 @@ String? _panel(ProviderContainer window, {required bool threads}) {
     SidePanel(namedShown: final file?) =>
       window.read(filesPlaceProvider(file)).file!.split('/').last,
     SidePanel(codeShown: final chat?) => '${_of(_chat(window, chat))} Code',
+    SidePanel(issueShown: final issue?) => switch (issue.shows) {
+      PageNoteShows() => 'a thread on #${issue.number}',
+      _ when issue.threads => "#${issue.number}'s threads",
+      _ => '#${issue.number}',
+    },
     SidePanel(routines: (:final of, :final name), routinesShown: != null) =>
       name ?? '${_of(_chat(window, of))} routines',
     // The chat at one its Find found shows as itself (A550).

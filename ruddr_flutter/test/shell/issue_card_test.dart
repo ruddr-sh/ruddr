@@ -2,9 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/issues.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/decision_view.dart'
-    show BackButtonGhost;
-import 'package:ruddr_flutter/src/shell/open_chat.dart';
 import 'package:ruddr_flutter/src/shell/rail_state.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart' show Fonts;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -20,13 +17,11 @@ import '../support/issues.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
 import '../support/pull_asks.dart' show HarborAsk;
-import '../support/pull_requests.dart';
-import '../support/review_lists.dart' show tipOf;
 
 // An issue you give an agent stands in its chat as a card, as a review does
 // (A688; github.md, *Issues*): its number and title from when you pressed
-// Start, over what you wrote in Start's box; Open issue shows it in the
-// chat's place, and ‹ comes back to the chat.
+// Start, over what you wrote in Start's box; Open issue shows it beside the
+// chat (issue_beside_test.dart).
 
 void main() {
   const card = 'Issue #6021 The CLI forgets --berth on restart';
@@ -173,85 +168,6 @@ void main() {
               ('--berth', Fonts.code),
               (' on restart', Fonts.ui),
             ],
-          );
-        },
-      );
-
-      testWidgets(
-        "when its card's Open issue is clicked, "
-        "then #6021 opens in the chat's place, its ‹ naming the chat (A688).",
-        (tester) async {
-          await start(tester);
-
-          await clickOpenIssue(tester);
-
-          expect(
-            (
-              chat: issueCardInChat.evaluate().length,
-              issue: issueView.evaluate().length,
-              title: inIssue(
-                find.text(
-                  'The CLI forgets --berth on restart',
-                  findRichText: true,
-                ),
-              ).evaluate().isNotEmpty,
-              back: tipOf(tester, find.byType(BackButtonGhost)),
-            ),
-            (chat: 0, issue: 1, title: true, back: 'Back to Release notes'),
-          );
-        },
-      );
-
-      testWidgets("when its card's Open issue is clicked, then the issue's ‹, "
-          'then the chat is back, the rail in Chats as it was (A688).', (
-        tester,
-      ) async {
-        await start(tester);
-        await clickOpenIssue(tester);
-        final opened = containerOf(tester).read(railProvider).view;
-
-        await tester.tap(inIssue(find.byType(BackButtonGhost)));
-        await settle(tester);
-
-        final container = containerOf(tester);
-        expect(
-          (
-            opened: opened,
-            issue: issueView.evaluate().length,
-            chat: container.read(openChatIdProvider),
-            rail: container.read(railProvider).view,
-            read: chatRead(tester).single,
-          ),
-          (
-            opened: RailView.projects,
-            issue: 0,
-            chat: HarborAsk.releaseNotes.id,
-            rail: RailView.chats,
-            read: card,
-          ),
-        );
-      });
-
-      testWidgets(
-        "when its card's Open issue is clicked, the issue's ‹, and then #6021's row in the list, "
-        'then its ‹ goes back to the list (A688).',
-        (tester) async {
-          await start(tester);
-          await clickOpenIssue(tester);
-          await tester.tap(inIssue(find.byType(BackButtonGhost)));
-          await settle(tester);
-          containerOf(tester)
-              .read(railProvider.notifier)
-              .openProjectPage(MadeUp.harbor.id, ProjectPage.issues);
-          await settle(tester);
-          await showIssueTab(tester, IssueTab.yours);
-
-          await tester.tap(issueRow(6021));
-          await settle(tester);
-
-          expect(
-            tipOf(tester, inIssue(find.byType(BackButtonGhost))),
-            'Back to Issues',
           );
         },
       );

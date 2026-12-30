@@ -59,6 +59,7 @@ import 'files_view.dart' show ChatCode;
 import 'review_pane.dart';
 import 'project_decisions.dart';
 import 'rail.dart';
+import 'issue_view.dart' show IssueView;
 import 'rail_state.dart' show ProjectPage;
 import 'reopen.dart';
 import 'side_widths.dart';
@@ -2636,6 +2637,32 @@ class SidePanelView extends HookConsumerWidget {
           )
         : null;
     final line = border?.dimensions.horizontal ?? 0;
+    Widget kindOf(PanelKind each) => _KindShows(
+      key: ValueKey(each),
+      on: kind == each,
+      fadesIn: held.length > 1,
+      child: _KindSize(
+        size: each.size,
+        child: _AtRest(
+          size: each.size,
+          line: line,
+          child: switch (each) {
+            PanelKind.pages => const _PagesShows(),
+            PanelKind.decisions => const _DecisionsShows(),
+            PanelKind.threads => const _ThreadsShows(),
+            PanelKind.code => const _CodeShows(),
+            // A chat's terminals of yours (A257): only the one that shows is
+            // watched, as you looking at it, and none while the panel slides
+            // out or stands in a chat kept warm.
+            PanelKind.terminals => const _TerminalsShows(),
+            PanelKind.routines => const _RoutinesShows(),
+            PanelKind.issue => const _IssueShows(),
+            // Over all else the panel holds (A550).
+            PanelKind.find => const _FindShows(),
+          },
+        ),
+      ),
+    );
     return Container(
       decoration: BoxDecoration(color: palette.surface, border: border),
       // Over what it covers, it takes every tap. A chat's Find in it is the
@@ -2648,56 +2675,41 @@ class SidePanelView extends HookConsumerWidget {
             : ActedIn.chat,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _PanelHead(shown: shown, owner: owner, lane: lane),
-              Expanded(
-                // Each kind's content the same widget whatever the panel
-                // shows, which takes its own part of it, so that it builds
-                // only as that part changes, never as another kind's does or
-                // as the kind on show turns (A280).
-                child: _PanelShown(
-                  shown: shown,
-                  owner: owner,
-                  threads: threads,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Each kind keeps its own fade, whichever came first,
-                      // and its own width.
-                      for (final each in held)
-                        _KindShows(
-                          key: ValueKey(each),
-                          on: kind == each,
-                          fadesIn: held.length > 1,
-                          child: _KindSize(
-                            size: each.size,
-                            child: _AtRest(
-                              size: each.size,
-                              line: line,
-                              child: switch (each) {
-                                PanelKind.pages => const _PagesShows(),
-                                PanelKind.decisions => const _DecisionsShows(),
-                                PanelKind.threads => const _ThreadsShows(),
-                                PanelKind.code => const _CodeShows(),
-                                // A chat's terminals of yours (A257): only the
-                                // one that shows is watched, as you looking at
-                                // it, and none while the panel slides out or
-                                // stands in a chat kept warm.
-                                PanelKind.terminals => const _TerminalsShows(),
-                                PanelKind.routines => const _RoutinesShows(),
-                                // Over all else the panel holds (A550).
-                                PanelKind.find => const _FindShows(),
-                              },
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+          // Each kind's content the same widget whatever the panel shows,
+          // which takes its own part of it, so that it builds only as that
+          // part changes, never as another kind's does or as the kind on show
+          // turns (A280).
+          child: _PanelShown(
+            shown: shown,
+            owner: owner,
+            threads: threads,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Covered(
+                      covered: kind == PanelKind.issue,
+                      child: _PanelHead(shown: shown, owner: owner, lane: lane),
+                    ),
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // Each kind keeps its own fade, whichever came
+                          // first, and its own width.
+                          for (final each in held)
+                            if (each != PanelKind.issue) kindOf(each),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                // Over the head too, as its bar is the panel's (A752).
+                if (shown.hasIssue) kindOf(PanelKind.issue),
+              ],
+            ),
           ),
         ),
       ),
@@ -3020,6 +3032,73 @@ class _CodeShows extends ConsumerWidget {
   }
 }
 
+/// The issue the panel holds, beside its chat (A752; github.md, *An issue,
+/// opened*): its own view ([IssueView]), whose bar is the panel's head, so it
+/// stands over the head's row too. Another issue cross-fades in over it.
+class _IssueShows extends ConsumerWidget {
+  const _IssueShows();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final motion = Motion.of(context);
+    final _PanelShown(:shown, :owner) = _PanelShown.of(
+      context,
+      PanelKind.issue,
+    );
+    final held = shown.issue;
+    final project = held == null
+        ? null
+        : ref.watch(
+            projectsProvider.select(
+              (all) => all.value
+                  ?.where((each) => each.id == held.project)
+                  .firstOrNull,
+            ),
+          );
+    return ColoredBox(
+      color: Palette.of(context).page,
+      child: AnimatedSwitcher(
+        duration: motion.medium,
+        switchInCurve: Motion.curve,
+        switchOutCurve: Motion.reverseCurve,
+        layoutBuilder: (current, previous) =>
+            Stack(fit: StackFit.expand, children: [...previous, ?current]),
+        child: held == null || project == null
+            ? const SizedBox.shrink()
+            : KeyedSubtree(
+                key: ValueKey(held.place),
+                child: PlaceHere(
+                  place: held.place,
+                  child: ScrolledIn(
+                    view: ScrolledView.other,
+                    child: IssueView(
+                      project: project,
+                      opened: held.opened,
+                      held: held,
+                      onBack: ref.read(sidePanelProvider.notifier).goBack,
+                      panel: (
+                        backTo: ref
+                            .watch(
+                              wayBackProvider((
+                                holder: owner,
+                                thing: held.place,
+                              )),
+                            )
+                            .from,
+                        ends: _panelEnds(
+                          ref.read(sidePanelProvider.notifier),
+                          whole: shown.whole,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
 /// What Decisions shows: its decision, or the chat's list of decisions in
 /// its place, each cross-fading in as the other goes (motion.md, *Side
 /// panel*), as Pages' list and its page do; the decision's replies and
@@ -3285,6 +3364,7 @@ class _PanelShown extends InheritedModel<PanelKind> {
     PanelKind.code => (shown.code, shown.whole),
     PanelKind.terminals => shown.terminalsOf,
     PanelKind.routines => shown.routines,
+    PanelKind.issue => (shown.issue, shown.expanded),
     PanelKind.find => shown.findShown,
   };
 
@@ -3302,6 +3382,32 @@ class _PanelShown extends InheritedModel<PanelKind> {
       owner != oldWidget.owner ||
       kinds.any((kind) => _partOf(kind) != oldWidget._partOf(kind));
 }
+
+/// What ends the panel's head: Expand, or Collapse once it's [whole], and ✕;
+/// Threads' [lane]'s, which act on the lane alone.
+List<Widget> _panelEnds(
+  SidePanelNotifier panel, {
+  required bool whole,
+  bool lane = false,
+}) => [
+  if (whole)
+    IconButtonGhost(
+      glyph: Glyphs.collapse,
+      label: 'Collapse',
+      onPressed: lane ? panel.collapseLane : panel.collapse,
+    )
+  else
+    IconButtonGhost(
+      glyph: Glyphs.expand,
+      label: 'Expand',
+      onPressed: lane ? panel.expandLane : panel.expand,
+    ),
+  IconButtonGhost(
+    glyph: Glyphs.x,
+    label: 'Close the panel',
+    onPressed: lane ? panel.closeLane : panel.close,
+  ),
+];
 
 /// The panel's head (app.css's `.panel-h`; design page 14's `.pw-top`): the
 /// name of what it holds, Pages or Decisions, crossing to the other's as
@@ -3382,25 +3488,7 @@ class _PanelHead extends ConsumerWidget {
           ),
           _ => true,
         };
-    final ends = [
-      if (shown.whole)
-        IconButtonGhost(
-          glyph: Glyphs.collapse,
-          label: 'Collapse',
-          onPressed: lane ? panel.collapseLane : panel.collapse,
-        )
-      else
-        IconButtonGhost(
-          glyph: Glyphs.expand,
-          label: 'Expand',
-          onPressed: lane ? panel.expandLane : panel.expand,
-        ),
-      IconButtonGhost(
-        glyph: Glyphs.x,
-        label: 'Close the panel',
-        onPressed: lane ? panel.closeLane : panel.close,
-      ),
-    ];
+    final ends = _panelEnds(panel, whole: shown.whole, lane: lane);
     final alone = kind == PanelKind.pages && shown.newPageOf != null;
     final page = shown.agentPage;
     final live =
@@ -3437,7 +3525,11 @@ class _PanelHead extends ConsumerWidget {
             layoutBuilder: (current, previous) =>
                 Stack(fit: StackFit.expand, children: [...previous, ?current]),
             child: Padding(
-              key: ValueKey(terminals != null ? PanelKind.terminals : live),
+              key: ValueKey(switch (kind) {
+                PanelKind.terminals when terminals != null => kind,
+                PanelKind.issue => kind,
+                _ => live,
+              }),
               padding: EdgeInsets.fromLTRB(
                 live || terminals != null ? 6 : 10,
                 0,
@@ -3446,6 +3538,9 @@ class _PanelHead extends ConsumerWidget {
               ),
               child: terminals != null
                   ? TerminalTabs(chat: terminals, trailing: ends)
+                  // An issue's own bar stands over it.
+                  : kind == PanelKind.issue
+                  ? const SizedBox.shrink()
                   : live
                   ? LiveHead(
                       chat: alone

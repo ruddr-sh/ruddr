@@ -15,7 +15,7 @@ import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show IssueBox, IssueReplyCard;
 import 'package:ruddr_flutter/src/shell/issue_view.dart' show IssueBar;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, NewNoteCard, PageMargin;
+    show BoxSwitch, NewNoteCard, PageMargin, ThreadsToggle;
 import 'package:ruddr_flutter/src/shell/read_selection.dart'
     show noteWordsLabel;
 
@@ -159,9 +159,12 @@ double acrossBar(WidgetTester tester, Finder of) => tester
 Finder inMargin(Finder finder) =>
     find.descendant(of: find.byType(PageMargin), matching: finder);
 
-/// Threads, in the issue's bar.
-Finder get threadsInHead =>
-    find.descendant(of: find.byType(IssueBar), matching: find.text('Threads'));
+/// Threads, in the issue's bar: its button, whose words fold beside a chat,
+/// where they would stand over the next one's.
+Finder get threadsInHead => find.descendant(
+  of: find.byType(IssueBar),
+  matching: find.byType(ThreadsToggle),
+);
 
 /// Note, in the issue's bar.
 Finder get noteInHead =>

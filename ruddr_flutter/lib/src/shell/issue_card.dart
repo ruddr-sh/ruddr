@@ -12,10 +12,10 @@ import 'message_text.dart' show gitHubTitleSpans;
 
 /// The card of an issue you gave a chat by Start (A688; github.md, *Issues*),
 /// as a review's stands there ([CardFrame]): its number, when you pressed it,
-/// and its title as it was then. Open issue shows it in the chat's place, as
-/// a click on its row does, or on the phone as its screen, and ‹ comes back to
-/// the chat ([SidePanelNotifier.openIssue]); one of another repository than
-/// the project reads now opens on GitHub.
+/// and its title as it was then. Open issue shows it beside the chat, or on
+/// the phone as its screen, and ‹ comes back to the chat
+/// ([SidePanelNotifier.openIssue]); one of another repository than the project
+/// reads now opens on GitHub.
 class IssueCardView extends ConsumerWidget {
   const IssueCardView({super.key, required this.card, required this.now});
 

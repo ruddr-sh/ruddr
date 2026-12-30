@@ -15,6 +15,7 @@ import '../model/pull_request.dart';
 import '../phone/app_bar.dart' show ScreenHeadRule;
 import '../phone/phone_page.dart' show PhoneRoute;
 import '../theme/form_factor.dart';
+import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/sizes.dart';
 import '../theme/tokens.dart';
@@ -35,7 +36,7 @@ import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'decision_view.dart' show BackButtonGhost;
 import 'decisions_state.dart'
-    show PageList, PageNoteShows, PageShows, sidePanelProvider;
+    show IssueHeld, PageList, PageNoteShows, PageShows, sidePanelProvider;
 import 'issue_glance.dart';
 import 'issue_phone.dart';
 import 'mentions.dart' show MentionsFor;
@@ -187,6 +188,11 @@ bool openIssueLinked(
   return false;
 }
 
+/// What an issue's bar holds of the side panel, beside the chat (A752): the
+/// place it was opened from, [backTo], which ‹ goes back to; and what ends it,
+/// [ends], Expand or Collapse and ✕.
+typedef IssueInPanel = ({Place backTo, List<Widget> ends});
+
 /// Project [project]'s issue [opened], in its list's place (design page
 /// 106's `#issue`): its head, then its head's card, the pull request that
 /// closes it, its post and comments as a Conversation, and your reply
@@ -201,16 +207,30 @@ bool openIssueLinked(
 /// design page 120): the same, under its app bar ([IssuePhoneBar]) and over
 /// its foot ([IssueFoot]), its threads in the pages' sheet over both, and
 /// its number, in its head, GitHub's door.
+///
+/// In the side panel, beside a chat, it's the same ([panel]), but that its
+/// chat, beside it, has no face in its bar, nor Start while one works on it.
 class IssueView extends HookConsumerWidget {
   const IssueView({
     super.key,
     required this.project,
     required this.opened,
     this.onBack,
+    this.held,
+    this.panel,
   });
 
   final Project project;
   final IssueOpened opened;
+
+  /// It as the side panel holds it, which keeps how its threads stand, beside
+  /// its chat and in a window narrowed since to the phone's frame; null in its
+  /// list's place, where it keeps them itself.
+  final IssueHeld? held;
+
+  /// Its bar's part of the side panel; null in its list's place and on the
+  /// phone.
+  final IssueInPanel? panel;
 
   /// Goes back to what opened it; to its list in its project's view for
   /// null.
@@ -303,11 +323,23 @@ class IssueView extends HookConsumerWidget {
         : ref.watch(agentPageProvider(opening.id)) ?? opening;
     // Its threads: the margin open, which of them it shows, the note it
     // opens on first, and Note, which notes the next paragraph you click.
-    final threadsOpen = useState(opened.note != null);
-    final threadShows = useState<PageShows>(switch (opened.note) {
-      final note? => PageNoteShows(note),
-      null => const PageList(),
-    });
+    // One the side panel holds has them stand as that keeps them.
+    final own = useState((
+      open: opened.note != null,
+      shows: switch (opened.note) {
+        final note? => PageNoteShows(note) as PageShows,
+        null => const PageList(),
+      },
+    ));
+    final held = this.held;
+    final (open: threadsOpen, shows: threadShows) = held == null
+        ? own.value
+        : (open: held.threads, shows: held.shows);
+    void standThreads(PageShows shows, {required bool open}) => held == null
+        ? own.value = (open: open, shows: shows)
+        : ref
+              .read(sidePanelProvider.notifier)
+              .showOnIssue(held, shows, threads: open);
     final noting = useState(false);
     // Whether the phone's sheet takes all the room the keyboard leaves, its
     // bar out of sight meanwhile.
@@ -331,27 +363,31 @@ class IssueView extends HookConsumerWidget {
       }
       return null;
     }, [issue?.chat]);
-    void showThreads(PageShows to) {
-      threadShows.value = to;
-      threadsOpen.value = true;
-    }
+    void showThreads(PageShows to) => standThreads(to, open: true);
 
+    // The panel's own goes back from it there ([SidePanelNotifier.up]).
+    final inPanel = panel != null;
     // Opened again on a note while it stands, under its chat on the phone, it
-    // goes to that one; Back to it leaves it as you left it.
-    final opensAs = useState(opened);
+    // goes to that one; Back to it leaves it as you left it. The side panel
+    // says so itself of one it holds.
+    final again = useState(opened);
+    final opensAs = held == null ? again.value : opened;
     ref.listen(issueOpenedProvider(project.id), (_, now) {
-      if (now == null || now.number != number || now == opensAs.value) return;
-      opensAs.value = now;
+      if (held != null || now == null || now.number != number) return;
+      if (now == again.value) return;
+      again.value = now;
       if (now.note case final note?) showThreads(PageNoteShows(note));
     });
 
     useEffect(
-      () => EscapeOrder.join(() {
-        if (!PhoneRoute.showsIn(context)) return false;
-        back();
-        return true;
-      }),
-      [back],
+      () => inPanel
+          ? null
+          : EscapeOrder.join(() {
+              if (!PhoneRoute.showsIn(context)) return false;
+              back();
+              return true;
+            }),
+      [back, inPanel],
     );
     // Its title goes to the bar once its head's card scrolled past, as you
     // scroll and as it's first laid out, opened further down; a head not
@@ -412,14 +448,10 @@ class IssueView extends HookConsumerWidget {
       ),
     );
 
-    void closeThreads() {
-      threadsOpen.value = false;
-      // Nothing stays focused, nor its words marked, as a page's.
-      threadShows.value = const PageList();
-    }
-
+    // Nothing stays focused, nor its words marked, as a page's.
+    void closeThreads() => standThreads(const PageList(), open: false);
     void toggleThreads() =>
-        threadsOpen.value ? closeThreads() : threadsOpen.value = true;
+        threadsOpen ? closeThreads() : standThreads(threadShows, open: true);
     void toggleNoting() {
       noting.value = !noting.value;
       // The phone's sheet leaves the words you're about to tap.
@@ -438,11 +470,12 @@ class IssueView extends HookConsumerWidget {
           project: project.id,
           issue: issue,
           page: page,
-          open: threadsOpen.value,
+          open: threadsOpen,
+          escapes: !inPanel,
           onClose: closeThreads,
-          shows: threadShows.value,
+          shows: threadShows,
           onShows: showThreads,
-          opensOn: switch (opensAs.value) {
+          opensOn: switch (opensAs) {
             IssueOpened(:final note?) && final by => (note: note, by: by),
             _ => null,
           },
@@ -576,7 +609,7 @@ class IssueView extends HookConsumerWidget {
                   issue: issue,
                   titled: titleGone.value,
                   page: page,
-                  open: threadsOpen.value,
+                  open: threadsOpen,
                   onList: toggleThreads,
                   noting: noting.value,
                   onNoting: toggleNoting,
@@ -596,13 +629,17 @@ class IssueView extends HookConsumerWidget {
           project: project,
           number: number,
           issue: issue,
-          backTo: from == null
-              ? (PlaceKind.view, (project, opened.from))
-              : (PlaceKind.chat, from.chat),
+          backTo:
+              panel?.backTo ??
+              (from == null
+                  ? (PlaceKind.view, (project, opened.from))
+                  : (PlaceKind.chat, from.chat)),
           titled: titleGone.value,
           onBack: back,
           start: switch (issue) {
             null => null,
+            // Its chat is beside it.
+            IssueGlance(chat: _?) when inPanel => null,
             IssueGlance(:final chat?) => switch (ref.watch(
               drawnOf(chat, (_) => true),
             )) {
@@ -620,11 +657,12 @@ class IssueView extends HookConsumerWidget {
           },
           tools: IssuePageTools(
             page: page,
-            open: threadsOpen.value,
+            open: threadsOpen,
             onList: toggleThreads,
             noting: noting.value,
             onNoting: toggleNoting,
           ),
+          ends: panel?.ends,
         ),
         body,
       ],
@@ -675,7 +713,9 @@ class IssueChatButton extends HookConsumerWidget {
 /// An issue's head in its list's place (design page 106's `.chat-h`), as
 /// tall as its project's view's: ‹, back to where it was opened from; then
 /// Issues and its repository, or, once its head's card scrolled past,
-/// [titled], its title and number; then GitHub's door.
+/// [titled], its title and number; then GitHub's door. In the side panel
+/// ([ends]) it names the issue all along: its number, and its title beside it
+/// once its head's card scrolled past.
 class IssueBar extends ConsumerWidget {
   const IssueBar({
     super.key,
@@ -687,6 +727,7 @@ class IssueBar extends ConsumerWidget {
     required this.onBack,
     this.start,
     this.tools,
+    this.ends,
   });
 
   final Project project;
@@ -705,6 +746,10 @@ class IssueBar extends ConsumerWidget {
   /// Its page's tools, after GitHub's door: the notes' switch, Threads and
   /// Note ([IssuePageTools]).
   final Widget? tools;
+
+  /// What ends it in the side panel, whose head it is then (A752): Expand or
+  /// Collapse, and ✕. Null in its list's place.
+  final List<Widget>? ends;
 
   /// How tall it is, as its project's view's head.
   static const height = 49.0;
@@ -730,37 +775,102 @@ class IssueBar extends ConsumerWidget {
     );
     final muted = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     // Its title as its card draws it, its code as code (L583).
-    final (name, after) = switch ((titled, issue)) {
-      (true, final issue?) => (
-        TextSpan(
-          children: gitHubTitleSpans(
-            issue.title,
-            palette: palette,
-            fontSize: FontSizes.l,
-          ),
-        ),
-        '#$number',
-      ),
-      _ => (const TextSpan(text: issuesLabel), project.gitHub ?? project.name),
-    };
+    final title = issue == null
+        ? null
+        : TextSpan(
+            children: gitHubTitleSpans(
+              issue.title,
+              palette: palette,
+              fontSize: FontSizes.l,
+            ),
+          );
     double widthOf(String words, TextStyle style) =>
         lineWidthOf(context, words, style: style).ceilToDouble();
-    final nameWidth = spanWidthOf(context, name, style: strong).ceilToDouble();
-    final afterWidth = _gap + widthOf(after, muted);
-    // Its number stays beside its title, cut short; its repository goes
-    // before Issues does.
-    final stays = titled && issue != null ? afterWidth : 0.0;
+    double spanWidth(TextSpan words) =>
+        spanWidthOf(context, words, style: strong).ceilToDouble();
+    Text line(TextSpan words, TextStyle style) => Text.rich(
+      words,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    // Its name, how wide that stands whole and at its least, and all it says.
+    final ({double whole, double least}) name;
+    final double heading;
+    final Widget says;
+    if (ends != null) {
+      // Beside its chat it's named by its number, which stays where it stands
+      // as its title comes in beside it, in the room the rest leaves.
+      final width = widthOf('#$number', strong);
+      name = (whole: width, least: width);
+      heading = title == null ? width : width + _gap + spanWidth(title);
+      says = CutRow(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('#$number', maxLines: 1, softWrap: false, style: strong),
+          if (title != null)
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: _gap),
+                child: AnimatedOpacity(
+                  opacity: titled ? 1 : 0,
+                  duration: Motion.of(context).short,
+                  curve: Motion.curve,
+                  child: ExcludeSemantics(
+                    excluding: !titled,
+                    child: line(title, strong),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    } else {
+      final (called, after) = switch ((titled, title)) {
+        (true, final title?) => (title, '#$number'),
+        _ => (
+          const TextSpan(text: issuesLabel),
+          project.gitHub ?? project.name,
+        ),
+      };
+      final afterWidth = _gap + widthOf(after, muted);
+      // Its number stays beside its title, cut short; its repository goes
+      // before Issues does.
+      final stays = titled && title != null ? afterWidth : 0.0;
+      final width = spanWidth(called);
+      name = (
+        whole: math.min(width, nameLeast) + stays,
+        least: widthOf('…', strong) + stays,
+      );
+      heading = width + afterWidth;
+      says = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(flex: stays > 0 ? 1 : 0, child: line(called, strong)),
+          Flexible(
+            flex: stays > 0 ? 0 : 1,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: _gap),
+              child: line(TextSpan(text: after), muted),
+            ),
+          ),
+        ],
+      );
+    }
     return WindowDrag(
       child: Container(
         height: height,
-        padding: const EdgeInsetsDirectional.only(start: 12, end: 20),
         decoration: BoxDecoration(
+          // The panel's head's own ground.
+          color: ends == null ? null : palette.surface,
           border: PixelBorder.of(
             context,
             bottom: BorderSide(color: palette.line),
           ),
         ),
-        child: WindowRow(
+        child: _BarRow(
+          ends: ends,
           children: [
             BackButtonGhost(
               label: ref.watch(backToProvider(backTo)),
@@ -771,43 +881,11 @@ class IssueBar extends ConsumerWidget {
             // then its page's tools fold into ⋯, as a page's do.
             Expanded(
               child: GivingHead(
-                name: (
-                  whole: math.min(nameWidth, nameLeast) + stays,
-                  least: widthOf('…', strong) + stays,
-                ),
-                heading: nameWidth + afterWidth,
+                name: name,
+                heading: heading,
                 beside: (whole: 0, least: 0),
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        flex: stays > 0 ? 1 : 0,
-                        child: Text.rich(
-                          name,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: strong,
-                        ),
-                      ),
-                      Flexible(
-                        flex: stays > 0 ? 0 : 1,
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.only(
-                            start: _gap,
-                          ),
-                          child: Text(
-                            after,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  says,
                   const SizedBox.shrink(),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -843,4 +921,30 @@ class IssueBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// An issue's bar's row, [children]: before the window's buttons in its list's
+/// place, or, with [ends] after them, the side panel's head's, laid out as that
+/// is.
+class _BarRow extends StatelessWidget {
+  const _BarRow({required this.ends, required this.children});
+
+  final List<Widget>? ends;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => switch (ends) {
+    null => Padding(
+      padding: const EdgeInsetsDirectional.only(start: 12, end: 20),
+      child: WindowRow(children: children),
+    ),
+    final ends => PanelRow(
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 6, end: 8),
+        child: CutRow(
+          children: [...children, const SizedBox(width: 4), ...ends],
+        ),
+      ),
+    ),
+  };
 }
