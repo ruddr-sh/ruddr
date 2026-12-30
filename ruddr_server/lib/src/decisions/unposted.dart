@@ -13,7 +13,8 @@ part of 'decision_service.dart';
 ///   ([_PullLanes]), those it stopped watching among them;
 /// - your reply to an issue ([IssueReplyDraft]), and the words in the
 ///   issue's box on its Reply side ([IssueYours]), with the issue's title,
-///   author and state kept beside them.
+///   author and state kept beside them; a PR's Conversation's box is kept as
+///   an issue's, and is its PR's row's (A784; [_isPull]).
 ///
 /// The rows are read as the first watch opens, then held.
 ///
@@ -107,14 +108,19 @@ final class _Unposted {
     for (final page in _pages._rows.values) {
       if (_pullOf(page) case final key?) _pageOf[key] = page.id!;
     }
-    for (final key in {..._pageOf.keys, ..._reviews._lanes.begun}) {
-      if (await _reviewRow(key) case final row?) _rows[row.key] = row;
-    }
-    final issues = <_IssueKey>{
+    final replies = <_IssueKey>{
       ...await _reviews._glances.repliesKept(),
       ...await _reviews._issueBoxes.repliesTyped(),
     };
-    for (final key in issues) {
+    final pulls = {
+      ..._pageOf.keys,
+      ..._reviews._lanes.begun,
+      ...replies.where(_isPull),
+    };
+    for (final key in pulls) {
+      if (await _reviewRow(key) case final row?) _rows[row.key] = row;
+    }
+    for (final key in replies.difference(pulls)) {
       if (await _replyRow(key) case final row?) _rows[row.key] = row;
     }
   }
@@ -152,9 +158,23 @@ final class _Unposted {
       _again(key.projectId, _reviewKey(key), () => _reviewRow(key));
 
   /// Your reply to issue [key], its box, or what's kept of the issue moved:
-  /// its row is read again.
-  void issueMoved(_IssueKey key) =>
-      _again(key.projectId, _replyKey(key), () => _replyRow(key));
+  /// its row is read again, a PR's its review's.
+  void issueMoved(_IssueKey key) => _isPull(key)
+      ? pullMoved(key)
+      : _again(key.projectId, _replyKey(key), () => _replyRow(key));
+
+  /// Whether [key] is a PR, which GitHub numbers with its repository's issues
+  /// (A784): one with a review here, one its project's PRs hold, or one GitHub
+  /// said is as it was last read.
+  bool _isPull(_IssueKey key) =>
+      _reviewOf(key) != null ||
+      _reviews._lanes.heldOf(key) != null ||
+      _reviews._glances._read[key]?.issue['pull_request'] != null;
+
+  /// The page of PR [key]'s review; null for none.
+  Page? _reviewOf(_IssueKey key) =>
+      _pages._rows[_pageOf[key]] ??
+      _pages._rows.values.where((page) => _pullOf(page) == key).firstOrNull;
 
   /// Reads row [key] again, once what was given before it ended, and tells
   /// the watches when it moved: at once for every device. Nothing before
@@ -217,7 +237,7 @@ final class _Unposted {
   /// PR [key]'s row, as its review and the project's PRs stand; null while
   /// nothing of yours waits there.
   Future<UnpostedRow?> _reviewRow(_IssueKey key) async {
-    final page = _pages._rows[_pageOf[key]];
+    final page = _reviewOf(key);
     final review = _reviews._rows[page?.id];
     final thread = page == null || page.droppedAt != null
         ? const <Map<String, Object?>>[]
@@ -230,9 +250,17 @@ final class _Unposted {
     }
     final pull = _reviews._lanes.heldOf(key);
     final begun = pull?.reviewPending ?? false;
+    final waits = await _replyIn(key);
+    // So does its agent's comment in the Conversation. One you wrote or
+    // changed stays, as GitHub takes it still.
+    final comment = review?.closed != null && waits?.by != null ? null : waits;
     // What's begun on GitHub alone, on a PR that closed, can't be posted, nor
     // is there anything here to delete.
-    if (drafts.isEmpty && (!begun || review?.closed != null)) return null;
+    if (drafts.isEmpty &&
+        comment == null &&
+        (!begun || review?.closed != null)) {
+      return null;
+    }
     final on = [
       for (final note in thread)
         if (drafts.containsKey(note['id']) &&
@@ -245,8 +273,15 @@ final class _Unposted {
         newest = draft;
       }
     }
+    // Your comment in its Conversation, written last of all that waits.
+    final last =
+        comment != null &&
+            (newest == null || !comment.at.isBefore(_atOf(newest)))
+        ? comment
+        : null;
     final writers = {
       if (begun) null,
+      if (comment != null) comment.by,
       for (final draft in drafts.values)
         draft['yours'] == true
             ? null
@@ -276,18 +311,26 @@ final class _Unposted {
         ReviewClose.merged => UnpostedState.merged,
         _ => UnpostedState.closed,
       },
-      posts: review?.closed == null,
-      pageId: drafts.isEmpty ? null : page?.id,
+      // GitHub takes a comment on a PR that closed.
+      posts: review?.closed == null || comment != null,
+      pageId: drafts.isEmpty && (comment == null || page?.droppedAt != null)
+          ? null
+          : page?.id,
       comments: on.where((each) => each == 'line').length,
       replies: on.where((each) => each == 'reply').length,
       summary: on.contains('summary'),
       begun: begun,
       begunComments: begun ? pull?.pendingComments : null,
-      words: newest == null ? '' : await _shown(key, '${newest['text'] ?? ''}'),
-      writtenAt: newest == null ? null : _atOf(newest),
+      words: switch ((last, newest)) {
+        (final last?, _) => await _shown(key, last.words),
+        (_, final newest?) => await _shown(key, '${newest['text'] ?? ''}'),
+        _ => '',
+      },
+      writtenAt: last?.at ?? (newest == null ? null : _atOf(newest)),
       byChatId: by,
       by: by == null ? null : _decisions.chatName?.call(by),
-      inBox: false,
+      inBox: comment?.inBox ?? false,
+      comment: comment != null,
     );
   }
 
@@ -308,18 +351,35 @@ final class _Unposted {
 
   // ---- Your reply to an issue.
 
-  /// Issue [key]'s row, as the database keeps your reply and its box; null
-  /// while neither holds words for GitHub.
-  Future<UnpostedRow?> _replyRow(_IssueKey key) async {
+  /// What waits of your reply to [key], an issue's or a PR's, as the database
+  /// keeps it and its box: the words written last, whether those are the
+  /// box's, and the chat whose agent drafted it, none for yours; null while
+  /// neither holds words for GitHub.
+  Future<({String words, DateTime at, bool inBox, int? by})?> _replyIn(
+    _IssueKey key,
+  ) async {
     final reply = await _reviews._glances.replyKept(key);
     final typed = await _reviews._issueBoxes.replyTyped(key);
-    if (reply == null && typed == null) return null;
-    final yours = await _reviews._issueBoxes.subjectOf(key);
     // The box's, unless the reply was kept since.
-    final inBox =
-        typed != null && (reply == null || typed.at.isAfter(reply.writtenAt));
-    // Words of yours in the box beside it make what waits yours.
-    final by = typed == null ? reply?.byChatId : null;
+    if (typed != null && (reply == null || typed.at.isAfter(reply.writtenAt))) {
+      return (words: typed.words, at: typed.at, inBox: true, by: null);
+    }
+    if (reply == null) return null;
+    return (
+      words: reply.words,
+      at: reply.writtenAt,
+      inBox: false,
+      // Words of yours in the box beside it make what waits yours.
+      by: typed == null ? reply.byChatId : null,
+    );
+  }
+
+  /// Issue [key]'s row, as [_replyIn] reads what waits there; null for none.
+  Future<UnpostedRow?> _replyRow(_IssueKey key) async {
+    final reply = await _replyIn(key);
+    if (reply == null) return null;
+    final yours = await _reviews._issueBoxes.subjectOf(key);
+    final by = reply.by;
     final author = yours?.author ?? '';
     return UnpostedRow(
       key: _replyKey(key),
@@ -341,18 +401,20 @@ final class _Unposted {
       replies: 0,
       summary: false,
       begun: false,
-      words: await _shown(key, inBox ? typed.words : reply!.words),
-      writtenAt: inBox ? typed.at : reply!.writtenAt,
+      words: await _shown(key, reply.words),
+      writtenAt: reply.at,
       byChatId: by,
       by: by == null ? null : _decisions.chatName?.call(by),
-      inBox: inBox,
+      inBox: reply.inBox,
+      comment: false,
     );
   }
 
   // ---- Delete, and its Undo.
 
   /// Delete: takes away all that's kept here of row [key]: a review's
-  /// comments, replies and summary, or a reply and its box's Reply side.
+  /// comments, replies and summary, and your comment in its PR's Conversation
+  /// (A784), or a reply; each with its box's Reply side.
   /// What's begun on GitHub is left as it is, and so is its row. Returns
   /// what [restore] takes.
   ///
@@ -367,14 +429,19 @@ final class _Unposted {
       row.number,
     );
     if (row.kind == UnpostedKind.reply) return _dropIssue(issue, box: true);
-    final pageId = row.pageId;
-    if (pageId == null) {
+    final drafts = row.comments + row.replies > 0 || row.summary;
+    if (!drafts && row.comment != true) {
       throw DecisionService._invalid(
         'your review of #${row.number} is begun on GitHub, and is deleted '
         'there',
       );
     }
-    return _dropReview(pageId);
+    final review = drafts ? await _reviewTaken(row.pageId!) : null;
+    final comment = row.comment == true
+        ? await _replyTaken(issue, box: true)
+        : null;
+    if (review == null && comment == null) throw _gone();
+    return jsonEncode({...?review, ...?comment});
   }
 
   /// Delete, on a draft in review [pageId] (A670): takes the one in note
@@ -400,27 +467,38 @@ final class _Unposted {
     box: false,
   );
 
-  /// Takes review [pageId]'s drafts, or the one in [note]'s thread alone. Its
-  /// Undo names them: a page's thread keeps every entry, so they're read there.
-  Future<String> _dropReview(int pageId, {String? note}) async {
+  Future<String> _dropReview(int pageId, {String? note}) async =>
+      jsonEncode(await _reviewTaken(pageId, note: note) ?? (throw _gone()));
+
+  Future<String> _dropIssue(_IssueKey key, {required bool box}) async =>
+      jsonEncode(await _replyTaken(key, box: box) ?? (throw _gone()));
+
+  /// Takes review [pageId]'s drafts, or the one in [note]'s thread alone; null
+  /// for none. What its Undo takes names them: a page's thread keeps every
+  /// entry, so they're read there.
+  Future<Map<String, Object?>?> _reviewTaken(int pageId, {String? note}) async {
     final taken = await _reviews._github.discarded(pageId, note: note);
-    if (taken == null) throw _gone();
-    return jsonEncode({'page': pageId, 'drafts': taken.drafts});
+    if (taken == null) return null;
+    return {'page': pageId, 'drafts': taken.drafts};
   }
 
-  /// Takes your reply to issue [key], and with [box] what's in its box. Its
-  /// Undo holds them, as nothing here keeps them any more.
-  Future<String> _dropIssue(_IssueKey key, {required bool box}) async {
+  /// Takes your reply to issue [key], and with [box] what's in its box; null
+  /// for neither. What its Undo takes holds them, as nothing here keeps them
+  /// any more.
+  Future<Map<String, Object?>?> _replyTaken(
+    _IssueKey key, {
+    required bool box,
+  }) async {
     final taken = await _reviews._glances.take(key, box: box);
-    if (taken == null) throw _gone();
-    return jsonEncode({
+    if (taken == null) return null;
+    return {
       'undo': const Uuid().v4(),
       'project': key.projectId,
       'repository': key.repository,
       'number': key.number,
       'reply': taken.reply,
       'box': taken.box,
-    });
+    };
   }
 
   /// Undo of the Delete that returned [dropped]: each draft it took is back as
@@ -431,32 +509,41 @@ final class _Unposted {
   /// server gave it, whose drafts only that one knew.
   Future<void> restore(String dropped) async {
     await _decisions._read.future;
-    switch (_read(dropped)) {
-      case {'page': final int pageId, 'drafts': final List<Object?> drafts}:
-        await _restoreReview(pageId, {...drafts.cast<String>()});
-      case {
-        'undo': final String undo,
-        'project': final int projectId,
-        'repository': final String repository,
-        'number': final int number,
-        'reply': final Map<String, Object?>? reply,
-        'box': final Map<String, Object?>? box,
-      }:
-        await _reviews._glances.putBack(
-          _IssueGlances._keyOf(projectId, repository, number),
-          undo,
-          (
-            reply: reply == null ? null : IssueReplyDraft.fromJson(reply),
-            box: box == null ? null : ChatDraft.fromJson(box),
-          ),
-        );
-      default:
-        throw refusal(
-          AgentErrorKind.notFound,
-          'this can\'t be undone any more',
-          says: 'This can\'t be undone any more.',
-        );
+    final took = _read(dropped);
+    var known = false;
+    // Your comment first: nothing else keeps it, where a review's thread keeps
+    // its drafts, though its agent dropped that since.
+    if (took case {
+      'undo': final String undo,
+      'project': final int projectId,
+      'repository': final String repository,
+      'number': final int number,
+      'reply': final Map<String, Object?>? reply,
+      'box': final Map<String, Object?>? box,
+    }) {
+      known = true;
+      await _reviews._glances.putBack(
+        _IssueGlances._keyOf(projectId, repository, number),
+        undo,
+        (
+          reply: reply == null ? null : IssueReplyDraft.fromJson(reply),
+          box: box == null ? null : ChatDraft.fromJson(box),
+        ),
+      );
     }
+    if (took case {
+      'page': final int pageId,
+      'drafts': final List<Object?> drafts,
+    }) {
+      known = true;
+      await _restoreReview(pageId, {...drafts.cast<String>()});
+    }
+    if (known) return;
+    throw refusal(
+      AgentErrorKind.notFound,
+      'this can\'t be undone any more',
+      says: 'This can\'t be undone any more.',
+    );
   }
 
   static Object? _read(String dropped) {

@@ -23,7 +23,9 @@ import '../support/drafts_in_place.dart';
 import '../support/fixtures.dart';
 import '../support/links.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show letPageSettle;
 import '../support/project_terminals.dart' show waitOutMotion;
+import '../support/pull_comment.dart' show sendReply;
 import '../support/pull_requests.dart';
 import '../support/wait_faces.dart' show agentFacesIn;
 
@@ -873,6 +875,34 @@ void main() {
               posted: backend.issueRepliesPosted.length,
             ),
             (sheet: 1, posted: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        "when you write in its box, click Post reply, and Post reply on Post's sheet, "
+        'then the box closes to its line, its buttons gone (A784; design page 153).',
+        (tester) async {
+          await startOnHarbor(tester, backend, window: tallWindow);
+          await clickBadge(tester, 3410);
+          await clickInPlace(tester);
+          await tester.enterText(issueBoxWords, 'A first cut is in #5690.');
+          await waitOutMotion(tester);
+          await tester.tap(postReplyInBox);
+          await letPageSettle(tester);
+
+          await sendReply(tester);
+
+          expect(
+            (
+              posted: backend.issueRepliesPosted.length,
+              keys: tester
+                  .widget<EditableText>(issueBoxWords)
+                  .focusNode
+                  .hasFocus,
+              buttons: postReplyInBox.evaluate().length,
+            ),
+            (posted: 1, keys: false, buttons: 0),
           );
         },
       );

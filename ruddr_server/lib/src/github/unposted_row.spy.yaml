@@ -26,10 +26,11 @@ fields:
   byYou: bool
   state: UnpostedState
   ### Whether Post would take it now: false for a review that closed with its
-  ### PR; true for a reply to a closed issue, which GitHub takes.
+  ### PR; true for a reply to a closed issue, and for a [comment], which
+  ### GitHub takes.
   posts: bool
   ### The review's page, which holds what's kept here; null for a review
-  ### begun on GitHub alone, and for a reply.
+  ### begun on GitHub alone, one whose agent dropped it, and for a reply.
   pageId: int?
   ### What's kept here of a review: its comments on lines, its replies in
   ### GitHub's threads, and whether it has a summary. None of a reply's.
@@ -51,7 +52,11 @@ fields:
   ### the chat is deleted.
   byChatId: int?
   by: String?
-  ### Whether [words] are still in the issue's box, on its Reply side: newer
-  ### than the reply kept, or alone. `issues.replyFromBox` keeps them as the
-  ### reply, for Post.
+  ### Whether the reply, or the [comment], is still in the issue's box, or the
+  ### PR's, on its Reply side: newer than the one kept, or alone.
+  ### `issues.replyFromBox` keeps it as the reply, for Post.
   inBox: bool
+  ### Whether your comment in the PR's Conversation waits (A784), with the
+  ### review or alone: `issues.post` sends it, by the PR's number, and never
+  ### Post review. Null from a server before A784.
+  comment: bool?

@@ -4422,6 +4422,16 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'box': _is.ParameterDescription(
+              name: 'box',
+              type: _is.getType<_i7b1k3mo.DraftPlace?>(),
+              nullable: true,
+            ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -4435,6 +4445,8 @@ class Endpoints extends _is.EndpointDispatch {
                     params['words'],
                     repository: params['repository'],
                     joins: params['joins'],
+                    box: params['box'],
+                    takes: params['takes'],
                   ),
         ),
         'replyFromBox': _is.MethodConnector(
@@ -9779,6 +9791,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'takes': _is.ParameterDescription(
+              name: 'takes',
+              type: _is.getType<int?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -9795,6 +9812,7 @@ class Endpoints extends _is.EndpointDispatch {
                     chips: params['chips'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    takes: params['takes'],
                   ),
         ),
         'setBox': _is.MethodConnector(

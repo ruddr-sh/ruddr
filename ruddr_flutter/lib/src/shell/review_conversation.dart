@@ -12,6 +12,7 @@ import '../model/chat.dart' show ChatId;
 import '../model/count_label.dart';
 import '../model/file_names.dart';
 import '../model/page.dart' show PageEntry, PageEntryKind, PageId;
+import '../model/project.dart' show ProjectId;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
@@ -19,6 +20,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/follows_foot.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
@@ -35,11 +37,22 @@ import '../widgets/whole_line.dart';
 import 'card_in_code.dart' show BoxesCarried;
 import 'chat_avatar.dart' show FaceOf;
 import 'chat_draws.dart' show drawnOf;
+import 'composer.dart' show composerDraftsProvider, sendsFrom;
 import 'decision_text.dart';
 import 'decisions_state.dart' show agentNameProvider;
 import 'github_row.dart' show commentWho;
 import 'on_its_way.dart' show ViewReading, WaitsFor;
 import 'draft_in_place.dart' show draftEditsProvider;
+import 'issue_glance.dart'
+    show
+        IssueBox,
+        IssueReplyCard,
+        PullTalk,
+        issueBoxSideOf,
+        issueBoxSideProvider,
+        pullAnswersProvider,
+        useIssueReplyEdit;
+import 'issue_phone.dart' show IssueFoot, PullFoot;
 import 'message_text.dart' show SuggestedLines, suggestionFence;
 import 'page_pane.dart'
     show PageDraftInPlace, pageDraftBox, replyDraft, useNoteDraftEdit;
@@ -125,7 +138,11 @@ void useNoteBoxAtTop(
 /// what stands at its [top], the threads on the review itself and Note's
 /// box (review.md, *Note*: "its thread stands at the top of Conversation");
 /// then its items, oldest first, on one line ([ReviewTalkItem]); then your
-/// review ([YourReviewCard]). A review's link to one of GitHub's threads
+/// comment that waits for Post ([IssueReplyCard]), and your review, while it
+/// holds anything ([YourReviewCard]; pr-comment/p1 A). Under all of it, always
+/// in sight, an issue's box, for a comment of your own there (A784; design page
+/// 153; [IssueBox]), one line on the phone ([PullFoot]). What you keep there
+/// takes the view to it, as in every thread ([FollowsFoot]). A review's link to one of GitHub's threads
 /// opens it, [onThread] (A197); what says that answers came goes to the first
 /// of them, which rings as a card does that a chat goes back to
 /// ([CardRing]; A749). It scrolls as every list does,
@@ -140,7 +157,7 @@ class ReviewConversation extends HookConsumerWidget {
     this.noting = false,
     this.newNoteFocus,
     this.onThread,
-    this.controller,
+    this.onNoted,
     this.over,
     this.comes = false,
     this.stopped = false,
@@ -164,17 +181,24 @@ class ReviewConversation extends HookConsumerWidget {
   final bool noting;
   final FocusNode? newNoteFocus;
   final ValueChanged<ReviewGitHubThread>? onThread;
-  final ScrollController? controller;
+
+  /// The box at its foot sent a note on the review itself, whose thread shows
+  /// then ([IssueBox.onNoted]).
+  final ValueChanged<String>? onNoted;
 
   /// The room between its parts (round 4's `.cnv-b`).
   static const gap = 14.0;
+
+  /// The room round the box at its foot on the desktop (design page 153's
+  /// `.ibx`), and what's left there while you edit your comment where it waits.
+  static const _roundFoot = EdgeInsets.fromLTRB(28, 8, 28, 16);
+  static const _noFoot = SizedBox(height: 14);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final own = useWheelGlideController();
-    final scroll = controller ?? own;
+    final scroll = useWheelGlideController();
     useNoteBoxAtTop(
       ref,
       review.page,
@@ -267,6 +291,38 @@ class ReviewConversation extends HookConsumerWidget {
     Widget fading(Key key, Widget child) =>
         part(key, FadeTransition(opacity: fades, child: child));
     final over = this.over;
+    // What you answer in it, once it's in: your comment that waits for Post,
+    // and the box, which isn't drawn while you edit that where it stands.
+    final pull = comes ? null : pullTalkOf(ref, review);
+    final written = pull == null
+        ? null
+        : ref.watch(pullAnswersProvider(pull.box)).value;
+    final editing = useIssueReplyEdit(
+      ref,
+      pull?.project ?? const ProjectId(0),
+      written,
+      repository: pull?.repository,
+    );
+    final reply = written?.reply;
+    // Whether the box writes a note, whose thread opens over the talk: only a
+    // comment takes the view down to it.
+    final writesNote =
+        pull != null &&
+        issueBoxSideOf(
+              ref.watch(issueBoxSideProvider(pull.box)),
+              written,
+              written: ref.watch(
+                composerDraftsProvider.select(
+                  (all) => (all[pull.box] ?? '').trim().isNotEmpty,
+                ),
+              ),
+            ) ==
+            ReviewBox.note;
+    // Your review comes once it holds something of yours (pr-comment/p1 A).
+    final page = ref.watch(pageViewProvider(review.page)).value;
+    final yours =
+        !comes &&
+        ReviewToPost.of(review, page?.thread ?? const <PageEntry>[]).waits;
     final talked = [
       if (!comes) ...[
         for (final (at, item) in talk.indexed)
@@ -283,62 +339,160 @@ class ReviewConversation extends HookConsumerWidget {
               line: OnTalkLine.lineAt(at, talk.length),
             ),
           ),
-        fading(const ValueKey('yours'), YourReviewCard(review: review)),
+        if ((pull, written, reply) case (
+          final pull?,
+          final written?,
+          final reply?,
+        ))
+          fading(
+            const ValueKey('reply'),
+            IssueReplyCard(
+              project: pull.project,
+              issue: written,
+              reply: reply,
+              pull: pull,
+            ),
+          ),
+        if (yours)
+          fading(const ValueKey('yours'), YourReviewCard(review: review)),
       ],
     ];
+    // What came in it since it was first read, with what you wrote for it, which
+    // its foot follows: not what it opens with, your review among it, which is
+    // known once its page's thread is.
+    final opened = useRef<int?>(null);
+    if (!comes &&
+        review.github != null &&
+        page != null &&
+        (pull == null || written != null)) {
+      opened.value ??= talked.length;
+    }
+    final foot = pull == null
+        ? null
+        : editing
+        ? _noFoot
+        : FadeTransition(
+            opacity: fades,
+            child: phone
+                ? InColumn(
+                    around: IssueFoot.side,
+                    child: PullFoot(
+                      pull: pull,
+                      answers: written,
+                      onNoted: (note) => onNoted?.call(note),
+                    ),
+                  )
+                : Padding(
+                    padding: _roundFoot,
+                    child: Align(
+                      alignment: AlignmentDirectional.bottomStart,
+                      heightFactor: 1,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: conversationWidth,
+                        ),
+                        child: IssueBox(
+                          project: pull.project,
+                          number: pull.number,
+                          issue: written,
+                          pull: pull,
+                          onNoted: onNoted,
+                        ),
+                      ),
+                    ),
+                  ),
+          );
     return Semantics(
       container: true,
       label: 'Conversation',
       child: ColoredBox(
         color: palette.page,
-        child: WaitsFor(
-          wait: comes && !stopped
-              ? const ViewReading('Reading the conversation')
-              : null,
-          rises: true,
-          builder: (_) => LayoutBuilder(
-            builder: (_, room) => GlideScrollView.slivers(
-              controller: scroll,
-              scrollbar: true,
-              padding: phone
-                  ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
-                  : const EdgeInsets.fromLTRB(28, 2, 28, 28),
-              slivers: [
-                GlideList(
-                  rows: rows,
-                  gap: gap,
-                  // Note's box, a thread's and your review's stay built as they
-                  // scroll away while they hold the focus.
-                  keepsAlive: true,
-                  // An answer opens in under the comment it answers, over
-                  // what you read by then, in the same card too ([StillRow];
-                  // A749).
-                  holdsSight: true,
-                  holdsUnder: const ValueKey('over'),
-                  whole: comesNow
-                      ? {for (final each in talked) each.key!}
-                      : const {},
-                  children: [
-                    if (over != null) part(const ValueKey('over'), over),
-                    for (final each in top)
-                      part(
-                        each.key ?? ValueKey(each),
-                        BoxesCarried(
-                          covered: () => _roundBox,
-                          view: room.maxHeight,
-                          child: each,
-                        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: WaitsFor(
+                wait: comes && !stopped
+                    ? const ViewReading('Reading the conversation')
+                    : null,
+                rises: true,
+                builder: (_) => LayoutBuilder(
+                  builder: (_, room) => FollowsFoot.slivers(
+                    controller: scroll,
+                    entries: opened.value == null
+                        ? 0
+                        : talked.length - opened.value!,
+                    sends: pull == null || writesNote
+                        ? null
+                        : sendsFrom(ref, pull.box),
+                    said: {if (reply != null) ('reply', reply.at)},
+                    padding: phone
+                        ? const EdgeInsets.fromLTRB(14, 0, 14, 24)
+                        : const EdgeInsets.fromLTRB(28, 2, 28, 28),
+                    slivers: [
+                      GlideList(
+                        rows: rows,
+                        gap: gap,
+                        // Note's box, a thread's and your review's stay built
+                        // as they scroll away while they hold the focus.
+                        keepsAlive: true,
+                        // An answer opens in under the comment it answers, over
+                        // what you read by then, in the same card too
+                        // ([StillRow]; A749).
+                        holdsSight: true,
+                        holdsUnder: const ValueKey('over'),
+                        whole: comesNow
+                            ? {for (final each in talked) each.key!}
+                            : const {},
+                        children: [
+                          if (over != null) part(const ValueKey('over'), over),
+                          for (final each in top)
+                            part(
+                              each.key ?? ValueKey(each),
+                              BoxesCarried(
+                                covered: () => _roundBox,
+                                view: room.maxHeight,
+                                child: each,
+                              ),
+                            ),
+                          ...talked,
+                        ],
                       ),
-                    ...talked,
-                  ],
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
-          ),
+            ?foot,
+          ],
         ),
       ),
     );
   }
+}
+
+/// What you answer at the foot of [review]'s Conversation (A784): its pull
+/// request, of its own repository, in the project its page is in; null for a
+/// review of none, for one that closed, whose Conversation stays on GitHub
+/// (review/p7 A), and until its page is known.
+PullTalk? pullTalkOf(WidgetRef ref, Review review) {
+  final (:project, :chat) = ref.watch(
+    agentPageProvider(
+      review.page,
+    ).select((row) => (project: row?.project, chat: row?.chat)),
+  );
+  return switch ((project, review.pull)) {
+    (final project?, (:final repository, :final number))
+        when review.closed == null =>
+      PullTalk(
+        project: project,
+        repository: repository,
+        number: number,
+        page: review.page,
+        chat: chat,
+      ),
+    _ => null,
+  };
 }
 
 /// Each of [talk]'s items' keys in Conversation's list: what it is, by
@@ -1078,9 +1232,8 @@ class ThreadLink extends StatelessWidget {
 /// coordinator, until Post review"): Draft while a summary is drafted or a
 /// review begun on GitHub stands, Your review, and whose words it holds;
 /// its summary as drafted, else your words begun on GitHub; then how many
-/// comments on lines and replies go with it, Draft comment while nothing is
-/// drafted, which asks the page's agent for its summary
-/// ([Backend.askReviewSummary]), and Post review. Drafted, its head's
+/// comments on lines and replies go with it, Draft comment while no summary is
+/// drafted ([DraftSummaryButton]), and Post review. Drafted, its head's
 /// pencil edits the draft in place, its words becoming the box that holds
 /// it ([DraftInPlace]; round 4's `.th-dh`).
 class YourReviewCard extends HookConsumerWidget {
@@ -1123,7 +1276,6 @@ class YourReviewCard extends HookConsumerWidget {
         ) !=
         null;
 
-    final asksLate = ref.watch(actLateProvider(summaryAsk(page)));
     final pending = review.github?.pending;
     final words = switch ((drafted?.words, pending?.body)) {
       (final drafted?, _) when drafted.trim().isNotEmpty => drafted.trim(),
@@ -1175,21 +1327,14 @@ class YourReviewCard extends HookConsumerWidget {
         if (!editing) ...[
           if (goes.isNotEmpty)
             Text('With ${namesLabel(goes)} on its lines', style: small),
-          // Your ask past its wait, before its button, which stays where it
-          // was, taking no click meanwhile (A509).
-          if (drafted == null && asksLate) Text('On its way', style: small),
-          // Its agent drafts it on your ask while nothing is drafted; the
-          // head's pencil edits what is.
-          if (drafted == null)
-            Button(
-              label: 'Draft comment',
-              glyph: Glyphs.review,
-              small: true,
-              onPressed: asksLate
-                  ? null
-                  : () => unawaited(_askSummary(ref, page)),
-            ),
-          PostReviewButton(page: page, small: true),
+          // Its buttons go to a line of their own together, where they don't
+          // fit beside that, as on the phone.
+          WaitsCard.footOf([
+            // Its agent drafts it on your ask while nothing is drafted; the
+            // head's pencil edits what is.
+            if (drafted == null) DraftSummaryButton(page: page),
+            PostReviewButton(page: page, small: true),
+          ]),
         ],
       ],
     );
@@ -1253,6 +1398,16 @@ class WaitsCard extends StatelessWidget {
 
   /// What its pencil says.
   static const editLabel = 'Edit';
+
+  /// [parts] at a foot's end, side by side, those that don't fit on its line
+  /// under it.
+  static Widget footOf(List<Widget> parts) => Wrap(
+    spacing: 12,
+    runSpacing: 8,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    alignment: WrapAlignment.end,
+    children: parts,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1362,14 +1517,7 @@ class WaitsCard extends StatelessWidget {
                 ),
                 child: body,
               ),
-            if (foot.isNotEmpty)
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.end,
-                children: foot,
-              ),
+            if (foot.isNotEmpty) footOf(foot),
           ],
         ),
       ),
@@ -1409,6 +1557,43 @@ class DraftedBy extends ConsumerWidget {
             softWrap: false,
             overflow: TextOverflow.ellipsis,
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Draft comment, on your review of [page], which asks the page's agent for its
+/// summary ([Backend.askReviewSummary]): at your review's foot, and in the
+/// summary's box on Post review's card (A784). Your ask past its wait is said
+/// before it, and it stays where it was, taking no click meanwhile (A509).
+class DraftSummaryButton extends ConsumerWidget {
+  const DraftSummaryButton({super.key, required this.page});
+
+  final PageId page;
+
+  /// Its words, and those before it while your ask is on its way.
+  static const label = 'Draft comment';
+  static const lateLabel = 'On its way';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final late = ref.watch(actLateProvider(summaryAsk(page)));
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 12,
+      children: [
+        if (late)
+          Text(
+            lateLabel,
+            style: TextStyle(fontSize: 12.5, color: palette.ink3),
+          ),
+        Button(
+          label: label,
+          glyph: Glyphs.review,
+          small: true,
+          onPressed: late ? null : () => unawaited(_askSummary(ref, page)),
         ),
       ],
     );

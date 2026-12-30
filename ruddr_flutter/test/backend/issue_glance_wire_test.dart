@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatDraft, ChatId;
 import 'package:ruddr_flutter/src/model/project.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart';
@@ -259,6 +260,59 @@ void main() {
     ).replyToIssue(const ProjectId(harbor), 7, 'And #12.', joins: true);
 
     expect(api.calls.last, ['replyToIssue', harbor, 7, 'And #12.', 'joins']);
+  });
+
+  test(
+    'Given harbor on the server, '
+    'when you write your reply to #7 from its box, whose draft is its fourth, '
+    'then the server is asked to empty that draft in the same call (A784).',
+    () async {
+      final api = FakeApi();
+
+      await backendOver(api).replyToIssue(
+        const ProjectId(harbor),
+        7,
+        'Fixed by #11.',
+        box: DraftPlace.issue(
+          const ProjectId(harbor),
+          7,
+          'harbor-dev/harbor',
+        ).taking(4),
+      );
+
+      expect(api.calls.last, [
+        'replyToIssue',
+        harbor,
+        7,
+        'Fixed by #11.',
+        'takes 4',
+      ]);
+    },
+  );
+
+  test('Given harbor on the server, '
+      'when you keep a comment on pull request #11 of harbor-dev/harbor, then post it, '
+      'then each call names that repository (A784).', () async {
+    final api = FakeApi();
+    final backend = backendOver(api);
+
+    await backend.replyToIssue(
+      const ProjectId(harbor),
+      11,
+      'Yes, both do.',
+      repository: 'harbor-dev/harbor',
+    );
+    await backend.postIssueReply(
+      const ProjectId(harbor),
+      11,
+      words: 'Yes, both do.',
+      repository: 'harbor-dev/harbor',
+    );
+
+    expect(api.calls, [
+      ['replyToIssue', harbor, 11, 'Yes, both do.', 'in harbor-dev/harbor'],
+      ['postIssueReply', harbor, 11, 'Yes, both do.', 'in harbor-dev/harbor'],
+    ]);
   });
 
   test(

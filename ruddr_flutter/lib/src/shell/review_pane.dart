@@ -4457,7 +4457,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     // As a card stands only on a note the review holds, its thread opens
     // once the review's notes bring it, the box holding till then.
-    await _noteCame(container, page, note, box);
+    bool stands() => container.read(reviewCardProvider(page)) == box;
+    await _noteCame(container, page, note, stands);
     if (container.read(reviewCardProvider(page)) != box) return;
     if (container.read(sidePanelProvider).reviewPageShown == page) {
       container
@@ -4468,13 +4469,30 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
   }
 
-  /// Comes once review [page]'s notes, as read, hold [note], or once [box]
-  /// is no longer its card open.
+  /// The box at the Conversation's foot sent [note] on the review itself
+  /// (A784): its thread opens once the review's notes bring it, at the
+  /// Conversation's top, or in the phone's sheet, as + Note's does, while the
+  /// Conversation still shows.
+  Future<void> _showNoted(String note) async {
+    bool stands() => mounted && _shown is ReviewConversationShows;
+    await _noteCame(
+      ProviderScope.containerOf(context, listen: false),
+      widget.page,
+      note,
+      stands,
+    );
+    if (stands()) {
+      ref.read(sidePanelProvider.notifier).focusOnPage(PageNoteShows(note));
+    }
+  }
+
+  /// Comes once review [page]'s notes, as read, hold [note], or once what waits
+  /// for it no longer [stands], as its box, the card open.
   static Future<void> _noteCame(
     ProviderContainer container,
     PageId page,
     String note,
-    ReviewNoteBox box,
+    bool Function() stands,
   ) {
     final came = Completer<void>();
     final heard = <ProviderSubscription<Object?>>[];
@@ -4486,10 +4504,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               ?.notes
               .any((each) => each.id == note) ??
           false;
-      if (came.isCompleted ||
-          (!holds && container.read(reviewCardProvider(page)) == box)) {
-        return;
-      }
+      if (came.isCompleted || !holds && stands()) return;
       for (final each in heard) {
         each.close();
       }
@@ -8244,6 +8259,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       ],
       // A thread stands on lines, which come with its files.
       onThread: comes ? null : _openGitHubThread,
+      onNoted: (note) => unawaited(_showNoted(note)),
     );
   }
 

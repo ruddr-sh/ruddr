@@ -638,15 +638,19 @@ enum OnGitHub {
   resolve,
 }
 
-/// Your reply to [project]'s issue [number], which waits for Post there. The
+/// Your reply to [project]'s issue [number], or your comment in that pull
+/// request's Conversation (A784), which waits for Post there. The
 /// server may join it to that reply twice, so it goes once, and this device
 /// keeps it for its words to be back in their box, should the app close on it
 /// (A635).
 final class ToIssueReply extends SendTo {
-  const ToIssueReply(this.project, this.number);
+  const ToIssueReply(this.project, this.number, {this.onPull = false});
 
   final ProjectId project;
   final int number;
+
+  /// Whether [number] is a pull request's.
+  final bool onPull;
 
   @override
   Object get place => ('issue', project, number);
@@ -660,7 +664,7 @@ final class ToIssueReply extends SendTo {
       'project': final int project,
       'number': final int number,
     } =>
-      ToIssueReply(ProjectId(project), number),
+      ToIssueReply(ProjectId(project), number, onPull: json['onPull'] == true),
     _ => null,
   };
 
@@ -669,6 +673,7 @@ final class ToIssueReply extends SendTo {
     'kind': 'issueReply',
     'project': project.value,
     'number': number,
+    if (onPull) 'onPull': true,
   };
 }
 

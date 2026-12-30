@@ -288,28 +288,33 @@ void main() {
 
       expect(tester.widget<Button>(postOnHead).onPressed, isNull);
     });
-
-    testWidgets(
-      'when Draft comment is clicked on your review in Conversation, '
-      "then the review's agent is asked for its summary, in your review's summary's thread.",
-      (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewExpanded(tester);
-        await openConversation(tester);
-
-        await tester.tap(inConversation(find.text('Draft comment')));
-        await letPageSettle(tester);
-
-        expect(
-          [
-            for (final (page, entry) in backend.pageNotes)
-              (page, entry.kind, entry.path, entry.asksDraft),
-          ],
-          [(ReviewPage.id, PageEntryKind.note, 'summary', true)],
-        );
-      },
-    );
   });
+
+  testWidgets(
+    "Given PR #212's review with a comment on its lines drafted, "
+    'when Draft comment is clicked on your review in Conversation, '
+    "then the review's agent is asked for its summary, in your review's summary's thread.",
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note, PullReview.lineDrafted],
+      );
+      await startWithReview(tester, backend);
+      await openReviewExpanded(tester);
+      await openConversation(tester);
+      await tester.ensureVisible(inConversation(find.text('Draft comment')));
+
+      await tester.tap(inConversation(find.text('Draft comment')));
+      await letPageSettle(tester);
+
+      expect(
+        [
+          for (final (page, entry) in backend.pageNotes)
+            (page, entry.kind, entry.path, entry.asksDraft),
+        ],
+        [(ReviewPage.id, PageEntryKind.note, 'summary', true)],
+      );
+    },
+  );
 
   testWidgets(
     "Given PR #212's Conversation at 14:31 on 6 November, your login fxschwartz, which opened it the day before, force-pushed at 13:10 and commented at 13:20, tvaldez's review of 3 November between them, "

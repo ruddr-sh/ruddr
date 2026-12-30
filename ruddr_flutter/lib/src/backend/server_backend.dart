@@ -4126,9 +4126,15 @@ final class ServerBackend implements Backend {
   /// back (S986; [_CopyReach]). After a drop, the server's watch gives it
   /// again whole.
   @override
-  Stream<IssueGlance> watchIssue(ProjectId project, int number) {
+  Stream<IssueGlance> watchIssue(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) {
     final reach = _CopyReach();
-    return _watched(() => _api.watchIssue(project.value, number)).map((issue) {
+    return _watched(
+      () => _api.watchIssue(project.value, number, repository: repository),
+    ).map((issue) {
       reach.told(readAt: issue.readAt, reached: issue.reached);
       return issueGlanceOf(issue, outOfReachSince: reach.since);
     });
@@ -4140,11 +4146,26 @@ final class ServerBackend implements Backend {
     int number,
     String words, {
     bool joins = false,
-  }) => _api.replyToIssue(project.value, number, words, joins: joins);
+    String? repository,
+    DraftPlace? box,
+  }) => _api.replyToIssue(
+    project.value,
+    number,
+    words,
+    joins: joins,
+    repository: repository,
+    box: _boxOf(box),
+    takes: _takes(box),
+  );
 
   @override
-  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async =>
-      issuePostSheetOf(await _api.issuePostSheet(project.value, number));
+  Future<IssuePostSheet> issuePostSheet(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) async => issuePostSheetOf(
+    await _api.issuePostSheet(project.value, number, repository: repository),
+  );
 
   /// Answered once GitHub took it, or refused it in GitHub's words or the
   /// server's (S569).
@@ -4153,7 +4174,9 @@ final class ServerBackend implements Backend {
     ProjectId project,
     int number, {
     required String words,
-  }) => _api.postIssueReply(project.value, number, words);
+    String? repository,
+  }) =>
+      _api.postIssueReply(project.value, number, words, repository: repository);
 
   /// A server from before S591 keeps no place in an issue.
   @override
@@ -4293,11 +4316,23 @@ final class ServerBackend implements Backend {
 
   /// As [dropDraft] with a server from before A670.
   @override
-  Future<String?> dropIssueReply(ProjectId project, int number) async {
+  Future<String?> dropIssueReply(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) async {
     try {
-      return await _api.dropIssueReply(project.value, number);
+      return await _api.dropIssueReply(
+        project.value,
+        number,
+        repository: repository,
+      );
     } on ServerLacks {
-      await _api.discardIssueReply(project.value, number);
+      await _api.discardIssueReply(
+        project.value,
+        number,
+        repository: repository,
+      );
       return null;
     }
   }
@@ -4306,8 +4341,11 @@ final class ServerBackend implements Backend {
   Future<void> restoreUnposted(String dropped) => _api.restoreUnposted(dropped);
 
   @override
-  Future<void> keepIssueBox(ProjectId project, int number) =>
-      _api.replyFromBox(project.value, number);
+  Future<void> keepIssueBox(
+    ProjectId project,
+    int number, {
+    String? repository,
+  }) => _api.replyFromBox(project.value, number, repository: repository);
 
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
@@ -4769,12 +4807,13 @@ final class ServerBackend implements Backend {
       (images) => _api.draftOnLines(
         page.value,
         path,
-        address,
+        address.isEmpty ? null : address,
         words,
         images: _noneOf(images),
         chips: wireChipsOf(chips),
         sendId: sendId,
         box: _boxOf(box),
+        takes: _takes(box),
       ),
     ),
   );

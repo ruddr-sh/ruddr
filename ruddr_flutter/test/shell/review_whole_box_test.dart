@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, ThreadDraft;
+import 'package:ruddr_flutter/src/widgets/follows_foot.dart' show FollowsFoot;
 
 import '../support/code_read.dart';
 import '../support/drafts_in_place.dart' show draftFieldIn;
@@ -18,6 +19,7 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'box_left_where_it_is_test.dart' show beginReply, fieldIn;
+import 'review_itself_test.dart' show noteButton;
 import 'review_note_in_sight_test.dart' show writeNote;
 import 'review_notes_test.dart' show ctrlClick, newNote;
 import 'review_outdated_test.dart' show clickRowInThreads;
@@ -410,7 +412,9 @@ void main() {
       await agentReplies(tester, backend, ReviewPage.itselfNote.id!, long: 3);
       await letPageSettle(tester);
 
-      final view = tester.getRect(conversation);
+      final view = tester.getRect(
+        inConversation(find.byType(FollowsFoot)).first,
+      );
       expect(
         standsBetween(
           caretIn(tester, field),
@@ -434,13 +438,15 @@ void main() {
       );
       await openReviewExpanded(tester);
       await openConversation(tester);
-      await tester.tap(inReview(find.text('Note')));
+      await tester.tap(noteButton);
       await letPageSettle(tester);
 
       await writeNote(tester, thirtyLines);
 
       final field = fieldIn(inConversation(newNote));
-      final view = tester.getRect(conversation);
+      final view = tester.getRect(
+        inConversation(find.byType(FollowsFoot)).first,
+      );
       expect(
         (
           inside: scrollsInside(tester, field),

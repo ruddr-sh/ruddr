@@ -2038,12 +2038,16 @@ class _RenderSight extends RenderProxyBox {
     }
     final over = covered();
     final foot = _foot;
-    final asked = descendant == null || descendant == this
+    final asks = descendant == null || descendant == this
         ? rect
         : MatrixUtils.transformRect(
             descendant.getTransformTo(this),
             rect ?? descendant.paintBounds,
           );
+    // A line past all of it, as the last of many put in at once, whose room
+    // opens still, comes with it as it grows ([leastShown]): the scroll would
+    // go on to where that will be, and take what you write in out of sight.
+    final asked = asks != null && asks.top >= size.height ? null : asks;
     super.showOnScreen(
       rect: Rect.fromLTRB(
         asked?.left ?? 0,

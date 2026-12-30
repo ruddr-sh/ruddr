@@ -27,6 +27,12 @@ typedef _ReplyTaken = ({IssueReplyDraft? reply, ChatDraft? box});
 /// reaches GitHub before Post: Post sends it as your comment on the issue
 /// (github.md, *What Post sends*), once.
 ///
+/// **A PR's Conversation** has the same (A784; design page 153): GitHub numbers
+/// a PR with its repository's issues and takes a comment on it there, so its
+/// glance is read, and your comment in it kept and posted, by its number. No
+/// copy holds one, so it's read by itself. What you posted joins its review's
+/// Conversation at once ([_PullGitHub.commented]).
+///
 /// Everything held of an issue is held with its repository ([_IssueKey]):
 /// a project can read another one from now on (S673), whose issue of the
 /// same number is another issue. As it does, each watch of the one it left
@@ -255,6 +261,10 @@ final class _IssueGlances {
   /// With its [repository], it's that one's issue, whichever the project
   /// reads now (S709), as every call of an issue here.
   ///
+  /// From the issue's box, it [takes] the draft of that number, as a note there
+  /// does ([_IssuePages._boxOf]): its words go from the box with it, on every
+  /// device, but any written since (A784).
+  ///
   /// Throws [AgentException] `invalid` for blank words, or a project with
   /// no repository on GitHub.
   Future<void> reply(
@@ -263,17 +273,24 @@ final class _IssueGlances {
     String words, {
     String? repository,
     bool joins = false,
+    int? takes,
   }) async {
     final kept = words.trim();
     if (kept.isEmpty) {
       throw DecisionService._invalid('a reply needs its words');
     }
-    await _keepReply(
-      await keyOf(projectId, number, repository: repository),
-      kept,
-      by: null,
-      joins: (_) => joins,
-    );
+    final key = await keyOf(projectId, number, repository: repository);
+    final box = takes == null
+        ? null
+        : await _reviews._issuePages._boxOf(
+            projectId,
+            number,
+            _IssuePages.whole,
+            repository: repository,
+            takes: takes,
+          );
+    await _keepReply(key, kept, by: null, joins: (_) => joins, box: box);
+    if (box != null) await _reviews._issueBoxes.cleared(key, box);
   }
 
   /// The words on the Reply side of project [projectId]'s issue [number]'s
@@ -880,9 +897,11 @@ final class _IssueGlances {
   /// Your [comment] is part of issue [key] from here on (S985): of the copy
   /// of its repository's issues, which later reads take it from
   /// ([_IssueLists.posted]), of each other project's glance of it, and of the
-  /// first one a read under way makes ([_postedMeanwhile]).
+  /// first one a read under way makes ([_postedMeanwhile]); and of a PR's
+  /// Conversation, in each review of it ([_PullGitHub.commented]).
   Future<void> _said(_IssueKey key, Map<String, Object?> comment) async {
     final came = asks();
+    _reviews._github.commented(key, comment);
     try {
       await _reviews._issueLists.posted(key.repository, key.number, comment);
     } on Object catch (error) {

@@ -2824,7 +2824,11 @@ class FakeApi implements ServerApi {
   final issueStreams = <(int, int), List<StreamController<wire.IssueGlance>>>{};
 
   @override
-  Stream<wire.IssueGlance> watchIssue(int projectId, int number) {
+  Stream<wire.IssueGlance> watchIssue(
+    int projectId,
+    int number, {
+    String? repository,
+  }) {
     final stream = StreamController<wire.IssueGlance>();
     (issueStreams[(projectId, number)] ??= []).add(stream);
     return _heard(stream.stream);
@@ -2840,19 +2844,38 @@ class FakeApi implements ServerApi {
     int number,
     String words, {
     required bool joins,
+    String? repository,
+    wire.DraftPlace? box,
+    int? takes,
   }) async {
-    calls.add(['replyToIssue', projectId, number, words, if (joins) 'joins']);
+    calls.add([
+      'replyToIssue',
+      projectId,
+      number,
+      words,
+      if (joins) 'joins',
+      if (repository != null) 'in $repository',
+      if (takes != null) 'takes $takes',
+    ]);
     if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
-  Future<void> discardIssueReply(int projectId, int number) async {
+  Future<void> discardIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
     calls.add(['discardIssueReply', projectId, number]);
     if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
-  Future<void> replyFromBox(int projectId, int number) async {
+  Future<void> replyFromBox(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
     calls.add(['replyFromBox', projectId, number]);
     if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
@@ -2888,7 +2911,11 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<String> dropIssueReply(int projectId, int number) async {
+  Future<String> dropIssueReply(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
     _has('unposted.dropReply');
     calls.add(['dropIssueReply', projectId, number]);
     if (unpostedRefusal case final refusal?) throw asRefused(refusal);
@@ -2913,7 +2940,11 @@ class FakeApi implements ServerApi {
   final issuePostSheets = <(int, int), wire.IssuePostSheet>{};
 
   @override
-  Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) async {
+  Future<wire.IssuePostSheet> issuePostSheet(
+    int projectId,
+    int number, {
+    String? repository,
+  }) async {
     calls.add(['issuePostSheet', projectId, number]);
     return issuePostSheets[(projectId, number)] ??
         (throw asRefused(
@@ -2925,8 +2956,19 @@ class FakeApi implements ServerApi {
   }
 
   @override
-  Future<void> postIssueReply(int projectId, int number, String words) async {
-    calls.add(['postIssueReply', projectId, number, words]);
+  Future<void> postIssueReply(
+    int projectId,
+    int number,
+    String words, {
+    String? repository,
+  }) async {
+    calls.add([
+      'postIssueReply',
+      projectId,
+      number,
+      words,
+      if (repository != null) 'in $repository',
+    ]);
     if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
@@ -3570,6 +3612,7 @@ class FakeApi implements ServerApi {
     List<wire.MessageChip>? chips,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) async {
     calls.add([
       'draftOnLines',

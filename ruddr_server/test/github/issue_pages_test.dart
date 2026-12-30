@@ -1932,6 +1932,36 @@ void main() {
         );
 
         test(
+          'when you move them to its Comment side and keep them as your reply, naming that draft, and nothing more comes from your device, '
+          'then its box is empty on every device, and your reply waits for Post (A784).',
+          () async {
+            final reviews = harbor.world.reviews;
+            final typed = await reviews.setIssueDraft(
+              harbor.projectId,
+              5,
+              'Is it May?',
+              note: false,
+            );
+            await reviews.replyToIssue(
+              harbor.projectId,
+              5,
+              'Is it May?',
+              joins: true,
+              takes: typed.version,
+            );
+            await until(
+              () => glances.last.draft?.version == 3,
+              what: 'the box told again',
+            );
+
+            expect(
+              (glances.last.draft?.text, glances.last.reply?.words),
+              ('', 'Is it May?'),
+            );
+          },
+        );
+
+        test(
           'when you note them on the whole issue, '
           'then its box is empty on every device.',
           () async {

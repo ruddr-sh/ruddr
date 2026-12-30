@@ -1543,24 +1543,41 @@ abstract interface class Backend {
   /// as its glance shows it: its head, its opening post and its comments,
   /// and your reply waiting for Post; read as it opens, then again as it
   /// changes, as the PRs' lanes are (github.md, *Reads and refresh*).
-  Stream<IssueGlance> watchIssue(ProjectId project, int number);
+  ///
+  /// A pull request's Conversation is read, answered and posted on by the same
+  /// calls, by its number (A784), as GitHub numbers it with its repository's
+  /// issues. With its [repository], as each of them takes it, it's that one's,
+  /// whichever the project reads now.
+  Stream<IssueGlance> watchIssue(
+    ProjectId project,
+    int number, {
+    String? repository,
+  });
 
   /// Keeps [words] as your reply to project [project]'s issue [number], its
   /// one draft, for every device: in place of one that stands, as your edit of
   /// it, or with [joins] under it, a blank line between, as another comment
   /// (A620), which a server from before that puts in its place too. Nothing
-  /// reaches GitHub until Post. Blank words are [Refused].
+  /// reaches GitHub until Post. Blank words are [Refused]. Taken, it empties the
+  /// [box] they were written in of the draft it took, for every device (A784):
+  /// the issue's own, or the one the reply is edited in where it waits.
   Future<void> replyToIssue(
     ProjectId project,
     int number,
     String words, {
     bool joins = false,
+    String? repository,
+    DraftPlace? box,
   });
 
   /// Post's sheet for your reply to project [project]'s issue [number],
   /// read again as it opens (github.md, *Post shows what leaves*): who it's
   /// sent as, to which repository, whom GitHub notifies, and its words.
-  Future<IssuePostSheet> issuePostSheet(ProjectId project, int number);
+  Future<IssuePostSheet> issuePostSheet(
+    ProjectId project,
+    int number, {
+    String? repository,
+  });
 
   /// Post, on your click on its sheet: your reply to project [project]'s
   /// issue [number] goes to GitHub as your comment on it, once, while it
@@ -1572,6 +1589,7 @@ abstract interface class Backend {
     ProjectId project,
     int number, {
     required String words,
+    String? repository,
   });
 
   /// Your place in project [project]'s issue [number], on all your devices
@@ -1677,7 +1695,11 @@ abstract interface class Backend {
   /// Delete, on your reply to project [project]'s issue [number] (A670's
   /// `unposted.dropReply`): it alone goes, its box as it is. Returns as
   /// [dropDraft] does.
-  Future<String?> dropIssueReply(ProjectId project, int number);
+  Future<String?> dropIssueReply(
+    ProjectId project,
+    int number, {
+    String? repository,
+  });
 
   /// Undo of [dropUnposted], [dropDraft] or [dropIssueReply], which returned
   /// [dropped]: each thing it took is back as it stood, once, however often
@@ -1687,7 +1709,11 @@ abstract interface class Backend {
   /// Keeps what project [project]'s issue [number]'s box holds as your
   /// reply, in place of one that stands, and empties the box, as the box's
   /// own Post reply does (S709), for Post's sheet to send it.
-  Future<void> keepIssueBox(ProjectId project, int number);
+  Future<void> keepIssueBox(
+    ProjectId project,
+    int number, {
+    String? repository,
+  });
 
   /// Marks [changes] of review [page] reviewed, or with [marked] false
   /// takes their marks back, for every device.
@@ -2086,6 +2112,8 @@ abstract interface class Backend {
   /// carries, asking its agent for your comment on GitHub there, which
   /// [words] may leave blank. With [sendId], it's taken once, as
   /// [noteOnPage] is. Returns its entry, which the page's thread gains too.
+  /// On the review itself, `review` for [path], it's Draft reply from the box
+  /// at its Conversation's foot (A784): its agent drafts your comment there.
   Future<PageEntry> draftOnLines(
     PageId page,
     String path,

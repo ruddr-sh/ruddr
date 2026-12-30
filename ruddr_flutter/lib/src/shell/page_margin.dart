@@ -2028,7 +2028,15 @@ class NewNoteCard extends StatelessWidget {
     this.title,
     this.answers,
     this.files,
+    this.label = newNoteLabel,
   });
+
+  /// What a screen reader calls it; none for a box that always stands, as at a
+  /// conversation's foot, whose own words say what it's on and what it writes.
+  final String? label;
+
+  /// A new note's, which opened for it.
+  static const newNoteLabel = 'A new note';
 
   /// The field of its thread's title, over what it notes on; none for none.
   final Widget? title;
@@ -2287,7 +2295,7 @@ class NewNoteCard extends StatelessWidget {
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
       child: Semantics(
         container: true,
-        label: 'A new note',
+        label: label,
         child: boxed
             ? CardGround(
                 focused: true,

@@ -37,7 +37,9 @@ part of 'decision_service.dart';
 /// ([reviewSummaryPath]). A comment you write on lines (S516) begins a
 /// note on them with no words of yours, your draft in its thread. Nothing
 /// reaches GitHub until Post review (review.md, Page 4's rules), but Add
-/// single comment, which is its comment's Post.
+/// single comment, which is its comment's Post. Your comment in its
+/// Conversation is no part of your review: it's kept and posted as an issue's
+/// reply is (A784; [_IssueGlances]).
 ///
 /// **Post review** (github.md, What Post sends; Post shows what leaves),
 /// only on your click in the app: its sheet ([sheet]) reads your pending
@@ -111,6 +113,11 @@ final class _PullGitHub {
   /// by their ids, once one lacked them ([_namedAmong]).
   final _missed = <int>{};
 
+  /// What you posted in the Conversation of each review read now, by its page's
+  /// id, since that read began, for it to take in, as GitHub may have answered
+  /// it before ([commented]; S986's rule for an issue's).
+  final _postedMeanwhile = <int, List<ReviewTalk>>{};
+
   /// Review [pageId]'s PR's own parts, as last read; null before a read.
   ReviewGitHub? readOf(int pageId) => _read[pageId];
 
@@ -136,6 +143,47 @@ final class _PullGitHub {
   /// The reads under way, waited for as the reviews close.
   Future<void> close() => Future.wait(_reads.values);
 
+  /// You posted [comment], as GitHub's API gives it, on PR [key] (A784): it's in
+  /// the Conversation of each project's review of it at once, on every device,
+  /// and stays until a read asked after it has come.
+  void commented(_IssueKey key, Map<String, Object?> comment) {
+    final said = _commentedIn(comment);
+    if (said == null) return;
+    for (final MapEntry(key: pageId, value: pull) in _pulls.entries) {
+      final (:owner, :repository, :number, url: _) = pull.address;
+      if (number != key.number ||
+          '$owner/$repository'.toLowerCase() != key.repository) {
+        continue;
+      }
+      _postedMeanwhile[pageId]?.add(said);
+      final read = _read[pageId];
+      if (read == null || _reviews._isClosed(pageId)) continue;
+      final now = _read[pageId] = _withPosted(read, [said]);
+      _reviews._tell(
+        pageId,
+        ReviewEvent(kind: ReviewEventKind.github, github: now),
+      );
+    }
+  }
+
+  /// [read] with each of [posted], yours, last in its Conversation, but one it
+  /// holds already, by the comment its address names, a PR's and an issue's
+  /// alike.
+  static ReviewGitHub _withPosted(
+    ReviewGitHub read,
+    List<ReviewTalk> posted,
+  ) {
+    String? namedIn(ReviewTalk item) => item.url?.split('#').last;
+    final held = {for (final item in read.talk) namedIn(item)};
+    return read.copyWith(
+      talk: [
+        ...read.talk,
+        for (final said in posted)
+          if (!held.contains(namedIn(said))) said,
+      ],
+    );
+  }
+
   /// Reads review [pageId]'s Conversation, GitHub's threads on its lines
   /// and your review begun on GitHub, each conditionally, with your login
   /// (S304), and tells every device once any moved. A thread's resolved
@@ -156,6 +204,7 @@ final class _PullGitHub {
     final address = pull.address;
     final repository = '/repos/${address.owner}/${address.repository}';
     final number = address.number;
+    final posted = _postedMeanwhile[pageId] = <ReviewTalk>[];
     final ReviewGitHub now;
     try {
       final timeline = await github.readPages(
@@ -193,29 +242,33 @@ final class _PullGitHub {
               timeline.items,
             )
           : const <String, List<ReviewBlameCommit>?>{};
-      now = ReviewGitHub(
-        talk: _talkOf(
-          pull.description,
-          timeline.items,
-          comments.items,
-          replaced: replaced,
-        ),
-        threads: await _namedNow(
-          pageId,
-          await _withTexts(
-            codeIn ? row.folder : null,
-            _threadsOf(
-              comments.items,
-              pendingId: pending?.id,
-              resolved: _resolved[pageId] ?? const {},
-            ),
-            comments: comments.items,
-            before: readBefore,
+      final threads = await _namedNow(
+        pageId,
+        await _withTexts(
+          codeIn ? row.folder : null,
+          _threadsOf(
+            comments.items,
+            pendingId: pending?.id,
+            resolved: _resolved[pageId] ?? const {},
           ),
-          codeIn: codeIn,
+          comments: comments.items,
+          before: readBefore,
         ),
-        pending: pending,
-        login: login,
+        codeIn: codeIn,
+      );
+      now = _withPosted(
+        ReviewGitHub(
+          talk: _talkOf(
+            pull.description,
+            timeline.items,
+            comments.items,
+            replaced: replaced,
+          ),
+          threads: threads,
+          pending: pending,
+          login: login,
+        ),
+        posted,
       );
     } on GitHubException catch (error) {
       _decisions._log(
@@ -559,18 +612,7 @@ query($ids: [ID!]!) {
             ),
           );
         case 'commented':
-          final at = _time(event['created_at']);
-          if (at == null) continue;
-          talk.add(
-            ReviewTalk(
-              kind: ReviewTalkKind.comment,
-              who: _loginOf(event['user']),
-              avatarUrl: _avatarOf(event['user']),
-              at: at,
-              body: _words(event['body']),
-              url: event['html_url'] as String?,
-            ),
-          );
+          if (_commentedIn(event) case final said?) talk.add(said);
         case 'reviewed':
           // A pending review isn't submitted, and only its author sees it
           // (github.md, Whose move): it's [ReviewGitHub.pending].
@@ -620,6 +662,21 @@ query($ids: [ID!]!) {
     }
     return talk;
   }
+
+  /// [comment] on a PR's Conversation, as its timeline and GitHub's API both
+  /// give one; null for one with no time.
+  static ReviewTalk? _commentedIn(Map<String, Object?> comment) =>
+      switch (_time(comment['created_at'])) {
+        final at? => ReviewTalk(
+          kind: ReviewTalkKind.comment,
+          who: _loginOf(comment['user']),
+          avatarUrl: _avatarOf(comment['user']),
+          at: at,
+          body: _words(comment['body']),
+          url: comment['html_url'] as String?,
+        ),
+        null => null,
+      };
 
   /// GitHub's threads on a PR's lines, of its review [comments]: each
   /// first comment with its replies, in the order GitHub lists the first
@@ -1387,6 +1444,10 @@ query($ids: [ID!]!) {
   /// reaches GitHub before. Its [sendId] is taken once (S491). Returns its
   /// entry.
   ///
+  /// On the review itself, [path] its [reviewItselfPath], it's Draft reply from
+  /// the box at the Conversation's foot, which asks for your comment there
+  /// (A784): it [takes] that box's draft, as an issue's does ([PageService.note]).
+  ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
   /// a review of no PR, or one closed with its PR, a [path] of no file's
   /// lines, or lines its commit's file doesn't have, an image or a chip
@@ -1399,6 +1460,7 @@ query($ids: [ID!]!) {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    int? takes,
   }) async {
     await _decisions._read.future;
     _pullReviewOf(pageId);
@@ -1414,6 +1476,7 @@ query($ids: [ID!]!) {
       chips: chips,
       sendId: sendId,
       draft: true,
+      takes: takes,
     );
   }
 

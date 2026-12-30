@@ -75,6 +75,7 @@ String closedFirst(String pc, SendTo to, {bool firstNote = false}) {
     return '$closed You can send it again: it counts once.';
   }
   final where = switch (to) {
+    ToIssueReply(onPull: true) => 'pull request',
     ToIssueReply() || ToIssue() || ToPress() => 'issue',
     ToNote() || ToNewIssue() => 'note',
     ToFileLines(drawnIn: null) => 'file',

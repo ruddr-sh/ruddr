@@ -609,19 +609,22 @@ final class ReviewService {
 
   /// Keeps [words] as your reply to project [projectId]'s issue [number],
   /// its one draft, for every device (S569), in place of the one that waits, or
-  /// with [joins] under it (A620): nothing reaches GitHub.
+  /// with [joins] under it (A620), and the draft of its box that it [takes]
+  /// goes (A784): nothing reaches GitHub.
   Future<void> replyToIssue(
     int projectId,
     int number,
     String words, {
     String? repository,
     bool joins = false,
+    int? takes,
   }) => _glances.reply(
     projectId,
     number,
     words,
     repository: repository,
     joins: joins,
+    takes: takes,
   );
 
   /// The words in project [projectId]'s issue [number]'s box become your
@@ -2791,7 +2794,9 @@ final class ReviewService {
   /// Draft comment from a new note's card on [path]'s lines of PR review
   /// [pageId] at [address] (S516; [_PullGitHub.draftOnLines]): your note
   /// on them, its [text], [images] and [chips], asking its agent for your
-  /// comment on GitHub, its [sendId] taken once. Returns its entry.
+  /// comment on GitHub, its [sendId] taken once; or, on the review itself, for
+  /// your comment in its PR's Conversation, whose box's draft it [takes]
+  /// (A784). Returns its entry.
   Future<PageEntry> draftOnLines(
     int pageId,
     String path,
@@ -2800,6 +2805,7 @@ final class ReviewService {
     List<ChatImage> images = const [],
     List<MessageChip> chips = const [],
     String? sendId,
+    int? takes,
   }) => _github.draftOnLines(
     pageId,
     path,
@@ -2808,6 +2814,7 @@ final class ReviewService {
     images: images,
     chips: chips,
     sendId: sendId,
+    takes: takes,
   );
 
   /// Sets what review [pageId]'s GitHub threads' boxes write, [box] Note or

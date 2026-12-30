@@ -24,6 +24,7 @@ import '../support/pull_asks.dart';
 import '../support/pull_requests.dart' show startOnHarbor;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/sign_in.dart' show clickAndSettle;
@@ -660,7 +661,7 @@ void main() {
   });
 
   group(
-    "Given PR #212's Conversation at its foot, nothing drafted of your review, the server at the app's build,",
+    "Given PR #212's Conversation at its foot, a comment of your review drafted and no word for the whole of it, the server at the app's build,",
     () {
       late FakeBackend backend;
 
@@ -675,7 +676,11 @@ void main() {
         await takeListToFoot(tester, conversation);
       }
 
-      setUp(() => backend = PullReview.backend());
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+        ),
+      );
 
       testWidgets(
         'when Draft comment is clicked, its answer lost, and again before the server takes the first, '

@@ -25,6 +25,7 @@ import '../support/pages.dart' show letPageSettle;
 import '../support/phone.dart' show phoneDrawing;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/system.dart';
 
@@ -77,14 +78,16 @@ Future<void> showStagedOnThePhone(
   await settle(tester);
 }
 
-/// PR #212's Conversation at its foot in [brightness], Draft comment's
-/// answer lost past its wait.
+/// PR #212's Conversation at its foot in [brightness], a comment of your review
+/// drafted, Draft comment's answer lost past its wait.
 Future<void> showDraftOnItsWay(
   WidgetTester tester,
   Brightness brightness,
 ) async {
   setSystemBrightness(tester, brightness);
-  final backend = PullReview.backend();
+  final backend = PullReview.backend(
+    thread: [ReviewPage.note, PullReview.lineDrafted],
+  );
   loseNextAnswer(backend);
   await startWithReview(
     tester,
@@ -158,7 +161,7 @@ void main() {
   });
 
   testWidgets(
-    "Given PR #212's Conversation open at its foot in the light theme, "
+    "Given PR #212's Conversation open at its foot in the light theme, a comment of your review drafted, "
     'when Draft comment is clicked, its answer lost, 10 s pass and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
@@ -174,7 +177,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's Conversation open at its foot in the dark theme, "
+    "Given PR #212's Conversation open at its foot in the dark theme, a comment of your review drafted, "
     'when Draft comment is clicked, its answer lost, 10 s pass and the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {

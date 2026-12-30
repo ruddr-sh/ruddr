@@ -11,8 +11,9 @@ import 'time_order.dart';
 // each issue of a project that holds something waiting for Post, which its
 // PRs and Issues views list under Unposted.
 
-/// What a row's writes are: your review of a pull request, in its project's
-/// PRs, or your reply to an issue, in its Issues.
+/// What a row's writes are: your review of a pull request, with your comment in
+/// its Conversation (A784), in its project's PRs, or your reply to an issue, in
+/// its Issues.
 enum UnpostedKind {
   review('Post review…', 'Review deleted'),
   reply('Post reply…', 'Reply deleted');
@@ -31,8 +32,9 @@ enum UnpostedState { open, merged, closed }
 
 /// What waits for Post on one pull request, or one issue, all of it: your
 /// comments on its lines, your replies in its threads and your summary, kept
-/// here, and whether you began a review on GitHub too; or your reply to the
-/// issue. With its number, title and author, as its lane's row has them.
+/// here, and whether you began a review on GitHub too, and your comment in its
+/// Conversation (A784); or your reply to the issue. With its number, title and
+/// author, as its lane's row has them.
 @immutable
 class Unposted {
   const Unposted({
@@ -57,6 +59,7 @@ class Unposted {
     this.byChat,
     this.by,
     this.inBox = false,
+    this.comment = false,
   });
 
   /// The row's own on the server, the same while something waits there.
@@ -81,7 +84,7 @@ class Unposted {
   final UnpostedState state;
 
   /// Whether Post would take it now: not for a review whose pull request
-  /// merged or closed.
+  /// merged or closed, but for a [comment] there, which GitHub takes still.
   final bool posts;
 
   /// Its review's page, which holds what's kept here; null for a review
@@ -111,8 +114,30 @@ class Unposted {
   final ChatId? byChat;
   final String? by;
 
-  /// Whether a reply is still in its issue's box, not kept on its card.
+  /// Whether a reply, or a [comment], is still in its box, not kept on its
+  /// card.
   final bool inBox;
+
+  /// Whether your comment in the pull request's Conversation waits, with your
+  /// review or alone (A784); false from a server before it.
+  final bool comment;
+
+  /// Whether anything of your review waits, here or begun on GitHub.
+  bool get _reviews => comments > 0 || replies > 0 || summary || begun;
+
+  /// Whether its Post is Post review's: while anything of your review waits and
+  /// its pull request is open. Post reply's otherwise, for your reply or your
+  /// [comment].
+  bool get postsReview =>
+      kind == UnpostedKind.review &&
+      (!comment || _reviews && state == UnpostedState.open);
+
+  /// What opens Post's sheet for it.
+  String get postLabel => (postsReview ? kind : UnpostedKind.reply).postLabel;
+
+  /// What the toast says once it's deleted, all that's kept here at once.
+  String get deletedLabel =>
+      (comment && kept == 1 ? UnpostedKind.reply : kind).deletedLabel;
 
   /// What stays of a review begun on GitHub once nothing of it is kept
   /// here.
@@ -135,7 +160,8 @@ class Unposted {
   /// How many things of yours are kept here.
   int get kept => switch (kind) {
     UnpostedKind.reply => 1,
-    UnpostedKind.review => comments + replies + (summary ? 1 : 0),
+    UnpostedKind.review =>
+      comments + replies + (summary ? 1 : 0) + (comment ? 1 : 0),
   };
 
   /// How its author is named, you for yours; null where it isn't known.
@@ -176,7 +202,8 @@ class Unposted {
       other.writtenAt == writtenAt &&
       other.byChat == byChat &&
       other.by == by &&
-      other.inBox == inBox;
+      other.inBox == inBox &&
+      other.comment == comment;
 
   @override
   int get hashCode => Object.hashAll([
@@ -201,6 +228,7 @@ class Unposted {
     byChat,
     by,
     inBox,
+    comment,
   ]);
 }
 
@@ -215,7 +243,8 @@ List<Unposted> inWrittenOrder(Iterable<Unposted> rows) =>
     });
 
 /// What waits on [row] (page 122's What waits): "6 comments, 2 replies, a
-/// summary", or "Your reply"; of a review begun on GitHub alone, its
+/// summary", your comment in its Conversation as "a comment" after them
+/// (A784), or "Your reply"; of a review begun on GitHub alone, its
 /// comments where they're known, else "Your review".
 String unpostedLabel(Unposted row) {
   if (row.kind == UnpostedKind.reply) return 'Your reply';
@@ -229,6 +258,7 @@ String unpostedLabel(Unposted row) {
     if (row.comments > 0) countLabel(row.comments, 'comment'),
     if (row.replies > 0) countLabel(row.replies, 'reply', 'replies'),
     if (row.summary) 'a summary',
+    if (row.comment) 'a comment',
   ].join(', ');
   return label[0].toUpperCase() + label.substring(1);
 }

@@ -88,7 +88,8 @@ class FollowsFoot extends StatefulWidget {
     this.thread,
     this.yours = const {},
     required Widget this.child,
-  }) : slivers = null;
+  }) : slivers = null,
+       controller = null;
 
   /// It over [slivers], which it lays out as they scroll into view: it
   /// fills its room, rather than growing as tall as they are.
@@ -103,6 +104,7 @@ class FollowsFoot extends StatefulWidget {
     this.toFoot,
     this.onToFoot,
     this.onAway,
+    this.controller,
     required List<Widget> this.slivers,
   }) : child = null,
        spot = null,
@@ -163,6 +165,10 @@ class FollowsFoot extends StatefulWidget {
   /// What your own presses did that it shows, besides what you sent
   /// ([StillList.yours]).
   final Set<Object> yours;
+
+  /// Its scroll, where what holds it moves it too, as a pull request's
+  /// Conversation goes to an answer in it; its own for null.
+  final WheelGlideController? controller;
 
   final EdgeInsetsGeometry? padding;
   final Widget? child;
@@ -319,7 +325,7 @@ class _FollowsFootState extends State<FollowsFoot> {
     super.dispose();
   }
 
-  ScrollController get _controller => _scroll ?? _own;
+  ScrollController get _controller => _scroll ?? widget.controller ?? _own;
 
   /// Where its scroll stands, each of [_controller]'s.
   WheelGlidePosition get _position =>

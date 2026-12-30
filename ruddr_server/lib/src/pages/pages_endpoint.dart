@@ -355,7 +355,8 @@ class PagesEndpoint extends Endpoint {
   /// written there since. An app built before A622 never says so. Else it
   /// [takes] the draft of that number, as the device that sent it knew the box,
   /// and one written since on another stays (S832); from an app before that, the
-  /// one that stands.
+  /// one that stands. One on a PR's review itself that [takes] a draft is from
+  /// the box at the foot of its PR's Conversation, and takes that one (A784).
   Future<PageEntry> note(
     Session session,
     int pageId,

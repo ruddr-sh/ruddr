@@ -938,6 +938,11 @@ class ReviewsEndpoint extends Endpoint {
   /// [sendId], the app's id for it, it's taken once (S491). An agent's
   /// process is refused.
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
+  ///
+  /// On the review itself, `review` for [path] and no [address], it's Draft
+  /// reply from the box at the foot of its PR's Conversation (A784): its agent
+  /// drafts your comment there, which waits for Post reply, and it [takes] that
+  /// box's draft of that number, as `pages.note` takes an issue's.
   Future<PageEntry> draftOnLines(
     Session session,
     int pageId,
@@ -948,6 +953,7 @@ class ReviewsEndpoint extends Endpoint {
     List<MessageChip>? chips,
     String? sendId,
     DraftPlace? box,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -960,6 +966,7 @@ class ReviewsEndpoint extends Endpoint {
         images: images ?? const [],
         chips: chips ?? const [],
         sendId: sendId,
+        takes: takes,
       ),
     );
   });

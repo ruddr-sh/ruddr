@@ -8,20 +8,24 @@ import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/machine.dart' show Machine;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show reviewAskOf;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
-import 'package:ruddr_flutter/src/shell/issue_glance.dart' show PostReplyButton;
+import 'package:ruddr_flutter/src/shell/draft_in_place.dart' show DraftInPlace;
+import 'package:ruddr_flutter/src/shell/issue_glance.dart'
+    show IssueBox, IssueReplyCard, PostReplyButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
+import 'package:ruddr_flutter/src/model/pull_request.dart' show IssueReply;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 
 import '../support/app.dart' show FakeFrame, deliver, pumpApp, showChat;
 import '../support/begun.dart' show heldIn;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/cut_off.dart';
-import '../support/fixtures.dart' show ChatState;
+import '../support/fixtures.dart' show ChatState, MadeUp;
 import '../support/handed_view.dart' show closeRuddr;
 import '../support/issue_threads.dart';
 import '../support/issues.dart' show HarborIssues, clickInStart, inStartSheet;
 import '../support/keys.dart' show pressKey;
 import '../support/motion.dart' show settle;
+import '../support/phone_issues.dart' show openLocalDatabaseOnPhone;
 import '../support/pressed.dart';
 import '../support/pull_asks.dart';
 import '../support/pull_requests.dart' show inIssue;
@@ -478,6 +482,82 @@ void main() {
             replies: repliesWaiting(tester).join(' / '),
           ),
           (words: '', replies: note),
+        );
+      },
+    );
+
+    testWidgets(
+      'when your comment is kept as your reply there, the connection lost right after, and the issue is opened on the phone, '
+      'then the box holds nothing there, and the reply waits (A784).',
+      (tester) async {
+        await opensIssue(tester);
+        await turnBoxTo(tester, BoxSwitch.commentLabel);
+        await writeInBox(tester, note);
+        await tester.pump(draftPause);
+        server.issueDraftsUnreached = true;
+        await tester.tap(inIssue(find.text(PostReplyButton.label)));
+        await deliver(tester);
+        await closeWindow(tester);
+
+        await openLocalDatabaseOnPhone(
+          tester,
+          server,
+          overrides: cutOffStart(server, sends: SendsOnDevice()),
+        );
+
+        expect(
+          (
+            rests: inIssue(find.text(IssueBox.hint)).evaluate().length,
+            replies: repliesWaiting(tester).join(' / '),
+          ),
+          (rests: 1, replies: note),
+        );
+      },
+    );
+
+    testWidgets(
+      'when your reply that waits is edited there and saved, the connection lost right after, and the issue is opened on the phone, '
+      'then the box holds nothing there, and the reply waits as edited (A784).',
+      (tester) async {
+        server.tellIssue(
+          MadeUp.harbor.id,
+          HarborIssues.localDatabaseGlance.replied(
+            IssueReply(
+              words: 'It needs a test.',
+              at: DateTime(2026, 11, 6, 14),
+            ),
+          ),
+        );
+        await opensIssue(tester);
+        await editReply(tester);
+        final card = inIssue(find.byType(IssueReplyCard));
+        await tester.enterText(
+          find.descendant(of: card, matching: find.byType(EditableText)),
+          note,
+        );
+        await tester.pump(draftPause);
+        server.issueDraftsUnreached = true;
+        await tester.tap(
+          find.descendant(
+            of: card,
+            matching: find.text(DraftInPlace.saveLabel),
+          ),
+        );
+        await deliver(tester);
+        await closeWindow(tester);
+
+        await openLocalDatabaseOnPhone(
+          tester,
+          server,
+          overrides: cutOffStart(server, sends: SendsOnDevice()),
+        );
+
+        expect(
+          (
+            rests: inIssue(find.text(IssueBox.hint)).evaluate().length,
+            replies: repliesWaiting(tester).join(' / '),
+          ),
+          (rests: 1, replies: note),
         );
       },
     );

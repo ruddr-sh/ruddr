@@ -52,6 +52,7 @@ import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'pc_press.dart';
 import 'review_code.dart' show CodeLines;
+import 'review_conversation.dart' show DraftSummaryButton;
 import 'review_state.dart';
 import 'review_steps.dart' show reviewEarlyProvider;
 import 'standing_card.dart';
@@ -63,9 +64,26 @@ import 'time.dart' show clockProvider;
 // which reads what it sends again from GitHub as it opens and sends it on your
 // click.
 
+/// Who opened [review]'s pull request, by their GitHub login; null until its
+/// Conversation is read.
+String? _openedBy(Review? review) => review?.github?.talk
+    .where((item) => item.kind == ReviewTalkKind.description)
+    .firstOrNull
+    ?.who;
+
+/// Whether [review]'s pull request is somebody else's, as its Conversation and
+/// your login on GitHub say; false while either isn't known.
+bool _anothers(Review review) =>
+    switch ((_openedBy(review), review.github?.login)) {
+      (final author?, final login?) => !sameLogin(author, login),
+      _ => false,
+    };
+
 /// Post review, on a PR's review (review.md, *Its head*): in ink with round
 /// ends, as Send (p4 A), counting the comments on lines and the replies it
-/// sends ([ReviewToPost]), faded while nothing waits. It opens the review's
+/// sends ([ReviewToPost]). On a PR of yours it's faded while nothing waits; on
+/// somebody else's it opens with nothing drafted too, so that you can approve
+/// at once (A784; design page 153). It opens the review's
 /// one Post card ([ReviewPostSheetHost]) from itself, and closes it, a sheet on
 /// the phone; as [wide] as its place at a phone's list's foot (round 2's
 /// `pfoot`), or the code's, where [onPress] goes back to the sheet; [small] at
@@ -117,7 +135,7 @@ class PostReviewButton extends ConsumerWidget {
       small: small,
       wide: wide,
       count: toPost.count > 0 ? toPost.count : null,
-      onPressed: toPost.waits
+      onPressed: toPost.waits || _anothers(review)
           ? onPress ?? () => _PostAsks.of(context)?.ask(context)
           : null,
     );
@@ -524,6 +542,9 @@ class PostKeeps extends Notifier<PostKept> {
 /// summary and verdict are yours until GitHub confirms a Post, the card closed
 /// or not ([PostKept]): the summary is seeded as drafted as it opens, and no
 /// read, refusal or failure after touches either (the owner's ruling on A190).
+/// While none is drafted and its box is empty, Draft comment stands in it
+/// ([DraftSummaryButton]; A784), and what its agent drafts then comes into the
+/// box, unless you've written there by then.
 class PostReviewSheet extends HookConsumerWidget {
   const PostReviewSheet({
     super.key,
@@ -605,10 +626,7 @@ class PostReviewSheet extends HookConsumerWidget {
     final thread = ref.watch(pageViewProvider(page)).value?.thread;
     // A PR of yours posts as a comment: GitHub takes no other verdict of
     // its author.
-    final author = review?.github?.talk
-        .where((item) => item.kind == ReviewTalkKind.description)
-        .firstOrNull
-        ?.who;
+    final author = _openedBy(review);
     bool yoursIn(ReviewPostSheet sheet) =>
         author != null && sameLogin(author, sheet.login);
     ReviewVerdict chosenIn(ReviewPostSheet sheet) =>
@@ -626,10 +644,22 @@ class PostReviewSheet extends HookConsumerWidget {
       again: _useChanges(review, thread),
       read: () => backend.reviewPostSheet(page),
       onRead: (sheet) {
-        if (seeded.value) return;
+        final now = sheet.review.summary ?? '';
+        if (seeded.value) {
+          // The first drafted since it opened, into a box with none of yours:
+          // the box is told, as it reads what it starts from but once.
+          final had = keeps.drafted ?? '';
+          if (now.isEmpty ||
+              had.isNotEmpty ||
+              words.read(ref).trim().isNotEmpty) {
+            return;
+          }
+          ref.read(composerDraftsProvider.notifier).take(summaryKey, now);
+          keeps.drafted = now;
+          return;
+        }
         seeded.value = true;
         if (left == null) scrollBack();
-        final now = sheet.review.summary ?? '';
         // One you emptied stays empty, until another is drafted while the card
         // is closed.
         if (!edited.value &&
@@ -704,6 +734,10 @@ class PostReviewSheet extends HookConsumerWidget {
       body: (sheet, room, post) {
         final yours = yoursIn(sheet);
         final files = _postFilesOf(sheet);
+        final asksDraft =
+            review?.closed == null &&
+            (sheet.review.summary ?? '').trim().isEmpty &&
+            summary.trim().isEmpty;
         return [
           PostInset(
             child: Align(
@@ -748,6 +782,13 @@ class PostReviewSheet extends HookConsumerWidget {
                       enterSends: false,
                       onEnter: post,
                       ground: palette.page,
+                      foot: (_) => Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        heightFactor: 1,
+                        child: DraftSummaryButton(page: page),
+                      ),
+                      footAtRest: true,
+                      footGone: !asksDraft,
                     ),
                   ),
                 ),
@@ -869,6 +910,7 @@ class PostSheet<T extends Object> extends HookWidget {
     required this.wordsOf,
     required this.goesAs,
     required this.post,
+    this.onPosted,
     required this.close,
     required this.body,
   });
@@ -889,6 +931,10 @@ class PostSheet<T extends Object> extends HookWidget {
   /// Your GitHub face, by its address and your login, and what stands by it.
   final ({String login, String? url, String label}) Function(T sheet) goesAs;
   final Future<void> Function(T sheet) post;
+
+  /// Told once GitHub has it and the card closed, which gave the keys back to
+  /// what had them as it opened; not of a card you closed.
+  final VoidCallback? onPosted;
   final VoidCallback close;
 
   /// What it lists of the sheet read, in a view [room] tall, no box in it
@@ -953,6 +999,7 @@ class PostSheet<T extends Object> extends HookWidget {
       }
       if (!context.mounted) return;
       close();
+      onPosted?.call();
     }
 
     const couldnt = "Couldn't read what Post sends";

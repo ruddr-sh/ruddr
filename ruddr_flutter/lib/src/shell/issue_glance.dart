@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_client/review_notes.dart' show reviewItselfPath;
 import 'package:ruddr_client/waits_for_post.dart'
     show editsBeside, wordsAloneOnGitHub;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
@@ -12,7 +13,7 @@ import '../backend/backend.dart';
 import '../model/box_draft.dart';
 import '../model/chat.dart' show ChatDraft, ChatId;
 import '../model/count_label.dart';
-import '../model/page.dart' show AgentPage;
+import '../model/page.dart' show AgentPage, PageId;
 import '../model/project.dart';
 import '../model/pull_request.dart';
 import '../model/review.dart' show ReviewBox;
@@ -74,7 +75,7 @@ import 'review_code.dart' show kindColourOf;
 import 'review_conversation.dart'
     show DraftedBy, OnTalkLine, ReviewConversation, TalkCard, WaitsCard;
 import 'send_to.dart';
-import 'sent_once.dart' show goingProvider, unshownGoing;
+import 'sent_once.dart' show goingProvider, serverAsNewProvider, unshownGoing;
 import 'time.dart';
 
 // An issue a pull request closes, at a glance (A397; github-prs/p4 A;
@@ -115,6 +116,37 @@ class IssueFollow extends KeptFollow<(ProjectId, int), IssueGlance> {
     ref.watch(projectGitHubProvider(key.$1));
     return ref.watch(backendProvider).watchIssue(key.$1, key.$2);
   }
+}
+
+/// What each pull request's Conversation last told of its box, for the
+/// window's life, by that box ([pullAnswersProvider]).
+final _pullAnswersKeptProvider = Provider<Map<IssueReplyBox, IssueGlance>>(
+  (_) => {},
+);
+
+/// What you wrote for the Conversation of a pull request, known by its box
+/// ([PullTalk.box]), as the server keeps it (A784): your comment that waits for
+/// Post, the box's draft and your login, by the issue's own read, since GitHub
+/// numbers the two alike. What people said there is its review's.
+final pullAnswersProvider = NotifierProvider.autoDispose
+    .family<PullAnswers, AsyncValue<IssueGlance>, IssueReplyBox>(
+      PullAnswers.new,
+    );
+
+/// Follows a pull request's box while its Conversation shows, as an issue is
+/// followed ([IssueFollow]), but of its own repository, whichever its project
+/// reads.
+class PullAnswers extends KeptFollow<IssueReplyBox, IssueGlance> {
+  PullAnswers(super.key);
+
+  @override
+  Map<IssueReplyBox, IssueGlance> get kept =>
+      ref.read(_pullAnswersKeptProvider);
+
+  @override
+  Stream<IssueGlance> follow() => ref
+      .watch(backendProvider)
+      .watchIssue(key.project, key.number, repository: key.repository);
 }
 
 /// The issue a project's PRs or Issues view shows at a glance: its number,
@@ -836,6 +868,43 @@ class _NoteWith extends ConsumerWidget {
   }
 }
 
+/// The Conversation of a pull request, whose box is an issue's (A784; design
+/// page 153): the [number] GitHub knows it by among its [repository]'s issues,
+/// whichever its [project] reads; its review's [page], where a note from the
+/// box goes on the review itself, as + Note's does (S206); and the [chat] whose
+/// agent has that review, none while none does.
+@immutable
+final class PullTalk {
+  const PullTalk({
+    required this.project,
+    required this.repository,
+    required this.number,
+    required this.page,
+    this.chat,
+  });
+
+  final ProjectId project;
+  final String repository;
+  final int number;
+  final PageId page;
+  final ChatId? chat;
+
+  /// The box its words are in.
+  IssueReplyBox get box => IssueReplyBox(project, repository, number);
+
+  @override
+  bool operator ==(Object other) =>
+      other is PullTalk &&
+      other.project == project &&
+      other.repository == repository &&
+      other.number == number &&
+      other.page == page &&
+      other.chat == chat;
+
+  @override
+  int get hashCode => Object.hash(project, repository, number, page, chat);
+}
+
 /// The key the box of project [project]'s issue [number] keeps its words
 /// by, among the message boxes' words, and on the server for every device:
 /// with the [repository] it reads, as another one's issue of that number
@@ -1378,10 +1447,17 @@ String _replyId(IssueReply reply) => reply.at.toUtc().toIso8601String();
 /// Whether your reply to [issue], of [project], is being edited where it
 /// waits, for the view whose box isn't drawn meanwhile. Posted or deleted on
 /// another device, what you had changed goes to that box, on Comment
-/// ([useDraftEdit]).
-bool useIssueReplyEdit(WidgetRef ref, ProjectId project, IssueGlance? issue) {
+/// ([useDraftEdit]). A pull request's, in its Conversation, is of its own
+/// [repository] ([PullTalk]).
+bool useIssueReplyEdit(
+  WidgetRef ref,
+  ProjectId project,
+  IssueGlance? issue, {
+  String? repository,
+}) {
   final number = issue?.number;
-  final repository = ref.watch(projectGitHubProvider(project));
+  final reads = ref.watch(projectGitHubProvider(project));
+  repository ??= reads;
   final reply = issue?.reply;
   final into = issueReplyBoxOf(project, repository, number ?? 0);
   return useDraftEdit(
@@ -1421,18 +1497,21 @@ class _RepliesSaving
 /// issue, opened*): Draft, Your reply, and drafted by its agent, with its
 /// face, while its agent's words stand ([DraftedBy]; n33); its pencil, which
 /// edits it where it stands ([DraftInPlace]; L727), and Delete, which puts it
-/// away; its words; and Post reply, which opens Post's sheet.
+/// away; its words; and Post reply, which opens Post's sheet. In a pull
+/// request's Conversation, [pull], it's your comment there (A784).
 class IssueReplyCard extends ConsumerWidget {
   const IssueReplyCard({
     super.key,
     required this.project,
     required this.issue,
     required this.reply,
+    this.pull,
   });
 
   final ProjectId project;
   final IssueGlance issue;
   final IssueReply reply;
+  final PullTalk? pull;
 
   /// Its title, and what its trash says.
   static const title = 'Your reply';
@@ -1442,7 +1521,8 @@ class IssueReplyCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final by = reply.byChat;
     final number = issue.number;
-    final repository = ref.watch(projectGitHubProvider(project));
+    final reads = ref.watch(projectGitHubProvider(project));
+    final repository = pull?.repository ?? reads;
     final box = _issueDraftBox(project, repository, number);
     final id = _replyId(reply);
     final editing = ref.watch(draftEditedIn(box)) != null;
@@ -1472,7 +1552,11 @@ class IssueReplyCard extends ConsumerWidget {
         ref
             .read(noteToastProvider.notifier)
             .deleteUnposted(
-              (backend) => backend.dropIssueReply(project, issue.number),
+              (backend) => backend.dropIssueReply(
+                project,
+                number,
+                repository: pull?.repository,
+              ),
               said: UnpostedKind.reply.deletedLabel,
               line: reply.words,
               within: within,
@@ -1482,7 +1566,7 @@ class IssueReplyCard extends ConsumerWidget {
       body: editing
           // For the chat that works on it, as the issue's box is.
           ? MentionsFor(
-              chat: issue.chat,
+              chat: pull?.chat ?? issue.chat,
               note: true,
               project: project,
               child: DraftInPlace(
@@ -1499,13 +1583,18 @@ class IssueReplyCard extends ConsumerWidget {
               child: DecisionText(saving ?? reply.words),
             ),
       // While it's edited, its foot is the box's, Cancel and Save.
-      foot: [if (!editing) PostReplyButton(project: project, number: number)],
+      foot: [
+        if (!editing)
+          PostReplyButton(project: project, number: number, pull: pull),
+      ],
     );
   }
 
   /// Keeps [words], from [box], as your reply over [over], the one that
-  /// stood. The server lets go of what the issue's box holds as it keeps a
-  /// reply (S591), so what stands there is written again after it.
+  /// stood, naming the draft of it they are, which the server lets go of in
+  /// the same call, for every device (A784). One from before that lets go of
+  /// none of it, nor keeps what the issue's box holds, so this device writes
+  /// both after it.
   Future<void> _saveReply(
     WidgetRef ref,
     KeptBox box,
@@ -1518,34 +1607,39 @@ class IssueReplyCard extends ConsumerWidget {
     final saves = ref.read(_repliesSavingProvider.notifier);
     final issues = issueReplyBoxOf(
       project,
-      ref.read(projectGitHubProvider(project)),
+      pull?.repository ?? ref.read(projectGitHubProvider(project)),
       issue.number,
     );
-    final held = sync.holds(issues).holds;
+    final takes = ref.read(serverAsNewProvider);
+    final sends = sync.sending(box);
     saves.saving(box, over: over, words: words);
     try {
-      final going = keeps.until(
+      await keeps.until(
         // Should the app close on it, its words are back in their box, open
         // over that reply (A635).
         keeps.made(
-          ToIssueReply(project, issue.number),
+          ToIssueReply(project, issue.number, onPull: pull != null),
           from: box,
           beside: jsonEncode({editsBeside: over}),
           words: words,
         ),
-        (_) => sync.sendFrom(
-          issues,
-          () => backend.replyToIssue(project, issue.number, words),
+        (_) => sends(
+          (place) => backend.replyToIssue(
+            project,
+            issue.number,
+            words,
+            repository: pull?.repository,
+            box: place,
+          ),
         ),
         from: box,
-        draft: sync.asSent(box),
+        draft: sends.draft,
       );
-      if (held) sync.typed(issues);
-      await going;
     } catch (_) {
       saves.refused(box);
       rethrow;
     }
+    if (takes) return;
     sync
       ..typed(issues)
       // Its own box is let go of with nothing in it.
@@ -1586,18 +1680,21 @@ class IssueLabel extends StatelessWidget {
 /// ([PostReplySheet]; A725): on the card the reply waits on, for that reply;
 /// in the box, [keep] keeps the box's words as your reply, through the box's
 /// one send, as Enter does, and only while they're [written], the box
-/// opening Post's card, since the button goes with the words.
+/// opening Post's card, since the button goes with the words. In a pull
+/// request's Conversation, [pull], it's for your comment there (A784).
 class PostReplyButton extends StatelessWidget {
   const PostReplyButton({
     super.key,
     required this.project,
     required this.number,
+    this.pull,
     this.keep,
     this.written = true,
   });
 
   final ProjectId project;
   final int number;
+  final PullTalk? pull;
 
   /// Keeps what the box holds as your reply and opens the sheet, as its send
   /// does ([BoxTools.send]); none for the reply that waits, whose card opens
@@ -1621,8 +1718,13 @@ class PostReplyButton extends StatelessWidget {
       toEnd: true,
       needs: PostReplySheet.needs,
       anchor: (context, toggle) => button(toggle),
-      panel: (context, close) =>
-          PostReplySheet(project: project, number: number, close: close),
+      panel: (context, close) => PostReplySheet(
+        project: project,
+        number: number,
+        repository: pull?.repository,
+        onPull: pull != null,
+        close: close,
+      ),
     );
   }
 }
@@ -1661,6 +1763,14 @@ class IssueBoxSide extends Notifier<ReviewBox?> {
 
   /// The side is the box's own again.
   void reset() => state = null;
+
+  /// Closes its box to its line; none while it doesn't stand.
+  VoidCallback? rests;
+
+  /// Your reply from it is on GitHub, wherever you posted it: its box closes
+  /// to its line, as a comment is done with once it's posted (design page
+  /// 153's `#posted`).
+  void posted() => rests?.call();
 }
 
 /// The side [issue]'s box opens on (A473's rule; S591): [chosen], the one
@@ -1716,17 +1826,23 @@ void useIssueDraft(WidgetRef ref, IssueReplyBox box, ChatDraft? draft) {
 /// Comment hold one text, which the server keeps for every device
 /// ([IssueReplyBox]). At rest it's one line, its buttons coming once you're
 /// in it.
+///
+/// At the foot of a pull request's Conversation it's the same box, [pull]
+/// (A784; design page 153): on Comment as it opens, GitHub keeping a comment of
+/// its own there, no part of your review; its Note goes on the review itself,
+/// as + Note's does, with an agent on the review or waiting for one.
 class IssueBox extends HookConsumerWidget {
   const IssueBox({
     super.key,
     required this.project,
     required this.number,
     required this.issue,
-    required this.onFirstNote,
+    this.onFirstNote,
     this.typeIn,
     this.onNoted,
     this.onNoting,
     this.page,
+    this.pull,
     this.onDone,
     this.onPost,
   });
@@ -1734,6 +1850,10 @@ class IssueBox extends HookConsumerWidget {
   final ProjectId project;
   final int number;
   final IssueGlance? issue;
+
+  /// The pull request whose Conversation it stands at the foot of; none for an
+  /// issue's.
+  final PullTalk? pull;
 
   /// An ask to take the keys ([MessageBox.typeIn]), as the phone's sheet
   /// that holds it opens.
@@ -1763,11 +1883,13 @@ class IssueBox extends HookConsumerWidget {
   final AgentPage? page;
 
   /// Your first note, while no chat works on the issue: Start's sheet asks
-  /// who answers it.
-  final ValueChanged<FirstNoteOn> onFirstNote;
+  /// who answers it. None in a pull request's Conversation, whose review keeps
+  /// your note until an agent takes it (S567).
+  final ValueChanged<FirstNoteOn>? onFirstNote;
 
   /// What it notes on, as its head says it, and what it says while empty.
   static const onLabel = 'the issue';
+  static const onPullLabel = 'the pull request';
   static const hint = 'Write a comment for GitHub';
 
   /// What its Send note says.
@@ -1783,8 +1905,10 @@ class IssueBox extends HookConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final repository = ref.watch(projectGitHubProvider(project));
-    final box = issueReplyBoxOf(project, repository, number);
+    final pull = this.pull;
+    final reads = ref.watch(projectGitHubProvider(project));
+    final box = pull?.box ?? issueReplyBoxOf(project, reads, number);
+    final element = pull == null ? onLabel : onPullLabel;
     final focus = useFocusNode();
     // What opens Post's sheet, once Post reply kept the box's words.
     final posts = useState<Object?>(null);
@@ -1815,6 +1939,18 @@ class IssueBox extends HookConsumerWidget {
       sides.shown = side;
       return null;
     }, [sides, side]);
+    // Once what you wrote is posted, the keys Post's card gave back to it go,
+    // and its buttons with them, unless you wrote more there meanwhile.
+    useEffect(() {
+      void rests() {
+        if (!boxHolds(ref, box)) focus.unfocus();
+      }
+
+      sides.rests = rests;
+      return () {
+        if (sides.rests == rests) sides.rests = null;
+      };
+    }, [sides, focus]);
     final noting = side == ReviewBox.note;
     // The words went, or you cancelled: the side is the box's own again once
     // it holds none, and Preview gives way to its field.
@@ -1836,10 +1972,10 @@ class IssueBox extends HookConsumerWidget {
       return () => focus.removeListener(moved);
     }, [focus]);
 
-    final chat = issue?.chat;
+    final chat = pull == null ? issue?.chat : pull.chat;
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
-    // Your note on the whole issue, to your agent, here only; with
-    // [drafts], Draft reply, in a new note on the whole issue, asking for
+    // Your note on the whole issue, or on the review itself, to your agent,
+    // here only; with [drafts], Draft reply, in a new note there, asking for
     // your reply on GitHub from it (S591's `askDraft`).
     Future<void> note(
       String text,
@@ -1854,16 +1990,25 @@ class IssueBox extends HookConsumerWidget {
       // again under its id, so that the server never holds it twice.
       final entry = await goings.send(
         unshownGoing(box),
-        ToIssue(
-          project,
-          number,
-          on: page?.id,
-          version: page?.latestVersion ?? 0,
-          asksDraft: drafts,
-        ),
+        pull == null
+            ? ToIssue(
+                project,
+                number,
+                on: page?.id,
+                version: page?.latestVersion ?? 0,
+                asksDraft: drafts,
+              )
+            : ToNewNote(
+                pull.page,
+                version: 0,
+                path: reviewItselfPath,
+                text: '',
+                address: '',
+                via: drafts ? NewNoteVia.draft : NewNoteVia.note,
+              ),
         from: box,
-        landed: (sendId, {made}) => switch (page) {
-          final page? => pageEntrySent(page.id, sendId, made: made),
+        landed: (sendId, {made}) => switch (pull?.page ?? page?.id) {
+          final page? => pageEntrySent(page, sendId, made: made),
           null => pageEntryAnsweredBy(made),
         },
         words: kept.text,
@@ -1883,7 +2028,7 @@ class IssueBox extends HookConsumerWidget {
     // staying in the box until it goes; with [drafts], as Draft reply.
     void firstNote({bool drafts = false}) {
       if (issue == null || !boxHolds(ref, box)) return;
-      onFirstNote((
+      onFirstNote?.call((
         draft: box,
         path: issueNotePath,
         quoted: null,
@@ -1893,29 +2038,44 @@ class IssueBox extends HookConsumerWidget {
     }
 
     // Your words kept as your reply, under any that waits, and Post's sheet
-    // on it: GitHub gets nothing until you press Post reply there.
+    // on it: GitHub gets nothing until you press Post reply there. They name
+    // the draft they are, which goes from the box in the same call, for every
+    // device (A784).
     Future<void> reply(
       String text,
       List<YourImage> images,
       List<MessageChip> chips,
     ) async {
       if (images.isNotEmpty) throw const Refused(wordsAloneOnGitHub);
+      final takes = ref.read(serverAsNewProvider);
+      final sends = sync.sending(box);
       await keeps.until(
-        keeps.made(ToIssueReply(project, number), from: box, words: text),
-        (_) => sync.sendFrom(
-          box,
-          () => backend.replyToIssue(project, number, text, joins: true),
+        keeps.made(
+          ToIssueReply(project, number, onPull: pull != null),
+          from: box,
+          words: text,
+        ),
+        (_) => sends(
+          (place) => backend.replyToIssue(
+            project,
+            number,
+            text,
+            joins: true,
+            repository: pull?.repository,
+            box: place,
+          ),
         ),
         from: box,
-        draft: sync.asSent(box),
+        draft: sends.draft,
       );
       gone();
-      // They're on its card now, waiting for Post: the server, which keeps
-      // the box's until then, keeps what the box holds since (S591), with no
-      // pause, for Ruddr to close on it.
-      sync
-        ..typed(box)
-        ..writesNow(box);
+      // A server from before A784 keeps the box's until this device writes what
+      // it holds since (S591), with no pause, for Ruddr to close on it.
+      if (!takes) {
+        sync
+          ..typed(box)
+          ..writesNow(box);
+      }
       onDone?.call();
       if (onPost case final asks?) return asks();
       if (context.mounted) posts.value = Object();
@@ -1964,14 +2124,19 @@ class IssueBox extends HookConsumerWidget {
               ),
               height: Button.smallHeight,
             ),
-            panel: (context, close) =>
-                PostReplySheet(project: project, number: number, close: close),
+            panel: (context, close) => PostReplySheet(
+              project: project,
+              number: number,
+              repository: pull?.repository,
+              onPull: pull != null,
+              close: close,
+            ),
           ),
         ),
       ],
     );
     if (noting) {
-      final waitsForWho = chat == null;
+      final waitsForWho = chat == null && pull == null;
       return posting(
         NewNoteCard(
           // Another repository's issue has a box of its own: the field holds
@@ -1979,10 +2144,11 @@ class IssueBox extends HookConsumerWidget {
           key: ValueKey(box),
           page: null,
           draft: box,
+          label: null,
           chat: chat,
           going: null,
           agent: agent,
-          element: onLabel,
+          element: element,
           name: null,
           focus: focus,
           ready: () => true,
@@ -2035,10 +2201,11 @@ class IssueBox extends HookConsumerWidget {
         key: ValueKey(box),
         page: null,
         draft: box,
+        label: null,
         chat: chat,
         going: null,
         agent: null,
-        element: onLabel,
+        element: element,
         name: null,
         focus: focus,
         ready: () => true,
@@ -2064,6 +2231,7 @@ class IssueBox extends HookConsumerWidget {
             PostReplyButton(
               project: project,
               number: number,
+              pull: pull,
               keep: () => tools.send(reply),
               written: tools.written,
             ),
@@ -2074,23 +2242,29 @@ class IssueBox extends HookConsumerWidget {
   }
 }
 
-/// Post's card for your reply to project [project]'s issue [number]
+/// Post's card for your reply to project [project]'s issue [number], or for
+/// your comment in that pull request's Conversation, [onPull] (A784), of its
+/// own [repository], where it's known, whichever the project reads now
 /// (github.md, *Post shows what leaves*), as Post review's is ([PostSheet];
 /// A725): read again as it opens, the reply's words, as its thread draws them;
 /// then who it's sent as, and Post reply, which sends it once
-/// ([Backend.postIssueReply]) and closes it once GitHub has it. One
-/// refused, or lost on its way, stays open, saying why in GitHub's words,
+/// ([Backend.postIssueReply]) and closes it once GitHub has it, and the box
+/// your reply came from to its line ([IssueBoxSide.posted]). One refused, or lost on its way, stays open, saying why in GitHub's words,
 /// and reads the sheet again.
 class PostReplySheet extends ConsumerWidget {
   const PostReplySheet({
     super.key,
     required this.project,
     required this.number,
+    this.repository,
+    this.onPull = false,
     required this.close,
   });
 
   final ProjectId project;
   final int number;
+  final String? repository;
+  final bool onPull;
   final VoidCallback close;
 
   /// How wide it is on the desktop, as Post review's, and the room it takes
@@ -2102,11 +2276,18 @@ class PostReplySheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final backend = ref.read(backendProvider);
+    final box = issueReplyBoxOf(
+      project,
+      repository ?? ref.watch(projectGitHubProvider(project)),
+      number,
+    );
+    final side = ref.read(issueBoxSideProvider(box).notifier);
     return PostSheet<IssuePostSheet>(
-      glyph: Glyphs.issue,
+      glyph: onPull ? Glyphs.pullRequest : Glyphs.issue,
       titleOf: (_) => 'Post your reply to #$number',
       postLabel: PostReplyButton.label,
-      read: () => backend.issuePostSheet(project, number),
+      read: () =>
+          backend.issuePostSheet(project, number, repository: repository),
       // It sends the one reply its sheet read.
       sends: (_) => true,
       countOf: (_) => 1,
@@ -2116,8 +2297,13 @@ class PostReplySheet extends ConsumerWidget {
         url: keptFaceOf(ref, project, sheet.login),
         label: postedAsLabel(sheet.login),
       ),
-      post: (sheet) =>
-          backend.postIssueReply(project, number, words: sheet.words),
+      post: (sheet) => backend.postIssueReply(
+        project,
+        number,
+        words: sheet.words,
+        repository: repository,
+      ),
+      onPosted: side.posted,
       close: close,
       body: (sheet, _, _) => [
         PostInset(

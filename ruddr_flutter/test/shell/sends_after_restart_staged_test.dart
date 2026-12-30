@@ -13,6 +13,7 @@ import '../support/motion.dart' show settle;
 import '../support/pages.dart' show letPageSettle;
 import '../support/pull_review_fixtures.dart';
 import '../support/pull_reviews.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'composer_test.dart' show notSentUnderBox, written;
@@ -197,13 +198,15 @@ void main() {
   );
 
   group(
-    "Given Draft comment clicked on your review of PR #212 with the server out of reach, and Ruddr closed on it,",
+    "Given a comment of your review of PR #212 drafted, Draft comment clicked on it with the server out of reach, and Ruddr closed on it,",
     () {
       late FakeBackend backend;
       late SendsOnDevice sends;
 
       setUp(() {
-        backend = PullReview.backend();
+        backend = PullReview.backend(
+          thread: [ReviewPage.note, PullReview.lineDrafted],
+        );
         sends = SendsOnDevice();
       });
 

@@ -2315,6 +2315,7 @@ Unposted? unpostedOf(wire.UnpostedRow row) {
     },
     by: row.by,
     inBox: row.inBox,
+    comment: row.comment ?? false,
   );
 }
 
