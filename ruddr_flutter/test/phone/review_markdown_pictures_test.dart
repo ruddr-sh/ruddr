@@ -125,6 +125,25 @@ void main() {
   );
 
   testWidgets(
+    "Given kestrel's review open on the phone, a picture named The pier alone on line 3 of docs/backups.md, whose file isn't in the repository, "
+    'when the file is opened, '
+    'then its name stands there.',
+    (tester) async {
+      await openReviewOnPhone(
+        tester,
+        markdownReview(_with('![The pier]($_pier)')),
+      );
+
+      await openOnPhone(tester, 'backups.md');
+
+      expect(
+        inPhoneCode(find.textContaining('The pier', findRichText: true)),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     "Given kestrel's review open on the phone, a picture alone on line 3 of docs/backups.md that links docs/restore.md, "
     'when the file is opened and the picture is tapped, '
     "then docs/restore.md is looked for at the review's head.",

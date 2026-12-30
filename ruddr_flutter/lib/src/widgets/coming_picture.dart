@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/motion.dart';
+import 'svg_picture.dart';
 
 /// A picture read from the server, in the frame its parent gives it, as a
 /// message's image, a capture or a page's picture (loading.md, *While it's
@@ -23,6 +24,7 @@ class ComingPicture extends StatelessWidget {
     this.alignment = Alignment.center,
     this.label,
     this.onFailed,
+    this.isSvg = false,
   });
 
   /// What the picture is of: another, its bytes fade in over the last's.
@@ -43,6 +45,9 @@ class ComingPicture extends StatelessWidget {
   /// as a file cut short, for its parent to say so; its frame stands empty.
   final VoidCallback? onFailed;
 
+  /// Whether its bytes are an SVG's, drawn from its shapes at any size.
+  final bool isSvg;
+
   @override
   Widget build(BuildContext context) {
     final bytes = this.bytes;
@@ -56,6 +61,12 @@ class ComingPicture extends StatelessWidget {
         null => KeyedSubtree(
           key: ValueKey((#empty, empty?.key)),
           child: empty ?? const SizedBox.expand(),
+        ),
+        final bytes when isSvg => SvgDrawn(
+          key: ValueKey((#picture, of)),
+          bytes,
+          fit: fit,
+          label: label,
         ),
         final bytes => Image(
           key: ValueKey((#picture, of)),

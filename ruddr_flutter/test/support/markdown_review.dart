@@ -467,18 +467,22 @@ List<String> partsOf(PageChange page) => [
     ].join(' '),
 ];
 
+/// One picture among them, whose own words changed, is `▣` after them.
 String _marked(List<PagePiece> pieces) {
   final runs = <(String, String)>[];
-  for (final (:word, :run, at: _) in pieces) {
+  for (final (:word, :run, :at) in pieces) {
     final mark = switch (word) {
       PageWord.stays => '',
       PageWord.went || PageWord.addressWent => '-',
       PageWord.came || PageWord.addressCame => '+',
     };
+    final isPicture =
+        at == null && word == PageWord.stays && run.marks.picture != null;
+    final its = isPicture ? '▣' : run.words;
     if (runs.lastOrNull case (final last, final words) when last == mark) {
-      runs.last = (mark, '$words${run.words}');
+      runs.last = (mark, '$words$its');
     } else {
-      runs.add((mark, run.words));
+      runs.add((mark, its));
     }
   }
   return runs.map(wordsAsMarked).join();

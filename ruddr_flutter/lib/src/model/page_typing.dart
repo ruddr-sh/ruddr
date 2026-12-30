@@ -47,7 +47,7 @@ final class PageTyped {
 /// A Markdown page you type in, over your changes to it ([MarkdownEdits]), whose
 /// version it starts from.
 class PageTyping extends ValueNotifier<PageTyped> {
-  PageTyping(MarkdownEdits edits, {this.mdx = false})
+  PageTyping(MarkdownEdits edits, {this.mdx = false, this.draws})
     : _edits = edits,
       _page = PageText(edits.text, mdx: mdx),
       super(
@@ -57,14 +57,38 @@ class PageTyping extends ValueNotifier<PageTyped> {
           const PagePlace.written(0),
         ),
       ) {
-    _rows = _page.rowsWith(const {});
+    _closed = _closedFor(null);
+    _rows = _page.rowsWith(const {}, closed: _closed);
     _names = [for (final _ in _rows) _named++];
     final first = _rows.expand((row) => row.fields).firstOrNull;
     final at = first?.placeAt(0) ?? const PagePlace.written(0);
-    super.value = PageTyped(edits.text, at, at);
+    value = PageTyped(edits.text, at, at);
   }
 
   final bool mdx;
+
+  /// Whether a Mermaid block of these words is drawn, as the page draws it; with none,
+  /// each stands as its lines.
+  final bool Function(String words)? draws;
+
+  /// The Mermaid blocks you don't write in, and whether each is drawn
+  /// ([PageText.rowsWith]): the caret goes past one that is, as past a picture.
+  Map<Object, bool> _closed = const {};
+
+  /// Those with [now] selected, or with none of the page: all but one that an end of
+  /// that is in.
+  Map<Object, bool> _closedFor(PageTyped? now) {
+    final draws = this.draws;
+    if (draws == null) return const {};
+    bool isIn(PagePlace place, List<TypedRow> rows) =>
+        rows.any((row) => row.fields.any((field) => field.has(place)));
+    return {
+      for (final MapEntry(key: code, value: (:words, :rows))
+          in _page.diagrams.entries)
+        if (now == null || !isIn(now.base, rows) && !isIn(now.extent, rows))
+          code: draws(words),
+    };
+  }
 
   /// Your changes, with all you've typed.
   MarkdownEdits get edits => _edits;
@@ -122,11 +146,15 @@ class PageTyping extends ValueNotifier<PageTyped> {
     // The columns of a table and the ground of a code block you typed in settle as
     // you leave it.
     _page = _page.settled(but: _page.placeOf(now.extent.offset)?.$1.card);
-    if (identical(_page, was) && setEquals(now.made, value.made)) {
+    final closed = _closedFor(now);
+    if (identical(_page, was) &&
+        setEquals(now.made, value.made) &&
+        mapEquals(closed, _closed)) {
       super.value = now;
       return;
     }
-    final rows = _page.rowsWith(now.made);
+    _closed = closed;
+    final rows = _page.rowsWith(now.made, closed: closed);
     _names = _namesOf(rows);
     _rows = rows;
     super.value = now;

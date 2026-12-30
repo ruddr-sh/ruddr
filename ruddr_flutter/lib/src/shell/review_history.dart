@@ -48,7 +48,7 @@ import 'list_groups.dart';
 import 'out_of_reach.dart' show serverReachProvider;
 import 'page_edit.dart' show PageMode;
 import 'page_links.dart' show openPageLink;
-import 'page_pictures.dart' show PagePictures;
+import 'page_pictures.dart' show PagePictures, PictureSizes;
 import 'page_reads.dart' show PagesRead, ReviewPageSwitch, reviewPagesProvider;
 import 'page_selection.dart' show PageQuoted;
 import 'on_its_way.dart'

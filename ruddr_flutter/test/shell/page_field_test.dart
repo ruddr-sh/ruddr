@@ -1,3 +1,4 @@
+import 'dart:async' show Completer;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -8,13 +9,17 @@ import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page_edits.dart';
 import 'package:ruddr_flutter/src/model/page_typing.dart';
 import 'package:ruddr_flutter/src/shell/code_language.dart';
+import 'package:ruddr_flutter/src/shell/diagram.dart' show DiagramRead;
 import 'package:ruddr_flutter/src/shell/page_field.dart';
 import 'package:ruddr_flutter/src/shell/page_rows.dart';
+import 'package:ruddr_flutter/src/shell/page_texts.dart' show picturesBeside;
 
+import '../support/diagrams.dart' show drawnDiagrams;
 import '../support/images.dart';
 import '../support/motion.dart';
 import '../support/page_field.dart';
 import '../support/page_typing.dart';
+import '../support/readme_page.dart' show dial;
 
 // The Markdown page you type in, by its keys and its pointer (docs.md, *You type
 // into the page*; type-try/p1 A; A757): what a key does to the file is
@@ -393,6 +398,144 @@ void main() {
           expect(written(typing), _sixInLast);
         },
       );
+    },
+  );
+
+  group(
+    'Given a Mermaid drawing of two arrows between two paragraphs, the caret at the end of the first,',
+    () {
+      const drawing =
+          '```mermaid\nflowchart LR\n  disk --> copy\n  copy --> shelf\n```';
+      late PageTyping typing;
+
+      setUp(
+        () => typing = typingIn(
+          'Before it¦\n\n$drawing\n\nAfter it',
+          draws: DiagramRead.draws,
+        ),
+      );
+
+      testWidgets('when → is pressed, '
+          'then the caret stands at the start of the second.', (tester) async {
+        await showPageField(tester, typing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(written(typing), 'Before it\n\n$drawing\n\n¦After it');
+      });
+
+      testWidgets('when ↓ is pressed, '
+          'then the caret stands under the drawing.', (tester) async {
+        await showPageField(tester, typing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+
+        expect(
+          caretDrawn(tester).top,
+          greaterThan(tester.getRect(drawnDiagrams).bottom),
+        );
+      });
+
+      testWidgets('when the drawing is clicked and a letter typed, '
+          "then the drawing's lines stand as they were.", (tester) async {
+        await showPageField(tester, typing);
+        final keyboard = SystemKeyboard(tester);
+
+        await clickOn(tester, tester.getCenter(drawnDiagrams));
+        await keyboard.type('x');
+
+        expect(typing.value.text, contains(drawing));
+      });
+    },
+  );
+
+  group(
+    'Given the caret in the last line of a Mermaid block over a paragraph,',
+    () {
+      late PageTyping typing;
+
+      setUp(
+        () => typing = typingIn(
+          '```mermaid\nflowchart LR\n  disk --> copy¦\n```\n\nAfter it',
+          draws: DiagramRead.draws,
+        ),
+      );
+
+      testWidgets('when a letter is typed, '
+          'then the block still stands as its lines.', (tester) async {
+        await showPageField(tester, typing);
+        final keyboard = SystemKeyboard(tester);
+
+        await keyboard.type('x');
+
+        expect(drawnDiagrams, findsNothing);
+        expect(wordsDrawn(tester, '  disk --> copyx').hasSize, isTrue);
+      });
+
+      testWidgets('when → is pressed, '
+          'then the block is drawn.', (tester) async {
+        await showPageField(tester, typing);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pump();
+
+        expect(drawnDiagrams, findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    'Given a dial between two words of a paragraph, its file slow to come, and the caret before the last word, '
+    'when the dial comes, '
+    'then the caret still stands before that word.',
+    (tester) async {
+      // A picture stands for the letters of its name.
+      const drawn = 'The gauge \uFFFC\u200B\u200B\u200B reads the tide';
+      final comes = Completer<void>();
+      final pictures = picturesBeside(
+        'README.md',
+        at: '1',
+        read: (_) => comes.future.then((_) => dial),
+      );
+      addTearDown(pictures.dispose);
+      final typing = typingIn('The gauge ![dial](dial.png) reads the ¦tide');
+      await showPageField(tester, typing, pictures: pictures);
+      final stood = caretDrawn(tester).left;
+
+      comes.complete();
+      await tester.pump();
+      await tester.pump();
+
+      final caret = caretDrawn(tester).left;
+      expect(caret, greaterThan(stood));
+      expect(
+        caret,
+        moreOrLessEquals(
+          letterDrawn(tester, drawn, drawn.indexOf('tide')).left,
+          epsilon: 1,
+        ),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a Mermaid block with an arrow to nowhere under a paragraph, the caret at its end, '
+    'when → is pressed, '
+    "then the caret stands at the start of the block's first line.",
+    (tester) async {
+      const block = 'flowchart LR\n  chat -->\n```';
+      final typing = typingIn(
+        'Before it¦\n\n```mermaid\n$block',
+        draws: DiagramRead.draws,
+      );
+      await showPageField(tester, typing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+
+      expect(written(typing), 'Before it\n\n```mermaid\n¦$block');
     },
   );
 

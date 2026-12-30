@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' show Size;
 
-import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, immutable, listEquals;
 import 'package:ruddr_client/markdown_file.dart';
 
 import '../backend/device_pictures.dart';
@@ -10,14 +11,17 @@ import '../model/page_change.dart';
 import '../model/picture.dart';
 import '../model/picture_size.dart';
 import '../model/review.dart';
+import '../widgets/svg_picture.dart';
 import 'page_row.dart';
+import 'page_texts.dart' show pathBeside;
 
 // The pictures of a review's Markdown pages (A706; review.md, *A Markdown file
 // reads as its page*): one alone in its paragraph is drawn, as the repository has
-// it at the end it's from, the old over the new where it changed. One the web
-// has stands as its address, and nothing is fetched, but where you read a page of
-// your own, which shows it (A756); one that can't be drawn, as an SVG, one too
-// large or one that isn't there, says its name.
+// it at the end it's from, the old over the new where it changed; and one among
+// words stands in their line (A764). One the web has stands as its address, and
+// nothing is fetched, but where you read a page of your own, which shows it
+// (A756); one that can't be drawn, as one too large or one that isn't there, says
+// its name.
 
 /// Where a page's words at one end are read: its file, by its path there, and
 /// that commit.
@@ -37,6 +41,8 @@ final class PageFrame {
     this.size,
     this.waits = false,
     this.changed = false,
+    this.isSvg = false,
+    this.room,
   });
 
   final CodeSide side;
@@ -52,6 +58,67 @@ final class PageFrame {
 
   /// Whether it went or came where its block stays, the old over the new.
   final bool changed;
+
+  /// Whether it's drawn from an SVG's shapes, at any size.
+  final bool isSvg;
+
+  /// The room it has while it [waits], as large as it came last ([PictureSizes]);
+  /// null for one that hasn't come before.
+  final Size? room;
+}
+
+/// What pictures a page showed last, by their addresses, for its next version to
+/// show at once where it shows them too, until its own have come: so that nothing
+/// under one moves as a page is written on.
+class PicturesShown {
+  final _near = DevicePictures();
+  final _last = <String, _Picture>{};
+}
+
+/// How large each picture came last, by its whole address, for as long as the app
+/// runs: so that a page that shows one again has its room from its first frame, and
+/// what's round it wraps anew once alone, as it first comes (A764).
+final class PictureSizes {
+  PictureSizes() : _of = null, _came = {};
+
+  /// Those that [backend] serves to the pages [of] one place, as a project's worktree
+  /// or a chat's page, whose files are its own; the web's are every page's.
+  PictureSizes.of(Object backend, {required this._of})
+    : _came = _all[backend] ??= {};
+  static final _all = Expando<Map<Object, Size>>('how large its pictures came');
+
+  final Object? _of;
+  final Map<Object, Size> _came;
+  static const _kept = 400;
+
+  /// How large the picture at [address] of a page at [end] came; null for one that
+  /// hasn't.
+  Size? at(PageEnd? end, String? address) => switch (_whereIs(end, address)) {
+    final its? => _came[its],
+    null => null,
+  };
+
+  void came(PageEnd? end, String? address, Size? size) {
+    final its = _whereIs(end, address);
+    if (its == null || size == null) return;
+    _came.remove(its);
+    if (_came.length >= _kept) _came.remove(_came.keys.first);
+    _came[its] = size;
+  }
+
+  /// Its whole address, whichever page writes it, and however: the web's, or its
+  /// place and its path there, at whatever commit; null for one written whole in its
+  /// address, and for one that leads out of its place.
+  Object? _whereIs(PageEnd? end, String? address) {
+    if (address == null || end == null) return null;
+    final at = Uri.tryParse(address);
+    if (at == null || at.isScheme('data')) return null;
+    if (at.hasAuthority) return address;
+    return switch (pathBeside(end.from, address)) {
+      final path? => (_of, path),
+      null => null,
+    };
+  }
 }
 
 /// The pictures of a review's pages, for as long as its place is open: asked for
@@ -66,7 +133,9 @@ class PagePictures extends ChangeNotifier {
     required this._endOf,
     this._follows = false,
     this._ofWeb = false,
-  });
+    this._before,
+    PictureSizes? sizes,
+  }) : _sizes = sizes ?? PictureSizes();
 
   final PictureAsk _ask;
 
@@ -83,9 +152,14 @@ class PagePictures extends ChangeNotifier {
   /// address: not on a review's page, whose words are anybody's.
   final bool _ofWeb;
 
+  /// What the page's version before this one showed; none for one with none.
+  final PicturesShown? _before;
+
+  final PictureSizes _sizes;
+
   /// The bytes of those shown last, by their blobs, in memory alone: a
   /// repository's picture rests on no disk but the server's.
-  final _near = DevicePictures();
+  late final _near = _before?._near ?? DevicePictures();
 
   final _held = <_Block, _Pictures>{};
 
@@ -105,13 +179,62 @@ class PagePictures extends ChangeNotifier {
   final _broken = <String>{};
   var _gone = false;
 
-  _Pictures? _heldIn(_Block block) => _held[block] ?? _last[block.place];
+  _Pictures? _heldIn(_Block block) =>
+      _held[block] ?? _last[block.place] ?? _shownBefore(block);
+
+  /// What the page's version before showed where [block] does; null for none.
+  _Pictures? _shownBefore(_Block block) => switch (_before?._last[block.head]) {
+    final head? => _last[block.place] = _Pictures(head: head, base: null),
+    null => null,
+  };
+
+  /// What [block]'s row is laid out by, equal until that changes: its pictures, or
+  /// the room they have till they come.
+  Object _laidBy(_Block block) => (
+    block,
+    _heldIn(block) ??
+        (_roomOf(block, CodeSide.head), _roomOf(block, CodeSide.base)),
+  );
+
+  /// How large the picture [block] has at [side] came last; null for none that did.
+  Size? _roomOf(_Block block, CodeSide side) => switch (side) {
+    CodeSide.head => _sizes.at(block.headAt, block.head),
+    CodeSide.base => _sizes.at(block.baseAt, block.base),
+  };
 
   /// What [row]'s pictures are drawn from, equal until it changes: what its
-  /// height is worked out from too. Null for a block of words.
-  Object? drawnFrom(PageRowDrawn row) => switch (_blockOf(row)) {
-    final block? => (block, _heldIn(block)),
-    null => null,
+  /// height is worked out from too, and, for a table's, its columns, by every row's.
+  /// Null for a block of words alone.
+  Object? drawnFrom(PageRowDrawn row) => switch (_tableOf(row)) {
+    final table? => _Each([
+      for (final part in table)
+        for (final block in _amongPart(row, part)) _laidBy(block),
+    ]),
+    null => _drawnFrom(row),
+  };
+
+  /// The rows of the table [row] is of that have pictures; null for any other
+  /// block, and for a table with none.
+  static List<PagePart>? _tableOf(PageRowDrawn row) {
+    if (row.part.block.block is! MarkdownRow) return null;
+    final parts = row.cardParts;
+    final pictured = _pictured[parts] ??= [
+      for (final part in parts)
+        if (_addressesIn(part.now).isNotEmpty ||
+            _addressesIn(part.was).isNotEmpty)
+          part,
+    ];
+    return pictured.isEmpty ? null : pictured;
+  }
+
+  static final _pictured = Expando<List<PagePart>>(
+    "a table's rows of pictures",
+  );
+
+  Object? _drawnFrom(PageRowDrawn row) => switch (_blocksOf(row)) {
+    [] => null,
+    [final block] => _laidBy(block),
+    final blocks => _Each([for (final block in blocks) _laidBy(block)]),
   };
 
   /// The bytes of the picture [blob]; null for one let go of since, which
@@ -126,7 +249,11 @@ class PagePictures extends ChangeNotifier {
       picture?.size == null || bytesOf(picture!.blob) != null;
 
   /// What [wants] asks for of [row]: the same however they come.
-  Object? asksFor(PageRowDrawn row) => _blockOf(row);
+  Object? asksFor(PageRowDrawn row) => switch (_blocksOf(row)) {
+    [] => null,
+    [final block] => block,
+    final blocks => _Each(blocks),
+  };
 
   /// Asks for [row]'s pictures as it comes to be drawn, unless it has them or
   /// they're on their way, and tells whoever listens once they came. What it
@@ -136,8 +263,16 @@ class PagePictures extends ChangeNotifier {
   /// the server is back ([readAgain]), never by themselves: the call has its own
   /// way of trying again.
   void Function()? wants(PageRowDrawn row) {
-    final block = _blockOf(row);
-    if (block == null) return null;
+    final leaves = [for (final block in _blocksOf(row)) _wants(block)];
+    if (leaves.isEmpty) return null;
+    return () {
+      for (final leave in leaves) {
+        leave();
+      }
+    };
+  }
+
+  void Function() _wants(_Block block) {
     if (_follows) _newest[block.place] = block;
     _drawn.update(block, (rows) => rows + 1, ifAbsent: () => 1);
     final held = _held[block];
@@ -172,13 +307,14 @@ class PagePictures extends ChangeNotifier {
       final read = await _ask(end, address, has: has);
       if (read == null || read.blob == has) return read == null ? null : had;
       final bytes = read.bytes;
-      final size = bytes == null || _broken.contains(read.blob)
-          ? null
-          : imageSizeOf(bytes);
-      if (bytes != null && size != null) {
-        _near.keep(read.blob, (bytes: bytes, whole: size));
+      if (bytes == null || _broken.contains(read.blob)) {
+        return _Picture(read.blob, null);
       }
-      return _Picture(read.blob, size);
+      var size = imageSizeOf(bytes);
+      final isSvg = size == null && isSvgIn(bytes);
+      if (isSvg) size = await svgSizeOf(bytes);
+      if (size != null) _near.keep(read.blob, (bytes: bytes, whole: size));
+      return _Picture(read.blob, size, isSvg: isSvg);
     }
 
     // One that can't be read stays as it was, or says its name, as one that isn't
@@ -215,11 +351,22 @@ class PagePictures extends ChangeNotifier {
       return;
     }
     final pictures = _Pictures(head: head, base: base);
+    _sizes
+      ..came(block.baseAt, block.base, base?.size)
+      ..came(block.headAt, block.head, head?.size);
     if (_follows) {
       _held.removeWhere((each, _) => each.place == block.place);
       _last[block.place] = pictures;
     }
     _held[block] = pictures;
+    if ((_before, block.head) case (final before?, final address?)) {
+      switch (head) {
+        case final head?:
+          before._last[address] = head;
+        case null:
+          before._last.remove(address);
+      }
+    }
     notifyListeners();
   }
 
@@ -236,7 +383,7 @@ class PagePictures extends ChangeNotifier {
   @override
   void dispose() {
     _gone = true;
-    _near.forget();
+    if (_before == null) _near.forget();
     super.dispose();
   }
 
@@ -247,7 +394,7 @@ class PagePictures extends ChangeNotifier {
   /// words say what changed.
   List<PageFrame>? framesOf(PageRowDrawn row, {required bool diff}) {
     final part = row.part;
-    final block = _blockOf(row);
+    final block = _aloneIn(row);
     if (block == null) return null;
     // One that's a picture at an end is one, or isn't there, at the other
     // ([PageChange]).
@@ -267,6 +414,8 @@ class PagePictures extends ChangeNotifier {
         size: its?.size,
         waits: held == null && _isAsked(picture.address),
         changed: changed,
+        isSvg: its?.isSvg ?? false,
+        room: held == null ? _roomOf(block, side) : null,
       );
     }
 
@@ -296,9 +445,90 @@ class PagePictures extends ChangeNotifier {
         : null;
   }
 
-  /// The block [row] is, by its pictures' addresses at each end and where they're
+  /// The picture [picture] that stands among [row]'s words, as they have it at
+  /// [side]; null for one whose name stands for it, as for one alone in its paragraph
+  /// that [framesOf] doesn't draw: its words say its name, or what changed of it. One
+  /// that [changed] went or came where its words stay.
+  PageFrame? amongOf(
+    PageRowDrawn row,
+    CodeSide side,
+    MarkdownPicture picture, {
+    bool changed = false,
+  }) {
+    if (!_isAsked(picture.address) || _aloneIn(row) != null) return null;
+    final block = _amongIn(row, side, picture.address);
+    final held = _heldIn(block);
+    final its = side == CodeSide.head ? held?.head : held?.base;
+    if (held != null && its?.size == null) return null;
+    return PageFrame(
+      side: side,
+      picture: picture,
+      blob: its?.blob,
+      size: its?.size,
+      waits: held == null,
+      changed: changed,
+      isSvg: its?.isSvg ?? false,
+      room: held == null ? _roomOf(block, side) : null,
+    );
+  }
+
+  _Block _amongIn(PageRowDrawn row, CodeSide side, String address) =>
+      side == CodeSide.head
+      ? (
+          head: address,
+          base: null,
+          headAt: _endOf(row, CodeSide.head),
+          baseAt: null,
+        )
+      : (
+          head: null,
+          base: address,
+          headAt: null,
+          baseAt: _endOf(row, CodeSide.base),
+        );
+
+  /// What [row] shows pictures of, each asked for by itself: the one it is alone,
+  /// at both its ends, or those among its words; none for words alone.
+  List<_Block> _blocksOf(PageRowDrawn row) {
+    if (_aloneIn(row) case final alone?) return [alone];
+    return _amongPart(row, row.part);
+  }
+
+  /// Those among the words of [part], of [row]'s file.
+  List<_Block> _amongPart(PageRowDrawn row, PagePart part) {
+    final now = _addressesIn(part.now);
+    final was = part.stands == PageStands.same || part.was == null
+        ? const <String>[]
+        : _addressesIn(part.was);
+    if (now.isEmpty && was.isEmpty) return const [];
+    return [
+      for (final (side, addresses) in [
+        (CodeSide.head, now),
+        (CodeSide.base, was),
+      ])
+        for (final address in addresses)
+          if (_isAsked(address)) _amongIn(row, side, address),
+    ];
+  }
+
+  /// Where the pictures among [block]'s words are, each once; none for one that's a
+  /// picture alone.
+  static List<String> _addressesIn(PageBlock? block) {
+    if (block == null || _pictureIn(block) != null) return const [];
+    return _among[block] ??= () {
+      final addresses = {
+        for (final words in block.words)
+          for (final run in words.runs) ?run.marks.picture,
+      };
+      return addresses.isEmpty ? const <String>[] : [...addresses];
+    }();
+  }
+
+  static final _among = Expando<List<String>>('the pictures among its words');
+
+  /// The picture [row] is alone, by its addresses at each end and where they're
   /// read; null for one of words, and for one whose pictures aren't asked for.
-  _Block? _blockOf(PageRowDrawn row) {
+  _Block? _aloneIn(PageRowDrawn row) {
     final part = row.part;
     final now = _pictureIn(part.now)?.address;
     // One that stands says the same at the base ([PagePart.stoodOn]).
@@ -321,8 +551,7 @@ class PagePictures extends ChangeNotifier {
       };
 
   /// Whether the picture at [address] is asked for: none the web has, nor one
-  /// written whole in its address, but where it shows those ([_ofWeb]); and no
-  /// SVG, which the app doesn't draw.
+  /// written whole in its address, but where it shows those ([_ofWeb]).
   bool _isAsked(String address) =>
       address.trim().isNotEmpty &&
       switch (Uri.tryParse(address)) {
@@ -333,17 +562,32 @@ class PagePictures extends ChangeNotifier {
           'http' || 'https' || 'data' => _ofWeb,
           _ => false,
         },
-      } &&
-      !address.split(RegExp('[?#]')).first.toLowerCase().endsWith('.svg');
+      };
+}
+
+/// What several pictures of one block are drawn from, or asked for by.
+@immutable
+final class _Each {
+  const _Each(this.each);
+
+  final List<Object> each;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Each && listEquals(other.each, each);
+
+  @override
+  int get hashCode => Object.hashAll(each);
 }
 
 /// A picture at one end, by its blob, and how large; no size for one too large,
 /// or that the app doesn't draw.
 final class _Picture {
-  const _Picture(this.blob, this.size);
+  const _Picture(this.blob, this.size, {this.isSvg = false});
 
   final String blob;
   final Size? size;
+  final bool isSvg;
 }
 
 /// What a block's pictures are, null for one that isn't there.

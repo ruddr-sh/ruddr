@@ -1002,10 +1002,6 @@ class FakePageWeb implements PageWeb {
       >[];
   final filesLetGo = <int>{};
 
-  /// The root the app serves the Markdown file at a path at, over 127.0.0.1;
-  /// null for the stand-in's own addresses ([servingFile]).
-  PageRoot? Function(String path)? servesFile;
-
   @override
   PageRoot fileRoot(
     ProjectId project,
@@ -1019,7 +1015,7 @@ class FakePageWeb implements PageWeb {
       path: path,
       drawn: drawn,
     ));
-    return servesFile?.call(path) ?? _FakeFileRoot(this, fileRoots.length - 1);
+    return _FakeFileRoot(this, fileRoots.length - 1);
   }
 
   /// What the app's server would serve at a Markdown file's page's [url]
@@ -1562,43 +1558,6 @@ class KeptLivePages extends LivePagesFile {
       kept == null ? const LivePages() : LivePagesFile.decode(kept!),
     ),
   ];
-}
-
-/// A stand-in for the web whose page of the Markdown file at [path] of
-/// [worktree] of [project], which Files read, the app itself serves, over
-/// 127.0.0.1, reading [backend] as the app's does: its views stand in, the
-/// addresses they load are real. It serves from now, as a widget test's clock
-/// reaches no socket's answer outside `runAsync`, until the test ends.
-Future<FakePageWeb> servingFile(
-  WidgetTester tester,
-  FakeBackend backend, {
-  required ProjectId project,
-  required String worktree,
-  required String path,
-}) async {
-  final served = WebPageWeb(backend, windows: false);
-  addTearDown(served.dispose);
-  final web = FakePageWeb();
-  final root = served.fileRoot(
-    project,
-    worktree,
-    path,
-    drawn: (version) => web.fileRoots.last.drawn(version),
-  );
-  web.servesFile = (asked) => asked == path ? root : null;
-  await tester.runAsync(() => root.urlOf(1, '$path.html'));
-  return web;
-}
-
-/// Lets the app's own server's answers come, a turn of their clock at a
-/// time, until [web]'s page has loaded the address it serves: a widget
-/// test's clock runs none of them ([servingFile]).
-Future<void> untilServedPageLoads(WidgetTester tester, FakePageWeb web) async {
-  for (var turn = 0; web.surfaces.isEmpty || web.shown.loads.isEmpty; turn++) {
-    if (turn == 20) throw StateError("no page loaded from the app's server");
-    await tester.runAsync(() => Future<void>.value());
-    await tester.pump();
-  }
 }
 
 /// What the app's server answers for [url], as a page's view fetches it:

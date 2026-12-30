@@ -73,7 +73,7 @@ import 'page_acts.dart';
 import 'page_edit.dart' show PageMode;
 import 'page_pane.dart';
 import 'page_links.dart' show openPageLink;
-import 'page_pictures.dart' show PagePictures;
+import 'page_pictures.dart' show PagePictures, PictureSizes;
 import 'page_reads.dart';
 import 'page_selection.dart' show PageQuoted;
 import 'new_note_sent.dart';
@@ -3987,6 +3987,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// The pictures of its files' pages, at the review's own ends.
   late final _pictures = PagePictures(
+    sizes: PictureSizes.of(ref.read(backendProvider), of: widget.page),
     ask: (end, address, {has}) => ref
         .read(backendProvider)
         .reviewPicture(widget.page, end.from, end.at, address, has: has),

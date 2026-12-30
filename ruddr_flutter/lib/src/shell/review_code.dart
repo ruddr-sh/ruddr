@@ -1381,6 +1381,8 @@ final class CodeBlock extends CodeRow implements PageRowDrawn {
   /// one that came, which stays; one between changes as the head reads.
   @override
   PageStands get stands => changes.isEmpty ? PageStands.same : part.stands;
+  @override
+  bool get asLines => false;
   ReviewLineKind get kind => switch (stands) {
     PageStands.same => ReviewLineKind.context,
     PageStands.gone => ReviewLineKind.removed,

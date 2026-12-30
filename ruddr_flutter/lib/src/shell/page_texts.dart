@@ -46,19 +46,20 @@ bool isMdx(String path) => path.toLowerCase().endsWith('.mdx');
 /// Where [address], written in the file at [from], leads among the files it stands
 /// with, by its path there; null for one that leads out of them.
 String? pathBeside(String from, String address) {
-  final Uri to;
   try {
-    to = Uri(path: '/$from').resolve(address);
+    final to = Uri(path: '/$from').resolve(address);
+    if (to.hasScheme || to.hasAuthority) return null;
+    return to.pathSegments.join('/');
   } on FormatException {
     return null;
   }
-  if (to.hasScheme || to.hasAuthority) return null;
-  return to.pathSegments.join('/');
 }
 
 /// Those of a chat's page [id].
 final class AgentPageTexts implements PageTexts {
-  const AgentPageTexts(this._backend, this.id);
+  AgentPageTexts(this._backend, this.id);
+
+  final _shown = PicturesShown();
 
   final Backend _backend;
   final PageId id;
@@ -77,6 +78,8 @@ final class AgentPageTexts implements PageTexts {
   PagePictures picturesOf(PageVersion view) => picturesBeside(
     markdownDrawnAs(view.file) ?? view.file,
     at: '${view.version}',
+    before: _shown,
+    sizes: PictureSizes.of(_backend, of: id),
     read: (path) => _backend.agentPageFile(id, view.version, path),
   );
 
@@ -96,7 +99,9 @@ final class AgentPageTexts implements PageTexts {
 /// Those of the Markdown file of Files' at [at], whose text [_textOf] a version
 /// Files read.
 final class FilesPageTexts implements PageTexts {
-  const FilesPageTexts(this._backend, this.at, this._textOf);
+  FilesPageTexts(this._backend, this.at, this._textOf);
+
+  final _shown = PicturesShown();
 
   final Backend _backend;
   final FilesAt at;
@@ -111,6 +116,8 @@ final class FilesPageTexts implements PageTexts {
   PagePictures picturesOf(PageVersion view) => picturesBeside(
     at.path,
     at: '${view.version}',
+    before: _shown,
+    sizes: PictureSizes.of(_backend, of: (at.project, at.worktree)),
     read: (path) => _backend.filesPageFile(at.project, at.worktree, path),
   );
 
@@ -121,12 +128,16 @@ final class FilesPageTexts implements PageTexts {
 
 /// The pictures of the page of the file at [from], as version [at] has them, each
 /// [read] by its path among the files it stands with, or fetched from the web, as
-/// a browser's page shows them.
+/// a browser's page shows them; those the version [before] showed stand till then.
 PagePictures picturesBeside(
   String from, {
   required String at,
+  PicturesShown? before,
+  PictureSizes? sizes,
   required Future<Uint8List> Function(String path) read,
 }) => PagePictures(
+  before: before,
+  sizes: sizes,
   endOf: (_, _) => (from: from, at: at),
   ofWeb: true,
   ask: (end, address, {has}) async {

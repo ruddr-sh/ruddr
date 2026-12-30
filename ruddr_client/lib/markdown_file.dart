@@ -139,8 +139,9 @@ final class _Starts extends md.BlockSyntax {
   /// What stands for each block a page can't draw ([_Undrawn]), and what it is.
   final undrawn = Map<md.Node, MarkdownUndrawn>.identity();
 
-  /// The lines of each link's and each footnote's definition ([define]).
-  final definitions = <FileLines>[];
+  /// The lines of each link's and each footnote's definition, and which it is
+  /// ([define]).
+  final definitions = <({FileLines lines, MarkdownUndrawn kind})>[];
 
   /// The text each block of HTML was drawn as (S423): words of no
   /// paragraph, though they stand among a paragraph's in a tight list's
@@ -266,8 +267,13 @@ final class _Starts extends md.BlockSyntax {
     for (final each in _began(parser)) {
       if (_isDefinition(each.syntax)) {
         definitions.add((
-          first: inFile(each.first) + 1,
-          last: inFile(each.last) + 1,
+          lines: (
+            first: inFile(each.first) + 1,
+            last: inFile(each.last) + 1,
+          ),
+          kind: each.syntax is md.FootnoteDefSyntax
+              ? MarkdownUndrawn.footnote
+              : MarkdownUndrawn.definition,
         ));
       }
     }

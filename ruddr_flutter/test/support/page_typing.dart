@@ -9,12 +9,14 @@ import 'package:ruddr_flutter/src/model/page_typing.dart';
 const _caret = '¦';
 
 /// The page of [written], a Markdown file's text, as you type in it, its caret
-/// where its `¦` is; or what's between two of them selected.
-PageTyping typingIn(String written) {
+/// where its `¦` is; or what's between two of them selected. A Mermaid block that
+/// [draws] says is drawn; with none, each stands as its lines.
+PageTyping typingIn(String written, {bool Function(String words)? draws}) {
   final base = written.indexOf(_caret);
   final extent = written.lastIndexOf(_caret);
   final typing = PageTyping(
     MarkdownEdits.of(1, written.replaceAll(_caret, '')),
+    draws: draws,
   );
   typing.select(
     PagePlace.written(base),

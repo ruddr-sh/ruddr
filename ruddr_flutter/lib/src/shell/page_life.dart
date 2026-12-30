@@ -17,6 +17,7 @@ import '../widgets/reported.dart';
 import '../widgets/window_shots.dart';
 import '../widgets/zoom.dart';
 import 'decisions_state.dart' show PageSpot;
+import 'diagram.dart' show DiagramRead;
 import 'on_show.dart';
 import 'page_drawn.dart';
 import 'page_edit.dart';
@@ -351,6 +352,7 @@ class AgentPageLife extends PageLife<PageSurface> {
       final begun = PageTyping(
         MarkdownEdits.of(shown, view.text),
         mdx: view.mdx,
+        draws: DiagramRead.draws,
       );
       if (kept != null) begun.edits = kept;
       // It tells, and comes back here.

@@ -524,6 +524,16 @@ List<ReviewFound> useReviewNamed(WidgetRef ref, Review review, String? words) {
   ];
 }
 
+/// The lines that [review] adds to the file at [path], by their numbers at its
+/// head.
+Set<int> _cameIn(Review review, String path) => {
+  for (final file in review.files)
+    if (file.path == path)
+      for (final change in file.changes)
+        for (final line in change.lines)
+          if (line.kind == ReviewLineKind.added) ?line.newLine,
+};
+
 /// The lines of every file of [review]'s folders that hold [words], In files,
 /// through Files' own find, once you've stopped typing a moment, as Files'
 /// Find does: whole once every folder's find is in, one that failed finding
@@ -576,7 +586,11 @@ ReviewFound useReviewLines(WidgetRef ref, Review review, String? words) {
       final byFile = <String, List<_LineFound>>{
         for (final MapEntry(key: file, value: rows) in onPages.entries)
           file: [
-            for (final (:row, :start) in foundIn(rows, settled))
+            for (final (:row, :start) in foundIn(
+              rows,
+              settled,
+              came: _cameIn(review, file),
+            ))
               (
                 file: file,
                 line: row.line,

@@ -49,6 +49,10 @@ abstract interface class PageRowDrawn {
   bool get saysHide;
   bool get saysDiff;
   int? get same;
+
+  /// Whether a line of a Mermaid block stands as it's written, whatever the block
+  /// draws, as while you write in it (`TypedRow.asLines`).
+  bool get asLines;
 }
 
 /// A row of a page you read or type in: at rest, with no box and nothing said at
@@ -61,6 +65,7 @@ final class PageRowRead implements PageRowDrawn {
     required this.cardParts,
     this.colours,
     this.held,
+    this.asLines = false,
   });
 
   @override
@@ -73,6 +78,8 @@ final class PageRowRead implements PageRowDrawn {
   final TypedColours? colours;
   @override
   final CodeHeld? held;
+  @override
+  final bool asLines;
 
   @override
   CodeSide get side => part.now == null ? CodeSide.base : CodeSide.head;

@@ -1,3 +1,5 @@
+import 'dart:async' show Completer;
+import 'dart:typed_data' show Uint8List;
 import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/material.dart' show MaterialApp;
@@ -7,9 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_letters.dart';
+import 'package:ruddr_flutter/src/shell/page_pictures.dart' show PagePictures;
 import 'package:ruddr_flutter/src/shell/page_row.dart';
+import 'package:ruddr_flutter/src/shell/page_texts.dart' show picturesBeside;
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/theme.dart';
+import 'package:ruddr_flutter/src/widgets/coming_picture.dart'
+    show ComingPicture;
+
+import '../support/readme_page.dart' show badge, dial, logo;
 
 // Where each letter of a Markdown page stands ([PageLook.lettersOf]), which the
 // caret, a click and what's selected go by, is where the page draws it
@@ -38,6 +46,9 @@ int minutes(int days) => days * 12; // later each day, whatever the wind does
 |---|---|
 | Monday | Before the market opens, at the inner wall |
 ''';
+
+/// A paragraph with a dial, a picture, between two of its words.
+const _dialed = 'The gauge ![dial](dial.png) reads the tide.\n';
 
 /// The rows of [text]'s page, at rest.
 List<PageRowRead> _rowsOf(String text) {
@@ -126,8 +137,42 @@ LettersLaid _lettersOf(String text, double across) {
   return letters.texts.single;
 }
 
-PageLook _look() =>
-    PageLook(palette: Palette.light, scaler: TextScaler.noScaling, zoom: 1);
+PageLook _look({PagePictures? pictures}) => PageLook(
+  palette: Palette.light,
+  scaler: TextScaler.noScaling,
+  zoom: 1,
+  pictures: pictures,
+);
+
+/// A look of the pictures of [row] once each of [files], those it shows by their
+/// addresses, came.
+Future<PageLook> _pictured(
+  PageRowRead row,
+  Map<String, Uint8List> files,
+) async {
+  final pictures = picturesBeside(
+    'README.md',
+    at: '1',
+    read: (path) async => files[path]!,
+  );
+  addTearDown(pictures.dispose);
+  final came = Completer<void>();
+  var many = 0;
+  pictures
+    ..addListener(() {
+      if (++many == files.length) came.complete();
+    })
+    ..wants(row);
+  await came.future.timeout(const Duration(seconds: 10));
+  return _look(pictures: pictures);
+}
+
+/// The letters of [row], a paragraph's, in a pane [across] wide.
+LettersLaid _lettersIn(PageRowRead row, PageLook look, double across) {
+  final letters = look.lettersOf(row, across, look.formOf(row, diff: true));
+  addTearDown(letters.dispose);
+  return letters.texts.single;
+}
 
 void main() {
   testWidgets(
@@ -228,6 +273,126 @@ void main() {
       caretAt((letter: 0, ends: false)).center.dy,
       moreOrLessEquals(look.stoodOf(row, 1000, form).tall / 2, epsilon: .5),
     );
+  });
+
+  testWidgets(
+    'Given a paragraph with a dial, a picture, between two of its words, '
+    'when it is drawn, '
+    'then the dial stands where the look tells it.',
+    (tester) async {
+      final row = _rowsOf(_dialed).single;
+      final look = await _pictured(row, {'dial.png': dial});
+
+      await _drawn(tester, [row], look, 460);
+
+      expect(
+        _lettersIn(row, look, 460).things.single.box,
+        rectMoreOrLessEquals(
+          tester.getRect(find.byType(ComingPicture)),
+          epsilon: .5,
+        ),
+      );
+    },
+  );
+
+  group(
+    'Given a paragraph with a dial, a picture, between two of its words,',
+    () {
+      late LettersLaid letters;
+      late Rect box;
+
+      setUp(() async {
+        final row = _rowsOf(_dialed).single;
+        letters = _lettersIn(
+          row,
+          await _pictured(row, {'dial.png': dial}),
+          460,
+        );
+        box = letters.things.single.box;
+      });
+
+      test('when its letters are read, '
+          "then they say the dial's name.", () {
+        expect(letters.text, 'The gauge dial reads the tide.');
+      });
+
+      test('when the left half of the dial is clicked, '
+          'then the caret goes right before its name.', () {
+        final place = letters.placeAt(box.center - const Offset(4, 0));
+
+        expect(place, (letter: 'The gauge '.length, ends: false));
+      });
+
+      test('when the right half of the dial is clicked, '
+          'then the caret goes right after its name.', () {
+        final place = letters.placeAt(box.center + const Offset(4, 0));
+
+        expect(place, (letter: 'The gauge dial'.length, ends: false));
+      });
+
+      test('when a caret before the dial goes a word on, '
+          'then it stands after it.', () {
+        final to = letters.wordFrom('The gauge '.length, forward: true);
+
+        expect(to, 'The gauge dial'.length);
+      });
+
+      test('when a caret after the dial goes a word back, '
+          'then it stands before it.', () {
+        final to = letters.wordFrom('The gauge dial'.length, forward: false);
+
+        expect(to, 'The gauge '.length);
+      });
+
+      test('when one letter of its name is asked for, '
+          'then it stands in the whole of the dial.', () {
+        final from = 'The gauge d'.length;
+
+        expect(letters.boxesOf(from, from + 1), [box]);
+      });
+    },
+  );
+
+  test('Given three badges in a row, '
+      'when they are laid out in a pane that two of them fill, '
+      'then each stands whole in it, and none over another.', () async {
+    final row = _rowsOf(
+      '![build](build.svg) ![coverage](coverage.svg) ![licence](licence.svg)\n',
+    ).single;
+    final look = await _pictured(row, {
+      'build.svg': badge('build', 'passing', width: 96),
+      'coverage.svg': badge('coverage', '98%', width: 104),
+      'licence.svg': badge('licence', 'MIT', width: 84),
+    });
+
+    // Its words have 236 of it, past the room at its sides.
+    const pane = 340.0;
+    final letters = _lettersIn(row, look, pane);
+
+    final [build, coverage, licence] = [
+      for (final thing in letters.things) thing.box,
+    ];
+    final room = Rect.fromLTRB(0, 0, look.roomIn(pane), letters.rect.bottom);
+    expect(
+      {
+        for (final box in [build, coverage, licence]) room.expandToInclude(box),
+      },
+      {room},
+    );
+    expect(build.right, lessThan(coverage.left));
+    expect(licence.top, greaterThanOrEqualTo(build.bottom));
+  });
+
+  test('Given a paragraph with a picture wider than its pane, '
+      'when it is laid out, '
+      'then the picture is as wide as the pane, in its own shape.', () async {
+    final row = _rowsOf('The ![gauge](logo.svg) reads.\n').single;
+    final look = await _pictured(row, {'logo.svg': logo});
+
+    final Rect(:width, :height) = _lettersIn(row, look, 200).things.single.box;
+
+    expect(width, moreOrLessEquals(look.roomIn(200), epsilon: 1));
+    expect(width / height, moreOrLessEquals(240 / 64, epsilon: .1));
   });
 
   group('Given a paragraph whose words go on over several lines,', () {

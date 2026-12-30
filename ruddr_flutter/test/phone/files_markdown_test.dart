@@ -1,6 +1,4 @@
 import 'dart:async' show Completer;
-import 'dart:convert' show utf8;
-import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
@@ -18,9 +16,9 @@ import '../shell/files_markdown_test.dart' show paragraph, threadsDoc;
 import '../support/app.dart' show mouseIn, showChat;
 import '../support/file_links.dart' show docOnScreen;
 import '../support/files_fixtures.dart';
-import '../support/fixtures.dart' show Projects;
 import '../support/pages.dart';
 import '../support/read_page.dart';
+import '../support/readme_page.dart' show dial, picturesOfRead;
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -36,14 +34,11 @@ import 'tablet_test.dart' show becomes, tablet;
 
 /// kestrel's Files holding [files] beside its code, and thread.png's
 /// picture in docs/features.
-FakeBackend docBackend(List<FilesFile> files) =>
-    CodeFiles.backend(
-        chats: CodeWork.chats,
-        worktrees: CodeFiles.worktrees,
-        files: [...CodeFiles.files, ...files],
-      )
-      ..filesPageFiles[(CodeFiles.kestrel, 'docs/features/thread.png')] =
-          Uint8List.fromList(utf8.encode('a picture of a thread'));
+FakeBackend docBackend(List<FilesFile> files) => CodeFiles.backend(
+  chats: CodeWork.chats,
+  worktrees: CodeFiles.worktrees,
+  files: [...CodeFiles.files, ...files],
+)..filesPageFiles[(CodeFiles.kestrel, 'docs/features/thread.png')] = dial;
 
 /// picture.md, beside threads.md, whose text shows thread.png beside it.
 final pictureDoc = CodeFiles.markdown(
@@ -305,27 +300,17 @@ void main() {
   );
 
   testWidgets(
-    "Given kestrel's Files on the phone holding docs/features/picture.md, whose text shows thread.png beside it, thread.png's picture in docs/features, and the app serving Files' pages, "
-    'when picture.md is tapped in the tree and thread.png fetched beside its page, as its view fetches it, '
-    "then kestrel's docs/features/thread.png is served, as PNG (A302; S433).",
+    "Given picture.md in kestrel's docs/features, whose text shows thread.png beside it, "
+    "when it is tapped in the tree of Files on the phone, "
+    "then thread.png is drawn in its page (A302; A764).",
     (tester) async {
-      final backend = docBackend([pictureDoc]);
-      final web = await servingFile(
-        tester,
-        backend,
-        project: Projects.kestrel.id,
-        worktree: CodeFiles.kestrel,
-        path: pictureDoc.path,
-      );
-      await showFilesOnPhone(tester, backend, web: web);
+      await showFilesOnPhone(tester, docBackend([pictureDoc]));
 
       await openInTree(tester, ['docs', 'features', 'picture.md']);
-      await untilServedPageLoads(tester, web);
-      final fetched = await tester.runAsync(
-        () => fetch(web.shown.loads.last.resolve('thread.png')),
-      );
 
-      expect(fetched, (200, 'image/png', 'a picture of a thread'));
+      final drawn = picturesOfRead(tester, 'A thread').single;
+      expect(drawn.width, moreOrLessEquals(drawn.height));
+      expect(drawn.width, greaterThan(0));
     },
   );
 

@@ -424,7 +424,7 @@ Done.
       expect(said(markdownBlocksOf(file)), [
         "1-1 p See the chart. It's old.1",
         '3-3 written definition',
-        '4-4 written definition',
+        '4-4 written footnote',
         '6-6 p Done.',
       ]);
     },

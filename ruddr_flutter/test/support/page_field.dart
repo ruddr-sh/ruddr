@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/model/page_text.dart';
 import 'package:ruddr_flutter/src/model/page_typing.dart';
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_field.dart';
+import 'package:ruddr_flutter/src/shell/page_pictures.dart' show PagePictures;
 import 'package:ruddr_flutter/src/shell/page_row.dart';
 import 'package:ruddr_flutter/src/shell/page_rows.dart';
 import 'package:ruddr_flutter/src/shell/review_code.dart' show CodeGutter;
@@ -33,11 +34,12 @@ PageRowRead drawnRow(TypedRow row) => PageRowRead(
   cardParts: row.cardParts,
   colours: row.colours,
   held: row.held,
+  asLines: row.asLines,
 );
 
 /// Shows [typing]'s page with its caret in it, in a window [width] by [height];
 /// [said] gets what each key says it did, and [changes] says whether it shows
-/// your changes. Returns its scroll.
+/// your changes; its pictures come from [pictures]. Returns its scroll.
 Future<ScrollController> showPageField(
   WidgetTester tester,
   PageTyping typing, {
@@ -45,6 +47,7 @@ Future<ScrollController> showPageField(
   double height = 700,
   List<PageDid>? said,
   ValueNotifier<bool>? changes,
+  PagePictures? pictures,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
@@ -70,6 +73,7 @@ Future<ScrollController> showPageField(
           places: places,
           scroll: scroll,
           bodyOf: bodyOf,
+          pictures: pictures,
           glides: glides,
         ),
         changes: changes,

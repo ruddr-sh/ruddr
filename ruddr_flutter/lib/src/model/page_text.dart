@@ -234,6 +234,7 @@ final class TypedRow {
     this.stands = false,
     this.held,
     this.colours,
+    this._isClosed = false,
   });
 
   /// It as the page draws it, its lines counted from its section's first
@@ -253,7 +254,7 @@ final class TypedRow {
   final TypedColours? colours;
 
   /// What of it you type in: a table's row's cells, one for any other; none for
-  /// a picture.
+  /// a picture, nor for a line of a Mermaid block that's drawn.
   final List<TypedWords> fields;
 
   /// How many of the file's lines stand before its section, whose own lines what
@@ -264,6 +265,26 @@ final class TypedRow {
   /// and whether it's shut to typing ([TypedKind.shut]).
   final bool isMade;
   final bool isShut;
+
+  /// Whether it's a line of a Mermaid block that stands as it's written, as while you
+  /// write in the block; else the block is drawn, or says under it why it can't be
+  /// (A764).
+  bool get asLines => !_isClosed && isDiagram;
+  final bool _isClosed;
+
+  /// It, a line of a Mermaid block that you don't write in: with no words of its own
+  /// where that [isDrawn], so that the caret goes past the drawing.
+  TypedRow _closed({required bool isDrawn}) => TypedRow._(
+    part,
+    cardParts,
+    isDrawn ? const [] : fields,
+    lineBy: lineBy,
+    isShut: isShut,
+    stands: stands,
+    held: held,
+    colours: colours,
+    isClosed: true,
+  );
 
   TypedRow _movedBy(int lines, int letters) => lines == 0 && letters == 0
       ? this
@@ -304,6 +325,12 @@ final class TypedRow {
     MarkdownCodeLine(:final code) => code,
     MarkdownRow(:final table) => table,
     _ => null,
+  };
+
+  /// Whether it's a line of a Mermaid block.
+  bool get isDiagram => switch (block) {
+    MarkdownCodeLine(:final code) => code.language == 'mermaid',
+    _ => false,
   };
 
   /// Whether it's a table's head.
@@ -649,16 +676,48 @@ final class PageText extends TextLines {
         row._movedBy(_places[at].line, _places[at].at),
   ];
 
+  /// Its Mermaid blocks, by what each of their rows is a piece of ([TypedRow.card]):
+  /// their words, and their rows.
+  late final Map<Object, ({String words, List<TypedRow> rows})> diagrams = () {
+    final all = Map<Object, List<TypedRow>>.identity();
+    for (final row in rows) {
+      if (row.isDiagram) (all[row.card!] ??= []).add(row);
+    }
+    return {
+      for (final MapEntry(key: code, value: lines) in all.entries)
+        code: (
+          words: [
+            for (final line in lines) line.part.block.words.first.text,
+          ].join('\n'),
+          rows: lines,
+        ),
+    };
+  }();
+
   /// [rows], and one for each blank line of [made], those that you made: the
-  /// file's own part two blocks, however many there are, and take no room.
-  List<TypedRow> rowsWith(Set<int> made) {
+  /// file's own part two blocks, however many there are, and take no room. Each of
+  /// the [closed], those of [diagrams] you don't write in, is drawn, or its lines
+  /// where it says that it can't be.
+  List<TypedRow> rowsWith(
+    Set<int> made, {
+    Map<Object, bool> closed = const {},
+  }) {
+    final rows = closed.isEmpty
+        ? this.rows
+        : [
+            for (final row in this.rows)
+              switch (closed[row.card]) {
+                final isDrawn? => row._closed(isDrawn: isDrawn),
+                null => row,
+              },
+          ];
     final lines = [
       for (final line in made)
         if (line >= 1 && line <= starts.length && isBlank(line)) line,
     ]..sort();
     if (lines.isEmpty) {
       // The page always has a row to type in: with none, as in a file of a
-      // picture alone, one at its foot.
+      // picture or a drawing alone, one at its foot.
       return rows.any((row) => row.fields.isNotEmpty)
           ? rows
           : [...rows, _made(starts.length, null)];
