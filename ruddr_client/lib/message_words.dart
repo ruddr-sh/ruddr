@@ -352,7 +352,7 @@ List<md.Node> _parse(
       extensionSet: md.ExtensionSet.gitHubFlavored,
       encodeHtml: false,
       inlineSyntaxes: [
-        _ImageWords(),
+        ImageWordsSyntax(),
         NearAddressSyntax(),
         if (line) _MentionAsName(),
         if (line && !chats.isEmpty) _ChatByNumber(chats, line: !chips),
@@ -449,7 +449,7 @@ String addressIn(String written) {
 /// and a line draw in its place: the parser's own writes them as an HTML
 /// attribute holds them, `&quot;` for a quote, whether or not it keeps a
 /// text's HTML as written.
-class _ImageWords extends md.ImageSyntax {
+class ImageWordsSyntax extends md.ImageSyntax {
   @override
   md.Element createNode(
     String destination,
@@ -933,7 +933,7 @@ List<LineRun> _readCell(
         extensionSet: md.ExtensionSet.gitHubFlavored,
         encodeHtml: false,
         inlineSyntaxes: [
-          _ImageWords(),
+          ImageWordsSyntax(),
           NearAddressSyntax(),
           _MentionAsName(),
           if (!chats.isEmpty) _ChatByNumber(chats, line: !chips),
