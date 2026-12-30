@@ -302,7 +302,7 @@ class PauseButton extends HookConsumerWidget {
       1 => '1 of its $all agents is at work. It $stops',
       _ => '$working of its $all agents are at work. Each $stops',
     },
-    more: 'Their sessions are saved, and they resume from there.',
+    more: 'Their sessions are saved, and resume from there.',
     works: working > 0,
   );
 }

@@ -13,7 +13,7 @@ import '../support/phone.dart';
 // Agents on an older Claude Code or Codex on the phone (A128; agents.md,
 // *Onto a new Claude Code or Codex*): the sheet Home's foot opens lists them
 // after the interrupted, each with the version it runs and that it updates
-// when it rests, with Update all now.
+// with its next message, with Update all now.
 
 /// A time on the page's day, 6 November 2026.
 DateTime at(int hour, int minute) => DateTime(2026, 11, 6, hour, minute);
@@ -79,7 +79,7 @@ void main() {
 
     testWidgets(
       "when the foot's count is tapped, "
-      "then Pause all's sheet lists Search after Design pages with its version, updating when it rests.",
+      "then Pause all's sheet lists Search after Design pages with its version, updating with its next message.",
       (tester) async {
         await openAtInterrupted(
           tester,
@@ -89,7 +89,7 @@ void main() {
 
         expect(sheetRows(tester), [
           'Design pages · kestrel | trying again at 14:36',
-          'Search · Larch | 2.1.300 · updates when it rests',
+          'Search · Larch | 2.1.300 · updates with its next message',
         ]);
       },
     );

@@ -199,7 +199,8 @@ void main() {
       );
       backend.loseServer(after: const Duration(seconds: 3));
       await deliver(tester);
-      await tester.pump();
+      // Its line opens in: a tip comes as the mouse moves onto one there.
+      await settle(tester);
       final mouse = await mouseIn(tester);
 
       await mouse.moveTo(tester.getCenter(find.byType(FootLineView)));
