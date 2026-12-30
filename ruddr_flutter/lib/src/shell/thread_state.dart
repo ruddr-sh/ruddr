@@ -3801,8 +3801,13 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
   /// the next.
   var _made = 0;
 
+  /// The chats as their pieces were last made of them, so that a chat's new
+  /// row has its own made again, and no other's (A661).
+  var _chats = ChatsKept();
+
   @override
   Map<ChatId, List<ThreadItem>> build() {
+    _chats = ChatsKept();
     ref.listen(chatsProvider, (_, chats) {
       if (chats.value case final chats?) state = _attend(state, chats);
     });
@@ -3812,22 +3817,33 @@ class Attentions extends Notifier<Map<ChatId, List<ThreadItem>>> {
     };
   }
 
-  /// [pieces] with [chats]' Allow?s and stops as they are now.
+  /// [pieces] with [chats]' Allow?s and stops as they are now: the same where
+  /// no chat's changed, so that no thread hears of a change.
   Map<ChatId, List<ThreadItem>> _attend(
     Map<ChatId, List<ThreadItem>> pieces,
     List<Chat> chats,
-  ) => {
-    for (final chat in chats)
-      if (_piecesOf(pieces[chat.id] ?? const [], chat) case final next
-          when next.isNotEmpty)
-        // A chat whose pieces stay as they were keeps them, so that its
-        // thread hears of no change.
-        chat.id: _same(pieces[chat.id], next) ? pieces[chat.id]! : next,
-  };
+  ) {
+    Map<ChatId, List<ThreadItem>>? now;
+    for (final id in _chats.take(chats)) {
+      final was = pieces[id] ?? const <ThreadItem>[];
+      final next = switch (_chats[id]) {
+        final chat? => _piecesOf(was, chat),
+        null => const <ThreadItem>[],
+      };
+      if (_same(was, next)) continue;
+      now ??= {...pieces};
+      if (next.isEmpty) {
+        now.remove(id);
+      } else {
+        now[id] = next;
+      }
+    }
+    return now ?? pieces;
+  }
 
   /// Whether [was] and [next] draw the same pieces.
-  static bool _same(List<ThreadItem>? was, List<ThreadItem> next) {
-    if (was == null || was.length != next.length) return false;
+  static bool _same(List<ThreadItem> was, List<ThreadItem> next) {
+    if (was.length != next.length) return false;
     for (var index = 0; index < next.length; index++) {
       if (_drawn(was[index]) != _drawn(next[index])) return false;
     }

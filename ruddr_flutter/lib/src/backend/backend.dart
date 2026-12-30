@@ -2885,6 +2885,40 @@ final class ChatListing extends UnmodifiableListView<Chat> {
   final bool resync;
 }
 
+/// Every chat of the last list a reader took, by its id, for one that keeps
+/// what it made of each: a list brings again, as the same one, each chat whose
+/// row didn't change (A131), so that a new row costs it that chat alone,
+/// however many there are (A661).
+class ChatsKept {
+  List<Chat> _last = const [];
+  final _byId = <ChatId, Chat>{};
+
+  Chat? operator [](ChatId id) => _byId[id];
+
+  /// Takes [chats] in, and says which came, changed or went since the last it
+  /// took.
+  Set<ChatId> take(List<Chat> chats) {
+    final last = _last;
+    if (identical(chats, last)) return {};
+    _last = chats;
+    final changed = <ChatId>{};
+    var stands = chats.length == last.length;
+    for (var at = 0; at < chats.length; at++) {
+      final chat = chats[at];
+      if (at < last.length && identical(chat, last[at])) continue;
+      if (at < last.length && chat.id != last[at].id) stands = false;
+      if (identical(_byId[chat.id], chat)) continue;
+      _byId[chat.id] = chat;
+      changed.add(chat.id);
+    }
+    if (stands) return changed;
+    final now = {for (final chat in chats) chat.id};
+    final gone = _byId.keys.where((id) => !now.contains(id)).toList();
+    gone.forEach(_byId.remove);
+    return changed..addAll(gone);
+  }
+}
+
 /// The chats your acts change on their way, by their ids (A426): a name, a
 /// pause or a resume, a pick, a role, a subscription, a pin, the idle
 /// rule, Archive, Reopen, Delete, Start fresh, and an Allow? answered.

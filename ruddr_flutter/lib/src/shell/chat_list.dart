@@ -58,6 +58,7 @@ import 'mentions.dart' show ChatNames, chatNamesProvider, chatNumbers;
 import 'message_text.dart';
 import 'needs_you.dart';
 import 'new_chat.dart';
+import 'news.dart' show RowCalls, rowCallsProvider;
 import 'open_chat.dart';
 import 'open_item.dart';
 import 'on_its_way.dart' show underWay;
@@ -174,8 +175,9 @@ class ChatList extends HookConsumerWidget {
     // The new chats you left with words in their boxes, by the ids their
     // rows go by among [chats] ([draftRowsProvider]), the one open again as
     // it stands (A206).
+    final leftNew = ref.watch(newChatDraftsProvider);
     final drafts = {
-      for (final left in ref.watch(newChatDraftsProvider))
+      for (final left in leftNew)
         left.row!: left.key == draft?.key ? draft! : left,
     };
     // A new chat has a row of its own until its chat comes, which carries on
@@ -228,7 +230,7 @@ class ChatList extends HookConsumerWidget {
     // and no other (A131).
     final built = useRef(<Key, ListedRow>{});
     final made = <Key, ListedRow>{};
-    final news = teamNewsOf(chats);
+    final news = useMemoized(() => teamNewsOf(chats), [chats]);
     ListedRow rowOf(Chat chat, [RowReads reads = RowReads.news]) {
       final key = keyOf(chat);
       final left = drafts[chat.id];
@@ -251,13 +253,22 @@ class ChatList extends HookConsumerWidget {
     // Its runs of rows: one, or one for each project, each where its first
     // row stands ([byProject]); in Focus, its three parts, which keep the
     // chats you wrote in a while, the time read again as the first of them
-    // leaves (A217).
-    final (:listed, :parts) = rowsListed(
-      ref,
-      chats,
-      waits: waits,
-      focus: focus,
-      isDraft: (chat) => drafts.containsKey(chat.id),
+    // leaves (A217). None of it is of the chat that shows, so that opening
+    // another orders none of them again (A661).
+    final ids = useMemoized(() => _rowedIn(chats), [chats]);
+    final calls = ref.watch(
+      rowCallsProvider.select((calls) => calls.among(ids)),
+    );
+    final (:listed, :parts) = useMemoized(
+      () => _listedBy(
+        chats,
+        rowed: ids,
+        calls: calls,
+        waits: waits,
+        focus: focus,
+        isDraft: (chat) => drafts.containsKey(chat.id),
+      ),
+      [chats, calls, waits, focus, leftNew],
     );
     final rowed = {for (final chat in listed) chat.id};
     final now = useTime(ref.watch(clockProvider), (now) => parts?.ends(now));
@@ -439,7 +450,8 @@ enum FocusPart {
 /// first: all but its members', and but the archived, which wait at its foot
 /// instead ([ArchivedChats]); and in [focus], the parts it shows of them.
 /// Only the rows it lists read their dots, and a new chat's draft
-/// ([isDraft]) has none, and is among what's new (A206).
+/// ([isDraft]) has none, and is among what's new (A206). It reads what marks
+/// them once for all of them ([rowCallsProvider]; A661).
 ({List<Chat> listed, FocusParts? parts}) rowsListed(
   WidgetRef ref,
   List<Chat> chats, {
@@ -447,14 +459,37 @@ enum FocusPart {
   required bool focus,
   required bool Function(Chat chat) isDraft,
 }) {
-  final rowed = {
-    for (final chat in listedChats(chats))
-      if (!chat.archived) chat.id,
-  };
+  final rowed = _rowedIn(chats);
+  return _listedBy(
+    chats,
+    rowed: rowed,
+    calls: ref.watch(rowCallsProvider.select((calls) => calls.among(rowed))),
+    waits: waits,
+    focus: focus,
+    isDraft: isDraft,
+  );
+}
+
+/// Those of [chats] a list of them shows a row for: all but its members, and
+/// but the archived.
+Set<ChatId> _rowedIn(List<Chat> chats) => {
+  for (final chat in listedChats(chats))
+    if (!chat.archived) chat.id,
+};
+
+/// [rowsListed], of the chats with a row, [rowed], as [calls] mark them.
+({List<Chat> listed, FocusParts? parts}) _listedBy(
+  List<Chat> chats, {
+  required Set<ChatId> rowed,
+  required RowCalls calls,
+  required ListedWaits waits,
+  required bool focus,
+  required bool Function(Chat chat) isDraft,
+}) {
   bool dotted(Chat chat) =>
       !isDraft(chat) &&
       rowed.contains(chat.id) &&
-      callsYou(rowMarkOf(ref, chat));
+      callsYou(rowMarkBy(calls, chat));
   final listed = [
     for (final chat in listedChats(
       needsYouFirst(
