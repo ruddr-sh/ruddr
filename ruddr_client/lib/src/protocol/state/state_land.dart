@@ -25,6 +25,7 @@ abstract class StateLand
     required this.units,
     required this.checking,
     this.checkingAt,
+    this.quietSince,
     required this.queuedAt,
   });
 
@@ -33,6 +34,7 @@ abstract class StateLand
     required List<_i08wabfz.StateLandUnit> units,
     required bool checking,
     DateTime? checkingAt,
+    DateTime? quietSince,
     required DateTime queuedAt,
   }) = _StateLandImpl;
 
@@ -47,6 +49,11 @@ abstract class StateLand
           ? null
           : _isc.DateTimeJsonExtension.fromJson(
               jsonSerialization['checkingAt'],
+            ),
+      quietSince: jsonSerialization['quietSince'] == null
+          ? null
+          : _isc.DateTimeJsonExtension.fromJson(
+              jsonSerialization['quietSince'],
             ),
       queuedAt: _isc.DateTimeJsonExtension.fromJson(
         jsonSerialization['queuedAt'],
@@ -66,6 +73,11 @@ abstract class StateLand
   /// When its check started; null for one that waits its turn.
   DateTime? checkingAt;
 
+  /// Since when its check's log says nothing new, once that was an hour
+  /// (S905); null while it says more, for a check on another machine, whose
+  /// log comes back as it ends, and for one that waits its turn.
+  DateTime? quietSince;
+
   /// When it was queued, by `ruddr unit land`.
   DateTime queuedAt;
 
@@ -77,6 +89,7 @@ abstract class StateLand
     List<_i08wabfz.StateLandUnit>? units,
     bool? checking,
     DateTime? checkingAt = const _isc.$UndefinedDateTime(),
+    DateTime? quietSince = const _isc.$UndefinedDateTime(),
     DateTime? queuedAt,
   });
   @override
@@ -87,6 +100,7 @@ abstract class StateLand
       'units': units.toJson(valueToJson: (v) => v.toJson()),
       'checking': checking,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
+      if (quietSince != null) 'quietSince': quietSince?.toJson(),
       'queuedAt': queuedAt.toJson(),
     };
   }
@@ -99,6 +113,7 @@ abstract class StateLand
       'units': units.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       'checking': checking,
       if (checkingAt != null) 'checkingAt': checkingAt?.toJson(),
+      if (quietSince != null) 'quietSince': quietSince?.toJson(),
       'queuedAt': queuedAt.toJson(),
     };
   }
@@ -115,12 +130,14 @@ class _StateLandImpl extends StateLand {
     required List<_i08wabfz.StateLandUnit> units,
     required bool checking,
     DateTime? checkingAt,
+    DateTime? quietSince,
     required DateTime queuedAt,
   }) : super._(
          key: key,
          units: units,
          checking: checking,
          checkingAt: checkingAt,
+         quietSince: quietSince,
          queuedAt: queuedAt,
        );
 
@@ -133,6 +150,7 @@ class _StateLandImpl extends StateLand {
     List<_i08wabfz.StateLandUnit>? units,
     bool? checking,
     DateTime? checkingAt = const _isc.$UndefinedDateTime(),
+    DateTime? quietSince = const _isc.$UndefinedDateTime(),
     DateTime? queuedAt,
   }) {
     return StateLand(
@@ -142,6 +160,9 @@ class _StateLandImpl extends StateLand {
       checkingAt: checkingAt is _isc.UndefinedSentinel
           ? this.checkingAt
           : checkingAt,
+      quietSince: quietSince is _isc.UndefinedSentinel
+          ? this.quietSince
+          : quietSince,
       queuedAt: queuedAt ?? this.queuedAt,
     );
   }

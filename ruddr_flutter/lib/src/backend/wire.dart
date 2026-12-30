@@ -2321,6 +2321,7 @@ StateLand stateLandOf(wire.StateLand land) => StateLand(
   ]),
   checking: land.checking,
   checkingAt: land.checkingAt,
+  quietSince: land.quietSince,
   queuedAt: land.queuedAt,
 );
 

@@ -12578,6 +12578,31 @@ class Endpoints extends _is.EndpointDispatch {
                 pr: params['pr'],
               ),
         ),
+        'stopLand': _is.MethodConnector(
+          name: 'stopLand',
+          params: {
+            'token': _is.ParameterDescription(
+              name: 'token',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'named': _is.ParameterDescription(
+              name: 'named',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['units'] as _idwbktqj.UnitsEndpoint).stopLand(
+                    session,
+                    params['token'],
+                    params['named'],
+                  ),
+        ),
         'landLine': _is.MethodConnector(
           name: 'landLine',
           params: {

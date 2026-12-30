@@ -225,6 +225,11 @@ class UnitsEndpoint extends Endpoint {
     pr: pr ?? false,
   );
 
+  /// `ruddr unit land --stop <unit>`, or `commit` or `nightly`, [named]
+  /// ([Units.stopLand]; S905).
+  Future<String> stopLand(Session session, String token, String named) =>
+      RuddrServices.units.stopLand(token, named);
+
   /// `ruddr unit land --line <commit>`, [commit] as the repository of
   /// [folder], the one it's called from, names it, each unit's message
   /// [message] piped in ([Units.landLine]; S806), with the text of the file

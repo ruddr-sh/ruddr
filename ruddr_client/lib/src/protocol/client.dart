@@ -8240,6 +8240,20 @@ class EndpointUnits extends _isc.EndpointRef {
     },
   );
 
+  /// `ruddr unit land --stop <unit>`, or `commit` or `nightly`, [named]
+  /// ([Units.stopLand]; S905).
+  _ida.Future<String> stopLand(
+    String token,
+    String named,
+  ) => caller.callServerEndpoint<String>(
+    'units',
+    'stopLand',
+    {
+      'token': token,
+      'named': named,
+    },
+  );
+
   /// `ruddr unit land --line <commit>`, [commit] as the repository of
   /// [folder], the one it's called from, names it, each unit's message
   /// [message] piped in ([Units.landLine]; S806), with the text of the file

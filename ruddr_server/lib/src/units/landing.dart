@@ -3086,8 +3086,11 @@ final class Landing {
       'ruddr-land',
       ...args,
     ];
-    final pidFile = File(_pidOf(files));
-    if (await pidFile.exists()) await pidFile.delete();
+    // What a run before it left beside its lock is none of its own.
+    for (final path in [_pidOf(files), _askedOf(files), _quietOf(files)]) {
+      final left = File(path);
+      if (await left.exists()) await left.delete();
+    }
     final start = _wordNow();
     if (stops) await _noteRun(files, 'start $start');
     final Process process;
@@ -3112,7 +3115,7 @@ final class Landing {
     }
     final itself = processNow(process.pid);
     // Its runner's pid, for its stop (S456; [stop]).
-    await pidFile.writeAsString('${process.pid}\n');
+    await File(_pidOf(files)).writeAsString('${process.pid}\n');
     unawaited(process.stdin.close());
     final errors = StringBuffer();
     final ended = process.stderr
@@ -3150,6 +3153,69 @@ final class Landing {
   /// Where the pid of the runner [start] started with [files] is kept
   /// (S456): beside its lock, named by it.
   static String _pidOf(LandFiles files) => '${files.lock}.pid';
+
+  /// Where it's kept that a coordinator asked the run [start] started with
+  /// [files] to stop (S905; [stop]): beside its lock, named by it.
+  static String _askedOf(LandFiles files) => '${files.lock}.asked';
+
+  /// Where it's kept since when the log of the run [start] started with
+  /// [files] was told to say nothing new (S905; [quietOf]): beside its lock,
+  /// named by it.
+  static String _quietOf(LandFiles files) => '${files.lock}.quiet';
+
+  /// Whether a coordinator asked the run [start] started last with [files] to
+  /// stop (S905), so its end is a stop's, whatever it came to.
+  Future<bool> stopAsked(LandFiles files) => File(_askedOf(files)).exists();
+
+  /// Whether the run [start] started last with [files] runs still (S905): its
+  /// runner holds its lock, which the system frees once it ends however it
+  /// ends. One that ended while no server ran doesn't.
+  Future<bool> runs(LandFiles files) async {
+    final lock = await File(files.lock).open(mode: FileMode.append);
+    try {
+      await lock.lock(FileLock.exclusive);
+      return false;
+    } on FileSystemException {
+      return true;
+    } finally {
+      await lock.close();
+    }
+  }
+
+  /// Since when the log of the run [start] started last with [files] was told
+  /// to say nothing new (S905), and the lines that owes, by their ids, as
+  /// [keepQuiet] kept them; null for never, or taken back.
+  Future<({DateTime since, List<int> lines})?> quietOf(LandFiles files) async {
+    final List<String> kept;
+    try {
+      kept = await File(_quietOf(files)).readAsLines();
+    } on PathNotFoundException {
+      return null;
+    }
+    final since = kept.isEmpty ? null : DateTime.tryParse(kept.first);
+    return since == null
+        ? null
+        : (
+            since: since,
+            lines: [for (final id in kept.skip(1)) ?int.tryParse(id)],
+          );
+  }
+
+  /// Keeps that the log of the run with [files] was told to say nothing new,
+  /// as [quiet] says (S905; [quietOf]), or, null, that this was taken back.
+  Future<void> keepQuiet(
+    LandFiles files,
+    ({DateTime since, List<int> lines})? quiet,
+  ) async {
+    final kept = File(_quietOf(files));
+    if (quiet case (:final since, :final lines)) {
+      await kept.writeAsString(
+        '${[since.toUtc().toIso8601String(), ...lines].join('\n')}\n',
+      );
+    } else if (await kept.exists()) {
+      await kept.delete();
+    }
+  }
 
   /// Where the checks [start] started with [files] note what they run in,
   /// and their stops ([stop]; S510), a line each, in their order: `start`
@@ -3189,21 +3255,32 @@ final class Landing {
   /// each sent TERM, then KILL once [stopWait] passed. So a check runs on
   /// for no guard that ends without its run, whose session and cgroup are
   /// its own. What its script starts meanwhile ends at once, as it sees
-  /// the stop. A check's runner on another machine's checker stops it
-  /// there, whole, before it ends (`remoteRun`). Returns once none of them is left, so nothing of the check
-  /// runs in its worktree as the next is made there; at once for one with
-  /// none. A group whose leader isn't the one that noted it, or a pid whose
-  /// process is no runner of [files], as one that ended and whose pid was
-  /// given again, is left alone, as are a check started since and the
-  /// server's own group.
-  Future<void> stop(LandFiles files) async {
+  /// the stop. Then what its runner had started, itself or through one of its
+  /// own, that's there still, whatever group it's in (S905; [startedBy]): an
+  /// after-land script notes none, and what it runs by `setsid`, as a guard
+  /// its run, is in a session of its own. A check's runner on another
+  /// machine's checker stops it there, whole, before it ends (`remoteRun`).
+  /// Returns once none of them is left, so nothing of the check runs in its
+  /// worktree as the next is made there; at once for one with none. A group
+  /// whose leader isn't the one that noted it, or a pid whose process is no
+  /// runner of [files], as one that ended and whose pid was given again, is
+  /// left alone, as are a check started since and the server's own group. One
+  /// its coordinator [asked] for is kept as asked first (S905; [stopAsked]),
+  /// so it's told as a stop's end, after a restart too.
+  Future<void> stop(LandFiles files, {bool asked = false}) async {
+    if (asked) await File(_askedOf(files)).writeAsString('', flush: true);
     // Noted first: what its script starts from here on sees it.
     final stop = _wordNow();
     if (await File(_runsOf(files)).exists()) {
       await _noteRun(files, 'stopped $stop');
     }
-    final runner = await _runnerOf(files);
+    final found = await _runnerOf(files);
+    final runner = found?.group;
     final own = await _groupOf('$pid');
+    // Read before any of it ends, which leaves its own to another parent.
+    final started = found == null
+        ? const <StartedProcess>[]
+        : await startedBy(found.pid, starts: _starts);
     Future<List<String>> left() async => [
       for (final group in await _groupsBefore(stop, files))
         if (group != runner && group != own) group,
@@ -3221,6 +3298,7 @@ final class Landing {
       await _end(still, 'KILL');
       still = await left();
     }
+    await endWhole(started, starts: _starts, within: stopWait);
   }
 
   /// [program], `ps` or `kill`, run with [arguments] to its end; asked again
@@ -3270,16 +3348,18 @@ final class Landing {
     return group.isEmpty ? null : group;
   }
 
-  /// The process group of the runner [start] started with [files], while
-  /// it runs, as its pid, kept, and its command say; null for none.
-  Future<String?> _runnerOf(LandFiles files) async {
+  /// The runner [start] started with [files], its [pid] and its process
+  /// [group], while it runs, as its pid, kept, and its command say; null for
+  /// none.
+  Future<({int pid, String group})?> _runnerOf(LandFiles files) async {
     final String runner;
     try {
       runner = (await File(_pidOf(files)).readAsString()).trim();
     } on FileSystemException {
       return null;
     }
-    if (runner.isEmpty) return null;
+    final itself = int.tryParse(runner);
+    if (itself == null) return null;
     final shown = await _asked('ps', [
       '-ww',
       '-o',
@@ -3287,7 +3367,9 @@ final class Landing {
       '-p',
       runner,
     ]);
-    return '${shown.stdout}'.contains(files.lock) ? _groupOf(runner) : null;
+    if (!'${shown.stdout}'.contains(files.lock)) return null;
+    final group = await _groupOf(runner);
+    return group == null ? null : (pid: itself, group: group);
   }
 
   /// The process groups noted ([_runsOf]) by the checks [start] started

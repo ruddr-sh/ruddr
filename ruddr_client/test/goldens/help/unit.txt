@@ -77,6 +77,7 @@ Usage:
       Answers the last question on the unit, to the member that asked.
   ruddr unit land <unit>… [--first] [--alone] [--pr] <<'MD'
   ruddr unit land --line <commit> [--read <file>] [--dry] <<'MD'
+  ruddr unit land --stop <unit> | commit | nightly
       Queues passed units to land on your project's branch, as the team's
       settings give it, each as a commit of its own, with the message you
       give: a line for each unit, in the order named. Each land is checked
@@ -132,6 +133,13 @@ Usage:
       its units stay passed, and you hear each failed test with the units
       that touch what it reads; the line, mended and landed again, takes
       the same pull request.
+      How long a check takes is your project's, so Ruddr ends none by
+      itself: one whose log says nothing new for an hour wakes you, once.
+      --stop ends what the unit's land runs now, whole, with all it started:
+      its check, its after-land script or an after-step; `commit` names your
+      own commit's, and `nightly` your project's nightly. Prints
+      `S80 · its check stopped`. A land whose check you stop commits
+      nothing, and its units stay passed, to land again.
   ruddr unit commit [--pr] <<'MD'
       Queues what your tree stages now to land on your project's branch as
       a commit of its own, with the message you give, in the land queue with

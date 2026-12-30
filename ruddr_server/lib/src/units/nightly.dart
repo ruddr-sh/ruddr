@@ -16,6 +16,7 @@ import 'dart_reads.dart';
 import 'land_steps.dart';
 import 'landing.dart';
 import 'review_worktrees.dart';
+import 'team_runs.dart';
 import 'team_settings.dart';
 import 'units.dart';
 import 'word_list.dart';
@@ -70,7 +71,9 @@ final class Nightlies {
     void Function(String message)? log,
   }) : _now = now ?? serverNow,
        _timer = timer ?? serverTimer,
-       _log = log ?? ((_) {});
+       _log = log ?? ((_) {}) {
+    units.nightlyOf = (project) => _files[project];
+  }
 
   final WithSession withSession;
 
@@ -103,6 +106,10 @@ final class Nightlies {
 
   /// The nights under way, by their projects' names.
   final _running = <String, Future<void>>{};
+
+  /// What each night under way runs with, by its project's name, for its
+  /// stop (S905; [Units.stopLand]).
+  final _files = <String, LandFiles>{};
 
   final _closing = Completer<void>();
   var _closed = false;
@@ -317,6 +324,7 @@ final class Nightlies {
           // named for the guard's history as a nightly's (S537).
           landGuardVariable: nightly.guard ?? land.guard ?? '',
         },
+        stops: true,
       );
     } on Object catch (error) {
       final words = switch (error) {
@@ -355,19 +363,46 @@ final class Nightlies {
     );
   }
 
-  /// Waits for [run]'s runner to end, then ends it: one started under a
-  /// guard over its whole check, before S537, left the guard's words apart
-  /// from its log.
+  /// Waits for [run]'s runner to end, its coordinators told once its log says
+  /// nothing new for an hour (S905; [TeamRuns]), then ends it: one a
+  /// coordinator stopped wakes them as stopped, never as red, and the last
+  /// clean tip stays; one started under a guard over its whole check, before
+  /// S537, left the guard's words apart from its log.
   Future<void> _ends(NightlyRun run) async {
     final (:log, :files) = _filesOf(
       run,
       guarded: await File('${run.worktree}.out').exists(),
     );
-    final ran = await Future.any<LandRun?>([
-      landing.outcome(files),
+    _files[run.project] = files;
+    final ended = await Future.any<TeamRunEnd?>([
+      units.runs.ended(
+        files,
+        quiet: (
+          says: (since) => Units.quietLine(
+            'the nightly of ${run.project} at ${_short(run.tip)} says nothing '
+            'new since ${timeNamed(since, _now())}',
+            log,
+            stop: 'nightly',
+          ),
+          tells: (line) async =>
+              units.tellsQuiet(await _coordinatorsOf(run), line),
+        ),
+      ),
       _closing.future.then((_) => null),
     ]);
-    if (_closed) return;
+    if (_closed || ended == null) return;
+    _files.remove(run.project);
+    final (:ran, :stopped) = ended;
+    if (stopped) {
+      await _end(
+        run,
+        clean: false,
+        line:
+            'the nightly of ${run.project} at ${_short(run.tip)} was '
+            'stopped: the last clean tip stays · its log $log',
+      );
+      return;
+    }
     final steps = LandStepsRan.read(await _text(log), run.key);
     final clean = ran != null && steps.passedWhole;
     final said = await _saidWhy(run, steps);
@@ -400,19 +435,9 @@ final class Nightlies {
   }) async {
     final ended = run.copyWith(endedAt: _now().toUtc(), clean: clean);
     final words = line == null ? null : _withDue(run, line);
-    final project = await withSession(
-      (session) => Project.db.findFirstRow(
-        session,
-        where: (t) => t.name.equals(run.project),
-      ),
-    );
-    final coordinators = project == null || words == null
+    final coordinators = words == null
         ? const <int>[]
-        : units.coordinatorsLandingOn(
-            project.id!,
-            run.project,
-            folder: project.folder,
-          );
+        : await _coordinatorsOf(run);
     if (words == null || coordinators.isEmpty) {
       await withSession((session) => NightlyRun.db.updateRow(session, ended));
       _log(
@@ -440,6 +465,23 @@ final class Nightlies {
       (name) =>
           name == tree || (name.startsWith('$tree.') && name != '$tree.log'),
     );
+  }
+
+  /// The coordinators whose teams land on the branch of [run]'s project.
+  Future<List<int>> _coordinatorsOf(NightlyRun run) async {
+    final project = await withSession(
+      (session) => Project.db.findFirstRow(
+        session,
+        where: (t) => t.name.equals(run.project),
+      ),
+    );
+    return project == null
+        ? const []
+        : units.coordinatorsLandingOn(
+            project.id!,
+            run.project,
+            folder: project.folder,
+          );
   }
 
   /// [line], [run]'s, saying when it was due where it began past

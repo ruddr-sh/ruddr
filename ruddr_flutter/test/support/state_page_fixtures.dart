@@ -756,11 +756,12 @@ abstract final class StatePage {
   }) => unit(name, title, kind: kind, status: UnitStatus.passed, place: place);
 
   /// A land of [units] (S367), queued at [queued], its check under way
-  /// since [checking] when given.
+  /// since [checking] when given, saying nothing new since [quiet] when given.
   static StateLand land(
     List<StateUnit> units, {
     required DateTime queued,
     DateTime? checking,
+    DateTime? quiet,
   }) => StateLand(
     key: units.first.name,
     units: [
@@ -769,6 +770,7 @@ abstract final class StatePage {
     ],
     checking: checking != null,
     checkingAt: checking,
+    quietSince: quiet,
     queuedAt: queued,
   );
 
@@ -812,6 +814,20 @@ abstract final class StatePage {
       land([conflictLogUnit], queued: at(12, 10)),
       land([batchMetricsUnit], queued: at(9, 50)),
       land([schemaCacheUnit], queued: at(10, 30)),
+    ],
+  );
+
+  /// [landing], the check of Crash on an empty table's land saying nothing new
+  /// since 14:05 (S905).
+  static final landingQuiet = landing.copyWith(
+    lands: [
+      land(
+        [emptyTableUnit],
+        queued: at(12, 10),
+        checking: at(13, 40),
+        quiet: at(14, 5),
+      ),
+      ...landing.lands.skip(1),
     ],
   );
 

@@ -12,5 +12,9 @@ fields:
   checking: bool
   ### When its check started; null for one that waits its turn.
   checkingAt: DateTime?
+  ### Since when its check's log says nothing new, once that was an hour
+  ### (S905); null while it says more, for a check on another machine, whose
+  ### log comes back as it ends, and for one that waits its turn.
+  quietSince: DateTime?
   ### When it was queued, by `ruddr unit land`.
   queuedAt: DateTime

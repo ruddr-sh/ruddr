@@ -1192,6 +1192,63 @@ void main() {
     },
   );
 
+  group(
+    "Given Sync v2 with its land queue, Crash on an empty table's land checked, upright on the phone, its state open on Next,",
+    () {
+      late FakeBackend backend;
+
+      /// The words of its check that say nothing new.
+      Finder quiet() => rowSays(
+        'Crash on an empty table',
+        'Nothing new from its check since 14:05',
+      );
+
+      setUp(() => backend = StatePage.backend(state: StatePage.landing));
+
+      testWidgets(
+        "when its check says nothing new since 14:05, and motion.md's limit passes, "
+        'then its row says so whole, under its title (S905).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          await tapAndLetEnd(tester, zoomTab('Next'));
+
+          backend.tellState(StatePage.syncV2.id, StatePage.landingQuiet);
+          await deliver(tester);
+          await tester.pump(motionLimit);
+          final title = tester.getRect(
+            rowSays('Crash on an empty table', 'Crash on an empty table'),
+          );
+          final words = tester.renderObject<RenderParagraph>(
+            find.descendant(of: quiet(), matching: find.byType(RichText)),
+          );
+
+          expect(
+            (
+              under: tester.getRect(quiet()).top >= title.bottom,
+              whole: !words.didExceedMaxLines,
+            ),
+            (under: true, whole: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its check says nothing new since 14:05, and half a short motion passes, '
+        'then those words are opening in under its title (S905).',
+        (tester) async {
+          await openTodayOnPhone(tester, backend);
+          await tapAndLetEnd(tester, zoomTab('Next'));
+
+          backend.tellState(StatePage.syncV2.id, StatePage.landingQuiet);
+          await deliver(tester);
+          await tester.pump(midMotion);
+
+          expect(openedOf(tester, quiet()), inExclusiveRange(0, 1));
+        },
+      );
+    },
+  );
+
   testWidgets(
     'Given Sync v2 with Crash on an empty table and Retry jitter landing together, checked since 18:40, then five lands waiting, upright on the phone, its state open, '
     'when it shows, '

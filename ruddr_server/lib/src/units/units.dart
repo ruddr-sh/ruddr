@@ -33,6 +33,7 @@ import '../raw_columns.dart';
 import '../refusals.dart';
 import '../reviews/review_diff.dart' show patchedFilesOf;
 import '../rows/rule_rows.dart';
+import '../said_time.dart' show timeNamed;
 import '../server_clock.dart';
 import '../sleeps.dart';
 import '../state/state_service.dart';
@@ -53,6 +54,7 @@ import 'migration_remake.dart';
 import 'packed_patches.dart';
 import 'review_worktrees.dart';
 import 'team_check.dart';
+import 'team_runs.dart';
 import 'team_settings.dart';
 import 'team_units.dart';
 import 'tests_patch.dart';
@@ -239,6 +241,22 @@ final class Units implements OwedLines, TeamUnits {
 
   /// A land's git and its commands (S80).
   final Landing landing;
+
+  /// What the lands and the nightlies run now (S905): each is waited for to
+  /// its end, told once its log says nothing new for an hour, and stopped as
+  /// its coordinator asks ([stopLand]).
+  late final runs = TeamRuns(
+    landing: landing,
+    takesBack: _quietTakenBack,
+    now: _now,
+    timer: _timer,
+    log: _log,
+  );
+
+  /// What the nightly that runs now of the project named so runs with, for
+  /// its stop (S905; [stopLand]); null for none that runs. Set by
+  /// [Nightlies], as they're made after the units. Without it, none runs.
+  LandFiles? Function(String project)? nightlyOf;
 
   /// The lands' turn with what's tidied at rest (S863), the old patches' packing
   /// among it: that runs beside no land, nor beside a backup, which reads them.
@@ -488,6 +506,9 @@ final class Units implements OwedLines, TeamUnits {
       ],
       checking: checking,
       checkingAt: checking ? land.checkingAt ?? here : null,
+      quietSince: land.worktree == null
+          ? null
+          : runs.quietSince(_checkFiles(land).run),
       queuedAt: land.queuedAt,
     );
   }
@@ -965,6 +986,7 @@ final class Units implements OwedLines, TeamUnits {
     }
     _gathers.clear();
     _stallTimer?.cancel();
+    runs.close();
     _pullTimer?.cancel();
     _pullTimer = null;
     _packTimer?.cancel();
@@ -8446,7 +8468,8 @@ final class Units implements OwedLines, TeamUnits {
   /// is its own then, and starts again once one of them left.
   ///
   /// Throws [_CheckFails] for a check that failed, or patches that don't
-  /// apply on the tip now; [_LandEnds] for a check that was lost.
+  /// apply on the tip now; [_LandEnds] for a check that was lost, or that its
+  /// coordinator stopped (S905).
   Future<UnitLand> _landChecked(
     UnitLand land,
     List<String> names,
@@ -8616,7 +8639,11 @@ final class Units implements OwedLines, TeamUnits {
     if (land.phase != LandPhase.checking) return land;
     if (land.checks.isNotEmpty) {
       final (:log, :run) = _checkFiles(land);
-      final ran = await _unlessClosed(landing.outcome(run));
+      final (:ran, :stopped) = await _checkEnded(
+        land,
+        here: checker.host == null,
+      );
+      if (stopped) throw _checkStopped(land);
       if (_restarts.remove(land.key)) return _startsAgain(land);
       if (await _awayWords(land) case final words?) {
         return _wentAway(land, names, checker, words);
@@ -9294,7 +9321,8 @@ final class Units implements OwedLines, TeamUnits {
   /// with [checks] and the check's start.
   ///
   /// Throws [_CheckFails] once it fails; [_LandEnds] for one whose end was
-  /// lost; [_Stopped] once the units close.
+  /// lost, or that its coordinator stopped (S905); [_Stopped] once the units
+  /// close.
   Future<UnitLand> _checkedInCommit(
     UnitLand land,
     List<String> names,
@@ -9334,7 +9362,8 @@ final class Units implements OwedLines, TeamUnits {
         // At once, but once stopped for this machine's room (L483).
         if (!again) 'GUARD_WAIT': '0',
       });
-      final ran = await _unlessClosed(landing.outcome(run));
+      final (:ran, :stopped) = await _checkEnded(at);
+      if (stopped) throw _checkStopped(at);
       if (ran == null) {
         throw _LandEnds(
           'not landed: its check was lost in a restart, so nothing was '
@@ -9651,8 +9680,8 @@ final class Units implements OwedLines, TeamUnits {
   /// nothing more ([_pullRunCancelled]). One its guard stopped for this
   /// machine's room (L483) waits for a checker again.
   ///
-  /// Throws [_LandEnds] for a check that was lost; [LandException] for a
-  /// worktree that can't be made.
+  /// Throws [_LandEnds] for a check that was lost, or that its coordinator
+  /// stopped (S905); [LandException] for a worktree that can't be made.
   Future<void> _headChecked(
     UnitLand land,
     List<String> names,
@@ -9668,19 +9697,20 @@ final class Units implements OwedLines, TeamUnits {
               ? change(now)
               : throw const _Ended(),
         );
-    if (land.pullRequest!.startedAt != null &&
-        land.checks.isNotEmpty &&
-        await _unlessClosed(landing.outcome(_checkFiles(land).run)) == null &&
-        check.stop == null) {
-      _log(
-        'the check here of ${_namesOrCommit(land)} starts again: the server '
-        'stopped before it ended, and it left no end',
-      );
-      land = await saved(
-        (now) => now.copyWith(
-          pullRequest: now.pullRequest!.copyWith(startedAt: null),
-        ),
-      );
+    if (land.pullRequest!.startedAt != null && land.checks.isNotEmpty) {
+      final (:ran, :stopped) = await _checkEnded(land);
+      if (stopped) throw _checkStopped(land);
+      if (ran == null && check.stop == null) {
+        _log(
+          'the check here of ${_namesOrCommit(land)} starts again: the server '
+          'stopped before it ended, and it left no end',
+        );
+        land = await saved(
+          (now) => now.copyWith(
+            pullRequest: now.pullRequest!.copyWith(startedAt: null),
+          ),
+        );
+      }
     }
     if (land.pullRequest!.startedAt == null) {
       final base =
@@ -9746,8 +9776,8 @@ final class Units implements OwedLines, TeamUnits {
       }
     }
     if (land.checks.isNotEmpty) {
-      final (:log, :run) = _checkFiles(land);
-      final ran = await _unlessClosed(landing.outcome(run));
+      final (:ran, :stopped) = await _checkEnded(land);
+      if (stopped) throw _checkStopped(land);
       if (check.stop != null) return;
       if (await _roomWords(land) case final words?) {
         _log(
@@ -9762,7 +9792,7 @@ final class Units implements OwedLines, TeamUnits {
         );
         return;
       }
-      if (ran == null) throw _checkLost(land, log);
+      if (ran == null) throw _checkLost(land, _checkFiles(land).log);
     }
     if (check.stop != null) return;
     await saved(
@@ -9770,6 +9800,181 @@ final class Units implements OwedLines, TeamUnits {
         pullRequest: now.pullRequest!.copyWith(endedAt: _now().toUtc()),
       ),
     );
+  }
+
+  /// Waits for [land]'s check, under way, to end ([_runEnded]), with one
+  /// [here], on this machine; another's gives its log back only as it ends,
+  /// so nothing here tells whether that one stands still.
+  Future<TeamRunEnd> _checkEnded(UnitLand land, {bool here = true}) {
+    final (:log, :run) = _checkFiles(land);
+    if (!here) return _unlessClosed(runs.ended(run));
+    return _runEnded(land, run, (since) async {
+      final at = LandStepsRan.read(
+        await _logText(log),
+        land.key,
+      ).lastWords(project: _projectCheck(land.place));
+      return 'waits on its check, which says nothing new since $since'
+          '${at == null ? '' : ', in $at'}';
+    }, moved: () => _landsMoved(land.coordinatorChatId));
+  }
+
+  /// Waits for what [land] runs with [files] to end, unless the units close
+  /// first, its coordinator told once its log says nothing new for an hour
+  /// (S905; [TeamRuns]): what [says] says of it, given since when, then its
+  /// log and what stops it. A new line there takes that line back, while it's
+  /// owed still.
+  ///
+  /// Throws [_Stopped] once the units close.
+  Future<TeamRunEnd> _runEnded(
+    UnitLand land,
+    LandFiles files,
+    FutureOr<String> Function(String since) says, {
+    void Function()? moved,
+  }) => _unlessClosed(
+    runs.ended(
+      files,
+      quiet: (
+        says: (since) async => quietLine(
+          '${_landNamed(land)} ${await says(timeNamed(since, _now()))}',
+          files.output,
+          stop: land.units.isEmpty ? 'commit' : _landNames(land).first,
+        ),
+        tells: (line) async => _isForgotten(land)
+            ? const []
+            : await tellsQuiet([land.coordinatorChatId], line),
+      ),
+      moved: moved,
+    ),
+  );
+
+  /// The line that tells a coordinator that a run says nothing new, as [says]
+  /// has it, with its [log] and how to end it (S905), its [stop] what names
+  /// it to `ruddr unit land --stop`.
+  static String quietLine(String says, String log, {required String stop}) =>
+      '$says · its log $log · if it hangs, ruddr unit land --stop $stop '
+      'ends it';
+
+  /// Wakes the coordinators in chats [chatIds] with [line] ([quietLine]).
+  /// Returns the lines it owes them, for [_quietTakenBack].
+  Future<List<int>> tellsQuiet(List<int> chatIds, String line) async => [
+    for (final chatId in chatIds)
+      (await wakeWith(chatId, line, (_, _) async {})).id,
+  ];
+
+  /// Takes back each of [lines], wakes that a run says nothing new
+  /// ([tellsQuiet]), that's owed still, as it goes on, or ended (S905).
+  Future<void> _quietTakenBack(List<int> lines) => _locked(() async {
+    for (final id in lines) {
+      final line = _lines[id];
+      if (line == null) continue;
+      await withSession((session) => UnitLine.db.deleteRow(session, line));
+      _lines.remove(id);
+      _gathers.remove(line.chatId)?.cancel();
+      _gatherFor(line.chatId);
+    }
+  });
+
+  /// What [land] ends with once its coordinator stopped its check (S905):
+  /// never a red one's findings, and its units stay passed.
+  static _LandEnds _checkStopped(UnitLand land) => _LandEnds(
+    'not landed: its check was stopped, so nothing was '
+    '${land.pullRequest == null ? 'committed' : 'merged'} · its log '
+    '${land.worktree}.log · its worktree ${land.worktree}',
+  );
+
+  /// Ends what the land of [named], a unit of the caller's team, runs now,
+  /// whole, with all it started (S905; `ruddr unit land --stop`; [TeamRuns]):
+  /// its check, its after-land script or its after-step. `commit` names the
+  /// land of the caller's own commit, and `nightly` the night of its project
+  /// under way. A land whose check it was ends as one stopped, its units
+  /// passed still, to land again ([_checkStopped]); one that landed keeps its
+  /// commit. Returns the CLI's line, as `S80 · its check stopped`, once
+  /// nothing of it runs.
+  ///
+  /// Throws [AgentException]: as [add] for the caller; `notFound` for a unit
+  /// the team hasn't; `invalid` where nothing of it runs here; `failed` for
+  /// what couldn't be stopped.
+  Future<String> stopLand(String token, String named) async {
+    final caller = await _coordinator(token);
+    if (named.toLowerCase() == 'nightly') {
+      final project = (await _placeOf(caller, checked: false)).project;
+      final files = project == null ? null : nightlyOf?.call(project);
+      if (files == null || !await _stopped(files, 'the nightly of $project')) {
+        throw _invalid('no nightly of ${project ?? 'your project'} runs now');
+      }
+      return 'the nightly of $project · stopped';
+    }
+    final unit = named.toLowerCase() == 'commit'
+        ? null
+        : _unitIn(caller.id!, named);
+    final lands = [
+      for (final land in [..._open.values, ..._stepping.values])
+        if (land.coordinatorChatId == caller.id &&
+            (unit == null ? land.units.isEmpty : land.units.contains(unit.id)))
+          land,
+    ];
+    for (final land in lands) {
+      if (_runOfNow(land) case (:final files, :final what)) {
+        final names = land.units.isEmpty
+            ? 'your commit'
+            : wordList(_landNames(land));
+        if (await _stopped(files, '$names\'s $what')) {
+          return '$names · its $what stopped';
+        }
+      }
+    }
+    final name = unit?.name ?? 'your commit';
+    throw _invalid(switch (lands.firstOrNull) {
+      null when unit != null =>
+        '$name is ${_statusOf(unit)}, and no land of it runs',
+      null => 'no land of your commit runs',
+      final land when _runsCi(land) && !_isHere(land) =>
+        '$name\'s check runs on GitHub, not here: '
+            'ruddr unit move $name --out takes it out of the land queue',
+      final land when _waits(land) > 0 && unit != null =>
+        '$name waits its turn, and nothing of its land runs: '
+            'ruddr unit move $name --out takes it out of the land queue',
+      _ => 'nothing of $name\'s land runs now that a stop would end',
+    });
+  }
+
+  /// Whether the run with [files] ran, and is stopped now, whole
+  /// ([TeamRuns.stop]); [named] in its refusal.
+  ///
+  /// Throws [AgentException] `failed` for one that couldn't be stopped.
+  Future<bool> _stopped(LandFiles files, String named) async {
+    try {
+      return await runs.stop(files);
+    } on IOException catch (error) {
+      final why = switch (error) {
+        ProcessException(:final executable, :final message) =>
+          '$executable: $message',
+        FileSystemException(:final path, :final message) => '$path: $message',
+        _ => '$error',
+      };
+      throw AgentException(
+        kind: AgentErrorKind.failed,
+        message:
+            '$named couldn\'t be stopped, and may run on: $why · stop it '
+            'again',
+      );
+    }
+  }
+
+  /// What [land] runs now, waited for ([_runEnded]), and its name; null for
+  /// nothing.
+  ({LandFiles files, String what})? _runOfNow(UnitLand land) {
+    if (land.worktree == null) return null;
+    final step = land.steps?.elementAtOrNull(land.stepsRun ?? 0);
+    return [
+      (files: _checkFiles(land).run, what: 'check'),
+      (
+        files: _afterFiles(land, land.afterRuns ?? 0),
+        what: 'after-land script',
+      ),
+      if (step != null)
+        (files: _stepFiles(land, step), what: 'after-step ${step.name}'),
+    ].where((run) => runs.runs(run.files)).firstOrNull;
   }
 
   /// What [land], by pull request, ends with once its check here left no
@@ -11537,12 +11742,12 @@ final class Units implements OwedLines, TeamUnits {
   /// (S469; [LandStepsRan.failedWords]), its project's check named as its
   /// team's own where that's what it is.
   static String _failedWords(LandPlace place, LandStepsRan steps, int exit) =>
-      steps.failedWords(
-        exit,
-        project: place.team == null
-            ? 'the project\'s check'
-            : 'its team\'s check',
-      );
+      steps.failedWords(exit, project: _projectCheck(place));
+
+  /// A land's project's check at [place], as its words name it: its team's own
+  /// where that's what it is.
+  static String _projectCheck(LandPlace place) =>
+      place.team == null ? 'the project\'s check' : 'its team\'s check';
 
   /// [land] with the flakes its check [steps] ran into recorded (S469;
   /// SPEC §19, *A check that fails on tests alone*): each test whose part's
@@ -12334,8 +12539,8 @@ final class Units implements OwedLines, TeamUnits {
   /// still holding its lock is waited for, after a restart too, and one
   /// that ended with no status is said, never run again.
   ///
-  /// Throws [_LandEnds] for a script that failed, or whose outcome is
-  /// unknown.
+  /// Throws [_LandEnds] for a script that failed, that its coordinator
+  /// stopped (S905), or whose outcome is unknown.
   Future<UnitLand> _landAfter(UnitLand land, List<String> names) async {
     final after = land.place.after;
     if (after == null || land.afterEndedAt != null) return land;
@@ -12359,7 +12564,19 @@ final class Units implements OwedLines, TeamUnits {
           ...theirs,
         ], files);
       }
-      final ran = await _unlessClosed(landing.outcome(files));
+      final (:ran, :stopped) = await _runEnded(
+        land,
+        files,
+        (since) =>
+            'landed as $short, but its after-land script says nothing new '
+            'since $since',
+      );
+      if (stopped) {
+        throw _LandEnds(
+          'landed as $short · its after-land script was stopped · its log '
+          '${files.output}',
+        );
+      }
       if (ran == null) {
         throw _LandEnds(
           'landed as $short · its after-land script\'s outcome is unknown '
@@ -12564,8 +12781,18 @@ final class Units implements OwedLines, TeamUnits {
           }
         }
         if (words == null) {
-          final ran = await _unlessClosed(landing.outcome(files));
-          if (ran == null) {
+          final (:ran, :stopped) = await _runEnded(
+            land,
+            files,
+            (since) =>
+                'landed as $short, but its after-step ${step.name} says '
+                'nothing new since $since',
+          );
+          if (stopped) {
+            words =
+                'its after-step ${step.name} was stopped · its log '
+                '${files.output}';
+          } else if (ran == null) {
             words =
                 'its after-step ${step.name}\'s outcome is unknown after a '
                 'restart';

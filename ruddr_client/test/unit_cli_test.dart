@@ -1312,6 +1312,53 @@ void main() {
   );
 
   test(
+    "Given a unit whose land's check hangs, when unit land names it with --stop, then its request stops what that land runs, and the server's line is printed.",
+    () async {
+      final result = await cli.run(
+        [
+          "unit",
+          "land",
+          "--stop",
+          "S80",
+        ],
+        replies: ["S80 · its check stopped"],
+      );
+
+      expect(result, {
+        "code": 0,
+        "out": "S80 · its check stopped\n",
+        "err": "",
+        "requests": [
+          {
+            "path": "/units/stopLand",
+            "body": {"token": "test-token", "named": "S80"},
+          },
+        ],
+      });
+    },
+  );
+
+  test(
+    "Given a unit named beside the one to stop, when unit land is called, then the help of unit land is printed with exit code 2 and nothing is sent.",
+    () async {
+      final result = await cli.run([
+        "unit",
+        "land",
+        "S81",
+        "--stop",
+        "S80",
+      ], replies: []);
+
+      expect(result, {
+        "code": 2,
+        "out": "",
+        "err": help.command("unit", "land"),
+        "requests": [],
+      });
+    },
+  );
+
+  test(
     "Given a unit named beside a line, when unit land is called, then the help of unit land is printed with exit code 2 and nothing is sent.",
     () async {
       final result = await cli.run([

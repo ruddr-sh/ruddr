@@ -869,6 +869,27 @@ projects:
           );
 
           test(
+            'when you stop its check, '
+            'then GitHub is told nothing, nothing merges, and you\'re told it was stopped (S905).',
+            () async {
+              final line = await lands.pool.world.units.stopLand(
+                lands.pool.coordinator.token,
+                'S80',
+              );
+              await lands.pool.world.units.lands;
+
+              expect(line, 'S80 · its check stopped');
+              expect(lands.gh.statuses, isEmpty);
+              expect(lands.gh.callsOf('pr merge'), isEmpty);
+              expect(await _wakesOf(lands), [
+                contains(
+                  'not landed: its check was stopped, so nothing was merged',
+                ),
+              ]);
+            },
+          );
+
+          test(
             'when the server restarts, and its check passes, '
             'then GitHub is told so and it lands, checked once.',
             () async {
