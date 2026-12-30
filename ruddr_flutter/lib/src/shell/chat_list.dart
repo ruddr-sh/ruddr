@@ -31,7 +31,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/hover_rest.dart';
 import '../widgets/layout_table.dart';
 import '../widgets/line_box.dart';
-import '../widgets/middle_cut.dart' show EndCut;
+import '../widgets/middle_cut.dart' show EndCut, lineWidthOf, showingFound;
 import '../widgets/pending_dim.dart';
 import '../widgets/popover.dart' show RightClickMenu;
 import '../widgets/section_label.dart';
@@ -1261,15 +1261,13 @@ class _ProjectFadeState extends State<_ProjectFade>
 typedef FoundMessage = ({String words, MessagesIn said});
 
 /// [found]'s message on a row's one line, its words lit: "You: " before
-/// yours, and cut before them where they'd stand too far along it.
+/// yours, and cut before them where they'd stand past its room
+/// ([showingFound]).
 class _FoundLine extends StatelessWidget {
   const _FoundLine(this.found, {required this.style});
 
   final FoundMessage found;
   final TextStyle style;
-
-  /// How many characters it leaves before the first word, at the most.
-  static const _before = 12;
 
   @override
   Widget build(BuildContext context) {
@@ -1279,25 +1277,31 @@ class _FoundLine extends StatelessWidget {
       FoundKind.yours || FoundKind.attached => 'You: ',
       _ => '',
     };
-    return lit.FoundWords.of(
-      words,
-      skips: lead.length,
-      child: Text(
-        '$lead${_cut(text, words.marksIn(text).firstOrNull?.start ?? 0)}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: style,
-      ),
+    final match = words.marksIn(text).firstOrNull;
+    return LayoutBuilder(
+      builder: (context, room) {
+        final shown = match == null
+            ? text
+            : showingFound(
+                text,
+                match.start,
+                match.end,
+                (text, _) =>
+                    lineWidthOf(context, '$lead$text', style: style) <=
+                    room.maxWidth,
+              ).text;
+        return lit.FoundWords.of(
+          words,
+          skips: lead.length,
+          child: Text(
+            '$lead$shown',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        );
+      },
     );
-  }
-
-  /// [text] from the first word that starts near enough before [first].
-  static String _cut(String text, int first) {
-    if (first <= _before) return text;
-    final from = first - _before;
-    // None starts there in a long word, which it cuts.
-    final word = text.substring(from - 1, first).indexOf(' ');
-    return '\u2026${text.substring(word < 0 ? from : from + word)}';
   }
 }
 

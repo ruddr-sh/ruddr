@@ -6,9 +6,11 @@ import 'package:ruddr_flutter/src/model/review.dart';
 import '../support/captures.dart';
 import '../support/pages.dart';
 import '../support/phone.dart';
+import '../support/review_find.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
+import 'review_find_test.dart' show pickerBackend;
 
 // Captures of the review on the phone beside round 2's states (A103): its
 // pcontents, the review's list in its groups, and its pthread, your note's
@@ -35,6 +37,21 @@ Future<void> showThread(WidgetTester tester) async {
   await openOnPhone(tester, 'picker.dart');
   await tester.tap(phoneText('if (model == state) return;'));
   await letPageSettle(tester);
+}
+
+/// The review's list on the phone with pick typed in its Find, as the typed
+/// state of design page 134 draws it.
+Future<void> showFound(WidgetTester tester) async {
+  await openReviewOnPhone(tester, pickerBackend());
+  await typeInReviewFind(tester, 'pick');
+}
+
+/// The peek of ModelPicker in the sheet, which Find found in a file the
+/// review doesn't change.
+Future<void> showFoundOutside(WidgetTester tester) async {
+  await openReviewOnPhone(tester, pickerBackend());
+  await typeInReviewFind(tester, 'ModelPicker');
+  await tapFound(tester, 'ModelPicker');
 }
 
 void main() {
@@ -89,6 +106,62 @@ void main() {
       await showThread(tester);
 
       final size = await captureWindow(tester, 'review-phone-thread.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review's list on the phone, pick typed in its Find, as page 134's typed state draws it, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFound(tester);
+
+      final size = await captureWindow(tester, 'review-phone-find.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given what the review's Find on the phone found in a file the review doesn't change, tapped, in the light theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await showFoundOutside(tester);
+
+      final size = await captureWindow(tester, 'review-phone-find-peek.light');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given the review's list on the phone, pick typed in its Find, as page 134's typed state draws it, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFound(tester);
+
+      final size = await captureWindow(tester, 'review-phone-find.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given what the review's Find on the phone found in a file the review doesn't change, tapped, in the dark theme, "
+    'when the window is captured, '
+    'then the capture is the size of a phone drawing.',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await showFoundOutside(tester);
+
+      final size = await captureWindow(tester, 'review-phone-find-peek.dark');
 
       expect(size, phoneDrawing);
     },
