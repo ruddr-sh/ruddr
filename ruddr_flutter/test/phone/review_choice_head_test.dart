@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart' show ChoiceHead;
 
 import '../shell/review_choice_head_test.dart'
-    show dayBefore, headButtonsOf, headRowsOf, reviewWith;
+    show dayBefore, headButtonsOf, headRowsOf, readsWhole, reviewWith;
 import '../support/keys.dart' show findTip, tipSays;
 import '../support/pages.dart' show letPageSettle;
 import '../support/reviews.dart';
@@ -15,10 +15,10 @@ import '../support/semantics.dart';
 import 'review_github_threads_test.dart' show inSheetThread;
 import 'review_phone_test.dart' show phoneThreads;
 
-// The head of a PR's review's GitHub thread on the phone's sheet, as it runs
-// short of room (L551): by the desktop's rule, its lines read whole beside
-// Preview and Resolve, Note and Comment on a row of their own where they
-// don't fit; and On its way, where it gives way, is a tap on its mark away.
+// The head of GitHub's card of a thread on the phone's sheet, as it runs short of
+// room (L551): by the desktop's rule, its lines and Ask Design pages read whole
+// beside Preview and Resolve; and On its way, where it gives way, is a tap on its
+// mark away.
 
 /// The head of the thread the sheet shows.
 Finder get sheetHead => inSheetThread(find.byType(ChoiceHead));
@@ -58,7 +58,7 @@ void main() {
   testWidgets(
     "Given PR #212's review on a phone 360 wide, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when it opens on the sheet, '
-    "then nothing overflows, its head reads its lines whole with GitHub's tag, Preview and Resolve beside them, and Note and Comment stand on a row of their own.",
+    'then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.',
     (tester) async {
       await openThreadOnSheet(
         tester,
@@ -67,22 +67,22 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(headRowsOf(tester, sheetHead), [
-        ['Lines 42–43', 'GitHub'],
-        ['Note', 'Comment'],
-      ]);
+      expect(
+        readsWhole(tester, sheetHead, ['Lines 42–43', 'Ask Design pages']),
+        isTrue,
+      );
       expect(headButtonsOf(tester, sheetHead), ['Preview', 'Resolve']);
     },
   );
 
   testWidgets(
-    "Given PR #212's review on a phone 360 wide, your Resolve of tvaldez's thread on GitHub held by the server past its wait, and the thread opened again from Resolved, its lines whole and no words On its way beside them, "
+    "Given PR #212's review on a phone 320 wide, your Resolve of tvaldez's thread on GitHub held by the server past its wait, and the thread opened again from Resolved, its lines whole and no words On its way beside them, "
     "when its head's mark is tapped, "
     'then its tip says On its way.',
     (tester) async {
       final backend = reviewWith([dayBefore])
         ..notedAfter = Completer<void>().future;
-      await openThreadOnSheet(tester, backend, size: const Size(360, 800));
+      await openThreadOnSheet(tester, backend, size: const Size(320, 800));
       await tester.tap(inSheetThread(find.bySemanticsLabel('Resolve')));
       await letPageSettle(tester);
       await tester.pump(Acts.wait);
@@ -98,7 +98,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(rows, [
-        ['Lines 42–43', 'Note', 'Comment'],
+        ['Lines 42–43', 'Ask Design pages'],
       ]);
       expect(tipSays(mark, 'On its way'), findsOneWidget);
     },

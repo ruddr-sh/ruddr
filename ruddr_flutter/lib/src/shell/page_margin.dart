@@ -1048,11 +1048,14 @@ class _MarginCardsState extends ConsumerState<_MarginCards> {
 /// bubbles take their own. There, every thread not resolved stands open
 /// (review-threads/p1 A), as a chat's thread that waits on you does, each
 /// earlier message a line ([ThreadCardBody]).
+///
+/// In a PR's review, it's your [talk] with the agent in a thread that is on
+/// GitHub, or can stand there, beside GitHub's own card ([ReviewThreadCards]).
 class NoteCard extends HookConsumerWidget {
-  const NoteCard({
+  NoteCard({
     super.key,
     required this.page,
-    required this.note,
+    required PageNote note,
     required this.look,
     required this.focused,
     required this.onFocus,
@@ -1064,10 +1067,68 @@ class NoteCard extends HookConsumerWidget {
     this.readsWhenSeen = false,
     this.boxed = true,
     this.on,
-  });
+  }) : thread = ReviewThread.ofNote(note),
+       _talk = null;
+
+  /// Your talk with the agent in [thread], beside GitHub's card (A786; page 154's
+  /// `.oc.talk`): what you two [said], in a note's pink, with a box of its own at
+  /// its foot, [field] its key, whose Draft comment stands while the review
+  /// [drafts], faded with every line [outside] GitHub's diff (A723), Draft again
+  /// once a [draft] stands. [under] GitHub's card, its head says whose talk it is
+  /// and that it's here only, and a click on it, [onHead], folds the card to it
+  /// alone, [folded], or opens it again; alone, its head is a note's, and Comment
+  /// on it opens GitHub's over it, [onComment].
+  const NoteCard.talk({
+    super.key,
+    required this.page,
+    required this.thread,
+    Key? field,
+    required List<CardEntry> said,
+    required Set<String> unread,
+    int? toFoot,
+    ValueChanged<int>? onToFoot,
+    required PageEntry? draft,
+    required bool drafts,
+    required bool outside,
+    required bool under,
+    required bool folded,
+    required VoidCallback? onComment,
+    required this.focused,
+    required this.raised,
+    required this.boxed,
+    required this.onFocus,
+    required this.onHead,
+  }) : look = ThreadCardLook.whole,
+       onShowVersion = _shows,
+       onFold = null,
+       answers = true,
+       readsWhenSeen = true,
+       on = null,
+       _talk = (
+         field: field,
+         said: said,
+         unread: unread,
+         toFoot: toFoot,
+         onToFoot: onToFoot,
+         draft: draft,
+         drafts: drafts,
+         outside: outside,
+         under: under,
+         folded: folded,
+         onComment: onComment,
+       );
+
+  /// None of its entries is a page's version.
+  static void _shows() {}
 
   final PageId page;
-  final PageNote note;
+
+  /// The thread it holds, your note that begins it in it; none yet for a talk your
+  /// first words begin in GitHub's.
+  final ReviewThread thread;
+
+  /// What a talk's holds; null for a note's own.
+  final _Talk? _talk;
 
   /// Whether it stands in a card's box, or whole on the phone's sheet
   /// itself ([SheetThread]).
@@ -1102,6 +1163,8 @@ class NoteCard extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (_talk case final talk?) return _talkIn(context, ref, talk);
+    final note = thread.note!;
     final palette = Palette.of(context);
     final reading = ref.watch(pageReadingProvider(page));
     final faded = !note.open || reading.gone(note.id);
@@ -1121,11 +1184,11 @@ class NoteCard extends HookConsumerWidget {
     return _withSuggested(
       ref,
       page,
-      ReviewThread.ofNote(note),
+      thread,
       MarginThreadCard(
         label: threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
         edge: (row?.review ?? false)
-            ? kindColourOf(ReviewThread.ofNote(note).kind, palette)
+            ? kindColourOf(thread.kind, palette)
             : null,
         look: look,
         focused: focused,
@@ -1137,9 +1200,7 @@ class NoteCard extends HookConsumerWidget {
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: ThreadLines(
             text: note.lineText,
-            end: ThreadEnd.of(
-              threadSaysOf(ref, page, ReviewThread.ofNote(note)),
-            ),
+            end: ThreadEnd.of(threadSaysOf(ref, page, thread)),
             on: on,
             faded: faded,
           ),
@@ -1160,7 +1221,88 @@ class NoteCard extends HookConsumerWidget {
       ),
     );
   }
+
+  /// It as your [talk] with the agent ([NoteCard.talk]).
+  Widget _talkIn(BuildContext context, WidgetRef ref, _Talk talk) {
+    final note = thread.note;
+    final github = thread.github;
+    final box = threadBoxOf(page, thread);
+    final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
+    final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
+    return MarginThreadCard(
+      label: talk.under || note == null
+          ? talkWith(agent)
+          : threadLabelOf(ref, note, noteOnOf(ref, page, note).element),
+      edge: kindColourOf(ReviewBox.note, Palette.of(context)),
+      look: look,
+      focused: focused,
+      raised: raised,
+      boxed: boxed,
+      onOpen: onFocus,
+      line: const SizedBox.shrink(),
+      body: ThreadCardBody(
+        padding: boxed
+            ? ThreadCardBody.notePadding
+            : ThreadCardBody.sheetPadding,
+        toFoot: talk.toFoot,
+        onToFoot: talk.onToFoot,
+        head: talk.under || note == null
+            ? _TalkHead(
+                page: page,
+                said: talk.said,
+                box: box,
+                folded: talk.folded,
+                onFold: onHead ?? () {},
+              )
+            : _NoteHead(
+                page: page,
+                note: note,
+                box: box,
+                previews: true,
+                outside: talk.outside,
+                onComment: talk.onComment,
+              ),
+        onHead: onHead,
+        folded: talk.folded,
+        // GitHub's card quotes them, over it.
+        before: [if (!talk.under) ?_quoteOf(ref, page, thread)],
+        entries: talk.said,
+        thread: talkCardOf(page, thread),
+        inIt: focused,
+        calls: note == null ? const {} : _callsIn(note),
+        said: yoursAmong(talk.said),
+        sends: sendsFrom(ref, box),
+        news: note == null ? const {} : _newsIn(note, draft: null),
+        box: _NoteField(
+          key: talk.field,
+          page: page,
+          box: box,
+          note: note?.id,
+          github: github?.id,
+          reopens: !reviewThreadOpen(thread) && !(github?.resolved ?? false),
+          drafts: talk.drafts,
+          outside: talk.outside,
+          drafted: talk.draft != null,
+        ),
+      ),
+    );
+  }
 }
+
+/// What your talk's card in a thread holds ([NoteCard.talk]).
+typedef _Talk = ({
+  Key? field,
+  List<CardEntry> said,
+  Set<String> unread,
+  int? toFoot,
+  ValueChanged<int>? onToFoot,
+  PageEntry? draft,
+  bool drafts,
+  bool outside,
+  bool under,
+  bool folded,
+  VoidCallback? onComment,
+});
 
 /// A note's card whole (design page 9, *A thread focused*), as the one
 /// card draws a thread ([ThreadCardBody]): its head, what it's on at which
@@ -1200,24 +1342,14 @@ class _NoteBody extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    _useBoxAsNamed(ref, page, note);
-    final drafts = _holdsDraft(ref, page, note);
-    final draft = drafts ? _draftIn(note) : null;
+    _useBoxesAsNamed(ref, page, ReviewThread.ofNote(note));
+    final draft = _holdsDraft(ref, page, note) ? _draftIn(note) : null;
     final editing = useNoteDraftEdit(
       ref,
       page,
       note,
       into: noteBoxOf(page, note),
     );
-    // A closed review's drafts stand, and it drafts no more (S291).
-    final drafting = drafts && !_closedReview(ref, page);
-    final outside =
-        drafting &&
-        ref.watch(
-          reviewShownProvider(
-            page,
-          ).select((review) => offGitHub(note, review.value)),
-        );
     // A chip of a chat's answers brings its newest reply into sight (A236).
     final ask = footAskOf(ref, noteThread(page, note.id));
     final entries = _usePageEntries(
@@ -1227,13 +1359,20 @@ class _NoteBody extends HookConsumerWidget {
       note,
       unread: unread,
       onShowVersion: onShowVersion,
-      drafts: drafting,
       onSeen: onSeen,
     );
     final posted = [
       for (final entry in note.thread)
         if (entry.kind == PageEntryKind.posted)
-          _postedOf(page, note, entry, box: noteBoxOf(page, note)),
+          _postedOf(
+            page,
+            note,
+            entry,
+            among: true,
+            onAskAbout: (who, words) => ref
+                .read(threadBoxesProvider.notifier)
+                .quote(noteBoxOf(page, note), who, words),
+          ),
     ];
     return ThreadCardBody(
       padding: padding,
@@ -1248,8 +1387,8 @@ class _NoteBody extends HookConsumerWidget {
       onHead: onHead,
       before: [
         ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
-        // What GitHub got or gets stands first, as it does there, then your
-        // talk under what says it's here only, as in GitHub's thread.
+        // Your review's summary's: what GitHub got or gets stands first, then
+        // your talk under what says it's here only.
         ...posted,
         if (draft != null)
           _SeenIn(
@@ -1257,14 +1396,10 @@ class _NoteBody extends HookConsumerWidget {
             reply: draft.id,
             unread: unread,
             onSeen: onSeen,
-            child: _drawnDraftOf(page, note, draft),
+            child: ThreadDraft(page: page, note: note, draft: draft),
           ),
         if ((draft != null || posted.isNotEmpty) && entries.isNotEmpty)
-          _HereOnlyLine(
-            key: const ValueKey('here only'),
-            page: page,
-            ruled: true,
-          ),
+          _HereOnlyLine(key: const ValueKey('here only'), page: page),
       ],
       entries: entries,
       thread: noteThread(page, note.id),
@@ -1281,9 +1416,6 @@ class _NoteBody extends HookConsumerWidget {
               box: noteBoxOf(page, note),
               note: note.id,
               reopens: !note.open,
-              drafts: drafting,
-              outside: outside,
-              draft: draft?.id,
             )
           : null,
     );
@@ -1307,20 +1439,19 @@ Set<Key> _newsIn(PageNote note, {required PageEntry? draft}) {
 bool _closedReview(WidgetRef ref, PageId page) =>
     ref.watch(reviewClosedProvider(page)) != null;
 
-/// Whether [note]'s thread, on [page], holds a draft for GitHub (S258;
-/// A197): your note on a PR's review's lines, whose card has Draft comment
-/// under its box, as GitHub's threads' cards do ([GitHubThreadCard]);
-/// never one on the review itself. A closed review's note in one of
-/// GitHub's threads, and your review's summary's, hold theirs too, as
-/// their threads are all it keeps (S291; review/p7 A).
+/// Whether [note]'s own card, on [page], holds a draft for GitHub (S258; A197):
+/// your summary's of a review that closed, whose threads are all it keeps (S291;
+/// review/p7 A). A thread's on lines, or GitHub's, stands in GitHub's card
+/// ([ReviewThreadCards]).
 bool _holdsDraft(WidgetRef ref, PageId page, PageNote note) =>
-    switch (reviewDraftKindOf(note.first, note.thread)) {
-      ReviewDraftKind.line => true,
-      ReviewDraftKind.reply ||
-      ReviewDraftKind.summary => _closedReview(ref, page),
-      null => false,
-    } &&
-    (ref.watch(agentPageProvider(page))?.review ?? false) &&
+    reviewDraftKindOf(note.first, note.thread) == ReviewDraftKind.summary &&
+    _closedReview(ref, page) &&
+    _ofPull(ref, page);
+
+/// Whether [page] is the review of a PR.
+bool _ofPull(WidgetRef ref, PageId page) =>
+    (ref.watch(agentPageProvider(page).select((row) => row?.review)) ??
+        false) &&
     ref.watch(
       reviewShownProvider(
         page,
@@ -1425,17 +1556,24 @@ class NoteFold extends ConsumerWidget {
 /// and when, with Resolve while it is open ([ResolveButton]), which
 /// resolves it as you ([_resolveIn]) and takes its own click, never its
 /// card's, shown only rested on, clicked or tapped (shell.md, *An item's
-/// actions are icons*; L117).
+/// actions are icons*; L117). In a PR's review, Comment stands before them, which
+/// opens GitHub's card over it, [onComment] ([OpensCard]).
 class _NoteHead extends HookConsumerWidget {
   const _NoteHead({
     required this.page,
     required this.note,
     required this.box,
     this.previews = false,
+    this.outside = false,
+    this.onComment,
   });
 
   final PageId page;
   final PageNote note;
+
+  /// Whether GitHub takes a comment on none of its lines, Comment faded (A723).
+  final bool outside;
+  final VoidCallback? onComment;
 
   /// The box its Preview shows the words of, as GitHub's thread's head has
   /// it.
@@ -1453,22 +1591,29 @@ class _NoteHead extends HookConsumerWidget {
       ref.watch(clockProvider),
       (now) => stampLabelChanges(at, now),
     );
-    return CardHead(
-      title: switch (noteOnOf(ref, page, note)) {
-        (:final element, :final rest) => CardOn(
-          element: element,
-          rest: [
-            if (rest.isNotEmpty) rest,
-            // Your act on it past its wait, in its time's place (A425's
-            // answer 2).
-            if (ref.watch(pageThreadLateProvider((page, note.id))))
-              ThreadEnd.lateLabel
-            else
-              stampLabel(at, now, hours),
-          ].join(' · '),
-        ),
-      },
-      actions: [
+    final (:element, rest: onIts) = noteOnOf(ref, page, note);
+    final rest = [
+      if (onIts.isNotEmpty) onIts,
+      // Your act on it past its wait, in its time's place (A425's answer 2).
+      if (ref.watch(pageThreadLateProvider((page, note.id))))
+        ThreadEnd.lateLabel
+      else
+        stampLabel(at, now, hours),
+    ].join(' · ');
+    final onComment = this.onComment;
+    return CardHead.beside(
+      title: CardOn(element: element, rest: rest),
+      titleWhole: onComment == null
+          ? 0
+          : CardOn.widthIn(context, element: element, rest: rest),
+      choice: onComment == null
+          ? null
+          : OpensCard.commentIn(
+              context,
+              outside: outside,
+              onPressed: onComment,
+            ),
+      after: [
         if (previews &&
             ref.watch(
               agentPageProvider(page).select((row) => row?.review ?? false),
@@ -1489,16 +1634,6 @@ class _NoteHead extends HookConsumerWidget {
     );
   }
 }
-
-/// [note]'s draft for GitHub, [draft], as its thread draws it: your
-/// comment on its lines, which Start a review drafted into your pending
-/// review, Pending, as a reply Comment drafted in GitHub's thread is
-/// (S516; [PendingReply]); a draft its agent was asked for, as the draft
-/// it is ([ThreadDraft]).
-Widget _drawnDraftOf(PageId page, PageNote note, PageEntry draft) =>
-    ReviewThread.ofNote(note).kind == ReviewBox.comment
-    ? PendingReply(page: page, note: note, draft: draft)
-    : ThreadDraft(page: page, note: note, draft: draft);
 
 /// What [thread]'s card, on [page], quotes of its lines as they were
 /// (S284; A196; A223), in a review alone: your note's outdated, its lines
@@ -1540,8 +1675,8 @@ const askedDraftLine = 'You asked for a draft';
 
 /// Whether [entry] stands among its thread's entries ([_usePageEntries]): a
 /// PR's review's drafts for GitHub (S258) stand apart from them, the latest
-/// alone, first in your note's card (L736) and under GitHub's comments in
-/// their thread ([ThreadDraft]); your note with no words at all, as
+/// alone, in GitHub's card ([PendingReply]), or first in your summary's thread
+/// ([ThreadDraft]); your note with no words at all, as
 /// Resolve begins one in GitHub's thread (S304), says nothing; nor does one
 /// on its way after a restart, whose words stand as they go ([noteOnItsWay]).
 /// Each comment of yours that Post review sent from it stands where its draft
@@ -1565,7 +1700,7 @@ bool _drawnIn(PageEntry entry) => switch (entry.kind) {
 /// its Copy and its words the chat's; what joins no thread stands as
 /// nothing in its place, one widget for each entry. In a PR's review
 /// (S258; A197), Draft comment with no words of yours says you asked for a
-/// draft; the draft itself stands apart from them ([ThreadDraft]), as does
+/// draft; the draft itself stands apart from them ([_drawnIn]), as does
 /// each that Post review sent, the comment it is on GitHub since
 /// ([PostedComment]); and a note with no words, as Resolve begins one in GitHub's
 /// thread, stands as nothing. Where its thread holds a draft for

@@ -4705,6 +4705,7 @@ final class ServerBackend implements Backend {
     PageId page,
     String note,
     String words, {
+    String? adds,
     String? sendId,
     DraftPlace? box,
   }) async => _madeOnPage(
@@ -4712,6 +4713,7 @@ final class ServerBackend implements Backend {
       page.value,
       note,
       words,
+      adds: adds,
       sendId: sendId,
       box: _boxOf(box),
     ),

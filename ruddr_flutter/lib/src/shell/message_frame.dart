@@ -211,7 +211,7 @@ class MessageFrameState extends State<MessageFrame>
                             label: action.label,
                             onPressed: action.onPressed,
                             shown: copying,
-                            chip: phone,
+                            chip: phone && !action.iconAlone,
                             group: this,
                             onHover: (over) => setState(() => _overCopy = over),
                           ),
@@ -255,18 +255,22 @@ class MessageFrameState extends State<MessageFrame>
 
 /// One of a message's actions beside its Copy ([MessageFrame.actions]):
 /// its [glyph], what it does, [label], its tip and what screen readers say,
-/// and what a press does.
+/// and what a press does. On the phone it's a chip with its word, or, with
+/// [iconAlone], its icon still, whose tip a long press shows, so that three beside
+/// a message's name leave that in sight.
 @immutable
 class MessageAction {
   const MessageAction({
     required this.glyph,
     required this.label,
     required this.onPressed,
+    this.iconAlone = false,
   });
 
   final GlyphData glyph;
   final String label;
   final VoidCallback onPressed;
+  final bool iconAlone;
 }
 
 /// [child], a message's whole row in the [MessageFrame] around it, as the

@@ -34,6 +34,7 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import '../support/state_strip.dart' show inState;
+import '../support/thread_cards.dart' show askDesignPages, fieldOf;
 import 'answer_lost_test.dart' show openS25;
 import 'lists_in_every_box_test.dart' show askField, greeting;
 import 'note_to_agent_test.dart' show openSendTo, rowOf;
@@ -44,7 +45,7 @@ import 'page_notes_test.dart' show restOn;
 import 'quick_note_test.dart'
     show keepNote, noteBox, openNoteDialog, startWith, titleField;
 import 'review_github_threads_test.dart'
-    show askDraftWith, cardBox, inGitHubCard, openGitHubThread;
+    show askDraftWith, inTalkCard, talkCard;
 
 // What you pick with `$` and `#` in any box goes to its agent as you picked
 // it in its chat (A551, over S757; shortcuts.md, *The agent gets each chip
@@ -691,7 +692,7 @@ void main() {
   );
 
   group(
-    "Given a PR's review, whose agent lists simplify, tvaldez's thread on GitHub opened whole in its code,",
+    "Given a PR's review, whose agent lists simplify, your talk in tvaldez's thread on GitHub opened by Ask in its code,",
     () {
       late FakeBackend backend;
 
@@ -707,10 +708,10 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend, frame: FakeFrame());
           await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
+          await askDesignPages(tester, reviewCode);
 
-          await pickIn(tester, cardBox, r'Say $simp');
-          await tester.tap(inGitHubCard(find.text(DraftCommentChip.label)));
+          await pickIn(tester, fieldOf(talkCard), r'Say $simp');
+          await tester.tap(inTalkCard(find.text(DraftCommentChip.label)));
           await letPageSettle(tester);
 
           final asked = backend.pageNotes.single.$2;
@@ -720,7 +721,7 @@ void main() {
               sent: sentAs(asked.words, asked.chips),
               drawn: picksIn(
                 tester,
-                inGitHubCard(find.byType(BubbleView)),
+                inTalkCard(find.byType(BubbleView)),
               ).join(' '),
             ),
             (draft: true, sent: 'Say {skill simplify} ', drawn: r'$simplify'),
@@ -734,11 +735,11 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend, frame: FakeFrame());
           await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
+          await askDesignPages(tester, reviewCode);
           await askDraftWith(tester, 'Say it keeps nothing');
 
-          await pickIn(tester, cardBox, r'Again $simp');
-          await tester.tap(inGitHubCard(find.text(DraftCommentChip.label)));
+          await pickIn(tester, fieldOf(talkCard), r'Again $simp');
+          await tester.tap(inTalkCard(find.text(DraftCommentChip.label)));
           await letPageSettle(tester);
 
           final asked = backend.pageNotes.last.$2;
@@ -748,7 +749,7 @@ void main() {
               sent: sentAs(asked.words, asked.chips),
               drawn: picksIn(
                 tester,
-                inGitHubCard(find.byType(BubbleView)),
+                inTalkCard(find.byType(BubbleView)),
               ).join(' '),
             ),
             (asks: 2, sent: 'Again {skill simplify} ', drawn: r'$simplify'),
@@ -762,14 +763,14 @@ void main() {
         (tester) async {
           await startWithReview(tester, backend, frame: FakeFrame());
           await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
+          await askDesignPages(tester, reviewCode);
           backend.pageRefusals[ReviewPage.id] = 'Its chat is archived';
 
-          await pickIn(tester, cardBox, r'Say $simp');
-          await tester.tap(inGitHubCard(find.text(DraftCommentChip.label)));
+          await pickIn(tester, fieldOf(talkCard), r'Say $simp');
+          await tester.tap(inTalkCard(find.text(DraftCommentChip.label)));
           await letPageSettle(tester);
 
-          expect(picksIn(tester, cardBox), [r'$simplify']);
+          expect(picksIn(tester, fieldOf(talkCard)), [r'$simplify']);
         },
       );
     },

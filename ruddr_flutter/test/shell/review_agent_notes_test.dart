@@ -10,7 +10,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewGroup;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show CardFoot, NoteCard, NoteFold, ThreadDraft;
+    show CardFoot, NoteCard, NoteFold, PendingReply;
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart';
 
@@ -20,6 +20,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import 'review_beside_test.dart' show testRow;
+import 'review_github_threads_test.dart' show inGitHubCard;
 import 'review_notes_test.dart' show line42, line43, line44, standsBetween;
 import 'review_waiting_file_test.dart' show cardsOpen, pickerRows;
 import '../support/keys.dart' show findTip;
@@ -488,7 +489,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, Design pages' agent's own note on the picker's lines 42 to 43, and the comment its agent drafted in its thread, "
     'when it opens, '
-    'then its card shows the draft as your comment, drafted by its agent.',
+    "then GitHub's card on its lines shows the draft, drafted by its agent.",
     (tester) async {
       final backend = PullReview.backend(
         thread: [
@@ -512,8 +513,8 @@ void main() {
 
       expect(
         find.descendant(
-          of: inReviewCode(find.byType(ThreadDraft)),
-          matching: find.textContaining('your comment for GitHub, drafted by '),
+          of: inGitHubCard(find.byType(PendingReply)),
+          matching: find.textContaining('drafted by '),
         ),
         findsOneWidget,
       );

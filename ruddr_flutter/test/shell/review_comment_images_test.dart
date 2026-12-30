@@ -10,8 +10,9 @@ import '../support/pull_review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system_drops.dart';
+import '../support/thread_cards.dart' show fieldOf, writeIn;
 import 'review_github_threads_test.dart'
-    show cardBox, gitHubCard, inGitHubCard, openGitHubThread, writeInCard;
+    show gitHubCard, inGitHubCard, openGitHubThread;
 import 'review_note_card_test.dart' show clickInNewNote, newNoteBox;
 import 'review_notes_test.dart' show ctrlClick, line44, newNote;
 
@@ -109,19 +110,17 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, and tvaldez's thread on GitHub opened, its box on Comment,",
+    "Given PR #212's review given the window, and tvaldez's thread on GitHub opened,",
     () {
       late FakeBackend backend;
 
       setUp(() => backend = PullReview.backend());
 
-      /// Opens the thread, its box turned to Comment, with you in it.
+      /// Opens the thread, with you in its box.
       Future<void> open(WidgetTester tester) async {
         await openPicker(tester, backend);
         await openGitHubThread(tester);
-        await tester.tap(inGitHubCard(find.text(BoxSwitch.commentLabel)));
-        await letPageSettle(tester);
-        await tester.showKeyboard(cardBox);
+        await tester.showKeyboard(fieldOf(gitHubCard));
       }
 
       testWidgets('when a screenshot is pasted with Ctrl+V, '
@@ -142,7 +141,7 @@ void main() {
         (tester) async {
           await open(tester);
 
-          await writeInCard(tester, 'It returns early.');
+          await writeIn(tester, gitHubCard, 'It returns early.');
           await pasteWithCtrlV(tester);
           await letPageSettle(tester);
           await tester.tap(inGitHubCard(find.text(CardFoot.startLabel)));

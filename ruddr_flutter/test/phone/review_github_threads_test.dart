@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart'
     show CodeSide, ReviewGitHub, ReviewGitHubThread;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, PendingReply, SheetThread, ThreadDraft;
+    show DraftCommentChip, OpensCard, PendingReply, SheetThread;
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 import 'package:ruddr_flutter/src/widgets/github_face.dart' show GitHubFace;
 
@@ -88,7 +88,7 @@ void main() {
     () {
       testWidgets(
         "when its list's Threads and the thread's row are tapped, "
-        "then the sheet comes up on the thread, tvaldez's comment on GitHub, and its box at rest, no Draft comment shown until you're in it (review-r6/p3 A).",
+        "then the sheet comes up on GitHub's card alone, tvaldez's comment and its box at rest, with Ask Design pages on its head, and no Draft comment (thread-apart/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, PullReview.backend());
 
@@ -105,13 +105,15 @@ void main() {
                   findRichText: true,
                 ),
               ).evaluate().length,
-              onGitHub: inSheetThread(find.text('on GitHub')).evaluate().length,
+              ask: inSheetThread(
+                find.text(OpensCard.askLabel('Design pages')),
+              ).evaluate().length,
               box: inSheetThread(find.byType(EditableText)).evaluate().length,
               draft: inReviewSheet(
                 find.text(DraftCommentChip.label),
               ).evaluate().length,
             ),
-            (comment: 1, onGitHub: 1, box: 1, draft: 0),
+            (comment: 1, ask: 1, box: 1, draft: 0),
           );
         },
       );
@@ -132,7 +134,7 @@ void main() {
   testWidgets(
     "Given PR #212's review open on the phone, your note on the picker's lines 42 to 43 and the comment its agent drafted on them, "
     "when its list's Threads, the note's row and its sheet's box are tapped, "
-    "then the sheet shows the draft as your comment, drafted by its agent, and Draft again in the box's foot (L735).",
+    "then the sheet shows the draft in GitHub's card, drafted by its agent, and Draft again in the box's foot (L735).",
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -154,10 +156,8 @@ void main() {
         (
           draft: find
               .descendant(
-                of: inReviewSheet(find.byType(ThreadDraft)),
-                matching: find.textContaining(
-                  'your comment for GitHub, drafted by ',
-                ),
+                of: inReviewSheet(find.byType(PendingReply)),
+                matching: find.textContaining('drafted by Design pages · '),
               )
               .evaluate()
               .length,

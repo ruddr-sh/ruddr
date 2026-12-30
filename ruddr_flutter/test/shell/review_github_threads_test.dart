@@ -13,15 +13,13 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show AgentNote;
 import 'package:ruddr_flutter/src/shell/message_frame.dart' show MessageFrame;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show
-        BoxSwitch,
         DraftCommentChip,
         GitHubThreadCard,
         GitHubThreadFold,
         NoteCard,
         OnGitHubMark,
         PendingReply,
-        PostedComment,
-        ThreadDraft;
+        PostedComment;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
@@ -37,45 +35,39 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_comment_test.dart' show inPending, switchTo;
+import '../support/thread_cards.dart';
+import 'review_github_comment_test.dart' show inPending;
 import 'review_go_to_test.dart' show openInCode;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart' show showThreads;
 
-// A PR's threads on GitHub inline among the review's own (A197; review.md,
-// *A GitHub thread*): GitHub on each one's head and on its comments,
-// standing open under its lines until resolved (review-threads/p1 A); Ask about it quotes a comment
-// into its box, Draft comment asks the agent for your reply, which stands
-// in the thread until Post review, and Resolve resolves it here alone; an
-// outdated one piles at its file's foot.
+// A PR's threads on GitHub inline among the review's own (A197; review.md, *A
+// GitHub thread*), each as two cards (thread-apart/p1 A): GitHub's under its
+// lines, standing open until resolved (review-threads/p1 A), with its comments and
+// your reply until Post review; and under it your talk with the agent, which Ask
+// about it quotes a comment into and whose Draft comment asks the agent for your
+// reply. Resolve resolves it here alone; an outdated one piles at its file's foot.
+// What opens and closes each card is in review_two_cards_test.dart.
 
-/// tvaldez's thread on GitHub in the code, standing open.
-Finder get gitHubCard => inReviewCode(find.byType(GitHubThreadCard));
+/// tvaldez's thread on GitHub in the code, standing open: GitHub's card, and your
+/// talk's under it; and what [finder] finds in each.
+Finder get gitHubCard => gitHubCardIn(reviewCode);
 Finder inGitHubCard(Finder finder) =>
     find.descendant(of: gitHubCard, matching: finder);
-
-/// The box of the thread open, and what it holds.
-Finder get cardBox => inGitHubCard(find.byType(EditableText));
-String boxWords(WidgetTester tester) =>
-    tester.widget<EditableText>(cardBox).controller.text;
+Finder get talkCard => talkCardIn(reviewCode);
+Finder inTalkCard(Finder finder) =>
+    find.descendant(of: talkCard, matching: finder);
 
 /// Opens the thread whole, which puts you in it, and waits out what that
 /// moves.
 Future<void> openGitHubThread(WidgetTester tester) =>
     openWhole(tester, gitHubCard);
 
-/// Writes [words] in the open thread's box, and waits out its foot opening
-/// under them.
-Future<void> writeInCard(WidgetTester tester, String words) async {
-  await tester.enterText(cardBox, words);
-  await letFootOpen(tester);
-}
-
-/// Writes [words] in the open thread's box, clicks Draft comment under
-/// it, and waits out what that moves.
+/// Writes [words] in your talk's box, clicks Draft comment under it, and waits
+/// out what that moves.
 Future<void> askDraftWith(WidgetTester tester, String words) async {
-  await writeInCard(tester, words);
-  await tester.tap(inGitHubCard(find.text(DraftCommentChip.label)));
+  await writeIn(tester, talkCard, words);
+  await tester.tap(inTalkCard(find.text(DraftCommentChip.label)));
   await letPageSettle(tester);
 }
 
@@ -183,7 +175,7 @@ void main() {
 
       testWidgets(
         'when it is opened whole, '
-        "then its card shows GitHub on its head and tvaldez's comment on GitHub.",
+        "then its card says GitHub on its head, and tvaldez's comment doesn't again (thread-apart/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -201,7 +193,7 @@ void main() {
               ).evaluate().length,
               onGitHub: inGitHubCard(find.text('on GitHub')).evaluate().length,
             ),
-            (tag: 1, comment: 1, onGitHub: 1),
+            (tag: 1, comment: 1, onGitHub: 0),
           );
         },
       );
@@ -255,12 +247,12 @@ void main() {
       });
 
       testWidgets(
-        'when Draft comment is clicked with "Say it keeps nothing" in the thread\'s box, and its agent drafts your reply, '
+        'when Ask Design pages is clicked on its head, then Draft comment with "Say it keeps nothing" in the box that opens, and its agent drafts your reply, '
         'then Post review waits with your reply, and nothing goes to GitHub.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
+          await askDesignPages(tester, reviewCode);
 
           await askDraftWith(tester, 'Say it keeps nothing');
           backend.draftInPageNote(
@@ -281,23 +273,23 @@ void main() {
       );
 
       testWidgets(
-        'when Draft comment is clicked with "Say it keeps nothing" in the thread\'s box, and "And why here?" written while the server takes it, '
-        "then the thread's box holds And why here?.",
+        'when Ask Design pages is clicked on its head, then Draft comment with "Say it keeps nothing" in the box that opens, and "And why here?" written there while the server takes it, '
+        'then that box holds And why here?.',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
+          await askDesignPages(tester, reviewCode);
           final takes = Completer<void>();
           backend.notedAfter = takes.future;
 
-          await writeInCard(tester, 'Say it keeps nothing');
-          await tester.tap(inGitHubCard(find.text(DraftCommentChip.label)));
+          await writeIn(tester, talkCard, 'Say it keeps nothing');
+          await tester.tap(inTalkCard(find.text(DraftCommentChip.label)));
           await tester.pump();
-          await writeInCard(tester, 'And why here?');
+          await writeIn(tester, talkCard, 'And why here?');
           takes.complete();
           await letPageSettle(tester);
 
-          expect(boxWords(tester), 'And why here?');
+          expect(heldIn(tester, talkCard), 'And why here?');
         },
       );
 
@@ -318,33 +310,36 @@ void main() {
         },
       );
 
-      testWidgets("when Ask about it is clicked on tvaldez's comment, "
-          "then the thread's box holds the comment, quoted.", (tester) async {
-        await startWithReview(tester, backend);
-        await openReviewOnFile(tester, 'picker.dart');
-        await openGitHubThread(tester);
-        await restOn(
-          tester,
-          inGitHubCard(
-            find.textContaining(
-              'Why return when the model is picked already?',
-              findRichText: true,
+      testWidgets(
+        "when Ask about it is clicked on tvaldez's comment, "
+        "then your talk opens under it, its box holding the comment, quoted.",
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'picker.dart');
+          await openGitHubThread(tester);
+          await restOn(
+            tester,
+            inGitHubCard(
+              find.textContaining(
+                'Why return when the model is picked already?',
+                findRichText: true,
+              ),
             ),
-          ),
-        );
+          );
 
-        await tester.tap(inGitHubCard(find.bySemanticsLabel('Ask about it')));
-        await letPageSettle(tester);
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Ask about it')));
+          await letPageSettle(tester);
 
-        expect(
-          boxWords(tester).trim(),
-          '> @tvaldez:\n> Why return when the model is picked already?',
-        );
-      });
+          expect(
+            heldIn(tester, talkCard)?.trim(),
+            '> @tvaldez:\n> Why return when the model is picked already?',
+          );
+        },
+      );
 
       testWidgets(
         "when the pointer rests on tvaldez's comment, "
-        'then its icons stand after its head\'s words, covering none of its author, when or on GitHub (L431).',
+        "then Ask about it, Open on GitHub and Copy stand after its author and when, covering neither (L431; thread-apart/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -365,19 +360,11 @@ void main() {
             of: note,
             matching: find.byType(MessageFrame),
           );
-          final words = [
-            tester.getRect(
-              find.descendant(
-                of: note,
-                matching: find.textContaining('tvaldez'),
-              ),
-            ),
-            tester.getRect(
-              find.descendant(of: note, matching: find.text('on GitHub')),
-            ),
-          ];
+          final who = tester.getRect(
+            find.descendant(of: note, matching: find.textContaining('tvaldez')),
+          );
           final icons = [
-            for (final label in ['Ask about it', 'Copy'])
+            for (final label in ['Ask about it', OnGitHubMark.opens, 'Copy'])
               tester.getRect(
                 find.descendant(
                   of: frame.first,
@@ -385,28 +372,22 @@ void main() {
                 ),
               ),
           ];
-          expect(
-            [
-              for (final icon in icons)
-                (
-                  covers: words.any(icon.overlaps),
-                  after: icon.left >= words.last.right,
-                ),
-            ],
-            [(covers: false, after: true), (covers: false, after: true)],
-          );
+          expect([
+            for (final icon in icons)
+              (covers: who.overlaps(icon), after: icon.left >= who.right),
+          ], List.filled(3, (covers: false, after: true)));
         },
       );
 
       group(
-        'when Draft comment is clicked with "Say it keeps nothing" in the thread\'s box,',
+        'when Ask Design pages is clicked on its head, and Draft comment with "Say it keeps nothing" in the box that opens,',
         () {
           testWidgets(
             'then the server takes your words as Draft comment in the thread, its note begun with them.',
             (tester) async {
               await startWithReview(tester, backend);
               await openReviewOnFile(tester, 'picker.dart');
-              await openGitHubThread(tester);
+              await askDesignPages(tester, reviewCode);
 
               await askDraftWith(tester, 'Say it keeps nothing');
 
@@ -423,7 +404,7 @@ void main() {
           testWidgets('then nothing goes to GitHub.', (tester) async {
             await startWithReview(tester, backend);
             await openReviewOnFile(tester, 'picker.dart');
-            await openGitHubThread(tester);
+            await askDesignPages(tester, reviewCode);
 
             await askDraftWith(tester, 'Say it keeps nothing');
 
@@ -431,18 +412,18 @@ void main() {
           });
 
           testWidgets(
-            "then the thread's box is empty, and your words stand under tvaldez's comment.",
+            'then its box is empty, and your words stand over it, in your talk.',
             (tester) async {
               await startWithReview(tester, backend);
               await openReviewOnFile(tester, 'picker.dart');
-              await openGitHubThread(tester);
+              await askDesignPages(tester, reviewCode);
 
               await askDraftWith(tester, 'Say it keeps nothing');
 
               expect(
                 (
-                  box: boxWords(tester),
-                  words: inGitHubCard(
+                  box: heldIn(tester, talkCard),
+                  words: inTalkCard(
                     find.textContaining(
                       'Say it keeps nothing',
                       findRichText: true,
@@ -489,7 +470,7 @@ void main() {
 
       testWidgets(
         'when it is opened whole, '
-        "then its card says you asked for a draft, and shows the draft as your reply in your review, Pending, drafted by Design pages (gh-reply/p1 A).",
+        "then your talk says you asked for a draft, and GitHub's card shows it as your reply in your review, Pending, drafted by Design pages (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -498,7 +479,7 @@ void main() {
 
           expect(
             (
-              asked: inGitHubCard(
+              asked: inTalkCard(
                 find.text('You asked for a draft'),
               ).evaluate().length,
               whose: inPending(
@@ -540,29 +521,6 @@ void main() {
       });
 
       testWidgets(
-        'when Comment is clicked on its box\'s switch and "Why not warn?" sent, '
-        'then your one reply holds the draft with it under, a blank line between (A620).',
-        (tester) async {
-          await startWithReview(tester, backend);
-          await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
-
-          await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
-          await writeInCard(tester, 'Why not warn?');
-          await tester.tap(lastInFoot(gitHubCard));
-          await letPageSettle(tester);
-
-          expect(
-            tester
-                .widget<PendingReply>(inGitHubCard(find.byType(PendingReply)))
-                .draft
-                .words,
-            'It returns so that a second pick keeps nothing.\n\nWhy not warn?',
-          );
-        },
-      );
-
-      testWidgets(
         'when Edit is clicked on the draft and its words are saved changed, '
         'then the server keeps them as your edit of the draft.',
         (tester) async {
@@ -584,7 +542,7 @@ void main() {
 
       testWidgets(
         'when Edit is clicked on the draft and its words are saved changed, '
-        "then your reply reads as yours, from You, and the thread's box is empty (gh-reply/p1 A).",
+        "then your reply reads as yours, from You, in the box's place (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -598,29 +556,26 @@ void main() {
                 gitHubCard,
                 find.textContaining('You · '),
               ).evaluate().length,
-              box: boxWords(tester),
+              boxes: fieldOf(gitHubCard).evaluate().length,
             ),
-            (whose: 1, box: ''),
+            (whose: 1, boxes: 0),
           );
         },
       );
 
       testWidgets(
-        'when Delete is clicked on the draft, and "Why keep it?" sent from its box, on Comment, '
+        'when Delete is clicked on the draft, and "Why keep it?" sent from the box that takes its place, '
         'then the server takes your words as your reply on GitHub, and nothing for its agent (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
           await openGitHubThread(tester);
 
-          await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
           await tester.tap(
             inPending(gitHubCard, find.bySemanticsLabel('Delete')),
           );
           await letPageSettle(tester);
-          await writeInCard(tester, 'Why keep it?');
-          await tester.tap(lastInFoot(gitHubCard));
-          await letPageSettle(tester);
+          await sendIn(tester, gitHubCard, 'Why keep it?');
 
           expect(
             [
@@ -696,7 +651,7 @@ void main() {
 
       testWidgets(
         'when Post review sent the draft, '
-        "then the card holds it as your comment, on GitHub, under tvaldez's, and no reply of yours waits (A724).",
+        "then GitHub's card holds it as your comment, under tvaldez's, and no reply of yours waits (A724).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -721,9 +676,6 @@ void main() {
                   )
                   .evaluate()
                   .length,
-              onGitHub: inGitHubCard(
-                find.text(OnGitHubMark.label),
-              ).evaluate().length,
               reply: inGitHubCard(find.byType(PendingReply)).evaluate().length,
               under:
                   tester
@@ -740,7 +692,7 @@ void main() {
                       )
                       .dy,
             ),
-            (posted: 1, onGitHub: 2, reply: 0, under: true),
+            (posted: 1, reply: 0, under: true),
           );
         },
       );
@@ -832,7 +784,7 @@ void main() {
           await openGitHubThread(tester);
           await restOn(
             tester,
-            inGitHubCard(
+            inTalkCard(
               find.textContaining(
                 'So that a second pick keeps nothing.',
                 findRichText: true,
@@ -841,7 +793,7 @@ void main() {
           );
 
           await tester.tap(
-            inGitHubCard(find.bySemanticsLabel('Make it the draft')),
+            inTalkCard(find.bySemanticsLabel('Make it the draft')),
           );
           await letPageSettle(tester);
 
@@ -912,8 +864,8 @@ void main() {
       );
 
       testWidgets(
-        'when Resolve is clicked on its head, and then the line it folds to, '
-        'then its box says that writing there reopens it (L732).',
+        'when Resolve is clicked on its head, then the line it folds to, and Ask Design pages on its head, '
+        'then the box that opens says that writing there reopens it (L732).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -924,8 +876,9 @@ void main() {
           await letPageSettle(tester);
           await tester.tap(find.byType(GitHubThreadFold));
           await letPageSettle(tester);
+          await askDesignPages(tester, reviewCode);
 
-          expect(inGitHubCard(find.text('Write to reopen it')), findsOneWidget);
+          expect(inTalkCard(find.text('Write to reopen it')), findsOneWidget);
         },
       );
 
@@ -955,8 +908,8 @@ void main() {
 
   testWidgets(
     "Given PR #212's review given the window, tvaldez's thread resolved on GitHub, "
-    'when the line it folds to is clicked, '
-    'then its box asks for a note for Design pages, as writing there leaves it resolved (L732).',
+    'when the line it folds to is clicked, and Ask Design pages on its head, '
+    'then the box that opens asks for a note for Design pages, as writing there leaves it resolved (L732).',
     (tester) async {
       final thread = PullReview.thread;
       await startWithReview(
@@ -982,9 +935,10 @@ void main() {
 
       await tester.tap(find.byType(GitHubThreadFold));
       await letPageSettle(tester);
+      await askDesignPages(tester, reviewCode);
 
       expect(
-        inGitHubCard(find.text('Write a note for Design pages')),
+        inTalkCard(find.text('Write a note for Design pages')),
         findsOneWidget,
       );
     },
@@ -1235,23 +1189,25 @@ void main() {
 
       testWidgets(
         'when "And why here?" is written in its box, and GitHub\'s part comes, '
-        "then the thread's box holds And why here?.",
+        "then your talk's box still holds And why here?, under GitHub's card.",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
 
-          await tester.enterText(
-            find.descendant(
-              of: inReviewCode(find.byType(NoteCard)),
-              matching: find.byType(EditableText),
-            ),
-            'And why here?',
-          );
+          await tester.enterText(fieldOf(talkCard), 'And why here?');
           await tester.pump();
           backend.tellReview(PullReview.reviewOf());
           await letPageSettle(tester);
 
-          expect(boxWords(tester), 'And why here?');
+          expect(
+            (
+              box: heldIn(tester, talkCard),
+              under:
+                  tester.getTopLeft(talkCard).dy >=
+                  tester.getBottomLeft(gitHubCard).dy,
+            ),
+            (box: 'And why here?', under: true),
+          );
         },
       );
     },
@@ -1454,9 +1410,10 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, your note on the picker's lines 42 to 43 and the comment its agent drafted on them, "
     'when it is opened whole, '
-    'then its card shows the draft as your comment, drafted by its agent.',
+    "then GitHub's card stands over it, the draft in it as your comment, drafted by its agent (thread-apart/p1 A).",
     (tester) async {
       final backend = PullReview.backend(
+        github: PullReview.githubOf(threads: const []),
         thread: [ReviewPage.note, PullReview.lineDrafted],
       );
       await startWithReview(tester, backend);
@@ -1465,11 +1422,16 @@ void main() {
       await openWhole(tester, inReviewCode(find.byType(NoteCard)));
 
       expect(
-        find.descendant(
-          of: inReviewCode(find.byType(ThreadDraft)),
-          matching: find.textContaining('your comment for GitHub, drafted by '),
+        (
+          draft: inPending(
+            gitHubCard,
+            find.textContaining('drafted by Design pages · '),
+          ).evaluate().length,
+          over:
+              tester.getBottomLeft(gitHubCard).dy <=
+              tester.getTopLeft(talkCard).dy,
         ),
-        findsOneWidget,
+        (draft: 1, over: true),
       );
     },
   );

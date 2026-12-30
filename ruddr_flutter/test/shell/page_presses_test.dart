@@ -35,7 +35,8 @@ import 'page_notes_test.dart'
         waitingBackend,
         waitsLine,
         wordsIn;
-import 'review_github_threads_test.dart' show inGitHubCard, openGitHubThread;
+import 'review_github_threads_test.dart'
+    show inGitHubCard, inTalkCard, openGitHubThread;
 
 // What you press on a page shows from the frame you press it (A519): Send
 // notes, its notes turned to At once or back, a waiting note's Delete and
@@ -430,14 +431,13 @@ void main() {
         await openGitHubThread(tester);
         await restOn(
           tester,
-          inGitHubCard(find.textContaining(answer, findRichText: true)),
+          inTalkCard(find.textContaining(answer, findRichText: true)),
         );
       }
 
-      Finder makeIt() =>
-          inGitHubCard(find.bySemanticsLabel('Make it the draft'));
+      Finder makeIt() => inTalkCard(find.bySemanticsLabel('Make it the draft'));
 
-      /// Whether the thread's card shows a draft for GitHub.
+      /// Whether GitHub's card shows a draft.
       int drafts() => inGitHubCard(find.byType(PendingReply)).evaluate().length;
 
       testWidgets('when Make it the draft is clicked on its answer, '

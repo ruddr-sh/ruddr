@@ -100,7 +100,7 @@ List<String> commentsWaiting(WidgetTester tester) => [
 /// The card of note [id] in the Conversation.
 Finder noteInTalk(String id) => inConversation(
   find.byWidgetPredicate(
-    (widget) => widget is NoteCard && widget.note.id == id,
+    (widget) => widget is NoteCard && widget.thread.note?.id == id,
   ),
 );
 

@@ -1215,7 +1215,8 @@ class DraftSync {
 
   /// What the box known by [from] holds goes to the one known by [into], the
   /// same box by the name it goes by now (A724), over what that holds, each
-  /// picture where it stood in its words ([putsBack]). Another device of yours
+  /// picture where it stood in its words ([putsBack]), and why they didn't go, as
+  /// words that came back say ([composerNotSentProvider]). Another device of yours
   /// may have moved the words there already: then only the pictures they lack
   /// go, each to its place in them.
   void moves(Object? from, Object? into) {
@@ -1243,11 +1244,16 @@ class DraftSync {
           ..sort((a, b) => (a.at ?? end).compareTo(b.at ?? end)),
       );
     }
+    final notSent = _ref.read(composerNotSentProvider.notifier);
+    if (_ref.read(composerNotSentProvider)[from] case final why?) {
+      notSent.say(into, why);
+    }
     if (!moved || lacks.isNotEmpty) typed(into);
     final drafts = _ref.read(composerDraftsProvider.notifier);
     _ref.read(composerImagesProvider.notifier).take(from, drafts.wordsIn(from));
     drafts.take(from, '');
     typed(from);
+    notSent.sent(from);
   }
 
   /// [box] comes back into the one known by [key], ahead of what that holds,

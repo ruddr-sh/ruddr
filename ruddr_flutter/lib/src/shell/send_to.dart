@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:ruddr_client/waits_for_post.dart' show joinedWords;
 
 import '../backend/backend.dart';
 import '../model/box_draft.dart';
@@ -386,6 +387,10 @@ enum PageWords {
   /// Edit that draft.
   editDraft,
 
+  /// Your comment on GitHub on your note's lines, which waits for Post review,
+  /// under a draft that stands there.
+  comment,
+
   /// Resolve your note, with no words (S714).
   resolve,
 }
@@ -429,6 +434,7 @@ sealed class ToPage extends SendCall<PageEntry> {
           note,
           does,
           gitHub: json['gitHub'] as int?,
+          under: json['under'] as String?,
         ),
         null => null,
       },
@@ -561,13 +567,15 @@ final class ToNewNote extends ToPage {
 }
 
 /// Your words in [note] of [page], for what they [does]: one in [gitHub],
-/// GitHub's thread on a review, if it is.
+/// GitHub's thread on a review, if it is; and the draft you saw them go [under],
+/// for a [PageWords.comment], null for none.
 final class ToPageNote extends ToPage {
-  const ToPageNote(super.page, this.note, this.does, {this.gitHub});
+  const ToPageNote(super.page, this.note, this.does, {this.gitHub, this.under});
 
   final String note;
   final PageWords does;
   final int? gitHub;
+  final String? under;
 
   @override
   Future<PageEntry> go(Backend backend, KeptSend send, DraftPlace? box) =>
@@ -605,6 +613,17 @@ final class ToPageNote extends ToPage {
           sendId: send.sendId,
           box: box,
         ),
+        PageWords.comment => backend.editDraft(
+          page,
+          note,
+          switch (under) {
+            final under? => joinedWords(under, send.words),
+            null => send.words,
+          },
+          adds: send.words,
+          sendId: send.sendId,
+          box: box,
+        ),
         PageWords.resolve => backend.resolvePageNote(
           page,
           note,
@@ -619,6 +638,7 @@ final class ToPageNote extends ToPage {
     'note': note,
     'does': does.name,
     'gitHub': ?gitHub,
+    'under': ?under,
   };
 }
 

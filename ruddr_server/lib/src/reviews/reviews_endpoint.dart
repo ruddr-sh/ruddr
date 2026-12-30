@@ -807,7 +807,10 @@ class ReviewsEndpoint extends Endpoint {
   });
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258): [text] in its place. Returns its entry. With [sendId], the
+  /// (S258): [text] in its place. Your comment on the note's lines comes so too
+  /// (A786): it [adds] your new words alone, which go under the draft that stands
+  /// there as it's taken, a blank line between, and [text] is both as you saw
+  /// them, for a server from before that. Returns its entry. With [sendId], the
   /// app's id for it, it's taken once (S497): a call of an id taken before
   /// changes nothing, and is answered with the draft that one made, as
   /// [noteOnGitHub]'s is; an app built before S497 calls without. An
@@ -820,6 +823,7 @@ class ReviewsEndpoint extends Endpoint {
     String text, {
     String? sendId,
     DraftPlace? box,
+    String? adds,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -829,6 +833,7 @@ class ReviewsEndpoint extends Endpoint {
         note,
         text,
         sendId: sendId,
+        adds: adds,
       ),
     );
   });

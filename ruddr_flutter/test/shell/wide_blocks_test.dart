@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/copy_button.dart';
 import 'package:ruddr_flutter/src/shell/decision_text.dart'
     show CodeReference, DecisionTable;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show ThreadDraft;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PendingReply;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadView;
 
 import '../phone/page_screen_test.dart' show n4OnPhone;
@@ -891,7 +891,7 @@ void main() {
 
       setUp(() => backend = commentDrafted(suggestedWords));
 
-      Finder draft() => inReviewCode(find.byType(ThreadDraft));
+      Finder draft() => inReviewCode(find.byType(PendingReply));
 
       testWidgets(
         'when it opens on the picker, '
@@ -999,7 +999,7 @@ void main() {
       );
       await letPageSettle(tester);
 
-      final draft = inReviewSheet(find.byType(ThreadDraft));
+      final draft = inReviewSheet(find.byType(PendingReply));
       final line = suggestedLine(draft, suggestedReturn);
       final rows = rowsIn(tester, line);
       final sign = windowRect(

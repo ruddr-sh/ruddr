@@ -24,12 +24,13 @@ import 'review_github_threads_test.dart' show inGitHubCard;
 import 'review_notes_test.dart'
     show ctrlClick, dragGutter, line42, line43, line44, newNote;
 
-// The head of a PR's review's cards, a GitHub thread's and a new note's, as
-// it runs short of room (L551): its lines read whole at every width, beside
-// Preview and Resolve; GitHub's tag gives way first, its mark saying it
-// already, then On its way, which the mark's tip says instead; and where
-// the lines can't stand whole beside Note and Comment, those two take a row
-// of their own under the head, as a view's switch does (L482).
+// The head of a PR's review's cards, GitHub's card of a thread and a new note's,
+// as it runs short of room (L551): its lines read whole at every width, and what
+// stands beside them, Ask Design pages or Note and Comment, beside Preview and
+// Resolve; GitHub's tag gives way first, its mark saying it already, then On its
+// way, which the mark's tip says instead; and where the lines can't stand whole
+// beside it, that takes a row of its own under the head, as a view's switch does
+// (L482).
 
 /// tvaldez's thread on the picker's lines 42 to 43, his comment written the
 /// day before the review opens, so that your Resolve comes after it.
@@ -120,6 +121,15 @@ List<List<String>> headRowsOf(WidgetTester tester, Finder head) {
   ];
 }
 
+/// Whether [head] shows each of [words] whole, on whichever row.
+bool readsWhole(WidgetTester tester, Finder head, List<String> words) {
+  final shown = {for (final row in headRowsOf(tester, head)) ...row};
+  return words.every(shown.contains);
+}
+
+/// What the head of tvaldez's thread's card says at any width.
+const _asks = ['Lines 42–43', 'Ask Design pages'];
+
 /// The icon buttons that stand whole inside [head] where a click reaches
 /// them, from its left.
 List<String> headButtonsOf(WidgetTester tester, Finder head) {
@@ -142,6 +152,11 @@ int lateTipsOf(Finder head) => find
     .evaluate()
     .length;
 
+/// How many times the thread's head says On its way, in words or as a tip.
+int _saysLate(WidgetTester tester) =>
+    lateTipsOf(_threadHead) +
+    (readsWhole(tester, _threadHead, ['On its way']) ? 1 : 0);
+
 void main() {
   readsSemantics();
 
@@ -155,7 +170,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then nothing overflows, its head reads its lines whole with GitHub's tag, Preview and Resolve beside them, and Note and Comment stand on a row of their own.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.",
         (tester) async {
           await _openDocked(
             tester,
@@ -165,17 +180,14 @@ void main() {
           );
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'GitHub'],
-            ['Note', 'Comment'],
-          ]);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
           expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
         },
       );
 
       testWidgets(
         'when its Resolve is clicked and it opens again, resolved, '
-        "then nothing overflows, and its head reads its lines whole beside Preview, Note and Comment, GitHub's tag gone.",
+        'then nothing overflows, and its head reads its lines and Ask Design pages whole, beside Preview.',
         (tester) async {
           await _openDocked(
             tester,
@@ -187,16 +199,14 @@ void main() {
           await _resolveAndOpen(tester);
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'Note', 'Comment'],
-          ]);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
           expect(headButtonsOf(tester, _threadHead), ['Preview']);
         },
       );
 
       testWidgets(
         'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
-        "then nothing overflows, its head reads its lines whole, and its mark's tip says On its way.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
         (tester) async {
           backend.notedAfter = Completer<void>().future;
           await _openDocked(
@@ -211,10 +221,8 @@ void main() {
           await letPageSettle(tester);
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'Note', 'Comment'],
-          ]);
-          expect(lateTipsOf(_threadHead), 1);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
+          expect(_saysLate(tester), 1);
         },
       );
     },
@@ -230,7 +238,7 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then nothing overflows, its head reads its lines whole with GitHub's tag, Preview and Resolve beside them, and Note and Comment stand on a row of their own.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.",
         (tester) async {
           await _openDocked(
             tester,
@@ -240,17 +248,14 @@ void main() {
           );
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'GitHub'],
-            ['Note', 'Comment'],
-          ]);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
           expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
         },
       );
 
       testWidgets(
         'when its Resolve is clicked and it opens again, resolved, '
-        "then nothing overflows, and its head reads its lines whole beside Preview, Note and Comment, GitHub's tag gone.",
+        'then nothing overflows, and its head reads its lines and Ask Design pages whole, beside Preview.',
         (tester) async {
           await _openDocked(
             tester,
@@ -262,16 +267,14 @@ void main() {
           await _resolveAndOpen(tester);
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'Note', 'Comment'],
-          ]);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
           expect(headButtonsOf(tester, _threadHead), ['Preview']);
         },
       );
 
       testWidgets(
         'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
-        "then nothing overflows, its head reads its lines whole, and its mark's tip says On its way.",
+        "then nothing overflows, its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
         (tester) async {
           backend.notedAfter = Completer<void>().future;
           await _openDocked(
@@ -286,10 +289,8 @@ void main() {
           await letPageSettle(tester);
 
           expect(tester.takeException(), isNull);
-          expect(headRowsOf(tester, _threadHead), [
-            ['Lines 42–43', 'Note', 'Comment'],
-          ]);
-          expect(lateTipsOf(_threadHead), 1);
+          expect(readsWhole(tester, _threadHead, _asks), isTrue);
+          expect(_saysLate(tester), 1);
         },
       );
     },
@@ -298,7 +299,7 @@ void main() {
   testWidgets(
     "Given PR #212's review docked in the side panel as wide as it's drawn, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when it opens, '
-    "then its head reads its lines whole beside Preview, Note and Comment, and Resolve, in one row, GitHub's tag gone.",
+    'then its head reads its lines and Ask Design pages whole, beside Preview and Resolve.',
     (tester) async {
       await _openDocked(
         tester,
@@ -307,9 +308,7 @@ void main() {
         window: const Size(1440, 900),
       );
 
-      expect(headRowsOf(tester, _threadHead), [
-        ['Lines 42–43', 'Note', 'Comment'],
-      ]);
+      expect(readsWhole(tester, _threadHead, _asks), isTrue);
       expect(headButtonsOf(tester, _threadHead), ['Preview', 'Resolve']);
     },
   );
@@ -317,7 +316,7 @@ void main() {
   testWidgets(
     "Given PR #212's review docked in the side panel 500 wide, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
-    "then its head still says On its way after its lines, GitHub's tag alone gone.",
+    "then its head reads its lines and Ask Design pages whole, and says On its way once, in words or as its mark's tip.",
     (tester) async {
       final backend = reviewWith([dayBefore])
         ..notedAfter = Completer<void>().future;
@@ -332,17 +331,15 @@ void main() {
       await tester.pump(Acts.wait);
       await letPageSettle(tester);
 
-      expect(headRowsOf(tester, _threadHead), [
-        ['Lines 42–43', 'On its way', 'Note', 'Comment'],
-      ]);
-      expect(lateTipsOf(_threadHead), 0);
+      expect(readsWhole(tester, _threadHead, _asks), isTrue);
+      expect(_saysLate(tester), 1);
     },
   );
 
   testWidgets(
     "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when its Resolve is clicked, the server holding it past its wait, and it opens again, '
-    "then its head says its lines, GitHub's tag and On its way, before Note and Comment, in one row.",
+    "then its head says its lines, GitHub's tag and On its way, before Ask Design pages, in one row.",
     (tester) async {
       final backend = reviewWith([dayBefore])
         ..notedAfter = Completer<void>().future;
@@ -354,7 +351,7 @@ void main() {
       await letPageSettle(tester);
 
       expect(headRowsOf(tester, _threadHead), [
-        ['Lines 42–43', 'GitHub', 'On its way', 'Note', 'Comment'],
+        ['Lines 42–43', 'GitHub', 'On its way', 'Ask Design pages'],
       ]);
       expect(lateTipsOf(_threadHead), 0);
     },

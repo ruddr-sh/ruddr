@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 
 import '../support/captures.dart';
 import '../support/cut_off.dart';
@@ -9,13 +8,13 @@ import '../support/decision_panel.dart';
 import '../support/motion.dart';
 import '../support/pull_review_fixtures.dart';
 import '../support/quiet_fixtures.dart' show QuietPage;
-import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/state_strip.dart' show letMotionEnd;
 import '../support/system.dart';
-import 'answer_lost_test.dart' show askAboutIt, openS25, sendInGitHubCard;
-import 'review_github_threads_test.dart' show openGitHubThread;
+import '../support/thread_cards.dart' show sendIn;
+import 'answer_lost_test.dart' show askAboutIt, openS25;
+import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
 
 // Captures of what waits for the server after a restart of the app (A517),
 // for the coordinator: a question on a block of a chat's state, a Comment
@@ -44,7 +43,6 @@ Future<void> _askedBefore(WidgetTester tester, Brightness theme) async {
 Future<void> _commentedBefore(WidgetTester tester, Brightness theme) async {
   setSystemBrightness(tester, theme);
   final backend = PullReview.backend();
-  await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
   final sends = SendsOnDevice();
   Future<void> open() async {
     await startWithReview(
@@ -58,7 +56,7 @@ Future<void> _commentedBefore(WidgetTester tester, Brightness theme) async {
 
   await open();
   cutOff(backend);
-  await sendInGitHubCard(tester, 'It keeps nothing.');
+  await sendIn(tester, gitHubCard, 'It keeps nothing.');
   await closeWindow(tester);
   await open();
 }

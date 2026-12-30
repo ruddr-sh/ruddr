@@ -80,6 +80,12 @@ final _everyKind = <SendTo>[
     via: NewNoteVia.comment,
   ),
   const ToPageNote(PageId(3), 'n4', PageWords.editDraft, gitHub: 501),
+  const ToPageNote(
+    PageId(3),
+    'n4',
+    PageWords.comment,
+    under: 'It returns early.',
+  ),
   const ToPageNote(PageId(3), 'n4', PageWords.resolve),
   const ToGitHubThread(
     PageId(3),

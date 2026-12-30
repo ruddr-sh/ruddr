@@ -1,4 +1,3 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/phone/file_screen.dart' show FilesFileScreen;
@@ -31,12 +30,13 @@ import '../support/same_threads.dart' show fileWith;
 import '../support/selection.dart' show inMenu, longPressAt;
 import '../support/semantics.dart';
 import '../support/shortcuts.dart';
+import '../support/thread_cards.dart' show askDesignPages, fieldOf, talkCardIn;
 import 'box_grows_test.dart' show n4Field, openN4, raiseKeyboard;
 import 'files_test.dart' show inFileScreen, inFileSheet, showFilesOnPhone;
 import 'icon_tips_test.dart' show pressLongAt;
 import 'page_notes_test.dart' show inSheet;
 import 'page_sheet_test.dart' show sheetGrab;
-import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
+import 'review_github_threads_test.dart' show sheetGitHubThread;
 import 'sheet_pulls_up_test.dart' show pullAndLet, sheetTopOf, toTheTop;
 
 // What a page's sheet on the phone opened is part of it: the list of a box in
@@ -75,9 +75,9 @@ Future<void> tapRow(
   ].join(' '),
 );
 
-/// The same of tvaldez's thread in the review's sheet.
+/// The same of your talk in tvaldez's thread in the review's sheet.
 ({int threads, String picked}) githubHolds(WidgetTester tester) {
-  final box = inSheetThread(find.byType(EditableText));
+  final box = fieldOf(talkCardIn(sheetGitHubThread));
   return (
     threads: sheetGitHubThread.evaluate().length,
     picked: [
@@ -267,7 +267,7 @@ void main() {
   );
 
   group(
-    "Given tvaldez's thread on GitHub open in its PR's review's sheet on the phone, whose agent lists simplify, and lib/greeting.dart in its project,",
+    "Given your talk in tvaldez's thread on GitHub opened by Ask in its PR's review's sheet on the phone, whose agent lists simplify, and lib/greeting.dart in its project,",
     () {
       late FakeBackend backend;
 
@@ -282,7 +282,8 @@ void main() {
         await openOnPhone(tester, 'picker.dart');
         await tester.tap(phoneLine(line42.trimLeft()));
         await letPageSettle(tester);
-        return inSheetThread(find.byType(EditableText));
+        await askDesignPages(tester, sheetGitHubThread);
+        return fieldOf(talkCardIn(sheetGitHubThread));
       }
 
       testWidgets(

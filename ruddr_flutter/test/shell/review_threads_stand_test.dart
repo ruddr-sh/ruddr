@@ -6,7 +6,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart' show CodeSide, Review;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show DraftCommentChip, GitHubThreadCard, NoteCard, NoteFold, PendingReply;
+    show DraftCommentChip, NoteCard, NoteFold, PendingReply, ReviewThreadCards;
 import 'package:ruddr_flutter/src/shell/review_code.dart' show ReviewLineRow;
 import 'package:ruddr_flutter/src/widgets/glyph.dart' show Glyph, Glyphs;
 import 'package:ruddr_flutter/src/widgets/unread_dot.dart' show UnreadDot;
@@ -18,6 +18,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart' show gitHubCardIn, talkCardIn;
 import '../support/thread_lines.dart' show standsIn;
 import 'review_notes_test.dart' show line43, line44, standsBetween;
 import 'review_outdated_test.dart'
@@ -124,7 +125,7 @@ String openCards(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(
     inReviewCode(find.byType(NoteCard)),
   ))
-    each.note.id,
+    each.thread.note!.id,
 ].join(', ');
 
 /// The notes the window read, by their ids.
@@ -638,7 +639,7 @@ void main() {
           final second = find.descendant(
             of: reviewCode,
             matching: find.byWidgetPredicate(
-              (widget) => widget is NoteCard && widget.note.id == 'n3',
+              (widget) => widget is NoteCard && widget.thread.note?.id == 'n3',
               skipOffstage: false,
             ),
             skipOffstage: false,
@@ -768,15 +769,14 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then the thread stands open, tvaldez's comment, then the draft, Pending under it, then your question and its agent's answer (gh-reply/p1 A; thread-lines/p1 A).",
+        "then the thread stands open, tvaldez's comment, then the draft, Pending under it, then in your talk's card your question and its agent's answer (thread-apart/p1 A; thread-lines/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewOnFile(tester, 'picker.dart');
 
-          final card = inReviewCode(find.byType(GitHubThreadCard));
           expect(
-            textsIn(tester, card, [
+            textsIn(tester, inReviewCode(find.byType(ReviewThreadCards)), [
               PullReview.thread.comments.single.body,
               'Why return before keeping it?',
               'So that a second pick of the same model keeps nothing.',
@@ -936,14 +936,13 @@ void main() {
       );
 
       testWidgets(
-        "when the code is scrolled to its card's foot, and its agent drafts a comment there, which the server marks as words you haven't read, "
-        "then none of its thread is read, the draft above the code's view, under tvaldez's comment (gh-reply/p1 A).",
+        "when the code is scrolled to your talk's card's foot, and its agent drafts a comment there, which the server marks as words you haven't read, "
+        "then none of its thread is read, the draft above the code's view, under tvaldez's comment in GitHub's card (thread-apart/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
-          final card = inReviewCode(find.byType(GitHubThreadCard));
 
-          await takeCodeToCardFoot(tester, card);
+          await takeCodeToCardFoot(tester, talkCardIn(reviewCode));
           agentDrafts(
             backend,
             'n4',
@@ -957,7 +956,12 @@ void main() {
               reads: readsOf(backend),
               above:
                   tester
-                      .getBottomLeft(inCard(card, find.byType(PendingReply)))
+                      .getBottomLeft(
+                        inCard(
+                          gitHubCardIn(reviewCode),
+                          find.byType(PendingReply),
+                        ),
+                      )
                       .dy <=
                   shows.top,
             ),
@@ -967,13 +971,12 @@ void main() {
       );
 
       testWidgets(
-        "when the code is scrolled to its card's foot, its agent drafts a comment there, which the server marks as words you haven't read, and the code is scrolled back to the card's start, "
-        'then its thread is read (gh-reply/p1 A).',
+        "when the code is scrolled to your talk's card's foot, its agent drafts a comment there, which the server marks as words you haven't read, and the code is scrolled back to the start of GitHub's card, "
+        'then its thread is read (thread-apart/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
-          final card = inReviewCode(find.byType(GitHubThreadCard));
-          await takeCodeToCardFoot(tester, card);
+          await takeCodeToCardFoot(tester, talkCardIn(reviewCode));
           agentDrafts(
             backend,
             'n4',
@@ -981,20 +984,19 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await takeCodeToStart(tester, card);
+          await takeCodeToStart(tester, gitHubCardIn(reviewCode));
 
           expect(readsOf(backend), 'n4');
         },
       );
 
       testWidgets(
-        "when the code is scrolled to its card's foot, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and the code is scrolled back to the card's start, "
-        'then its thread is read (gh-reply/p1 A).',
+        "when the code is scrolled to your talk's card's foot, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and the code is scrolled back to the start of GitHub's card, "
+        'then its thread is read (thread-apart/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
-          final card = inReviewCode(find.byType(GitHubThreadCard));
-          await takeCodeToCardFoot(tester, card);
+          await takeCodeToCardFoot(tester, talkCardIn(reviewCode));
           agentDrafts(
             backend,
             'n4',
@@ -1008,7 +1010,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await takeCodeToStart(tester, card);
+          await takeCodeToStart(tester, gitHubCardIn(reviewCode));
 
           expect(readsOf(backend), 'n4');
         },

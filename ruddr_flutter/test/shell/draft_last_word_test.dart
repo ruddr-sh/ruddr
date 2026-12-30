@@ -8,8 +8,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show AgentMessage;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show NoteCard, ThreadDraft;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PendingReply;
 import 'package:ruddr_flutter/src/shell/thread_view.dart' show ThreadNote;
 
 import '../support/app.dart' show drawingClock, holdPageActs;
@@ -23,7 +22,8 @@ import 'answer_lost_test.dart' show builds;
 import 'page_notes_test.dart' show restOn;
 import 'page_presses_test.dart' show letServer, toastSays;
 import 'review_github_comment_test.dart' show inPending;
-import 'review_github_threads_test.dart' show gitHubCard, inGitHubCard;
+import 'review_github_threads_test.dart'
+    show gitHubCard, inGitHubCard, inTalkCard;
 import 'review_outdated_test.dart' show showThreads;
 
 // A draft for GitHub is a word of whoever wrote it last (A717; review.md, *A
@@ -75,9 +75,8 @@ void _holdWords(FakeBackend backend) {
   backend.notedAfter = held.future;
 }
 
-/// Your note's card in the code, the draft in it, and [label] at its end.
-Finder get _noteCard => inReviewCode(find.byType(NoteCard));
-Finder get _draft => inReviewCode(find.byType(ThreadDraft));
+/// The draft in GitHub's card in the code, and [label] at its end.
+Finder get _draft => inGitHubCard(find.byType(PendingReply));
 Finder _onDraft(String label) =>
     find.descendant(of: _draft, matching: find.bySemanticsLabel(label));
 
@@ -130,10 +129,9 @@ final _answer = PageEntry(
   words: 'So that a second pick keeps nothing.',
 );
 
-/// Rests on [answer] itself in tvaldez's thread's card, never on a draft of
-/// the same words over it, and clicks Make it the draft there.
+/// Rests on [answer] in your talk's card in tvaldez's thread, and clicks Make it the draft there.
 Future<void> _makeItTheDraft(WidgetTester tester, PageEntry answer) async {
-  final itself = inGitHubCard(
+  final itself = inTalkCard(
     find.byWidgetPredicate(
       (widget) =>
           widget is ThreadNote &&
@@ -215,7 +213,7 @@ void main() {
           'then the thread waits on you, and Threads counts it (A717).', (
         tester,
       ) async {
-        await openOnThreads(tester, backend, card: _noteCard);
+        await openOnThreads(tester, backend, card: gitHubCard);
 
         expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
       });
@@ -224,10 +222,10 @@ void main() {
         "when the draft's words are changed and saved, before the server answers, "
         'then the thread is answered, and Threads counts none (A717).',
         (tester) async {
-          await openOnThreads(tester, backend, card: _noteCard);
+          await openOnThreads(tester, backend, card: gitHubCard);
           _holdWords(backend);
 
-          await _editTo(tester, _noteCard, _onDraft('Edit'), 'Return first.');
+          await _editTo(tester, gitHubCard, _onDraft('Edit'), 'Return first.');
 
           expect(standsIn(tester), (under: 'ANSWERED', key: 'Threads'));
         },
@@ -237,10 +235,10 @@ void main() {
         "when the draft's words are changed and saved, and the server refuses them, "
         'then the thread waits on you again (A717).',
         (tester) async {
-          await openOnThreads(tester, backend, card: _noteCard);
+          await openOnThreads(tester, backend, card: gitHubCard);
           backend.pageRefusals[ReviewPage.id] = 'the review moved on';
 
-          await _editTo(tester, _noteCard, _onDraft('Edit'), 'Return first.');
+          await _editTo(tester, gitHubCard, _onDraft('Edit'), 'Return first.');
 
           expect(standsIn(tester), (under: 'WAITING ON YOU', key: 'Threads 1'));
         },
@@ -250,8 +248,8 @@ void main() {
         "when the draft's words are changed and saved, and its agent drafts again, "
         'then the thread waits on you again (A717).',
         (tester) async {
-          await openOnThreads(tester, backend, card: _noteCard);
-          await _editTo(tester, _noteCard, _onDraft('Edit'), 'Return first.');
+          await openOnThreads(tester, backend, card: gitHubCard);
+          await _editTo(tester, gitHubCard, _onDraft('Edit'), 'Return first.');
 
           backend.draftInPageNote(
             ReviewPage.id,
@@ -268,7 +266,7 @@ void main() {
         'when Delete is clicked on the draft, before the server answers, '
         'then the draft is gone and the thread answered (A717).',
         (tester) async {
-          await openOnThreads(tester, backend, card: _noteCard);
+          await openOnThreads(tester, backend, card: gitHubCard);
           holdPageActs(backend);
 
           await tester.tap(_onDraft('Delete'));
@@ -289,7 +287,7 @@ void main() {
         'when Delete is clicked on the draft and the server refuses it, '
         "then the draft is back, the thread waiting on you, and the toast says why, in the server's words (A717).",
         (tester) async {
-          await openOnThreads(tester, backend, card: _noteCard);
+          await openOnThreads(tester, backend, card: gitHubCard);
           final held = holdPageActs(backend);
           backend.pageActFailure = const Refused('Its review is closed.');
 
@@ -315,7 +313,7 @@ void main() {
 
       testWidgets("when Delete is clicked on the draft, then the toast's Undo, "
           'then the thread waits on you again (A717).', (tester) async {
-        await openOnThreads(tester, backend, card: _noteCard);
+        await openOnThreads(tester, backend, card: gitHubCard);
         await tester.tap(_onDraft('Delete'));
         await letPageSettle(tester);
         final deleted = standsIn(tester);
@@ -334,7 +332,7 @@ void main() {
 
       testWidgets('when it is posted from another device, '
           'then the thread is answered (A717).', (tester) async {
-        await openOnThreads(tester, backend, card: _noteCard);
+        await openOnThreads(tester, backend, card: gitHubCard);
 
         backend.postedInPageNote(
           ReviewPage.id,
@@ -367,7 +365,7 @@ void main() {
         ],
         github: PullReview.githubOf(threads: const []),
       );
-      await openOnThreads(tester, backend, card: _noteCard);
+      await openOnThreads(tester, backend, card: gitHubCard);
 
       await tester.tap(_onDraft('Delete'));
       await letPageSettle(tester);

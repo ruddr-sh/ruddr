@@ -12,21 +12,20 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/system.dart';
-import 'review_github_threads_test.dart' show gitHubCard, writeInCard;
+import '../support/thread_cards.dart' show writeIn;
+import 'review_github_threads_test.dart' show gitHubCard;
 import 'review_notes_test.dart' show dragGutter, line42, line43;
 
-// Captures of a PR's thread on GitHub inline (A197), for the coordinator to
-// hold to round 4's `.th-card` and `.th-draft`, and to round 2's `.acts
-// .chip2`: tvaldez's thread on the picker's lines 42 to 43 open whole, your
-// question and its agent's answer here only under its comment, the reply
-// its agent drafted, and Draft comment under its box; the same standing
-// open as every thread not resolved does, you out of it (review-threads/p1
-// A); and tvaldez's thread outdated, open in the picker's pile, quoting its
-// lines as they were (A223); and for page 88 (A339; gh-reply/p1 A), the
-// thread's box on Comment with your reply written in it, and your reply in
-// your review standing Pending under tvaldez's comment; and for its head
-// short of room (L551), the thread docked in the side panel at its least
-// and as wide as it's drawn, and a new note's at its least. The phone's are in
+// Captures of a PR's thread on GitHub inline, for the coordinator to hold to
+// page 154's A (A786; thread-apart/p1 A): tvaldez's thread on the picker's lines
+// 42 to 43 as its two cards, open whole, GitHub's with the reply its agent
+// drafted, and your talk's under it with your question and its answer; the same
+// standing open as every thread not resolved does, you out of it
+// (review-threads/p1 A); and tvaldez's thread outdated, open in the picker's pile,
+// quoting its lines as they were (A223); your reply written in GitHub's card's box,
+// and in your review, Pending under tvaldez's comment (A339); and for its head
+// short of room (L551), the thread docked in the side panel at its least and as
+// wide as it's drawn, and a new note's at its least. The phone's are in
 // test/phone/review_github_threads_captures_test.dart.
 
 /// Your question in tvaldez's thread, and its agent's answer.
@@ -74,19 +73,15 @@ const yourReply =
     'writes the settings file each time.';
 
 /// PR #212's review, gh signed in as you-there, your question in tvaldez's
-/// thread and its agent's answer, its box on Comment (A339).
-Future<FakeBackend> onComment() async {
-  final backend = PullReview.backend(
-    github: ReviewGitHub(
-      talk: PullReview.githubOf().talk,
-      threads: [PullReview.thread],
-      login: 'you-there',
-    ),
-    thread: talk,
-  );
-  await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
-  return backend;
-}
+/// thread and its agent's answer (A339).
+FakeBackend answered() => PullReview.backend(
+  github: ReviewGitHub(
+    talk: PullReview.githubOf().talk,
+    threads: [PullReview.thread],
+    login: 'you-there',
+  ),
+  thread: talk,
+);
 
 /// PR #212's review, gh signed in as you-there, your question in tvaldez's
 /// thread, its agent's answer, and your reply in your review there
@@ -226,15 +221,15 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, its box on Comment, tvaldez's thread on GitHub open whole, your reply written in its box, in the light theme, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, your reply written in its box, in the light theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.light);
-      await startWithReview(tester, await onComment());
+      await startWithReview(tester, answered());
       await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
-      await writeInCard(tester, yourReply);
+      await writeIn(tester, gitHubCard, yourReply);
       // The card grows to its box's second line over a few frames.
       await letPageSettle(tester);
       await letPageSettle(tester);
@@ -247,15 +242,15 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, its box on Comment, tvaldez's thread on GitHub open whole, your reply written in its box, in the dark theme, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, your reply written in its box, in the dark theme, "
     'when the window is captured, '
     'then the capture is the size of a desktop drawing.',
     (tester) async {
       setSystemBrightness(tester, Brightness.dark);
-      await startWithReview(tester, await onComment());
+      await startWithReview(tester, answered());
       await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
-      await writeInCard(tester, yourReply);
+      await writeIn(tester, gitHubCard, yourReply);
       // The card grows to its box's second line over a few frames.
       await letPageSettle(tester);
       await letPageSettle(tester);

@@ -13716,26 +13716,37 @@ class FakeBackend implements Backend {
     );
   }
 
+  /// Whether it's a server from before A786, which reads nothing of what your
+  /// comment adds to a draft ([editDraft]), and takes both in one as they come.
+  var readsNoAdds = false;
+
   /// Takes your edit of the draft in note [note]'s thread as the server's
-  /// `reviews.editDraft` does (S258), its [sendId] taken once (S497): blank
+  /// `reviews.editDraft` does (S258), its [sendId] taken once (S497); or what
+  /// your comment [adds], under the draft that stands as it's taken (A786): blank
   /// words are refused.
   @override
   Future<PageEntry> editDraft(
     PageId page,
     String note,
     String words, {
+    String? adds,
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () async {
     await notedAfter;
     if (pageRefusals[page] case final reason?) throw Refused(reason);
-    if (words.trim().isEmpty) {
+    final joins = adds != null && !readsNoAdds;
+    final own = (joins ? adds : words).trim();
+    if (own.isEmpty) {
       throw const Refused('a draft needs its words: discard it instead');
     }
+    final waiting = joins
+        ? reviewDraftsOf(_pageViews[page]!.thread)[note]?.words
+        : null;
     return draftInPageNote(
       page,
       note,
-      words.trim(),
+      waiting == null ? own : joinedWords(waiting, own),
       byYou: true,
       sendId: _carried(sendId),
     );

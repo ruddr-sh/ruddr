@@ -2017,7 +2017,10 @@ abstract interface class Backend {
 
   /// Your edit of the draft in note [note]'s thread of PR review [page]
   /// (S258's `reviews.editDraft`): [words] in its place, a draft marked
-  /// yours, which Post review sends as it does the agent's. With [sendId],
+  /// yours, which Post review sends as it does the agent's. Your comment on the
+  /// note's lines goes so too: it [adds] your new words alone, which join the draft
+  /// that stands as they're taken, as [commentOnGitHub]'s do, and [words] are both
+  /// as you see them, all that a server from before A786 reads. With [sendId],
   /// it's taken once, as [noteOnPage] is (S497): sent again with that id, it
   /// changes nothing more and answers the draft it made. Returns its entry,
   /// which the page's thread gains too.
@@ -2025,6 +2028,7 @@ abstract interface class Backend {
     PageId page,
     String note,
     String words, {
+    String? adds,
     String? sendId,
     DraftPlace? box,
   });

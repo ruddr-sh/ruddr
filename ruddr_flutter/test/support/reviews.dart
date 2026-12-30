@@ -17,7 +17,7 @@ import 'package:ruddr_flutter/src/shell/page_blocks.dart'
     show PageLook, ReviewBlockRow;
 import 'package:ruddr_flutter/src/shell/page_card.dart' show PageCardView;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show CardFoot, CommitWaits, NoteCard, PageBar;
+    show CardFoot, CommitWaits, NoteCard, PageBar, ReviewThreadCards;
 import 'package:ruddr_flutter/src/shell/margin.dart'
     show CardHead, MarginThreadCard;
 import 'package:ruddr_flutter/src/shell/code_wrap.dart' show CodeWrapButton;
@@ -213,7 +213,7 @@ Finder inReviewCode(Finder finder) =>
 /// one you're in in its ring).
 Finder noteCardOf(String note) => inReviewCode(
   find.byWidgetPredicate(
-    (widget) => widget is NoteCard && widget.note.id == note,
+    (widget) => widget is NoteCard && widget.thread.note?.id == note,
   ),
 );
 bool inThreadOf(WidgetTester tester, String note) =>
@@ -222,7 +222,8 @@ bool inThreadOf(WidgetTester tester, String note) =>
 /// Puts you in the thread of [card], standing open in the review
 /// (review-threads/p1 A), by a click on its head's words, and waits out what
 /// that moves. In it already, as after you wrote in its box, that click would
-/// take you out of it, so there's none.
+/// take you out of it, so there's none. Of a thread's two cards, the first one's
+/// head is the thread's (thread-apart/p1 A).
 Future<void> openWhole(WidgetTester tester, Finder card) async {
   final threads = find.byType(MarginThreadCard);
   final thread = [
@@ -230,7 +231,14 @@ Future<void> openWhole(WidgetTester tester, Finder card) async {
     ...find.ancestor(of: card, matching: threads).evaluate(),
   ].first;
   if ((thread.widget as MarginThreadCard).focused) return;
-  final head = descendant(of: card, matching: find.byType(CardHead));
+  final cards = find.ancestor(
+    of: card,
+    matching: find.byType(ReviewThreadCards),
+  );
+  final head = descendant(
+    of: cards.evaluate().isEmpty ? card : cards,
+    matching: find.byType(CardHead),
+  );
   await tester.tap(descendant(of: head, matching: find.byType(RichText)).first);
   await letPageSettle(tester);
 }
@@ -1247,6 +1255,7 @@ Future<void> openReviewOnPhone(
   WidgetTester tester,
   FakeBackend backend, {
   Size? size,
+  Clock? clock,
   List<Override> overrides = const [],
 }) async {
   await startPhoneWithPage(
@@ -1254,6 +1263,7 @@ Future<void> openReviewOnPhone(
     backend,
     FakePageWeb(),
     size: size,
+    clock: clock,
     overrides: overrides,
   );
   await showChat(tester, ReviewPage.chat.id);

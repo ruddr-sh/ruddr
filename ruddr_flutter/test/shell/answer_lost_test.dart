@@ -11,7 +11,6 @@ import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/model/change.dart' show ServerChanges;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/shell/decision_card.dart'
     show DecisionCardView;
 import 'package:ruddr_flutter/src/shell/changes_state.dart'
@@ -38,6 +37,7 @@ import '../support/semantics.dart';
 import '../support/send_under_id.dart';
 import '../support/state_strip.dart'
     show inState, letMotionEnd, openState, showRound2, tapAndLetEnd;
+import '../support/thread_cards.dart';
 import 'decision_field_test.dart' show takenBy;
 import 'decision_press_test.dart' show cardDone, showObservacoes, takenFor;
 import 'page_answers_test.dart' show actionOf, drawnWords, editBox, openP9;
@@ -48,11 +48,11 @@ import 'review_github_comment_test.dart' show inPending;
 import 'review_github_threads_test.dart'
     show
         askDraftWith,
-        boxWords,
         gitHubCard,
         inGitHubCard,
+        inTalkCard,
         openGitHubThread,
-        writeInCard;
+        talkCard;
 import 'review_notes_test.dart' show ctrlClick, line42, line43, newNote;
 import 'review_pull_test.dart'
     show editSummaryTo, yourReviewBox, yourReviewCard;
@@ -130,15 +130,6 @@ final yourGitHubNote = PageEntry(
   path: '${ReviewPage.picker}:42-43',
   github: 501,
 );
-
-/// Writes [words] in the open GitHub thread's box and sends them, and
-/// waits out what that moves.
-Future<void> sendInGitHubCard(WidgetTester tester, String words) async {
-  await writeInCard(tester, words);
-  await letFootOpen(tester);
-  await tester.tap(lastInFoot(gitHubCard));
-  await letPageSettle(tester);
-}
 
 /// Writes [words] in a new note on the review's line 42 and sends them,
 /// and waits out what that moves.
@@ -828,7 +819,7 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, no words of yours in it, the server at the app's build, and the server's answer to the next words lost past the app's wait,",
+    "Given PR #212's review given the window, your talk with Design pages in tvaldez's thread on GitHub opened by Ask, no words of yours in it, the server at the app's build, and the server's answer to the next words lost past the app's wait,",
     () {
       late FakeBackend backend;
 
@@ -841,7 +832,7 @@ void main() {
           overrides: builds(backend, app: 1300, server: 1300),
         );
         await openReviewOnFile(tester, 'picker.dart');
-        await openGitHubThread(tester);
+        await askDesignPages(tester, reviewCode);
       }
 
       testWidgets('when "Say it keeps nothing" is written in its box and sent, '
@@ -851,12 +842,12 @@ void main() {
         loseNextAnswer(backend);
         await show(tester);
 
-        await sendInGitHubCard(tester, 'Say it keeps nothing');
+        await sendIn(tester, talkCard, 'Say it keeps nothing');
 
         expect(
           drawnAt(
             tester,
-            inGitHubCard(
+            inTalkCard(
               find.textContaining('Say it keeps nothing', findRichText: true),
             ),
           ),
@@ -871,12 +862,12 @@ void main() {
           final takes = loseNextAnswer(backend);
           await show(tester);
 
-          await sendInGitHubCard(tester, 'Say it keeps nothing');
+          await sendIn(tester, talkCard, 'Say it keeps nothing');
           takes.complete();
           await letPageSettle(tester);
 
           expect(
-            inGitHubCard(
+            inTalkCard(
               find.textContaining('Say it keeps nothing', findRichText: true),
             ),
             findsOneWidget,
@@ -910,14 +901,14 @@ void main() {
             [(true, 'Say it keeps nothing')],
           );
           expect(backend.noteSendIds.toSet(), hasLength(1));
-          expect(boxWords(tester), '');
+          expect(heldIn(tester, talkCard), '');
         },
       );
     },
   );
 
   group(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, and the server refusing your words on it as the review moved on,",
+    "Given PR #212's review given the window, your talk with Design pages in tvaldez's thread on GitHub opened by Ask, and the server refusing your words on it as the review moved on,",
     () {
       late FakeBackend backend;
 
@@ -930,7 +921,7 @@ void main() {
       Future<void> show(WidgetTester tester) async {
         await startWithReview(tester, backend);
         await openReviewOnFile(tester, 'picker.dart');
-        await openGitHubThread(tester);
+        await askDesignPages(tester, reviewCode);
       }
 
       testWidgets(
@@ -939,11 +930,11 @@ void main() {
         (tester) async {
           await show(tester);
 
-          await sendInGitHubCard(tester, 'Say it keeps nothing');
+          await sendIn(tester, talkCard, 'Say it keeps nothing');
 
-          expect(boxWords(tester), 'Say it keeps nothing');
+          expect(heldIn(tester, talkCard), 'Say it keeps nothing');
           expect(
-            inGitHubCard(find.text('Not sent · the review moved on')),
+            inTalkCard(find.text('Not sent · the review moved on')),
             findsOneWidget,
           );
         },
@@ -957,9 +948,9 @@ void main() {
 
           await askDraftWith(tester, 'Say it keeps nothing');
 
-          expect(boxWords(tester), 'Say it keeps nothing');
+          expect(heldIn(tester, talkCard), 'Say it keeps nothing');
           expect(
-            inGitHubCard(find.text('Not sent · the review moved on')),
+            inTalkCard(find.text('Not sent · the review moved on')),
             findsOneWidget,
           );
         },
@@ -989,7 +980,7 @@ void main() {
 
           await askDraftWith(tester, 'Say it keeps nothing');
 
-          expect(boxWords(tester), '');
+          expect(heldIn(tester, talkCard), '');
         },
       );
 
@@ -1024,7 +1015,7 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, the server at the app's build, "
+    "Given PR #212's review given the window, your talk with Design pages in tvaldez's thread on GitHub opened by Ask, the server at the app's build, "
     'and the server\'s answer to the next words held on its way back, '
     'when Draft comment is clicked with "Say it keeps nothing" in its box, the review closed, that answer then lost past the app\'s wait, and the thread opened again, '
     'then the server holds one Draft comment of those words, under one id, and the box stays empty, with nothing failing (A338).',
@@ -1037,7 +1028,7 @@ void main() {
         overrides: builds(backend, app: 1300, server: 1300),
       );
       await openReviewOnFile(tester, 'picker.dart');
-      await openGitHubThread(tester);
+      await askDesignPages(tester, reviewCode);
 
       await askDraftWith(tester, 'Say it keeps nothing');
       containerOf(tester).read(sidePanelProvider.notifier).close();
@@ -1051,7 +1042,7 @@ void main() {
         (
           failed: tester.takeException(),
           ids: backend.noteSendIds.toSet().length,
-          box: boxWords(tester),
+          box: heldIn(tester, talkCard),
         ),
         (failed: null, ids: 1, box: ''),
       );
@@ -1080,8 +1071,8 @@ void main() {
 
       expect(
         (
-          box: boxWords(tester),
-          why: inGitHubCard(
+          box: heldIn(tester, talkCard),
+          why: inTalkCard(
             find.text('Not sent · the review moved on'),
           ).evaluate().length,
         ),
@@ -2479,14 +2470,13 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at the app's build, and the server's answer to the next Comment lost past the app's wait,",
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, the server at the app's build, and the server's answer to your next reply there lost past the app's wait,",
     () {
       late FakeBackend backend;
       late Completer<void> takes;
 
-      setUp(() async {
+      setUp(() {
         backend = PullReview.backend();
-        await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
         takes = loseNextAnswer(backend);
       });
 
@@ -2502,20 +2492,24 @@ void main() {
 
       testWidgets(
         'when "It keeps nothing." is sent from its box, '
-        'then its box stays empty, saying nothing of it not sent, the Comment on its way.',
+        'then your reply stands on its way in its place, nothing said not sent.',
         (tester) async {
           await show(tester);
 
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
 
           expect(
             (
-              box: boxWords(tester),
+              boxes: fieldOf(gitHubCard).evaluate().length,
+              reply: inPending(
+                gitHubCard,
+                find.textContaining('It keeps nothing.', findRichText: true),
+              ).evaluate().length,
               notSent: inGitHubCard(
                 find.textContaining('Not sent'),
               ).evaluate().length,
             ),
-            (box: '', notSent: 0),
+            (boxes: 0, reply: 1, notSent: 0),
           );
         },
       );
@@ -2526,7 +2520,7 @@ void main() {
         (tester) async {
           await show(tester);
 
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
           takes.complete();
           await letPageSettle(tester);
 
@@ -2553,7 +2547,7 @@ void main() {
             ..loseServer(after: const Duration(seconds: 5))
             ..notesHeardAfter = told.future;
 
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
           takes.complete();
           await backend.commentOnGitHub(ReviewPage.id, 501, 'Why keep it?');
           backend.reachServer();
@@ -2586,13 +2580,12 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at the app's build, refusing your words on the review as it moved on, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, the server at the app's build, refusing your words on the review as it moved on, "
     'when "It keeps nothing." is sent from its box, '
     'then its box holds the words again, with Not sent · the review moved on under them, the Comment sent once.',
     (tester) async {
       final backend = PullReview.backend()
         ..pageRefusals[ReviewPage.id] = 'the review moved on';
-      await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
       await startWithReview(
         tester,
         backend,
@@ -2601,11 +2594,11 @@ void main() {
       await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
-      await sendInGitHubCard(tester, 'It keeps nothing.');
+      await sendIn(tester, gitHubCard, 'It keeps nothing.');
 
       expect(
         (
-          box: boxWords(tester),
+          box: heldIn(tester, gitHubCard),
           why: inGitHubCard(
             find.text('Not sent · the review moved on'),
           ).evaluate().length,
@@ -2617,12 +2610,11 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, its choice on Comment, tvaldez's thread on GitHub open whole, the server at build 1290, before the app's 1300, and the server's answer to the next Comment lost past the app's wait, "
+    "Given PR #212's review given the window, tvaldez's thread on GitHub open whole, the server at build 1290, before the app's 1300, and the server's answer to your next reply there lost past the app's wait, "
     'when "It keeps nothing." is sent from its box, '
     "then its box holds the words again, with Not sent under them, as it didn't reach your PC, the Comment sent once.",
     (tester) async {
       final backend = PullReview.backend();
-      await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
       loseNextAnswer(backend);
       await startWithReview(
         tester,
@@ -2632,13 +2624,13 @@ void main() {
       await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
 
-      await sendInGitHubCard(tester, 'It keeps nothing.');
+      await sendIn(tester, gitHubCard, 'It keeps nothing.');
       final reported = tester.takeException();
 
       expect(
         (
           lost: reported is TimeoutException,
-          box: boxWords(tester),
+          box: heldIn(tester, gitHubCard),
           why: inGitHubCard(
             find.text("Not sent · It didn't reach your PC. Send it again."),
           ).evaluate().length,

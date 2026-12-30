@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show NoteCard, ThreadDraft;
+    show NoteCard, PendingReply;
 import 'package:ruddr_flutter/src/widgets/follows_foot.dart' show FollowsFoot;
 
 import '../support/code_read.dart';
@@ -19,13 +19,14 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'box_left_where_it_is_test.dart' show beginReply, fieldIn;
+import 'review_github_threads_test.dart' show gitHubCard, inGitHubCard;
 import 'review_itself_test.dart' show noteButton;
 import 'review_note_in_sight_test.dart' show writeNote;
 import 'review_notes_test.dart' show ctrlClick, newNote;
 import 'review_outdated_test.dart' show clickRowInThreads;
 import 'review_tall_thread_test.dart'
     show card, head, noteOf, replyOf, rowInThreads, tallThread;
-import 'review_threads_stand_test.dart' show inCard, takeCodeToStart;
+import 'review_threads_stand_test.dart' show takeCodeToStart;
 
 // A box in the code's scroll, or in a pull request's Conversation, is as tall
 // as its words, with no scroll of its own (A708; the owner, 2026-12-29: "It
@@ -336,19 +337,18 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given a window 640 tall, its agent's reply and a draft of forty lines over it in your note's thread, the draft edited from its first line, its foot under the view, the pointer resting on it, "
-    'when its agent replies in three paragraphs under the draft, '
+    "Given PR #212's review given a window 640 tall, its agent's reply in your note's thread and a draft of forty lines in GitHub's card over it, the draft edited from its first line, its foot under the view, the pointer resting on it, "
+    'when its agent replies in three paragraphs in your talk under it, '
     'then the line you write stands where it stood, in sight.',
     (tester) async {
       final backend = PullReview.backend(
         thread: [ReviewPage.note, ReviewPage.reply, _longDraft],
       );
-      final card = noteCardOf('n1');
       await startWithReview(tester, backend);
       await openReviewOnFile(tester, 'picker.dart');
-      await openWhole(tester, card);
+      await openWhole(tester, gitHubCard);
       final edit = find.descendant(
-        of: inCard(card, find.byType(ThreadDraft)),
+        of: inGitHubCard(find.byType(PendingReply)),
         matching: find.bySemanticsLabel('Edit'),
       );
       await bringToMiddle(tester, edit);
@@ -356,7 +356,7 @@ void main() {
       await letPageSettle(tester);
       setWindowSize(tester, const Size(1280, 640));
       await letPageSettle(tester);
-      final field = draftFieldIn(card);
+      final field = draftFieldIn(gitHubCard);
       const first = 'First.';
       await writeAt(
         tester,
@@ -387,7 +387,7 @@ void main() {
         (
           stays: (now.top - stood.top).abs() < 1,
           inSight: standsBetween(now, over: view.top, under: view.bottom),
-          footUnder: tester.getRect(card).bottom > view.bottom,
+          footUnder: tester.getRect(gitHubCard).bottom > view.bottom,
         ),
         (stays: true, inSight: true, footUnder: true),
       );

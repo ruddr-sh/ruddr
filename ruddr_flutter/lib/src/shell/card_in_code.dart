@@ -8,7 +8,7 @@ import '../widgets/still_list.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
 import '../widgets/written_field.dart';
 import 'code_layout.dart';
-import 'composer.dart' show BoxesWhole;
+import 'composer.dart' show BoxInRoom, BoxesWhole;
 import 'window_keys.dart' show boxHasCursor, caretLine;
 
 /// [child], a thread or a new note's box in the code's scroll, or in a pull
@@ -147,22 +147,26 @@ class _BoxesCarriedState extends State<BoxesCarried>
 
 /// Tells a thread's card that it stands under a review's lines, a row of the
 /// code ([CodeThread]; A708): as tall as what it shows, with no scroll of its
-/// own, the code's scroll carrying it ([ThreadCardBody]).
+/// own, the code's scroll carrying it ([ThreadCardBody]). A thread that stands
+/// as two cards tells each which [part] of its row it is ([CodeCards]).
 class CardInCode extends InheritedWidget {
   const CardInCode({
     super.key,
     required this.layout,
     required this.id,
+    this.part = 0,
     required this.room,
     required this.under,
     required this.covered,
     required this.onFold,
+    required this.onPartFold,
     required super.child,
   });
 
   /// The code's rows, and the card's among them, by its id.
   final CodeLayout layout;
   final Object id;
+  final int part;
 
   /// The code's room for a card, short of a line of the code over it and one
   /// under it: one taller keeps its head in sight as it passes.
@@ -176,15 +180,56 @@ class CardInCode extends InheritedWidget {
   /// now: that, and the card's own head while it's kept in sight.
   final double Function() covered;
 
-  /// Told as a click on its head folds it, for that head to stay in sight.
+  /// Told as a click on its head folds it, for that head to stay in sight; and
+  /// as one on the head of the row's card of a part folds that card alone, the
+  /// one over it standing as it is.
   final VoidCallback onFold;
+  final ValueChanged<int> onPartFold;
+
+  /// It, for the row's card of [part], [child], which a click on its head
+  /// [folds] alone, or with its thread.
+  CardInCode forPart(int part, {bool folds = false, required Widget child}) =>
+      CardInCode(
+        layout: layout,
+        id: id,
+        part: part,
+        room: room,
+        under: under,
+        covered: covered,
+        onFold: folds ? () => onPartFold(part) : onFold,
+        onPartFold: onPartFold,
+        child: child,
+      );
 
   static CardInCode? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<CardInCode>();
 
   @override
   bool updateShouldNotify(CardInCode old) =>
-      layout != old.layout || id != old.id || room != old.room;
+      layout != old.layout ||
+      id != old.id ||
+      part != old.part ||
+      room != old.room;
+}
+
+/// Tells a thread's card that a scroll over it carries it whole, beside another,
+/// as a phone's sheet does a thread's two (A786): as tall as what it shows, with
+/// no scroll of its own ([ThreadCardBody]), but for its box, which takes no more
+/// than the scroll's [view] holds, so that it stands whole in sight, its button
+/// with it, over the keyboard too ([BoxInRoom]).
+class CardCarried extends InheritedWidget {
+  const CardCarried({super.key, required this.view, required super.child});
+
+  /// How tall the scroll's view stands.
+  final double view;
+
+  /// How tall the view that carries [context]'s card stands; null for one that
+  /// none carries.
+  static double? viewOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<CardCarried>()?.view;
+
+  @override
+  bool updateShouldNotify(CardCarried old) => view != old.view;
 }
 
 /// A thread's card under a review's lines ([CardInCode]): its [head], then
@@ -269,7 +314,8 @@ class RenderHeadInSight extends RenderBox
     final elsewhere =
         !identical(scroll, _scroll) ||
         !identical(of.code.layout, was.code.layout) ||
-        of.code.id != was.code.id;
+        of.code.id != was.code.id ||
+        of.code.part != was.code.part;
     if (attached && elsewhere) _unhear();
     _of = of;
     _scroll = scroll;
@@ -335,7 +381,7 @@ class RenderHeadInSight extends RenderBox
     tall = headTall + _rest.size.height;
     if (tall != was) _layout.blocksMoved();
     size = constraints.constrain(Size(constraints.maxWidth, tall));
-    _stands = null;
+    _own = null;
   }
 
   @override
@@ -401,30 +447,50 @@ class RenderHeadInSight extends RenderBox
     return false;
   }
 
-  /// Its blocks as last laid out, read once for each time it is, and how far
-  /// down its row it starts, under the room over the card.
-  List<StillStood>? _stands;
-  var _down = 0.0;
+  @override
+  int get part => _of.code.part;
+
+  @override
+  CodeCard get front => this;
+
+  @override
+  CodeCard? ofPart(int part) => part == this.part ? this : null;
+
+  /// Its blocks as last laid out, down itself, read once for each time it is.
+  List<StillStood>? _own;
+
+  /// How far down its row it starts now, under the room over the card: read anew
+  /// each time, as what stands over it in the row, GitHub's card over your
+  /// talk's, moves it with no layout of its own.
+  @override
+  double get top {
+    var down = 0.0;
+    for (RenderObject? node = this; node != null; node = node.parent) {
+      if (node is RenderCodeRowBox) break;
+      if (node.parentData case BoxParentData(:final offset)) down += offset.dy;
+    }
+    return down;
+  }
 
   @override
   List<StillStood> get stands {
-    if (_stands case final stands?) return stands;
-    _down = 0;
-    for (RenderObject? node = this; node != null; node = node.parent) {
-      if (node is RenderCodeRowBox) break;
-      if (node.parentData case BoxParentData(:final offset)) {
-        _down += offset.dy;
-      }
-    }
+    final own = _own ??= _blocksIn();
+    final down = top;
+    return [
+      for (final (:id, :top, :foot, :leaves) in own)
+        (id: id, top: down + top, foot: down + foot, leaves: leaves),
+    ];
+  }
+
+  List<StillStood> _blocksIn() {
     final held = blocks;
     final box = held.lastOrNull?.foot ?? headTall;
-    return _stands = [
-      for (final (:id, :top, :foot, :leaves) in held)
-        (id: id, top: _down + top, foot: _down + foot, leaves: leaves),
+    return [
+      ...held,
       (
-        id: CodeCard.box,
-        top: _down + box,
-        foot: _down + math.max(box, tall),
+        id: CodeCard.boxOf(part),
+        top: box,
+        foot: math.max(box, tall),
         leaves: false,
       ),
     ];
@@ -433,10 +499,17 @@ class RenderHeadInSight extends RenderBox
   @override
   Object? get written {
     final field = writtenField();
-    for (var at = field; at != null; at = at.parent) {
-      if (at == this) return blockOf(field!)?.id ?? CodeCard.box;
+    return field == null || !holds(field)
+        ? null
+        : blockOf(field)?.id ?? CodeCard.boxOf(part);
+  }
+
+  @override
+  bool holds(RenderObject field) {
+    for (RenderObject? at = field; at != null; at = at.parent) {
+      if (at == this) return true;
     }
-    return null;
+    return false;
   }
 
   @override
@@ -447,7 +520,7 @@ class RenderHeadInSight extends RenderBox
 
   @override
   double get headFoot => switch (_dataOf(_head).offset.dy) {
-    > 0 && final down => _down + down + headTall,
+    > 0 && final down => top + down + headTall,
     _ => 0,
   };
 

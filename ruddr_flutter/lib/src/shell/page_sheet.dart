@@ -695,6 +695,11 @@ class _SheetRoom extends InheritedWidget {
 
   final double tallest;
 
+  /// How tall [context]'s sheet lets what it holds stand; endless under none.
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SheetRoom>()?.tallest ??
+      double.infinity;
+
   @override
   bool updateShouldNotify(_SheetRoom oldWidget) => tallest != oldWidget.tallest;
 }
@@ -708,11 +713,7 @@ class _TallestInSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight:
-          context.dependOnInheritedWidgetOfExactType<_SheetRoom>()?.tallest ??
-          double.infinity,
-    ),
+    constraints: BoxConstraints(maxHeight: _SheetRoom.of(context)),
     child: child,
   );
 }
@@ -813,9 +814,10 @@ class ThreadOnSheet<K> extends StatelessWidget {
 }
 
 /// A page's thread on the phone's sheet ([ThreadOnSheet]): your note [note],
-/// or [github], GitHub's on a PR's lines (A197), each its one card, with no
-/// box. Showing, its replies are read, while the pane is on show ([OnShow]).
-/// You're in it for as long as it stands there ([_useLeaves]).
+/// or [github], GitHub's on a PR's lines (A197), its card with no box, or, in a
+/// PR's review, its two, one under the other ([ReviewThreadCards]). Showing, its
+/// replies are read, while the pane is on show ([OnShow]). You're in it for as
+/// long as it stands there ([_useLeaves]).
 class SheetThread extends HookConsumerWidget {
   const SheetThread({
     super.key,
@@ -859,7 +861,13 @@ class SheetThread extends HookConsumerWidget {
       onBack: onBack ?? () => panel.showOnPage(const PageList()),
       card: switch (thread) {
         null => null,
-        ReviewThread(github: null, :final note?) => NoteCard(
+        _
+            when ReviewThreadCards.standsSo(
+              thread,
+              ofPull: () => _ofPull(ref, page),
+            ) =>
+          ReviewThreadCards(page: page, thread: thread, boxed: false),
+        ReviewThread(:final note?) => NoteCard(
           page: page,
           note: note,
           look: ThreadCardLook.whole,
@@ -868,35 +876,47 @@ class SheetThread extends HookConsumerWidget {
           onFocus: () {},
           onShowVersion: onShowVersion,
         ),
-        _ => GitHubThreadCard(page: page, thread: thread, boxed: false),
+        _ => null,
       },
     );
   }
 }
 
 /// As the sheet lets [page]'s [thread] go, you leave it: what stood whole in
-/// it is held no more ([heldWholeProvider]), and none of GitHub's comments in
-/// it is new to you ([GitHubNews.leaves]; A763).
+/// it is held no more ([heldWholeProvider]), a card you opened and left empty is
+/// gone ([CardsOpened.leaves]), and none of GitHub's comments in it is new to you
+/// ([GitHubNews.leaves]; A763).
 void _useLeaves(WidgetRef ref, PageId page, ReviewThread? thread) {
-  final known = thread == null ? null : cardThreadOf(page, thread);
-  final github = thread?.github;
+  final key = thread?.key;
+  final github = thread?.github?.id;
   // Each thread's own, as what lets one go runs once the next has built.
-  final drawn = useMemoized(() => ObjectRef<ReviewGitHubThread?>(null), [known])
-    ..value = github;
+  final drawn = useMemoized(() => ObjectRef<ReviewThread?>(null), [page, key])
+    ..value = thread;
   useEffect(() {
-    if (known == null) return null;
+    if (key == null) return null;
     final holds = ref.read(heldWholeProvider);
-    final news = github == null
-        ? null
-        : ref.read(gitHubNewsProvider(page).notifier);
+    final opened = ref.read(cardsOpenedProvider(page).notifier);
     return () {
-      holds.remove(known);
-      final left = drawn.value;
-      if (news == null || left == null) return;
+      final left = drawn.value!;
+      for (final card in [
+        if (left.note case final note?) noteThread(page, note.id),
+        gitHubCardOf(page, left),
+        talkCardOf(page, left),
+      ]) {
+        holds.remove(card);
+      }
       // Once the frame it goes in has built, which nothing may change.
-      scheduleMicrotask(() => news.leaves(left));
+      scheduleMicrotask(() => opened.leaves(left));
     };
-  }, [known]);
+  }, [page, key]);
+  useEffect(() {
+    if (github == null) return null;
+    final news = ref.read(gitHubNewsProvider(page).notifier);
+    return () {
+      final left = drawn.value?.github;
+      if (left != null) scheduleMicrotask(() => news.leaves(left));
+    };
+  }, [page, key, github]);
 }
 
 /// A page's question whole in the sheet, on the phone (A78; navigation.md,
@@ -1223,30 +1243,29 @@ class _Dropped extends HookConsumerWidget {
 /// for the note while the app runs; Enter sends on the desktop. Under it,
 /// why the last didn't go, when it didn't.
 ///
-/// In GitHub's thread of a PR's review, [github] (A197; review.md, *A
-/// GitHub thread*), your first words begin your [note] in it, the box
-/// keeping its words by the thread's key until they do. Where its thread
-/// holds a draft for GitHub, GitHub's or one on your note's lines, Draft
-/// comment stands under it ([DraftCommentChip]), Draft again once a draft
-/// stands, [draft]: the words in the box go with it, asking the agent
-/// for your words on GitHub. Once Edit put a draft's words in it, its Send
-/// keeps them as your edit of the draft, until they go or you empty it
-/// ([threadBoxesProvider]). In GitHub's thread, Note and Comment on its
-/// card's head say where its words go (gh-reply/p1 A; review-r6/p3 A):
-/// Note sends them to its agent as above, and Comment makes them your
-/// reply on GitHub, into your review ([Backend.commentOnGitHub]), the
-/// thread's one draft.
+/// In your talk's card in GitHub's thread, [github] (A197; review.md, *A GitHub
+/// thread*), your first words begin your [note] in it, the box keeping its words
+/// by the thread's key until they do. Where its thread can hold a draft for
+/// GitHub, GitHub's or one on your note's lines, Draft comment stands under it
+/// ([DraftCommentChip]), Draft again once a draft stands, [drafted]: the words in
+/// the box go with it, asking the agent for your words on GitHub.
+///
+/// The one [onGitHub], at GitHub's card's foot (thread-apart/p1 A), makes its
+/// words your reply there, into your review ([Backend.commentOnGitHub]), or your
+/// comment on your note's lines, the thread's one draft: [under] one that stands,
+/// a blank line between (A620).
 ///
 /// It's the one composer, its card's (review.md, *Round 6*'s *A note's
 /// card*): at rest one row, saying in a review whom its words are for, and
 /// Reply… on a page; once you're in it, its foot opens under its words
 /// ([CardFoot]), with the clip, the suggestion where its lines on the new
 /// side take one ([SuggestedLines]), and its buttons: Draft comment where
-/// it drafts, then Add note, or on Comment Start a review, Add review
+/// it drafts, then Add note, or, for GitHub, Start a review, Add review
 /// comment once a review waits. No words stand under it. Preview on its
 /// card's head shows its words as the thread will draw them ([BoxPreview]).
 class _NoteField extends ConsumerWidget {
   const _NoteField({
+    super.key,
     required this.page,
     required this.box,
     required this.note,
@@ -1254,13 +1273,29 @@ class _NoteField extends ConsumerWidget {
     this.github,
     this.drafts = false,
     this.outside = false,
-    this.draft,
-  });
+    this.drafted = false,
+  }) : onGitHub = false,
+       replies = false,
+       under = null;
+
+  const _NoteField.onGitHub({
+    super.key,
+    required this.page,
+    required this.box,
+    required this.note,
+    required this.github,
+    required this.replies,
+    required this.under,
+  }) : onGitHub = true,
+       reopens = false,
+       drafts = false,
+       outside = false,
+       drafted = false;
 
   final PageId page;
 
-  /// The key its words are kept by: its thread's, [noteBoxOf] or
-  /// [threadBoxOf], one for each thread wherever its card stands.
+  /// The key its words are kept by: its thread's, [noteBoxOf], [threadBoxOf] or
+  /// [gitHubBoxOf], one for each card of a thread wherever it stands.
   final KeptBox box;
 
   /// Its note, as `n3`; none for GitHub's thread with no words of yours in
@@ -1280,9 +1315,20 @@ class _NoteField extends ConsumerWidget {
   final bool drafts;
   final bool outside;
 
-  /// The draft for GitHub that stands in its thread, by its entry's id;
-  /// none before it's asked for, or once it went.
-  final String? draft;
+  /// Whether a draft for GitHub stands in its thread: not before it's asked
+  /// for, nor once it went.
+  final bool drafted;
+
+  /// Whether its words are for GitHub: a reply to what's there, which it
+  /// [replies] to, or a comment; and the draft they go under, as you see it,
+  /// none for the first.
+  final bool onGitHub;
+  final bool replies;
+  final PageEntry? under;
+
+  /// What the one for GitHub says, empty.
+  static const replyHint = 'Reply on GitHub';
+  static const commentHint = DraftInPlace.hint;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1299,19 +1345,13 @@ class _NoteField extends ConsumerWidget {
             ?.threadOf(thread)
             ?.notePath ??
         '';
-    final draft = this.draft;
-    // In GitHub's thread, its head's Note and Comment say where its words
-    // go (page 88; review-r6/p3 A).
-    final comments =
-        github != null &&
-        ref.watch(reviewBoxProvider(page)) == ReviewBox.comment;
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
     final previewing = ref.watch(
       boxPreviewsProvider.select((all) => all.contains(key)),
     );
     // A review waits once anything does for Post review (S516).
-    final waits = comments && reviewWaits(ref, page);
+    final waits = onGitHub && reviewWaits(ref, page);
     final suggested = SuggestedLines.of(context)?.text;
     // A review thread's box is the one composer, its card's; a page's
     // elsewhere keeps its Send (review.md, *Round 6*'s *A note's card*).
@@ -1331,16 +1371,27 @@ class _NoteField extends ConsumerWidget {
       final previews = ref.read(boxPreviewsProvider.notifier);
       // GitHub takes a reply's words alone: what you attached comes back to
       // the box with them.
-      if (comments && images.isNotEmpty) {
+      if (onGitHub && images.isNotEmpty) {
         throw const Refused(wordsAloneOnGitHub);
       }
-      if (comments) {
+      if (onGitHub && github != null) {
         final path = linesOf(github);
         await _draftsForGitHub(
           ref,
           key,
           ToGitHubThread(page, github, OnGitHub.comment, path: path),
           thread: (id: github, path: path),
+          words: kept.text,
+        );
+      } else if (onGitHub) {
+        // On your note's lines, as that note's draft, under one that stands
+        // there as the server takes it.
+        await _draftsForGitHub(
+          ref,
+          key,
+          ToPageNote(page, note!, PageWords.comment, under: under?.words),
+          note: note,
+          joins: true,
           words: kept.text,
         );
       } else {
@@ -1411,7 +1462,7 @@ class _NoteField extends ConsumerWidget {
       agentPageProvider(page).select((row) => row?.project),
     );
     return WordsForGitHub(
-      project: comments ? project : null,
+      project: onGitHub ? project : null,
       child: MessageBox(
         draft: key,
         look: BoxLook.card.carriedIn(
@@ -1420,10 +1471,10 @@ class _NoteField extends ConsumerWidget {
         ),
         send: composes ? BoxSend.none : BoxSend.whileWritten,
         growsUp: false,
-        noImages: comments ? noImagesOnGitHub : null,
+        noImages: onGitHub ? noImagesOnGitHub : null,
         typeIn: ask,
-        hint: switch (comments) {
-          true => 'Write a reply for GitHub',
+        hint: switch (onGitHub) {
+          true => replies ? replyHint : commentHint,
           _ when reopens => 'Write to reopen it',
           // In a review, whose threads GitHub's stand among, it says whom
           // its words are for (L729).
@@ -1438,20 +1489,20 @@ class _NoteField extends ConsumerWidget {
             : (tools) => CardFoot(
                 tools: tools,
                 // GitHub takes a comment's words alone (S516).
-                pictures: !comments,
+                pictures: !onGitHub,
                 suggestion: switch (suggested) {
                   final lines? => suggestionOf(lines),
                   null => null,
                 },
                 buttons: [
-                  if (drafts && !comments)
+                  if (drafts)
                     DraftCommentChip(
-                      drafted: draft != null,
+                      drafted: drafted,
                       outside: outside,
                       onAsk: () => tools.send(askDraft, blank: true),
                     ),
                   Button(
-                    label: comments
+                    label: onGitHub
                         ? (waits ? CardFoot.addLabel : CardFoot.startLabel)
                         : CardFoot.addNoteLabel,
                     look: ButtonLook.ink,

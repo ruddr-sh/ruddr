@@ -3485,10 +3485,18 @@ class FakeApi implements ServerApi {
     int pageId,
     String note,
     String text, {
+    String? adds,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
-    calls.add(['editDraft', pageId, note, text, ?_sendIdNamed(sendId)]);
+    calls.add([
+      'editDraft',
+      pageId,
+      note,
+      text,
+      ?_sendIdNamed(sendId),
+      if (adds != null) 'adds: $adds',
+    ]);
     return wire.PageEntry(
       id: 'n2',
       kind: wire.PageEntryKind.draft,

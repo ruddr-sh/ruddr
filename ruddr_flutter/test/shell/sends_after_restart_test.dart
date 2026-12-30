@@ -9,7 +9,6 @@ import 'package:ruddr_flutter/src/model/box_draft.dart'
 import 'package:ruddr_flutter/src/model/chat.dart' show AgentKind;
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/model/shortcuts.dart' show ChatShortcuts;
 import 'package:ruddr_flutter/src/shell/decision_card.dart'
     show DecisionCardView;
@@ -35,8 +34,9 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/shortcuts.dart' show ShortcutsPage, pressIn;
+import '../support/thread_cards.dart' show commentOver, sendIn;
 import 'answer_lost_test.dart'
-    show editWaitingTo, sendInGitHubCard, sendNoteOnLine42, yourGitHubNote;
+    show editWaitingTo, sendNoteOnLine42, yourGitHubNote;
 import 'answer_on_its_way_test.dart' show saidInThread;
 import 'answer_unreached_test.dart' show alone, showBesideItsCard;
 import 'decision_press_test.dart' show cardDone, showObservacoes, takenFor;
@@ -48,7 +48,7 @@ import 'page_one_margin_test.dart' show marginBackend, marginWeb;
 import 'page_pane_test.dart' show pageSend, pageWords, ruleClicked, sendNote;
 import 'review_github_comment_test.dart' show inPending;
 import 'review_github_threads_test.dart'
-    show askDraftWith, gitHubCard, inGitHubCard, openGitHubThread;
+    show askDraftWith, gitHubCard, inGitHubCard, inTalkCard, openGitHubThread;
 import 'review_note_card_test.dart' show clickInNewNote, writeInNewNote;
 import 'review_notes_test.dart' show ctrlClick, line44;
 import 'review_outdated_test.dart' show showThreads;
@@ -1019,7 +1019,7 @@ void main() {
         expect(
           drawnAt(
             tester,
-            inGitHubCard(
+            inTalkCard(
               find.textContaining('Say it keeps nothing', findRichText: true),
             ),
           ),
@@ -1046,14 +1046,13 @@ void main() {
   );
 
   group(
-    "Given PR #212's review on Comment, tvaldez's thread on GitHub open whole, and the server out of reach,",
+    "Given PR #212's review, tvaldez's thread on GitHub open whole, and the server out of reach,",
     () {
       late FakeBackend backend;
       late SendsOnDevice sends;
 
-      setUp(() async {
+      setUp(() {
         backend = PullReview.backend();
-        await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
         sends = SendsOnDevice();
       });
 
@@ -1079,7 +1078,7 @@ void main() {
           await open(tester);
           cutOff(backend);
 
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
 
           expect(
             (
@@ -1097,7 +1096,7 @@ void main() {
         (tester) async {
           await open(tester);
           cutOff(backend);
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
           await closeWindow(tester);
 
           await open(tester);
@@ -1112,7 +1111,7 @@ void main() {
         (tester) async {
           await open(tester);
           cutOff(backend);
-          await sendInGitHubCard(tester, 'It keeps nothing.');
+          await sendIn(tester, gitHubCard, 'It keeps nothing.');
           await closeWindow(tester);
           reachAgain(backend);
 
@@ -1122,6 +1121,42 @@ void main() {
             (ReviewPage.id, 501, 'It keeps nothing.'),
           ]);
         },
+      );
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review, \"Keep it once.\" sent for GitHub from the box Comment opens over your note on the picker's lines 42 to 43 with the server out of reach, Ruddr closed on it, and a draft of its agent's taken there since, "
+    'when it starts again with the server there, '
+    'then the server holds your comment under that draft, a blank line between (A620; thread-apart/p1 A).',
+    (tester) async {
+      final backend = PullReview.backend(
+        thread: [ReviewPage.note],
+        github: PullReview.githubOf(threads: const []),
+      );
+      final sends = SendsOnDevice();
+      Future<void> open() async {
+        await startWithReview(
+          tester,
+          backend,
+          overrides: cutOffStart(backend, sends: sends),
+        );
+        await openReviewOnFile(tester, 'picker.dart');
+      }
+
+      await open();
+      await commentOver(tester, reviewCode);
+      cutOff(backend);
+      await sendIn(tester, gitHubCard, 'Keep it once.');
+      await closeWindow(tester);
+      reachAgain(backend);
+      backend.draftInPageNote(ReviewPage.id, 'n1', 'It returns early.');
+
+      await open();
+
+      expect(
+        backend.reviewDrafts.last.$2.words,
+        'It returns early.\n\nKeep it once.',
       );
     },
   );

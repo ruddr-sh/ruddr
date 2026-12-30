@@ -19,15 +19,16 @@ import '../support/pull_review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/sent_notes.dart';
+import '../support/thread_cards.dart' show askDesignPages;
 import 'page_margin_test.dart' show n4Card, webWith;
-import 'review_github_threads_test.dart' show gitHubCard;
+import 'review_github_threads_test.dart' show gitHubCard, talkCard;
 import 'review_notes_test.dart' show noteBackend;
 import 'review_threads_stand_test.dart' show takeCodeToCardFoot;
 import 'thread_foot_test.dart' show n4Talk, n4TalkedBackend, talkIn;
 
 // What you send shows whole at its thread's foot (A579; sent_shows_test.dart),
 // in the card of a page's note, in the page's margin, which scrolls its thread;
-// and in those of a review's note and of a thread on GitHub, under its lines,
+// and in those of a review's note and of your talk in a thread on GitHub, under its lines,
 // each as tall as its thread, which the code's scroll carries (A708).
 
 /// The page's server with your note n4 and [replies] messages after it.
@@ -465,21 +466,22 @@ void main() {
   );
 
   group(
-    "Given a review's thread on GitHub, its four comments whole in the code's view,",
+    "Given a review's thread on GitHub, its four comments whole in the code's view, and your talk under it opened by Ask,",
     () {
       Future<void> open(WidgetTester tester) async {
         await startWithReview(tester, gitHubBackend(comments: 4));
         await openReviewOnFile(tester, 'picker.dart');
         await openAtFoot(tester, gitHubCard, fits: true);
+        await askDesignPages(tester, reviewCode);
       }
 
       testWidgets('when you send one paragraph, '
           'then it ends in sight, over the box.', (tester) async {
         await open(tester);
 
-        await sendUnderLines(tester, 1, card: gitHubCard);
+        await sendUnderLines(tester, 1, card: talkCard);
 
-        expect(noteStandsIn(tester, 1, card: gitHubCard), (
+        expect(noteStandsIn(tester, 1, card: talkCard), (
           endInSight: true,
           footInSight: true,
         ));
@@ -489,9 +491,9 @@ void main() {
           'then they end in sight, over the box.', (tester) async {
         await open(tester);
 
-        await sendUnderLines(tester, 4, card: gitHubCard);
+        await sendUnderLines(tester, 4, card: talkCard);
 
-        expect(noteStandsIn(tester, 4, card: gitHubCard), (
+        expect(noteStandsIn(tester, 4, card: talkCard), (
           endInSight: true,
           footInSight: true,
         ));
@@ -501,9 +503,9 @@ void main() {
           'then they end in sight, over the box.', (tester) async {
         await open(tester);
 
-        await sendUnderLines(tester, 12, card: gitHubCard);
+        await sendUnderLines(tester, 12, card: talkCard);
 
-        expect(noteStandsIn(tester, 12, card: gitHubCard), (
+        expect(noteStandsIn(tester, 12, card: talkCard), (
           endInSight: true,
           footInSight: true,
         ));
@@ -515,9 +517,9 @@ void main() {
           await open(tester);
           await restOn(tester, saidIn(gitHubCard, 'Comment 1, 1:'));
 
-          await sendUnderLines(tester, 1, card: gitHubCard);
+          await sendUnderLines(tester, 1, card: talkCard);
 
-          expect(noteStandsIn(tester, 1, card: gitHubCard), (
+          expect(noteStandsIn(tester, 1, card: talkCard), (
             endInSight: true,
             footInSight: true,
           ));
@@ -528,9 +530,9 @@ void main() {
           await open(tester);
           await restOn(tester, saidIn(gitHubCard, 'Comment 1, 1:'));
 
-          await sendUnderLines(tester, 4, card: gitHubCard);
+          await sendUnderLines(tester, 4, card: talkCard);
 
-          expect(noteStandsIn(tester, 4, card: gitHubCard), (
+          expect(noteStandsIn(tester, 4, card: talkCard), (
             endInSight: true,
             footInSight: true,
           ));
@@ -541,9 +543,9 @@ void main() {
           await open(tester);
           await restOn(tester, saidIn(gitHubCard, 'Comment 1, 1:'));
 
-          await sendUnderLines(tester, 12, card: gitHubCard);
+          await sendUnderLines(tester, 12, card: talkCard);
 
-          expect(noteStandsIn(tester, 12, card: gitHubCard), (
+          expect(noteStandsIn(tester, 12, card: talkCard), (
             endInSight: true,
             footInSight: true,
           ));
@@ -553,12 +555,14 @@ void main() {
   );
 
   group(
-    "Given a review's thread on GitHub, longer than the code's view holds, the code at its foot,",
+    "Given a review's thread on GitHub, longer than the code's view holds, the code at its foot, and your talk under it opened by Ask,",
     () {
       Future<void> open(WidgetTester tester) async {
         await startWithReview(tester, gitHubBackend(comments: 10));
         await openReviewOnFile(tester, 'picker.dart');
-        await openAtFoot(tester, gitHubCard, fits: false);
+        await openWhole(tester, gitHubCard);
+        await askDesignPages(tester, reviewCode);
+        await openAtFoot(tester, talkCard, fits: true);
       }
 
       final read = saidIn(gitHubCard, 'Comment 10, 1:');
@@ -572,11 +576,11 @@ void main() {
           final stood = await sendFromOver(
             tester,
             1,
-            card: gitHubCard,
+            card: talkCard,
             read: read,
           );
 
-          expect(readsIn(tester, card: gitHubCard, read: read), (
+          expect(readsIn(tester, card: talkCard, read: read), (
             at: stood,
             noteUnder: true,
           ));
@@ -592,11 +596,11 @@ void main() {
           final stood = await sendFromOver(
             tester,
             4,
-            card: gitHubCard,
+            card: talkCard,
             read: read,
           );
 
-          expect(readsIn(tester, card: gitHubCard, read: read), (
+          expect(readsIn(tester, card: talkCard, read: read), (
             at: stood,
             noteUnder: true,
           ));
@@ -612,11 +616,11 @@ void main() {
           final stood = await sendFromOver(
             tester,
             12,
-            card: gitHubCard,
+            card: talkCard,
             read: read,
           );
 
-          expect(readsIn(tester, card: gitHubCard, read: read), (
+          expect(readsIn(tester, card: talkCard, read: read), (
             at: stood,
             noteUnder: true,
           ));

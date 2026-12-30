@@ -70,7 +70,7 @@ import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
 import 'bar_panel.dart' show PanelBack;
 import 'begun_notes.dart';
-import 'card_in_code.dart' show CardInCode;
+import 'card_in_code.dart' show CardCarried, CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
 import '../widgets/control.dart' show Control;
@@ -163,7 +163,8 @@ import 'list_groups.dart' show Standing;
 import 'pages_elsewhere.dart';
 import 'pages_state.dart';
 import 'queue_link.dart';
-import 'review_code.dart' show ReviewPeekLine, kindColourOf, offGitHub;
+import 'review_code.dart'
+    show CodeLines, ReviewPeekLine, kindColourOf, offGitHub;
 import 'rest_card.dart';
 import 'review_conversation.dart' show DraftChip, WaitsCard, conversationWidth;
 import 'review_threads.dart';

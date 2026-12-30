@@ -303,25 +303,11 @@ Touch<AgentPageView> notingOn(KeptSend kept, ToNewNote to) => Touch(
   to.page,
   makes: (held) {
     if (_holdsSent(held, kept.sendId)) return held;
-    final id = goingNoteId(kept.sendId);
-    // A comment is the draft of a note begun with no words of yours.
-    final comments = to.via == NewNoteVia.comment;
+    final note = goingNote(kept, to);
+    final id = note.id;
     return held.gainedAll([
-      PageEntry(
-        kind: PageEntryKind.note,
-        at: kept.at,
-        id: id,
-        note: id,
-        words: comments ? '' : kept.words,
-        chips: comments ? const [] : kept.chips,
-        version: to.version,
-        path: to.path,
-        text: to.text,
-        address: to.address,
-        quoted: to.quoted,
-        asksDraft: to.via == NewNoteVia.draft,
-      ),
-      if (comments)
+      note,
+      if (to.via == NewNoteVia.comment)
         PageEntry(
           kind: PageEntryKind.draft,
           at: kept.at,
@@ -334,6 +320,27 @@ Touch<AgentPageView> notingOn(KeptSend kept, ToNewNote to) => Touch(
   },
   shows: (held) => _holdsSent(held, kept.sendId),
 );
+
+/// Your new note [kept], going to [to], as its page holds it on its way. A
+/// comment is the draft of a note begun with no words of yours.
+PageEntry goingNote(KeptSend kept, ToNewNote to) {
+  final id = goingNoteId(kept.sendId);
+  final comments = to.via == NewNoteVia.comment;
+  return PageEntry(
+    kind: PageEntryKind.note,
+    at: kept.at,
+    id: id,
+    note: id,
+    words: comments ? '' : kept.words,
+    chips: comments ? const [] : kept.chips,
+    version: to.version,
+    path: to.path,
+    text: to.text,
+    address: to.address,
+    quoted: to.quoted,
+    asksDraft: to.via == NewNoteVia.draft,
+  );
+}
 
 /// The box your [note] on [page], or your reply, is edited in, as it waits.
 KeptBox pageEditDraft(PageId page, String note) =>
@@ -363,11 +370,13 @@ Touch<AgentPageView> editingOnPage(PageId page, String note, KeptSend kept) =>
 /// [page]'s view as your comment for GitHub, or your edit of a draft of
 /// one, [words], sent [at] with [sendId], makes it, as the server will
 /// (S258, S516; A517): the draft in [note]'s thread, in place of
-/// the one you edit there, or of yours in GitHub's [thread], begun with no
-/// words where there's none yet, under one that stands (A620).
+/// the one you edit there or, where your comment [joins] it, under it; or yours
+/// in GitHub's [thread], begun with no words where there's none yet, under one
+/// that stands (A620).
 Touch<AgentPageView> draftingIn(
   PageId page, {
   String? note,
+  bool joins = false,
   ({int id, String path})? thread,
   required String words,
   required DateTime at,
@@ -382,7 +391,9 @@ Touch<AgentPageView> draftingIn(
         note ??
         (thread == null ? null : notesInGitHub(held.notes)[thread.id]?.id);
     if (standing == null && thread == null) return held;
-    final waiting = note == null ? reviewDraftsOf(held.thread)[standing] : null;
+    final waiting = note == null || joins
+        ? reviewDraftsOf(held.thread)[standing]
+        : null;
     return held.gainedAll([
       if (standing == null)
         PageEntry(

@@ -1163,6 +1163,7 @@ Future<void> startPhoneWithPage(
   FakeBackend backend,
   PageWeb? web, {
   Size? size,
+  Clock? clock,
   List<Override> overrides = const [],
 }) async {
   if (size == null) {
@@ -1173,7 +1174,7 @@ Future<void> startPhoneWithPage(
   await pumpApp(
     tester,
     backend: backend,
-    clock: drawingClock(_pagesTime),
+    clock: clock ?? drawingClock(_pagesTime),
     onPhone: true,
     overrides: [
       if (web != null) pageWebProvider.overrideWithValue(web),

@@ -24,7 +24,7 @@ String cardsIn(WidgetTester tester) => [
   for (final card in tester.widgetList<NoteCard>(
     inReview(find.byType(NoteCard)),
   ))
-    if (card.focused) card.note.id,
+    if (card.focused) card.thread.note!.id,
 ].join(', ');
 
 /// The words [link] that link to its thread in [line]'s row in Design

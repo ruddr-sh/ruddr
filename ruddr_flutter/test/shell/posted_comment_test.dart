@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,17 +15,11 @@ import 'package:ruddr_flutter/src/shell/image_marks.dart'
 import 'package:ruddr_flutter/src/shell/mentions.dart' show withoutChipEdges;
 import 'package:ruddr_flutter/src/shell/page_acts.dart' show postingDrafts;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show
-        GitHubThreadCard,
-        NoteCard,
-        OnGitHubMark,
-        PendingReply,
-        PostedComment,
-        ThreadDraft;
+    show NoteCard, OnGitHubMark, PendingReply, PostedComment, ReviewThreadCards;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/begun.dart' show heldIn;
-import '../support/draft_first.dart' show downIn, hereOnly;
+import '../support/draft_first.dart' show downIn, talkHead;
 import '../support/images.dart' show searchScreen;
 import '../support/links.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -33,19 +28,23 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_threads_test.dart' show gitHubCard;
+import '../support/thread_cards.dart' show fieldOf, gitHubCardOfNote;
+import 'review_github_threads_test.dart'
+    show gitHubCard, inGitHubCard, restOn, talkCard;
 
 // A comment you post with your review stays in the thread you wrote it in
-// (A724; review.md, *What Post review sends*): in its draft's place from the
-// press of Post review on, on GitHub once GitHub took it, a draft again where
-// it didn't, and in GitHub's thread it made as that's read. The phone's is in
+// (A724; review.md, *What Post review sends*): in GitHub's card, in its draft's
+// place from the press of Post review on, to open there once GitHub took it, a
+// draft again where it didn't, and in GitHub's thread it made as that's read. The
+// phone's is in
 // test/phone/posted_comment_test.dart.
 
 /// What your comment on the picker's lines 42 to 43 says.
 const _says = 'so a second pick keeps nothing';
 
 /// What [card] shows of your comment: how many times its words stand in it,
-/// how many of those as a draft, and what each comment in it says of GitHub.
+/// how many of those as a draft, and what each comment in it says of GitHub, as
+/// one deleted there does.
 ({int words, int drafts, String marks}) commentIn(
   WidgetTester tester,
   Finder card,
@@ -58,7 +57,7 @@ const _says = 'so a second pick keeps nothing';
       .evaluate()
       .length,
   drafts: find
-      .descendant(of: card, matching: find.byType(ThreadDraft))
+      .descendant(of: card, matching: find.byType(PendingReply))
       .evaluate()
       .length,
   marks: [
@@ -77,8 +76,12 @@ const _says = 'so a second pick keeps nothing';
   ].join(', '),
 );
 
-/// Your note's thread's card in the code.
-Finder get _noteCard => noteCardOf(ReviewPage.note.id!);
+/// The thread's cards in the code, GitHub's and your talk's.
+Finder get _cards => inReviewCode(find.byType(ReviewThreadCards));
+
+/// Open on GitHub, among the actions of the comment in GitHub's card that the
+/// pointer rests on.
+Finder get _opens => inGitHubCard(find.bySemanticsLabel(OnGitHubMark.opens));
 
 /// Your comments begun by Start a review on the picker's lines 41 to 45, one a
 /// line, by their notes, with what each says: those on 43 and 44 the same.
@@ -90,22 +93,24 @@ const _five = [
   (note: 'n5', line: 45, says: 'Is this needed?'),
 ];
 
-/// What each of [_five] shows in its card, [cardOf] its note: its words as
-/// often as they stand there, whether it's a draft, and what a click on "on
-/// GitHub" opens, where it says so.
-Future<List<String>> _eachOf(
-  WidgetTester tester,
-  OpenedLinks links,
-  Finder Function(String note) cardOf,
-) async {
+/// What each of [_five] shows in its card: its words as often as they stand
+/// there, whether it's a draft, and what Open on GitHub opens, the pointer resting
+/// on it, where it has that.
+Future<List<String>> _eachOf(WidgetTester tester, OpenedLinks links) async {
   final read = <String>[];
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
   for (final (:note, line: _, :says) in _five) {
-    final card = cardOf(note);
+    final card = gitHubCardOfNote(note);
     Finder inCard(Finder finder) => find.descendant(of: card, matching: finder);
     links.opened.clear();
-    final onGitHub = inCard(find.text(OnGitHubMark.label));
-    if (onGitHub.evaluate().isNotEmpty) {
-      await tester.tap(onGitHub);
+    await mouse.moveTo(
+      tester.getCenter(inCard(find.textContaining(says, findRichText: true))),
+    );
+    await letPageSettle(tester);
+    final opens = inCard(find.bySemanticsLabel(OnGitHubMark.opens));
+    if (opens.evaluate().isNotEmpty) {
+      await tester.tap(opens);
       await tester.pump();
     }
     read.add(
@@ -117,6 +122,7 @@ Future<List<String>> _eachOf(
       ].join(' '),
     );
   }
+  await mouse.removePointer();
   return read;
 }
 
@@ -166,7 +172,7 @@ void main() {
 
       testWidgets(
         'when Post review is clicked, GitHub slow to answer, '
-        'then its comment stands in its card, once, a draft no more, with nothing said of GitHub yet (A724).',
+        "then its comment stands in GitHub's card, once, a draft no more (A724).",
         (tester) async {
           final answer = Completer<void>();
           addTearDown(answer.complete);
@@ -175,17 +181,13 @@ void main() {
 
           await press(tester);
 
-          expect(commentIn(tester, _noteCard), (
-            words: 1,
-            drafts: 0,
-            marks: '',
-          ));
+          expect(commentIn(tester, _cards), (words: 1, drafts: 0, marks: ''));
         },
       );
 
       testWidgets(
         'when Post review is clicked, GitHub slow to answer, '
-        'then it stands first in its card, as its draft did, then your words to its agent, here only (L736).',
+        "then it stands first, in GitHub's card, as its draft did, then your talk with its agent, here only (L736).",
         (tester) async {
           final answer = Completer<void>();
           addTearDown(answer.complete);
@@ -195,40 +197,32 @@ void main() {
           await press(tester);
 
           expect(
-            downIn(tester, _noteCard, [
-              ReviewPage.note.words!,
-              hereOnly,
-              _says,
-            ]),
-            [_says, hereOnly, ReviewPage.note.words!],
+            downIn(tester, _cards, [ReviewPage.note.words!, talkHead, _says]),
+            [_says, talkHead, ReviewPage.note.words!],
           );
         },
       );
 
       testWidgets(
-        'when Post review is clicked, GitHub takes it, and "on GitHub" is clicked on it, '
-        'then it stands in its card, once, by You, and the comment itself opens there (A724).',
+        'when Post review is clicked, GitHub takes it, the pointer rests on it and Open on GitHub is clicked, '
+        "then it stands in GitHub's card, once, by You, and the comment itself opens there (A724; thread-apart/p1 A).",
         (tester) async {
           await open(tester);
 
           await press(tester);
-          await tester.tap(
-            find.descendant(
-              of: _noteCard,
-              matching: find.text(OnGitHubMark.label),
-            ),
+          await restOn(
+            tester,
+            inGitHubCard(find.textContaining(_says, findRichText: true)),
           );
+          await tester.tap(_opens);
           await tester.pump();
 
           expect(
             (
-              comment: commentIn(tester, _noteCard),
+              comment: commentIn(tester, _cards),
               byYou: find
                   .descendant(
-                    of: find.descendant(
-                      of: _noteCard,
-                      matching: find.byType(PostedComment),
-                    ),
+                    of: inGitHubCard(find.byType(PostedComment)),
                     matching: find.textContaining('You · '),
                   )
                   .evaluate()
@@ -236,7 +230,7 @@ void main() {
               opened: links.opened.single,
             ),
             (
-              comment: (words: 1, drafts: 0, marks: 'on GitHub'),
+              comment: (words: 1, drafts: 0, marks: ''),
               byYou: 1,
               opened: (
                 Uri.parse(
@@ -250,7 +244,7 @@ void main() {
       );
 
       testWidgets('when Post review is clicked, and GitHub refuses it, '
-          'then its comment is a draft in its card again (A724).', (
+          "then its comment is a draft in GitHub's card again (A724).", (
         tester,
       ) async {
         backend.reviewPostRefusals[ReviewPage.id] = [
@@ -260,12 +254,12 @@ void main() {
 
         await press(tester);
 
-        expect(commentIn(tester, _noteCard), (words: 1, drafts: 1, marks: ''));
+        expect(commentIn(tester, _cards), (words: 1, drafts: 1, marks: ''));
       });
 
       testWidgets(
         "when Post review is clicked, and the server's answer is lost with nothing posted, "
-        'then its comment is a draft in its card again (A724).',
+        "then its comment is a draft in GitHub's card again (A724).",
         (tester) async {
           backend.reviewPostRefusals[ReviewPage.id] = [
             TimeoutException('reviews.post', const Duration(seconds: 30)),
@@ -274,17 +268,13 @@ void main() {
 
           await press(tester);
 
-          expect(commentIn(tester, _noteCard), (
-            words: 1,
-            drafts: 1,
-            marks: '',
-          ));
+          expect(commentIn(tester, _cards), (words: 1, drafts: 1, marks: ''));
         },
       );
 
       testWidgets(
         "when Post review is clicked, GitHub takes it, and its thread there is read, "
-        "then the lines hold one card, GitHub's, your comment first in it, once, and your words to its agent under it, here only (A724).",
+        "then the lines hold one card of GitHub's, your comment in it, once, and one talk under it, your words to its agent (A724).",
         (tester) async {
           await open(tester);
 
@@ -317,28 +307,29 @@ void main() {
           );
           await letPageSettle(tester);
 
-          final comment = tester.getTopLeft(
-            find.descendant(
-              of: gitHubCard,
-              matching: find.textContaining(_says, findRichText: true),
-            ),
-          );
-          final hereOnly = tester.getTopLeft(
-            find.descendant(
-              of: gitHubCard,
-              matching: find.text('Here only, you and Design pages'),
-            ),
-          );
           expect(
             (
-              noteCards: inReviewCode(find.byType(NoteCard)).evaluate().length,
+              gitHubs: gitHubCard.evaluate().length,
               comment: commentIn(tester, gitHubCard),
-              first: comment.dy < hereOnly.dy,
+              talks: find
+                  .descendant(
+                    of: talkCard,
+                    matching: find.textContaining(
+                      ReviewPage.note.words!,
+                      findRichText: true,
+                    ),
+                  )
+                  .evaluate()
+                  .length,
+              under:
+                  tester.getTopLeft(talkCard).dy >=
+                  tester.getBottomLeft(gitHubCard).dy,
             ),
             (
-              noteCards: 0,
-              comment: (words: 1, drafts: 0, marks: 'on GitHub'),
-              first: true,
+              gitHubs: 1,
+              comment: (words: 1, drafts: 0, marks: ''),
+              talks: 1,
+              under: true,
             ),
           );
         },
@@ -346,7 +337,7 @@ void main() {
 
       testWidgets(
         'when Post review is clicked, GitHub takes it, and you delete it there, '
-        'then its words stay in its card, deleted on GitHub (A724).',
+        "then its words stay in GitHub's card, deleted on GitHub (A724).",
         (tester) async {
           await open(tester);
 
@@ -362,7 +353,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          expect(commentIn(tester, _noteCard), (
+          expect(commentIn(tester, _cards), (
             words: 1,
             drafts: 0,
             marks: 'deleted on GitHub',
@@ -372,13 +363,9 @@ void main() {
 
       testWidgets(
         "when Post review is clicked, GitHub takes it, and gives its review's page before it names the comment, "
-        'then it stands on GitHub with nothing to open, until its own page is known, which it opens (A724).',
+        'then it stands there with nothing to open, until its own page is known, which it opens (A724).',
         (tester) async {
           await open(tester);
-          final onGitHub = find.descendant(
-            of: _noteCard,
-            matching: find.text(OnGitHubMark.label),
-          );
 
           backend.postedInPageNote(
             ReviewPage.id,
@@ -389,9 +376,11 @@ void main() {
           // The sheet it was posted from goes from over it.
           await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
-          await tester.tap(onGitHub, warnIfMissed: false);
-          await tester.pump();
-          final before = links.opened.length;
+          await restOn(
+            tester,
+            inGitHubCard(find.textContaining(_says, findRichText: true)),
+          );
+          final before = _opens.evaluate().length;
           backend.postedInPageNote(
             ReviewPage.id,
             'n1',
@@ -401,7 +390,7 @@ void main() {
             sent: 'n10',
           );
           await letPageSettle(tester);
-          await tester.tap(onGitHub);
+          await tester.tap(_opens);
           await tester.pump();
 
           expect(
@@ -485,10 +474,10 @@ void main() {
 
           await tester.tap(postOnSheet);
           await letPageSettle(tester);
-          final held = await _eachOf(tester, links, noteCardOf);
+          final held = await _eachOf(tester, links);
           answer.complete();
           await letPageSettle(tester);
-          final taken = await _eachOf(tester, links, noteCardOf);
+          final taken = await _eachOf(tester, links);
 
           expect(held, [
             'n1 "Why clear it here?" 1',
@@ -509,7 +498,7 @@ void main() {
 
       testWidgets(
         'when Post review is clicked, GitHub takes them, and their threads there are read, '
-        "then each is one card, GitHub's, its own note in it, and opens its own comment (A724).",
+        "then each is one card, GitHub's, with nothing said to its agent under it, and opens its own comment (A724).",
         (tester) async {
           await open(tester);
 
@@ -543,17 +532,7 @@ void main() {
             ),
           );
           await letPageSettle(tester);
-          final read = await _eachOf(
-            tester,
-            links,
-            (note) => inReviewCode(
-              find.byWidgetPredicate(
-                (widget) =>
-                    widget is GitHubThreadCard &&
-                    widget.thread.note?.id == note,
-              ),
-            ),
-          );
+          final read = await _eachOf(tester, links);
 
           expect(
             (
@@ -580,7 +559,7 @@ void main() {
     "Given PR #212's review given the window, a comment drafted in your note's thread on the picker's lines 42 to 43, "
     'and drafted again since, which its thread here has not heard yet and Post\'s sheet has, '
     'when Post review is clicked, GitHub slow to answer, '
-    'then its card holds the comment as drafted last, once, a draft no more (A724).',
+    "then GitHub's card holds the comment as drafted last, once, a draft no more (A724).",
     (tester) async {
       final backend = PullReview.backend(
         thread: [ReviewPage.note, PullReview.lineDrafted],
@@ -619,10 +598,10 @@ void main() {
 
       expect(
         (
-          comment: commentIn(tester, _noteCard),
+          comment: commentIn(tester, _cards),
           last: find
               .descendant(
-                of: _noteCard,
+                of: gitHubCard,
                 matching: find.textContaining(
                   'Return first,',
                   findRichText: true,
@@ -685,6 +664,8 @@ void main() {
       const words = '$above\nAnd the list?';
       final byThread = DraftPlace.page(ReviewPage.id, 'reply:gh601');
       final byNote = DraftPlace.page(ReviewPage.id, 'reply:n1');
+      final byTalk = DraftPlace.page(ReviewPage.id, 'talk:n1');
+      final byGitHub = DraftPlace.page(ReviewPage.id, 'github:n1');
       late FakeBackend backend;
       late String picture;
 
@@ -763,10 +744,10 @@ void main() {
         await letPageSettle(tester);
       }
 
-      /// What the server keeps by your note: its words, then each picture,
-      /// with how many of the words' letters stand before it.
-      List<String> keptByNote() {
-        final kept = backend.boxDrafts.heldAt(byNote);
+      /// What the server keeps [by] a box: its words, then each picture, with how
+      /// many of the words' letters stand before it.
+      List<String> keptBy(DraftPlace by) {
+        final kept = backend.boxDrafts.heldAt(by);
         return [
           ?kept?.text,
           for (final image in kept?.images ?? const <DraftImage>[])
@@ -776,29 +757,21 @@ void main() {
 
       testWidgets(
         'when the thread is opened whole, '
-        "then its box holds the words, and the server keeps them by your note, the picture between the same two paragraphs, and nothing by GitHub's thread (A724).",
+        "then your talk's box holds the words, and the server keeps them by it, the picture between the same two paragraphs, and nothing by GitHub's thread (A724; thread-apart/p1 A).",
         (tester) async {
           await openThread(tester);
 
           expect(
             (
               box: withoutImageMarks(
-                withoutChipEdges(
-                  heldIn(
-                    tester,
-                    find.descendant(
-                      of: gitHubCard,
-                      matching: find.byType(EditableText),
-                    ),
-                  ),
-                ),
+                withoutChipEdges(heldIn(tester, fieldOf(talkCard))),
               ),
-              byNote: keptByNote().join(' | '),
+              byTalk: keptBy(byTalk).join(' | '),
               byThread: backend.boxDrafts.heldAt(byThread)?.text ?? '',
             ),
             (
               box: words,
-              byNote: '$words | $picture at ${above.length}',
+              byTalk: '$words | $picture at ${above.length}',
               byThread: '',
             ),
           );
@@ -813,7 +786,37 @@ void main() {
 
           await openThread(tester);
 
-          expect(keptByNote(), [words, '$picture at ${above.length}']);
+          expect(keptBy(byTalk), [words, '$picture at ${above.length}']);
+        },
+      );
+
+      testWidgets(
+        'when the words begun are kept by your note alone, Comment last chosen in the review, and the thread is opened whole, '
+        "then your talk's box holds them, and the server keeps them by it alone, none by GitHub's (thread-apart/p1 A).",
+        (tester) async {
+          await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
+          backend.boxDrafts
+            ..write(byThread, const BoxDraft())
+            ..write(byNote, const BoxDraft(text: 'And the list?'));
+
+          await openThread(tester);
+
+          expect(
+            (
+              box: heldIn(tester, fieldOf(talkCard)),
+              gitHubs: heldIn(tester, fieldOf(gitHubCard)),
+              byTalk: keptBy(byTalk).join(' | '),
+              byGitHub: keptBy(byGitHub).join(' | '),
+              byNote: backend.boxDrafts.heldAt(byNote)?.text ?? '',
+            ),
+            (
+              box: 'And the list?',
+              gitHubs: '',
+              byTalk: 'And the list?',
+              byGitHub: '',
+              byNote: '',
+            ),
+          );
         },
       );
     },

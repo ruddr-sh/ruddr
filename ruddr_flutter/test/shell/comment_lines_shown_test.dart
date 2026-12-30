@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, CardFoot, DraftCommentChip, NoteCard;
+    show BoxSwitch, CardFoot, DraftCommentChip, NoteCard, OpensCard;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/tip.dart' show Tip;
 
@@ -562,7 +562,7 @@ void main() {
   testWidgets(
     "Given PR #212's review shown whole on picker.dart, your note on line 20, which GitHub shows nothing of, "
     'when its box is clicked, '
-    'then the Draft comment under it is faded, and says GitHub takes comments only near a change (A723).',
+    'then the Draft comment under it is faded, as Comment on its head is, and each says GitHub takes comments only near a change (A723; thread-apart/p1 A).',
     (tester) async {
       final backend = PullReview.backend(
         thread: [ReviewPage.foldedNote],
@@ -587,8 +587,16 @@ void main() {
                 ),
               )
               .onPressed,
+          comment: tester
+              .widget<Button>(
+                find.descendant(
+                  of: card,
+                  matching: find.widgetWithText(Button, OpensCard.commentLabel),
+                ),
+              )
+              .onPressed,
         ),
-        (tips: 1, draft: null),
+        (tips: 2, draft: null, comment: null),
       );
     },
   );

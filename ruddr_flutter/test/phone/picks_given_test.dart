@@ -38,11 +38,12 @@ import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import '../support/state_strip.dart'
     show inState, openState, showRound2OnPhone, tapAndLetEnd;
+import '../support/thread_cards.dart' show askDesignPages, fieldOf, talkCardIn;
 import 'issue_screen_test.dart' show boxWords, inFoot;
 import 'note_to_agent_test.dart' show kestrelsNotes, openNotesOnThePhone;
 import 'page_answers_test.dart'
     show editSend, inP9Thread, openP9, startOnPhone, tapOnP9;
-import 'review_github_threads_test.dart' show inSheetThread;
+import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 
 // What you pick with `$` and `#` in any box on the phone goes to its agent
 // as you picked it in its chat, and your words then draw it as its chip
@@ -406,7 +407,7 @@ void main() {
   );
 
   testWidgets(
-    "Given a PR's review open on the phone, whose agent lists simplify, tvaldez's thread on GitHub in its sheet, "
+    "Given a PR's review open on the phone, whose agent lists simplify, your talk in tvaldez's thread on GitHub opened by Ask in its sheet, "
     'when Draft comment is tapped twice, simplify picked in its box each time, '
     'then both asks go with the pick, and the thread draws both as their chips.',
     (tester) async {
@@ -416,7 +417,8 @@ void main() {
       await openOnPhone(tester, 'picker.dart');
       await tester.tap(phoneLine(line42.trimLeft()));
       await letPageSettle(tester);
-      final box = inSheetThread(find.byType(EditableText));
+      await askDesignPages(tester, sheetGitHubThread);
+      final box = fieldOf(talkCardIn(sheetGitHubThread));
 
       await pickIn(tester, box, r'Say $simp');
       await tester.tap(inReviewSheet(find.text(DraftCommentChip.label)));

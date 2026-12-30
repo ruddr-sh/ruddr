@@ -20,7 +20,7 @@ void main() {
   testWidgets(
     "Given PR #212's review open on the phone, the comment its agent drafted in your note's thread on the picker's lines 42 to 43, "
     "when Post review is tapped at its list's foot and on its sheet, and then the note's row in Threads, "
-    "then the page's sheet holds the comment, once, on GitHub, a draft no more (A724).",
+    "then the page's sheet holds the comment, once, a draft no more (A724).",
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -61,7 +61,7 @@ void main() {
       expect(commentIn(tester, inReviewSheet(find.byType(SheetThread))), (
         words: 1,
         drafts: 0,
-        marks: 'on GitHub',
+        marks: '',
       ));
     },
   );
