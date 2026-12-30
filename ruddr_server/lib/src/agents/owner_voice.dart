@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:serverpod/serverpod.dart' show Session;
 
 import '../generated/protocol.dart';
+import '../one_zone.dart';
 import '../pairing/pairing.dart';
 import '../serial.dart';
 import '../timing/call_timing.dart';
@@ -140,7 +141,7 @@ final class _After {
     handed = true;
     final due = [...jobs];
     jobs.clear();
-    Zone.root.run(() {
+    serverZone.run(() {
       Timer.run(() {
         _replied.complete();
         for (final job in due) {
@@ -183,7 +184,7 @@ final class ToldInOrder {
     }
     _waiting++;
     final before = _last;
-    _last = Zone.root.run(() async {
+    _last = serverZone.run(() async {
       try {
         await before;
         await replied;

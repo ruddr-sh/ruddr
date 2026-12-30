@@ -937,7 +937,7 @@ void main() {
     () {
       final code = File('lib/server.dart').readAsStringSync();
       final [before, after] = RegExp(
-        r'^Future<Serverpod> run\(.*?^}$',
+        r'^Future<Serverpod> _run\(.*?^}$',
         multiLine: true,
         dotAll: true,
       ).stringMatch(code)!.split('_updateDone(');
