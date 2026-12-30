@@ -433,6 +433,14 @@ class RenderTouchTarget extends RenderProxyBox {
     _more?.markNeedsSemanticsUpdate();
   }
 
+  /// Whether the keyboard is on it, which screen readers follow ([KeyStops]).
+  bool _keyed = false;
+  set keyed(bool value) {
+    if (_keyed == value) return;
+    _keyed = value;
+    markNeedsSemanticsUpdate();
+  }
+
   RenderTouchTargets? _scope;
 
   /// What says more of it from outside, standing round it alone.
@@ -534,6 +542,7 @@ class RenderTouchTarget extends RenderProxyBox {
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
+    if (_keyed) config.isFocused = true;
     // A node of its own, as large as its touch, which takes what the
     // control says of itself, and what's said of it round it.
     if (!_apartNow) return;

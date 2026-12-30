@@ -347,7 +347,7 @@ class _PartRow extends StatelessWidget {
     final palette = Palette.of(context);
     final sizes = _Sizes.of(context);
     final licence = part.licence;
-    return ListButton.byKeyboard(
+    return ListButton.drawn(
       label: licence.isEmpty ? part.name : '${part.name}, $licence',
       expanded: open,
       onTap: onTap,

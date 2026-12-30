@@ -9,6 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/live_terminal.dart' show TerminalOf;
 import '../theme/form_factor.dart' show onPhoneProvider;
+import '../widgets/key_stops.dart' show KeysTaken;
 import '../widgets/lent_keys.dart';
 import '../widgets/popover.dart' show Popover;
 import 'bring_in.dart' show bringInProvider;
@@ -533,6 +534,10 @@ class KeysCode extends HookConsumerWidget {
       place,
       focusNode,
     ]);
-    return Focus(focusNode: focusNode, onKeyEvent: onKeyEvent, child: child);
+    return KeysTaken(
+      focusNode: focusNode,
+      onKeyEvent: onKeyEvent,
+      child: child,
+    );
   }
 }

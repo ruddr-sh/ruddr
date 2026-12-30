@@ -1627,6 +1627,7 @@ class MentionChip extends ConsumerWidget {
       label: WordsForGitHub.of(context) == null
           ? '@${mention.name}'
           : mention.name,
+      onTap: onTap,
       excludeSemantics: true,
       child: onTap == null
           ? chip

@@ -3850,7 +3850,6 @@ class CaptureWell extends StatelessWidget {
         onTap: onOpen,
         says: ControlSays.words,
         touches: false,
-        byKeyboard: true,
         builder: (context, look, picture) => ringed(
           Color.lerp(palette.line2, palette.ink3, look.hover)!,
           picture,

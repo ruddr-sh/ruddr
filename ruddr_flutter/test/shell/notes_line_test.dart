@@ -8,6 +8,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart' show issueNotePath;
 import 'package:ruddr_flutter/src/model/review.dart' show notesGoLine;
+import 'package:ruddr_flutter/src/shell/agent_card.dart' show NewChatCard;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show notesLineHint;
 import 'package:ruddr_flutter/src/shell/composer.dart' show neverReached;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -387,6 +388,24 @@ void main() {
           await settle(tester);
 
           expect(caretIn(tester, _line), isTrue);
+        },
+      );
+
+      testWidgets(
+        'when Ask an agent on its row is clicked, and Tab and then Enter pressed in its line, '
+        "then New reviewer's card opens, the next that Tab comes on (A675).",
+        (tester) async {
+          await startOnHarbor(tester, backend);
+          await askFromRow(tester, 5602);
+          await tester.tap(_line);
+          await settle(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.tab);
+          await settle(tester);
+          await pressKey(tester, LogicalKeyboardKey.enter);
+          await settle(tester);
+
+          expect(inAskSheet(find.byType(NewChatCard)), findsOneWidget);
         },
       );
 

@@ -4,7 +4,7 @@ import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart';
 import 'package:ruddr_flutter/src/widgets/avatar.dart';
-import 'package:ruddr_flutter/src/widgets/glide_list.dart';
+import 'package:ruddr_flutter/src/widgets/key_stops.dart' show KeyList;
 
 import '../support/app.dart';
 import '../support/builds.dart';
@@ -162,7 +162,9 @@ void main() {
           await pumpApp(tester, backend: FakeBackend(chats: MadeUp.chats));
           await showChat(tester, MadeUp.ship.id);
 
-          final builds = await buildsHolding<GlideList>(
+          // The list itself takes the selection, and says its rows to the
+          // keyboard: no row of it does.
+          final builds = await buildsHolding<KeyList>(
             chatRowOf('Map tiles'),
             () => clickRow(tester, 'Docs pass'),
           );

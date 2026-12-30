@@ -61,20 +61,11 @@ import 'search_engine.dart';
 /// A row, a chip or a button in it keeps its press and its words out of a
 /// selection (`Unselected`).
 class ReadSelection extends HookConsumerWidget {
-  const ReadSelection({
-    super.key,
-    this.chat,
-    this.tabStop = true,
-    required this.child,
-  });
+  const ReadSelection({super.key, this.chat, required this.child});
 
   /// The chat whose live page Search's results open as, when not the chat
   /// open.
   final ChatId? chat;
-
-  /// Whether Tab stops on it, rather than going on to what it holds, as to
-  /// a release's rest in What's new.
-  final bool tabStop;
 
   final Widget child;
 
@@ -232,7 +223,6 @@ class ReadSelection extends HookConsumerWidget {
 
     final focus = useMemoized(() => _ReadingFocus(onPhone), [onPhone]);
     useEffect(() => focus.dispose, [focus]);
-    focus.skipTraversal = !tabStop;
     final selectionKey = useMemoized(GlobalKey<SelectionAreaState>.new);
     final area = _Quotables(
       messages: messages,

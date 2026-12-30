@@ -332,7 +332,7 @@ class RestLine extends StatelessWidget {
       padding: const EdgeInsets.only(left: ChangeLine.railRoom),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: ListButton.byKeyboard(
+        child: ListButton.drawn(
           label: smallerChanges(count),
           expanded: open,
           onTap: onTap,
@@ -867,18 +867,13 @@ class WhatsNewSheet extends HookConsumerWidget {
             child: licences.value
                 ? ReadSelection(
                     key: const ValueKey(LicencesView),
-                    tabStop: false,
                     child: LicencesView(
                       scroll: licencesScroll,
                       onBack: () => showLicences(false),
                       onClose: onClose,
                     ),
                   )
-                : ReadSelection(
-                    key: const ValueKey('changes'),
-                    tabStop: release == null,
-                    child: body,
-                  ),
+                : ReadSelection(key: const ValueKey('changes'), child: body),
           ),
         ),
       ),

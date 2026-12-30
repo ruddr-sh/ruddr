@@ -158,6 +158,7 @@ class UnpostedList extends HookConsumerWidget {
       tab: kind,
       narrowed: finding,
       label: label,
+      chosen: (row) => row is UnpostedTile && (row.selected ?? false),
       names: phone
           ? null
           : UnpostedColumns.row(

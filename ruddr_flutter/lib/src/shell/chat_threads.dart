@@ -39,6 +39,7 @@ import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/head_link.dart';
 import '../widgets/in_column.dart';
 import '../widgets/labeled_field.dart';
@@ -1522,11 +1523,15 @@ class _ThreadCards extends HookConsumerWidget {
                     of: (shown, finding),
                     view: room.maxHeight,
                     padding: _around,
-                    child: GlideColumn(
-                      gap: threadsApart,
-                      children: cards(
-                        (id, card) =>
-                            StillItem(key: ValueKey(id), id: id, child: card),
+                    child: KeyList.whole(
+                      // One you're in is its box and its buttons.
+                      on: shows is ThreadList && reply == null,
+                      child: GlideColumn(
+                        gap: threadsApart,
+                        children: cards(
+                          (id, card) =>
+                              StillItem(key: ValueKey(id), id: id, child: card),
+                        ),
                       ),
                     ),
                   ),

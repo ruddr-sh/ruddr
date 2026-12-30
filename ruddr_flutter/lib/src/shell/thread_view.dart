@@ -39,6 +39,7 @@ import '../widgets/fold.dart';
 import '../widgets/found_words.dart';
 import '../widgets/follows_foot.dart' show atFoot;
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/jump_button.dart';
 import '../widgets/line_box.dart';
 import '../widgets/pending_dim.dart';
@@ -2329,22 +2330,32 @@ class _Pieces extends StatelessWidget {
       context,
       _Part.pieces,
     );
-    return SuperSliverList(
-      listController: hold.list,
-      initialIndex: hold.opensAt?.$1,
-      initialAlignment: hold.opensAt?.$2 ?? 0,
-      delegate: SliverChildBuilderDelegate(
-        (context, place) {
-          final key = keyed[keyed.length - 1 - place].$1;
-          return _PieceOf(
-            key: ValueKey(key),
-            known: key,
-            child: const _Entry(),
-          );
-        },
-        childCount: keyed.length,
-        findChildIndexCallback: (key) =>
-            places[(key as ValueKey<String>).value],
+    return KeyList.pieces(
+      controller: hold.list,
+      count: keyed.length,
+      // Its newest message, over what stands under it, as what its agent is
+      // doing; its foot while it holds none.
+      chosenAt: () => math.max(
+        0,
+        keyed.reversed.toList().indexWhere((each) => each.$2 is Bubble),
+      ),
+      child: SuperSliverList(
+        listController: hold.list,
+        initialIndex: hold.opensAt?.$1,
+        initialAlignment: hold.opensAt?.$2 ?? 0,
+        delegate: SliverChildBuilderDelegate(
+          (context, place) {
+            final key = keyed[keyed.length - 1 - place].$1;
+            return _PieceOf(
+              key: ValueKey(key),
+              known: key,
+              child: const _Entry(),
+            );
+          },
+          childCount: keyed.length,
+          findChildIndexCallback: (key) =>
+              places[(key as ValueKey<String>).value],
+        ),
       ),
     );
   }

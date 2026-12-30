@@ -26,6 +26,7 @@ import '../widgets/coming_picture.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/middle_cut.dart';
 import '../widgets/menu_keys.dart' show MenuEntry;
 import '../widgets/popover.dart' show RightClickMenu;
@@ -1574,7 +1575,7 @@ class ChatPagesList extends HookConsumerWidget {
               alignment: Alignment.topCenter,
               child: SizedBox(
                 width: width,
-                child: GlideColumn(children: children),
+                child: KeyList.whole(child: GlideColumn(children: children)),
               ),
             ),
           );

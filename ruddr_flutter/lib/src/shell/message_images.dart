@@ -296,22 +296,24 @@ class MessageShot extends StatelessWidget {
       ),
     );
     final number = this.number;
+    final open = picture == null
+        ? null
+        : () => openImageWhole(
+            context,
+            picture: picture,
+            whole: whole,
+            label: label,
+          );
     return Semantics(
       image: true,
-      button: picture != null,
+      button: open != null,
       label: number == null ? label : 'Image $number, $label',
+      onTap: open,
       excludeSemantics: true,
       child: MouseRegion(
         cursor: picture == null ? MouseCursor.defer : SystemMouseCursors.click,
         child: GestureDetector(
-          onTap: picture == null
-              ? null
-              : () => openImageWhole(
-                  context,
-                  picture: picture,
-                  whole: whole,
-                  label: label,
-                ),
+          onTap: open,
           child: number == null
               ? shot
               : Stack(

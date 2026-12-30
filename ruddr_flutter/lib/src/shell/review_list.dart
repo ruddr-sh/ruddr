@@ -592,6 +592,11 @@ class ReviewList extends HookConsumerWidget {
         .of(keyed, review.scope);
     // The rows, by their keys, the heads each stands under, and the list
     // that glides them: one list while its rows are the ones they were.
+    final fileShown = useRef<String?>(null);
+    fileShown.value = switch (shows) {
+      ReviewFileShows(:final path) => path,
+      _ => null,
+    };
     final (:rowOfKey, :headsOver, :list) = useMemoized(() {
       final rowOfKey = _OfRows([for (final rows in listed) rows.byKey]);
       return (
@@ -600,6 +605,8 @@ class ReviewList extends HookConsumerWidget {
         list: GlideList(
           key: ValueKey((keyed, review.scope)),
           rows: stood.rows,
+          chosen: (row) =>
+              row is _FileInReview && row.file.path == fileShown.value,
           holdsSight: true,
           // A tree's rows are all as tall, so that the list knows where it
           // stands among thousands it never laid out.
