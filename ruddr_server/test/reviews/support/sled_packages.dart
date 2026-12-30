@@ -503,6 +503,25 @@ final class SledPulls {
       ], modified: DateTime.utc(2026, 12, 1, 11));
 }
 
+/// Has an agent in a project of its own, "elsewhere", open the review of the
+/// pull request at [url] in [world], and drop it once a device read it, until
+/// the server let go of it: that device is told its state twice by then, as its
+/// thread took the drop and as its bases went.
+Future<void> openAndDropElsewhere(DecisionWorld world, String url) async {
+  final agent = await world.coordinatorOf('elsewhere');
+  await world.reviews.openFor(agent.token, url);
+  final page = (await world.pageRowsOf(agent)).single;
+  final events = await world.reviewViewing(page.id!);
+  events.clear();
+  await world.pages.drop(agent.token, topic: page.topic);
+  await until(
+    () =>
+        events.where((event) => event.kind == ReviewEventKind.state).length >=
+        2,
+    what: 'the dropped review let go of',
+  );
+}
+
 /// The files the snapshot among [events] shows, once it came; null before.
 List<String>? filesIn(List<ReviewEvent> events) {
   for (final event in events) {

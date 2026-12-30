@@ -1524,15 +1524,16 @@ final class ReviewService {
   /// local branch's that's checked out nowhere. A team's units' are made as
   /// each round is read ([_unitRead]): what a server before left of their
   /// packages goes on here. None for any other, nor for one closed or
-  /// dropped. Nothing it shows waits for them.
-  void _askHead(int pageId) {
+  /// dropped. Nothing it shows waits for them. Returns whether the one it reads
+  /// at its head begins to be ([_HeadFolders.ask]).
+  bool _askHead(int pageId) {
     final row = _rows[pageId];
     final page = _pages._rows[pageId];
     if (row == null ||
         page == null ||
         page.droppedAt != null ||
         row.closed != null) {
-      return;
+      return false;
     }
     for (final unit
         in row.source == ReviewSource.team
@@ -1557,9 +1558,9 @@ final class ReviewService {
     final worktree = row.worktree;
     if (worktree == null ||
         (row.source != ReviewSource.pr && row.source != ReviewSource.local)) {
-      return;
+      return false;
     }
-    _heads.ask(
+    return _heads.ask(
       worktree,
       _HeadLayout(
         repository: row.folder,
@@ -4316,11 +4317,16 @@ final class ReviewService {
   Future<void> _unfollow(int pageId) async {
     await _opened.forget(pageId);
     await _follows.remove(pageId)?.stop();
-    // Its packages leave the line, and go on once it's open again (S875).
+    // Its packages leave the line, and go on once it's open again (S875), but
+    // for those of a folder that another review reads on, as one of the same
+    // pull request in another project does (S1003).
     for (final worktree in [
       ?_rows[pageId]?.worktree,
       for (final unit in _units[pageId] ?? const <ReviewUnit>[]) unit.worktree,
     ]) {
+      if (_follows.keys.any((each) => _rows[each]?.worktree == worktree)) {
+        continue;
+      }
       unawaited(_heads.leave(worktree));
     }
     await _inBase(pageId, () async {
@@ -8562,8 +8568,11 @@ final class ReviewService {
       rethrow;
     }
     final cardMoved = await _keptRead(pageId, read);
-    // What it shows is read: what its languages read comes after (S875).
-    _askHead(pageId);
+    // What it shows is read: what its languages read comes after (S875). Its
+    // devices are told where that stands, by the folder's own moves, or here
+    // where asking for it began none, as another review of the same head had it
+    // made (S1003).
+    if (!_askHead(pageId)) _tellComing(pageId);
     return (read: read, cardMoved: cardMoved);
   }
 

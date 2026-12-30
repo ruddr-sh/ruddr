@@ -714,6 +714,23 @@ void main() {
           );
 
           test(
+            'when an agent in another project opens #7 too and drops it as its two packages are held, and they\'re let go, '
+            'then both are prepared (S1003).',
+            () async {
+              final (pageId: _, :events) = await pulls.follow(7);
+              await held.untilBegun(2);
+              await openAndDropElsewhere(
+                pulls.world,
+                'https://github.com/acme/sleds/pull/7',
+              );
+              held.letAllGo();
+              await allCame(events);
+
+              expect(comingIn(events)!.prepared, 2);
+            },
+          );
+
+          test(
             'when #7\'s review is dropped as its two packages are held and #8\'s waits for its turn, '
             'then #8\'s begins.',
             () async {

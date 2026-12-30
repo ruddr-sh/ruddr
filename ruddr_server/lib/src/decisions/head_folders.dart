@@ -71,21 +71,24 @@ final class _HeadFolders {
   /// Has [layout]'s folder, at [path], made and its packages prepared, unless
   /// it's that already, or under way. With [made], it was just made so; with
   /// [resumes], it was by a server before, and only what that one left under
-  /// way is done.
-  void ask(
+  /// way is done. Returns whether that begins now: each review that reads it is
+  /// told how it goes from there. Where it doesn't, nothing more of it may come,
+  /// as where another review of the same head had it made: who asked tells where
+  /// it stands (S1003).
+  bool ask(
     String path,
     _HeadLayout layout, {
     bool made = false,
     bool resumes = false,
   }) {
-    if (_closed) return;
+    if (_closed) return false;
     _ClonesAtRest.neededAgain(path);
     final before = _folders[path];
     if (before != null &&
         before.layout.head == layout.head &&
         !before.failed &&
         !before.stopped) {
-      return;
+      return false;
     }
     final stood = !made && isThere(path, of: before);
     before?.stop();
@@ -96,6 +99,7 @@ final class _HeadFolders {
       made: made,
       resumes: resumes,
     );
+    return true;
   }
 
   /// Has the folder at [path] made once more where it couldn't be (S933).
@@ -107,7 +111,10 @@ final class _HeadFolders {
   void again(String path) {
     final before = _folders[path];
     if (_closed || before == null || !before.ended || before.stopped) return;
-    if (before.why != null) return ask(path, before.layout);
+    if (before.why != null) {
+      ask(path, before.layout);
+      return;
+    }
     if (!before.packages.any((package) => package.why != null)) return;
     _ClonesAtRest.neededAgain(path);
     final folder = _folders[path] = _HeadFolder(
