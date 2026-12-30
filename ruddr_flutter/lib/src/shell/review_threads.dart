@@ -160,13 +160,18 @@ ReviewThread? reviewThreadNamed(List<ReviewThread> threads, String? key) {
   return null;
 }
 
-/// The lines GitHub's [thread] stands on at the PR's head; none for one
-/// outdated, or on the whole file.
-CodeLines? _gitHubLinesOf(ReviewGitHubThread thread) {
+/// The lines GitHub's [thread] stands on at an end of the PR; none for one
+/// outdated, or on the whole file. GitHub calls its file by its name at the
+/// head on either side, and [review] calls the base's lines by the file's name
+/// there ([pathAt]; A730).
+CodeLines? _gitHubLinesOf(ReviewGitHubThread thread, Review? review) {
   final line = thread.line;
   if (thread.outdated || line == null) return null;
   return (
-    file: thread.path,
+    file: switch (review?.fileAt(thread.path)) {
+      final file? => pathAt(file, thread.side),
+      null => thread.path,
+    },
     first: thread.startLine ?? line,
     last: line,
     side: thread.side,
@@ -178,7 +183,7 @@ CodeLines? _gitHubLinesOf(ReviewGitHubThread thread) {
 /// none for one outdated, on no lines or on the whole file.
 CodeLines? reviewThreadLinesOf(ReviewThread thread, Review? review) =>
     switch (thread) {
-      ReviewThread(github: final github?) => _gitHubLinesOf(github),
+      ReviewThread(github: final github?) => _gitHubLinesOf(github, review),
       ReviewThread(:final note?) => codeLinesOf(note, review),
       _ => null,
     };
@@ -288,7 +293,7 @@ ReviewFile? reviewThreadPileOf(ReviewThread thread, Review? review) {
     final note = thread.note;
     return note == null ? null : outdatedFileOf(note, review);
   }
-  if (_gitHubLinesOf(github) != null) return null;
+  if (_gitHubLinesOf(github, review) != null) return null;
   return review.files
       .where(
         (each) =>
@@ -395,7 +400,7 @@ bool reviewThreadOpensAlone(ReviewThread thread, Review? review) {
     return note != null && opensAlone(note, review);
   }
   if (review == null) return false;
-  return switch (_gitHubLinesOf(github)) {
+  return switch (_gitHubLinesOf(github, review)) {
     (:final file, :final side, first: _, last: _) => !review.files.any(
       (each) => pathAt(each, side) == file,
     ),

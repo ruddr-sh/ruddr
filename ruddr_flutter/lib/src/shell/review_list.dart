@@ -2001,7 +2001,8 @@ class _ThreadRow extends ConsumerWidget {
       null => 'The review',
       (final first, final last, _) => linesNamed(first, last),
     };
-    final path = named?.$3 ?? github?.path;
+    // GitHub's by the name it gives its file, on the base's lines too (A730).
+    final path = github?.path ?? named?.$3;
     final file = path?.split('/').last;
     final since = outdated ? threadChangedSince(thread) : null;
     final open = reviewThreadOpen(thread);

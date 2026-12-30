@@ -3852,22 +3852,57 @@ final class ReviewService {
         'the commits force pushes replaced',
       );
     }
-    final text = await _git.show(source.folder, commit, local);
+    var own = file;
+    var text = await _git.show(source.folder, commit, local);
+    if (text == null) {
+      // Named as another commit of the review has it (A730).
+      if (await _nameAt(source, local, commit) case final there?) {
+        own = source.pathOf(there);
+        text = await _git.show(source.folder, commit, there);
+      }
+    }
     if (text == null) {
       throw DecisionService._invalid('$file isn\'t at ${_short(commit)}');
     }
     final lines = _linesIn(text);
     if (last > lines.length) {
       throw DecisionService._invalid(
-        '$file has ${lines.length} ${lines.length == 1 ? 'line' : 'lines'} at '
+        '$own has ${lines.length} ${lines.length == 1 ? 'line' : 'lines'} at '
         '${_short(commit)}',
       );
     }
     return {
-      'path': _pathOfLines(file, first, last),
+      'path': _pathOfLines(own, first, last),
       'element': lines.sublist(first - 1, last).join('\n'),
       'address': commit,
     };
+  }
+
+  /// What the file [local] of [source]'s folder, which [commit] doesn't have,
+  /// is called there: a rename git finds from there to the review's head
+  /// gave it this name, or one from the base by then took it (A730). Null for
+  /// neither.
+  Future<String?> _nameAt(_Source source, String local, String commit) async {
+    try {
+      Future<List<DiffFile>> renamedIn(String from, String to) async => [
+        for (final file in await _git.diff(
+          source.folder,
+          from,
+          to,
+          hunks: false,
+        ))
+          if (file.status == 'R') file,
+      ];
+      for (final file in await renamedIn(commit, source.at)) {
+        if (file.path == local) return file.from;
+      }
+      for (final file in await renamedIn(source.base, commit)) {
+        if (file.from == local) return file.path;
+      }
+      return null;
+    } on ReviewGitException {
+      return null;
+    }
   }
 
   /// The commits review [pageId] holds (S333), by sha, by the key of the
