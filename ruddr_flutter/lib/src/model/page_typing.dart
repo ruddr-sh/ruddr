@@ -126,11 +126,12 @@ class PageTyping extends ValueNotifier<PageTyped> {
     final opened = value.opened;
     if (opened == null || text == value.text) return opened;
     final was = _page;
-    final (:start, :end) = changedIn(was.text, text);
+    final now = _pageOf(text);
+    final (:start, :end) = now.since!;
     final (from, to) = (was.lineOf(start), was.lineOf(was.text.length - end));
     final (lines: (:first, :last), :held) = opened;
     if (from > last) return opened;
-    final by = TextLines(text).starts.length - was.starts.length;
+    final by = now.starts.length - was.starts.length;
     if (to < first) {
       return (lines: (first: first + by, last: last + by), held: held);
     }
@@ -145,25 +146,28 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// A save's answer, or another version's text with your changes on top of it:
   /// the caret stays where it stands in what's the same.
   set edits(MarkdownEdits value) {
-    _edits = value;
     final text = value.text;
     if (text != _page.text) {
       final was = this.value;
-      final (:start, :end) = changedIn(was.text, text);
+      final (:start, :end) = _pageOf(text).since!;
       final by = text.length - was.text.length;
       PagePlace moved(PagePlace at) => at.offset <= start
           ? at
           : at.offset >= was.text.length - end
           ? PagePlace(at.offset + by, cell: at.cell)
           : PagePlace.written(start);
-      this.value = PageTyped(
-        text,
-        moved(was.base),
-        moved(was.extent),
-        made: _madeIn(was, text),
-        opened: _openedAs(text),
+      _becomes(
+        PageTyped(
+          text,
+          moved(was.base),
+          moved(was.extent),
+          made: _madeIn(text),
+          opened: _openedAs(text),
+        ),
+        edits: value,
       );
     } else {
+      _edits = value;
       notifyListeners();
     }
   }
@@ -171,10 +175,18 @@ class PageTyping extends ValueNotifier<PageTyped> {
   PageText get page => _page;
   PageText _page;
 
+  /// The page that [text], what's about to be, makes: read once, as the key that makes
+  /// it asks where its lines stand before the page is that one.
+  PageText _pageOf(String text) => switch (_coming) {
+    final next? when identical(next.text, text) => next,
+    _ => _coming = PageText(text, mdx: mdx, before: _page),
+  };
+  PageText? _coming;
+
   /// The page's rows, and what names each, the same for as long as it stands,
-  /// whatever you type over it.
-  List<TypedRow> get rows => _rows;
-  late List<TypedRow> _rows;
+  /// whatever you type over it: the same list of names while no row comes or goes.
+  TypedRows get rows => _rows;
+  late TypedRows _rows;
   List<Object> get names => _names;
   late List<Object> _names;
   var _named = 0;
@@ -185,13 +197,18 @@ class PageTyping extends ValueNotifier<PageTyped> {
   Emphasis? _next;
 
   @override
-  set value(PageTyped now) {
+  set value(PageTyped now) => _becomes(now);
+
+  /// You typed [now], or another's text came under it, with your changes on it, the
+  /// [edits].
+  void _becomes(PageTyped now, {MarkdownEdits? edits}) {
     final text = now.text;
     final was = _page;
     if (text != was.text) {
-      _page = PageText(text, mdx: mdx, before: was);
-      _edits = _edits.typed(text);
+      _page = _pageOf(text);
+      _edits = edits ?? _editsFrom(was);
     }
+    _coming = null;
     // The columns of a table and the ground of a code block you typed in settle as
     // you leave it.
     _page = _page.settled(but: _page.placeOf(now.extent.offset)?.$1.card);
@@ -205,6 +222,22 @@ class PageTyping extends ValueNotifier<PageTyped> {
       _takesRows(now.made, opened);
     }
     super.value = _shown(now, opened);
+  }
+
+  /// Your changes, with what you typed since the page was [was].
+  MarkdownEdits _editsFrom(PageText was) {
+    final page = _page;
+    if (page.text.isEmpty) return _edits.typed('');
+    final (:start, :end) = page.since!;
+    final last = page.lineOf(page.text.length - end);
+    return _edits.retyped(
+      was.lineOf(start),
+      was.lineOf(was.text.length - end),
+      [
+        for (var line = page.lineOf(start); line <= last; line++)
+          page.lineAt(line),
+      ],
+    );
   }
 
   void _takesRows(Set<int> made, PageOpened? opened) {
@@ -236,9 +269,9 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// caret can be seen: at the edges of one that stands alone too.
   ({int at, PageThing thing})? _thingOn(int offset) {
     final line = _page.lineOf(offset);
-    for (final (at, row) in _rows.indexed) {
-      // A drawing's fences stand over its first line and under its last.
-      if (row.last < line - 1) continue;
+    // A drawing's fences stand over its first line and under its last.
+    for (var at = _rows.endingFrom(line - 1); at < _rows.length; at++) {
+      final row = _rows[at];
       if (row.first > line + 1) return null;
       for (final thing in _page.thingsOf(row)) {
         final (:from, :to, each: _, :first) = thing;
@@ -279,10 +312,10 @@ class PageTyping extends ValueNotifier<PageTyped> {
   ) {
     final (from: PagePlace(offset: from), to: PagePlace(offset: to)) = all;
     final line = _page.lineOf(from);
-    for (final (at, row) in _rows.indexed) {
+    for (var at = _rows.endingFrom(line); at < _rows.length; at++) {
+      final row = _rows[at];
       // The first of a drawing's lines stands under its fence.
       if (row.first > line + 1) return null;
-      if (row.last < line) continue;
       for (final thing in _page.thingsOf(row)) {
         if (thing.from == from && thing.to == to) return (at: at, thing: thing);
       }
@@ -366,8 +399,9 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// it: a letter's place, or the ends of the picture there.
   ({PagePlace from, PagePlace to}) _drawnAt(int offset) {
     final line = _page.lineOf(offset);
-    for (final row in _rows) {
-      if (row.first > line || row.last < line) continue;
+    for (var at = _rows.endingFrom(line); at < _rows.length; at++) {
+      final row = _rows[at];
+      if (row.first > line) break;
       for (final (:from, :to, each: _, first: _) in _page.thingsOf(row)) {
         if (from <= offset && offset <= to) {
           return (from: PagePlace.written(from), to: PagePlace.written(to));
@@ -409,31 +443,26 @@ class PageTyping extends ValueNotifier<PageTyped> {
 
   /// What names each of [rows]: at the head of the page and at its foot, those
   /// drawn as they were keep theirs; between the two, they keep them in order,
-  /// and those that came have their own.
-  List<Object> _namesOf(List<TypedRow> rows) {
+  /// and those that came have their own. With as many as there were, that's all of
+  /// them.
+  List<Object> _namesOf(TypedRows rows) {
+    if (rows.length == _rows.length) return _names;
     final olds = _rows;
     bool isSame(TypedRow row, TypedRow old) =>
         row.isMade == old.isMade &&
         (identical(row.part, old.part) || row.part.drawnAs(old.part));
-    final least = math.min(rows.length, olds.length);
-    var head = 0;
-    while (head < least && isSame(rows[head], olds[head])) {
+    var (from: head, :to, :was) = rows.since(olds);
+    while (head < math.min(to, was) && isSame(rows[head], olds[head])) {
       head++;
     }
-    var foot = 0;
-    while (foot < least - head &&
-        isSame(rows[rows.length - 1 - foot], olds[olds.length - 1 - foot])) {
-      foot++;
+    while (math.min(to, was) > head && isSame(rows[to - 1], olds[was - 1])) {
+      to--;
+      was--;
     }
-    final kept = olds.length - foot;
     return [
-      for (var at = 0; at < rows.length; at++)
-        if (at >= rows.length - foot)
-          _names[at - rows.length + olds.length]
-        else if (at < kept)
-          _names[at]
-        else
-          _named++,
+      ..._names.getRange(0, math.min(to, was)),
+      for (var came = was; came < to; came++) _named++,
+      ..._names.getRange(was, _names.length),
     ];
   }
 
@@ -456,14 +485,15 @@ class PageTyping extends ValueNotifier<PageTyped> {
   TypedCaret caretAt(PagePlace place) {
     final PagePlace(:offset) = place;
     final line = _page.lineOf(offset);
+    final first = _rows.endingFrom(line);
     (int, int)? near;
-    for (final (at, row) in _rows.indexed) {
+    for (var at = first - 1; at >= 0 && near == null; at--) {
+      final fields = _rows[at].fields;
+      if (fields.isNotEmpty) near = (at, fields.length - 1);
+    }
+    for (var at = first; at < _rows.length; at++) {
+      final row = _rows[at];
       if (near != null && row.first > line) break;
-      // One over it is asked for none of its letters' places.
-      if (row.last < line) {
-        if (row.fields.isNotEmpty) near = (at, row.fields.length - 1);
-        continue;
-      }
       final isOn = row.first <= line;
       final isOwn = row.fields.any((field) => field.has(place));
       for (final (each, field) in row.fields.indexed) {
@@ -557,9 +587,9 @@ class PageTyping extends ValueNotifier<PageTyped> {
   /// Has the caret stand at the first words on the file's [line], from 1, or on the
   /// nearest after it that has some.
   void moveToLine(int line) {
-    for (final row in _rows) {
-      if (row.last < line || row.fields.isEmpty) continue;
-      return moveTo(row.fields.first.placeAt(0));
+    for (var at = _rows.endingFrom(line); at < _rows.length; at++) {
+      final fields = _rows[at].fields;
+      if (fields.isNotEmpty) return moveTo(fields.first.placeAt(0));
     }
   }
 
@@ -759,11 +789,15 @@ class PageTyping extends ValueNotifier<PageTyped> {
       return _isOn(value.opened!.lines, place) ? _raw(from, to, '') : null;
     }
     // One that stands alone on the way is taken first, as by the key for a letter.
-    final isPast = _rows.any(
-      (row) =>
-          row.fields.isEmpty &&
-          _page.thingsOf(row).any((it) => from <= it.from && it.to <= to),
-    );
+    final last = _page.lineOf(to);
+    final isPast = _rows
+        .skip(_rows.endingFrom(_page.lineOf(from)))
+        .takeWhile((row) => row.first <= last)
+        .any(
+          (row) =>
+              row.fields.isEmpty &&
+              _page.thingsOf(row).any((it) => from <= it.from && it.to <= to),
+        );
     return isPast ? erase(forward: offset > at) : _make(cut(_page, from, to));
   }
 
@@ -826,7 +860,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
       moved(value.base),
       moved(value.extent),
       ends: value.ends,
-      made: _madeIn(value, text),
+      made: _madeIn(text),
       opened: _openedAs(text),
     );
   }
@@ -839,29 +873,30 @@ class PageTyping extends ValueNotifier<PageTyped> {
       made.text,
       made.base,
       made.extent,
-      made: _madeIn(value, made.text, caret: made.extent.offset, left: left),
+      made: _madeIn(made.text, caret: made.extent.offset, left: left),
       opened: opened ?? _openedAs(made.text),
     );
     return made.did;
   }
 
-  /// The blank lines you made that [text] still has, [was] the one before it; and
+  /// The blank lines you made that [text], what the page becomes, still has; and
   /// of those the caret stands on, or that all its words [left], each that is one.
-  static Set<int> _madeIn(PageTyped was, String text, {int? caret, int? left}) {
-    final now = TextLines(text);
+  Set<int> _madeIn(String text, {int? caret, int? left}) {
+    final PageTyped(:made) = value;
+    final was = _page;
+    final now = text == was.text ? was : _pageOf(text);
     final own = {
       for (final line in [if (caret != null) now.lineOf(caret), ?left])
-        if (PageText.isBlankLine(now.lineAt(line))) line,
+        if (now.isBlank(line)) line,
     };
-    if (text == was.text || was.made.isEmpty) return {...was.made, ...own};
-    final old = TextLines(was.text);
-    final (:start, :end) = changedIn(was.text, text);
-    final by = now.starts.length - old.starts.length;
+    if (identical(now, was) || made.isEmpty) return {...made, ...own};
+    final (:start, :end) = now.since!;
+    final by = now.starts.length - was.starts.length;
     return {
-      for (final line in was.made)
-        if (old.endOf(line) <= start)
+      for (final line in made)
+        if (was.endOf(line) <= start)
           line
-        else if (old.starts[line - 1] >= was.text.length - end)
+        else if (was.starts[line - 1] >= was.text.length - end)
           line + by,
       ...own,
     };

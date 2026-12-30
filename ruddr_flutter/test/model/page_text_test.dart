@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/markdown_file.dart' show FileLines;
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
@@ -57,6 +59,13 @@ List<String> _reads(Iterable<(FileLines, PageBlock)> rows) => [
     '${lines.first}-${lines.last} ${block.block.runtimeType} '
         '${[for (final words in block.words) words.text].join(' / ')}',
 ];
+
+/// What each of [rows] reads as, and where in the file it and its letters stand.
+String _stands(List<TypedRow> rows) => [
+  for (final row in rows)
+    '${row.first}-${row.last} ${row.kind.name} ${row.block.runtimeType} '
+        '${[for (final field in row.fields) '${field.text}@${field.fileAt(0)}-${field.fileAt(field.length)}'].join(' / ')}',
+].join('\n');
 
 void main() {
   test('Given a file of three sections, '
@@ -515,4 +524,49 @@ void main() {
       });
     },
   );
+
+  test('Given a file with each kind of block a page draws, '
+      'when letters, lines and blocks are typed and taken out all over it, '
+      'then after each its rows are those of its whole text read anew.', () {
+    const puts = [
+      'a',
+      ' ',
+      '\n',
+      '\n\n',
+      '- ',
+      '  ',
+      '# ',
+      '> ',
+      '1. ',
+      '**',
+      '\n```\n',
+      '\n---\n',
+      '\n\nOne.\n\n- two\n  - three\n\n',
+      '\n| a | b |\n| --- | --- |\n| c | d |\n',
+    ];
+    final random = math.Random(790);
+    var page = PageText(_harbor);
+    String? wrong;
+
+    for (var edit = 0; edit < 600 && wrong == null; edit++) {
+      final was = edit % 40 == 0 ? _harbor : page.text;
+      final at = random.nextInt(was.length + 1);
+      final text = random.nextInt(3) > 0
+          ? was.replaceRange(at, at, puts[random.nextInt(puts.length)])
+          : was.replaceRange(
+              at,
+              math.min(was.length, at + 1 + random.nextInt(30)),
+              '',
+            );
+      page = PageText(text, before: page);
+      final made = {
+        for (var line = 1; line <= page.starts.length; line++)
+          if (page.isBlank(line) && random.nextBool()) line,
+      };
+      final whole = PageText(text).rowsWith(made);
+      if (_stands(page.rowsWith(made)) != _stands(whole)) wrong = text;
+    }
+
+    expect(wrong, isNull);
+  });
 }

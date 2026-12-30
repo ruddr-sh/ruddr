@@ -31,8 +31,22 @@ typedef PageRowBody =
 class PageRowPlaces {
   final _list = GlideRows();
   ScrollController? _scroll;
-  var _rows = const <Key, PageRowDrawn>{};
+  var _rows = <Key, PageRowDrawn>{};
   var _left = 0.0;
+
+  /// Those of its rows that became others where they stand since its list was last
+  /// built; and how many times any did, by which each draws itself again.
+  final _redrawn = <Key, PageRowDrawn>{};
+  final _redraws = ValueNotifier(0);
+
+  /// Has each of [rows] draw itself again where it stands, as a letter typed in one
+  /// does: none of the page's comes or goes, so its list isn't built again for them.
+  void redraws(Iterable<PageRowDrawn> rows) {
+    for (final row in rows) {
+      _rows[ValueKey(row.id)] = _redrawn[ValueKey(row.id)] = row;
+    }
+    _redraws.value++;
+  }
 
   /// How its rows are set, and how wide they stand, as its list was last built;
   /// no look before that.
@@ -61,6 +75,12 @@ class PageRowPlaces {
       _ => null,
     };
   }
+
+  /// The names of the rows its list has built, down the page: those in sight, and a few
+  /// past them.
+  Iterable<Object> get built => [
+    for (final (:id, top: _, height: _) in _list.laidOut) ?_rows[id]?.id,
+  ];
 
   /// The row [at] is on, and where in it; over the first or under the last, that
   /// one, [at] past its edge, as beside a row's words. Null with no row.
@@ -177,6 +197,7 @@ class PageRows extends HookWidget {
                   kept,
                 _ => _PageRow(
                   key: ValueKey(row.id),
+                  places: places,
                   row: row,
                   look: look,
                   across: across,
@@ -186,6 +207,7 @@ class PageRows extends HookWidget {
           };
           places
             .._scroll = scroll
+            .._redrawn.clear()
             .._rows = {for (final row in rows) ValueKey(row.id): row}
             .._look = look
             .._across = across
@@ -225,16 +247,18 @@ class PageRows extends HookWidget {
 }
 
 /// A row of a page in its place, as tall as its look says: again as its pictures
-/// come.
+/// come, and as it becomes another there ([PageRowPlaces.redraws]).
 class _PageRow extends HookWidget {
   const _PageRow({
-    super.key,
+    required ValueKey<Object> super.key,
+    required this.places,
     required this.row,
     required this.look,
     required this.across,
     required this.bodyOf,
   });
 
+  final PageRowPlaces places;
   final PageRowDrawn row;
   final PageLook look;
   final double across;
@@ -242,6 +266,10 @@ class _PageRow extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
+    final row = useListenableSelector(
+      places._redraws,
+      () => places._redrawn[key] ?? this.row,
+    );
     final pictures = look.pictures;
     useListenableSelector(pictures, () => pictures?.drawnFrom(row));
     return SizedBox(

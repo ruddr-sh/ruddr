@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/shell/message_text.dart' show ListMark;
 import 'package:ruddr_flutter/src/shell/page_blocks.dart';
 import 'package:ruddr_flutter/src/shell/page_drawn.dart';
+import 'package:ruddr_flutter/src/shell/page_find.dart' show PageFindOver;
 import 'package:ruddr_flutter/src/shell/page_pictures.dart' show PagePictures;
 import 'package:ruddr_flutter/src/shell/page_rows.dart' show PageRows;
 import 'package:ruddr_flutter/src/shell/page_web.dart';
@@ -49,7 +50,7 @@ typedef ReadPage = ({DrawnSurface surface, List<PageEvent> told});
 
 /// Shows the page that [text] is, read from its top, in a window [width] by
 /// [height], its pictures from [pictures]; [onLines], a file's of Files', whose
-/// notes are on its lines.
+/// notes are on its lines; with its own Find over it, shut, where it [finds].
 Future<ReadPage> readPage(
   WidgetTester tester,
   String text, {
@@ -57,6 +58,7 @@ Future<ReadPage> readPage(
   double height = 700,
   PagePictures? pictures,
   bool onLines = false,
+  bool finds = false,
 }) async {
   tester.view
     ..physicalSize = Size(width, height)
@@ -74,7 +76,14 @@ Future<ReadPage> readPage(
       overrides: [onPhoneProvider.overrideWithValue(startsOnPhone(tester))],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: Builder(builder: surface.build),
+        home: finds
+            ? Stack(
+                children: [
+                  Positioned.fill(child: Builder(builder: surface.build)),
+                  PageFindOver(page: surface, zoom: 1),
+                ],
+              )
+            : Builder(builder: surface.build),
       ),
     ),
   );

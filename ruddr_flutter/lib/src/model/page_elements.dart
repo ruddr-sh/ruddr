@@ -11,6 +11,7 @@ import 'page_changes.dart';
 import 'page_quote.dart';
 import 'page_selector.dart';
 import 'page_text.dart' show PageText, TypedRow;
+import 'page_work.dart';
 import 'quoted_words.dart';
 import 'review.dart' show CodeSide;
 
@@ -69,11 +70,21 @@ final class PageElement {
     path.substring(path.lastIndexOf('(') + 1, path.length - 1),
   );
 
+  /// How many elements it stands in.
+  late final int depth = _in == null ? 0 : _in.depth + 1;
+
   /// Its words as that page's script reads them: each run of whitespace one
-  /// space, its first 300 characters.
+  /// space, its first 300 characters. None but its own parts are asked for theirs.
   late final String text = () {
-    final words = _page._words.text.substring(_start, _end).trim();
-    return words.length <= _most ? words : words.substring(0, _most);
+    final read = _WordsRead();
+    for (
+      var place = from;
+      place < _to && read.length <= PageElements._most;
+      place++
+    ) {
+      _page._writes(place, read, names: place > from || tag == 'blockquote');
+    }
+    return PageElements._cut(read.text);
   }();
 
   /// Where its words start and end in the page's own.
@@ -85,8 +96,6 @@ final class PageElement {
   }
 
   int get _end => _to == from ? 0 : _page._words.places[to - 1].end;
-
-  static const _most = 300;
 
   @override
   String toString() => 'PageElement($path, $from to $to)';
@@ -101,6 +110,28 @@ List<RenderedElement> renderedMarkdownOf(String text, {bool mdx = false}) =>
 /// it, and of each of them a list of stretches for each of its texts, none for a
 /// note on a whole element.
 typedef PageNoted = ({PageElement element, List<List<List<Stretch>>>? words});
+
+/// Words as a page's script reads them: each run of whitespace one space, with none at
+/// their start.
+final class _WordsRead {
+  final _text = StringBuffer();
+  var _isSpaced = true;
+
+  String get text => _text.toString();
+  int get length => _text.length;
+
+  void write(String words) {
+    for (final unit in words.codeUnits) {
+      final blank = isBlank(unit);
+      if (blank && _isSpaced) continue;
+      _text.writeCharCode(blank ? 0x20 : unit);
+      _isSpaced = blank;
+    }
+  }
+
+  static bool isBlank(int unit) =>
+      unit == 0x20 || unit >= 0x09 && unit <= 0x0d || unit == 0xa0;
+}
 
 /// An item's place in its list, from 1, of how many; and how many lists it's in,
 /// its own the last.
@@ -160,40 +191,43 @@ final class PageElements {
   /// stand among them, [over] with the name of the alert it begins.
   late final ({String text, List<({int over, int at, int end})> places})
   _words = () {
-    final text = StringBuffer();
-    var spaced = true;
-    void write(String words) {
-      for (final unit in words.codeUnits) {
-        final blank = _isBlank(unit);
-        if (blank && spaced) continue;
-        text.writeCharCode(blank ? 0x20 : unit);
-        spaced = blank;
-      }
-    }
-
-    final places = <({int over, int at, int end})>[];
-    for (final (place, part) in _parts.indexed) {
-      final block = part.block;
-      // Its lines stand in elements of their own, with nothing between them.
-      final goesOn =
-          place > 0 &&
-          block.block is MarkdownCodeLine &&
-          _parts[place - 1].card == part.card;
-      if (!goesOn) write(' ');
-      final over = text.length;
-      if (block.alert case final alert?) write('${alert.label} ');
-      final at = text.length;
-      write(_wordsOf(part));
-      places.add((over: over, at: at, end: text.length));
-    }
-    return (text: text.toString(), places: places);
+    final read = _WordsRead();
+    final places = [
+      for (var place = 0; place < _parts.length; place++)
+        _writes(place, read, names: true),
+    ];
+    return (text: read.text, places: places);
   }();
 
-  static String _wordsOf(PagePart part) =>
-      [for (final each in part.block.words) each.text].join(' ');
+  /// Writes the words of the part at [place] in [read], after those of the one before
+  /// it, with the name of the alert it begins where it [names] that; and says where they
+  /// stand there.
+  ({int over, int at, int end}) _writes(
+    int place,
+    _WordsRead read, {
+    required bool names,
+  }) {
+    final part = _parts[place];
+    final block = part.block;
+    // Its lines stand in elements of their own, with nothing between them.
+    final goesOn =
+        place > 0 &&
+        block.block is MarkdownCodeLine &&
+        _parts[place - 1].card == part.card;
+    if (!goesOn) read.write(' ');
+    final over = read.length;
+    if (names) {
+      if (block.alert case final alert?) read.write('${alert.label} ');
+    }
+    final at = read.length;
+    read.write(_wordsOf(part));
+    return (over: over, at: at, end: read.length);
+  }
 
-  static bool _isBlank(int unit) =>
-      unit == 0x20 || unit >= 0x09 && unit <= 0x0d || unit == 0xa0;
+  static String _wordsOf(PagePart part) {
+    assert(worksThrough(PageWork.rows, 1));
+    return [for (final each in part.block.words) each.text].join(' ');
+  }
 
   /// Where the character at [at] of the words of the part at [place], as it says
   /// them, stands among the page's own.
@@ -202,7 +236,7 @@ final class PageElements {
     var stands = from;
     var spaced = from == 0 || _words.text.codeUnitAt(from - 1) == 0x20;
     for (final unit in _wordsOf(_parts[place]).codeUnits.take(at)) {
-      final blank = _isBlank(unit);
+      final blank = _WordsRead.isBlank(unit);
       if (!(blank && spaced)) stands++;
       spaced = blank;
     }
@@ -211,6 +245,29 @@ final class PageElements {
 
   /// The element a note on the part at [place] is on: the block it draws.
   PageElement of(int place) => _on[place];
+
+  /// The element of [tag] that the part at [place] is in, the one nearest to as many
+  /// deep as [depth]; the block it draws, where it's in none.
+  PageElement likest(int place, {required String tag, required int depth}) {
+    int off(PageElement on) => (on.depth - depth).abs();
+    PageElement? found;
+    for (PageElement? on = of(place); on != null; on = on._in) {
+      if (on.tag == tag && (found == null || off(on) < off(found))) found = on;
+    }
+    return found ?? of(place);
+  }
+
+  /// What the element that [part] draws says ([PageElement.text]).
+  static String textOf(PagePart part) =>
+      _cut((_WordsRead()..write(_wordsOf(part))).text);
+
+  static String _cut(String text) {
+    final words = text.trim();
+    return words.length <= _most ? words : words.substring(0, _most);
+  }
+
+  /// The most of an element's words that are its text.
+  static const _most = 300;
 
   /// The place in its list of the item that the part at [place] begins, the
   /// innermost; null for one that begins none.
@@ -559,19 +616,28 @@ final class PageElements {
 
   /// Where [words] stand in the parts [from] one up to another, [to].
   List<List<List<Stretch>>> stretchesIn(int from, int to, QuotedWords words) =>
-      stretchesOf(
-        [
-          for (final part in _parts.getRange(from, to))
-            (
-              part: part,
-              pieces: [
-                for (final each in part.block.words) each.read(PageWord.stays),
-              ],
-            ),
-        ],
-        words,
-        CodeSide.head,
-      );
+      stretchesAmong(_parts.getRange(from, to), words);
+
+  /// Where [words] stand in [parts], some of a page's one after another.
+  static List<List<List<Stretch>>> stretchesAmong(
+    Iterable<PagePart> parts,
+    QuotedWords words,
+  ) {
+    assert(worksThrough(PageWork.rows, parts.length));
+    return stretchesOf(
+      [
+        for (final part in parts)
+          (
+            part: part,
+            pieces: [
+              for (final each in part.block.words) each.read(PageWord.stays),
+            ],
+          ),
+      ],
+      words,
+      CodeSide.head,
+    );
+  }
 
   void _read() {
     const page = 'html > body:nth-child(2) > main:nth-child(1)';

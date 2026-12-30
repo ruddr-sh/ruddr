@@ -73,10 +73,11 @@ class FoundWords extends StatelessWidget {
   final FindWords? words;
   final String? item;
 
-  /// All that the thing says, where a Find finds only one that holds every word
-  /// it looks for, as a line of a check's log (A750): none of its words is lit
-  /// in one that doesn't. Null for a thing whose words are lit as they are.
-  final String? whole;
+  /// All that the thing says, asked while a Find looks for something, where it finds
+  /// only one that holds every word it looks for, as a line of a check's log (A750):
+  /// none of its words is lit in one that doesn't. Null for a thing whose words are
+  /// lit as they are.
+  final String Function()? whole;
   final int skips;
   final Widget child;
 
@@ -86,7 +87,9 @@ class FoundWords extends StatelessWidget {
     final looked = words ?? scope?.words;
     final whole = this.whole;
     return _Lit(
-      words: whole == null || (looked?.heldBy(whole) ?? false) ? looked : null,
+      words: whole == null || (looked?.heldBy(whole()) ?? false)
+          ? looked
+          : null,
       on: item != null && (scope?.on?.itemId ?? scope?.onId) == item,
       skips: skips,
       duration: Motion.of(context).short,

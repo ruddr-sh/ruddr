@@ -21,7 +21,8 @@ import '../model/page_change.dart' show PageBlock, PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_elements.dart';
 import '../model/page_heard.dart';
-import '../model/page_text.dart' show PagePlace, PageThing, TypedKind, TypedRow;
+import '../model/page_text.dart'
+    show PagePlace, PageThing, RowsChange, TypedKind, TypedRow, TypedRows;
 import '../model/page_typing.dart';
 import '../model/phone_platform.dart' show isPhone;
 import '../theme/palette.dart';
@@ -161,23 +162,73 @@ class PageField extends StatefulWidget {
 /// it's drawn as it was, whatever else of its code block or its table changed: its
 /// list draws it no more.
 final class TypedRowsDrawn {
-  List<TypedRow>? _of;
-  PageLook? _by;
-  var _rows = const <PageRowRead>[];
-  var _named = const <Object, PageRowRead>{};
+  TypedRows? _of;
+  List<Object>? _names;
+  var _rows = <PageRowRead>[];
 
-  /// [typing]'s, as [look] draws them; none before its list is laid out.
+  /// Those that became others in the same list as it was last asked for, each at its
+  /// place, and what it was; and those that are still to draw themselves again.
+  List<({int at, PageRowRead was})> get changed => _changed;
+  var _changed = const <({int at, PageRowRead was})>[];
+  final _untold = <Object, PageRowRead>{};
+
+  /// Where some came or went as it was last asked for; null where none did.
+  RowsChange? get came => _came;
+  RowsChange? _came;
+
+  /// [typing]'s, as its list's [look] draws them, none before it's laid out: the same
+  /// list for as long as no row comes or goes, one that changes in its own place there.
   List<PageRowRead> of(PageTyping typing, PageLook? look) {
-    if (identical(typing.rows, _of) && identical(look, _by)) return _rows;
-    _of = typing.rows;
-    _by = look;
-    final names = typing.names;
-    _rows = [
-      for (final (at, row) in typing.rows.indexed)
-        _drawnAs(rowOf(row, names[at]), _named[names[at]], look),
+    final PageTyping(:rows, :names) = typing;
+    final was = _of;
+    if (identical(rows, was)) return _rows;
+    final (:from, :to, was: end) = was == null
+        ? (from: 0, to: rows.length, was: 0)
+        : rows.since(was);
+    _of = rows;
+    _changed = const [];
+    _came = null;
+    if (identical(names, _names)) {
+      _changed = [];
+      for (var at = from; at < to; at++) {
+        final was = _rows[at];
+        final row = _drawnAs(rowOf(rows[at], names[at]), was, look);
+        if (identical(row, was)) continue;
+        _changed.add((at: at, was: was));
+        _rows[at] = _untold[row.id] = row;
+      }
+      return _rows;
+    }
+    _names = names;
+    _untold.clear();
+    final olds = {for (final row in _rows.getRange(from, end)) row.id: row};
+    final own = [
+      for (var at = from; at < to; at++)
+        _drawnAs(rowOf(rows[at], names[at]), olds[names[at]], look),
     ];
-    _named = {for (final row in _rows) row.id: row};
-    return _rows;
+    // Of those read again, the ones at each end that are drawn as they were.
+    final least = math.min(to, end) - from;
+    var head = 0, foot = 0;
+    while (head < least && identical(own[head], _rows[from + head])) {
+      head++;
+    }
+    while (foot < least - head &&
+        identical(own[own.length - 1 - foot], _rows[end - 1 - foot])) {
+      foot++;
+    }
+    _came = (from: from + head, to: to - foot, was: end - foot);
+    return _rows = [
+      ..._rows.getRange(0, from),
+      ...own,
+      ..._rows.getRange(end, _rows.length),
+    ];
+  }
+
+  /// The rows that are still to draw themselves again, which do from now on.
+  List<PageRowRead> tells() {
+    final all = [..._untold.values];
+    _untold.clear();
+    return all;
   }
 
   static PageRowRead _drawnAs(
@@ -205,7 +256,6 @@ class _PageFieldState extends State<PageField>
   @override
   void initState() {
     super.initState();
-    _listed = _typing.rows;
     _beginSteps();
     _typing.addListener(_changed);
     widget.focus.addListener(_focused);
@@ -245,7 +295,6 @@ class _PageFieldState extends State<PageField>
       old.typing.removeListener(_changed);
       _typing.addListener(_changed);
       _forget();
-      _listed = _typing.rows;
       _goal = null;
       _composing = TextRange.empty;
       _steps.dispose();
@@ -276,10 +325,10 @@ class _PageFieldState extends State<PageField>
 
   // The rows, and where their letters stand.
 
-  /// The rows as the list last had them, and as they're drawn.
-  late List<TypedRow> _listed;
+  /// The rows as they're drawn, and as the list last had them.
   late final _ownDrawn = TypedRowsDrawn();
   TypedRowsDrawn get _drawn => widget.drawn ?? _ownDrawn;
+  List<PageRowRead>? _listed;
 
   /// How they're set and how wide they stand, once they are.
   PageLook get _look => _where.look!;
@@ -287,14 +336,13 @@ class _PageFieldState extends State<PageField>
 
   /// Where each name's row stands among them.
   Map<Object, int> get _places {
-    if (identical(_placesFor, _typing.rows)) return _placesNow;
-    _placesFor = _typing.rows;
-    return _placesNow = {
-      for (final (at, name) in _typing.names.indexed) name: at,
-    };
+    final names = _typing.names;
+    if (identical(_placesFor, names)) return _placesNow;
+    _placesFor = names;
+    return _placesNow = {for (final (at, name) in names.indexed) name: at};
   }
 
-  List<TypedRow>? _placesFor;
+  List<Object>? _placesFor;
   var _placesNow = const <Object, int>{};
 
   TypedCaret get _caret {
@@ -644,11 +692,27 @@ class _PageFieldState extends State<PageField>
     _tell();
     _stepped();
     _blinks();
-    if (!identical(_listed, _typing.rows)) {
-      setState(() => _listed = _typing.rows);
-    }
+    _lists();
     // Another version came under them.
     if (_asks != null) _asked();
+  }
+
+  /// Has the list the rows as they are now: built again as any comes or goes; else one
+  /// that changed draws itself again.
+  void _lists() {
+    if (!identical(_drawn.of(_typing, _where.look), _listed)) {
+      return setState(() {});
+    }
+    if (_shown != null) return;
+    final changed = _drawn.tells();
+    if (changed.isNotEmpty) _where.redraws(changed);
+  }
+
+  /// The rows for the list to be built with.
+  List<PageRowRead> _listing() {
+    final rows = _listed = _drawn.of(_typing, _where.look);
+    _drawn.tells();
+    return rows;
   }
 
   /// Does [edit], says what it did, and brings the caret into sight.
@@ -2099,7 +2163,7 @@ class _PageFieldState extends State<PageField>
                 child: NotificationListener<ScrollNotification>(
                   onNotification: _fingers.scrolls,
                   child: widget.list(
-                    _shown ?? _drawn.of(_typing, _where.look),
+                    _shown ?? _listing(),
                     _shown == null ? _bodyOf : _changeOf,
                     // What you type comes at once: a page glides only as you read
                     // it, your changes too.
