@@ -11,6 +11,7 @@ import '../model/decision.dart';
 import '../model/page.dart';
 import '../model/project.dart' show Project;
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
 import '../widgets/reported.dart';
@@ -29,8 +30,9 @@ import 'time.dart';
 // reviewed, Send notes, its notes turned to At once or back, a waiting note
 // deleted, and an answer made the draft or a draft deleted; and Ignore on a
 // pull request's row,
-// or Bring back (A663). Each is an act of yours ([Acts]): drawn as done until
-// the server tells it so, taken back with the server's words where it
+// or Bring back (A663); and what you do to a pull request on GitHub, or to a
+// thread of its there (A787). Each is an act of yours ([Acts]): drawn as done
+// until the server tells it so, taken back with the server's words where it
 // refuses.
 
 /// [page]'s review as your mark on [changes] makes it, by their ids, or with
@@ -86,6 +88,17 @@ Touch<Review> markingTests(
       },
   shows: (held) => file.marksStand(calls, held.state, marked: marked),
 );
+
+/// What ✓ on a GitHub thread says it does, where GitHub lets you resolve it
+/// there, and on one you had resolved here alone; what it says it did; and what
+/// opens it there again (page 156).
+const resolveOnGitHubLabel = 'Resolve on GitHub';
+const resolveOnGitHubTooLabel = 'Resolve on GitHub too';
+const resolvedOnGitHub = 'Resolved on GitHub';
+const openOnGitHubLabel = 'Open again on GitHub';
+
+/// What ✓ says it does on one GitHub doesn't let you resolve.
+const resolveHereLabel = 'Resolve here';
 
 /// Pull request [number] of the repository whose acts [on] holds
 /// ([pullActsProvider]) as Ignore makes it, its pin gone, or, with [ignored]
@@ -680,6 +693,186 @@ class PageActions {
       _ignoredSaid = null;
     }
     _ignore(project, number, ignored: false, pressed: bringBackLabel);
+  }
+
+  // ---- What you do to a pull request on GitHub (A787; review.md, *A pull
+  // request's own actions stand where each shows*), wherever it's offered.
+
+  /// How the pull request [on] says stands on GitHub, as [makes] makes it, in
+  /// its review or on its row, until the server tells one that [shows], or,
+  /// once it answered, one that [reads] otherwise than it did then.
+  Touch<Object> _pullStands(
+    PullPlace on, {
+    required PullStanding Function(PullStanding standing) makes,
+    required bool Function(PullStanding standing) shows,
+    required Object? Function(PullStanding standing) reads,
+  }) {
+    // One that isn't read stands as it does.
+    bool shown(PullStanding? standing) => standing == null || shows(standing);
+    Object? read(PullStanding? standing) =>
+        standing == null ? null : reads(standing);
+    switch (on) {
+      case PullOfReview(:final page):
+        return Touch<Review>(
+          reviewActs,
+          page,
+          makes: (review) => switch (review.pullStanding) {
+            final standing? => review.withPullStanding(makes(standing)),
+            null => review,
+          },
+          shows: (review) => shown(review.pullStanding),
+          reads: (review) => read(review.pullStanding),
+        );
+      case PullOfProject(:final project, :final number):
+        final gitHub = _ref.read(projectGitHubProvider(project));
+        return Touch<PullRequest>(
+          _ref.read(pullActsProvider((project, gitHub))),
+          number,
+          makes: (row) => switch (row.standing) {
+            final standing? => row.standingAs(makes(standing)),
+            null => row,
+          },
+          shows: (row) => shown(row.standing),
+          reads: (row) => read(row.standing),
+        );
+    }
+  }
+
+  /// [act] on pull request [number], which [on] says, from its state's menu:
+  /// its draft made ready, turned back into one, or opened again. It stands so
+  /// from the frame you press it, and as it stood once GitHub refuses it, the
+  /// toast saying why in GitHub's words. Its close asks first, and goes from
+  /// its own card.
+  void movePull(
+    PullPlace on,
+    PullAct act, {
+    required int number,
+    required String pressed,
+  }) => _act(
+    on,
+    [
+      _pullStands(
+        on,
+        makes: (standing) => standing.after(act),
+        shows: (standing) => standing.standsBy(act),
+        reads: (standing) => standing.state,
+      ),
+    ],
+    (backend) => backend.movePull(on, act),
+    pressed: '$pressed #$number',
+    doing: 'while changing how a pull request stands',
+  );
+
+  /// Takes back the ask for [reviewer]'s review of the pull request [on] says:
+  /// it's gone from the frame you press ✕, and back once GitHub refuses it.
+  void takeAskBack(PullPlace on, PullReviewer reviewer) => _act(
+    on,
+    [
+      _pullStands(
+        on,
+        makes: (standing) =>
+            standing.withoutAsk(reviewer.name, team: reviewer.team),
+        shows: (standing) => !standing.reviewers.any(
+          (each) =>
+              each.asked && each.isCalled(reviewer.name, team: reviewer.team),
+        ),
+        reads: (standing) => standing.reviewers
+            .where((each) => each.isCalled(reviewer.name, team: reviewer.team))
+            .firstOrNull,
+      ),
+    ],
+    (backend) => backend.takeAskBack(on, reviewer.name, team: reviewer.team),
+    pressed: "Take back ${reviewer.name}'s review",
+    doing: 'while taking back an ask for a review',
+  );
+
+  /// ✓ on GitHub's thread [thread], by its first comment's id, in PR review
+  /// [page] (page 156, rule 5): it's resolved on GitHub, and your talk in it
+  /// here with it, from the frame you press it, and the toast says so, with
+  /// Undo, which opens both again. With [onGitHubAlone], for one you had
+  /// resolved here before, your talk stands resolved here through both.
+  void resolveOnGitHub(PageId page, int thread, {bool onGitHubAlone = false}) {
+    final toast = _ref.read(menuToastProvider.notifier);
+    _moveOnGitHub(
+      page,
+      thread,
+      resolved: true,
+      onGitHubAlone: onGitHubAlone,
+      pressed: onGitHubAlone ? resolveOnGitHubTooLabel : resolveOnGitHubLabel,
+    );
+    toast.show(
+      resolvedOnGitHub,
+      action: (
+        label: 'Undo',
+        onTap: () => _moveOnGitHub(
+          page,
+          thread,
+          resolved: false,
+          onGitHubAlone: onGitHubAlone,
+          pressed: openOnGitHubLabel,
+        ),
+      ),
+    );
+  }
+
+  /// Opens GitHub's thread [thread] of PR review [page] again there, and your
+  /// talk in it here with it.
+  void openOnGitHub(PageId page, int thread) => _moveOnGitHub(
+    page,
+    thread,
+    resolved: false,
+    onGitHubAlone: false,
+    pressed: openOnGitHubLabel,
+  );
+
+  void _moveOnGitHub(
+    PageId page,
+    int thread, {
+    required bool resolved,
+    required bool onGitHubAlone,
+    required String pressed,
+  }) {
+    // Your talk in it, which goes with it.
+    final note = switch (_ref.read(pageViewProvider(page)).value) {
+      final view? when !onGitHubAlone => notesInGitHub(view.notes)[thread],
+      _ => null,
+    };
+    _act(
+      (page, thread),
+      [
+        Touch<Review>(
+          reviewActs,
+          page,
+          makes: (review) => switch (review.github) {
+            final github? => switch (github.threadOf(thread)) {
+              final on? => review.withGitHub(
+                github.withThread(
+                  on.standingResolved(resolved, by: github.login),
+                ),
+              ),
+              null => review,
+            },
+            null => review,
+          },
+          shows: (review) =>
+              (review.github?.threadOf(thread)?.resolved ?? resolved) ==
+              resolved,
+        ),
+        if (note != null)
+          resolved
+              ? resolvingNote(page, note.id, at: _now())
+              : writingIn(page, note.id),
+      ],
+      (backend) => backend.resolveOnGitHub(
+        page,
+        thread,
+        resolved: resolved,
+        onGitHubAlone: onGitHubAlone,
+      ),
+      pressed: pressed,
+      doing: 'while moving a thread on GitHub',
+      what: thread,
+    );
   }
 
   void _ignore(

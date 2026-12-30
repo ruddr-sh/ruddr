@@ -45,6 +45,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_arrival.dart';
@@ -3331,6 +3332,13 @@ final class ServerBackend implements Backend {
         case wire.ReviewEvent(kind: wire.ReviewEventKind.checks, :final checks?)
             when shown == null:
           return arrivals.comes(checks: reviewChecksOf(checks));
+        // How it stands on GitHub, before them too (S1006).
+        case wire.ReviewEvent(
+              kind: wire.ReviewEventKind.standing,
+              :final standing,
+            )
+            when shown == null:
+          return arrivals.comes(pullStanding: pullStandingOf(standing));
         case wire.ReviewEvent(
           kind: wire.ReviewEventKind.snapshot || wire.ReviewEventKind.head,
           :final view?,
@@ -3348,7 +3356,10 @@ final class ServerBackend implements Backend {
               .withChecks(switch (event.checks) {
                 final checks? => reviewChecksOf(checks),
                 null => shown?.checks,
-              });
+              })
+              .withPullStanding(
+                pullStandingOf(event.standing) ?? shown?.pullStanding,
+              );
         // A new head, told by what moved of the view and of its state since
         // those told before it (S665).
         case wire.ReviewEvent(
@@ -3362,7 +3373,8 @@ final class ServerBackend implements Backend {
           review = head
               .keepingCodeOf(shown, told: before)
               .withGitHub(shown.github)
-              .withChecks(shown.checks);
+              .withChecks(shown.checks)
+              .withPullStanding(shown.pullStanding);
           // The commits of lines that stay were on their way at the ends
           // before: read again at these.
           for (final path in review!.written.coming) {
@@ -3399,6 +3411,15 @@ final class ServerBackend implements Backend {
             )
             when shown != null:
           final given = shown.withChecksMoved(reviewChecksMoveOf(checksMove));
+          if (identical(given, shown)) return;
+          review = given;
+        // How its PR stands on GitHub, whole, as it moves (S1006).
+        case wire.ReviewEvent(
+              kind: wire.ReviewEventKind.standing,
+              :final standing,
+            )
+            when shown != null:
+          final given = shown.withPullStanding(pullStandingOf(standing));
           if (identical(given, shown)) return;
           review = given;
         default:
@@ -3775,6 +3796,31 @@ final class ServerBackend implements Backend {
     int number, {
     required bool ignored,
   }) => _api.ignorePullRequest(project.value, number, ignored);
+
+  @override
+  Future<void> movePull(PullPlace on, PullAct act, {String? word}) =>
+      _api.movePull(wirePullPlace(on), wirePullAct(act), word: word);
+
+  @override
+  Future<void> askForReview(
+    PullPlace on, {
+    List<String> people = const [],
+    List<String> teams = const [],
+  }) => _api.askForReview(wirePullPlace(on), people, teams);
+
+  @override
+  Future<void> takeAskBack(PullPlace on, String name, {required bool team}) =>
+      _api.takeAskBack(
+        wirePullPlace(on),
+        team ? const [] : [name],
+        team ? [name] : const [],
+      );
+
+  @override
+  Future<List<PullPerson>> pullPeople(PullPlace on, String find) async =>
+      List.unmodifiable(
+        (await _api.pullPeople(wirePullPlace(on), find)).map(pullPersonOf),
+      );
 
   @override
   Future<AgentPage> openPull(ProjectId project, int number) async =>
@@ -4732,6 +4778,20 @@ final class ServerBackend implements Backend {
     String? sendId,
   }) async =>
       _madeOnPage(await _api.resolveHere(page.value, thread, sendId: sendId));
+
+  /// The server's refusal comes as [Refused], in GitHub's words.
+  @override
+  Future<void> resolveOnGitHub(
+    PageId page,
+    int thread, {
+    required bool resolved,
+    bool onGitHubAlone = false,
+  }) => _api.resolveOnGitHub(
+    page.value,
+    thread,
+    resolved,
+    onGitHubAlone: onGitHubAlone,
+  );
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -7119,18 +7179,26 @@ final class _ReviewArrivals {
   /// GitHub said of it kept.
   void begins() {
     if (last.coming == null) return;
-    _tells(ReviewArrival(github: last.github, checks: last.checks));
+    _tells(
+      ReviewArrival(
+        github: last.github,
+        checks: last.checks,
+        pullStanding: last.pullStanding,
+      ),
+    );
   }
 
   void comes({
     ReviewComing? coming,
     ReviewGitHub? github,
     ReviewChecks? checks,
+    PullStanding? pullStanding,
   }) => _tells(
     ReviewArrival(
       coming: coming ?? last.coming,
       github: github ?? last.github,
       checks: checks ?? last.checks,
+      pullStanding: pullStanding ?? last.pullStanding,
     ),
   );
 

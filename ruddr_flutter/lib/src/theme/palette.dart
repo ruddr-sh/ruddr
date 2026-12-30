@@ -38,6 +38,7 @@ class Palette extends ThemeExtension<Palette> {
     required this.kind3,
     required this.kind4,
     required this.github,
+    required this.merged,
     required this.me,
     required this.code,
     required this.codeInks,
@@ -81,6 +82,7 @@ class Palette extends ThemeExtension<Palette> {
     kind3: const Color(0xFFC2549B),
     kind4: const Color(0xFF8A9A2B),
     github: const Color(0xFF0969DA),
+    merged: const Color(0xFF8250DF),
     me: const Color(0xFFE8E8EB),
     code: const Color(0xFF1F64C8),
     codeInks: CodeInks.light,
@@ -127,6 +129,7 @@ class Palette extends ThemeExtension<Palette> {
     kind3: const Color(0xFFDE7BBA),
     kind4: const Color(0xFFB3C24A),
     github: const Color(0xFF5C9DF8),
+    merged: const Color(0xFFAB7DF8),
     me: const Color(0xFF222328),
     code: const Color(0xFF82B4F2),
     codeInks: CodeInks.dark,
@@ -223,6 +226,10 @@ class Palette extends ThemeExtension<Palette> {
   /// `--gh`).
   final Color github;
 
+  /// GitHub's purple, which a merged pull request's state wears (page 156's
+  /// `.stc.merged`).
+  final Color merged;
+
   /// Your bubbles.
   final Color me;
 
@@ -287,6 +294,7 @@ class Palette extends ThemeExtension<Palette> {
     Color? kind3,
     Color? kind4,
     Color? github,
+    Color? merged,
     Color? me,
     Color? code,
     CodeInks? codeInks,
@@ -329,6 +337,7 @@ class Palette extends ThemeExtension<Palette> {
       kind3: kind3 ?? this.kind3,
       kind4: kind4 ?? this.kind4,
       github: github ?? this.github,
+      merged: merged ?? this.merged,
       me: me ?? this.me,
       code: code ?? this.code,
       codeInks: codeInks ?? this.codeInks,
@@ -378,6 +387,7 @@ class Palette extends ThemeExtension<Palette> {
       kind3: mix(kind3, other.kind3),
       kind4: mix(kind4, other.kind4),
       github: mix(github, other.github),
+      merged: mix(merged, other.merged),
       me: mix(me, other.me),
       code: mix(code, other.code),
       codeInks: codeInks.lerp(other.codeInks, t),

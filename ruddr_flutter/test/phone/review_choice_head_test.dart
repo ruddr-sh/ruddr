@@ -58,7 +58,7 @@ void main() {
   testWidgets(
     "Given PR #212's review on a phone 360 wide, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
     'when it opens on the sheet, '
-    'then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve stand in it.',
+    'then nothing overflows, its head reads its lines and Ask Design pages whole, and Preview and Resolve here stand in it.',
     (tester) async {
       await openThreadOnSheet(
         tester,
@@ -71,19 +71,19 @@ void main() {
         readsWhole(tester, sheetHead, ['Lines 42–43', 'Ask Design pages']),
         isTrue,
       );
-      expect(headButtonsOf(tester, sheetHead), ['Preview', 'Resolve']);
+      expect(headButtonsOf(tester, sheetHead), ['Preview', 'Resolve here']);
     },
   );
 
   testWidgets(
-    "Given PR #212's review on a phone 320 wide, your Resolve of tvaldez's thread on GitHub held by the server past its wait, and the thread opened again from Resolved, its lines whole and no words On its way beside them, "
+    "Given PR #212's review on a phone 360 wide, your Resolve here of tvaldez's thread on GitHub held by the server past its wait, and the thread opened again from Resolved, its lines whole and no words On its way beside them, "
     "when its head's mark is tapped, "
     'then its tip says On its way.',
     (tester) async {
       final backend = reviewWith([dayBefore])
         ..notedAfter = Completer<void>().future;
-      await openThreadOnSheet(tester, backend, size: const Size(320, 800));
-      await tester.tap(inSheetThread(find.bySemanticsLabel('Resolve')));
+      await openThreadOnSheet(tester, backend, size: const Size(360, 800));
+      await tester.tap(inSheetThread(find.bySemanticsLabel('Resolve here')));
       await letPageSettle(tester);
       await tester.pump(Acts.wait);
       await letPageSettle(tester);

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'pull_standing.dart';
 import 'review_checks.dart';
 import 'review_github.dart';
 
@@ -98,22 +99,30 @@ class ReviewComing {
 
 /// What came of a review so far, its files or not: how far its code is,
 /// [coming], null before its server says, or for a review it brings nothing
-/// in for; and, before its files, what GitHub says of a PR, as it comes.
+/// in for; and, before its files, what GitHub says of a PR, as it comes, and
+/// how it stands there, [pullStanding].
 @immutable
 class ReviewArrival {
-  const ReviewArrival({this.coming, this.github, this.checks});
+  const ReviewArrival({
+    this.coming,
+    this.github,
+    this.checks,
+    this.pullStanding,
+  });
 
   final ReviewComing? coming;
   final ReviewGitHub? github;
   final ReviewChecks? checks;
+  final PullStanding? pullStanding;
 
   @override
   bool operator ==(Object other) =>
       other is ReviewArrival &&
       other.coming == coming &&
       other.github == github &&
-      other.checks == checks;
+      other.checks == checks &&
+      other.pullStanding == pullStanding;
 
   @override
-  int get hashCode => Object.hash(coming, github, checks);
+  int get hashCode => Object.hash(coming, github, checks, pullStanding);
 }

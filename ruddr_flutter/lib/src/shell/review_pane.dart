@@ -26,6 +26,7 @@ import '../model/page_change.dart' show PageChange;
 import '../model/review.dart';
 import '../model/quoted_words.dart';
 import '../model/pull_request.dart' show PullRequest;
+import '../model/pull_standing.dart' show PullOfProject, PullOfReview;
 import '../model/review_tests.dart' show ReviewTests;
 import '../model/shortcuts.dart';
 import '../model/thread.dart' show YourImage;
@@ -118,6 +119,7 @@ import 'review_left.dart';
 import 'review_list.dart';
 import 'side_panel.dart' show PanelWidths, SideLine, sideWidthsProvider;
 import 'project_prs.dart' show pullRequestsKeptProvider;
+import 'pull_actions.dart';
 import 'side_widths.dart';
 import 'window_frame.dart' show windowFrameProvider;
 import 'review_post.dart';
@@ -6321,8 +6323,6 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // A team's what landed on its coordinator's branch (S131).
     final landed = review?.landed ?? const <ReviewCommit>[];
     final toSend = ref.watch(pageNotesToSendProvider(widget.page));
-    // How it closed, docked, where its head isn't said (S291).
-    final closedDocked = expanded ? null : review?.closed;
     // Reads it again, once its reading failed.
     final readAgain = ref
         .read(reviewStepsProvider(widget.page).notifier)
@@ -6342,7 +6342,18 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         final commitWaits = _commitWaitsIn(ref, team?.version);
         // Which review it is, first (L752).
         final named = page?.reviewName;
+        final state = pullChipOf(
+          context,
+          ref,
+          PullOfReview(widget.page),
+          number: pullNumberOf(stands?.url),
+        );
+        // How it closed (S291), unless its PR's state says it: an agent closes
+        // the review of one that's open too.
+        final closed = state?.state.over ?? false ? null : review?.closed;
+        final closedDocked = expanded ? null : closed;
         return PageBar(
+          state: state,
           page: page,
           chatName: chatName,
           shown: null,
@@ -6379,11 +6390,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           // Its head stays the one you read while a commit waits
           // (review/p5 D; A213), which a click lets in (A513). A closed one
           // says how it closed, merged or closed, its code kept no more
-          // (S291).
+          // (S291), where its PR's state doesn't.
           waits: commitWaits ? CommitWaits(onLetIn: _hold.letIn) : null,
           detail: switch (review) {
             null => '',
-            Review(closed: final closed?) => [?named, closed.name].join(' · '),
+            Review(closed: _?) => [?named, ?closed?.name].join(' · '),
             final review => [?named, reviewDetailOf(review)].join(' · '),
           },
           // A PR's Post review, last (S258; review.md, *Its head*); a closed
@@ -6510,6 +6521,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         whole: review == null ? null : () => _wholeIn(counted),
         steps: review == null ? null : () => _stepsIn(counted, marked),
         reads: review == null ? null : (build) => _readsIn(counted, build),
+        reviewers: PullReviewers(page: widget.page),
       );
       final code = KeysCode(
         focusNode: _codeFocus,
@@ -7233,53 +7245,67 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // desktop's does (A321).
     final reviewBar = Consumer(
       key: const ValueKey('review'),
-      builder: (context, ref, _) => PagePhoneBar(
-        page: page,
-        shown: null,
-        threads: threads,
-        listOpen:
-            review != null &&
-            (shows == null || over) &&
-            ref.watch(
-              reviewPlaceProvider(
-                widget.page,
-              ).select((place) => place.keyedIn(review) == ReviewKey.threads),
-            ),
-        onList: _toThreads,
-        noting: _composing && _newOnItself,
-        onNoting: page?.dropped ?? false ? null : _noteOnItself,
-        onGitHub: _onGitHub(stands),
-        // What stands over its list, a file or a lens, is a step of its own
-        // over it, as a file is over its tree: ← goes back to the list, or
-        // from the list over it back to it, the sheet over it put away, as the
-        // system's Back does once it has (A521).
-        stays: shows != null,
-        onBack: shows == null
-            ? null
-            : () {
-                _putSheetAway();
-                if (over) return _uncoverCode();
-                _fromPost ? _backToPost() : _upFromCode();
-              },
-        onTitle: null,
-        title: review == null ? null : reviewTitleRunsOf(review),
-        // How it closed, merged or closed (S291), or which of its commits
-        // aren't on GitHub (S793), whole after its project.
-        kept: review == null ? null : reviewKeptOf(review),
-        // Which review it is (L752), then its project, unless that's its
-        // repository's own name. No chat: a page's bar names it once
-        // (pages.md; page-bar/p1 A).
-        detail: [
-          ?page?.reviewName,
-          if (projectName != null &&
-              projectName.toLowerCase() !=
-                  page?.reviewRepository?.toLowerCase())
-            projectName,
-        ].join(' · '),
-        waits: _commitWaitsIn(ref, version)
-            ? CommitWaits(onLetIn: _hold.letIn)
-            : null,
-      ),
+      builder: (context, ref, _) {
+        final state = pullChipOf(
+          context,
+          ref,
+          PullOfReview(widget.page),
+          number: pullNumberOf(stands?.url),
+        );
+        return PagePhoneBar(
+          state: state,
+          page: page,
+          shown: null,
+          threads: threads,
+          listOpen:
+              review != null &&
+              (shows == null || over) &&
+              ref.watch(
+                reviewPlaceProvider(
+                  widget.page,
+                ).select((place) => place.keyedIn(review) == ReviewKey.threads),
+              ),
+          onList: _toThreads,
+          noting: _composing && _newOnItself,
+          onNoting: page?.dropped ?? false ? null : _noteOnItself,
+          onGitHub: _onGitHub(stands),
+          // What stands over its list, a file or a lens, is a step of its own
+          // over it, as a file is over its tree: ← goes back to the list, or
+          // from the list over it back to it, the sheet over it put away, as
+          // the system's Back does once it has (A521).
+          stays: shows != null,
+          onBack: shows == null
+              ? null
+              : () {
+                  _putSheetAway();
+                  if (over) return _uncoverCode();
+                  _fromPost ? _backToPost() : _upFromCode();
+                },
+          onTitle: null,
+          title: review == null ? null : reviewTitleRunsOf(review),
+          // How it closed, merged or closed (S291), unless its PR's state says
+          // it, or which of its commits aren't on GitHub (S793), whole after
+          // its project.
+          kept:
+              review == null ||
+                  review.closed != null && (state?.state.over ?? false)
+              ? null
+              : reviewKeptOf(review),
+          // Which review it is (L752), then its project, unless that's its
+          // repository's own name. No chat: a page's bar names it once
+          // (pages.md; page-bar/p1 A).
+          detail: [
+            ?page?.reviewName,
+            if (projectName != null &&
+                projectName.toLowerCase() !=
+                    page?.reviewRepository?.toLowerCase())
+              projectName,
+          ].join(' · '),
+          waits: _commitWaitsIn(ref, version)
+              ? CommitWaits(onLetIn: _hold.letIn)
+              : null,
+        );
+      },
     );
     // A PR's checks stand on a screen of their own (A488; design page 116's
     // `#ph-checks`): their name over how they stand and the commit they're
@@ -7400,6 +7426,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           onMarkFile: _markFile,
           onMarkCommit: _markCommit,
           onMarkChanges: _mark,
+        ),
+        // A PR's reviewers under its Conversation's head (A787), opening in
+        // once they're read.
+        Fold(
+          fades: true,
+          child:
+              shows is ReviewConversationShows &&
+                  PullReviewers.standsIn(ref, widget.page)
+              ? PullReviewers(page: widget.page)
+              : null,
         ),
         Expanded(
           child: Stack(
@@ -8828,6 +8864,15 @@ class PullOpening extends HookConsumerWidget {
                   onTitle: null,
                   toSend: 0,
                   title: titleRunsOf(pull.title),
+                  state: switch (asked.project) {
+                    final project? => pullChipOf(
+                      context,
+                      ref,
+                      PullOfProject(project, pull.number),
+                      number: pull.number,
+                    ),
+                    null => null,
+                  },
                   onGitHub: _opensPull(ref, stands),
                   comes: true,
                 ),
@@ -8976,9 +9021,15 @@ class _CodeHead extends StatelessWidget {
     this.tests,
     this.author,
     this.onGitHub,
+    this.reviewers,
   });
 
   final Review? review;
+
+  /// A PR's reviewers, at the end of its Conversation's head (A787; page 156's
+  /// `.rws`), whose words are cut first, as far as its name; none on the phone,
+  /// which has them on a line of their own.
+  final Widget? reviewers;
 
   /// Opens the review's PR on GitHub, from its number in Conversation's head
   /// (L753); null for one of no PR.
@@ -9393,6 +9444,19 @@ class _CodeHead extends StatelessWidget {
                 flex: TextSize.larger(context) ? 1 : 0,
                 child: TestsReadingHead(reading: reading),
               ),
+            if (reviewers case final reviewers?
+                when shows is ReviewConversationShows && what != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: math.max(
+                    0,
+                    room.maxWidth -
+                        lineWidthOf(context, what.name, style: what.style) -
+                        _afterName,
+                  ),
+                ),
+                child: reviewers,
+              ),
             if (news case (:final count, :final onPressed))
               // Its count's lenses read as it shows (S224).
               AsksLenses(
@@ -9490,6 +9554,9 @@ class _CodeHead extends StatelessWidget {
 
   /// How tall it stands on the phone (round 2's `.phone .cd-h`).
   static const _phoneHeight = 36.0;
+
+  /// The room between a view's name, whole, and what stands at its head's end.
+  static const _afterName = 16.0;
 }
 
 /// A link among the words of the code's head, underlined as a message's are,

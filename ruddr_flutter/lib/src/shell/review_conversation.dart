@@ -20,6 +20,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cross_fade.dart';
 import '../widgets/follows_foot.dart';
 import '../widgets/github_face.dart';
 import '../widgets/glide_column.dart';
@@ -27,6 +28,7 @@ import '../widgets/glide_list.dart';
 import '../widgets/glyph.dart';
 import '../widgets/in_column.dart';
 import '../widgets/pending_dim.dart';
+import '../widgets/toast.dart' show ToastsKeepClear;
 import '../widgets/touch_target.dart';
 import '../widgets/unselected.dart';
 import '../widgets/reported.dart';
@@ -55,15 +57,26 @@ import 'issue_glance.dart'
 import 'issue_phone.dart' show IssueFoot, PullFoot;
 import 'message_text.dart' show SuggestedLines, suggestionFence;
 import 'page_pane.dart'
-    show PageDraftInPlace, pageDraftBox, replyDraft, useNoteDraftEdit;
+    show
+        GitHubThreadTick,
+        PageDraftInPlace,
+        pageDraftBox,
+        replyDraft,
+        useNoteDraftEdit;
 import 'pages_state.dart'
     show agentPageProvider, noteOnItsWay, pageViewProvider;
 import 'review_history.dart' show HistoryMark, HistoryMarkKind;
 import 'review_left.dart' show cardLandsAt;
 import 'review_post.dart';
 import 'review_state.dart';
-import 'thread_says.dart' show resolvedLabel;
-import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
+import 'thread_says.dart' show resolvedHereLabel, resolvedLabel;
+import 'review_threads.dart'
+    show
+        ReviewThread,
+        gitHubThreadKey,
+        reviewScopedThreadsProvider,
+        reviewThreadOpen,
+        suggestedLinesOf;
 import 'kept_sends.dart' show keptSendsProvider;
 import 'margin.dart' show OwnClick;
 import 'send_to.dart' show ToReviewSummary;
@@ -391,12 +404,14 @@ class ReviewConversation extends HookConsumerWidget {
                         constraints: const BoxConstraints(
                           maxWidth: conversationWidth,
                         ),
-                        child: IssueBox(
-                          project: pull.project,
-                          number: pull.number,
-                          issue: written,
-                          pull: pull,
-                          onNoted: onNoted,
+                        child: ToastsKeepClear(
+                          child: IssueBox(
+                            project: pull.project,
+                            number: pull.number,
+                            issue: written,
+                            pull: pull,
+                            onNoted: onNoted,
+                          ),
                         ),
                       ),
                     ),
@@ -824,6 +839,7 @@ class _ThreadsSaid extends StatelessWidget {
           key: ValueKey(('thread', thread.id)),
           padding: EdgeInsets.only(top: at == 0 ? 0 : 6),
           child: ThreadLink(
+            page: review.page,
             thread: thread,
             first: !said.contains(thread.comments.firstOrNull),
             onTap: _opening(thread),
@@ -1146,24 +1162,43 @@ class _Tag extends StatelessWidget {
 
 /// A review's link to one of its threads on lines in Conversation (round
 /// 4's `.cnv-ln`): its lines, then its file's name and its first comment's
-/// words, cut short, and Resolved at its end once GitHub resolved it
-/// (S258's ruling). A click, [onTap], opens its thread (A197). Where its
-/// [first] comment's words stand whole under it, it says its place alone
-/// (A749).
-class ThreadLink extends StatelessWidget {
+/// words, cut short, and at its end ✓, which resolves it as its card's does
+/// ([GitHubThreadTick]; A787), or Resolved once GitHub resolved it (S258's
+/// ruling), and Resolved here once you did here alone. A click, [onTap], opens
+/// its thread (A197). Where its [first] comment's words stand whole under it,
+/// it says its place alone (A749).
+class ThreadLink extends ConsumerWidget {
   const ThreadLink({
     super.key,
+    required this.page,
     required this.thread,
     this.first = true,
     this.onTap,
   });
 
+  /// The review's page.
+  final PageId page;
   final ReviewGitHubThread thread;
   final bool first;
   final VoidCallback? onTap;
 
+  /// The room over and under what it holds, and how tall that is at the least,
+  /// ✓'s own, so that nothing under it moves as ✓ goes.
+  static const _room = 5.0;
+  static final _least = IconButtonGhost.sideOf(small: true);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // It with your talk in it, by which it stands here.
+    final held =
+        ref.watch(
+          reviewScopedThreadsProvider(
+            page,
+          ).select((placed) => placed.named(gitHubThreadKey(thread.id))),
+        ) ??
+        ReviewThread.ofGitHub(thread);
+    final open = !thread.resolved && reviewThreadOpen(held);
+    final tick = GitHubThreadTick.of(context, page, held);
     final palette = Palette.of(context);
     final at = switch ((thread.line, thread.startLine)) {
       _ when thread.outdated => 'Outdated',
@@ -1178,7 +1213,8 @@ class ThreadLink extends StatelessWidget {
     final onTap = this.onTap;
     final line = Container(
       margin: const EdgeInsets.only(top: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: _room),
+      constraints: BoxConstraints(minHeight: _least + 2 * _room),
       decoration: ControlDecoration(color: palette.surface),
       child: Row(
         spacing: 8,
@@ -1204,13 +1240,24 @@ class ThreadLink extends StatelessWidget {
               style: TextStyle(fontSize: 12.5, color: palette.ink3),
             ),
           ),
-          if (thread.resolved) ...[
-            Glyph(Glyphs.check, size: 12, color: palette.positive),
-            Text(
-              resolvedLabel,
-              style: TextStyle(fontSize: 12, color: palette.ink3),
+          CrossFade(
+            alignment: Alignment.centerRight,
+            child: Row(
+              key: ValueKey((open, thread.resolved, tick != null)),
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                if (!open) ...[
+                  Glyph(Glyphs.check, size: 12, color: palette.positive),
+                  Text(
+                    thread.resolved ? resolvedLabel : resolvedHereLabel,
+                    style: TextStyle(fontSize: 12, color: palette.ink3),
+                  ),
+                ],
+                ?tick,
+              ],
             ),
-          ],
+          ),
         ],
       ),
     );

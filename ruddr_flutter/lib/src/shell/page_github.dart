@@ -273,6 +273,15 @@ String gitHubLinesLabel(ReviewThread thread, {CodeLines? now}) {
   return github?.outdated ?? false ? '$named · outdated' : named;
 }
 
+/// Who resolved [thread] on GitHub, [of] telling you from everyone else:
+/// "Resolved by you on GitHub".
+String resolvedOnGitHubLabel(ReviewGitHubThread thread, ReviewGitHub? of) =>
+    switch (thread.resolvedBy) {
+      final who? =>
+        'Resolved by ${of?.isYou(who) ?? false ? 'you' : who} on GitHub',
+      null => resolvedOnGitHub,
+    };
+
 /// What [thread], one of GitHub's, is called for a screen reader.
 String gitHubThreadLabelOf(ReviewThread thread) =>
     "GitHub's thread on ${gitHubLinesLabel(thread)} of "
@@ -290,8 +299,9 @@ PageEntry? _draftIn(PageNote? note) =>
 /// author's before it, muted; and Draft while a draft for GitHub stands in
 /// it, else where your words in it stand ([standsOf]), a dot before them
 /// while a reply is one you haven't read. Its card's ground and line,
-/// folded, as a note's ([NoteFold]). A click opens it, [onOpen].
-/// folded, as a note's ([NoteFold]). A click opens it, [onOpen].
+/// folded, as a note's ([NoteFold]). One resolved on GitHub says that alone, by
+/// whom, and how much was said in it (page 156's `.oc.res`). A click opens it,
+/// [onOpen].
 class GitHubThreadFold extends ConsumerWidget {
   const GitHubThreadFold({
     super.key,
@@ -323,6 +333,32 @@ class GitHubThreadFold extends ConsumerWidget {
     // entries together, the review telling your comments (A205's ruling).
     final of = ref.watch(reviewShownProvider(page)).value?.github;
     final says = threadSaysOf(ref, page, thread, of: of);
+    final drafted = reviewThreadDrafted(thread, of);
+    if (github.resolved && !drafted) {
+      return ThreadFoldLine(
+        label: gitHubThreadLabelOf(thread),
+        onOpen: onOpen,
+        children: [
+          Glyph(Glyphs.check, size: 14, color: palette.ink2),
+          Text(
+            gitHubLinesLabel(thread),
+            style: TextStyle(fontWeight: FontWeight.w600, color: palette.ink),
+          ),
+          const GitHubTag(),
+          Expanded(
+            child: Text(
+              [
+                resolvedOnGitHubLabel(github, of),
+                if (github.comments.isNotEmpty)
+                  countLabel(github.comments.length, 'comment'),
+              ].join(' · '),
+              style: TextStyle(color: palette.ink3),
+            ),
+          ),
+          Glyph(Glyphs.chevronRight, size: 14, color: palette.ink3),
+        ],
+      );
+    }
     return ThreadFoldLine(
       label: gitHubThreadLabelOf(thread),
       onOpen: onOpen,
@@ -366,10 +402,11 @@ class GitHubThreadFold extends ConsumerWidget {
             null => const SizedBox.shrink(),
           },
         ),
-        if (reviewThreadDrafted(thread, of))
+        if (drafted)
           const DraftChip()
         else
-          ?ThreadEnd.folded(says, open: open),
+          ?ThreadEnd.folded(says, open: open, resolved: resolvedHereLabel),
+        if (!open) ?GitHubThreadTick.of(context, page, thread),
       ],
     );
   }
@@ -955,11 +992,12 @@ Set<Object> _gitHubCallsIn(ReviewThread thread) {
 
 /// GitHub's card's head (round 4's `.th-h`; page 154's `.oh.g`): GitHub's mark,
 /// its lines and GitHub's tag; Ask, which opens your talk with the agent under it,
-/// while that doesn't stand; Preview of its [box]; and Resolve while its thread is
-/// open, which resolves it here and leaves GitHub's as it is
-/// ([Backend.resolveHere]), taking its own click, as a note's Resolve
-/// ([ResolveButton]). Short of room beside its actions, as in the side panel,
-/// GitHub's tag gives way first, its mark saying it already, then On its way,
+/// while that doesn't stand; Preview of its [box]; and ✓ while its thread is
+/// open, which resolves it on GitHub, or here alone where GitHub doesn't let
+/// you ([gitHubThreadResolve]), taking its own click, as a note's Resolve
+/// ([ResolveButton]); on one resolved on GitHub, what opens it there again.
+/// Short of room beside its actions, as in the side panel, GitHub's tag gives
+/// way first, its mark saying it already, then On its way, or Resolved here,
 /// which its mark's tip says instead; its lines stay whole, and where they can't
 /// beside Ask, that takes a row of its own ([ChoiceHead]; L551).
 class _GitHubHead extends ConsumerWidget {
@@ -1013,29 +1051,37 @@ class _GitHubHead extends ConsumerWidget {
       overflow: TextOverflow.ellipsis,
       style: labelled,
     );
-    final onItsWay = Text(
-      ThreadEnd.lateLabel,
-      style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-    );
+    // How it stands, but for resolved on GitHub, which opens it again there.
+    final stands = late
+        ? ThreadEnd.lateLabel
+        : github != null && !github.resolved && !reviewThreadOpen(thread)
+        ? resolvedHereLabel
+        : null;
+    final said = stands == null
+        ? null
+        : Text(
+            stands,
+            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
+          );
     Widget row(List<Widget> children) =>
         Row(mainAxisSize: MainAxisSize.min, spacing: _gap, children: children);
     final least = row([
-      if (late)
-        Tip(tip: ThreadEnd.lateLabel, onPhoneTap: true, child: mark)
+      if (stands != null)
+        Tip(tip: stands, onPhoneTap: true, child: mark)
       else
         mark,
       Flexible(child: lines),
     ]);
     final title = WholeOrElse(
       between: false,
-      whole: row([mark, lines, const GitHubTag(), if (late) onItsWay]),
-      instead: late
-          ? WholeOrElse(
+      whole: row([mark, lines, const GitHubTag(), ?said]),
+      instead: said == null
+          ? least
+          : WholeOrElse(
               between: false,
-              whole: row([mark, lines, onItsWay]),
+              whole: row([mark, lines, said]),
               instead: least,
-            )
-          : least,
+            ),
     );
     final box = this.box;
     final onAsk = this.onAsk;
@@ -1047,23 +1093,40 @@ class _GitHubHead extends ConsumerWidget {
           : OpensCard.askIn(context, ref, page, onPressed: onAsk),
       after: [
         if (box != null) PreviewToggle(box: box),
-        if (reviewThreadOpen(thread))
-          ResolveButton(
+        ?switch (github) {
+          // Your comment on its way there, of which GitHub has nothing yet.
+          null when reviewThreadOpen(thread) => ResolveButton(
             onResolve: () => unawaited(
-              github == null
-                  ? _resolveIn(
-                      ProviderScope.containerOf(context, listen: false),
-                      page,
-                      note!.id,
-                      PageShowingScope.of(context, ref),
-                    )
-                  : _resolveHereIn(
-                      ProviderScope.containerOf(context, listen: false),
-                      page,
-                      thread,
-                    ),
+              _resolveIn(
+                ProviderScope.containerOf(context, listen: false),
+                page,
+                note!.id,
+                PageShowingScope.of(context, ref),
+              ),
             ),
           ),
+          null => null,
+          ReviewGitHubThread(resolved: true, :final canMove, :final id) =>
+            canMove
+                ? IconButtonGhost(
+                    glyph: Glyphs.bringBack,
+                    label: openOnGitHubLabel,
+                    onPressed: () =>
+                        ref.read(pageActionsProvider).openOnGitHub(page, id),
+                  )
+                : null,
+          _ => switch (gitHubThreadResolve(
+            ProviderScope.containerOf(context, listen: false),
+            page,
+            thread,
+          )) {
+            (:final label, :final onResolve) => ResolveButton(
+              label: label,
+              onResolve: onResolve,
+            ),
+            null => null,
+          },
+        },
       ],
     );
   }
@@ -2324,6 +2387,91 @@ class CardFoot extends StatelessWidget {
   );
 }
 
+/// ✓ on GitHub's thread [thread] of review [page], wherever it stands (A787;
+/// page 156's rule 5): what its tip says, and what a press does. It resolves it
+/// on GitHub, and your talk in it with it, where GitHub lets you
+/// ([PageActions.resolveOnGitHub]); else here alone ([_resolveHereIn]). One you
+/// had resolved here alone keeps it where GitHub lets you, for the one there,
+/// and your talk stays as it is. The margin or the sheet that showed it goes
+/// back to the page's threads. Read through [container], as the card that asked
+/// folds away meanwhile. Null for one resolved on GitHub, or here alone where
+/// GitHub doesn't let you.
+({String label, VoidCallback onResolve})? gitHubThreadResolve(
+  ProviderContainer container,
+  PageId page,
+  ReviewThread thread,
+) {
+  final github = thread.github!;
+  if (github.resolved) return null;
+  final open = reviewThreadOpen(thread);
+  if (!github.canMove) {
+    return open
+        ? (
+            label: resolveHereLabel,
+            onResolve: () => unawaited(_resolveHereIn(container, page, thread)),
+          )
+        : null;
+  }
+  return (
+    label: open ? resolveOnGitHubLabel : resolveOnGitHubTooLabel,
+    onResolve: () {
+      container
+          .read(pageActionsProvider)
+          .resolveOnGitHub(page, github.id, onGitHubAlone: !open);
+      _backToThreads(container, thread);
+    },
+  );
+}
+
+/// ✓ at the end of GitHub's thread's line, folded in the code or in
+/// Conversation (page 156's `.tkb`; [gitHubThreadResolve]), on the raised
+/// ground, taking its own click.
+class GitHubThreadTick extends StatelessWidget {
+  const GitHubThreadTick._({required this.label, required this.onResolve});
+
+  /// [thread]'s in review [page]; null for one it isn't offered on.
+  static GitHubThreadTick? of(
+    BuildContext context,
+    PageId page,
+    ReviewThread thread,
+  ) => switch (gitHubThreadResolve(
+    ProviderScope.containerOf(context, listen: false),
+    page,
+    thread,
+  )) {
+    (:final label, :final onResolve) => GitHubThreadTick._(
+      label: label,
+      onResolve: onResolve,
+    ),
+    null => null,
+  };
+
+  final String label;
+  final VoidCallback onResolve;
+
+  @override
+  Widget build(BuildContext context) => OwnClick(
+    child: DecoratedBox(
+      decoration: ControlDecoration(color: Palette.of(context).hoverRaised),
+      child: IconButtonGhost(
+        glyph: Glyphs.check,
+        label: label,
+        onPressed: onResolve,
+      ),
+    ),
+  );
+}
+
+/// The margin or the sheet that shows [thread], which you resolved, goes back
+/// to the page's threads.
+void _backToThreads(ProviderContainer container, ReviewThread thread) {
+  final shown = container.read(sidePanelProvider).shownBesidePage;
+  if (shown == PageNoteShows(thread.key) ||
+      (thread.note != null && shown == PageNoteShows(thread.note!.id))) {
+    container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
+  }
+}
+
 /// Resolves GitHub's thread [thread] on [page] here (S304; review.md, *A
 /// GitHub thread*: "Resolve resolves it here and leaves GitHub's thread as
 /// it is"): your note in it, begun with no words when there's none yet, an
@@ -2363,11 +2511,7 @@ Future<void> _resolveHereIn(
             ),
         what: github.id,
       );
-  final shown = container.read(sidePanelProvider).shownBesidePage;
-  if (shown == PageNoteShows(thread.key) ||
-      (thread.note != null && shown == PageNoteShows(thread.note!.id))) {
-    container.read(sidePanelProvider.notifier).focusOnPage(const PageList());
-  }
+  _backToThreads(container, thread);
   return quietly(going, 'while resolving a thread');
 }
 

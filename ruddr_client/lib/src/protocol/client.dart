@@ -6915,6 +6915,10 @@ class EndpointReviews extends _isc.EndpointRef {
   /// stands then, which the review's devices are told too. One that stands so
   /// on GitHub already is done.
   ///
+  /// With [onGitHubAlone], only the one on GitHub moves, and your talk stands
+  /// as it does (A787): for a thread you had resolved here alone before, whose
+  /// ✓ and its Undo leave it resolved here.
+  ///
   /// An app from before it calls [resolveHere], which stays here alone, and so
   /// does this one for a thread GitHub doesn't let you resolve
   /// ([ReviewGitHubThread.canMove]).
@@ -6927,14 +6931,16 @@ class EndpointReviews extends _isc.EndpointRef {
   _ida.Future<_ibrtnyrs.ReviewGitHubThread> resolveThread(
     int pageId,
     int thread,
-    bool resolved,
-  ) => caller.callServerEndpoint<_ibrtnyrs.ReviewGitHubThread>(
+    bool resolved, {
+    bool? onGitHubAlone,
+  }) => caller.callServerEndpoint<_ibrtnyrs.ReviewGitHubThread>(
     'reviews',
     'resolveThread',
     {
       'pageId': pageId,
       'thread': thread,
       'resolved': resolved,
+      'onGitHubAlone': onGitHubAlone,
     },
   );
 

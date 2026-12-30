@@ -47,6 +47,10 @@ String threadStandsLabel(YourWords? last, {required int replies}) =>
 /// `.tf .rs`), or where it isn't known, as of one resolved on GitHub.
 const resolvedLabel = 'Resolved';
 
+/// What a GitHub thread says once you resolved it here alone, GitHub's own
+/// standing open (A787).
+const resolvedHereLabel = 'Resolved here';
+
 /// Who resolved a thread, its agent, by its name, [agent], or you, for
 /// [byAgent] false; [whenLabelOf] says when after it: "Resolved by you at
 /// 14:31", "Resolved by you yesterday", "Resolved by you on Dec 3".

@@ -47,7 +47,13 @@ class PageBar extends StatelessWidget {
     this.onGitHub,
     this.post,
     this.comes = false,
+    this.state,
   });
+
+  /// How a PR's review's PR stands on GitHub, right after its title (A787; page
+  /// 156's `.stc`), which is cut before it: the last of the bar to go. Null for
+  /// a bar of none.
+  final PullChip? state;
 
   /// Opens a PR's review's PR on GitHub, in the browser (L753; github.md,
   /// *Pull requests*): GitHub's door, before Note; null for a bar with none.
@@ -182,7 +188,11 @@ class PageBar extends StatelessWidget {
                             : IconButtonGhost.sideOf(small: true) + gap) +
                         IconButtonGhost.sideOf(small: true) +
                         gap +
-                        _PageNamed.leastOf(context, title),
+                        _PageNamed.leastOf(context, title) +
+                        switch (state) {
+                          final state? => gap + state.width,
+                          null => 0,
+                        },
               changesLeast:
                   (waits == null ? 0 : CommitWaits.least) +
                   (waits == null || lens == null ? 0 : _ReviewNews.gap) +
@@ -216,6 +226,7 @@ class PageBar extends StatelessWidget {
                         chatFolder: chatFolder,
                         detail: detail,
                         waits: expanded ? this.waits : null,
+                        state: state,
                         expanded: expanded,
                         shown: shown,
                         onTitle: onTitle,
@@ -281,7 +292,11 @@ class _PageNamed extends StatelessWidget {
     required this.shown,
     required this.onTitle,
     this.placed = true,
+    this.state,
   });
+
+  /// [PageBar.state].
+  final PullChip? state;
 
   /// Whether its file's path may stand after its title: not while its head
   /// folds what leaves after it ([PageHeadTitle.placed]).
@@ -350,11 +365,14 @@ class _PageNamed extends StatelessWidget {
         style: PageHeadTitle._titleType.copyWith(color: palette.ink),
       ),
     );
-    if (page == null) return titled;
-    if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
-      titled = Tip.rich(tip, child: titled);
+    if (page != null) {
+      if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
+        titled = Tip.rich(tip, child: titled);
+      }
     }
-    final place = placed
+    final state = this.state;
+    if (page == null && state == null) return titled;
+    final place = placed && page != null
         ? _placeOf(
             page,
             detail: detail,
@@ -363,7 +381,7 @@ class _PageNamed extends StatelessWidget {
           )
         : null;
     final waits = this.waits;
-    if (place == null && waits == null) return titled;
+    if (place == null && waits == null && state == null) return titled;
     // The room before each goes with it.
     final before = EdgeInsetsDirectional.only(start: gap);
     return WidthBuilder(
@@ -371,9 +389,15 @@ class _PageNamed extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: room),
+            constraints: BoxConstraints(
+              maxWidth: switch (state) {
+                final state? => math.max(0, room - gap - state.width),
+                null => room,
+              },
+            ),
             child: titled,
           ),
+          if (state != null) Padding(padding: before, child: state.chip),
           if (place != null) Flexible(child: place(before)),
           if (waits != null)
             ConstrainedBox(
@@ -1908,7 +1932,13 @@ class PagePhoneBar extends ConsumerWidget {
     this.onSeen,
     this.onGitHub,
     this.editing,
+    this.state,
   });
+
+  /// How a PR's review's PR stands on GitHub, after what's under its title, as
+  /// its project (A787; page 156's *On the phone*), which is cut before it;
+  /// null for a bar of none.
+  final PullChip? state;
 
   /// Your edit of the Markdown it's of (design page 151; A762), a page's or a file's
   /// of Files' (A769): a pen before Threads begins it, lit until you read again; and
@@ -2066,6 +2096,7 @@ class PagePhoneBar extends ConsumerWidget {
         ),
       ),
     };
+    final state = this.state;
     final runs = title ?? page?.titleRuns ?? const <LineRun>[];
     Widget titled = _TitleLink(
       onPressed: onTitle,
@@ -2200,7 +2231,12 @@ class PagePhoneBar extends ConsumerWidget {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        child: ScreenHeadLines(title: titled, under: under),
+        child: ScreenHeadLines(
+          title: titled,
+          under: state == null
+              ? under
+              : PullUnderTitle(what: under, state: state),
+        ),
       ),
       actions: switch (editing) {
         // Its tools and your changes' take each other's place as a small change of

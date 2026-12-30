@@ -3588,6 +3588,7 @@ class ChoiceMark extends StatelessWidget {
     required this.several,
     required this.picked,
     this.color,
+    this.check,
     this.edge,
   });
 
@@ -3596,6 +3597,10 @@ class ChoiceMark extends StatelessWidget {
 
   /// What it fills with, picked: the accent's, unless given.
   final Color? color;
+
+  /// What a checkbox's ✓ is drawn in on that: what stands on the accent, unless
+  /// given.
+  final Color? check;
 
   /// Its edge, unpicked: the fourth ink, unless given, as a review's change
   /// in front of you rings its box in the accent (round 5's `.ck.front`).
@@ -3631,7 +3636,7 @@ class ChoiceMark extends StatelessWidget {
                     child: Glyph(
                       Glyphs.check,
                       size: 12,
-                      color: palette.onAccent,
+                      color: check ?? palette.onAccent,
                     ),
                   )
                 : Container(

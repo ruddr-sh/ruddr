@@ -11,6 +11,7 @@ import '../backend/backend.dart';
 import '../model/count_label.dart';
 import '../model/project.dart';
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/review.dart' show CheckCounts, CheckCountsEnd, linesLabel;
 import '../model/unposted.dart';
 import '../theme/form_factor.dart';
@@ -36,12 +37,13 @@ import 'issue_view.dart' show IssueOpenedShown, issueOpenedProvider;
 import 'kept_follow.dart';
 import 'list_groups.dart';
 import 'message_text.dart' show gitHubTitleSpans, launchLinkProvider;
-import 'ask_agent.dart' show AskAgentButton, AskAgentSheet, AskRowMenu;
+import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'chat_menu.dart' show chatActionsProvider;
 import 'on_its_way.dart';
 import 'page_acts.dart' show bringBackLabel, ignoreLabel, pageActionsProvider;
 import 'phone_line.dart' show PanelHereOf;
 import 'project_work.dart' show WorkChip;
+import 'pull_actions.dart' show PullRowMenu, PullStateMark;
 import 'rail_state.dart' show ProjectPage;
 import 'time.dart';
 
@@ -571,6 +573,7 @@ class _Lane extends HookConsumerWidget {
     Widget tile(PullRequest row, LaneColumns? columns) => PullRequestTile(
       key: ValueKey(('pr', row.number)),
       row: row,
+      on: PullOfProject(project.id, row.number),
       columns: columns,
       selected: columns == null ? null : row.number == shown,
       now: now,
@@ -726,13 +729,16 @@ class _Lane extends HookConsumerWidget {
 /// page 116; github.md, *Pull requests on the phone*): its title and its
 /// age; its byline and its checks on one line ([ChecksLine]); its tag, and
 /// its review load on one line; and your review, pending, on a line under
-/// them. A long press opens what its hover holds, in
-/// a sheet ([AskRowMenu]), which can outlast it: so what it does, it does by
-/// the [WidgetRef] it's given ([RightClickMenu]).
+/// them. A long press opens what its hover holds, and what you do to it on
+/// GitHub (A787), in a sheet ([PullRowMenu]), which can outlast it: so what it
+/// does, it does by the [WidgetRef] it's given ([RightClickMenu]). On the
+/// desktop a right-click opens the same at the pointer, and its hover's ⋯, its
+/// last, under it. A draft says so right after its title ([PullStateMark]).
 class PullRequestTile extends HookConsumerWidget {
   const PullRequestTile({
     super.key,
     required this.row,
+    required this.on,
     this.columns,
     this.selected,
     required this.now,
@@ -744,6 +750,9 @@ class PullRequestTile extends HookConsumerWidget {
   });
 
   final PullRequest row;
+
+  /// Which one it is, for what you do to it on GitHub (A787).
+  final PullPlace on;
 
   /// Its lane's columns; null on the phone, where it stands in lines.
   final LaneColumns? columns;
@@ -839,6 +848,34 @@ class PullRequestTile extends HookConsumerWidget {
     return widest.ceilToDouble();
   }
 
+  /// Its state right after its title: a draft's alone, every other one here
+  /// being open (A787).
+  Widget? get _mark =>
+      row.draft ? const PullStateMark(PullState.draft, inRow: true) : null;
+
+  /// Its menu, as it was [asked] for ([PullRowMenu]).
+  Widget _menuOf(
+    WidgetRef ref,
+    GitHubRowAsked asked, {
+    ValueChanged<bool>? onOpen,
+  }) => PullRowMenu(
+    on: on,
+    number: row.number,
+    openOn: asked.openOn,
+    onOpen: onOpen,
+    title: asked.title,
+    under: asked.under,
+    items: _putsBy(ref),
+    onGitHub: switch (onGitHub) {
+      final open? => () => open(ref),
+      null => null,
+    },
+    ask: switch (ask) {
+      final ask? => (openOn) => ask(openOn: openOn),
+      null => null,
+    },
+  );
+
   /// It in three lines, on the phone.
   Widget _inLines(BuildContext context) {
     const style = TextStyle(fontSize: GitHubRowByline.phoneSize);
@@ -851,20 +888,8 @@ class PullRequestTile extends HookConsumerWidget {
       avatarUrl: row.avatarUrl,
       time: GitHubRowTime(ageLabel(row.openedAt, now)),
       room: 10,
-      menu: (ref, asked) => AskRowMenu(
-        openOn: asked.openOn,
-        title: asked.title,
-        under: asked.under,
-        items: _putsBy(ref),
-        onGitHub: switch (onGitHub) {
-          final open? => () => open(ref),
-          null => null,
-        },
-        ask: switch (ask) {
-          final ask? => (openOn) => ask(openOn: openOn),
-          null => null,
-        },
-      ),
+      mark: _mark,
+      menu: _menuOf,
       onOpen: onOpen ?? () {},
       lines: [
         Row(
@@ -934,89 +959,129 @@ class PullRequestTile extends HookConsumerWidget {
     final palette = Palette.of(context);
     final hovered = useState(false);
     final asking = useState(false);
+    final mores = useState(0);
     final columns = this.columns;
     final label = gitHubRowLabel('Pull request', row.number, row.title);
     if (columns == null) {
       return Semantics(label: label, child: _inLines(context));
     }
     final putsBy = _putsBy(ref);
-    final icons = putsBy.length + (onGitHub == null ? 0 : 1);
-    return Semantics(
-      label: label,
-      child: ListRowGround(
-        padding: const EdgeInsets.symmetric(
-          horizontal: GitHubRows.side,
-          vertical: 5,
-        ),
-        minHeight: 48,
-        selected: selected,
-        onHover: (over) => hovered.value = over,
-        onTap: onOpen ?? () {},
-        child: columns.row(
-          face: Center(
-            child: GitHubFace(
-              login: row.author,
-              url: row.avatarUrl,
-              size: GitHubRows.face,
-            ),
+    // What you do to it on GitHub stands in its menu, which its ⋯ opens too
+    // (A787).
+    final more = row.standing?.may.isNotEmpty ?? false;
+    final icons = putsBy.length + (onGitHub == null ? 0 : 1) + (more ? 1 : 0);
+    Widget menuOf(WidgetRef ref, Object openOn, {ValueChanged<bool>? onOpen}) =>
+        _menuOf(
+          ref,
+          gitHubRowAsked(
+            openOn,
+            number: row.number,
+            by: row.byYou ? 'you' : row.author,
+            title: row.title,
+            palette: palette,
           ),
-          // Its actions over its title's end, clear of every column with a
-          // name, and of the line under it, whose badges take the pointer
-          // (github-prs/p2 B). Where the title would keep less than half its
-          // column beside them, Ask an agent is its icon.
-          pullRequest: WidthBuilder(
-            builder: (context, width) => _TitleLines(
-              row: row,
-              lighter: _lighter,
-              now: now,
-              shown: hovered.value || asking.value,
-              actions: [
-                ?ask?.call(
-                  onOpen: (open) => asking.value = open,
-                  button: width >= 2 * _actionsWidth(context, icons: icons)
-                      ? null
-                      : (toggle) => IconButtonGhost(
-                          glyph: Glyphs.agent,
-                          label: AskAgentSheet.title,
-                          onPressed: toggle,
-                        ),
-                ),
-                for (final (:glyph, :label, :onTap) in putsBy)
-                  IconButtonGhost(glyph: glyph, label: label, onPressed: onTap),
-                if (onGitHub case final open?)
-                  IconButtonGhost(
-                    glyph: Glyphs.external,
-                    label: 'Open on GitHub',
-                    onPressed: () => open(ref),
+          onOpen: onOpen,
+        );
+    return RightClickMenu(
+      menu: (context, ref, asked) => menuOf(ref, asked),
+      child: Semantics(
+        label: label,
+        child: ListRowGround(
+          padding: const EdgeInsets.symmetric(
+            horizontal: GitHubRows.side,
+            vertical: 5,
+          ),
+          minHeight: 48,
+          selected: selected,
+          onHover: (over) => hovered.value = over,
+          onTap: onOpen ?? () {},
+          child: columns.row(
+            face: Center(
+              child: GitHubFace(
+                login: row.author,
+                url: row.avatarUrl,
+                size: GitHubRows.face,
+              ),
+            ),
+            // Its actions over its title's end, clear of every column with a
+            // name, and of the line under it, whose badges take the pointer
+            // (github-prs/p2 B). Where the title would keep less than half its
+            // column beside them, Ask an agent is its icon.
+            pullRequest: WidthBuilder(
+              builder: (context, width) => _TitleLines(
+                row: row,
+                lighter: _lighter,
+                mark: _mark,
+                now: now,
+                shown: hovered.value || asking.value,
+                actions: [
+                  ?ask?.call(
+                    onOpen: (open) => asking.value = open,
+                    button: width >= 2 * _actionsWidth(context, icons: icons)
+                        ? null
+                        : (toggle) => IconButtonGhost(
+                            glyph: Glyphs.agent,
+                            label: AskAgentSheet.title,
+                            onPressed: toggle,
+                          ),
                   ),
+                  for (final (:glyph, :label, :onTap) in putsBy)
+                    IconButtonGhost(
+                      glyph: glyph,
+                      label: label,
+                      onPressed: onTap,
+                    ),
+                  if (onGitHub case final open?)
+                    IconButtonGhost(
+                      glyph: Glyphs.external,
+                      label: 'Open on GitHub',
+                      onPressed: () => open(ref),
+                    ),
+                  if (more)
+                    IconButtonGhost(
+                      glyph: Glyphs.more,
+                      label: 'More',
+                      onPressed: () => mores.value++,
+                    ),
+                ],
+                menu: more
+                    ? AskedFor(
+                        asked: mores.value,
+                        builder: (context, asked) => menuOf(
+                          ref,
+                          asked,
+                          onOpen: (open) => asking.value = open,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+            move: Align(
+              alignment: Alignment.centerLeft,
+              child: MoveTag(
+                words: row.move,
+                yours: row.yourMove,
+                quiet: _ignored,
+                short: columns.shortMoves,
+              ),
+            ),
+            load: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
+                Text(
+                  loadFilesLabel(row),
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: _filesStyle(palette),
+                ),
               ],
             ),
+            ci: _Checks(row: row),
+            age: GitHubRowTime(ageLabel(row.openedAt, now)),
           ),
-          move: Align(
-            alignment: Alignment.centerLeft,
-            child: MoveTag(
-              words: row.move,
-              yours: row.yourMove,
-              quiet: _ignored,
-              short: columns.shortMoves,
-            ),
-          ),
-          load: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 2,
-            children: [
-              Text(_linesOf(row), maxLines: 1, style: _linesStyle(palette)),
-              Text(
-                loadFilesLabel(row),
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: _filesStyle(palette),
-              ),
-            ],
-          ),
-          ci: _Checks(row: row),
-          age: GitHubRowTime(ageLabel(row.openedAt, now)),
         ),
       ),
     );
@@ -1032,15 +1097,24 @@ class _TitleLines extends StatelessWidget {
     required this.now,
     required this.shown,
     required this.actions,
+    required this.menu,
+    required this.mark,
   });
 
   final PullRequest row;
 
   /// Whether its title is ([GitHubRowTitle.lighter]).
   final bool lighter;
+
+  /// What stands right after its title ([MarkedTitle]).
+  final Widget? mark;
   final DateTime now;
   final bool shown;
   final List<Widget> actions;
+
+  /// The menu of the last of [actions], its ⋯, under it: the row's, not theirs,
+  /// so that it stands, and the card it opens after it, once they go.
+  final Widget? menu;
 
   /// How far the actions stand past the title's line, each way, so that they
   /// have their whole height ([Button.smallHeight]).
@@ -1053,12 +1127,31 @@ class _TitleLines extends StatelessWidget {
     children: [
       SizedBox(
         width: double.infinity,
-        child: EndActions(
-          shown: shown,
-          spacing: PullRequestTile._actionsGap,
-          past: _past,
-          actions: actions,
-          child: GitHubRowTitle(row.title, lighter: lighter, height: null),
+        child: Stack(
+          fit: StackFit.passthrough,
+          clipBehavior: Clip.none,
+          children: [
+            EndActions(
+              shown: shown,
+              spacing: PullRequestTile._actionsGap,
+              past: _past,
+              actions: actions,
+              child: MarkedTitle(
+                mark: mark,
+                title: GitHubRowTitle(
+                  row.title,
+                  lighter: lighter,
+                  height: null,
+                ),
+              ),
+            ),
+            if (menu case final menu?)
+              Positioned(
+                right: IconButtonGhost.sideOf(small: false),
+                bottom: -_past,
+                child: menu,
+              ),
+          ],
         ),
       ),
       PullRequestByline(row: row, now: now),

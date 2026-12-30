@@ -697,6 +697,7 @@ final reviewEarlyProvider = Provider.autoDispose.family<Review?, PageId>((
     state: ReviewState(head: ''),
     github: arrival.github,
     checks: arrival.checks,
+    pullStanding: arrival.pullStanding ?? kept?.pull.standing,
   );
 });
 

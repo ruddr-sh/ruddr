@@ -8,6 +8,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../backend/backend.dart';
 import '../model/chat.dart';
 import '../model/page.dart';
+import '../model/pull_standing.dart' show PullOfProject;
 import '../shell/chat_draws.dart' show drawnOf;
 import '../shell/chat_pages.dart';
 import '../shell/decisions_state.dart';
@@ -18,12 +19,14 @@ import '../shell/page_pane.dart';
 import '../shell/pages_state.dart' show pageWaitOf;
 import '../shell/phone_line.dart';
 import '../shell/project_decisions.dart';
+import '../shell/pull_actions.dart' show PullUnderTitle, pullChipOf;
 import '../shell/review_pane.dart' show PullOpening, pullAskedOf;
 import '../shell/web_page_pane.dart' show NewPageButton;
 import '../theme/motion.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
 import '../widgets/glyph.dart' show Glyphs;
 import '../widgets/over_keyboard.dart';
+import '../widgets/whole_line.dart';
 import 'app_bar.dart';
 import 'phone_page.dart' show PhoneRoute;
 import '../shell/box_first.dart';
@@ -379,16 +382,32 @@ class ReviewOnItsWayScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (pullAskedOf(ref, asked) case final pull?) {
+      final project = asked!.project!;
+      final name = ref.watch(
+        projectsProvider.select(
+          (projects) => projects.value
+              ?.where((each) => each.id == project)
+              .firstOrNull
+              ?.name,
+        ),
+      );
+      final state = pullChipOf(
+        context,
+        ref,
+        PullOfProject(project, pull.number),
+        number: pull.number,
+      );
       return ListScreen(
         title: pull.title,
-        detail: ref.watch(
-          projectsProvider.select(
-            (projects) => projects.value
-                ?.where((each) => each.id == asked!.project)
-                .firstOrNull
-                ?.name,
-          ),
-        ),
+        detail: name,
+        detailed: state == null
+            ? null
+            : (style) => PullUnderTitle(
+                what: name == null
+                    ? null
+                    : WholeLine(child: Text(name, style: style)),
+                state: state,
+              ),
         child: PullOpening(asked: asked!, pull: pull),
       );
     }

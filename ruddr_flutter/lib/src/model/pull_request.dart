@@ -4,6 +4,7 @@ import 'package:ruddr_client/message_words.dart' show ChatId;
 import 'github_copy.dart';
 import 'review_checks.dart' show CheckCounts;
 import 'chat.dart' show ChatDraft;
+import 'pull_standing.dart';
 
 // A project's open pull requests, as its PRs view lists them in their lanes
 // (github.md, *PR lanes and a project's PRs*; the GitHub page's
@@ -100,6 +101,7 @@ class PullRequest implements CheckCounts {
     this.pin,
     this.ignored,
     this.reviewPending = false,
+    this.standing,
   });
 
   final int number;
@@ -165,6 +167,11 @@ class PullRequest implements CheckCounts {
   /// Whether your review of it is pending, not yet submitted.
   final bool reviewPending;
 
+  /// How it stands on GitHub, who's in its review and what GitHub lets you do
+  /// to it (S1006), which its menu offers; none before the server read it, and
+  /// from one older than that, whose rows offer none of it.
+  final PullStanding? standing;
+
   /// Whether it's your move: as the server tells it, but never a draft's
   /// until it's marked ready (github.md, *Whose move*), as its fold says.
   bool get yourMove => onYou && !draft;
@@ -186,10 +193,21 @@ class PullRequest implements CheckCounts {
   PullRequest inLane(PullRequestLane lane) =>
       _with(lane: lane, pin: pin, ignored: ignored);
 
+  /// It standing on GitHub as [standing] says, a draft or not with it.
+  PullRequest standingAs(PullStanding standing) => _with(
+    lane: lane,
+    pin: pin,
+    ignored: ignored,
+    draft: standing.state == PullState.draft,
+    standing: standing,
+  );
+
   PullRequest _with({
     required PullRequestLane lane,
     required int? pin,
     required bool? ignored,
+    bool? draft,
+    PullStanding? standing,
   }) => PullRequest(
     number: number,
     title: title,
@@ -198,7 +216,7 @@ class PullRequest implements CheckCounts {
     byYou: byYou,
     closes: closes,
     lane: lane,
-    draft: draft,
+    draft: draft ?? this.draft,
     dependabot: dependabot,
     move: move,
     onYou: onYou,
@@ -216,6 +234,7 @@ class PullRequest implements CheckCounts {
     pin: pin,
     ignored: ignored,
     reviewPending: reviewPending,
+    standing: standing ?? this.standing,
   );
 
   @override
@@ -245,7 +264,8 @@ class PullRequest implements CheckCounts {
       other.openedAt == openedAt &&
       other.pin == pin &&
       other.ignored == ignored &&
-      other.reviewPending == reviewPending;
+      other.reviewPending == reviewPending &&
+      other.standing == standing;
 
   @override
   int get hashCode => Object.hashAll([
@@ -274,6 +294,7 @@ class PullRequest implements CheckCounts {
     pin,
     ignored,
     reviewPending,
+    standing,
   ]);
 }
 

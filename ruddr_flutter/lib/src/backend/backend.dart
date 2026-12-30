@@ -42,6 +42,7 @@ import '../model/project.dart';
 import '../model/project_kept.dart';
 import '../model/project_numbers.dart';
 import '../model/pull_request.dart';
+import '../model/pull_standing.dart';
 import '../model/quoted_words.dart';
 import '../model/review.dart';
 import '../model/review_arrival.dart';
@@ -1381,6 +1382,36 @@ abstract interface class Backend {
     required bool ignored,
   });
 
+  // ---- What you do to a pull request on GitHub, by your click alone and as
+  // you (A787; S1006; review.md, *A pull request's own actions stand where each
+  // shows*). Each is offered only where [PullStanding.may] holds it, and its
+  // review and its row tell what came of it. One GitHub refuses is [Refused] in
+  // GitHub's words, nothing of it done.
+
+  /// Does [act] to the pull request [on] says on GitHub: any but
+  /// [PullAct.ask]. A close's [word] goes first, as your comment, and where
+  /// GitHub doesn't take that, nothing is closed; asked again with the same
+  /// word, it goes once. One that stands so already is done.
+  Future<void> movePull(PullPlace on, PullAct act, {String? word});
+
+  /// Asks [people], by their logins, and [teams], by their slugs, for their
+  /// review of the pull request [on] says, whoever reviewed it already asked
+  /// again.
+  Future<void> askForReview(
+    PullPlace on, {
+    List<String> people = const [],
+    List<String> teams = const [],
+  });
+
+  /// Takes back the ask for a review from [name], a login or, with [team], a
+  /// team's slug.
+  Future<void> takeAskBack(PullPlace on, String name, {required bool team});
+
+  /// Whose review of the pull request [on] says you can ask for: whom GitHub
+  /// suggests with [find] blank, else who its words find, its author never
+  /// among them.
+  Future<List<PullPerson>> pullPeople(PullPlace on, String find);
+
   /// Opens project [project]'s review of its pull request [number], from
   /// its row (github-prs/p3 A; S567): the one it has, as it stands, or one
   /// no chat holds, yours alone, which starts nothing. One closed opens
@@ -2058,6 +2089,20 @@ abstract interface class Backend {
   /// thread as it is. Returns the resolve, which the page's thread gains
   /// too, after the note it begins.
   Future<PageEntry> resolveHere(PageId page, int thread, {String? sendId});
+
+  /// ✓ on GitHub's thread [thread] of PR review [page], by its first comment's
+  /// id, on GitHub, as you and with no comment (S1006's
+  /// `reviews.resolveThread`), or, with [resolved] false, its opening again
+  /// there: your talk in it here is resolved, or opens again, with it, unless
+  /// [onGitHubAlone], as for one you had resolved here alone before. Only of
+  /// one GitHub lets you ([ReviewGitHubThread.canMove]). One that stands so
+  /// already is done. The review tells what came of it.
+  Future<void> resolveOnGitHub(
+    PageId page,
+    int thread, {
+    required bool resolved,
+    bool onGitHubAlone = false,
+  });
 
   /// Comment, from the box of GitHub's thread [thread] of PR review
   /// [page], by its first comment's id (S492's `reviews.commentOnGitHub`;
@@ -3416,7 +3461,8 @@ const chatPageActs = ActsOn<ChatPageState>('chat pages');
 const chatTerminalActs = ActsOn<ChatTerminal>('chat terminals');
 
 /// The reviews your acts change on their way, by their pages' ids (A519):
-/// what you mark reviewed, or take back.
+/// what you mark reviewed, or take back; how its PR stands on GitHub, and
+/// whether GitHub's threads in it are resolved there (A787).
 const reviewActs = ActsOn<Review>('reviews');
 
 /// The pull requests of a project's repository your acts change on their way,

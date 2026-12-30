@@ -945,7 +945,7 @@ void main() {
         cutOff(backend);
         await openGitHubThread(tester);
         await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
-        await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+        await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
         await letPageSettle(tester);
         await closeWindow(tester);
       }

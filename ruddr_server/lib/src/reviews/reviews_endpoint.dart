@@ -1017,6 +1017,10 @@ class ReviewsEndpoint extends Endpoint {
   /// stands then, which the review's devices are told too. One that stands so
   /// on GitHub already is done.
   ///
+  /// With [onGitHubAlone], only the one on GitHub moves, and your talk stands
+  /// as it does (A787): for a thread you had resolved here alone before, whose
+  /// ✓ and its Undo leave it resolved here.
+  ///
   /// An app from before it calls [resolveHere], which stays here alone, and so
   /// does this one for a thread GitHub doesn't let you resolve
   /// ([ReviewGitHubThread.canMove]).
@@ -1030,12 +1034,14 @@ class ReviewsEndpoint extends Endpoint {
     Session session,
     int pageId,
     int thread,
-    bool resolved,
-  ) => RuddrServices.ownerVoice.speak(session, () async {
+    bool resolved, {
+    bool? onGitHubAlone,
+  }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.reviews.resolveThread(
       pageId,
       thread,
       resolved: resolved,
+      onGitHubAlone: onGitHubAlone ?? false,
     );
   });
 

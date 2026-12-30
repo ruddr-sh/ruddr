@@ -744,6 +744,10 @@ class BoxLook {
   /// fewer than its own asks.
   BoxLook upTo(int lines) => _with(lines: lines);
 
+  /// This look as tall as one line while it holds no more, whatever room it
+  /// keeps at the least elsewhere, as a word with what you do asks.
+  BoxLook get fromOneLine => _with(least: 0);
+
   /// How many lines fit in [room], what a place that holds fewer than it
   /// shows leaves for its words once the rest of the box is taken out, its
   /// edge, its row, and what stands over its words, as the images waiting
@@ -774,6 +778,7 @@ class BoxLook {
   BoxLook _with({
     double? fontSize,
     int? lines,
+    double? least,
     bool whole = false,
     bool? muted,
     double? foot,
@@ -782,7 +787,7 @@ class BoxLook {
     radius: radius,
     fontSize: fontSize ?? this.fontSize,
     lines: whole ? null : lines ?? this.lines,
-    least: least,
+    least: least ?? this.least,
     rows: rows,
     line: line,
     send: send,

@@ -349,7 +349,7 @@ Future<PhoneBox> openGitHubThread(WidgetTester tester) async {
     field: inReviewSheet(find.byType(EditableText)),
     beside: {
       'Start a review': inReviewSheet(find.text(CardFoot.startLabel)),
-      'Resolve': inReviewSheet(findTip('Resolve')),
+      'Resolve here': inReviewSheet(findTip('Resolve here')),
     },
   );
 }

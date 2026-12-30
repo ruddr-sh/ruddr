@@ -46,8 +46,9 @@ import 'review_outdated_test.dart' show showThreads;
 // lines, standing open until resolved (review-threads/p1 A), with its comments and
 // your reply until Post review; and under it your talk with the agent, which Ask
 // about it quotes a comment into and whose Draft comment asks the agent for your
-// reply. Resolve resolves it here alone; an outdated one piles at its file's foot.
-// What opens and closes each card is in review_two_cards_test.dart.
+// reply. Resolve here resolves it here alone, where GitHub doesn't let you; an
+// outdated one piles at its file's foot. What opens and closes each card is in
+// review_two_cards_test.dart.
 
 /// tvaldez's thread on GitHub in the code, standing open: GitHub's card, and your
 /// talk's under it; and what [finder] finds in each.
@@ -817,7 +818,7 @@ void main() {
       setUp(() => backend = PullReview.backend());
 
       testWidgets(
-        'when Resolve is clicked on its head, '
+        'when Resolve here is clicked on its head, '
         "then the server resolves it here, GitHub's thread stays unresolved, and nothing goes to GitHub.",
         (tester) async {
           await startWithReview(tester, backend);
@@ -825,7 +826,7 @@ void main() {
           await openGitHubThread(tester);
           await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
           await letPageSettle(tester);
 
           expect(backend.reviewThreadsResolved, [(ReviewPage.id, 501)]);
@@ -844,7 +845,7 @@ void main() {
       );
 
       testWidgets(
-        'when Resolve is clicked on its head, the server holding it, and 10 s pass, '
+        'when Resolve here is clicked on its head, the server holding it, and 10 s pass, '
         "then its row in the list's Threads says On its way (A425's answer 2).",
         (tester) async {
           backend.notedAfter = Completer<void>().future;
@@ -853,7 +854,7 @@ void main() {
           await openGitHubThread(tester);
           await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
           await tester.pump();
           await tester.pump(Acts.wait);
           await letPageSettle(tester);
@@ -864,7 +865,7 @@ void main() {
       );
 
       testWidgets(
-        'when Resolve is clicked on its head, then the line it folds to, and Ask Design pages on its head, '
+        'when Resolve here is clicked on its head, then the line it folds to, and Ask Design pages on its head, '
         'then the box that opens says that writing there reopens it (L732).',
         (tester) async {
           await startWithReview(tester, backend);
@@ -872,7 +873,7 @@ void main() {
           await openGitHubThread(tester);
           await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
-          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
           await letPageSettle(tester);
           await tester.tap(find.byType(GitHubThreadFold));
           await letPageSettle(tester);
@@ -882,7 +883,7 @@ void main() {
         },
       );
 
-      testWidgets('when Resolve is clicked on its head, '
+      testWidgets('when Resolve here is clicked on its head, '
           "then its row stands under Resolved in the list's Threads.", (
         tester,
       ) async {
@@ -891,7 +892,7 @@ void main() {
         await openGitHubThread(tester);
         await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
 
-        await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+        await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve here')));
         await letPageSettle(tester);
         await showThreads(tester);
 

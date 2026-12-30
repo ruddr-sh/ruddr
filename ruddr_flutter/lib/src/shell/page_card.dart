@@ -497,7 +497,8 @@ class PageLineView extends ConsumerWidget {
       // A PR's review's drafts for GitHub (S258) stand in their threads.
       PageEntryKind.draft ||
       PageEntryKind.discard ||
-      PageEntryKind.posted => null,
+      PageEntryKind.posted ||
+      PageEntryKind.reopen => null,
     };
     if (row == null) return const SizedBox.shrink();
     // Resting, the line opens its run, but from your words' link. Else it

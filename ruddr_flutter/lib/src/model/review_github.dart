@@ -196,6 +196,8 @@ class ReviewGitHubThread {
     this.text,
     this.outdated = false,
     this.resolved = false,
+    this.resolvedBy,
+    this.canMove = false,
     this.comments = const [],
   });
 
@@ -239,6 +241,34 @@ class ReviewGitHubThread {
   /// Whether it's resolved on GitHub.
   final bool resolved;
 
+  /// Who resolved it there, by their login (S1006); null while it isn't, and
+  /// where GitHub or the server doesn't say.
+  final String? resolvedBy;
+
+  /// Whether GitHub lets you resolve it, or open it again once it's resolved
+  /// (S1006): ✓ on one it doesn't resolves it here alone.
+  final bool canMove;
+
+  /// It as ✓ makes it on GitHub, or, with [resolved] false, its Undo, [by]
+  /// you.
+  ReviewGitHubThread standingResolved(bool resolved, {required String? by}) =>
+      ReviewGitHubThread(
+        id: id,
+        path: path,
+        side: side,
+        commit: commit,
+        line: line,
+        startLine: startLine,
+        originalLine: originalLine,
+        originalStartLine: originalStartLine,
+        text: text,
+        outdated: outdated,
+        resolved: resolved,
+        resolvedBy: resolved ? by : null,
+        canMove: canMove,
+        comments: comments,
+      );
+
   /// Its comments, oldest first.
   final List<ReviewGitHubComment> comments;
 
@@ -256,6 +286,8 @@ class ReviewGitHubThread {
       other.text == text &&
       other.outdated == outdated &&
       other.resolved == resolved &&
+      other.resolvedBy == resolvedBy &&
+      other.canMove == canMove &&
       listEquals(other.comments, comments);
 
   @override
@@ -271,6 +303,8 @@ class ReviewGitHubThread {
     text,
     outdated,
     resolved,
+    resolvedBy,
+    canMove,
     Object.hashAll(comments),
   );
 }
@@ -635,6 +669,16 @@ class ReviewGitHub {
   /// Its thread whose first comment is [id]; none for one it hasn't.
   ReviewGitHubThread? threadOf(int id) =>
       threads.where((thread) => thread.id == id).firstOrNull;
+
+  /// It with [thread] in the place of the one it's read again from.
+  ReviewGitHub withThread(ReviewGitHubThread thread) => ReviewGitHub(
+    talk: talk,
+    threads: List.unmodifiable([
+      for (final each in threads) each.id == thread.id ? thread : each,
+    ]),
+    pending: pending,
+    login: login,
+  );
 
   /// How many of its people's comments and reviews Conversation holds, as
   /// the list's row counts them.
