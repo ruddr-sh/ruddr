@@ -186,16 +186,65 @@ Figure ramOf(Machine machine) => _inUse(
   redOver: 95,
 );
 
-/// How full C: is (shell.md, *Only the main disk*): orange from 85%, red
-/// over 90%.
-Figure diskOf(Machine machine) => _inUse(
-  switch ((machine.diskTotal, machine.diskFree)) {
-    (final total?, final free?) => _percentOf(total - free, total),
-    _ => null,
-  },
-  orangeFrom: 85,
-  redOver: 90,
-);
+/// How full Disk's drive is ([diskDriveOf]), as its tile, the status bar and
+/// the phone's foot say it.
+Figure diskOf(Machine machine) => driveFigure(diskDriveOf(machine));
+
+/// How full [drive] is: orange from 85%, red over 90%; none for one that isn't
+/// read.
+Figure driveFigure(MachineDrive drive) =>
+    _inUse(_percentOf(drive.used, drive.total), orangeFrom: 85, redOver: 90);
+
+/// The drives Disk tells (design page 140): the machine's main disk, the one
+/// your work is on, and after it Windows' own, where WSL's disk stands on
+/// another ([Machine.windowsDrive]).
+List<MachineDrive> drivesOf(Machine machine) => [
+  MachineDrive(
+    name: mainDiskOf(machine),
+    total: machine.diskTotal,
+    free: machine.diskFree,
+  ),
+  ?machine.windowsDrive,
+];
+
+/// The one of the machine's drives that Disk's one figure is of, wherever it
+/// stands (two-drives/p1 A): the closest to full, by the share of it in use,
+/// however alike the two read, and the one your work is on where it's the same.
+/// One that isn't read never counts as the fuller.
+MachineDrive diskDriveOf(Machine machine) {
+  double full(MachineDrive drive) => switch ((drive.used, drive.total)) {
+    (final used?, final total?) when total > 0 => used / total,
+    _ => -1,
+  };
+  return drivesOf(
+    machine,
+  ).reduce((fullest, each) => full(each) > full(fullest) ? each : fullest);
+}
+
+/// What the walk [disk] read on [machine]'s main disk outside the VM's disk
+/// image ([DiskReading.hostOther]): Windows' part where one drive holds both,
+/// and what else lies there where Windows has a drive of its own. None for a
+/// walk of another disk, as the last one before WSL's disk moved, which stands
+/// until the next: by the name it has, or, from a server before S920, which
+/// names none, for a machine that tells two drives.
+int? besideVmOf(Machine machine, DiskReading disk) {
+  final ofMain = switch (disk.diskName) {
+    final name? => name == mainDiskOf(machine),
+    null => machine.windowsDrive == null,
+  };
+  return ofMain ? disk.hostOther : null;
+}
+
+/// What's wrong with the drive that Disk's figure is of ([diskDriveOf]): none
+/// while the figure is Windows' own drive's, as the server tells it of the one
+/// your work is on alone (S749).
+DiskTrouble? _troubleOf(Machine machine) =>
+    diskDriveOf(machine) == machine.windowsDrive ? null : machine.diskTrouble;
+
+/// Disk by the name of the drive its figure is of ([diskDriveOf]), as "C:",
+/// where the machine tells two; null where it has one to tell.
+String? diskNamed(Machine machine) =>
+    machine.windowsDrive == null ? null : diskDriveOf(machine).name;
 
 /// How much of [window] is left: orange under 50%, red under 20%; none
 /// without the window.
@@ -238,10 +287,11 @@ int? _percentOf(int? part, int? whole) {
 /// [bytes] in whole GB, as Windows counts them (1024³).
 int gigabytes(int bytes) => (bytes / (1 << 30)).round();
 
-/// [bytes] in whole GB, as "105 GB", and under one in the unit below, as
-/// "500 MB", where it matters most.
-String wholeSizeLabel(int bytes) =>
-    bytes < 1 << 30 ? sizeLabel(bytes) : '${gigabytes(bytes)} GB';
+/// [bytes] in whole GB, as "105 GB", under one in the unit below, as "500 MB",
+/// where it matters most, and from 1024 of them in TB, as "1.5 TB".
+String wholeSizeLabel(int bytes) => bytes < 1 << 30 || bytes >= 1 << 40
+    ? sizeLabel(bytes)
+    : '${gigabytes(bytes)} GB';
 
 /// [used] of [total], both in GB, as "42 of 80 GB", or with less than one
 /// used, "500 MB of 80 GB".
@@ -1185,17 +1235,19 @@ String ramTip(Machine machine) =>
       _ => _unread('Memory', machine),
     };
 
-/// What the status bar's Disk says of itself, as its tip, by the disk's own
-/// name ([mainDiskOf]) once it's known, as "Disk: Macintosh HD, 57% in
-/// use, 430 GB free of 1000 GB".
-String diskTip(Machine machine) =>
-    switch ((machine.diskFree, machine.diskTotal, diskOf(machine).shown)) {
-      (final free?, final total?, final shown?) => [
-        'Disk: ${[?mainDiskOf(machine), '$shown% in use'].join(', ')}',
-        '${wholeSizeLabel(free)} free of ${gigabytes(total)} GB',
-      ].join(', '),
-      _ => _unread('Disk', machine),
-    };
+/// What the status bar's Disk says of itself, as its tip, by its drive's own
+/// name ([diskDriveOf]) once it's known, as "Disk: Macintosh HD, 57% in use,
+/// 430 GB free of 1000 GB".
+String diskTip(Machine machine) {
+  final drive = diskDriveOf(machine);
+  return switch ((drive.free, drive.total, driveFigure(drive).shown)) {
+    (final free?, final total?, final shown?) => [
+      'Disk: ${[?drive.name, '$shown% in use'].join(', ')}',
+      '${wholeSizeLabel(free)} free of ${wholeSizeLabel(total)}',
+    ].join(', '),
+    _ => _unread('Disk', machine),
+  };
+}
 
 /// What the status bar's figure [name] says of itself with no reading of
 /// it: that Windows' figures stopped, and why, in the words the server
@@ -1303,7 +1355,7 @@ enum MachineTile { cpu, memory, disk }
 const diskStale = Duration(minutes: 10);
 
 /// The share of [tile]'s bar the machine's VM holds, as its own figure
-/// says: what WSL holds of the RAM, or what its disk image holds of C:;
+/// says: what WSL holds of the RAM, or what its disk image holds of the disk;
 /// null with no VM, or no such figure.
 double? vmShareOf(Machine machine, MachineTile tile) {
   if (machine.vm == null) return null;
@@ -1483,16 +1535,25 @@ List<BarPart> memoryParts(Machine machine) {
   ]);
 }
 
-/// Disk's bar: the projects, Ruddr's data, the rest, and what the VM's disk
-/// holds free, first inside the VM's disk image, then C:'s rest; on a
-/// machine of its own, its main disk's; filled to how full the disk is
-/// ([_filledTo]), all of it other before the first walk.
-List<BarPart> diskParts(Machine machine, DiskReading? disk) {
-  final (total, free) = (machine.diskTotal, machine.diskFree);
+/// Disk's bar, its drive's ([diskDriveOf], [driveParts]).
+List<BarPart> diskParts(Machine machine, DiskReading? disk) =>
+    driveParts(machine, diskDriveOf(machine), disk);
+
+/// The bar of [drive], one of [machine]'s ([drivesOf]). The main disk's: the
+/// projects, Ruddr's data, the rest, and what the VM's disk holds free, first
+/// inside the VM's disk image, then the disk's rest; filled to how full it is
+/// ([_filledTo]), all of it other before the first walk. Windows' own is other
+/// from end to end, as none of your work is on it.
+List<BarPart> driveParts(
+  Machine machine,
+  MachineDrive drive,
+  DiskReading? disk,
+) {
+  final MachineDrive(:total, :used) = drive;
   if (total == null || total <= 0) return const [];
   final inVm = machine.vm != null;
   final parts = [
-    if (disk != null) ...[
+    if (disk != null && drive != machine.windowsDrive) ...[
       (
         MachineGroup.work,
         sumOf([for (final p in disk.projects) p.total]),
@@ -1502,12 +1563,12 @@ List<BarPart> diskParts(Machine machine, DiskReading? disk) {
       if (inVm) ...[
         (MachineGroup.other, disk.vmOther, true),
         (MachineGroup.held, disk.vmFree, true),
-        (MachineGroup.other, disk.hostOther, false),
+        (MachineGroup.other, besideVmOf(machine, disk), false),
       ] else
         (MachineGroup.other, disk.other, false),
     ],
   ];
-  return _filledTo(free == null ? null : (total - free) / total, [
+  return _filledTo(used == null ? null : used / total, [
     for (final (group, size, inVm) in parts)
       if (size != null && size > 0) BarPart(group, size / total, inVm: inVm),
   ]);
@@ -1587,22 +1648,25 @@ String sideOf(Machine machine, {required bool inVm}) => switch (inVm) {
 /// The version a system's name ends in, as "Ubuntu 24.04"'s.
 final _version = RegExp(r' \d\S*$');
 
-/// The machine's main disk, by its own name ([Machine.diskName]): C:
-/// around a VM before it's read, as only WSL's is one; null where it isn't
-/// known.
+/// The machine's main disk, by its own name ([Machine.diskName]), while it
+/// can't be read too ([Machine.diskUnread]): C: around a VM before it's known,
+/// as only WSL's is one; null where it isn't.
 String? mainDiskOf(Machine machine) =>
-    machine.diskName ?? (machine.vm == null ? null : 'C:');
+    machine.diskName ??
+    machine.diskUnread ??
+    (machine.vm == null ? null : 'C:');
 
 /// [bytes] as the Machine panel's lists write a size: KB under a MB, MB under a GB, GB
-/// with a tenth under 100, whole GB from there, as Windows counts them
-/// (1024³); – without it.
+/// with a tenth under 100, whole GB from there, and TB with a tenth from 1024
+/// of them, as Windows counts them (1024³); – without it.
 String sizeLabel(int? bytes) {
   if (bytes == null) return '–';
-  const kb = 1 << 10, mb = 1 << 20, gb = 1 << 30;
+  const kb = 1 << 10, mb = 1 << 20, gb = 1 << 30, tb = 1 << 40;
   if (bytes > 0 && bytes < mb) return '${(bytes / kb).ceil()} KB';
   if (bytes < gb) return '${(bytes / mb).round()} MB';
   if (bytes < 100 * gb) return '${(bytes / gb).toStringAsFixed(1)} GB';
-  return '${(bytes / gb).round()} GB';
+  if (bytes < tb) return '${(bytes / gb).round()} GB';
+  return '${(bytes / tb).toStringAsFixed(1)} TB';
 }
 
 /// [busy], a share of the machine's CPU in percent, as a whole percent; –
@@ -1614,26 +1678,33 @@ String busyLabel(double? busy) => switch (busy) {
 
 /// What a tile says beside its share: CPU busy, Memory as 42 of 80 GB,
 /// Disk as 105 GB free, or what's wrong with it while it keeps nothing
-/// (A536); none without its figures.
+/// (A536), after its drive's name where the machine tells two, as "C: · 601 GB
+/// free" ([diskNamed]); none without its figures.
 String? tileFact(Machine machine, MachineTile tile) => switch (tile) {
   MachineTile.cpu => machine.cpu == null ? null : 'busy',
   MachineTile.memory => switch ((machine.ramUsed, machine.ramTotal)) {
     (final used?, final total?) => usedOfLabel(used, total),
     _ => null,
   },
-  MachineTile.disk => switch ((machine.diskTrouble?.kind, machine.diskFree)) {
-    (DiskTroubleKind.refuses, _) => 'takes no writes',
-    (DiskTroubleKind.full, _) => 'full',
-    (_, final free?) => '${wholeSizeLabel(free)} free',
-    _ => null,
+  MachineTile.disk => switch ([
+    ?diskNamed(machine),
+    ?switch ((_troubleOf(machine)?.kind, diskDriveOf(machine).free)) {
+      (DiskTroubleKind.refuses, _) => 'takes no writes',
+      (DiskTroubleKind.full, _) => 'full',
+      (_, final free?) => '${wholeSizeLabel(free)} free',
+      _ => null,
+    },
+  ]) {
+    [] => null,
+    final says => says.join(' · '),
   },
 };
 
-/// The level [tile] takes from what's wrong with the machine's disk (A536):
-/// red while it keeps nothing, orange while it's nearly full; none while
-/// all is well, and for any other tile.
+/// The level [tile] takes from what's wrong with the drive Disk's figure is of
+/// (A536): red while it keeps nothing, orange while it's nearly full; none
+/// while all is well, and for any other tile.
 Level? tileTrouble(Machine machine, MachineTile tile) =>
-    switch (machine.diskTrouble) {
+    switch (_troubleOf(machine)) {
       final trouble? when tile == MachineTile.disk =>
         trouble.keepsNothing ? Level.bad : Level.warn,
       _ => null,

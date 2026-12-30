@@ -332,7 +332,13 @@ class _Tiles extends StatelessWidget {
           MachineTile.memory => memoryParts(machine),
           MachineTile.disk => diskParts(machine, disk),
         };
-        final fact = tileFact(machine, tile);
+        // The phone's tiles, a third of its width, keep their share alone
+        // (design page 24's `#p-pmem`), and beside Disk's its drive's name
+        // where the machine has two (design page 140's `#phone-pa`).
+        final fact = switch (tile) {
+          MachineTile.disk when sheet => diskNamed(machine),
+          _ => sheet ? null : tileFact(machine, tile),
+        };
         final trouble = tileTrouble(machine, tile);
         final name = Text(
           _nameOf(tile),
@@ -389,9 +395,7 @@ class _Tiles extends StatelessWidget {
                           palette.ink,
                     ),
                   ),
-                  // The phone's tiles, a third of its width, keep their
-                  // share alone (design page 24's `#p-pmem`).
-                  if (fact != null && !sheet)
+                  if (fact != null)
                     Flexible(
                       child: Text(
                         fact,
@@ -655,11 +659,12 @@ class _Detail extends HookConsumerWidget {
           final holds? => wholeSizeLabel(holds),
           null => '–',
         }}',
-      (MachineTile.disk, final vm?) =>
-        "$vm's disk holds ${switch (machine.wslDiskHolds) {
-          final holds? => wholeSizeLabel(holds),
-          null => '–',
-        }}",
+      (MachineTile.disk, final vm?) => switch (machine.wslDiskHolds) {
+        final holds? => "$vm's disk holds ${wholeSizeLabel(holds)}",
+        // Over a drive's own bar, what stands there is said all the same.
+        null when machine.windowsDrive != null => "$vm's disk",
+        null => "$vm's disk holds –",
+      },
       _ => null,
     };
     return ViewSwap(
@@ -681,12 +686,15 @@ class _Detail extends HookConsumerWidget {
             whenShows: tile == MachineTile.disk || reached,
             onMeasure: measure,
           ),
-          MachineBigBar(
-            parts: parts,
-            vmSays: vmSays,
-            vmShare: vmShareOf(machine, tile),
-            saysSize: sheet ? 12 : FontSizes.xs,
-          ),
+          if (tile == MachineTile.disk && machine.windowsDrive != null)
+            _Drives(machine: machine, disk: disk, vmSays: vmSays)
+          else
+            MachineBigBar(
+              parts: parts,
+              vmSays: vmSays,
+              vmShare: vmShareOf(machine, tile),
+              saysSize: sheet ? 12 : FontSizes.xs,
+            ),
           // Disk's rows, until its first reading is in, Ruddr's face once
           // it has been on its way a while (loading.md).
           _Rows(
@@ -1008,22 +1016,35 @@ class _Detail extends HookConsumerWidget {
           gathers: true,
         ),
     ];
+    final mainDisk = mainDiskOf(machine) ?? '';
+    // Windows' own drive, where WSL's disk stands on another (design page
+    // 140): each row then names its drive, and what else lies on the one your
+    // work is on has a row of its own, while there is any.
+    final windows = machine.windowsDrive;
+    final besideVm = besideVmOf(machine, disk);
     final other = [
       if (vm != null) ...[
         line(
-          disk.hostOther,
+          windows == null ? besideVm : windows.used,
           mark: const _Dot(MachineGroup.other),
           name: sideOf(machine, inVm: false),
-          fact: mainDiskOf(machine) ?? '',
+          fact: windows == null ? mainDisk : windows.name ?? '',
           group: MachineGroup.other,
         ),
         line(
           disk.vmOther,
           mark: const _Dot(MachineGroup.other),
           name: 'Other in $vm',
-          fact: vm,
+          fact: windows == null ? vm : mainDisk,
           group: MachineGroup.other,
         ),
+        if (windows != null && besideVm != null && besideVm > 0)
+          line(
+            besideVm,
+            mark: const _Dot(MachineGroup.other),
+            name: 'Other on $mainDisk',
+            group: MachineGroup.other,
+          ),
       ] else
         line(
           disk.other,
@@ -1054,7 +1075,9 @@ class _Detail extends HookConsumerWidget {
         MachineGroup.other,
         'Other',
         sizeLabel(
-          vm != null ? sumOf([disk.hostOther, disk.vmOther]) : disk.other,
+          vm != null
+              ? sumOf([windows?.used, besideVm, disk.vmOther])
+              : disk.other,
         ),
         other,
       ),
@@ -1070,6 +1093,46 @@ class _Detail extends HookConsumerWidget {
         ]),
     ];
   }
+}
+
+/// The machine's two drives, where WSL's disk stands on one and Windows on
+/// another (design page 140's `#disk-a` and `#phone-pa`): each its bar, the one
+/// your work is on first, and over it its name, what stands on it, how full it
+/// is, at its level, and what's free. One that isn't read has its name and what
+/// stands on it alone.
+class _Drives extends StatelessWidget {
+  const _Drives({
+    required this.machine,
+    required this.disk,
+    required this.vmSays,
+  });
+
+  final Machine machine;
+  final DiskReading? disk;
+
+  /// What stands on the drive your work is on: WSL's disk, and what it holds
+  /// of it once that's known.
+  final String? vmSays;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 11,
+      children: [
+        for (final drive in drivesOf(machine))
+          DriveBar(
+            drive: drive,
+            holds: drive == machine.windowsDrive
+                ? sideOf(machine, inVm: false)
+                : vmSays ?? '',
+            parts: driveParts(machine, drive, disk),
+            sheet: Popover.inSheet(context),
+          ),
+      ],
+    ),
+  );
 }
 
 /// A holder's part's name (design page 24's round 2, `#d-agent` and

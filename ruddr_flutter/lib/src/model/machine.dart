@@ -22,6 +22,8 @@ class Machine {
     this.diskFree,
     this.diskName,
     this.wslDiskHolds,
+    this.diskUnread,
+    this.windowsDrive,
     this.diskTrouble,
     this.remaining = const [],
     this.providers = const [],
@@ -58,23 +60,33 @@ class Machine {
   /// What WSL's VM holds of Windows' RAM, in bytes.
   final int? wslHolds;
 
-  /// The main disk's size, in bytes: C:'s where WSL runs inside Windows,
-  /// else the machine's own.
+  /// The main disk's size, in bytes, the one your work is on: where WSL runs
+  /// inside Windows, the drive its disk stands on (S920), else the machine's
+  /// own.
   final int? diskTotal;
 
   /// The main disk's free space, in bytes.
   final int? diskFree;
 
   /// The main disk's name, as its system names it (S271; platform.md,
-  /// *macOS*): "C:" where WSL runs inside Windows, the Mac's volume, such
-  /// as "Macintosh HD", or "/" on Linux; null while its figures aren't
-  /// read.
+  /// *macOS*): "C:" where WSL runs inside Windows, or "L:" for a drive of its
+  /// own, the Mac's volume, such as "Macintosh HD", or "/" on Linux; null
+  /// while its figures aren't read.
   final String? diskName;
 
-  /// What WSL's disk image holds of C:, the file's size, in bytes (S65).
-  /// Freeing space inside never shrinks it; only compacting it from Windows
-  /// does.
+  /// What WSL's disk image holds of the main disk, the file's size, in bytes
+  /// (S65). Freeing space inside never shrinks it; only compacting it from
+  /// Windows does.
   final int? wslDiskHolds;
+
+  /// The main disk's name while it can't be read (S920), as "L:", its name and
+  /// figures above null; null while it's read, and from a server before S920.
+  final String? diskUnread;
+
+  /// Windows' own drive, where WSL's disk stands on another (S920): "C:"
+  /// beside "L:". Null where one drive holds both, on a Mac and on Linux, and
+  /// from a server before S920.
+  final MachineDrive? windowsDrive;
 
   /// What's wrong with the disk its agents' work stands on (S749;
   /// loading.md, *A disk that takes no writes*); null while all is well.
@@ -218,7 +230,10 @@ class Machine {
   /// startup.md, *What the server doesn't know yet is unknown, never
   /// false*): each figure it hasn't read, null, keeps [last]'s, but those
   /// Windows' loop reads, its system and who holds the machine too, while
-  /// [windowsStopped] says why they're none; the windows and the reading of
+  /// [windowsStopped] says why they're none, and the main disk's once it's
+  /// another, or can't be read (S920). A reading that names that disk, read or
+  /// not, says whether Windows has a drive of its own beside it too. The windows
+  /// and the reading of
   /// each vendor it has none of keep [last]'s, and so do a vendor's when it
   /// read, how its usage stands while it hasn't read that, and a
   /// subscription's windows it hasn't read yet. What it says of
@@ -231,15 +246,27 @@ class Machine {
     final windows = windowsStopped == null;
     T? kept<T>(T? now, T? was, {bool windowsOwn = false}) =>
         now ?? (windowsOwn && !windows ? null : was);
+    // What it hasn't read of the main disk stands as [last] had it only while
+    // it names no other, nor says that it can't be read.
+    final stands =
+        diskUnread == null && (diskName ?? last.diskName) == last.diskName;
+    T? ofDisk<T>(T? now, T? was) =>
+        kept(now, stands ? was : null, windowsOwn: true);
+    // Which drives there are, once it names that disk.
+    T? ofDrives<T>(T? now, T? was) => diskName == null && diskUnread == null
+        ? kept(now, was, windowsOwn: true)
+        : now;
     return Machine(
       cpu: kept(cpu, last.cpu, windowsOwn: true),
       ramTotal: kept(ramTotal, last.ramTotal, windowsOwn: true),
       ramUsed: kept(ramUsed, last.ramUsed, windowsOwn: true),
       wslHolds: kept(wslHolds, last.wslHolds, windowsOwn: true),
-      diskTotal: kept(diskTotal, last.diskTotal, windowsOwn: true),
-      diskFree: kept(diskFree, last.diskFree, windowsOwn: true),
-      diskName: kept(diskName, last.diskName, windowsOwn: true),
-      wslDiskHolds: kept(wslDiskHolds, last.wslDiskHolds, windowsOwn: true),
+      diskTotal: ofDisk(diskTotal, last.diskTotal),
+      diskFree: ofDisk(diskFree, last.diskFree),
+      diskName: ofDisk(diskName, last.diskName),
+      wslDiskHolds: ofDisk(wslDiskHolds, last.wslDiskHolds),
+      diskUnread: ofDrives(diskUnread, last.diskUnread),
+      windowsDrive: ofDrives(windowsDrive, last.windowsDrive),
       diskTrouble: diskTrouble,
       // An agent's windows not read now stand as last read while they're
       // of the subscription its new chats start on now: one new chats
@@ -345,6 +372,8 @@ class Machine {
     diskFree: diskFree,
     diskName: diskName,
     wslDiskHolds: wslDiskHolds,
+    diskUnread: diskUnread,
+    windowsDrive: windowsDrive,
     diskTrouble: diskTrouble == _same
         ? this.diskTrouble
         : diskTrouble as DiskTrouble?,
@@ -375,6 +404,34 @@ class Machine {
 
   /// What [copyWith] keeps as it was, of what it can set to none.
   static const _same = Object();
+}
+
+/// One of the machine's drives (S920; machine.md, *Machine*), by its [name],
+/// as "C:", null for one not known: its size, [total], and what's [free] on it,
+/// in bytes, each null where it isn't read.
+@immutable
+class MachineDrive {
+  const MachineDrive({this.name, this.total, this.free});
+
+  final String? name;
+  final int? total;
+  final int? free;
+
+  /// What's used on it, in bytes; null where it isn't read.
+  int? get used => switch ((total, free)) {
+    (final total?, final free?) => total - free,
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MachineDrive &&
+      other.name == name &&
+      other.total == total &&
+      other.free == free;
+
+  @override
+  int get hashCode => Object.hash(name, total, free);
 }
 
 /// What's wrong with the disk the agents' work stands on, [kind], [since]
@@ -1135,6 +1192,7 @@ class DiskWatch {
 class DiskReading {
   const DiskReading({
     required this.at,
+    this.diskName,
     this.projects = const [],
     this.ruddr,
     this.vmOther,
@@ -1146,6 +1204,11 @@ class DiskReading {
   /// When the walk that measured it ended.
   final DateTime at;
 
+  /// The main disk as the walk had it, by its name ([Machine.diskName]), which
+  /// [hostOther] is of (S920); null where that wasn't known, and from a server
+  /// before S920.
+  final String? diskName;
+
   /// Each project, in the order they were made.
   final List<ProjectDisk> projects;
 
@@ -1156,8 +1219,10 @@ class DiskReading {
   /// less the projects and Ruddr.
   final int? vmOther;
 
-  /// Where the VM runs inside Windows: C:'s used space, less the VM's disk
-  /// image.
+  /// Where the VM runs inside Windows: the main disk's used space, less the
+  /// VM's disk image. That's Windows' part where one drive holds both, and
+  /// what else lies there where Windows has a drive of its own
+  /// ([Machine.windowsDrive]).
   final int? hostOther;
 
   /// Where the VM runs inside Windows: what its disk image holds beyond what

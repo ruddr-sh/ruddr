@@ -6,11 +6,12 @@ import '../model/machine.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import 'bar_panel.dart' show levelColour;
 import 'machine_state.dart';
 
 // The machine's bars (design page 24's `.sb`, `.sb.big`, `.brk` and
 // `.mb`; machine.md, *One bar, four colours*): one piece for Machine's
-// tiles, its big bar and its rows' bars.
+// tiles, its big bar, its two drives' and its rows' bars.
 
 /// [group]'s colour on the machine's bars: your work in the first kind's,
 /// Ruddr in the second's, other in grey; held but unused is [held]'s
@@ -190,6 +191,94 @@ class MachineBigBar extends StatelessWidget {
               },
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// One of the machine's two drives (design page 140's `.dv`): its bar, of
+/// [parts], 14 tall as the big bar's, and over it the [drive]'s name, what stands
+/// on it, [holds], how full it is, at its level, and what's free. One that isn't
+/// read has its name and what stands on it alone. Its words are larger in the
+/// phone's [sheet].
+class DriveBar extends StatelessWidget {
+  const DriveBar({
+    super.key,
+    required this.drive,
+    required this.holds,
+    required this.parts,
+    this.sheet = false,
+  });
+
+  final MachineDrive drive;
+  final String holds;
+  final List<BarPart> parts;
+  final bool sheet;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final figure = driveFigure(drive);
+    final roomy = figure.level == null || figure.level == Level.ok;
+    // Each word's line 16 tall, whatever its size.
+    TextStyle style(double size, Color? color, {FontWeight? weight}) =>
+        TextStyle(
+          fontSize: size,
+          height: 16 / size,
+          fontWeight: weight,
+          color: color,
+        );
+    final says = style(sheet ? 12 : FontSizes.xs, palette.ink3);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 5,
+      children: [
+        // Read aloud as one, its name first.
+        MergeSemantics(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            spacing: 7,
+            children: [
+              if (drive.name case final name?)
+                Text(
+                  name,
+                  style: style(
+                    sheet ? 13 : 12,
+                    palette.ink,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                  holds,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.ellipsis,
+                  style: says,
+                ),
+              ),
+              if (figure.shown != null)
+                Text(
+                  figure.label,
+                  style:
+                      style(
+                        11.5,
+                        roomy
+                            ? palette.ink2
+                            : levelColour(palette, figure.level),
+                        weight: roomy ? FontWeight.w500 : FontWeight.w600,
+                      ).copyWith(
+                        fontFamily: Fonts.mono,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                ),
+              if (drive.free case final free? when figure.shown != null)
+                Text('${wholeSizeLabel(free)} free', style: says),
+            ],
+          ),
+        ),
+        if (figure.shown != null) StackedBar(parts: parts, height: 14),
       ],
     );
   }

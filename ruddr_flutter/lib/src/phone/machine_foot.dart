@@ -390,7 +390,8 @@ class _Figures extends ConsumerWidget {
       figures: [
         (Glyphs.cpu, 'CPU', cpuOf(machine)),
         (Glyphs.ram, 'Memory', ramOf(machine)),
-        (Glyphs.disk, 'Disk', diskOf(machine)),
+        // By its drive's name too, where the machine has two.
+        (Glyphs.disk, ['Disk', ?diskNamed(machine)].join(' '), diskOf(machine)),
       ],
       room: shown.isEmpty
           ? const EdgeInsets.symmetric(horizontal: _side)

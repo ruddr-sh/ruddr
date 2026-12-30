@@ -8,11 +8,14 @@ import 'package:ruddr_flutter/src/model/machine.dart';
 import 'package:ruddr_flutter/src/phone/machine_foot.dart';
 import 'package:ruddr_flutter/src/shell/bar_panel.dart';
 import 'package:ruddr_flutter/src/shell/machine_panel.dart';
+import 'package:ruddr_flutter/src/shell/machine_state.dart' show MachineTile;
 import 'package:ruddr_flutter/src/shell/providers_panel.dart';
+import 'package:ruddr_flutter/src/shell/stacked_bar.dart' show DriveBar;
 import 'package:ruddr_flutter/src/shell/status_bar.dart';
 import 'package:ruddr_flutter/src/theme/palette.dart';
 import 'package:ruddr_flutter/src/theme/tokens.dart' show ControlDecoration;
-import 'package:ruddr_flutter/src/widgets/chips.dart' show HeaderChip, TabMark;
+import 'package:ruddr_flutter/src/widgets/chips.dart'
+    show HeaderChip, TabMark, Tabs;
 import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 import 'package:ruddr_flutter/src/widgets/hold_button.dart';
@@ -473,6 +476,33 @@ String? pickedTile(WidgetTester tester) {
         name,
   ].firstOrNull;
 }
+
+/// Disk's tile in the Machine panel, its words in order: its name, its share,
+/// and what stands beside that, where anything does.
+List<String> diskTileWords(WidgetTester tester) {
+  final words = wordsIn(tester, inMachinePanel(find.byType(Tabs<MachineTile>)));
+  return words.sublist(words.indexOf('Disk'));
+}
+
+/// The ink of the share, or of the words beside it, that Disk's tile reads as
+/// [words].
+Color? diskTileInk(WidgetTester tester, String words) => tester
+    .widget<Text>(
+      inMachinePanel(
+        find.descendant(
+          of: find.byType(Tabs<MachineTile>),
+          matching: find.text(words),
+        ),
+      ),
+    )
+    .style
+    ?.color;
+
+/// The bar of the drive called [name] in the Machine panel, with what stands
+/// over it, where the machine has two.
+Finder driveBar(String name) => inMachinePanel(
+  find.ancestor(of: find.text(name), matching: find.byType(DriveBar)),
+);
 
 /// Taps what [finder] finds in the Machine panel, a tile, a row or a
 /// button, and lets what it opens come to its end.

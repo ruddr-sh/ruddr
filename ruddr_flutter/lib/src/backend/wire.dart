@@ -2534,6 +2534,15 @@ Machine machineOf(wire.Machine machine) => Machine(
   diskFree: machine.diskFree,
   diskName: machine.diskName,
   wslDiskHolds: machine.wslDiskHolds,
+  diskUnread: machine.diskUnread,
+  windowsDrive: switch (machine.windowsDrive) {
+    final drive? => MachineDrive(
+      name: drive.name,
+      total: drive.total,
+      free: drive.free,
+    ),
+    null => null,
+  },
   diskTrouble: diskTroubleOf(machine.diskTrouble),
   remaining: List.unmodifiable([
     for (final window in machine.remaining ?? const <wire.UsageWindow>[])
@@ -2782,6 +2791,7 @@ List<DiskPart>? diskPartsOf(List<wire.DiskPart>? parts) => switch (parts) {
 /// [disk] as the Machine panel's Disk shows it (S144).
 DiskReading diskReadingOf(wire.DiskReading disk) => DiskReading(
   at: disk.at,
+  diskName: disk.diskName,
   projects: List.unmodifiable([
     for (final project in disk.projects)
       ProjectDisk(

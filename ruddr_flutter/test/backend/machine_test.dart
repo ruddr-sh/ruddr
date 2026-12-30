@@ -61,6 +61,62 @@ void main() {
       expect(machines.said.single.wslDiskHolds, 486 * gb);
     });
 
+    test(
+      "when a reading comes with WSL's disk on L: and Windows on C:, "
+      "then the machine has L: as its own disk, and C: as Windows' (S920).",
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              diskName: 'L:',
+              diskTotal: 2000 * gb,
+              diskFree: 1504 * gb,
+              windowsDrive: wire.MachineDrive(
+                name: 'C:',
+                total: 1000 * gb,
+                free: 602 * gb,
+              ),
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (machine.diskName, machine.diskTotal, machine.diskFree),
+          ('L:', 2000 * gb, 1504 * gb),
+        );
+        expect(
+          machine.windowsDrive,
+          const MachineDrive(name: 'C:', total: 1000 * gb, free: 602 * gb),
+        );
+      },
+    );
+
+    test(
+      "when a reading comes with L: that can't be read, and Windows on C:, "
+      'then the machine names L: as the disk it could not read, with no figure of it (S920).',
+      () async {
+        await api.tellMachine(
+          reading(
+            wire.Machine(
+              diskUnread: 'L:',
+              windowsDrive: wire.MachineDrive(
+                name: 'C:',
+                total: 1000 * gb,
+                free: 602 * gb,
+              ),
+            ),
+          ),
+        );
+        final machine = machines.said.single;
+
+        expect(
+          (machine.diskUnread, machine.diskName, machine.diskTotal),
+          ('L:', null, null),
+        );
+      },
+    );
+
     test("when a reading comes with a Mac's disk, Macintosh HD, "
         'then the machine names its disk Macintosh HD.', () async {
       await api.tellMachine(
@@ -1402,6 +1458,24 @@ void main() {
         );
       },
     );
+
+    test('when a reading comes of L:, with 12 GB on it outside WSL, '
+        'then the reading names L: as the disk that was on (S920).', () async {
+      await api.tellDisk(
+        wire.DiskEvent(
+          kind: wire.DiskEventKind.reading,
+          disk: wire.DiskReading(
+            at: DateTime.utc(2026, 11, 6, 14, 17),
+            diskName: 'L:',
+            projects: [],
+            windowsOther: 12 * gb,
+          ),
+        ),
+      );
+      final disk = disks.said.single.reading!;
+
+      expect((disk.diskName, disk.hostOther), ('L:', 12 * gb));
+    });
 
     test(
       "when a reading comes with a worktree's parts, one of a kind the app doesn't know, when it was last used, and its project's folder's parts, "
