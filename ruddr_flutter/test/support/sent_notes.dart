@@ -172,6 +172,24 @@ Future<double> scrolledUp(WidgetTester tester, Finder thread) async {
   return position.pixels;
 }
 
+/// Drags [view] up, a finger's length at a time, until [past], in it, is all under
+/// it, and gives how far down its thread it stands then: by its side, as a box as
+/// tall as the view scrolls its own words under a finger.
+Future<double> dragUpPast(WidgetTester tester, Finder view, Finder past) async {
+  while (tester.getRect(past).top < tester.getRect(view).bottom) {
+    final stood = standsAt(tester, view).pixels;
+    await tester.dragFrom(
+      tester.getRect(view).centerLeft + const Offset(4, 0),
+      const Offset(0, 160),
+    );
+    await settle(tester);
+    if (standsAt(tester, view).pixels >= stood) {
+      throw StateError('The view went no further up than $stood.');
+    }
+  }
+  return standsBetween(tester, view);
+}
+
 /// Rests the pointer on what [on] finds.
 Future<void> restOn(WidgetTester tester, Finder on) async {
   final mouse = await mouseIn(tester);
@@ -208,21 +226,26 @@ const keyboard = 300.0;
 /// Writes your note, [long] paragraphs long, in the box in [thread] over the
 /// keyboard, taps [send], and lets the keyboard go and what's sent settle. One
 /// longer than a paragraph takes more room from its view than its sheet, where
-/// it stands in one, rises to make up for.
+/// it stands in one, rises to make up for; but in [carried], one of the boxes that
+/// [thread]'s view scrolls with its words, as those of a thread's two cards.
 Future<void> sendOverKeyboard(
   WidgetTester tester,
   int long, {
   required Finder thread,
+  Finder? carried,
   required Finder send,
 }) async {
   final view = talkIn(thread);
+  final box = carried ?? boxIn(thread);
   final room = standsAt(tester, view).viewportDimension;
-  await tester.showKeyboard(boxIn(thread));
+  await tester.showKeyboard(box);
   await raiseKeyboard(tester, keyboard);
   await settle(tester);
-  await tester.enterText(boxIn(thread), mine(long));
+  await tester.enterText(box, mine(long));
   await settle(tester);
-  if (long > 1 && standsAt(tester, view).viewportDimension >= room) {
+  if (carried == null &&
+      long > 1 &&
+      standsAt(tester, view).viewportDimension >= room) {
     throw StateError('The keyboard and the box took no room from the view.');
   }
   await tester.tap(send);

@@ -24,6 +24,7 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart' show readsSemantics;
+import '../support/thread_cards.dart' show gitHubCardOfNote;
 
 // Post review's card (A725; review.md, *Post review, from its button*;
 // post-review/p1 A): it grows from its button and stands beside the code,
@@ -431,7 +432,7 @@ void main() {
           await openBeside(tester, backend);
           await openPostSheet(tester);
           await pressPostLine(tester, 'Close it on every way out.');
-          final inCode = noteCardOf('n2');
+          final inCode = gitHubCardOfNote('n2');
 
           await tester.tap(
             find

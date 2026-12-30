@@ -1,11 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 import 'package:ruddr_flutter/src/widgets/pending_dim.dart';
 
 import '../shell/answer_lost_test.dart' show builds, loseNextAnswer;
@@ -16,7 +14,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_comment_test.dart' show sheetBoxWords;
+import '../support/thread_cards.dart';
 import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 
 // A note whose answer is lost on the phone (A338): your words in a PR's
@@ -39,20 +37,15 @@ Future<void> openGitHubThreadOnPhone(
   await letPageSettle(tester);
 }
 
-/// Writes [words] in the sheet's thread's box and sends them, and waits
-/// out what that moves.
-Future<void> sendInSheetThread(WidgetTester tester, String words) async {
-  await tester.enterText(inSheetThread(find.byType(EditableText)), words);
-  await letFootOpen(tester);
-  await tester.tap(lastInFoot(sheetGitHubThread));
-  await letPageSettle(tester);
-}
+/// GitHub's card in the sheet, and your talk's.
+Finder get _gitHubs => gitHubCardIn(sheetGitHubThread);
+Finder get _talk => talkCardIn(sheetGitHubThread);
 
 void main() {
   readsSemantics();
 
   group(
-    "Given PR #212's review open on the phone, tvaldez's thread on GitHub in its sheet, no words of yours in it, the server at the app's build, and the server's answer to the next words lost past the app's wait,",
+    "Given PR #212's review open on the phone, your talk with Design pages in tvaldez's thread on GitHub opened by Ask in its sheet, the server at the app's build, and the server's answer to the next words lost past the app's wait,",
     () {
       late FakeBackend backend;
 
@@ -68,8 +61,9 @@ void main() {
           backend,
           overrides: builds(backend, app: 1300, server: 1300),
         );
+        await askDesignPages(tester, sheetGitHubThread);
 
-        await sendInSheetThread(tester, 'Say it keeps nothing');
+        await sendIn(tester, _talk, 'Say it keeps nothing');
 
         expect(
           drawnAt(
@@ -92,8 +86,9 @@ void main() {
             backend,
             overrides: builds(backend, app: 1300, server: 1300),
           );
+          await askDesignPages(tester, sheetGitHubThread);
 
-          await sendInSheetThread(tester, 'Say it keeps nothing');
+          await sendIn(tester, _talk, 'Say it keeps nothing');
           takes.complete();
           await letPageSettle(tester);
 
@@ -116,20 +111,19 @@ void main() {
   );
 
   group(
-    "Given PR #212's review open on the phone, its choice on Comment, tvaldez's thread on GitHub in its sheet, the server at the app's build, and the server's answer to the next Comment lost past the app's wait,",
+    "Given PR #212's review open on the phone, tvaldez's thread on GitHub in its sheet, the server at the app's build, and the server's answer to your next reply there lost past the app's wait,",
     () {
       late FakeBackend backend;
       late Completer<void> takes;
 
-      setUp(() async {
+      setUp(() {
         backend = PullReview.backend();
-        await backend.setReviewBox(ReviewPage.id, ReviewBox.comment);
         takes = loseNextAnswer(backend);
       });
 
       testWidgets(
         'when "It keeps nothing." is written in its box and sent, '
-        'then its box stays empty, saying nothing of it not sent, the Comment on its way.',
+        'then your reply stands on its way in its place, nothing said not sent.',
         (tester) async {
           await openGitHubThreadOnPhone(
             tester,
@@ -137,16 +131,20 @@ void main() {
             overrides: builds(backend, app: 1300, server: 1300),
           );
 
-          await sendInSheetThread(tester, 'It keeps nothing.');
+          await sendIn(tester, _gitHubs, 'It keeps nothing.');
 
           expect(
             (
-              box: sheetBoxWords(tester),
+              boxes: fieldOf(_gitHubs).evaluate().length,
+              reply: inPending(
+                sheetGitHubThread,
+                find.textContaining('It keeps nothing.', findRichText: true),
+              ).evaluate().length,
               notSent: inSheetThread(
                 find.textContaining('Not sent'),
               ).evaluate().length,
             ),
-            (box: '', notSent: 0),
+            (boxes: 0, reply: 1, notSent: 0),
           );
         },
       );
@@ -161,7 +159,7 @@ void main() {
             overrides: builds(backend, app: 1300, server: 1300),
           );
 
-          await sendInSheetThread(tester, 'It keeps nothing.');
+          await sendIn(tester, _gitHubs, 'It keeps nothing.');
           takes.complete();
           await letPageSettle(tester);
 

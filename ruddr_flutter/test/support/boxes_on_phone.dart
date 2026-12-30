@@ -14,6 +14,7 @@ import 'package:ruddr_flutter/src/widgets/popover.dart' show SheetPanel;
 import '../phone/page_screen_test.dart'
     show firstRulePressed, n1OnPhone, n4OnPhone;
 import '../phone/review_github_comment_test.dart' show openSheetOn;
+import '../phone/review_github_threads_test.dart' show sheetGitHubThread;
 import '../phone/review_note_card_test.dart' show inSheetNote;
 import '../phone/review_phone_test.dart' show phoneThreads;
 import '../phone/review_pull_test.dart' show postAtFoot;
@@ -41,6 +42,7 @@ import 'pull_reviews.dart' show inPostSheet, postOnSheet;
 import 'review_fixtures.dart';
 import 'reviews.dart';
 import 'same_threads.dart' show anySheet;
+import 'thread_cards.dart' show askDesignPages, fieldOf, talkCardIn;
 import 'thread_fixtures.dart';
 import 'threads.dart' show cardOf, iconNamed, tapThenSettle;
 
@@ -343,7 +345,30 @@ Future<PhoneBox> openReviewThread(WidgetTester tester) async {
 Future<PhoneBox> openGitHubThread(WidgetTester tester) async {
   await openReviewOnPhone(tester, PullReview.backend());
   await openSheetOn(tester, 'Lines 42–43  picker.dart');
-  return _reviewReply;
+  return (
+    field: inReviewSheet(find.byType(EditableText)),
+    beside: {
+      'Start a review': inReviewSheet(find.text(CardFoot.startLabel)),
+      'Resolve': inReviewSheet(findTip('Resolve')),
+    },
+  );
+}
+
+/// The box of your talk in that thread, whose two cards scroll as one (A786).
+Future<PhoneBox> openTalkOnGitHubThread(WidgetTester tester) async {
+  await openReviewOnPhone(tester, PullReview.backend());
+  await openSheetOn(tester, 'Lines 42–43  picker.dart');
+  await askDesignPages(tester, sheetGitHubThread);
+  final talk = talkCardIn(sheetGitHubThread);
+  return (
+    field: fieldOf(talk),
+    beside: {
+      'Add note': find.descendant(
+        of: talk,
+        matching: find.text(CardFoot.addNoteLabel),
+      ),
+    },
+  );
 }
 
 Future<PhoneBox> openReviewNote(WidgetTester tester) async {

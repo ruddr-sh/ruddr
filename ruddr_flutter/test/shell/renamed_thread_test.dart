@@ -12,7 +12,7 @@ import '../support/renamed_thread.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_threads_test.dart' show gitHubCard;
+import 'review_github_threads_test.dart' show gitHubCard, talkCard;
 import 'review_notes_test.dart' show addedLine12, removedLine, standsBetween;
 import 'review_outdated_test.dart' show clickRowInThreads;
 
@@ -100,7 +100,7 @@ void main() {
   testWidgets(
     "Given PR #212's review given the window, the picker renamed in it from old_picker.dart, and your comment posted on its removed line 12, which GitHub has read back by picker.dart, "
     'when the picker is opened from its list, '
-    "then the comment is one card, GitHub's with your note in it (A730).",
+    "then the comment stands in one card of GitHub's, your note to its agent under it (A730).",
     (tester) async {
       final at = DateTime(2026, 11, 23, 11);
       final backend = renamedPull(
@@ -138,13 +138,16 @@ void main() {
 
       expect(
         (
-          notes: inReviewCode(find.byType(NoteCard)).evaluate().length,
+          talks: [
+            for (final card in tester.widgetList<NoteCard>(talkCard))
+              card.thread.note?.id,
+          ].join(),
           github: [
             for (final card in tester.widgetList<GitHubThreadCard>(gitHubCard))
               card.thread.note?.id,
           ].join(),
         ),
-        (notes: 0, github: 'n1'),
+        (talks: 'n1', github: 'n1'),
       );
     },
   );

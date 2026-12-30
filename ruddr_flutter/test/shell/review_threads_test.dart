@@ -528,7 +528,7 @@ void main() {
           expect(
             [
               for (final each in tester.widgetList<NoteCard>(card))
-                '${each.note.id}${each.focused ? ' in' : ''}',
+                '${each.thread.note?.id}${each.focused ? ' in' : ''}',
             ].join(', '),
             'n4, n1 in',
           );

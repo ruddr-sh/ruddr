@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/pull_request.dart' show IssueReply;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart' show IssueReplyCard;
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show ThreadDraft;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PendingReply;
 
 import '../shell/draft_deleted_test.dart' show replyDrafted, toastSays;
 import '../shell/review_github_comment_test.dart' show inPending, pendingIn;
@@ -39,7 +39,7 @@ void main() {
         ),
       );
 
-      Finder draft() => inReviewSheet(find.byType(ThreadDraft));
+      Finder draft() => inReviewSheet(find.byType(PendingReply));
 
       Future<void> open(WidgetTester tester) async {
         await openReviewOnPhone(tester, backend);

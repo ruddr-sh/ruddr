@@ -34,7 +34,7 @@ Finder get pickerRows => find.ancestor(
 /// you're in.
 String cardsOpen(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(card))
-    if (each.focused) each.note.id,
+    if (each.focused) each.thread.note!.id,
 ].join(' ');
 
 /// The notes whose cards stand alone in the review's code's place, by
@@ -43,7 +43,7 @@ String cardsOpenAlone(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(
     inThreadAlone(find.byType(NoteCard)),
   ))
-    each.note.id,
+    each.thread.note!.id,
 ].join(' ');
 
 /// [thread]'s notes, your words that start each thread.

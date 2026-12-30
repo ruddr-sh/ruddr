@@ -83,11 +83,26 @@ class ReviewThread {
   };
 
   /// Every name it's asked for by ([reviewThreadNamed]).
-  Iterable<String> get _names => [
+  Iterable<String> get names => [
     key,
     ?note?.id,
     if (github case final github?) gitHubThreadKey(github.id),
   ];
+
+  /// Whether it's GitHub's, or can stand there: a note on a review's lines, or
+  /// one in a thread of GitHub's that the review hasn't read. In a PR's review,
+  /// it stands as two cards then, GitHub's and your talk's with the agent
+  /// (A786). Never a note on the review itself, nor its summary's, whose thread
+  /// is that note's alone, nor a finding, which is its reviewer's.
+  bool get onGitHub => switch (note) {
+    _ when github != null => true,
+    final note? when note.finding => false,
+    final note? => switch (reviewDraftKindOf(note.first, note.thread)) {
+      ReviewDraftKind.line || ReviewDraftKind.reply => true,
+      ReviewDraftKind.summary || null => false,
+    },
+    null => false,
+  };
 
   /// Its kind, whose colour its card's edge and its lines' ring wear
   /// (review.md, *Round 6*'s *A note's card*; review-r6/p3 A): a comment,
@@ -155,7 +170,7 @@ List<ReviewThread> reviewThreadsOf(Review? review, List<PageNote> notes) {
 ReviewThread? reviewThreadNamed(List<ReviewThread> threads, String? key) {
   if (key == null) return null;
   for (final thread in threads) {
-    if (thread._names.contains(key)) return thread;
+    if (thread.names.contains(key)) return thread;
   }
   return null;
 }
@@ -638,7 +653,7 @@ final class ThreadsPlaced {
     final onLines = <ReviewThreadHeld>[];
     final piled = <String, List<ReviewThreadHeld>>{};
     for (final thread in all) {
-      for (final name in thread._names) {
+      for (final name in thread.names) {
         named[name] = thread;
       }
       final lines = reviewThreadLinesOf(thread, review);

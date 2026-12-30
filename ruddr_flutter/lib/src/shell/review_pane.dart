@@ -1622,8 +1622,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     final from = keyIn(was);
     final into = keyIn(now);
     if (from != into) {
-      if (_threadNamed(from)?.github case final left?) {
-        ref.read(gitHubNewsProvider(widget.page).notifier).leaves(left);
+      if (_threadNamed(from) case final left?) {
+        ref.read(cardsOpenedProvider(widget.page).notifier).leaves(left);
+        if (left.github case final github?) {
+          ref.read(gitHubNewsProvider(widget.page).notifier).leaves(github);
+        }
       }
     }
     // Leaving the thread whose box has your cursor, as Escape does, takes
@@ -2679,14 +2682,14 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     );
   }
 
-  /// [thread]'s card, open where it stands, your note's or GitHub's (A197),
-  /// its words selectable, a click on its head folding it; a pointer down
-  /// in it keeps it open, the review's card (A213). In the code's place,
-  /// where it [stands] (review-threads/p1 A), it stands open; a click into it,
-  /// on an icon or a link of it too, or your cursor in its box, puts you in it
-  /// as it stands, in its ring, and a click on its head then folds it again.
-  /// One resolved opens from its line, as one alone in the code's place, or a
-  /// closed review's, does.
+  /// [thread]'s card, open where it stands, your note's, or a PR's review's two,
+  /// GitHub's and your talk's (A197; A786), its words selectable, a click on its
+  /// head folding it; a pointer down in it keeps it open, the review's card
+  /// (A213). In the code's place, where it [stands] (review-threads/p1 A), it
+  /// stands open; a click into it, on an icon or a link of it too, or your cursor
+  /// in its box, puts you in it as it stands, in its ring, and a click on its head
+  /// then folds it again. One resolved opens from its line, as one alone in the
+  /// code's place, or a closed review's, does.
   Widget _cardOf(ReviewThread thread, {bool stands = false}) {
     final key = thread.key;
     final panel = ref.read(sidePanelProvider.notifier);
@@ -2700,14 +2703,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // it, in the code's view too, never as the list builds it past the
     // view's ends: a reply keeps its dot until you've seen it in its card.
     final card = switch (thread) {
-      ReviewThread(github: _?) => GitHubThreadCard(
-        page: widget.page,
-        thread: thread,
-        focused: inIt,
-        raised: stands,
-        onOpen: enter,
-        onHead: inIt ? fold : null,
-      ),
+      _
+          when ReviewThreadCards.standsSo(
+            thread,
+            ofPull: () =>
+                ref.read(reviewShownProvider(widget.page)).value?.ofPull ??
+                false,
+          ) =>
+        ReviewThreadCards(
+          page: widget.page,
+          thread: thread,
+          focused: inIt,
+          raised: stands,
+          onOpen: enter,
+          onHead: inIt ? fold : null,
+        ),
       ReviewThread(:final note?) => NoteCard(
         page: widget.page,
         note: note,

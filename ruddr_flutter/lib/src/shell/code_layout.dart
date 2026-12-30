@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
-    show clampDouble, mapEquals, precisionErrorTolerance;
+    show clampDouble, listEquals, mapEquals, precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding, Ticker;
 import 'package:flutter/widgets.dart';
@@ -78,25 +78,41 @@ typedef CodeStood = ({
 
 /// A thread's card open under its lines, as its row holds it (A708): what the
 /// code's rows read of it, to keep what you read in it still and to go to
-/// what's new in it.
+/// what's new in it. A thread that stands as two cards, one under the other,
+/// is read as one ([CodeCards]).
 abstract interface class CodeCard {
-  /// What its box at its foot is known by among its blocks: all that stands
-  /// under its thread.
-  static const Object box = ('box', null);
+  /// What the box at the foot of a row's card [part] is known by among its
+  /// blocks: all that stands under its thread.
+  static Object boxOf(int part) => ('box', part);
+  static bool isBox(Object? block) => switch (block) {
+    ('box', int _) => true,
+    _ => false,
+  };
+
+  /// Which of its row's cards it is, from the first down.
+  int get part;
 
   /// Its blocks, each where it stands down its row, from the first down, its
-  /// [box] last, as they were last laid out.
+  /// box last ([boxOf]), as they were last laid out.
   List<StillStood> get stands;
 
-  /// The block your cursor is in, its [box] or a draft you edit in its place;
+  /// The block your cursor is in, its box or a draft you edit in its place;
   /// null for none of it.
   Object? get written;
+
+  /// The card itself, or of the two it's read for the one your cursor is in,
+  /// else the last, which what comes at the row's end is in.
+  CodeCard get front;
+
+  /// Its card that is the row's [part]; null for none.
+  CodeCard? ofPart(int part);
 
   /// The block you open or fold something in, while that moves
   /// ([StillOpens]); null while you do nothing of it.
   Object? get opened;
 
-  /// How tall it stands with all it shows.
+  /// How far down its row it starts, and how tall it stands with all it shows.
+  double get top;
   double get tall;
 
   /// How tall its head is; and how far down its row that reaches while it's
@@ -113,6 +129,83 @@ abstract interface class CodeCard {
   /// How far down its row what you write in, where [field] is, ends: the block
   /// it's in, as a draft you edit in its place; null for its box at its foot.
   double? footOf(RenderObject field);
+
+  /// Whether [field] is in it.
+  bool holds(RenderObject field);
+}
+
+/// The cards of a thread's row, one under the other, as one (A786): GitHub's,
+/// and your talk's with the agent under it.
+class CodeCards implements CodeCard {
+  const CodeCards(this.cards);
+
+  final List<CodeCard> cards;
+
+  @override
+  int get part => 0;
+
+  @override
+  List<StillStood> get stands => [for (final card in cards) ...card.stands];
+
+  @override
+  Object? get written => _first((card) => card.written);
+
+  @override
+  Object? get opened => _first((card) => card.opened);
+
+  @override
+  CodeCard get front =>
+      cards.where((card) => card.written != null).firstOrNull ?? cards.last;
+
+  @override
+  CodeCard? ofPart(int part) =>
+      cards.where((card) => card.part == part).firstOrNull;
+
+  @override
+  double get top => cards.first.top;
+
+  /// From the first one's top to the last one's foot, the room between them too.
+  @override
+  double get tall => cards.last.top + cards.last.tall - top;
+
+  @override
+  double get headTall => front.headTall;
+
+  /// Only one of them is kept in sight at a time: the one that passes.
+  @override
+  double get headFoot =>
+      _first((card) => card.headFoot > 0 ? card.headFoot : null) ?? 0;
+
+  @override
+  Object? get news => _first((card) => card.news);
+
+  @override
+  bool says(Object id) => cards.any((card) => card.says(id));
+
+  /// The box of one with another under it ends where that card does.
+  @override
+  double? footOf(RenderObject field) {
+    final card = cards.where((card) => card.holds(field)).firstOrNull;
+    return card?.footOf(field) ??
+        (card == null || card == cards.last ? null : card.stands.last.foot);
+  }
+
+  @override
+  bool holds(RenderObject field) => cards.any((card) => card.holds(field));
+
+  T? _first<T>(T? Function(CodeCard card) read) {
+    for (final card in cards) {
+      if (read(card) case final found?) return found;
+    }
+    return null;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CodeCards && listEquals(other.cards, cards);
+
+  @override
+  int get hashCode => Object.hashAll(cards);
 }
 
 /// The room what a line says at its end takes past its text, in a line's
@@ -869,9 +962,17 @@ class CodeLayout extends ChangeNotifier {
     if (cards?.isEmpty ?? false) _standing.remove(id);
   }
 
-  /// The card of the thread its row [id] names shows; null while it shows
-  /// none, folded or never laid out.
-  CodeCard? cardIn(Object id) => _standing[id]?.lastOrNull;
+  /// The card of the thread its row [id] names shows, or its two as one
+  /// ([CodeCards]); null while it shows none, folded or never laid out.
+  CodeCard? cardIn(Object id) {
+    final standing = _standing[id];
+    if (standing == null) return null;
+    final parts = {for (final card in standing) card.part: card};
+    if (parts.length < 2) return standing.last;
+    return CodeCards([
+      for (final part in parts.keys.toList()..sort()) parts[part]!,
+    ]);
+  }
 
   /// How tall the thread its row [id] names stands open, as last measured
   /// ([measured]); null before.
@@ -1660,9 +1761,9 @@ class CodeLayout extends ChangeNotifier {
     if (read == null) return null;
     final (:at, :block) = staying!;
     if (block == null || block != stood.cards[at]?.card.written) {
-      by = block == CodeCard.box
+      by = CodeCard.isBox(block)
           ? math.max(
-              _boxBy(stood, at, pixels, by),
+              _boxBy(stood, at, pixels, by, box: block!),
               math.min(by, math.min(0, least - pixels)),
             )
           : by + _footBy(stood, at, pixels + by);
@@ -1752,7 +1853,7 @@ class CodeLayout extends ChangeNotifier {
     final was = stood.cards[at];
     final index = was == null ? null : indexOf(stood.rows[at].id);
     final card = index == null ? null : _openAt(index);
-    if (was == null || index == null || !identical(card, was.card)) return 0;
+    if (was == null || index == null || card != was.card) return 0;
     if (card!.opened != null) return 0;
     final tall = stood.laid.firstWhere((each) => each.at == at).tall;
     if (heightAt(index) <= tall ||
@@ -1766,7 +1867,7 @@ class CodeLayout extends ChangeNotifier {
         heightAt(index) -
         math.max(_footAt(stood, at), stood.view - _metrics.foot);
     if (over <= 0) return 0;
-    final held = card.stands.where((each) => each.id != CodeCard.box);
+    final held = card.stands.where((each) => !CodeCard.isBox(each.id));
     final came = _cameTo(stood, at, card) ?? held.lastOrNull;
     if (came == null) return over;
     return math.min(over, math.max(0, _underHead(card, starts + came.top)));
@@ -1778,22 +1879,28 @@ class CodeLayout extends ChangeNotifier {
   /// came there is followed no further than its first line, under the card's
   /// head ([_footBy]), and back up to it where what was over it folds away
   /// meanwhile, under N more.
-  double _boxBy(CodeStood stood, int at, double pixels, double by) {
+  double _boxBy(
+    CodeStood stood,
+    int at,
+    double pixels,
+    double by, {
+    required Object box,
+  }) {
     final was = stood.cards[at];
     final index = indexOf(stood.rows[at].id);
     final card = index == null ? null : _openAt(index);
     if (was == null ||
         index == null ||
         card == null ||
-        !identical(card, was.card) ||
+        card != was.card ||
         !_footStood(stood, at) && _came?.row != stood.rows[at].id) {
       return by;
     }
     // With none of its thread in sight over it, the box isn't what you read:
     // the lines under it are, and stay (A575).
     final row = stood.laid.firstWhere((each) => each.at == at);
-    final box = was.blocks.firstWhere((each) => each.id == CodeCard.box);
-    final over = row.top + box.top - (stood.pixels - stood.start) - keptOver;
+    final stands = was.blocks.firstWhere((each) => each.id == box);
+    final over = row.top + stands.top - (stood.pixels - stood.start) - keptOver;
     if (over < _metrics.line) return by;
     final came = _cameTo(stood, at, card);
     if (came == null) return by;

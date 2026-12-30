@@ -57,14 +57,12 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review open on the phone, and tvaldez's thread on GitHub on its sheet, its box on Comment, "
-    'when the keyboard inserts a sticker, '
+    "Given PR #212's review open on the phone, and tvaldez's thread on GitHub on its sheet, "
+    'when the keyboard inserts a sticker in its box, '
     'then it stays out, and the box says that GitHub takes no images.',
     (tester) async {
       await openReviewOnPhone(tester, PullReview.backend());
       await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await tester.tap(inSheetThread(find.text(BoxSwitch.commentLabel)));
-      await letPageSettle(tester);
       await tester.showKeyboard(inSheetThread(find.byType(EditableText)));
 
       await insertSticker(tester);

@@ -47,7 +47,6 @@ class CardEntry {
     bool stands = false,
     this.shown = false,
     this.around,
-    this.over,
   }) : asks = asks ?? note?.bubble.yours ?? false,
        stands =
            stands ||
@@ -62,7 +61,6 @@ class CardEntry {
     stands: true,
     shown: shown,
     around: around,
-    over: over,
   );
 
   /// It drawn whole, by a key of its own.
@@ -85,25 +83,7 @@ class CardEntry {
   /// What draws it, whole or its line, in its place among its thread's.
   final Widget Function(Widget drawn)? around;
 
-  /// What heads it and those after it that share it, over the first of them
-  /// that shows, as what says that a GitHub thread's are here only.
-  final Widget? over;
-
   Key get key => child.key!;
-
-  /// It, standing in its thread as [around] draws it, headed by [over].
-  CardEntry standing({
-    required Widget Function(Widget drawn) around,
-    required Widget over,
-  }) => CardEntry(
-    child,
-    note: note,
-    asks: asks,
-    stands: stands,
-    shown: shown,
-    around: around,
-    over: over,
-  );
 
   /// Whether it's a message that answers what you asked before it: anyone's
   /// but yours, and none that an agent says between its steps.
@@ -314,12 +294,11 @@ List<Widget> cardLinesOf(
   void turnRow() => HardwareKeyboard.instance.isAltPressed
       ? turns.turnsAll(thread, all, open: !rowOpen, row: !rowOpen)
       : turns.turnsRow(thread, open: !rowOpen, inRow: rowKeys);
-  Widget? headed;
   Widget drawnOf(int at) {
     final entry = entries[at];
     final around = entry.around ?? (drawn) => drawn;
     final open = isOpen(entry);
-    var drawn = around(
+    final drawn = around(
       entry.note == null
           ? entry.child
           : ViewSwap(
@@ -338,15 +317,6 @@ List<Widget> cardLinesOf(
                     ),
             ),
     );
-    if (entry.over case final over? when !identical(over, headed)) {
-      headed = over;
-      drawn = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: ThreadCardBody.gap,
-        children: [over, drawn],
-      );
-    }
     // A line stands closer under a line, or under the row of the oldest, than
     // a message under another.
     final near =
@@ -366,7 +336,7 @@ List<Widget> cardLinesOf(
     for (var at = 0; at < entries.length; at++) ...[
       if (at == row?.from)
         KeyedSubtree(
-          key: const ValueKey(EarlierRow),
+          key: ValueKey((EarlierRow, thread)),
           child: EarlierRow(
             notes: [for (final entry in inRow) ?entry.note],
             open: rowOpen,

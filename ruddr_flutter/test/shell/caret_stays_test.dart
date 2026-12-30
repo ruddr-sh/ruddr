@@ -8,7 +8,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/chat_list.dart' show ChatRow;
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show NoteCard;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show ReviewThreadCards;
 
 import '../support/chat_menu.dart' show chatMenu, rightClick;
 import '../support/code_read.dart' show wheelBy;
@@ -20,6 +20,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart' show gitHubCardOfNote;
 import 'review_note_in_sight_test.dart'
     show helpers, noteOnLine, reviewOfLines, standsOf;
 
@@ -87,7 +88,8 @@ Future<void> _bringIn(WidgetTester tester, String line) async {
   expect(codeLine(line).hitTestable(), findsOneWidget);
 }
 
-/// Clicks Edit on [note]'s draft, whose thread stands on line [line].
+/// Clicks Edit on [note]'s draft, in GitHub's card of its thread, which stands on
+/// line [line].
 Future<void> _edit(
   WidgetTester tester,
   String note, {
@@ -95,16 +97,20 @@ Future<void> _edit(
 }) async {
   await _bringIn(tester, 'line${line + 2}');
   final edit = find
-      .descendant(of: noteCardOf(note), matching: find.bySemanticsLabel('Edit'))
+      .descendant(
+        of: gitHubCardOfNote(note),
+        matching: find.bySemanticsLabel('Edit'),
+      )
       .hitTestable();
   expect(edit, findsOneWidget);
   await tester.tap(edit);
   await letPageSettle(tester);
 }
 
-/// Whether [note]'s card ends in the code's view, over the pill.
+/// Whether GitHub's card of [note]'s thread ends in the code's view, over the
+/// pill.
 bool _endsInSight(WidgetTester tester, String note) {
-  final foot = tester.getRect(noteCardOf(note)).bottom;
+  final foot = tester.getRect(gitHubCardOfNote(note)).bottom;
   return foot > tester.getRect(reviewCode).top &&
       foot <= tester.getRect(reviewPill).top;
 }
@@ -116,12 +122,16 @@ String? _caretIn() {
   if (context?.findAncestorWidgetOfExactType<EditableText>() == null) {
     return null;
   }
-  return context!.findAncestorWidgetOfExactType<NoteCard>()?.note.id;
+  return context!
+      .findAncestorWidgetOfExactType<ReviewThreadCards>()
+      ?.thread
+      .note
+      ?.id;
 }
 
 /// Whether the box [note]'s draft is edited in stands open in the code's view.
 bool _editing(String note) =>
-    draftFieldIn(noteCardOf(note)).evaluate().isNotEmpty;
+    draftFieldIn(gitHubCardOfNote(note)).evaluate().isNotEmpty;
 
 /// Turns the wheel [times] over the code, [by] px down each, and gives how far
 /// the code ended from where one of them took it, at the most.
@@ -140,12 +150,14 @@ Future<double> _wheels(WidgetTester tester, double by, int times) async {
   return strays;
 }
 
-/// Turns the wheel over the code until [note]'s card has just gone over its
-/// view's top.
+/// Turns the wheel over the code until GitHub's card of [note]'s thread has just
+/// gone over its view's top.
 Future<void> _wheelPast(WidgetTester tester, String note) => wheelBy(
   tester,
   reviewCode,
-  tester.getRect(noteCardOf(note)).bottom - tester.getRect(reviewCode).top + 40,
+  tester.getRect(gitHubCardOfNote(note)).bottom -
+      tester.getRect(reviewCode).top +
+      40,
 );
 
 /// Puts your caret in the empty box of [note]'s thread, on line [line], and
@@ -284,13 +296,17 @@ void main() {
     await _open(tester);
     await _edit(tester, 'n1', line: 20);
 
-    await pressInDraft(tester, noteCardOf('n1'), DraftInPlace.cancelLabel);
+    await pressInDraft(
+      tester,
+      gitHubCardOfNote('n1'),
+      DraftInPlace.cancelLabel,
+    );
     await _edit(tester, 'n1', line: 20);
 
     expect(
       (
         caret: _caretIn(),
-        overPill: standsOf(tester, noteCardOf('n1'), 'line20').overPill,
+        overPill: standsOf(tester, gitHubCardOfNote('n1'), 'line20').overPill,
       ),
       (caret: 'n1', overPill: true),
     );
@@ -339,7 +355,7 @@ void main() {
           expect(
             (
               caret: _caretIn(),
-              holds: draftHolds(tester, noteCardOf('n1')),
+              holds: draftHolds(tester, gitHubCardOfNote('n1')),
               endsInSight: _endsInSight(tester, 'n1'),
             ),
             (caret: 'n1', holds: 'Why?', endsInSight: true),

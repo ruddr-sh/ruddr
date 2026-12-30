@@ -18,6 +18,7 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart' show ReviewPage;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart' show gitHubCardOfNote;
 import 'review_note_card_test.dart'
     show clickInNewNote, inNewNote, newNoteBox, writeInNewNote;
 import 'review_notes_test.dart' show ctrlClick, line42, line44, newNote;
@@ -280,7 +281,7 @@ void main() {
           final line = tester.getRect(codeLine(line44));
           expect(
             (
-              threads: noteCardOf('n1').evaluate().length,
+              threads: gitHubCardOfNote('n1').evaluate().length,
               boxInside: view.top <= box.top && box.bottom <= view.bottom,
               lineAbove: view.top <= line.top && line.bottom <= box.top,
             ),

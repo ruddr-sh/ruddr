@@ -9,11 +9,10 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
 import 'review_github_threads_test.dart' show openGitHubThread;
-import 'review_notes_test.dart' show n1Card;
 
-// Captures of what a review's box says of where its words go (L729): your
-// note's thread, under a comment drafted for GitHub, its foot open with Add
-// note, and GitHub's thread on Note, its box at rest.
+// Captures of what a review's box says of where its words go (L729;
+// thread-apart/p1 A): your note's thread, under GitHub's card with a comment
+// drafted, its foot open with Add note, and GitHub's thread, its box at rest.
 
 /// PR #212's review with your note alone, holding a drafted comment.
 FakeBackend get _drafted => PullReview.backend(
@@ -41,8 +40,8 @@ void main() {
       setSystemBrightness(tester, Brightness.light);
       await startWithReview(tester, _drafted);
       await openReviewOnFile(tester, 'picker.dart');
-      await openWhole(tester, n1Card);
-      await _write(tester, n1Card);
+      await openWhole(tester, noteCardOf('n1'));
+      await _write(tester, noteCardOf('n1'));
 
       final size = await captureWindow(tester, 'review-box-your-note.light');
 
@@ -50,21 +49,18 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given tvaldez's thread on GitHub, its box on Note, in the light theme, "
-    'when the window is captured, '
-    'then the capture is the size of a drawing.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.light);
-      await startWithReview(tester, PullReview.backend());
-      await openReviewOnFile(tester, 'picker.dart');
-      await openGitHubThread(tester);
+  testWidgets("Given tvaldez's thread on GitHub, in the light theme, "
+      'when the window is captured, '
+      'then the capture is the size of a drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startWithReview(tester, PullReview.backend());
+    await openReviewOnFile(tester, 'picker.dart');
+    await openGitHubThread(tester);
 
-      final size = await captureWindow(tester, 'review-box-github.light');
+    final size = await captureWindow(tester, 'review-box-github.light');
 
-      expect(size, desktopDrawing);
-    },
-  );
+    expect(size, desktopDrawing);
+  });
 
   testWidgets(
     "Given your note's thread holding the comment its agent drafted for GitHub, in the dark theme, "
@@ -74,8 +70,8 @@ void main() {
       setSystemBrightness(tester, Brightness.dark);
       await startWithReview(tester, _drafted);
       await openReviewOnFile(tester, 'picker.dart');
-      await openWhole(tester, n1Card);
-      await _write(tester, n1Card);
+      await openWhole(tester, noteCardOf('n1'));
+      await _write(tester, noteCardOf('n1'));
 
       final size = await captureWindow(tester, 'review-box-your-note.dark');
 
@@ -83,19 +79,16 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given tvaldez's thread on GitHub, its box on Note, in the dark theme, "
-    'when the window is captured, '
-    'then the capture is the size of a drawing.',
-    (tester) async {
-      setSystemBrightness(tester, Brightness.dark);
-      await startWithReview(tester, PullReview.backend());
-      await openReviewOnFile(tester, 'picker.dart');
-      await openGitHubThread(tester);
+  testWidgets("Given tvaldez's thread on GitHub, in the dark theme, "
+      'when the window is captured, '
+      'then the capture is the size of a drawing.', (tester) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startWithReview(tester, PullReview.backend());
+    await openReviewOnFile(tester, 'picker.dart');
+    await openGitHubThread(tester);
 
-      final size = await captureWindow(tester, 'review-box-github.dark');
+    final size = await captureWindow(tester, 'review-box-github.dark');
 
-      expect(size, desktopDrawing);
-    },
-  );
+    expect(size, desktopDrawing);
+  });
 }

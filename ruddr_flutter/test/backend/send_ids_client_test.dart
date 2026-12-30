@@ -117,6 +117,51 @@ void main() {
   );
 
   test(
+    "Given the server answering with your comment drafted on n8's lines in PR #212's review, "
+    'when "Keep it once." is sent as that comment under the draft "It returns early." with send id w1-8, '
+    'then reviews.editDraft is called with n8, both in one, your words beside them, and that id (A620; A786).',
+    () async {
+      final client = RecordingClient(
+        wire.PageEntry(
+          id: 'n10',
+          kind: wire.PageEntryKind.draft,
+          at: DateTime.utc(2026, 11, 23, 11, 5),
+          note: 'n8',
+          text: 'It returns early.\n\nKeep it once.',
+        ),
+      );
+
+      await backendOver(client).editDraft(
+        const PageId(7),
+        'n8',
+        'It returns early.\n\nKeep it once.',
+        adds: 'Keep it once.',
+        sendId: 'w1-8',
+      );
+
+      final [call] = client.taken;
+      expect(
+        (
+          call.endpoint,
+          call.method,
+          call.args['note'],
+          call.args['text'],
+          call.args['adds'],
+          call.args['sendId'],
+        ),
+        (
+          'reviews',
+          'editDraft',
+          'n8',
+          'It returns early.\n\nKeep it once.',
+          'Keep it once.',
+          'w1-8',
+        ),
+      );
+    },
+  );
+
+  test(
     "Given the server answering with your reply drafted in tvaldez's thread on PR #212's review, "
     'when "It keeps nothing." is sent on Comment in thread 501 under send id w1-7, '
     'then reviews.commentOnGitHub is called with thread 501, its words and that id, to join any draft there (A620).',

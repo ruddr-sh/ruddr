@@ -1042,7 +1042,7 @@ void main() {
 
       final card = inHistory(
         find.byWidgetPredicate(
-          (widget) => widget is NoteCard && widget.note.id == 'n1',
+          (widget) => widget is NoteCard && widget.thread.note?.id == 'n1',
         ),
       );
       expect(

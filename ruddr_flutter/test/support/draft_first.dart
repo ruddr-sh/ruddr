@@ -5,13 +5,15 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
 
-// A review's note that holds a draft for GitHub (L736; page 141), as the
-// desktop's card and the phone's sheet draw it.
+// A thread of a PR's review whose agent drafted a comment for GitHub on its lines
+// (L736; thread-apart/p1 A), as the desktop's cards and the phone's sheet draw it.
 
-/// What stands down such a note, by its words.
-const draftHead = 'your comment for GitHub, drafted by Design pages';
+/// What stands down such a thread, by its words: GitHub's card, whose draft it
+/// is, then your talk's.
+const draftHead = 'drafted by Design pages · ';
 const draftWords = 'Return before keeping it, so a second pick keeps nothing.';
-const hereOnly = 'Here only, you and Design pages';
+const talkHead = 'You and Design pages';
+const hereOnly = 'Here only';
 const agentWords = 'Every pick writes the settings file.';
 const boxHint = 'Write a note for Design pages';
 

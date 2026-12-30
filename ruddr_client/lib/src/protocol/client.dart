@@ -6603,7 +6603,10 @@ class EndpointReviews extends _isc.EndpointRef {
   );
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258): [text] in its place. Returns its entry. With [sendId], the
+  /// (S258): [text] in its place. Your comment on the note's lines comes so too
+  /// (A786): it [adds] your new words alone, which go under the draft that stands
+  /// there as it's taken, a blank line between, and [text] is both as you saw
+  /// them, for a server from before that. Returns its entry. With [sendId], the
   /// app's id for it, it's taken once (S497): a call of an id taken before
   /// changes nothing, and is answered with the draft that one made, as
   /// [noteOnGitHub]'s is; an app built before S497 calls without. An
@@ -6615,6 +6618,7 @@ class EndpointReviews extends _isc.EndpointRef {
     String text, {
     String? sendId,
     _isp1h15t.DraftPlace? box,
+    String? adds,
   }) => caller.callServerEndpoint<_ie1o6zhp.PageEntry>(
     'reviews',
     'editDraft',
@@ -6624,6 +6628,7 @@ class EndpointReviews extends _isc.EndpointRef {
       'text': text,
       'sendId': sendId,
       'box': box,
+      'adds': adds,
     },
   );
 

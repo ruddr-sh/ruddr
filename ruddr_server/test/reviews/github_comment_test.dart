@@ -427,6 +427,128 @@ void main() {
       },
     );
 
+    group(
+      'Given the PR\'s review read by a device, your note "Why 2?" on lib/sled.dart:2, nothing on GitHub there, and its agent\'s draft "Say why 2." in the note\'s thread,',
+      () {
+        late PullOnGitHub pull;
+
+        setUp(() async {
+          pull = await brakesPull(typesNotes: true);
+          RuddrServices.decisions = pull.world.decisions;
+          addTearDown(() => RuddrServices.decisions = null);
+          await pull.open();
+          await pull.readByDevice();
+          await pull.world.pages.setNotes(pull.pageId, PageNotes.atOnce);
+          await pull.world.pages.note(
+            pull.pageId,
+            version: 0,
+            path: 'lib/sled.dart:2',
+            element: '',
+            address: pull.head,
+            text: 'Why 2?',
+          );
+          await pull.world.nextWatch(pull.first);
+          await pull.world.pages.draft(
+            pull.first.token,
+            '$topic/n1',
+            'Say why 2.',
+          );
+        });
+
+        /// Your comment "Softer pads." on the note's lines, sent with the send
+        /// id "c1" as you see it, under its agent's draft "Say why 2.".
+        Future<void> comment() => endpoints.reviews.editDraft(
+          asOwner(sessionBuilder),
+          pull.pageId,
+          'n1',
+          'Say why 2.\n\nSofter pads.',
+          sendId: 'c1',
+          adds: 'Softer pads.',
+        );
+
+        test(
+          'when you comment "Softer pads." on the note\'s lines, '
+          'then the one draft there holds both, a blank line between (A620; A786).',
+          () async {
+            await comment();
+
+            expect(
+              draftsIn(pull).last,
+              'n3 "Say why 2.\n\nSofter pads." c1',
+            );
+          },
+        );
+
+        test(
+          'when you comment "Softer pads." on the note\'s lines, and it\'s sent again under its id, '
+          'then the draft there holds it once (S497).',
+          () async {
+            await comment();
+            await comment();
+
+            expect(draftsIn(pull), [
+              'n2 "Say why 2." null',
+              'n3 "Say why 2.\n\nSofter pads." c1',
+            ]);
+          },
+        );
+
+        test(
+          'when its agent drafts "Say why 2, not 3." there, and you comment "Softer pads." as you saw it before that, '
+          'then the one draft there holds your words under its last (A620; A786).',
+          () async {
+            await pull.world.pages.draft(
+              pull.first.token,
+              '$topic/n1',
+              'Say why 2, not 3.',
+            );
+
+            await comment();
+
+            expect(
+              draftsIn(pull).last,
+              'n4 "Say why 2, not 3.\n\nSofter pads." c1',
+            );
+          },
+        );
+
+        test(
+          'when that comment comes as a server from before A786 reads it, without your words beside both, '
+          'then the one draft there still holds both.',
+          () async {
+            await endpoints.reviews.editDraft(
+              asOwner(sessionBuilder),
+              pull.pageId,
+              'n1',
+              'Say why 2.\n\nSofter pads.',
+              sendId: 'c1',
+            );
+
+            expect(
+              draftsIn(pull).last,
+              'n3 "Say why 2.\n\nSofter pads." c1',
+            );
+          },
+        );
+
+        test(
+          'when you edit the draft to "Why not 3?", '
+          'then that stands in its place.',
+          () async {
+            await endpoints.reviews.editDraft(
+              asOwner(sessionBuilder),
+              pull.pageId,
+              'n1',
+              'Why not 3?',
+              sendId: 'd1',
+            );
+
+            expect(draftsIn(pull).last, 'n3 "Why not 3?" d1');
+          },
+        );
+      },
+    );
+
     group('Given the PR\'s review read by a device, its box set to Comment,', () {
       late PullOnGitHub pull;
 

@@ -68,7 +68,7 @@ final _fortyLines = [
 
 Finder _noteOf(PageEntry note) => inConversation(
   find.byWidgetPredicate(
-    (widget) => widget is NoteCard && widget.note.id == note.id,
+    (widget) => widget is NoteCard && widget.thread.note?.id == note.id,
   ),
 );
 

@@ -7,7 +7,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/notes_state.dart'
     show noteToastProvider;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show NoteCard, ThreadDraft;
+    show NoteCard, PendingReply;
 import 'package:ruddr_flutter/src/widgets/toast.dart' show ToastBody;
 
 import '../support/motion.dart';
@@ -170,7 +170,7 @@ void main() {
         ),
       );
 
-      Finder draft() => inReviewCode(find.byType(ThreadDraft));
+      Finder draft() => inReviewCode(find.byType(PendingReply));
 
       Future<void> open(WidgetTester tester) async {
         await startWithReview(tester, backend);

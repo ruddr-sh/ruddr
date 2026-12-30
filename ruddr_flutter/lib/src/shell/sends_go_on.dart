@@ -37,7 +37,7 @@ import 'mentions.dart' show mentionMarksProvider;
 import 'new_chat.dart' show newChatDraftsProvider;
 import 'note_boxes.dart' show noteSyncProvider;
 import 'note_on.dart' show NoteOn;
-import 'page_pane.dart' show replyDraft, resolvingHere;
+import 'page_pane.dart' show goingNoteBox, replyDraft, resolvingHere;
 import 'pages_state.dart';
 import 'review_code.dart' show CodeLines;
 import 'review_conversation.dart' show summaryAsk;
@@ -186,22 +186,24 @@ Future<void> _goesOn(Ref ref, KeptSend kept) async {
       final ToNewNote to => acts.act(
         [notingOn(kept, to)],
         what: goingNoteId(kept.sendId),
-        () => onPage(replyDraft(to.page, goingNoteId(kept.sendId)), to),
+        () => onPage(goingNoteBox(to.page, goingNote(kept, to)), to),
       ),
       // As the draft at its thread's foot.
-      ToPageNote(does: PageWords.editDraft) && final to => acts.act(
-        [
-          draftingIn(
-            to.page,
-            note: to.note,
-            words: kept.words,
-            at: kept.at,
-            sendId: kept.sendId,
-          ),
-        ],
-        what: goingNoteId(kept.sendId),
-        () => onPage(unshownGoing(from), to),
-      ),
+      ToPageNote(does: PageWords.editDraft || PageWords.comment) && final to =>
+        acts.act(
+          [
+            draftingIn(
+              to.page,
+              note: to.note,
+              joins: to.does == PageWords.comment,
+              words: kept.words,
+              at: kept.at,
+              sendId: kept.sendId,
+            ),
+          ],
+          what: goingNoteId(kept.sendId),
+          () => onPage(unshownGoing(from), to),
+        ),
       ToGitHubThread(does: OnGitHub.comment) && final to => acts.act(
         [
           draftingIn(

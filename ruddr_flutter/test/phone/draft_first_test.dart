@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart' show CardFoot;
 
 import '../support/draft_first.dart';
+import '../support/motion.dart' show eachFrame, motionLimit;
 import '../support/pages.dart' show letPageSettle;
 import '../support/phone.dart' show raiseKeyboard;
 import '../support/review_fixtures.dart';
@@ -11,9 +12,9 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_github_comment_test.dart' show openSheetOn;
 
-// A review's note that holds a draft for GitHub stands in the phone's sheet
-// in the one order the desktop's card has (L736; page 141): the draft, your
-// talk with the agent, here only, then the box over the keyboard.
+// A thread whose agent drafted a comment for GitHub stands in the phone's sheet in
+// the one order the desktop's cards have (L736; thread-apart/p1 A): GitHub's card
+// with the draft, then your talk's, here only, its box over the keyboard.
 
 /// Opens the note in its sheet, in the review on [backend].
 Future<void> open(WidgetTester tester, FakeBackend backend) async {
@@ -42,7 +43,7 @@ void main() {
 
       testWidgets(
         'when the note is opened in its sheet, '
-        'then the draft stands first in it, then what says the rest is here only, its words and the box (L736).',
+        "then the draft stands first, in GitHub's card, then your talk's head, saying it's here only, its words and its box (thread-apart/p1 A).",
         (tester) async {
           await open(tester, backend);
 
@@ -50,11 +51,11 @@ void main() {
             downIn(tester, reviewSheet, const [
               boxHint,
               agentWords,
-              hereOnly,
+              talkHead,
               draftWords,
               draftHead,
             ]),
-            [draftHead, draftWords, hereOnly, agentWords, boxHint],
+            [draftHead, draftWords, talkHead, agentWords, boxHint],
           );
         },
       );
@@ -94,11 +95,36 @@ void main() {
       final stood = tester.getRect(box);
 
       backend.draftInPageNote(ReviewPage.id, 'n1', draftWords);
-      await letPageSettle(tester);
+      // A screen's frame at a time: the sheet follows what opens in it from
+      // each to the next, its foot staying on the keyboard.
+      await eachFrame(tester, motionLimit, () => null);
       await letPageSettle(tester);
 
       expect(tester.getRect(box), rectMoreOrLessEquals(stood));
       expect(tester.widget<EditableText>(box).controller.text, 'Say why, too.');
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review open on the phone, Design pages' own note on the picker's lines 42 to 43 in its sheet, and \"Say why, too.\" written in its box, the keyboard up, "
+    'when the agent drafts a comment there longer than the sheet holds, '
+    'then the box stands where it stood (L736).',
+    (tester) async {
+      final backend = agentNoted(drafted: false);
+      await open(tester, backend);
+      await write(tester, 'Say why, too.');
+      final box = inReviewSheet(find.byType(EditableText));
+      final stood = tester.getRect(box);
+
+      backend.draftInPageNote(
+        ReviewPage.id,
+        'n1',
+        [for (var line = 1; line <= 40; line++) 'Line $line of it.'].join('\n'),
+      );
+      await eachFrame(tester, motionLimit, () => null);
+      await letPageSettle(tester);
+
+      expect(tester.getRect(box), rectMoreOrLessEquals(stood));
     },
   );
 

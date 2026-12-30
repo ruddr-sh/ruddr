@@ -1106,8 +1106,11 @@ query($ids: [ID!]!) {
   /// Your edit of the draft in note [note]'s thread of review [pageId]
   /// (S258; "yours to edit or discard"): [text] in its place, a draft
   /// entry marked yours, which Post review sends as it does the agent's.
-  /// A thread with no draft yet takes it as its first. Written by
-  /// [_writeYourDraft], its [sendId] taken once, as a page's note's is
+  /// A thread with no draft yet takes it as its first. Your comment on the
+  /// note's lines comes so too: what it [adds], your new words alone, joins the
+  /// draft that stands as it's written, as Comment's does ([commentOnThread]),
+  /// and [text] is both as you saw them, which a server that reads no [adds]
+  /// keeps. Written by [_writeYourDraft], its [sendId] taken once, as a page's note's is
   /// (S497; [PageService.note]): an edit of one it took changes nothing,
   /// and is answered with the draft that one made. Returns its entry.
   ///
@@ -1119,11 +1122,13 @@ query($ids: [ID!]!) {
     String note,
     String text, {
     String? sendId,
+    String? adds,
   }) async => (await _writeYourDraft(
     pageId,
-    text,
+    adds ?? text,
     sendId: sendId,
     noteIn: (row, thread) => _draftThreadOf(row, thread, note),
+    joins: adds != null,
   )).draft;
 
   /// Comment in GitHub's thread [thread] of review [pageId], by its first

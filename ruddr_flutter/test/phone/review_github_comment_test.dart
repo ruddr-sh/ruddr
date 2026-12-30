@@ -1,41 +1,29 @@
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/shell/review_conversation.dart'
     show DraftChip;
 
 import '../shell/review_github_comment_test.dart'
-    show
-        goesIn,
-        inPending,
-        pendingIn,
-        switchIn,
-        switchTo,
-        switchedIn,
-        watchThread;
+    show goesIn, inPending, pendingIn, switchIn;
 import '../support/drafts_in_place.dart';
-import '../support/keys.dart' show findTip;
 import '../support/pages.dart';
 import '../support/pull_reviews.dart' show inPostSheet;
 import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart';
 import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 import 'review_pull_test.dart' show postAtFoot;
 
-// A GitHub thread's box on the phone's sheet writes to the agent or to
-// GitHub, by the same switch as the desktop's card (A339; gh-reply/p1 A;
-// page 88: "On the phone, the thread's sheet takes the same box, with the
-// same switch at its right end"), your reply standing Pending under the
-// comment it answers. The desktop's are in
-// test/shell/review_github_comment_test.dart.
+// A GitHub thread's sheet on the phone holds GitHub's card, whose box writes your
+// reply on GitHub, into your review, where it stands Pending in the box's place,
+// and your talk's under it, whose box writes to the agent (thread-apart/p1 A;
+// page 154). The desktop's are in test/shell/review_github_comment_test.dart.
 
 /// Taps its list's Threads, then the row of the thread on [lines], as the
 /// list names it, and waits out what each moves.
@@ -46,12 +34,6 @@ Future<void> openSheetOn(WidgetTester tester, String lines) async {
   await letPageSettle(tester);
 }
 
-/// What the sheet's box holds.
-String sheetBoxWords(WidgetTester tester) => tester
-    .widget<EditableText>(inSheetThread(find.byType(EditableText)))
-    .controller
-    .text;
-
 /// Taps Edit on your reply in the sheet's thread, then saves [words] in its
 /// place, and waits out what each moves.
 Future<void> editOnSheetTo(WidgetTester tester, String words) async {
@@ -59,15 +41,6 @@ Future<void> editOnSheetTo(WidgetTester tester, String words) async {
   await letPageSettle(tester);
   await writeInDraft(tester, sheetGitHubThread, words);
   await pressInDraft(tester, sheetGitHubThread, DraftInPlace.saveLabel);
-}
-
-/// Writes [words] in the sheet's box and taps the last button of the foot
-/// that opens under them, and waits out what that moves.
-Future<void> sendOnSheet(WidgetTester tester, String words) async {
-  await tester.enterText(inSheetThread(find.byType(EditableText)), words);
-  await letFootOpen(tester);
-  await tester.tap(lastInFoot(sheetGitHubThread));
-  await letPageSettle(tester);
 }
 
 void main() {
@@ -82,7 +55,7 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, "
-        "then the switch on the sheet's head stands on Note, and its box's placeholder says your words are a note for Design pages (gh-reply/p1 A, as review-r6/p3 A moves them).",
+        "then the sheet has no switch, and its box says Reply on GitHub (thread-apart/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -90,25 +63,30 @@ void main() {
 
           expect(
             (
-              box: switchedIn(tester, sheetGitHubThread),
+              switches: switchIn(sheetGitHubThread).evaluate().length,
               goes: goesIn(
                 sheetGitHubThread,
-                'Write a note for Design pages',
+                'Reply on GitHub',
               ).evaluate().length,
             ),
-            (box: ReviewBox.note, goes: 1),
+            (switches: 0, goes: 1),
           );
         },
       );
 
       testWidgets(
-        "when its list's Threads and the thread's row are tapped, and \"Does a second pick write it?\" sent from the sheet's box, "
+        "when its list's Threads, the thread's row and Ask Design pages on the sheet are tapped, and \"Does a second pick write it?\" sent from the box that opens, "
         'then the server takes your words for its agent, as your note in the thread, and no reply of yours.',
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openSheetOn(tester, 'Lines 42–43  picker.dart');
+          await askDesignPages(tester, sheetGitHubThread);
 
-          await sendOnSheet(tester, 'Does a second pick write it?');
+          await sendIn(
+            tester,
+            talkCardIn(sheetGitHubThread),
+            'Does a second pick write it?',
+          );
 
           expect(
             [
@@ -127,19 +105,22 @@ void main() {
       );
 
       group(
-        "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, and \"It keeps nothing.\" sent from it,",
+        "when its list's Threads and the thread's row are tapped, and \"It keeps nothing.\" sent from the sheet's box,",
         () {
-          Future<void> commented(WidgetTester tester) async {
+          Future<void> replied(WidgetTester tester) async {
             await openReviewOnPhone(tester, backend);
             await openSheetOn(tester, 'Lines 42–43  picker.dart');
-            await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
-            await sendOnSheet(tester, 'It keeps nothing.');
+            await sendIn(
+              tester,
+              gitHubCardIn(sheetGitHubThread),
+              'It keeps nothing.',
+            );
           }
 
           testWidgets(
             "then the server takes your words as your reply on GitHub in tvaldez's thread, and nothing for its agent (gh-reply/p1 A).",
             (tester) async {
-              await commented(tester);
+              await replied(tester);
 
               expect(
                 [backend.reviewComments, backend.pageNotes],
@@ -154,7 +135,7 @@ void main() {
           testWidgets(
             "then your reply stands under tvaldez's comment, from You, Pending, with Edit and Delete.",
             (tester) async {
-              await commented(tester);
+              await replied(tester);
 
               final comment = inSheetThread(
                 find.textContaining(
@@ -195,16 +176,19 @@ void main() {
 
   testWidgets(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and the server slow to take a reply, "
-    "when Comment is tapped on the sheet's box's switch, \"It keeps nothing.\" sent from it, Threads tapped on the sheet before the server takes it, the server taking it, and the thread's row tapped again, "
-    "then your reply stands Pending, and the sheet's box is empty.",
+    "when \"It keeps nothing.\" is sent from the sheet's box, Threads tapped on the sheet before the server takes it, the server taking it, and the thread's row tapped again, "
+    "then your reply stands Pending, no box under it.",
     (tester) async {
       final takes = Completer<void>();
       final backend = PullReview.backend()..notedAfter = takes.future;
       await openReviewOnPhone(tester, backend);
       await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
 
-      await sendOnSheet(tester, 'It keeps nothing.');
+      await sendIn(
+        tester,
+        gitHubCardIn(sheetGitHubThread),
+        'It keeps nothing.',
+      );
       await tester.tap(inSheetThread(find.text('Threads')));
       await letPageSettle(tester);
       takes.complete();
@@ -218,40 +202,9 @@ void main() {
             sheetGitHubThread,
             find.text(DraftChip.pendingLabel),
           ).evaluate().length,
-          box: sheetBoxWords(tester),
+          boxes: fieldOf(gitHubCardIn(sheetGitHubThread)).evaluate().length,
         ),
-        (pending: 1, box: ''),
-      );
-    },
-  );
-
-  testWidgets(
-    "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and fxschwartz's on its lines 12 to 13, "
-    "when its list's Threads and tvaldez's row are tapped, Comment on the sheet's box's switch, and the thread after tapped, "
-    "then fxschwartz's box on the sheet stands on Comment too (gh-reply/p1 A).",
-    (tester) async {
-      await openReviewOnPhone(
-        tester,
-        PullReview.backend(
-          github: PullReview.githubOf(
-            threads: [watchThread, PullReview.thread],
-          ),
-        ),
-      );
-      await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
-
-      await tester.tap(inReviewSheet(findTip('The thread after')));
-      await letPageSettle(tester);
-
-      expect(
-        (
-          shows: inSheetThread(
-            find.textContaining('Watch the pick here?', findRichText: true),
-          ).evaluate().length,
-          box: switchedIn(tester, sheetGitHubThread),
-        ),
-        (shows: 1, box: ReviewBox.comment),
+        (pending: 1, boxes: 0),
       );
     },
   );
@@ -348,11 +301,10 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, and Edit on the draft, "
-        "then its words stand in the sheet's one box, where they stood (L727).",
+        "then its words stand in GitHub's card's one box, in the draft's place (L727).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openSheetOn(tester, 'Lines 42–43  picker.dart');
-          final stood = wordsAt(tester, sheetGitHubThread, 'It returns');
 
           await tester.tap(
             inPending(sheetGitHubThread, find.bySemanticsLabel('Edit')),
@@ -361,14 +313,12 @@ void main() {
 
           expect(
             (
-              boxes: inSheetThread(find.byType(EditableText)).evaluate().length,
+              boxes: fieldOf(gitHubCardIn(sheetGitHubThread)).evaluate().length,
               holds: draftHolds(tester, sheetGitHubThread),
-              stand: wordsAt(tester, sheetGitHubThread, 'It returns'),
             ),
             (
               boxes: 1,
               holds: 'It returns so that a second pick keeps nothing.',
-              stand: stood,
             ),
           );
         },
@@ -395,7 +345,7 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, Edit on the draft, and its words saved changed to \"A second pick keeps nothing.\", "
-        "then your reply reads as yours, from You, and the sheet's box is empty (gh-reply/p1 A).",
+        "then your reply reads as yours, from You, in the box's place (gh-reply/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
           await openSheetOn(tester, 'Lines 42–43  picker.dart');
@@ -408,9 +358,9 @@ void main() {
                 sheetGitHubThread,
                 find.textContaining('You · '),
               ).evaluate().length,
-              box: sheetBoxWords(tester),
+              boxes: fieldOf(gitHubCardIn(sheetGitHubThread)).evaluate().length,
             ),
-            (whose: 1, box: ''),
+            (whose: 1, boxes: 0),
           );
         },
       );
@@ -444,7 +394,7 @@ void main() {
 
   testWidgets(
     "Given PR #212's review open on the phone, tvaldez's thread on GitHub on the picker's lines 42 to 43, and Post's sheet holding no reply, as the server reads it, "
-    "when its list's Threads and the thread's row are tapped, Comment on the sheet's box's switch, \"It keeps nothing.\" sent from it, Android's Back pressed, and Post review at the list's foot tapped, "
+    "when its list's Threads and the thread's row are tapped, \"It keeps nothing.\" sent from the sheet's box, Android's Back pressed, and Post review at the list's foot tapped, "
     "then Post's sheet lists that reply, on the picker's line 43, among the replies it sends.",
     (tester) async {
       await openReviewOnPhone(
@@ -454,8 +404,11 @@ void main() {
         ),
       );
       await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
-      await sendOnSheet(tester, 'It keeps nothing.');
+      await sendIn(
+        tester,
+        gitHubCardIn(sheetGitHubThread),
+        'It keeps nothing.',
+      );
 
       // Back from the sheet, to the list on its Threads (A500).
       await tester.binding.handlePopRoute();

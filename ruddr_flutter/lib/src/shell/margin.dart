@@ -1877,6 +1877,14 @@ class MarginThreadCard extends HookWidget {
 /// from (L288); an ask that waits to bring its newest reply into sight,
 /// [toFoot], takes them to their foot, served through [onToFoot] (A236;
 /// [FollowsFoot.toFoot]).
+///
+/// One of a thread's two on the phone's sheet ([CardCarried]) is as tall too, the
+/// scroll that carries both following their foot, and its box no taller than that
+/// scroll's view, which keeps it whole in sight while you write in it.
+///
+/// One that can be [folded] to its head, as your talk with the agent under a
+/// GitHub thread's card, glides shut under it and open again, its head staying
+/// where it is (thread-apart/p1 A).
 class ThreadCardBody extends ConsumerWidget {
   const ThreadCardBody({
     super.key,
@@ -1903,6 +1911,7 @@ class ThreadCardBody extends ConsumerWidget {
     this.toFoot,
     this.onToFoot,
     this.news = const {},
+    this.folded,
   });
 
   final Widget head;
@@ -1957,6 +1966,9 @@ class ThreadCardBody extends ConsumerWidget {
   /// as it opens under a review's lines.
   final Set<Key> news;
 
+  /// Whether its head alone shows; null for one that never folds so.
+  final bool? folded;
+
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
 
@@ -1992,13 +2004,19 @@ class ThreadCardBody extends ConsumerWidget {
     // Under its last part, no more than its place gives: none on the
     // sheet, which has its own foot.
     final last = math.min(gap, bottom);
+    // What can fold away under its head leaves the head its gap.
+    final folded = this.folded;
+    final under = folded == null ? 0.0 : gap;
+    Widget folds(Widget shown) => folded == null
+        ? shown
+        : Fold(cutsOpen: false, child: folded ? null : shown);
     // In less room than its head and its box take, as on the phone's sheet
     // over the keyboard, its messages give way first, then its box, down to
     // a line, then its head (L122, L647).
     final heading = HeadClicks(
       onHead: onHead,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(left, top, right, 0),
+        padding: EdgeInsets.fromLTRB(left, top, right, under),
         child: head,
       ),
     );
@@ -2028,9 +2046,9 @@ class ThreadCardBody extends ConsumerWidget {
         ],
       ),
     );
-    final around = EdgeInsets.fromLTRB(left, gap, right, gap);
+    final around = EdgeInsets.fromLTRB(left, gap - under, right, gap);
     final code = CardInCode.maybeOf(context);
-    final under = Column(
+    final boxed = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2065,6 +2083,31 @@ class ThreadCardBody extends ConsumerWidget {
         SizedBox(height: math.max(0, bottom - gap)),
       ],
     );
+    final view = CardCarried.viewOf(context);
+    final whole = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Over(
+          over: over,
+          child: Padding(padding: around, child: column),
+        ),
+        if (view == null)
+          boxed
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: view),
+            child: boxed,
+          ),
+      ],
+    );
+    if (view != null) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [heading, folds(whole)],
+      );
+    }
     if (code != null) {
       return _FootAsked(
         asked: toFoot,
@@ -2086,58 +2129,48 @@ class ThreadCardBody extends ConsumerWidget {
                   null => null,
                 },
                 child: Padding(
-                  padding: EdgeInsets.fromLTRB(left, top, right, 0),
+                  padding: EdgeInsets.fromLTRB(left, top, right, under),
                   child: head,
                 ),
               ),
             ),
           ),
-          rest: RepaintBoundary(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _Over(
-                  over: over,
-                  child: Padding(padding: around, child: column),
-                ),
-                under,
-              ],
-            ),
-          ),
+          rest: RepaintBoundary(child: folds(whole)),
         ),
       );
     }
     final body = GiveWay(
       fills: false,
       top: box == null ? heading : ThreadKeyboard(child: heading),
-      body: _Over(
-        over: over,
-        // The gap under its head never scrolls away: what's read above stops
-        // there, not at the title's own foot.
-        child: Padding(
-          padding: EdgeInsets.only(top: around.top),
-          child: FollowsFoot(
-            entries: before.length + entries.length + live.length,
-            calls: calls,
-            said: said,
-            sends: sends,
-            opensAtFoot: opensAtFoot,
-            toFoot: toFoot,
-            onToFoot: onToFoot,
-            onAway: onAway,
-            padding: around.copyWith(top: 0),
-            child: column,
+      body: folds(
+        _Over(
+          over: over,
+          // The gap under its head never scrolls away: what's read above stops
+          // there, not at the title's own foot.
+          child: Padding(
+            padding: EdgeInsets.only(top: around.top),
+            child: FollowsFoot(
+              entries: before.length + entries.length + live.length,
+              calls: calls,
+              said: said,
+              sends: sends,
+              opensAtFoot: opensAtFoot,
+              toFoot: toFoot,
+              onToFoot: onToFoot,
+              onAway: onAway,
+              padding: around.copyWith(top: 0),
+              child: column,
+            ),
           ),
         ),
       ),
-      foot: under,
+      foot: folds(boxed),
     );
     // One tree in each of its looks, so that what you press in it as it opens
     // is still there, opening from where it stood.
     return ConstraintsTransformBox(
       alignment: Alignment.topLeft,
-      constraintsTransform: whole
+      constraintsTransform: this.whole
           ? ConstraintsTransformBox.unmodified
           : _inHalf,
       child: body,
@@ -2204,9 +2237,12 @@ class _Over extends StatelessWidget {
 /// [actions], icons that take their own clicks, never its card's
 /// ([OwnClick]), shown only rested on, clicked or tapped (shell.md, *An
 /// item's actions are icons*). [apart], on the desktop, it's read apart
-/// from its card, as the part of it a click folds by. With a [choice], as
-/// Note and Comment, that stands after its [actions], before its [last]
-/// one, or on a row of its own ([ChoiceHead]).
+/// from its card, as the part of it a click folds by. Its [mark] stands at its
+/// end, a part of the head that takes no click of its own, as what says that a
+/// click there folds it. With a [choice], as Note and Comment, or a button that
+/// opens another card [beside] it, that stands after its [actions], before those
+/// [after] it, or on a row of its own ([ChoiceHead]); one whose choice comes and
+/// goes has the rest where it stands with none.
 class CardHead extends StatelessWidget {
   const CardHead({
     super.key,
@@ -2214,33 +2250,36 @@ class CardHead extends StatelessWidget {
     required this.title,
     this.stands,
     this.actions = const [],
+    this.mark,
     this.apart = true,
   }) : titleWhole = 0,
        choice = null,
-       last = null;
+       after = const [];
 
-  const CardHead.choosing({
+  const CardHead.beside({
     super.key,
     required this.title,
     required this.titleWhole,
     this.actions = const [],
-    required HeadChoice this.choice,
-    this.last,
+    required this.choice,
+    this.after = const [],
     this.apart = true,
   }) : lead = null,
-       stands = null;
+       stands = null,
+       mark = null;
 
   final Widget? lead;
   final Widget title;
   final Widget? stands;
   final List<Widget> actions;
+  final Widget? mark;
   final bool apart;
 
   /// What its [title] keeps whole beside its [choice], and that choice,
-  /// with the action after it ([ChoiceHead]).
+  /// with the actions after it ([ChoiceHead]).
   final double titleWhole;
   final HeadChoice? choice;
-  final Widget? last;
+  final List<Widget> after;
 
   /// How tall its line is (page 11's `.tc-h`), and as it stands with its
   /// words, taller with the phone's text.
@@ -2262,10 +2301,7 @@ class CardHead extends StatelessWidget {
           titleWhole: titleWhole,
           actions: [for (final action in actions) OwnClick(child: action)],
           choice: choice,
-          last: switch (last) {
-            final last? => OwnClick(child: last),
-            null => null,
-          },
+          after: [for (final action in after) OwnClick(child: action)],
         ),
         // Where it stands goes under its title with the phone's text
         // larger, which leaves the title too little beside it (A497).
@@ -2299,20 +2335,21 @@ class CardHead extends StatelessWidget {
           child: Align(alignment: Alignment.centerLeft, child: title),
         ),
         ?stands,
-        for (final action in actions) OwnClick(child: action),
+        for (final action in [...actions, ...after]) OwnClick(child: action),
+        ?mark,
       ],
     ),
   );
 }
 
-/// A choice in a card's head, as Note and Comment on a PR's review's cards:
+/// A choice in a card's head, as Note and Comment on a PR's review's new note's:
 /// its [tabs], and how wide they stand whole and at their least, their
 /// sides narrowed (look.md, *Tabs*).
 typedef HeadChoice = ({Widget tabs, double whole, double least});
 
 /// A card's head with a [choice] among its actions, a GitHub thread's and a
 /// new note's alike (review.md, *Round 6*'s *A note's card*): its [title],
-/// its [actions], the choice, and its [last] action at its end, as a view's
+/// its [actions], the choice, and the actions [after] it at its end, as a view's
 /// head stands with its switch ([GivingHead]). Short of room, its title
 /// gives way down to what it keeps whole, [titleWhole] wide, then the
 /// choice's tabs narrow their sides; where the choice can't stand beside
@@ -2326,7 +2363,7 @@ class ChoiceHead extends StatelessWidget {
     required this.titleWhole,
     required this.actions,
     required this.choice,
-    this.last,
+    this.after = const [],
     this.spacing = 8,
     this.height,
   });
@@ -2335,7 +2372,7 @@ class ChoiceHead extends StatelessWidget {
   final double titleWhole;
   final List<Widget> actions;
   final HeadChoice choice;
-  final Widget? last;
+  final List<Widget> after;
 
   /// How far apart its parts stand.
   final double spacing;
@@ -2357,7 +2394,7 @@ class ChoiceHead extends StatelessWidget {
         width,
         name: name,
         beside: choice.least,
-        end: last == null ? 0 : action,
+        end: after.length * action,
         spacing: spacing,
       )) {
         return SizedBox(
@@ -2376,13 +2413,16 @@ class ChoiceHead extends StatelessWidget {
                 ],
               ),
               choice.tabs,
-              switch (last) {
-                final last? => Padding(
-                  padding: EdgeInsetsDirectional.only(start: spacing),
-                  child: last,
-                ),
-                null => const SizedBox.shrink(),
-              },
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final action in after)
+                    Padding(
+                      padding: EdgeInsetsDirectional.only(start: spacing),
+                      child: action,
+                    ),
+                ],
+              ),
             ],
           ),
         );
@@ -2399,7 +2439,7 @@ class ChoiceHead extends StatelessWidget {
               children: [
                 Expanded(child: its),
                 ...actions,
-                ?last,
+                ...after,
               ],
             ),
           ),

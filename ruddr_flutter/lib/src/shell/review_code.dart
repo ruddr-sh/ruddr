@@ -5482,7 +5482,7 @@ class _ReviewCodeState extends State<ReviewCode>
   /// thread row [id] shows: over it, its card's head too, where it stays in
   /// sight; under it, the pill.
   EdgeInsets _coveredFor(Object id) {
-    final card = widget.layout.cardIn(id);
+    final card = widget.layout.cardIn(id)?.front;
     final head = card != null && card.tall > _threadRoom ? card.headTall : 0.0;
     return EdgeInsets.only(
       top: _rowsUnder + _keptHeight + head,
@@ -5493,14 +5493,17 @@ class _ReviewCodeState extends State<ReviewCode>
   /// A click on the head of the card row [id] shows folds it: with its top gone
   /// over the view, its head kept in sight there, the view goes to its top as
   /// it folds, its head standing where you clicked it (A708). One that folds
-  /// nothing away, as you only leave its thread, stays where it is.
-  void _headFolds(Object id) {
+  /// nothing away, as you only leave its thread, stays where it is. With a
+  /// [part], that card of the row's folds alone, its head standing there the
+  /// same way.
+  void _headFolds(Object id, {int? part}) {
     final layout = widget.layout;
     final at = layout.indexOf(id);
     if (at == null || !widget.scroll.hasClients) return;
-    final top = layout.inView(at, widget.scroll.position.pixels);
-    if (top >= _coveredTo) return;
     final was = layout.cardIn(id);
+    final down = part == null ? 0.0 : was?.ofPart(part)?.top ?? 0.0;
+    final top = layout.inView(at, widget.scroll.position.pixels) + down;
+    if (top >= _coveredTo) return;
     final tall = was?.tall ?? 0;
     final glide = Motion.of(context).medium;
     // Once the frame that starts the fold is laid out, for the glide to go with
@@ -5514,14 +5517,14 @@ class _ReviewCodeState extends State<ReviewCode>
         _ => false,
       };
       final card = layout.cardIn(id);
-      final shorter = card != null && !identical(card, was) && card.tall < tall;
-      if (!folds && !shorter) return;
+      final shorter = card != null && card != was && card.tall < tall;
+      if (part == null && !folds && !shorter) return;
       unawaited(
         goToCodeRow(
           layout,
           widget.scroll,
           CodeRowOf(id),
-          lands: (_) => _coveredTo,
+          lands: (_) => _coveredTo - down,
           glide: glide,
         ),
       );
@@ -5564,6 +5567,7 @@ class _ReviewCodeState extends State<ReviewCode>
                   under: () => _coveredTo,
                   covered: () => _coveredIn(row.id),
                   onFold: () => _headFolds(row.id),
+                  onPartFold: (part) => _headFolds(row.id, part: part),
                   child:
                       widget.threadOf?.call(thread).draw() ??
                       const SizedBox.shrink(),

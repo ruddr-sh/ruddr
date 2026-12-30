@@ -17,6 +17,9 @@ import '../support/phone_decision.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/sent_notes.dart';
+import '../support/motion.dart' show settle;
+import '../support/thread_cards.dart'
+    show askDesignPages, fieldOf, gitHubCardIn, talkCardIn;
 import 'answer_lost_test.dart' show openGitHubThreadOnPhone;
 import 'decision_keyboard_test.dart' show showP9InItsSheet;
 import 'page_screen_test.dart' show n1OnPhone, n4OnPhone;
@@ -26,7 +29,7 @@ import 'sheet_pulls_down_test.dart' show pullUp;
 // On the phone, what you send shows whole at its thread's foot, though the
 // keyboard and the box you wrote it in took the room (A579), as on the
 // desktop (test/shell/sent_shows_test.dart); once you scrolled up, the view
-// stays where you scrolled it. Here a decision's thread, on its screen and in
+// stays where you scrolled it, where its box stands clear of it. Here a decision's thread, on its screen and in
 // its page's sheet, a page's note's, a review's and GitHub's; a chat's thread,
 // a file's, an issue and the chat in sent_shows_threads_test.dart.
 
@@ -82,13 +85,38 @@ Future<void> sendInReviews(WidgetTester tester, int long) => sendOverKeyboard(
   send: inReviewSheet(find.text(CardFoot.addNoteLabel)),
 );
 
-/// The same, in the box of the review's thread on GitHub.
+/// The same, in the box of GitHub's card in the review's thread there, which
+/// stands alone in the sheet: your reply, into your review.
 Future<void> sendInGitHubs(WidgetTester tester, int long) => sendOverKeyboard(
   tester,
   long,
   thread: sheetGitHubThread,
-  send: lastInFoot(sheetGitHubThread),
+  send: lastInFoot(gitHubCardIn(sheetGitHubThread)),
 );
+
+/// The same, in the box of your talk's card in the review's thread on GitHub,
+/// whose two cards the one scroll of the sheet holds.
+Future<void> sendInTalk(WidgetTester tester, int long) => sendOverKeyboard(
+  tester,
+  long,
+  thread: sheetGitHubThread,
+  carried: fieldOf(talkCardIn(sheetGitHubThread)),
+  send: lastInFoot(talkCardIn(sheetGitHubThread)),
+);
+
+/// Writes your note [long] paragraphs long in that box, scrolls up until its card
+/// is all under the view, and sends it from there by the keys of a keyboard.
+/// Gives where the view stood as it went.
+Future<double> sendFromOverTalk(WidgetTester tester, int long) async {
+  final talk = talkCardIn(sheetGitHubThread);
+  await tester.enterText(fieldOf(talk), mine(long));
+  await settle(tester);
+  final stood = await dragUpPast(tester, gitHubView, talk);
+  await ctrlEnter(tester);
+  await deliver(tester);
+  await settle(tester);
+  return stood;
+}
 
 void main() {
   readsSemantics();
@@ -461,10 +489,11 @@ void main() {
   );
 
   group(
-    "Given a review's thread on GitHub, its two comments whole in the sheet,",
+    "Given a review's thread on GitHub, its comment whole in the sheet, and your talk under it opened by Ask,",
     () {
       Future<void> open(WidgetTester tester) async {
-        await openGitHubThreadOnPhone(tester, gitHubBackend(comments: 2));
+        await openGitHubThreadOnPhone(tester, gitHubBackend(comments: 1));
+        await askDesignPages(tester, sheetGitHubThread);
         holdsAll(tester, gitHubView);
       }
 
@@ -472,7 +501,7 @@ void main() {
           "then it ends at the view's foot, in sight.", (tester) async {
         await open(tester);
 
-        await sendInGitHubs(tester, 1);
+        await sendInTalk(tester, 1);
 
         expect(noteStands(tester, 1, view: gitHubView), (
           endInSight: true,
@@ -484,7 +513,7 @@ void main() {
           "then they end at the view's foot, in sight.", (tester) async {
         await open(tester);
 
-        await sendInGitHubs(tester, 4);
+        await sendInTalk(tester, 4);
 
         expect(noteStands(tester, 4, view: gitHubView), (
           endInSight: true,
@@ -496,7 +525,7 @@ void main() {
           "then they end at the view's foot, in sight.", (tester) async {
         await open(tester);
 
-        await sendInGitHubs(tester, 12);
+        await sendInTalk(tester, 12);
 
         expect(noteStands(tester, 12, view: gitHubView), (
           endInSight: true,
@@ -514,38 +543,123 @@ void main() {
         return scrolledUp(tester, sheetGitHubThread);
       }
 
+      testWidgets(
+        'when you reply on GitHub in one paragraph over the keyboard, '
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          final stood = await open(tester);
+
+          await sendInGitHubs(tester, 1);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
+
+      testWidgets(
+        'when you reply on GitHub in four paragraphs over the keyboard, '
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          final stood = await open(tester);
+
+          await sendInGitHubs(tester, 4);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
+
+      testWidgets(
+        'when you reply on GitHub in twelve paragraphs over the keyboard, '
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          final stood = await open(tester);
+
+          await sendInGitHubs(tester, 12);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a review's thread on GitHub, longer than the sheet holds, and your talk under it opened by Ask,",
+    () {
+      Future<void> open(WidgetTester tester) async {
+        await openGitHubThreadOnPhone(tester, gitHubBackend(comments: 10));
+        await askDesignPages(tester, sheetGitHubThread);
+      }
+
       testWidgets('when you send one paragraph over the keyboard, '
-          'then the view stays where you scrolled it, your words under it.', (
-        tester,
-      ) async {
-        final stood = await open(tester);
+          "then it ends at the view's foot, in sight.", (tester) async {
+        await open(tester);
 
-        await sendInGitHubs(tester, 1);
+        await sendInTalk(tester, 1);
 
-        expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        expect(noteStands(tester, 1, view: gitHubView), (
+          endInSight: true,
+          atFoot: true,
+        ));
       });
 
       testWidgets('when you send four paragraphs over the keyboard, '
-          'then the view stays where you scrolled it, your words under it.', (
-        tester,
-      ) async {
-        final stood = await open(tester);
+          "then they end at the view's foot, in sight.", (tester) async {
+        await open(tester);
 
-        await sendInGitHubs(tester, 4);
+        await sendInTalk(tester, 4);
 
-        expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        expect(noteStands(tester, 4, view: gitHubView), (
+          endInSight: true,
+          atFoot: true,
+        ));
       });
 
       testWidgets('when you send twelve paragraphs over the keyboard, '
-          'then the view stays where you scrolled it, your words under it.', (
-        tester,
-      ) async {
-        final stood = await open(tester);
+          "then they end at the view's foot, in sight.", (tester) async {
+        await open(tester);
 
-        await sendInGitHubs(tester, 12);
+        await sendInTalk(tester, 12);
 
-        expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        expect(noteStands(tester, 12, view: gitHubView), (
+          endInSight: true,
+          atFoot: true,
+        ));
       });
+
+      testWidgets(
+        "when you write one paragraph in your talk's box, scroll up past its card, and send it by a keyboard's keys, "
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          await open(tester);
+
+          final stood = await sendFromOverTalk(tester, 1);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
+
+      testWidgets(
+        "when you write four paragraphs in your talk's box, scroll up past its card, and send them by a keyboard's keys, "
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          await open(tester);
+
+          final stood = await sendFromOverTalk(tester, 4);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
+
+      testWidgets(
+        "when you write twelve paragraphs in your talk's box, scroll up past its card, and send them by a keyboard's keys, "
+        'then the view stays where you scrolled it, your words under it (A768).',
+        (tester) async {
+          await open(tester);
+
+          final stood = await sendFromOverTalk(tester, 12);
+
+          expect(readsAt(tester, gitHubView), (at: stood, noteUnder: true));
+        },
+      );
     },
   );
 }

@@ -54,7 +54,7 @@ String _openCards(WidgetTester tester) => [
   for (final each in tester.widgetList<NoteCard>(
     inReviewCode(find.byType(NoteCard)),
   ))
-    each.note.id,
+    each.thread.note!.id,
 ].join(', ');
 
 /// Design pages' chat, its review's card with your note's line, then the

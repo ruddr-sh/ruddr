@@ -13,7 +13,7 @@ import 'package:ruddr_flutter/src/shell/find_field.dart' show FindField;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart' show PostReplySheet;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show PostedComment, ThreadDraft;
+    show GitHubThreadCard, PendingReply, PostedComment;
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
 import 'package:ruddr_flutter/src/shell/project_prs.dart' show PullRequestTile;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
@@ -32,8 +32,9 @@ import '../support/pull_reviews.dart' show inPostSheet, postSheet;
 import '../support/repository_door.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart'
-    show inReviewCode, inReviewList, showReviewList, inThreadOf;
+    show inReviewCode, inReviewList, showReviewList;
 import '../support/system.dart';
+import '../support/thread_cards.dart' show gitHubCardOfNote;
 import '../support/unposted.dart';
 
 // What you haven't posted on GitHub, under Unposted in a project's PRs and
@@ -560,7 +561,9 @@ void main() {
           expect(
             (
               review: pullReview.evaluate().length,
-              inIt: inThreadOf(tester, 'n1'),
+              inIt: tester
+                  .widget<GitHubThreadCard>(gitHubCardOfNote('n1'))
+                  .focused,
               words: heldIn(tester, inPostSheet(find.byType(EditableText))),
             ),
             (review: 1, inIt: true, words: 'Ready to land.'),
@@ -623,7 +626,7 @@ void main() {
               posted: inReviewCode(
                 find.byType(PostedComment),
               ).evaluate().length,
-              drafts: inReviewCode(find.byType(ThreadDraft)).evaluate().length,
+              drafts: inReviewCode(find.byType(PendingReply)).evaluate().length,
             ),
             (posted: 1, drafts: 0),
           );

@@ -16,12 +16,12 @@ import '../support/pull_review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/shortcuts.dart';
+import '../support/thread_cards.dart' as cards;
 import 'notes_test.dart' show noteCard;
 import 'post_issue_test.dart'
     show fieldOf, kestrelOnGitHub, openNotes, openPost;
 import 'review_github_comment_test.dart' show switchTo;
-import 'review_github_threads_test.dart'
-    show cardBox, gitHubCard, openGitHubThread;
+import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
 import 'review_notes_test.dart' show ctrlClick, line42, newNote;
 
 // A file picked with # in words for GitHub is drawn as GitHub gets it (L645;
@@ -183,8 +183,8 @@ void main() {
   );
 
   testWidgets(
-    "Given tvaldez's thread on GitHub open in PR #212's review, its box on Comment, and lib/greeting.dart in its project, "
-    'when #greet is written in it and Enter pressed, '
+    "Given tvaldez's thread on GitHub open in PR #212's review, and lib/greeting.dart in its project, "
+    'when #greet is written in its box and Enter pressed, '
     'then its chip reads the path GitHub gets.',
     (tester) async {
       final backend = PullReview.backend();
@@ -192,12 +192,11 @@ void main() {
       await startWithReview(tester, backend, frame: FakeFrame());
       await openReviewOnFile(tester, 'picker.dart');
       await openGitHubThread(tester);
-      await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
 
-      await typeIn(tester, cardBox, '#greet');
+      await typeIn(tester, cards.fieldOf(gitHubCard), '#greet');
       await pressIn(tester, LogicalKeyboardKey.enter);
 
-      expect(picksIn(tester, cardBox), [greeting]);
+      expect(picksIn(tester, cards.fieldOf(gitHubCard)), [greeting]);
     },
   );
 

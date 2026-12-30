@@ -1208,11 +1208,13 @@ abstract interface class ServerApi {
     wire.DraftPlace? box,
   });
 
-  /// `reviews.editDraft(pageId, note, text, sendId: sendId)` (S258; S497).
+  /// `reviews.editDraft(pageId, note, text, sendId: sendId, adds: adds)`
+  /// (S258; S497; A786).
   Future<wire.PageEntry> editDraft(
     int pageId,
     String note,
     String text, {
+    String? adds,
     String? sendId,
     wire.DraftPlace? box,
   });
@@ -4355,9 +4357,17 @@ class ClientApi implements ServerApi {
     int pageId,
     String note,
     String text, {
+    String? adds,
     String? sendId,
     wire.DraftPlace? box,
-  }) => client.reviews.editDraft(pageId, note, text, sendId: sendId, box: box);
+  }) => client.reviews.editDraft(
+    pageId,
+    note,
+    text,
+    sendId: sendId,
+    box: box,
+    adds: adds,
+  );
 
   @override
   Future<void> prepareAgain(int pageId) => client.reviews.prepareAgain(pageId);

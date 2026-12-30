@@ -31,6 +31,7 @@ abstract final class PullReview {
         who: 'tvaldez',
         at: DateTime.utc(2026, 11, 22, 16),
         body: 'Why return when the model is picked already?',
+        url: '$url#discussion_r501',
       ),
     ],
   );

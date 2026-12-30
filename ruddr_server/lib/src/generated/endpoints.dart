@@ -9586,6 +9586,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<_i7b1k3mo.DraftPlace?>(),
               nullable: true,
             ),
+            'adds': _is.ParameterDescription(
+              name: 'adds',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -9599,6 +9604,7 @@ class Endpoints extends _is.EndpointDispatch {
                     params['text'],
                     sendId: params['sendId'],
                     box: params['box'],
+                    adds: params['adds'],
                   ),
         ),
         'commentOnGitHub': _is.MethodConnector(

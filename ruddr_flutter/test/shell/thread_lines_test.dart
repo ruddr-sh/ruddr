@@ -19,7 +19,7 @@ import '../support/semantics.dart';
 import '../support/thread_fixtures.dart';
 import '../support/thread_lines.dart';
 import '../support/threads.dart';
-import 'review_github_threads_test.dart' show gitHubCard;
+import 'review_github_threads_test.dart' show gitHubCard, talkCard;
 import 'review_notes_test.dart' show line44;
 import 'review_outdated_test.dart' show short;
 import 'review_threads_stand_test.dart'
@@ -820,43 +820,36 @@ void main() {
 
       testWidgets(
         'when it opens, '
-        "then what says that they're here only stands once, over the first of them, a line.",
+        "then your talk's card says Here only once, and holds the first of them whole and its answer a line, GitHub's card his comment alone (thread-apart/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
 
           await openReviewOnFile(tester, 'picker.dart');
 
-          final says = descendant(
-            of: gitHubCard,
-            matching: find.textContaining('Here only', findRichText: true),
-          );
           expect(
             (
-              stands: standsIn(tester, gitHubCard).join('\n'),
-              says: says.evaluate().length,
-              over:
-                  tester.getBottomLeft(says).dy <=
-                  tester
-                      .getTopLeft(earlierLine(gitHubCard, 'What do we answer?'))
-                      .dy,
+              gitHubs: standsIn(tester, gitHubCard).join('\n'),
+              talks: standsIn(tester, talkCard).join('\n'),
+              says: inReviewCode(
+                find.textContaining('Here only', findRichText: true),
+              ).evaluate().length,
             ),
             (
-              stands: [
-                'Why return when the model is picked already?',
-                'line What do we answer?',
+              gitHubs: 'Why return when the model is picked already?',
+              talks: [
+                'What do we answer?',
                 'line That a second pick keeps nothing.',
                 'Is it so?',
                 'It is, by its test.',
               ].join('\n'),
               says: 1,
-              over: true,
             ),
           );
         },
       );
 
       testWidgets('when its agent drafts a reply for GitHub, '
-          'then the draft stands whole in it (thread-lines/p1 A).', (
+          "then the draft stands whole in GitHub's card (thread-lines/p1 A).", (
         tester,
       ) async {
         await startWithReview(tester, backend);

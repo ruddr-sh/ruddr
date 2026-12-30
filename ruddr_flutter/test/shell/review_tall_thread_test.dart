@@ -2,12 +2,13 @@ import 'package:flutter/widgets.dart' show EditableText, Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
-import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
+import 'package:ruddr_flutter/src/model/review.dart'
+    show CodeSide, ReviewGitHubComment, ReviewGitHubThread;
 import 'package:ruddr_flutter/src/shell/decision_thread.dart' show CardOn;
 import 'package:ruddr_flutter/src/shell/margin.dart'
     show CardHead, ResolveButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, GitHubThreadFold, NoteFold;
+    show GitHubThreadFold, NoteFold;
 
 import '../support/code_read.dart';
 import '../support/decision_read.dart' show allAt, paragraphs, topsOf;
@@ -18,8 +19,8 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_comment_test.dart' show switchTo, switchedIn;
-import 'review_github_threads_test.dart' show gitHubCard, inGitHubCard;
+import 'review_github_threads_test.dart'
+    show gitHubCard, inGitHubCard, inTalkCard, talkCard;
 import 'review_outdated_test.dart' show clickRowInThreads;
 import 'review_threads_stand_test.dart'
     show inCard, readsOf, sentBackend, takeCodeToCardFoot;
@@ -402,26 +403,35 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, and your question in tvaldez's thread on GitHub on the picker's lines 42 to 43, in words longer than the code's view holds,",
+    "Given PR #212's review given the window, and tvaldez's thread on GitHub on the picker's lines 42 to 43, his comment in words longer than the code's view holds,",
     () {
       late FakeBackend backend;
 
       setUp(
         () => backend = PullReview.backend(
-          thread: [
-            PageEntry(
-              kind: PageEntryKind.note,
-              at: DateTime(2026, 11, 23, 11),
-              id: 'n4',
-              note: 'n4',
-              words: List.filled(
-                160,
-                'Why return before keeping the model you picked?',
-              ).join(' '),
-              path: '${ReviewPage.picker}:42-43',
-              github: 501,
-            ),
-          ],
+          github: PullReview.githubOf(
+            threads: [
+              ReviewGitHubThread(
+                id: 501,
+                path: ReviewPage.picker,
+                line: 43,
+                startLine: 42,
+                side: CodeSide.head,
+                commit: ReviewPage.second,
+                comments: [
+                  ReviewGitHubComment(
+                    id: 501,
+                    who: 'tvaldez',
+                    at: DateTime.utc(2026, 11, 22, 16),
+                    body: List.filled(
+                      160,
+                      'Why return before keeping the model you picked?',
+                    ).join(' '),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       );
 
@@ -487,16 +497,81 @@ void main() {
           );
         },
       );
+    },
+  );
+
+  group(
+    "Given PR #212's review given the window, and your question in tvaldez's thread on GitHub on the picker's lines 42 to 43, in words longer than the code's view holds, the code scrolled halfway through your talk's card,",
+    () {
+      late FakeBackend backend;
+
+      setUp(
+        () => backend = PullReview.backend(
+          thread: [
+            PageEntry(
+              kind: PageEntryKind.note,
+              at: DateTime(2026, 11, 23, 11),
+              id: 'n4',
+              note: 'n4',
+              words: List.filled(
+                160,
+                'Why return before keeping the model you picked?',
+              ).join(' '),
+              path: '${ReviewPage.picker}:42-43',
+              github: 501,
+            ),
+          ],
+        ),
+      );
+
+      Future<void> openHalfwayInTalk(WidgetTester tester) async {
+        await startWithReview(tester, backend);
+        await openReviewOnFile(tester, 'picker.dart');
+        await scrollPast(
+          tester,
+          reviewCode,
+          talkCard,
+          left: tester.getSize(talkCard).height / 2,
+        );
+      }
 
       testWidgets(
-        'when the code is scrolled halfway through its card, and Comment is clicked on its head, '
-        'then its box takes a comment for GitHub.',
+        'when you turn the wheel 40 px down over it, '
+        "then its head stands in the code's view, its card's top over it, and GitHub's card is out of sight (thread-apart/p1 A).",
         (tester) async {
-          await openHalfwayOnGitHub(tester);
+          await openHalfwayInTalk(tester);
 
-          await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
+          await wheelBy(tester, reviewCode, 40);
 
-          expect(switchedIn(tester, gitHubCard), ReviewBox.comment);
+          final top = tester.getRect(reviewCodeView).top;
+          expect(
+            (
+              head: inSight(tester, inTalkCard(find.byType(CardHead))),
+              topOver: topOf(tester, talkCard) < top,
+              gitHubs: tester.getRect(gitHubCard).bottom <= top,
+            ),
+            (head: true, topOver: true, gitHubs: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when its head is clicked, '
+        "then it folds to its head alone, which stands in the code's view (thread-apart/p1 A).",
+        (tester) async {
+          await openHalfwayInTalk(tester);
+
+          await tester.tap(inTalkCard(find.text('You and Design pages').first));
+          await letPageSettle(tester);
+          await settle(tester);
+
+          expect(
+            (
+              boxes: inTalkCard(find.byType(EditableText)).evaluate().length,
+              head: inSight(tester, inTalkCard(find.byType(CardHead))),
+            ),
+            (boxes: 0, head: true),
+          );
         },
       );
     },

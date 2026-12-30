@@ -7,7 +7,6 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 
 import '../shell/notes_test.dart' show noteCard, textField;
 import '../shell/post_issue_test.dart' show actionIn, fieldOf;
-import '../shell/review_github_comment_test.dart' show switchTo;
 import '../shell/review_notes_test.dart' show line44;
 import '../support/fixtures.dart';
 import '../support/folder_named.dart';
@@ -25,7 +24,7 @@ import '../support/semantics.dart';
 import 'note_images_test.dart' show openNotesOnPhone;
 import 'projects_test.dart' show tapAndSettle;
 import 'review_github_comment_test.dart' show openSheetOn;
-import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
+import 'review_github_threads_test.dart' show inSheetThread;
 import 'review_note_card_test.dart' show inSheetNote;
 import 'review_pull_test.dart' show postAtFoot;
 
@@ -147,24 +146,20 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given tvaldez's thread on GitHub on the phone's sheet, its box on Comment, "
-    'when /home/you/a is written in it, '
-    'then a line says so.',
-    (tester) async {
-      await openReviewOnPhone(tester, PullReview.backend());
-      await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await switchTo(tester, sheetGitHubThread, BoxSwitch.commentLabel);
+  testWidgets("Given tvaldez's thread on GitHub on the phone's sheet, "
+      'when /home/you/a is written in its box, '
+      'then a line says so.', (tester) async {
+    await openReviewOnPhone(tester, PullReview.backend());
+    await openSheetOn(tester, 'Lines 42–43  picker.dart');
 
-      await tester.enterText(
-        inSheetThread(find.byType(EditableText)),
-        'As /home/you/a says',
-      );
-      await letFootOpen(tester);
+    await tester.enterText(
+      inSheetThread(find.byType(EditableText)),
+      'As /home/you/a says',
+    );
+    await letFootOpen(tester);
 
-      expect(folderLinesRead(tester), ['$says /home/you/a']);
-    },
-  );
+    expect(folderLinesRead(tester), ['$says /home/you/a']);
+  });
 
   testWidgets("Given harbor's #6150 on the phone, its box opened on Comment, "
       'when /home/you/a is written in it, '

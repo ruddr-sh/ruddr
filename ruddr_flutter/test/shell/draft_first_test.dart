@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show CardFoot, ThreadDraft;
+    show CardFoot, PendingReply, ReviewThreadCards;
 
 import '../support/draft_first.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -10,14 +10,18 @@ import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 
-// In a review's note that holds a draft for GitHub, the draft stands first,
-// then your talk with the agent, here only, and the box at its foot (L736;
-// page 141; the owner, 2026-12-28). What stays where it stands as a draft
+// In a thread whose agent drafted a comment for GitHub, the draft stands first,
+// in GitHub's card, then your talk with the agent in its own, here only, its box
+// at its foot (L736; thread-apart/p1 A; page 154). What stays where it stands as
+// a draft
 // comes or goes is in code_stays_test.dart, and the phone's in
 // test/phone/draft_first_test.dart.
 
 Finder get card => noteCardOf('n1');
 Finder inCard(Finder finder) => find.descendant(of: card, matching: finder);
+
+/// The thread's cards, one or both.
+Finder get cards => inReviewCode(find.byType(ReviewThreadCards));
 
 /// Opens the picker in the review on [backend], given the window.
 Future<void> open(WidgetTester tester, FakeBackend backend) async {
@@ -37,7 +41,7 @@ Future<void> addNote(WidgetTester tester, String words) async {
 Future<void> deleteDraft(WidgetTester tester) async {
   await tester.tap(
     find.descendant(
-      of: inCard(find.byType(ThreadDraft)),
+      of: find.descendant(of: cards, matching: find.byType(PendingReply)),
       matching: find.bySemanticsLabel('Delete'),
     ),
   );
@@ -56,19 +60,19 @@ void main() {
 
       testWidgets(
         'when picker.dart is opened, '
-        'then the draft stands first in the note, then what says the rest is here only, its words and the box (L736).',
+        "then the draft stands first, in GitHub's card, then your talk's head, saying it's here only, its words and its box (thread-apart/p1 A).",
         (tester) async {
           await open(tester, backend);
 
           expect(
-            downIn(tester, card, const [
+            downIn(tester, cards, const [
               boxHint,
               agentWords,
-              hereOnly,
+              talkHead,
               draftWords,
               draftHead,
             ]),
-            [draftHead, draftWords, hereOnly, agentWords, boxHint],
+            [draftHead, draftWords, talkHead, agentWords, boxHint],
           );
         },
       );
@@ -82,7 +86,7 @@ void main() {
           await addNote(tester, 'Can this even happen?');
 
           expect(
-            downIn(tester, card, const [
+            downIn(tester, cards, const [
               boxHint,
               'Can this even happen?',
               agentWords,
@@ -124,7 +128,7 @@ void main() {
           await deleteDraft(tester);
 
           expect(
-            downIn(tester, card, const [
+            downIn(tester, cards, const [
               draftWords,
               hereOnly,
               agentWords,
@@ -146,7 +150,7 @@ void main() {
           await letPageSettle(tester);
 
           expect(
-            downIn(tester, card, const [
+            downIn(tester, cards, const [
               boxHint,
               agentWords,
               hereOnly,
@@ -166,7 +170,7 @@ void main() {
     (tester) async {
       await open(tester, agentNoted(drafted: false));
 
-      expect(downIn(tester, card, const [boxHint, hereOnly, agentWords]), [
+      expect(downIn(tester, cards, const [boxHint, hereOnly, agentWords]), [
         agentWords,
         boxHint,
       ]);

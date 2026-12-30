@@ -9,7 +9,7 @@ import 'package:ruddr_flutter/src/shell/margin.dart' show CardGround;
 import 'package:ruddr_flutter/src/shell/message_text.dart'
     show SuggestedChange, SuggestedLine;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show BoxSwitch, CardFoot, DraftCommentChip, PreviewToggle, ThreadDraft;
+    show BoxSwitch, CardFoot, DraftCommentChip, PendingReply, PreviewToggle;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
     show ReviewLineRow, notedGround;
 import 'package:ruddr_flutter/src/theme/palette.dart';
@@ -24,7 +24,9 @@ import '../support/review_lists.dart'
     show historyCode, historyFileRow, openHistoryExpanded;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
-import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
+import '../support/thread_cards.dart';
+import 'review_github_threads_test.dart'
+    show gitHubCard, openGitHubThread, talkCard;
 import 'review_notes_test.dart' show ctrlClick, line42, line44, n1Card, newNote;
 
 // A note's card (A362; review.md, *Round 6*'s *A note's card*;
@@ -339,7 +341,7 @@ void main() {
 
       testWidgets(
         'when Comment is clicked on its head, "Keep it once." is written and Start a review is clicked, '
-        'then its thread shows your comment Pending, as GitHub will, not as a draft you edited (S516).',
+        "then GitHub's card stands on the line, your comment in it, Pending, as GitHub will show it (S516; thread-apart/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
@@ -350,11 +352,17 @@ void main() {
           await clickInNewNote(tester, CardFoot.startLabel);
 
           expect(
-            [
-              inReview(find.text('Pending')).evaluate().length,
-              inReview(find.byType(ThreadDraft)).evaluate().length,
-            ],
-            [1, 0],
+            (
+              pending: inReview(find.text('Pending')).evaluate().length,
+              comments: find
+                  .descendant(
+                    of: gitHubCard,
+                    matching: find.byType(PendingReply),
+                  )
+                  .evaluate()
+                  .length,
+            ),
+            (pending: 1, comments: 1),
           );
         },
       );
@@ -395,16 +403,16 @@ void main() {
 
       testWidgets(
         'when its thread is opened whole, '
-        'then its box says that what you write there is a note for Design pages (L729).',
+        "then your talk's box says that what you write there is a note for Design pages (L729).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
 
-          await openWhole(tester, n1Card);
+          await openWhole(tester, talkCard);
 
           expect(
             find.descendant(
-              of: n1Card,
+              of: talkCard,
               matching: find.text('Write a note for Design pages'),
             ),
             findsOneWidget,
@@ -412,37 +420,37 @@ void main() {
         },
       );
 
-      testWidgets('when "Say why, too." is written in its box, '
+      testWidgets('when "Say why, too." is written in your talk\'s box, '
           "then the box's button says Add note (L729).", (tester) async {
         await startWithReview(tester, backend);
         await openReviewOnFile(tester, 'picker.dart');
-        await openWhole(tester, n1Card);
+        await openWhole(tester, talkCard);
 
         await tester.enterText(
-          find.descendant(of: n1Card, matching: find.byType(EditableText)),
+          find.descendant(of: talkCard, matching: find.byType(EditableText)),
           'Say why, too.',
         );
         await letFootOpen(tester);
 
-        expect(tester.widget<Button>(lastInFoot(n1Card)).label, 'Add note');
+        expect(tester.widget<Button>(lastInFoot(talkCard)).label, 'Add note');
       });
 
       testWidgets(
-        'when "Say it twice." is written in its box and Draft again clicked, '
+        'when "Say it twice." is written in your talk\'s box and Draft again clicked, '
         'then its agent is asked for another draft with those words, and the box still offers Draft again (L735).',
         (tester) async {
           await startWithReview(tester, backend, frame: FakeFrame());
           await openReviewOnFile(tester, 'picker.dart');
-          await openWhole(tester, n1Card);
+          await openWhole(tester, talkCard);
           await tester.enterText(
-            find.descendant(of: n1Card, matching: find.byType(EditableText)),
+            find.descendant(of: talkCard, matching: find.byType(EditableText)),
             'Say it twice.',
           );
           await letFootOpen(tester);
 
           await tester.tap(
             find.descendant(
-              of: n1Card,
+              of: talkCard,
               matching: find.text(DraftCommentChip.againLabel),
             ),
           );
@@ -456,7 +464,7 @@ void main() {
               ].toString(),
               again: find
                   .descendant(
-                    of: n1Card,
+                    of: talkCard,
                     matching: find.text(DraftCommentChip.againLabel),
                   )
                   .evaluate()
@@ -480,9 +488,9 @@ void main() {
       );
       await startWithReview(tester, backend);
       await openReviewOnFile(tester, 'picker.dart');
-      await openWhole(tester, n1Card);
+      await openWhole(tester, talkCard);
       Finder inCard(Finder finder) =>
-          find.descendant(of: n1Card, matching: finder);
+          find.descendant(of: talkCard, matching: finder);
       final box = inCard(find.byType(EditableText));
       await tester.enterText(box, 'Say why, too.');
       await letFootOpen(tester);
@@ -504,21 +512,17 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43 opened whole, its box on Note, "
-    'when "I will take a look." is written in its box, '
+    "Given PR #212's review given the window, tvaldez's thread on GitHub on the picker's lines 42 to 43, "
+    'when Ask Design pages is clicked on its head, and "I will take a look." written in the box that opens, '
     "then the box's button says Add note (L729).",
     (tester) async {
       await startWithReview(tester, PullReview.backend());
       await openReviewOnFile(tester, 'picker.dart');
-      await openGitHubThread(tester);
 
-      await tester.enterText(
-        find.descendant(of: gitHubCard, matching: find.byType(EditableText)),
-        'I will take a look.',
-      );
-      await letFootOpen(tester);
+      await askDesignPages(tester, reviewCode);
+      await writeIn(tester, talkCard, 'I will take a look.');
 
-      expect(tester.widget<Button>(lastInFoot(gitHubCard)).label, 'Add note');
+      expect(tester.widget<Button>(lastInFoot(talkCard)).label, 'Add note');
     },
   );
 
@@ -691,79 +695,28 @@ void main() {
     },
   );
 
-  group(
-    "Given PR #212's review given a full-HD window, tvaldez's thread on GitHub on the picker's lines 42 to 43,",
-    () {
-      late FakeBackend backend;
+  testWidgets(
+    "Given PR #212's review given a full-HD window, tvaldez's thread on GitHub on the picker's lines 42 to 43 opened, "
+    'when "It keeps nothing." is written in its box and Start a review is clicked, '
+    "then your reply goes into your review once, on tvaldez's thread.",
+    (tester) async {
+      final backend = PullReview.backend();
+      await startWithReview(tester, backend, size: wideWindow);
+      await openReviewOnFile(tester, 'picker.dart');
+      await openGitHubThread(tester);
 
-      setUp(() => backend = PullReview.backend());
-
-      testWidgets(
-        'when the thread is opened, '
-        "then Note and Comment stand on its card's head, and no words stand under its box (gh-reply/p1 A, as review-r6/p3 A moves them).",
-        (tester) async {
-          await startWithReview(tester, backend, size: wideWindow);
-          await openReviewOnFile(tester, 'picker.dart');
-
-          await openGitHubThread(tester);
-
-          expect(
-            (
-              tabs: find
-                  .descendant(of: gitHubCard, matching: find.byType(BoxSwitch))
-                  .evaluate()
-                  .length,
-              under: find
-                  .descendant(
-                    of: gitHubCard,
-                    matching: find.textContaining('Here only'),
-                  )
-                  .evaluate()
-                  .length,
-            ),
-            (tabs: 1, under: 0),
-          );
-        },
+      await writeIn(tester, gitHubCard, 'It keeps nothing.');
+      await tester.tap(
+        find.descendant(
+          of: gitHubCard,
+          matching: find.text(CardFoot.startLabel),
+        ),
       );
+      await letPageSettle(tester);
 
-      testWidgets(
-        'when the thread is opened, Comment is clicked on its head, "It keeps nothing." is written and Start a review is clicked, '
-        "then your reply goes into your review once, on tvaldez's thread.",
-        (tester) async {
-          await startWithReview(tester, backend, size: wideWindow);
-          await openReviewOnFile(tester, 'picker.dart');
-          await openGitHubThread(tester);
-          await tester.tap(
-            find
-                .descendant(
-                  of: gitHubCard,
-                  matching: find.text(BoxSwitch.commentLabel),
-                )
-                .first,
-          );
-          await letPageSettle(tester);
-          await tester.enterText(
-            find.descendant(
-              of: gitHubCard,
-              matching: find.byType(EditableText),
-            ),
-            'It keeps nothing.',
-          );
-          await letFootOpen(tester);
-
-          await tester.tap(
-            find.descendant(
-              of: gitHubCard,
-              matching: find.text(CardFoot.startLabel),
-            ),
-          );
-          await letPageSettle(tester);
-
-          expect(backend.reviewComments, [
-            (ReviewPage.id, 501, 'It keeps nothing.'),
-          ]);
-        },
-      );
+      expect(backend.reviewComments, [
+        (ReviewPage.id, 501, 'It keeps nothing.'),
+      ]);
     },
   );
 

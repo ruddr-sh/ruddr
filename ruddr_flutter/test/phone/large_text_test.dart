@@ -38,7 +38,7 @@ import '../shell/page_notes_test.dart' show waitingBackend;
 import '../shell/project_code_test.dart' show openReviewed;
 import '../shell/page_threads_one_view_captures_test.dart' show review;
 import '../shell/projects_rail_test.dart' show projectView;
-import '../shell/review_github_threads_captures_test.dart' show onComment;
+import '../shell/review_github_threads_captures_test.dart' show answered;
 import '../shell/team_test.dart' show withMember;
 import '../shell/decision_history_test.dart' show p8AtV2;
 import '../support/agents_page_fixtures.dart';
@@ -89,6 +89,7 @@ import '../support/state_strip.dart';
 import '../support/templates.dart';
 import '../support/terminal.dart' show terminalShows;
 import '../support/thread_fixtures.dart';
+import '../support/thread_cards.dart' show fieldOf, gitHubCardIn;
 import '../support/threads.dart';
 import '../support/unposted.dart';
 import '../support/work_fixtures.dart';
@@ -105,6 +106,7 @@ import 'page_notes_test.dart' show n1OnPhone, n4OnPhone;
 import 'menus_test.dart' show chooseInSheet, openDecisionMenu;
 import 'page_screen_test.dart' show openAtQuestion, openFromCard, risingLineOf;
 import 'pause_steps_test.dart' show pullOnPhone, tapPauseAll;
+import 'review_github_threads_test.dart' show sheetGitHubThread;
 import 'review_list_test.dart' show withFiveFiles;
 import 'review_phone_captures_test.dart' show phoneBackend, showCommits;
 import 'review_phone_test.dart' show line42, phoneThreads;
@@ -704,13 +706,13 @@ Future<void> showDemo(WidgetTester tester) async {
 
 /// Opens a pull request's thread on GitHub, your reply in its box, over the keyboard.
 Future<void> showGitHubReply(WidgetTester tester) async {
-  await openReviewOnPhone(tester, await onComment());
+  await openReviewOnPhone(tester, answered());
   await tester.tap(threadsKey);
   await letPageSettle(tester);
   await tester.tap(inReviewList(findWords('Lines 42–43  picker.dart')));
   await letPageSettle(tester);
   await tester.enterText(
-    inReviewSheet(find.byType(EditableText)),
+    fieldOf(gitHubCardIn(sheetGitHubThread)),
     'It returns so that a second pick of the same model keeps nothing.',
   );
   await raiseKeyboard(tester, keyboardTall);

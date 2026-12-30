@@ -23,11 +23,11 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/shortcuts.dart';
 import '../support/system.dart' show setReducedMotion;
+import '../support/thread_cards.dart' show writeIn;
 import 'notes_test.dart' show noteCard;
 import 'post_issue_test.dart' show fieldOf, openNotes, openPost;
 import 'review_github_comment_test.dart' show switchTo;
-import 'review_github_threads_test.dart'
-    show cardBox, gitHubCard, openGitHubThread;
+import 'review_github_threads_test.dart' show gitHubCard, openGitHubThread;
 import 'review_notes_test.dart' show ctrlClick, line42, newNote;
 
 // Before you post on GitHub, each place that posts says when its words name
@@ -563,24 +563,19 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given tvaldez's thread on GitHub open in PR #212's review, its box on Comment, "
-    'when /home/you/code/a.log is written in it, '
-    'then a line says so.',
-    (tester) async {
-      await startWithReview(tester, PullReview.backend(), frame: FakeFrame());
-      await openReviewOnFile(tester, 'picker.dart');
-      await openGitHubThread(tester);
-      await switchTo(tester, gitHubCard, BoxSwitch.commentLabel);
+  testWidgets("Given tvaldez's thread on GitHub open in PR #212's review, "
+      'when /home/you/code/a.log is written in its box, '
+      'then a line says so.', (tester) async {
+    await startWithReview(tester, PullReview.backend(), frame: FakeFrame());
+    await openReviewOnFile(tester, 'picker.dart');
+    await openGitHubThread(tester);
 
-      await tester.enterText(cardBox, 'As /home/you/code/a.log says');
-      await letFootOpen(tester);
+    await writeIn(tester, gitHubCard, 'As /home/you/code/a.log says');
 
-      expect(folderLinesRead(tester), [
-        'This names a folder on your PC: /home/you/code/a.log',
-      ]);
-    },
-  );
+    expect(folderLinesRead(tester), [
+      'This names a folder on your PC: /home/you/code/a.log',
+    ]);
+  });
 
   testWidgets("Given harbor's issue #6150 opened, its box on Comment, "
       'when /home/you/code/a.log is written in it, '

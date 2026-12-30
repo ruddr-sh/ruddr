@@ -2738,14 +2738,16 @@ final class ReviewService {
   }) => _github.askSummary(pageId, text, chips: chips, sendId: sendId);
 
   /// Your edit of the draft in note [note]'s thread of PR review [pageId]
-  /// (S258; [_PullGitHub.editDraft]), its [sendId] taken once (S497).
-  /// Returns its entry.
+  /// (S258; [_PullGitHub.editDraft]), its [sendId] taken once (S497), or your
+  /// comment on its lines, whose words it [adds] to a draft that stands. Returns
+  /// its entry.
   Future<PageEntry> editDraft(
     int pageId,
     String note,
     String text, {
     String? sendId,
-  }) => _github.editDraft(pageId, note, text, sendId: sendId);
+    String? adds,
+  }) => _github.editDraft(pageId, note, text, sendId: sendId, adds: adds);
 
   /// Comment in GitHub's thread [thread] of PR review [pageId]: your
   /// [text] as the thread's draft, yours, under one that stands where it

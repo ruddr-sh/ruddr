@@ -12255,6 +12255,7 @@ class _ReviewsEndpoint {
     String text, {
     String? sendId,
     _i7b1k3mo.DraftPlace? box,
+    String? adds,
   }) async {
     return _ist.callAwaitableFunctionAndHandleExceptions(() async {
       var _localUniqueSession =
@@ -12273,6 +12274,7 @@ class _ReviewsEndpoint {
             'text': text,
             'sendId': sendId,
             'box': box,
+            'adds': adds,
           }),
           serializationManager: _serializationManager,
         );

@@ -14,8 +14,9 @@ import '../support/pull_review_fixtures.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart';
 import 'review_github_comment_test.dart' show openSheetOn;
-import 'review_github_threads_test.dart' show inSheetThread;
+import 'review_github_threads_test.dart' show inSheetThread, sheetGitHubThread;
 
 // A note's card on the phone (A362; review.md, *Round 6*'s *A note's
 // card*): the thread's sheet holds the same box as the desktop's card, its
@@ -41,7 +42,7 @@ void main() {
 
       testWidgets(
         "when its list's Threads and the thread's row are tapped, "
-        "then Preview, Note and Comment stand on the sheet's head, and no words stand under its box.",
+        "then Preview stands on the sheet's head, with no Note and Comment, and nothing says Here only (thread-apart/p1 A).",
         (tester) async {
           await openReviewOnPhone(tester, backend);
 
@@ -57,7 +58,7 @@ void main() {
                 find.textContaining('Here only'),
               ).evaluate().length,
             ),
-            (preview: 1, tabs: 1, under: 0),
+            (preview: 1, tabs: 0, under: 0),
           );
         },
       );
@@ -190,18 +191,19 @@ void main() {
   });
 
   testWidgets(
-    "Given PR #212's review open on the phone, and tvaldez's thread on GitHub on the picker's lines 42 to 43 open on the sheet, its box on Note, "
+    "Given PR #212's review open on the phone, and your talk in tvaldez's thread on GitHub on the picker's lines 42 to 43 opened by Ask on the sheet, "
     'when "I will take a look." is written and Add note tapped, '
     'then the note goes, and the keyboard goes down with it, as Send took it down.',
     (tester) async {
       final backend = PullReview.backend();
       await openReviewOnPhone(tester, backend);
       await openSheetOn(tester, 'Lines 42–43  picker.dart');
-      await tester.enterText(
-        inSheetThread(find.byType(EditableText)),
+      await askDesignPages(tester, sheetGitHubThread);
+      await writeIn(
+        tester,
+        talkCardIn(sheetGitHubThread),
         'I will take a look.',
       );
-      await letFootOpen(tester);
 
       await tester.tap(inSheetThread(find.text(CardFoot.addNoteLabel)));
       await letPageSettle(tester);

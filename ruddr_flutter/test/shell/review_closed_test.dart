@@ -21,6 +21,7 @@ import '../support/pull_reviews.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import '../support/thread_cards.dart' show gitHubCardIn;
 import 'review_itself_test.dart' show itselfRow;
 import 'review_outdated_test.dart' show quotedIn;
 import 'review_waiting_file_test.dart' show replyOf, viewWith;
@@ -216,7 +217,7 @@ void main() {
       expect(
         [
           for (final card in tester.widgetList<NoteCard>(noteCard))
-            card.note.id,
+            card.thread.note?.id,
         ],
         [ReviewPage.itselfNote.id],
       );
@@ -293,7 +294,7 @@ void main() {
   testWidgets(
     "Given the review of PR #212, closed as the PR merged, keeping tvaldez's thread on the picker's lines 42 to 43, where its agent drafted your reply, and none of its code, "
     'when it opens given the window, '
-    "then the thread's card stands in the code's place with the reply its agent drafted.",
+    "then GitHub's card of the thread stands in the code's place with the reply its agent drafted.",
     (tester) async {
       final backend = ReviewPage.backend(
         review: PullReview.closedReview(),
@@ -325,7 +326,7 @@ void main() {
 
       expect(
         find.descendant(
-          of: noteCard,
+          of: gitHubCardIn(threadAlone),
           matching: find.text(
             'It returns so that a second pick keeps nothing.',
             findRichText: true,
