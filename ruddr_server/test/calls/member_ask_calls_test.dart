@@ -832,11 +832,13 @@ void main() {
               world.chats.terminals.status(member.agent.id, 'idle');
               line = await denying;
               pressed = world.chats.terminals.pressed;
-              typed = [
+              List<(Object?, Object?, Object?)> reasons() => [
                 for (final send in sends(world.chats.core))
                   if (send.$1 == member.agent.id && send.$2 == 'Ask me first.')
                     send,
               ];
+              await until(() => reasons().isNotEmpty, what: 'the reason in');
+              typed = reasons();
             });
 
             test('then it prints that it denied it.', () {
@@ -884,6 +886,7 @@ void main() {
             name: 'scout',
             parent: coordinator.agent.id,
           );
+          await world.statusOf(scout, 'idle');
           final terminals = world.chats.terminals;
           terminals.screens[scout.id] =
               Kit.named('antigravity').json('screens/permission.json')['text']!
@@ -913,20 +916,22 @@ void main() {
           'when the coordinator denies it with "Ask me first.", '
           'then the reason goes into the member once, as the coordinator\'s message.',
           () async {
+            List<(Object?, Object?, Object?)> into() => [
+              for (final send in sends(world.chats.core))
+                if (send.$1 == scout.id) send,
+            ];
+
             await answers.deny(
               coordinator.token,
               'scout',
               id,
               'Ask me first.',
             );
+            await until(() => into().isNotEmpty, what: 'the reason in');
 
-            expect(
-              [
-                for (final send in sends(world.chats.core))
-                  if (send.$1 == scout.id) send,
-              ],
-              [(scout.id, 'Ask me first.', coordinator.agent.id)],
-            );
+            expect(into(), [
+              (scout.id, 'Ask me first.', coordinator.agent.id),
+            ]);
           },
         );
       },

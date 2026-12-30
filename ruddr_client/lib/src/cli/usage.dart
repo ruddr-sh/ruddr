@@ -269,17 +269,17 @@ const commandHelps = [
       `coordinator`, whatever that chat's role or name, and its siblings by
       their names. A paused member resumes for it, except while your team
       is pausing: then the message waits for the member's next resume. One
-      its usage limit holds takes it once it goes on. The line says when a
-      message waits, as `· waits for its resume` or `· waits for its usage
-      limit, until 11:01`: it goes in by itself, so never send it again. A
-      member stopped at an action waiting to be allowed refuses it as
-      `not sent`, and so does one that has ended; one waiting on a decision
+      its usage limit holds takes it once it goes on, and one stopped at an
+      action waiting to be allowed, or at a question of its own, once the
+      owner answered. The line says when a message waits, as `· waits for
+      its resume`, `· waits for its usage limit, until 11:01` or `· waits
+      for the owner's answer`: it goes in by itself, so never send it again.
+      One that has ended refuses it as `not sent`; one waiting on a decision
       of its own (--waits) takes it as usual.
       Any other chat goes by its number, as `chat:5`: the message goes in
       from your terminal, so that chat's agent reads it as from your chat,
-      never as the owner's. A paused chat resumes for it; one waiting on the
-      owner refuses it as `not sent`. Ruddr's own send, the app's, is the
-      owner's voice: never send through it.''',
+      never as the owner's. A paused chat resumes for it. Ruddr's own send,
+      the app's, is the owner's voice: never send through it.''',
   ),
   CommandHelp(
     'agent',

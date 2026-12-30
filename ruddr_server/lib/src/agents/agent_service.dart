@@ -3363,9 +3363,11 @@ final class AgentService {
     // Ready as its record hears it: hc's word reaches the fleet first, and
     // an agent's first report finds it Starting there (S168). Pausing, it's
     // ready for yours alone, and once that's called off, for the rest it
-    // held back too (S685).
+    // held back too (S685). Once you answered what it asked you, it takes
+    // what waited at work too (S916).
     if ((_readyIn(after) && !_readyIn(before)) ||
-        (_readyIn(after, yours: false) && !_readyIn(before, yours: false))) {
+        (_readyIn(after, yours: false) && !_readyIn(before, yours: false)) ||
+        ((before?.waitsOnYou ?? false) && !after.waitsOnYou)) {
       _tellReady(chatId);
     }
     // What waited for it by its @ goes in once its record has it at rest:
@@ -10483,8 +10485,13 @@ final class AgentService {
             chips: picks,
             caller: caller,
             // A message that woke none, as another agent's to a paused one
-            // Pause all holds, wakes nothing after a restart either.
-            wakes: yours || moved.record.stand is m.Moving,
+            // Pause all holds, wakes nothing after a restart either. One that
+            // waits for your answer does, as one sent after it would: what
+            // you'd have answered went with its terminal (S916).
+            wakes:
+                yours ||
+                moved.record.stand is m.Moving ||
+                (moved.record.waitsOnYou && moved.record.openPause == null),
             sendId: tried.sendId,
           ),
         );
@@ -10568,11 +10575,11 @@ final class AgentService {
   /// record's [ask] (§9.6): at once, whatever it is doing (D11), through
   /// its lane (§22), in order, never waiting for hc's answer to an earlier
   /// call: Claude Code and Codex queue what arrives mid-turn themselves,
-  /// and the transcript shows their queue. Yours that hc refuses for now,
-  /// as its agent asks you something or its launch still settles, is held,
-  /// and goes in once it can (S755); any other send hc refuses is not sent,
-  /// and fails, saying why. Its [attempt] tells whether hc may have typed
-  /// it, as its answer was lost.
+  /// and the transcript shows their queue. One that hc refuses as its agent
+  /// asks you something is held, and goes in once you answered (S755, S916),
+  /// and so is yours while its launch still settles; any other send hc
+  /// refuses is not sent, and fails, saying why. Its [attempt] tells whether
+  /// hc may have typed it, as its answer was lost.
   /// Yours whose answer hc lost fails too, but may have gone in: once its
   /// record proves it did, its row tells you wrote in it as the server
   /// [took] it ([_proveYours]; S292). Another agent's is kept instead, going
@@ -10700,15 +10707,15 @@ final class AgentService {
       ),
     );
     // Refused as its agent still starts, or as words before it wait in its
-    // agent's box (S661), or yours as its agent asks you something, which
-    // its record hadn't heard, or hasn't settled since its launch (S755):
-    // it's held. Read as it was sent: readiness that overtakes the refusal
-    // changes nothing.
+    // agent's box (S661), or as its agent asks you something, which its
+    // record hadn't heard (S755, S916), or yours as it hasn't settled since
+    // its launch (S755): it's held. Read as it was sent: readiness that
+    // overtakes the refusal changes nothing.
     final waitsToGo = typed.then<bool>(
       (_) => false,
       onError: (Object error) =>
           WordsIn.waits(error) ||
-          (caller == null && asked && _asksYou(error)) ||
+          (asked && _asksYou(error)) ||
           (caller == null && asked && _notSettled(error)),
     );
     try {
@@ -10895,7 +10902,9 @@ final class AgentService {
   /// What another agent's message to chat [chatId] waits for, as its sender
   /// is told (S818): `its resume`, for one pausing or paused that it doesn't
   /// wake; `its usage limit`, with the time its agent goes on where it's
-  /// known, `its usage limit, until 11:01`; null for one that takes it now.
+  /// known, `its usage limit, until 11:01`; `the owner's answer`, for one that
+  /// waits on you, on an Allow? or a question (S916); null for one that takes
+  /// it now.
   String? theirsWaitFor(int chatId) {
     final record = _moves.recordOf(chatId);
     if (record == null) return null;
@@ -10904,7 +10913,9 @@ final class AgentService {
         (paused && (record.heldByAll || !record.limitHolds))) {
       return 'its resume';
     }
-    if (!record.limitHolds) return null;
+    if (!record.limitHolds) {
+      return record.waitsOnYou ? 'the owner\'s answer' : null;
+    }
     final until = record.interruption!.resumesAt;
     return 'its usage limit'
         '${until == null ? '' : ', until ${timeNamed(until, _now())}'}';
@@ -10925,6 +10936,10 @@ final class AgentService {
   /// never into a session that its stop would end again. What resumes it
   /// goes ahead of the compaction its coordinator asked for (S165) and
   /// what it holds, which wait for that turn's end.
+  ///
+  /// One that waits on you, on an Allow? or a question, takes none, yours
+  /// either, as hc refuses it: it goes in once you answered, after what was
+  /// held for it (S916).
   ///
   /// None does while your PC's disk takes no writes (S749): that it went in
   /// couldn't be kept, and it would go in again.
@@ -10949,6 +10964,8 @@ final class AgentService {
     if (record.liveTerminal!.awaitsWord) return false;
     // The agent a message moves the chat from takes nothing more (S650).
     if (record.handsOver) return false;
+    // Nor does one that waits on you, until you answered (S916).
+    if (record.waitsOnYou && !resumes) return false;
     if (record.openPause case final pause? when pause.holdsTheirs) {
       return yours && !pause.marked && record.heldYours == 0;
     }
@@ -18708,9 +18725,24 @@ final class AgentService {
 
   /// What chat [chatId] holds for its agent, waiting or going in.
   List<HeldMessage> _waitingHeld(int chatId) => [
-    for (final message in _held[chatId] ?? const <HeldMessage>[])
+    for (final message in _inLine(chatId))
       if (message.state != HeldState.typed) message,
   ];
+
+  /// What chat [chatId] holds in the order it goes in (§21): as it came, but
+  /// yours ahead of what others sent once any of theirs waited for your answer
+  /// (S916; [m.AgentRecord.yoursFirst]). What's going in already, or did, stays
+  /// ahead of what waits.
+  List<HeldMessage> _inLine(int chatId) {
+    final held = _held[chatId] ?? const <HeldMessage>[];
+    if (!(_moves.recordOf(chatId)?.yoursFirst ?? false)) return held;
+    bool ahead(HeldMessage message) =>
+        message.state != HeldState.waiting || _goesWithYours(message);
+    return [
+      ...held.where(ahead),
+      ...held.where((message) => !ahead(message)),
+    ];
+  }
 
   /// Squares chat [chatId]'s record's held batches with what it holds
   /// (S168): none waiting or going, its open batches go. With [again],
@@ -18813,12 +18845,12 @@ final class AgentService {
   /// after which nothing is typed, or it waits for the member its @ named
   /// to be ready. Pausing, it takes the oldest of yours alone, the rest
   /// waiting until it's back ([_entersPausing]; S685), and so it does while a
-  /// usage limit holds it, the rest waiting until it goes on (S818). Null for
-  /// none.
+  /// usage limit holds it, the rest waiting until it goes on (S818). The
+  /// oldest is the first in its line ([_inLine]). Null for none.
   HeldMessage? _nextHeld(int chatId) {
     if (!_chats.containsKey(chatId)) return null;
     final yoursAlone = _moves.recordOf(chatId)?.holdsTheirs ?? false;
-    for (final message in _held[chatId] ?? const <HeldMessage>[]) {
+    for (final message in _inLine(chatId)) {
       // Its insert hasn't landed: nothing goes past it.
       if (message.id == null) return null;
       switch (message.state) {
@@ -20621,7 +20653,7 @@ final class AgentService {
   /// Whether the first of [chatId]'s line still to go in is a place whose
   /// insert hasn't landed: nothing goes past it ([_nextHeld]).
   bool _placeAhead(int chatId) {
-    for (final message in _held[chatId] ?? const <HeldMessage>[]) {
+    for (final message in _inLine(chatId)) {
       if (message.state == HeldState.typed) continue;
       return message.id == null;
     }

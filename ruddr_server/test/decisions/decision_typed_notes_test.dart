@@ -254,7 +254,7 @@ void main() {
 
     group(
       'Given shell/p1 "Where does the live app\'s window go?" waiting, opened by its agent, '
-      'its agent blocked on a card, and hc refusing what is typed into it,',
+      'and that agent blocked on a card,',
       () {
         late DecisionWorld world;
         late Teammate agent;
@@ -269,19 +269,17 @@ void main() {
           decisionId = await openWindow(world, agent);
           world.chats.terminals
             ..status(agent.agent.id, 'idle')
-            ..status(agent.agent.id, 'blocked')
-            ..refuseSend = 'blocked';
-          await until(
-            () =>
-                world.chats.agents.agents[agent.agent.id]?.status?.state ==
-                AgentState.blocked,
-            what: 'its card',
+            ..status(agent.agent.id, 'blocked');
+          await world.chats.agents.until(
+            agent.chatId,
+            (record) => record.waitsOnYou,
+            timeout: hangAfter,
           );
         });
 
         test(
-          'when you note "Too small" on A, and its agent is ready again after hc refused it, '
-          'then it is typed in again.',
+          'when you note "Too small" on A, and answer its card, which ends its turn, '
+          'then your note is typed in once (S916).',
           () async {
             await world.decisions.note(
               decisionId,
@@ -289,19 +287,19 @@ void main() {
               pin: 'A',
               text: 'Too small',
             );
-            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
-            world.chats.terminals
-              ..refuseSend = null
-              ..status(agent.agent.id, 'idle');
-            await until(() => world.typedInto(agent.agent.id).length == 2);
+            world.chats.terminals.status(agent.agent.id, 'idle');
+            await until(
+              () => world.typedInto(agent.agent.id).isNotEmpty,
+              what: 'your note typed',
+            );
 
-            expect(world.typedInto(agent.agent.id), [tooSmall, tooSmall]);
+            expect(world.typedInto(agent.agent.id), [tooSmall]);
           },
         );
 
         test(
-          'when you note "Too small" on A, and its agent\'s turn is done after hc refused it, '
-          'then it is typed in again.',
+          'when you note "Too small" on A, and answer its card, its turn done, '
+          'then your note is typed in once (S916).',
           () async {
             await world.decisions.note(
               decisionId,
@@ -309,13 +307,33 @@ void main() {
               pin: 'A',
               text: 'Too small',
             );
-            await until(() => world.typedInto(agent.agent.id).isNotEmpty);
-            world.chats.terminals
-              ..refuseSend = null
-              ..status(agent.agent.id, 'done');
-            await until(() => world.typedInto(agent.agent.id).length == 2);
+            world.chats.terminals.status(agent.agent.id, 'done');
+            await until(
+              () => world.typedInto(agent.agent.id).isNotEmpty,
+              what: 'your note typed',
+            );
 
-            expect(world.typedInto(agent.agent.id), [tooSmall, tooSmall]);
+            expect(world.typedInto(agent.agent.id), [tooSmall]);
+          },
+        );
+
+        test(
+          'when you note "Too small" on A, and answer its card, with which it works on, '
+          'then your note is typed in at work, once (S916).',
+          () async {
+            await world.decisions.note(
+              decisionId,
+              version: 1,
+              pin: 'A',
+              text: 'Too small',
+            );
+            world.chats.terminals.status(agent.agent.id, 'working');
+            await until(
+              () => world.typedInto(agent.agent.id).isNotEmpty,
+              what: 'your note typed',
+            );
+
+            expect(world.typedInto(agent.agent.id), [tooSmall]);
           },
         );
       },

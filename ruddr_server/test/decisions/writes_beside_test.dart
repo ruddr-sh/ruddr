@@ -617,7 +617,7 @@ void main() {
 
       group(
         'Given a coordinator\'s "Which way?" waiting for you, '
-        'and your note "Shorter" on it and its wake for its member first\'s rest both refused by hc, its agent blocked, '
+        'and your note "Shorter" on it and its wake for its member first\'s rest both refused by hc, its agent blocked and the server yet to hear it, '
         'and a write of the units under way,',
         () {
           late UnitWorld world;
@@ -648,9 +648,10 @@ void main() {
               'shell/p1',
             )!;
             await world.wakes.rest(coordinator.token, 'first');
-            // It rested before: blocked first, it asks as it starts (S677).
+            // What it asks is hc's to know still: once the server hears it,
+            // nothing is typed till you answer (S916).
             await world.status(coordinator, 'idle');
-            await world.status(coordinator, 'blocked');
+            await world.status(coordinator, 'working');
             world.chats.terminals.refuseSend = 'blocked';
             await world.status(first, 'idle');
             await world.endTurn(first);

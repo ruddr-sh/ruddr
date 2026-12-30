@@ -1481,7 +1481,7 @@ abstract final class _Commands {
         Running() || Interrupted() || Stopped() => true,
         _ => false,
       };
-      if (!takes || live == null || s.record.heldNow > 0) {
+      if (!takes || live == null || asks || s.record.heldNow > 0) {
         return const Refused('it takes no note as it stands');
       }
       typeIn(s, live.address, Typing.message);
@@ -1724,11 +1724,11 @@ abstract final class _Commands {
       // What Ruddr has for it goes first, as ahead of yours (S782).
       case Running() || Compacting() when _Rules.messageWaits(s):
         hold(s, yours: false);
-      // One hc says is blocked takes none, whatever of yours waits there
-      // (S755): hc refuses it, and its sender is told.
+      // Nor into one that waits on you, on an Allow? or a question, which hc
+      // types nothing over: it goes in once you answered, after what you sent
+      // it meanwhile (S916; [AgentRecord.yoursFirst]).
       case Running() || Compacting() || Interrupted() || Stopped()
-          when live != null &&
-              (record.held == 0 || live.status == AgentState.blocked):
+          when live != null && record.held == 0 && !live.blockedOnYou:
         typeIn(s, live.address, Typing.message);
       case Starting() ||
           Moving() ||

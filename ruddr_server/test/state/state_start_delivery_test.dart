@@ -19,7 +19,7 @@ void main() {
     'Questions through a server restart',
     (builder, _) {
       group(
-        'Given an owed question on build that hc refused while the coordinator was blocked, with the server stopped and that agent now idle,',
+        'Given an owed question on build, asked while the coordinator was blocked, with the server stopped and that agent now idle,',
         () {
           late StateWorld before;
           late Teammate caller;
@@ -37,27 +37,18 @@ void main() {
               markdown: 'In review',
             );
             before.chats.terminals
-              ..refuseSend = 'blocked'
               ..status(caller.agent.id, 'idle')
               ..status(caller.agent.id, 'blocked');
-            await until(
-              () =>
-                  before.chats.agents.agents[caller.agent.id]?.status?.state ==
-                  AgentState.blocked,
+            await before.chats.agents.until(
+              caller.chatId,
+              (record) => record.waitsOnYou,
+              timeout: hangAfter,
             );
             await before.state.ask(caller.chatId, 'build', 'Which check?');
-            await until(
-              () => before.logLines.any(
-                (line) => line.contains("didn't take its notes"),
-              ),
-              what: 'hc refusing the question',
-            );
             await before.decisions.close();
             await before.state.close();
             await before.chats.close();
-            before.chats.terminals
-              ..refuseSend = null
-              ..status(caller.agent.id, 'idle');
+            before.chats.terminals.status(caller.agent.id, 'idle');
           });
 
           group(
@@ -111,7 +102,6 @@ void main() {
                 'then the first idle snapshot delivers the question and records its receipt.',
                 () {
                   expect(typed, [
-                    '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
                     '<ruddr-watch>\nbuild question q1 · “Which check?”\n</ruddr-watch>',
                   ]);
                   expect(stored.typedUpTo, 1);

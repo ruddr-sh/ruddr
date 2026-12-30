@@ -891,6 +891,7 @@ final class AgentRecord {
     this.pauses = const [],
     this.interruptions = const [],
     this.versionMoves = const [],
+    this.yoursFirst = false,
     this.forYou,
   });
 
@@ -939,6 +940,11 @@ final class AgentRecord {
 
   /// Its moves onto a newer Claude Code or Codex (S147).
   final List<VersionRec> versionMoves;
+
+  /// Whether what you sent it goes in ahead of what others did (S916): once
+  /// one of theirs waited for your answer ([waitsOnYou]), until all that's
+  /// held for it went in.
+  final bool yoursFirst;
 
   // The records the rest is worked out from.
 
@@ -2252,6 +2258,7 @@ final class AgentRecord {
     List<PauseRec>? pauses,
     List<InterruptionRec>? interruptions,
     List<VersionRec>? versionMoves,
+    bool? yoursFirst,
     Object? forYou = _keep,
   }) => AgentRecord(
     since: since ?? this.since,
@@ -2278,6 +2285,7 @@ final class AgentRecord {
     pauses: pauses ?? this.pauses,
     interruptions: interruptions ?? this.interruptions,
     versionMoves: versionMoves ?? this.versionMoves,
+    yoursFirst: yoursFirst ?? this.yoursFirst,
     forYou: identical(forYou, _keep) ? this.forYou : forYou as ForYou?,
   );
 
@@ -2322,6 +2330,7 @@ final class AgentRecord {
       'interruptions': [for (final it in interruptions) it.toJson()],
     if (versionMoves.isNotEmpty)
       'versionMoves': [for (final it in versionMoves) it.toJson()],
+    if (yoursFirst) 'yoursFirst': true,
     'forYou': ?forYou?.toJson(),
   };
 
@@ -2363,6 +2372,7 @@ final class AgentRecord {
       pauses: list('pauses', PauseRec.fromJson),
       interruptions: list('interruptions', InterruptionRec.fromJson),
       versionMoves: list('versionMoves', VersionRec.fromJson),
+      yoursFirst: json['yoursFirst'] == true,
       forYou: switch (json['forYou']) {
         final Map<Object?, Object?> forYou => ForYou.fromJson(forYou.cast()),
         _ => null,

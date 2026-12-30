@@ -270,13 +270,15 @@ void main() {
 
       test(
         'when another agent sends it a message, '
-        'then the send fails as blocked.',
+        'then it waits for your answer.',
         () async {
-          final failure = await failureOf(
-            () => agents.sendToChat(agent.chatId, 'Go on', caller: 't9'),
+          final waits = await agents.sendToChat(
+            agent.chatId,
+            'Go on',
+            caller: 't9',
           );
 
-          expect((failure as AgentException).kind, AgentErrorKind.blocked);
+          expect(waits, isTrue);
         },
       );
     });

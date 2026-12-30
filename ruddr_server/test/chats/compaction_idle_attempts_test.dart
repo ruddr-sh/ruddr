@@ -154,8 +154,8 @@ void main() {
           );
 
           test(
-            'when its idle compaction comes due, another agent\'s "Mail." starts a new turn, and the Allow? is then answered, '
-            'then no /compact goes in, its ask ended with its stretch.',
+            'when its idle compaction comes due, another agent sends it "Mail.", and the Allow? is then answered, '
+            'then "Mail." goes in, and no /compact, its ask ended with its stretch.',
             () async {
               final other = await world.launch();
               await idleDue(world, agent);
@@ -164,8 +164,12 @@ void main() {
                 'Mail.',
                 caller: other.id,
               );
-              await until(() => world.typedInto(agent.id).isNotEmpty);
               await world.answerAllow(agent.id, 'a1');
+              // It waited for the answer (S916), and starts a new turn.
+              await until(
+                () => world.typedInto(agent.id).isNotEmpty,
+                what: 'its "Mail." to go in',
+              );
               final ended = await world.agents.until(
                 agent.chatId,
                 (record) => !record.compactions.any((it) => it.open),

@@ -157,7 +157,7 @@ void main() {
     );
 
     group(
-      'Given a coordinator, and another chat of its own, ready, which hc refuses as blocked,',
+      'Given a coordinator, and another chat of its own, ready, which asks you a question,',
       () {
         late ChatWorld world;
         late Teammate coordinator;
@@ -167,27 +167,32 @@ void main() {
           world = await teamWorld(sessionBuilder);
           coordinator = await coordinatorIn(world);
           other = await readyChatIn(world);
-          world.terminals.refuseSend = 'blocked';
+          world.terminals.status(other.id, 'blocked', kind: 'question');
+          await world.agents.until(
+            other.chatId,
+            (record) => record.waitsOnYou,
+            timeout: hangAfter,
+          );
         });
 
         test(
-          'when the coordinator sends it a message by its number, '
-          'then it is not sent: the chat waits on you.',
+          'when the coordinator sends it "Hi" by its number, '
+          'then it waits for your answer, and nothing is typed.',
           () async {
-            final failure = await failureOf(
-              () => world.team.send(
-                coordinator.token,
-                'chat:${other.chatId}',
-                'Hi',
-              ),
+            final before = sends(world.core).length;
+
+            await world.team.send(
+              coordinator.token,
+              'chat:${other.chatId}',
+              'Hi',
             );
 
             expect(
-              failure,
-              agentError(
-                AgentErrorKind.blocked,
-                'chat:${other.chatId} is blocked, waiting on you',
-              ),
+              [
+                world.agents.theirsWaitFor(other.chatId),
+                sends(world.core).length,
+              ],
+              ['the owner\'s answer', before],
             );
           },
         );

@@ -194,29 +194,26 @@ void main() {
         group(
           'when you send it "Fix the parser.", and another agent sends it "Done.",',
           () {
-            late Object told;
+            late bool waits;
 
             setUp(() async {
               final other = await atWork(world, AgentKind.codex);
               await world.agents.sendToChat(agent.chatId, 'Fix the parser.');
-              world.terminals.refuseSend = 'blocked';
-              told = await world.agents
-                  .sendToChat(agent.chatId, 'Done.', caller: other.id)
-                  .then<Object>((waits) => waits, onError: (Object it) => it);
+              waits = await world.agents.sendToChat(
+                agent.chatId,
+                'Done.',
+                caller: other.id,
+              );
             });
 
             test(
-              'then that agent is told it\'s blocked, its message not kept.',
+              'then that one waits after yours (S916).',
               () {
                 expect(
-                  [told, waitingIn(world, agent.chatId)],
+                  [waits, waitingIn(world, agent.chatId)],
                   [
-                    isA<AgentException>().having(
-                      (error) => error.kind,
-                      'kind',
-                      AgentErrorKind.blocked,
-                    ),
-                    ['Fix the parser.'],
+                    true,
+                    ['Fix the parser.', 'Done.'],
                   ],
                 );
               },
