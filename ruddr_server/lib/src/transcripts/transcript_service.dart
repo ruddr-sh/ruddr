@@ -3003,8 +3003,11 @@ final class TranscriptService {
   }
 
   /// Whether [kept]'s transcripts changed under what it holds: its newest
-  /// ends before the lines it holds, written anew, or an older one it read
-  /// from is gone, or has another size or was written since (S151).
+  /// ends before the lines it holds, written anew or gone, or an older one it
+  /// read from is gone, or has another size or was written since (S151). A
+  /// newest that isn't there changes nothing it holds none of (S1023): a
+  /// session that never had a record had its turn built again without an end,
+  /// as each one kept was told, and asked for.
   Future<bool> _changed(_NewestPage kept) async {
     final holds = kept.holdsTo;
     final touched = {...kept.touched};
@@ -3012,9 +3015,8 @@ final class TranscriptService {
       transcriptAt(kept.path).stat(),
       for (final path in touched.keys) transcriptAt(path).stat(),
     ]);
-    if (newest.type == FileSystemEntityType.notFound || newest.size < holds) {
-      return true;
-    }
+    final size = newest.type == FileSystemEntityType.notFound ? 0 : newest.size;
+    if (size < holds) return true;
     for (final (index, was) in touched.values.indexed) {
       final now = others[index];
       if (now.type == FileSystemEntityType.notFound ||
@@ -3064,7 +3066,11 @@ final class TranscriptService {
         if (tail != null) await tail.ready;
         // Its tail may not have found where it stands.
         if (_closing) return false;
-        final to = tail?.readTo ?? await _lineEndOf(path);
+        // One that isn't there holds nothing, however far its tail read it
+        // before it went (S1023).
+        final to = await transcriptAt(path).exists()
+            ? tail?.readTo ?? await _lineEndOf(path)
+            : 0;
         if (!build.lands) return false;
         final rows = await _shownOf(chatId);
         if (!build.lands || rows.isEmpty || rows.last.path != kept.path) {
