@@ -4,6 +4,7 @@ import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/shell/decision_card.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart'
     show PageNoteShows;
+import 'package:ruddr_flutter/src/shell/margin.dart' show ThreadsFilter;
 import 'package:ruddr_flutter/src/shell/on_its_way.dart' show OnItsWayFace;
 import 'package:ruddr_flutter/src/shell/page_card.dart';
 import 'package:ruddr_flutter/src/widgets/still_bars.dart';
@@ -26,7 +27,9 @@ import '../support/pages.dart';
 import '../support/pull_review_fixtures.dart' show PullReview;
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
+import '../support/same_threads.dart';
 import '../support/semantics.dart';
+import 'chat_pages_test.dart' show headingsAndRows;
 import 'decision_view_test.dart' show commitsOf, rowsBuilt;
 import 'page_margin_test.dart' show webWith;
 import 'page_notes_test.dart' show inSendNotes;
@@ -61,6 +64,23 @@ final v1Replied = AgentPageView(
   version: 1,
   file: PagesPage.file,
   thread: [PagesPage.note, PagesPage.reply],
+);
+
+/// Three threads on the decisions page, two settled, your words in the third
+/// not sent yet: all its card is sent of its thread is the third (S1007).
+const oneOpen = <Same>[
+  (words: 'Round the corners.', stands: Stands.resolved),
+  (words: 'Shorten the title.', stands: Stands.resolved),
+  (words: 'Keep the dates short.', stands: Stands.notSent),
+];
+
+/// Your write in the first of [oneOpen], which was settled, after all of them.
+final writtenAgain = PageEntry(
+  kind: PageEntryKind.write,
+  at: DateTime(2026, 11, 6, 14, 55),
+  id: 'n20',
+  note: 'n1',
+  words: 'A little more.',
 );
 
 /// [text] on the decisions page's card in its chat.
@@ -211,6 +231,61 @@ void main() {
         await letPageSettle(tester);
 
         expect(inPageCard('v2'), findsOneWidget);
+      });
+    },
+  );
+
+  group(
+    'Given Design pages holding the decisions page, two of its threads settled and one open, your words in that one waiting to be sent,',
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = pageWith(oneOpen));
+
+      testWidgets('when Pages is clicked, '
+          "then the page's card and its row each say 1 note to send (S1007).", (
+        tester,
+      ) async {
+        await startWithPage(tester, backend, pageWebWith(oneOpen));
+
+        await openPages(tester);
+
+        expect(inPageCard('1 note to send'), findsOneWidget);
+        expect(headingsAndRows(tester), [
+          'WAITING ON YOU',
+          'Decisions page · v1 · 1 note to send',
+        ]);
+      });
+
+      testWidgets('when the page opens, its Threads is clicked, and then All, '
+          'then its margin holds all three threads (S1007).', (tester) async {
+        await startWithPage(tester, backend, pageWebWith(oneOpen));
+        await openPageExpanded(tester);
+        await openThreads(tester);
+
+        await tester.tap(inMargin(find.text(ThreadsFilter.all.label)));
+        await letPageSettle(tester);
+
+        expect(
+          [
+            for (final thread in oneOpen)
+              inMargin(find.text(thread.words)).evaluate().length,
+          ],
+          [1, 1, 1],
+        );
+      });
+
+      testWidgets('when your write in a settled one comes from the server, '
+          "then the page's card says 2 notes to send (S1007).", (tester) async {
+        await startWithPage(tester, backend, pageWebWith(oneOpen));
+
+        backend.tellPage(
+          PagesPage.id,
+          backend.pageViewOf(PagesPage.id)!.gained(writtenAgain),
+        );
+        await letPageSettle(tester);
+
+        expect(inPageCard('2 notes to send'), findsOneWidget);
       });
     },
   );
