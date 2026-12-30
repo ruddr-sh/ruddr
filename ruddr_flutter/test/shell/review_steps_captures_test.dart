@@ -1,0 +1,264 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/shell/on_its_way.dart' show onItsWayAfter;
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
+
+import '../support/app.dart' show FakeFrame;
+import '../support/captures.dart';
+import '../support/project_terminals.dart' show waitOutMotion;
+import '../support/pull_requests.dart';
+import '../support/review_steps.dart';
+import '../support/system.dart';
+
+// A PR's review as it comes, captured (A662; design page 138), for the
+// coordinator to hold to the page: at the click, with its conversation in and
+// its code on its way, its files in and its packages going, and a code that
+// couldn't be read, in a window that holds the list beside the conversation
+// and in one that folds it away.
+
+/// The page's `#open`: the list beside the conversation.
+const _wide = Size(1920, 1000);
+
+/// The page's `#narrow`: the steps over the conversation.
+const _narrow = Size(1280, 800);
+
+/// harbor's PRs in [window], its panel [panel] wide, in [theme], PR #5602's
+/// row clicked.
+Future<ComingReview> _opened(
+  WidgetTester tester, {
+  required Size window,
+  required Brightness theme,
+  double panel = SideWidths.drawnPanel,
+}) async {
+  setSystemBrightness(tester, theme);
+  final review = ComingReview();
+  await startOnHarbor(
+    tester,
+    review.backend,
+    window: window,
+    frame: FakeFrame(sideWidths: SideWidths(panel: panel)),
+  );
+  await openComing(tester);
+  return review;
+}
+
+void main() {
+  testWidgets("Given harbor's PRs in a wide window in the light theme, "
+      "when PR #5602's row is clicked, its page not yet known, and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    setSystemBrightness(tester, Brightness.light);
+    final review = ComingReview();
+    review.backend.pullOpensAfter = Completer<void>().future;
+    await startOnHarbor(
+      tester,
+      review.backend,
+      window: _wide,
+      frame: FakeFrame(sideWidths: const SideWidths(panel: besidePanel)),
+    );
+    await openComing(tester);
+    // Past what stands still for the first half second.
+    await after(tester, onItsWayAfter);
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'review-steps-first.light');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the light theme, "
+      "when PR #5602's conversation comes while its code is fetched and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.light,
+    );
+    await comeAsDrawn(tester, review);
+
+    final size = await captureWindow(tester, 'review-steps-talk.light');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the dark theme, "
+      "when PR #5602's conversation comes while its code is fetched and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.dark,
+    );
+    await comeAsDrawn(tester, review);
+
+    final size = await captureWindow(tester, 'review-steps-talk.dark');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the light theme, "
+      "when PR #5602's files come with three of its packages prepared and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.light,
+    );
+    await comeAsDrawn(tester, review);
+    review
+      ..tells(coming: packagesAt(3))
+      ..comes();
+    await waitOutMotion(tester);
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'review-steps-code.light');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the dark theme, "
+      "when PR #5602's files come with three of its packages prepared and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.dark,
+    );
+    await comeAsDrawn(tester, review);
+    review
+      ..tells(coming: packagesAt(3))
+      ..comes();
+    await waitOutMotion(tester);
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'review-steps-code.dark');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the light theme, "
+      "when PR #5602's code can't be read after its conversation came and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.light,
+    );
+    await comeAsDrawn(tester, review);
+    review.fails(const Refused("GitHub didn't send its code.", passes: true));
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'review-steps-fail.light');
+
+    expect(size, _wide);
+  });
+
+  testWidgets("Given harbor's PRs in a wide window in the dark theme, "
+      "when PR #5602's code can't be read after its conversation came and the window is captured, "
+      "then the capture is the window's size (A662).", (tester) async {
+    final review = await _opened(
+      tester,
+      window: _wide,
+      panel: besidePanel,
+      theme: Brightness.dark,
+    );
+    await comeAsDrawn(tester, review);
+    review.fails(const Refused("GitHub didn't send its code.", passes: true));
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'review-steps-fail.dark');
+
+    expect(size, _wide);
+  });
+
+  testWidgets(
+    "Given harbor's PRs in a window whose panel folds a review's list away, in the light theme, "
+    "when PR #5602's conversation comes while its code is fetched and the window is captured, "
+    "then the capture is the window's size (A662).",
+    (tester) async {
+      final review = await _opened(
+        tester,
+        window: _narrow,
+        theme: Brightness.light,
+      );
+      await comeAsDrawn(tester, review);
+
+      final size = await captureWindow(
+        tester,
+        'review-steps-narrow-talk.light',
+      );
+
+      expect(size, _narrow);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs in a window whose panel folds a review's list away, in the dark theme, "
+    "when PR #5602's conversation comes while its code is fetched and the window is captured, "
+    "then the capture is the window's size (A662).",
+    (tester) async {
+      final review = await _opened(
+        tester,
+        window: _narrow,
+        theme: Brightness.dark,
+      );
+      await comeAsDrawn(tester, review);
+
+      final size = await captureWindow(tester, 'review-steps-narrow-talk.dark');
+
+      expect(size, _narrow);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs in a window whose panel folds a review's list away, in the light theme, "
+    "when PR #5602's files come and the window is captured, "
+    "then the capture is the window's size (A662).",
+    (tester) async {
+      final review = await _opened(
+        tester,
+        window: _narrow,
+        theme: Brightness.light,
+      );
+      await comeAsDrawn(tester, review);
+      review.comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(
+        tester,
+        'review-steps-narrow-code.light',
+      );
+
+      expect(size, _narrow);
+    },
+  );
+
+  testWidgets(
+    "Given harbor's PRs in a window whose panel folds a review's list away, in the dark theme, "
+    "when PR #5602's files come and the window is captured, "
+    "then the capture is the window's size (A662).",
+    (tester) async {
+      final review = await _opened(
+        tester,
+        window: _narrow,
+        theme: Brightness.dark,
+      );
+      await comeAsDrawn(tester, review);
+      review.comes();
+      await waitOutMotion(tester);
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'review-steps-narrow-code.dark');
+
+      expect(size, _narrow);
+    },
+  );
+}

@@ -19,7 +19,7 @@ import '../widgets/wheel_glide.dart' show ScrollSpot;
 import 'kept_boxes.dart';
 import 'note_on.dart';
 import 'page_pane.dart' show newNoteDraft;
-import 'pages_state.dart' show pageViewProvider;
+import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_code.dart' show CodeLines;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
@@ -2160,6 +2160,26 @@ int? pullNumberOf(String? url) =>
       final match? => int.tryParse(match[1]!),
       null => null,
     };
+
+/// The number of the pull request the review on [topic] is of, as its server
+/// names its page, `pr-harbor-dev-harbor-5602`; null for any other.
+int? pullOfTopic(String? topic) => topic == null || !topic.startsWith('pr-')
+    ? null
+    : int.tryParse(topic.substring(topic.lastIndexOf('-') + 1));
+
+/// The number of the pull request review [page] is of, as the review says it,
+/// or, until it's in, its page; null for a review of none.
+final reviewPullNumberProvider = Provider.autoDispose.family<int?, PageId>(
+  (ref, page) =>
+      pullNumberOf(
+        ref.watch(
+          reviewShownProvider(page).select((review) => review.value?.url),
+        ),
+      ) ??
+      pullOfTopic(
+        ref.watch(agentPageProvider(page).select((row) => row?.topic)),
+      ),
+);
 
 /// The people of a PR's Conversation (S258), by their GitHub logins, in
 /// the order they first spoke: its description's author, then those who

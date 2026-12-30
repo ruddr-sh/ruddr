@@ -1,0 +1,259 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
+import 'package:ruddr_flutter/src/model/review_arrival.dart';
+import 'package:ruddr_flutter/src/shell/review_conversation.dart';
+import 'package:ruddr_flutter/src/shell/review_list.dart';
+import 'package:ruddr_flutter/src/shell/review_post.dart' show PhoneReviewFoot;
+
+import '../support/project_terminals.dart' show waitOutMotion;
+import '../support/pull_asks.dart';
+import '../support/pull_requests.dart';
+import '../support/review_fixtures.dart' show ReviewPage;
+import '../support/review_steps.dart';
+import '../support/reviews.dart' show openReviewOnPhone;
+
+// A PR's review as it comes, on the phone (A662; github.md, *Its steps stand
+// in its list*: "On the phone they stand in the review's list, as on the
+// desktop"; design page 138's `#phone`).
+
+/// [words] at the review's foot.
+Finder _atFoot(String words) => find.descendant(
+  of: find.byType(PhoneReviewFoot),
+  matching: find.text(words),
+);
+
+void main() {
+  group("Given harbor's PRs on the phone,", () {
+    testWidgets(
+      "when PR #5602's row is tapped, its server yet to say which page it's on, "
+      'then its screen has its title, its checks and its steps already (A662).',
+      (tester) async {
+        final review = ComingReview();
+        review.backend.pullOpensAfter = Completer<void>().future;
+        await startOnHarborPhone(tester, review.backend);
+
+        await openComing(tester);
+
+        expect(
+          (
+            title: find
+                .text(HarborAsk.pull.title)
+                .hitTestable()
+                .evaluate()
+                .length,
+            checks: inOpened(find.text('Passed')).evaluate().length,
+          ),
+          (title: 1, checks: 1),
+        );
+        expect(stepsSay(tester), [
+          'Conversation and checks, going',
+          'Code, going',
+          'Files, to come',
+          'Packages, to come',
+        ]);
+      },
+    );
+
+    testWidgets("when PR #5602's row is tapped, its files on their way, "
+        'then Ask an agent stands alone at its foot (A662).', (tester) async {
+      final review = ComingReview();
+      await startOnHarborPhone(tester, review.backend);
+
+      await openComing(tester);
+
+      expect(
+        (
+          ask: _atFoot('Ask an agent').hitTestable().evaluate().length,
+          post: _atFoot('Post review').evaluate().length,
+        ),
+        (ask: 1, post: 0),
+      );
+    });
+
+    testWidgets(
+      'when its conversation comes before its files, and its row is tapped, '
+      'then the conversation is read (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
+
+        await tester.tap(find.byType(ReviewConversationRow));
+        await waitOutMotion(tester);
+
+        expect(
+          find.byType(ReviewTalkItem).hitTestable().evaluate(),
+          isNotEmpty,
+        );
+      },
+    );
+
+    testWidgets(
+      "when its server can't bring its code in after its conversation came, "
+      'then Code says why, with Try again, its checks over it still (A662).',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
+
+        review.fails(
+          const Refused("GitHub didn't send its code.", passes: true),
+        );
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            steps: stepsSay(tester).take(2).join(' · '),
+            why: find.text("GitHub didn't send its code.").evaluate().length,
+            again: find.text('Try again').hitTestable().evaluate().length,
+            checks: find
+                .byType(ReviewChecksLine)
+                .hitTestable()
+                .evaluate()
+                .length,
+          ),
+          (
+            steps: 'Conversation and checks, done · Code, failed',
+            why: 1,
+            again: 1,
+            checks: 1,
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      "when its server can't bring its code in, Try again is tapped, and its files come, "
+      "then they take the steps' place (A662).",
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..tells(coming: fetched(1240))
+          ..talks();
+        await waitOutMotion(tester);
+        review.fails(
+          const Refused("GitHub didn't send its code.", passes: true),
+        );
+        await waitOutMotion(tester);
+
+        await tester.tap(find.text('Try again'));
+        await waitOutMotion(tester);
+        review.comes();
+        await letCome(tester);
+
+        expect(
+          (
+            steps: reviewSteps.evaluate().length,
+            files: find.byType(ReviewFileRow).evaluate().isNotEmpty,
+          ),
+          (steps: 0, files: true),
+        );
+      },
+    );
+
+    testWidgets('when a push while its code comes has git fetch it anew, '
+        'then Code counts it anew, what GitHub said done still (A662).', (
+      tester,
+    ) async {
+      final review = ComingReview();
+      await startOnHarborPhone(tester, review.backend);
+      await openComing(tester);
+      review
+        ..tells(coming: const ReviewComing(ReviewComingStep.files))
+        ..talks();
+      await waitOutMotion(tester);
+
+      review.tells(coming: fetched(200));
+      await waitOutMotion(tester);
+
+      expect(stepsSay(tester).take(2), [
+        'Conversation and checks, done',
+        'Code, going, 200 of 2,918 objects',
+      ]);
+    });
+
+    testWidgets('when its server goes out of reach while its code comes, '
+        'then its steps stand still, Code waiting for the server (A662).', (
+      tester,
+    ) async {
+      final review = ComingReview();
+      await startOnHarborPhone(tester, review.backend);
+      await openComing(tester);
+      review
+        ..tells(coming: fetched(1240))
+        ..talks();
+      await waitOutMotion(tester);
+
+      await loseReach(tester, review);
+
+      expect(
+        (code: stepsSay(tester)[1], turns: stepsTurn(tester)),
+        (code: 'Code, going, Waiting for the server', turns: false),
+      );
+    });
+
+    testWidgets(
+      'when its files come with three of its seven packages prepared, '
+      "then they take the steps' place, its packages on a line over its foot (A662).",
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review.tells(coming: const ReviewComing(ReviewComingStep.files));
+        await waitOutMotion(tester);
+
+        review
+          ..tells(coming: packagesAt(3))
+          ..comes();
+        await letCome(tester);
+        await waitOutMotion(tester);
+
+        expect(
+          (
+            steps: reviewSteps.evaluate().length,
+            files: find.byType(ReviewFileRow).evaluate().isNotEmpty,
+            line: packagesSay(tester),
+            over:
+                tester.getBottomLeft(find.text('Packages, 3 of 7')).dy <
+                tester.getTopLeft(find.byType(PhoneReviewFoot)).dy,
+          ),
+          (steps: 0, files: true, line: 'Packages, 3 of 7', over: true),
+        );
+      },
+    );
+  });
+
+  testWidgets(
+    "Given a chat's own review, on a server that tells steps, "
+    'when it opens on the phone, its server at its files, '
+    'then its steps stand in its list, its files and its packages alone (A662).',
+    (tester) async {
+      final review = ComingReview(
+        backend: ReviewPage.backend(),
+        page: ReviewPage.id,
+      );
+
+      await openReviewOnPhone(tester, review.backend);
+      review.tells(coming: const ReviewComing(ReviewComingStep.files));
+      await waitOutMotion(tester);
+
+      expect(
+        find.descendant(of: find.byType(ReviewList), matching: reviewSteps),
+        findsOneWidget,
+      );
+      expect(stepsSay(tester), ['Files, going', 'Packages, to come']);
+    },
+  );
+}

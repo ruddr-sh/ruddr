@@ -17,6 +17,7 @@ import '../shell/on_show.dart';
 import '../shell/page_pane.dart';
 import '../shell/phone_line.dart';
 import '../shell/project_decisions.dart';
+import '../shell/review_pane.dart' show PullOpening, pullAskedOf;
 import '../shell/web_page_pane.dart' show NewPageButton;
 import '../theme/motion.dart';
 import '../widgets/buttons.dart' show IconButtonGhost;
@@ -366,12 +367,30 @@ class FindBesideTitle extends HookWidget {
 /// on its way a while (loading.md). A PR's, from its row, which no chat
 /// holds, has neither (A472). The review takes its place as it opens.
 class ReviewOnItsWayScreen extends ConsumerWidget {
-  const ReviewOnItsWayScreen({super.key, required this.chat});
+  const ReviewOnItsWayScreen({super.key, required this.chat, this.asked});
 
   final ChatId? chat;
 
+  /// The opening it waits on, whose pull request's row says what stands at
+  /// once ([PullOpening]; A662).
+  final ReviewAsked? asked;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (pullAskedOf(ref, asked) case final pull?) {
+      return ListScreen(
+        title: pull.title,
+        detail: ref.watch(
+          projectsProvider.select(
+            (projects) => projects.value
+                ?.where((each) => each.id == asked!.project)
+                .firstOrNull
+                ?.name,
+          ),
+        ),
+        child: PullOpening(asked: asked!, pull: pull),
+      );
+    }
     return ListScreen(
       title: ref.watch(drawnOf(chat, (chat) => chat.name)) ?? '',
       detail: null,

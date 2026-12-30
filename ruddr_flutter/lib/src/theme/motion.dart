@@ -73,6 +73,11 @@ class Motion {
   /// None under reduced motion, where it doesn't turn.
   Duration get turn => _of(900);
 
+  /// One round of the light that goes over the bar of what's read step by
+  /// step, as a review's (design page 138's `p8-sweep`). None under reduced
+  /// motion, where none goes.
+  Duration get sweep => _of(1600);
+
   /// The loops' curve, app.css's `ease-in-out`: a loop has no end to ease
   /// out to.
   static const Curve loopCurve = Curves.easeInOut;

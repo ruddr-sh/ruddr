@@ -956,13 +956,7 @@ class _SendNotes extends ConsumerWidget {
           child: AskAgentButton(
             page: page.id,
             project: page.project,
-            number: pullNumberOf(
-              ref.watch(
-                reviewShownProvider(
-                  page.id,
-                ).select((review) => review.value?.url),
-              ),
-            ),
+            number: ref.watch(reviewPullNumberProvider(page.id)),
             openOn: asked,
             button: (toggle) => _BarButton(
               glyph: Glyphs.agent,

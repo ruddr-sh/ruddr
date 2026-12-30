@@ -201,18 +201,17 @@ final class ViewFailed extends ViewWait {
   /// unless it's a refusal trying again can't change, or a server that lacks
   /// what it reads.
   ViewFailed.of(String words, Object error, {VoidCallback? again})
-    : this(
-        words,
-        why: whyOf(error),
-        again: error is ServerLacks || error is Refused && !error.passes
-            ? null
-            : again,
-      );
+    : this(words, why: whyOf(error), again: againAfter(error, again));
 
   final String words;
   final String? why;
   final VoidCallback? again;
 }
+
+/// [again], which reads again what failed with [error]; null for a refusal
+/// trying again can't change, or a server that lacks what it reads.
+VoidCallback? againAfter(Object error, VoidCallback? again) =>
+    error is ServerLacks || error is Refused && !error.passes ? null : again;
 
 /// A view's reading found nothing: [words], as "state has no definition"
 /// (A251; L373), said where a failure is, under the still face, with
@@ -516,7 +515,7 @@ class OnItsWayFace extends HookConsumerWidget {
             maxWidth: wait is ViewElsewhere ? _elsewhereWidth : double.infinity,
           ),
           child: switch (again) {
-            final again? => _Again(
+            final again? => TriesAgain(
               onTap: again,
               tip: switch (wait) {
                 ViewElsewhere(again: true) => 'Open it there again',
@@ -612,8 +611,9 @@ bool useReadsAgainAsReached(WidgetRef ref, ViewWait? wait) {
 
 /// A failed reading's words as the button that reads again (page 26's
 /// `.again`), with its [tip].
-class _Again extends StatelessWidget {
-  const _Again({
+class TriesAgain extends StatelessWidget {
+  const TriesAgain({
+    super.key,
     required this.onTap,
     this.tip = 'Try again',
     this.line = false,
@@ -754,7 +754,7 @@ class OnItsWayLine extends HookConsumerWidget {
       },
     );
     return switch (failed) {
-      ViewFailed(:final again?) when !lost => _Again(
+      ViewFailed(:final again?) when !lost => TriesAgain(
         onTap: again,
         line: true,
         child: line,

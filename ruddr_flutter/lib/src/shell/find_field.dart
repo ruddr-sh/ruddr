@@ -31,9 +31,19 @@ import 'window_keys.dart' show Keys;
 /// chat, and leaves as it goes. Ctrl+F puts the cursor in the side panel's,
 /// else the one that joined last, of those that can take the keys: none
 /// under something that covers it, as a phone's screen under another
-/// ([PhoneRoute.shown]).
+/// ([PhoneRoute.shown]). What shows without its Find, as a phone's review with
+/// a file open over its list, brings it first ([brings]).
 abstract final class FindKeys {
   static final _shown = <({FocusNode focus, bool panel, PhoneRoute? screen})>[];
+  static final _brings = <bool Function()>[];
+
+  /// Joins [bring], which shows the Find of what's in front of you where that
+  /// covers it, and says whether it did: the cursor goes in it as it shows.
+  /// What it returns leaves.
+  static VoidCallback brings(bool Function() bring) {
+    _brings.add(bring);
+    return () => _brings.remove(bring);
+  }
 
   /// Joins [focus], a Find's field's, the side panel's when [panel], in the
   /// phone's [screen] when it's in one; what it returns leaves.
@@ -55,8 +65,15 @@ abstract final class FindKeys {
         shown.focus.canRequestFocus,
   );
 
-  /// Puts the cursor in the Find of the list showing; whether one shows.
+  /// Puts the cursor in the Find of the list showing; whether one shows, or
+  /// was brought.
   static bool find() {
+    if (_brings.reversed.any((bring) => bring())) {
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => find())
+        ..ensureVisualUpdate();
+      return true;
+    }
     final latest = _shown.reversed.toList();
     for (final shown in [
       ...latest.where((shown) => shown.panel),

@@ -55,6 +55,8 @@ import 'mentions.dart' show mentionMarksProvider;
 import 'project_work.dart' show CodeShows, codeShowsProvider;
 import 'rail_state.dart';
 import 'review_state.dart' show reviewCardProvider, ReviewThreadCard;
+import 'review_steps.dart' show reviewAskedAtProvider;
+import 'time.dart' show clockProvider;
 import 'routines_state.dart' show chatRoutinesProvider, listsRoutines;
 import 'send_to.dart';
 import 'sent_once.dart';
@@ -376,15 +378,20 @@ final class PageQuestionShows extends PageShows {
 /// identity, so that an answer lands only for the opening that is still
 /// its panel's ([SidePanels._reviews]).
 final class ReviewAsked {
-  ReviewAsked(this.chat, {this.pull});
+  ReviewAsked(this.chat, {this.pull, this.project, required this.at});
 
   /// The chat whose review it is; none for a PR's, which a row opens with
   /// no chat (S567).
   final ChatId? chat;
 
-  /// The PR's number, whose row opened it ([CodeHeld.pull]); none for a
-  /// chat's.
+  /// The PR's number, whose row opened it ([CodeHeld.pull]), and its
+  /// [project]; none for a chat's, and no project for one opened from a row
+  /// that holds its page.
   final int? pull;
+  final ProjectId? project;
+
+  /// When you asked for it, which its steps count from (A662).
+  final DateTime at;
 }
 
 /// What a copy given nothing in a field's place keeps as it was.
@@ -2594,7 +2601,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
   /// A156): its agent's face where it will stand, given the window when
   /// [expand] as it will open, over what Code held ([CodeHeld.reviewing]). It
   /// goes back to where it was opened [from], as the review will ([openPage]).
-  /// [pull] is the number of the PR whose row asks, none for a chat's.
+  /// [pull] is the number of the PR whose row asks, in [project], none for a
+  /// chat's.
   /// Gives back the opening's read, keyed by the panel it was asked in, which a
   /// new one supersedes and closing ends: only the latest of a panel's lands
   /// ([reviewLands]).
@@ -2602,6 +2610,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     ChatId? chat, {
     bool expand = false,
     int? pull,
+    ProjectId? project,
     Place? from,
   }) {
     ref.opening(() {
@@ -2609,7 +2618,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       _panel = state._showing(
         kind: PanelKind.code,
         expanded: expand || state.expanded,
-        code: state.code._with(reviewing: ReviewAsked(chat, pull: pull)),
+        code: state.code._with(
+          reviewing: ReviewAsked(
+            chat,
+            pull: pull,
+            project: project,
+            at: ref.read(clockProvider).now(),
+          ),
+        ),
       );
     });
     return ref
@@ -2630,6 +2646,10 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     asked.end();
     final shown = ref.read(sidePanelsProvider)[asked.key] ?? const SidePanel();
     if (page != null) {
+      // Its steps go on from the click.
+      if (shown.code.reviewing case ReviewAsked(pull: _?, :final at)) {
+        ref.read(reviewAskedAtProvider)[page] = at;
+      }
       ref
           .read(trailProvider.notifier)
           .took(

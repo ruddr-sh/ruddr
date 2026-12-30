@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show Size;
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -13,13 +15,17 @@ import '../support/app.dart' show deliver;
 import '../support/big_review.dart';
 import '../support/descendant.dart';
 import '../support/files_fixtures.dart' show CodeFiles;
+import '../support/keys.dart' show pressKey;
+import '../support/list_find.dart' show findHasKeys;
 import '../support/pages.dart';
 import '../support/phone.dart' show setTextScale;
 import '../support/review_find.dart';
 import '../support/review_fixtures.dart';
 import '../support/reviews.dart';
 import '../support/semantics.dart';
+import 'review_note_card_test.dart' show inSheetNote;
 import 'review_phone_test.dart' show phoneThreads;
+import 'tablet_test.dart' show tablet;
 
 // On the phone, you find in a review (A658; review.md, *On the phone: the next
 // change, Copy and Find*; design page 134): first on its list, Find finds
@@ -474,6 +480,121 @@ void main() {
 
           expect(wordsInReviewFind(tester), 'state = model');
           expect(foundInReview(tester), ['IN FILES', '[state = model];']);
+        },
+      );
+    },
+  );
+
+  group(
+    "Given the picker's review on a tablet with a keyboard attached, the picker open over its list,",
+    () {
+      late FakeBackend backend;
+
+      setUp(() => backend = pickerBackend());
+
+      Future<void> openPicker(WidgetTester tester) async {
+        await openReviewOnPhone(tester, backend, size: tablet);
+        await openOnPhone(tester, 'picker.dart');
+      }
+
+      testWidgets('when Ctrl+F is pressed, '
+          "then the review's Find stands with the cursor in it (A658, A660).", (
+        tester,
+      ) async {
+        await openPicker(tester);
+
+        await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+        await letPageSettle(tester);
+
+        expect(findHasKeys(tester, reviewFind), isTrue);
+      });
+
+      testWidgets(
+        "when Ctrl+F is pressed, another file's name is typed, and that file is tapped, "
+        'then its code shows, its list gone from over it (A658, A660).',
+        (tester) async {
+          await openPicker(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await letPageSettle(tester);
+          await typeInReviewFind(tester, 'picker_test');
+          await tapFound(tester, 'picker_test.dart');
+
+          expect(
+            (
+              find: reviewFind.evaluate().length,
+              code: codeShows('void main() {'),
+            ),
+            (find: 0, code: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when Ctrl+F and then Escape are pressed, '
+        'then the picker shows again, its list gone from over it (A658, A660).',
+        (tester) async {
+          await openPicker(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await letPageSettle(tester);
+          await pressKey(tester, LogicalKeyboardKey.escape);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              find: reviewFind.evaluate().length,
+              code: codeShows('_keep(model);'),
+            ),
+            (find: 0, code: true),
+          );
+        },
+      );
+
+      testWidgets(
+        "when Ctrl+F is pressed, and then ← in the review's bar, "
+        'then the picker shows again, its list gone from over it (A658, A660).',
+        (tester) async {
+          await openPicker(tester);
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await letPageSettle(tester);
+          await tester.tap(find.bySemanticsLabel('Back').hitTestable());
+          await letPageSettle(tester);
+
+          expect(
+            (
+              find: reviewFind.evaluate().length,
+              code: codeShows('_keep(model);'),
+            ),
+            (find: 0, code: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a note is written on its line 44, and Ctrl+F is pressed, '
+        "then the review's Find has the cursor, with no sheet over it (A658, A660).",
+        (tester) async {
+          await openPicker(tester);
+          await tester.longPress(phoneText('_keep(model);'));
+          await letPageSettle(tester);
+          await tester.enterText(
+            inSheetNote(find.byType(EditableText)),
+            'Which model does it keep?',
+          );
+          await tester.pump();
+
+          await pressKey(tester, LogicalKeyboardKey.keyF, ctrl: true);
+          await letPageSettle(tester);
+
+          expect(
+            (
+              find: findHasKeys(tester, reviewFind),
+              note: inSheetNote(find.byType(EditableText)).evaluate().length,
+            ),
+            (find: true, note: 0),
+          );
         },
       );
     },

@@ -701,8 +701,10 @@ abstract interface class ServerApi {
   /// `reviews.open(chatId)`: its page's row.
   Future<wire.Page> openReview(int chatId);
 
-  /// `reviews.get(pageId, true, readsMoves: true, readsViewMoves: true)`: a
-  /// snapshot of the review, then each new head and each move of its state,
+  /// `reviews.get(pageId, true, readsMoves: true, readsViewMoves: true,
+  /// readsSteps: true)`: how far its code came, before its snapshot too
+  /// (S875), a snapshot of the review, then each new head and each move of
+  /// its state,
   /// told by what moved (S626, S665), or whole by a server before that;
   /// following it isn't your open, which [openedReview] tells (A199).
   Stream<wire.ReviewEvent> watchReview(int pageId);
@@ -3290,6 +3292,7 @@ class ClientApi implements ServerApi {
       true,
       readsMoves: true,
       readsViewMoves: true,
+      readsSteps: true,
     ),
   );
 

@@ -45,7 +45,13 @@ class PageBar extends StatelessWidget {
     this.listShown = false,
     this.onShownList,
     this.post,
+    this.comes = false,
   });
+
+  /// Whether it's a PR's review whose page isn't known yet (design page 138,
+  /// *At the click*): its switch, Ask an agent and Note stand in their
+  /// places, faded, and take no click until it is.
+  final bool comes;
 
   /// Where its ‹ goes, as its tip says it.
   final String backTip;
@@ -237,6 +243,7 @@ class PageBar extends StatelessWidget {
                   noting: noting,
                   onNoting: onNoting,
                   post: post,
+                  comes: comes,
                 ),
               ),
             ],
@@ -306,15 +313,17 @@ class _PageNamed extends StatelessWidget {
       spacing: gap,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (page != null) Flexible(child: _titled(palette, page, gap: gap)),
+        // A PR's is named by its row before its page is known.
+        if (page != null || title != null)
+          Flexible(child: _titled(palette, page, gap: gap)),
         if (shown != null) Text('v$shown'),
       ],
     );
   }
 
   /// Its title, then its path, which takes what room the title leaves.
-  Widget _titled(Palette palette, AgentPage page, {required double gap}) {
-    final runs = title ?? page.titleRuns;
+  Widget _titled(Palette palette, AgentPage? page, {required double gap}) {
+    final runs = title ?? page!.titleRuns;
     Widget titled = _TitleLink(
       onPressed: onTitle,
       title: runs.map((run) => run.words).join(),
@@ -329,6 +338,7 @@ class _PageNamed extends StatelessWidget {
         style: PageHeadTitle._titleType.copyWith(color: palette.ink),
       ),
     );
+    if (page == null) return titled;
     if (_holderTip(chatName: chatName, file: page.file) case final tip?) {
       titled = Tip.rich(tip, child: titled);
     }
@@ -469,6 +479,7 @@ class _PageButtons extends HookConsumerWidget {
     required this.noting,
     required this.onNoting,
     this.post,
+    this.comes = false,
     this.headFolds,
     this.folds,
   });
@@ -484,6 +495,9 @@ class _PageButtons extends HookConsumerWidget {
   final bool noting;
   final VoidCallback? onNoting;
   final Widget? post;
+
+  /// [PageBar.comes].
+  final bool comes;
 
   /// What its head folded into ⋯ ([PageHeadButtons.headFolds]).
   final List<Widget> Function(VoidCallback close)? headFolds;
@@ -562,6 +576,43 @@ class _PageButtons extends HookConsumerWidget {
             ),
           ),
         ],
+        if (comes) ...[
+          const Folds(
+            at: _notesFolds,
+            child: _BarButton(
+              glyph: Glyphs.together,
+              label: _NotesSwitch.together,
+              shows: false,
+              on: false,
+              ghost: true,
+              onPressed: null,
+            ),
+          ),
+          Folds(
+            at: _sendFolds,
+            joined: true,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: _BarButton(
+                glyph: Glyphs.agent,
+                label: AskAgentSheet.title,
+                shows: expanded,
+                on: false,
+                onPressed: null,
+              ),
+            ),
+          ),
+          const Folds(
+            at: _noteFolds,
+            child: _BarButton(
+              glyph: Glyphs.notePlus,
+              label: 'Note',
+              on: false,
+              folds: true,
+              onPressed: null,
+            ),
+          ),
+        ],
         if (onList case final onList?)
           Folds(
             at: _threadsFolds,
@@ -599,13 +650,7 @@ class _PageButtons extends HookConsumerWidget {
                     builder: (context, asked) => AskAgentButton(
                       page: page.id,
                       project: page.project,
-                      number: pullNumberOf(
-                        ref.watch(
-                          reviewShownProvider(
-                            page.id,
-                          ).select((review) => review.value?.url),
-                        ),
-                      ),
+                      number: ref.watch(reviewPullNumberProvider(page.id)),
                       openOn: asked,
                       button: (_) =>
                           const IgnorePointer(child: SizedBox.expand()),
@@ -617,7 +662,8 @@ class _PageButtons extends HookConsumerWidget {
                 anchor: (context, toggle) => IconButtonGhost(
                   glyph: Glyphs.more,
                   label: 'More',
-                  onPressed: toggle,
+                  // What folded there takes no click yet.
+                  onPressed: comes ? null : toggle,
                 ),
                 panel: (context, close) {
                   VoidCallback? then(VoidCallback? does) => does == null
@@ -1720,6 +1766,9 @@ class _BarButton extends StatefulWidget {
   final bool on;
   final bool ghost;
   final double height;
+
+  /// What a click on it does; while it's null, it fades, as an off button
+  /// does, and does nothing.
   final VoidCallback? onPressed;
 
   /// Whether it is toggled on, as screen readers tell it, when its look
@@ -1784,18 +1833,20 @@ class _BarButtonState extends State<_BarButton> {
         style: wordsStyle,
       ),
     );
-    final face = Semantics(
+    final off = widget.onPressed == null;
+    final whole = Semantics(
       button: true,
+      enabled: !off,
       toggled: widget.toggled ?? widget.on,
       label: named ? null : widget.label,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+        cursor: off ? MouseCursor.defer : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           onTap: widget.onPressed,
           child: StateFade(
-            on: _hovered,
+            on: _hovered && !off,
             builder: (context, t, row) => Container(
               height: widget.height,
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1843,6 +1894,12 @@ class _BarButtonState extends State<_BarButton> {
           ),
         ),
       ),
+    );
+    final face = StateFade(
+      on: off,
+      builder: (context, t, child) =>
+          Opacity(opacity: 1 - .55 * t, child: child),
+      child: whole,
     );
     // Its tip inside its touch room, which a touch beside it reaches, as
     // its press is (A250).

@@ -30,6 +30,7 @@ import 'on_its_way.dart';
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'review_state.dart';
+import 'review_steps.dart' show reviewEarlyProvider;
 
 // Post review (S258; review.md, *Its head* and *Round 2*: "Post review is
 // the GitHub page's Post: the drafted comments on their lines, your pending
@@ -42,8 +43,9 @@ import 'review_state.dart';
 /// one Post sheet ([ReviewPostSheetHost]) over the window, the phone's sheet
 /// on the phone; as [wide] as its place at a phone's list's foot (round 2's
 /// `pfoot`), [small] at your review's foot in Conversation (round 4's
-/// `.cnv-rf`). None for a review of no PR, nor for one closed (S291;
-/// review/p7 A).
+/// `.cnv-rf`), where it stands faded while the review's files are on their
+/// way (design page 138). None for a review of no PR, nor for one closed
+/// (S291; review/p7 A).
 class PostReviewButton extends ConsumerWidget {
   const PostReviewButton({
     super.key,
@@ -58,12 +60,25 @@ class PostReviewButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final review = ref.watch(reviewProvider(page)).value;
-    if (review == null ||
-        !review.ofPull ||
-        ref.watch(reviewClosedProvider(page)) != null) {
+    if (ref.watch(reviewClosedProvider(page)) != null) {
       return const SizedBox.shrink();
     }
+    final review = ref.watch(reviewProvider(page)).value;
+    if (review == null) {
+      final comes =
+          small &&
+          ref.watch(
+            reviewEarlyProvider(page).select((early) => early?.ofPull ?? false),
+          );
+      if (!comes) return const SizedBox.shrink();
+      return const Button(
+        label: PostReviewSheet.title,
+        look: ButtonLook.ink,
+        small: true,
+        onPressed: null,
+      );
+    }
+    if (!review.ofPull) return const SizedBox.shrink();
     final toPost = ReviewToPost.of(
       review,
       ref.watch(pageViewProvider(page)).value?.thread ?? const <PageEntry>[],
@@ -213,9 +228,13 @@ class ReviewPostPlace extends ConsumerWidget {
 /// with how many of your notes would go. Once an agent holds it, Ask an
 /// agent folds away and Post review takes its room (motion.md, *The rule*).
 class PhoneReviewFoot extends ConsumerWidget {
-  const PhoneReviewFoot({super.key, required this.page});
+  const PhoneReviewFoot({super.key, required this.page, this.comes = false});
 
   final PageId page;
+
+  /// Whether the review's files are still on their way (design page 138's
+  /// `#phone`): Ask an agent stands alone, across it, until they're in.
+  final bool comes;
 
   /// The room between the two.
   static const _gap = 8.0;
@@ -223,7 +242,7 @@ class PhoneReviewFoot extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final row = ref.watch(agentPageProvider(page));
-    final number = pullNumberOf(ref.watch(reviewProvider(page)).value?.url);
+    final number = ref.watch(reviewPullNumberProvider(page));
     final notes = ref.watch(pageNotesToSendProvider(page));
     final closed = ref.watch(reviewClosedProvider(page)) != null;
     return WidthBuilder(
@@ -236,9 +255,9 @@ class PhoneReviewFoot extends ConsumerWidget {
               AgentPage(chat: null, :final project)
                   when !closed && number != null =>
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(end: _gap),
+                  padding: EdgeInsetsDirectional.only(end: comes ? 0 : _gap),
                   child: SizedBox(
-                    width: (width - _gap) / 2,
+                    width: comes ? width : (width - _gap) / 2,
                     child: AskAgentButton(
                       page: page,
                       project: project,
@@ -256,7 +275,11 @@ class PhoneReviewFoot extends ConsumerWidget {
               _ => null,
             },
           ),
-          Expanded(child: ReviewPostPlace(page: page, wide: true)),
+          Expanded(
+            child: comes
+                ? const SizedBox.shrink()
+                : ReviewPostPlace(page: page, wide: true),
+          ),
         ],
       ),
     );

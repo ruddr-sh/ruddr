@@ -23,25 +23,51 @@ class Turning extends StatelessWidget {
 
   final Widget child;
 
-  // Whole under a phone's sheet, it stands still, as out of sight (A647).
   @override
-  Widget build(BuildContext context) => StillUnderSheet(
-    child: _Turns(turning: turning, child: child),
+  Widget build(BuildContext context) => LoopRounds(
+    going: turning,
+    every: (motion) => motion.turn,
+    builder: (context, round, child) =>
+        Transform.rotate(angle: round * 2 * math.pi, child: child),
+    child: child,
   );
 }
 
-class _Turns extends StatefulWidget {
-  const _Turns({required this.turning, required this.child});
+/// Draws [child] by how far a loop is through its round, from 0 to 1, a round
+/// [every] so long, while it's [going] and in sight, a step at a time on the
+/// loops' clock ([LoopSteps]): what [Turning] turns by, and the light that
+/// goes over a bar ([ShareBar.sweeps]). At rest, and under reduced motion,
+/// it's at 0.
+class LoopRounds extends StatelessWidget {
+  const LoopRounds({
+    super.key,
+    required this.going,
+    required this.every,
+    required this.builder,
+    this.child,
+  });
 
-  final bool turning;
-  final Widget child;
+  final bool going;
+  final Duration Function(Motion motion) every;
+  final ValueWidgetBuilder<double> builder;
+  final Widget? child;
 
+  // Whole under a phone's sheet, it stands still, as out of sight (A647).
   @override
-  State<_Turns> createState() => _TurnsState();
+  Widget build(BuildContext context) => StillUnderSheet(child: _Rounds(this));
 }
 
-class _TurnsState extends State<_Turns> {
-  /// How far it has turned, in rounds, from 0 to 1: 0 at rest.
+class _Rounds extends StatefulWidget {
+  const _Rounds(this.loop);
+
+  final LoopRounds loop;
+
+  @override
+  State<_Rounds> createState() => _RoundsState();
+}
+
+class _RoundsState extends State<_Rounds> {
+  /// How far it is through its round, from 0 to 1: 0 at rest.
   final _round = ValueNotifier(0.0);
 
   /// One round, as of its latest dependencies: none under reduced motion.
@@ -66,12 +92,12 @@ class _TurnsState extends State<_Turns> {
       _inSight?.removeListener(_move);
       _inSight = inSight..addListener(_move);
     }
-    _turn = Motion.of(context).turn;
+    _turn = widget.loop.every(Motion.of(context));
     _move();
   }
 
   @override
-  void didUpdateWidget(_Turns oldWidget) {
+  void didUpdateWidget(_Rounds oldWidget) {
     super.didUpdateWidget(oldWidget);
     _move();
   }
@@ -80,7 +106,7 @@ class _TurnsState extends State<_Turns> {
   /// stands it where it started once its work ends. Its turn starts with its
   /// work, in sight or not (A647).
   void _move() {
-    final turns = widget.turning && _turn > Duration.zero;
+    final turns = widget.loop.going && _turn > Duration.zero;
     if (turns) {
       _from ??= LoopSteps.instance.now;
     } else {
@@ -122,9 +148,8 @@ class _TurnsState extends State<_Turns> {
   Widget build(BuildContext context) => RepaintBoundary(
     child: ValueListenableBuilder(
       valueListenable: _round,
-      builder: (context, round, child) =>
-          Transform.rotate(angle: round * 2 * math.pi, child: child),
-      child: widget.child,
+      builder: widget.loop.builder,
+      child: widget.loop.child,
     ),
   );
 }

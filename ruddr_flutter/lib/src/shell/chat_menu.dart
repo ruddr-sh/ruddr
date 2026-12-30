@@ -767,7 +767,8 @@ class ChatActions {
   /// wide as it is then, on [unit]'s row when given, at what waits on you
   /// while [waiting] (A230), at [commit] in History when given (L364); it
   /// goes back to where it was opened [from], what the panel stands over for
-  /// null, a PR's row naming its number, [pull]. One the server refuses says
+  /// null, a PR's row naming its number, [pull], in [project], for what the
+  /// row knows of it to stand at once (A662). One the server refuses says
   /// why in the menu's toast. Once its panel
   /// closed, or a page, a web page or another review took its place, or a Back
   /// left it, its answer, a refusal too, lands nowhere.
@@ -778,6 +779,7 @@ class ChatActions {
     bool waiting = false,
     String? commit,
     int? pull,
+    ProjectId? project,
     required Future<PageId> Function(Backend backend) open,
     required String doing,
     String? refused,
@@ -786,7 +788,13 @@ class ChatActions {
     final toast = _ref.read(menuToastProvider.notifier);
     final asked = _ref
         .read(sidePanelProvider.notifier)
-        .reviewOnItsWay(chat, expand: expand, pull: pull, from: from);
+        .reviewOnItsWay(
+          chat,
+          expand: expand,
+          pull: pull,
+          project: project,
+          from: from,
+        );
     bool lands({PageId? page}) =>
         _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
     _ask(chat, (backend) async {
@@ -865,6 +873,7 @@ class ChatActions {
       from: from,
       expand: false,
       pull: number,
+      project: project,
       open: (backend) async => (await backend.openPull(project, number)).id,
       doing: "while opening a PR's review",
       refused: 'No review of #$number',

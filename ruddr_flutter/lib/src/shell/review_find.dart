@@ -32,15 +32,23 @@ final reviewFindProvider = NotifierProvider.autoDispose
 /// found as you left it, with nothing to look for again. Typing builds what
 /// reads it alone ([_Finds]).
 class ReviewFinds extends HookConsumerWidget {
-  const ReviewFinds({super.key, required this.review, required this.child});
+  const ReviewFinds({
+    super.key,
+    required this.review,
+    this.comes = false,
+    required this.child,
+  });
 
   final Review review;
+
+  /// Whether its files are still on their way: Find looks once they're in.
+  final bool comes;
   final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final words = ref.watch(reviewFindProvider(review.page)).trim();
-    final looks = words.isEmpty ? null : words;
+    final looks = words.isEmpty || comes ? null : words;
     final named = useReviewNamed(ref, review, looks);
     final lines = useReviewLines(ref, review, looks);
     return _Finds(
@@ -51,7 +59,7 @@ class ReviewFinds extends HookConsumerWidget {
         ...named,
         if (!lines.own || named.every((group) => group.own)) lines,
       ],
-      looking: !lines.own || named.any((group) => !group.own),
+      looking: comes || !lines.own || named.any((group) => !group.own),
       child: child,
     );
   }
@@ -105,20 +113,9 @@ class ReviewListFind extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Padding(
-        // As Files' stands over its tree.
-        padding: const EdgeInsets.fromLTRB(
-          codeColumnSide,
-          10,
-          codeColumnSide,
-          6,
-        ),
-        child: FindField(
-          hint: hint,
-          text: ref.watch(reviewFindProvider(page)),
-          maxWidth: double.infinity,
-          onChanged: ref.read(reviewFindProvider(page).notifier).look,
-        ),
+      ReviewFindBox(
+        words: ref.watch(reviewFindProvider(page)),
+        onChanged: ref.read(reviewFindProvider(page).notifier).look,
       ),
       Expanded(
         child: _Finds.of(context).words.isEmpty
@@ -249,4 +246,29 @@ class ReviewFoundPeek extends HookConsumerWidget {
       onClose: onClose,
     );
   }
+}
+
+/// The box of the phone's Find over a review's list (design page 134's
+/// `.ff`), holding [words].
+class ReviewFindBox extends StatelessWidget {
+  const ReviewFindBox({
+    super.key,
+    required this.words,
+    required this.onChanged,
+  });
+
+  final String words;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    // As Files' stands over its tree.
+    padding: const EdgeInsets.fromLTRB(codeColumnSide, 10, codeColumnSide, 6),
+    child: FindField(
+      hint: ReviewListFind.hint,
+      text: words,
+      maxWidth: double.infinity,
+      onChanged: onChanged,
+    ),
+  );
 }
