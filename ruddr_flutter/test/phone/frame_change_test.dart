@@ -157,7 +157,12 @@ void main() {
         chats: FailedState.atRest(FailedState.blocked),
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        onPhone: false,
+      );
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
       await tester.tap(find.text('Open its terminal'));
@@ -186,7 +191,12 @@ void main() {
         chats: FailedState.atRest(FailedState.blocked),
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        onPhone: false,
+      );
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
       await tester.tap(find.text('Open its terminal'));
@@ -220,7 +230,12 @@ void main() {
         chats: FailedState.atRest(FailedState.blocked),
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        onPhone: false,
+      );
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
       await tester.tap(find.text('Open its terminal'));
@@ -314,6 +329,7 @@ void main() {
         tester,
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
+        onPhone: false,
       );
       await chooseNewChat(tester);
       await settle(tester);
@@ -341,6 +357,7 @@ void main() {
         tester,
         backend: FakeBackend(chats: ChatState.atRest),
         frame: FakeFrame(),
+        onPhone: false,
       );
       await chooseNewChat(tester);
       await settle(tester);
@@ -400,7 +417,12 @@ void main() {
         chats: FailedState.atRest(FailedState.blocked),
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        onPhone: false,
+      );
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
       await tester.tap(find.text('Open its terminal'));
@@ -458,7 +480,12 @@ void main() {
         chats: FailedState.atRest(FailedState.blocked),
         threads: {ChatState.retryFix.id: FailedState.thread},
       )..screens[ChatState.retryFix.id] = FailedState.screen;
-      await pumpApp(tester, backend: backend, frame: FakeFrame());
+      await pumpApp(
+        tester,
+        backend: backend,
+        frame: FakeFrame(),
+        onPhone: false,
+      );
       await tester.tap(rowOf('Retry fix · pebble_sync'));
       await settle(tester);
       await tester.tap(find.text('Open its terminal'));

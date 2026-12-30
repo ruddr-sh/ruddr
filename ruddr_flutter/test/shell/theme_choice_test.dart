@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/phone/home.dart' show Home;
 import 'package:ruddr_flutter/src/shell/menu_toast.dart' show MenuToastLayer;
 import 'package:ruddr_flutter/src/shell/out_of_reach.dart' show FootWords;
 import 'package:ruddr_flutter/src/shell/theme_choice.dart';
@@ -276,7 +277,8 @@ void main() {
 
       await pressThemeKey(tester, times: 1);
 
-      expect(drawnTheme(tester), Brightness.dark);
+      final home = tester.element(find.byType(Home));
+      expect(Theme.of(home).brightness, Brightness.dark);
     },
   );
 

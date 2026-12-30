@@ -9,7 +9,6 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../backend/backend.dart';
 import '../model/star.dart';
-import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -174,9 +173,6 @@ class StarFoot extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The phone's own layout has no rail to stand in; a phone or a tablet
-    // at a desktop's size has it, and never asks either (stars.md).
-    final desktop = shows && !ref.watch(onPhoneProvider);
     final card = ref.watch(starCardProvider);
     final asks = ref.watch(
       starAskProvider.select((ask) => ask.value?.asks ?? false),
@@ -184,13 +180,13 @@ class StarFoot extends HookConsumerWidget {
     final nothingWaits = ref.watch(nothingWaitsProvider);
     final notifier = ref.read(starCardProvider.notifier);
     _useQuiet(
-      desktop && asks && nothingWaits && card.face == StarCardFace.none,
+      shows && asks && nothingWaits && card.face == StarCardFace.none,
       notifier.quiet,
     );
     return RestsOnFoot(
       child: Fold(
         fades: true,
-        child: !desktop || card.face == StarCardFace.none
+        child: !shows || card.face == StarCardFace.none
             ? null
             : Padding(
                 padding: const EdgeInsets.only(top: gap),

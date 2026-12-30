@@ -10,6 +10,7 @@ import '../model/page.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
+import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -270,12 +271,17 @@ class DecisionFoot extends HookConsumerWidget {
         color: palette.page,
         border: PixelBorder.of(context, top: BorderSide(color: palette.line)),
       ),
+      // The phone's in the middle, in what you read there (A655).
       child: Align(
-        alignment: AlignmentDirectional.topStart,
+        alignment: phone ? Alignment.topCenter : AlignmentDirectional.topStart,
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: expanded ? _widest : double.infinity,
+            maxWidth: phone
+                ? Sizes.of(context).threadColumn ?? double.infinity
+                : expanded
+                ? _widest
+                : double.infinity,
           ),
           // Where its place bounds it, as a page's sheet does, the box takes
           // what what's under it leaves of that room; elsewhere, as on the

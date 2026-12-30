@@ -1163,6 +1163,7 @@ Future<void> startPhoneWithPage(
     tester,
     backend: backend,
     clock: drawingClock(_pagesTime),
+    onPhone: true,
     overrides: [
       if (web != null) pageWebProvider.overrideWithValue(web),
       ...overrides,

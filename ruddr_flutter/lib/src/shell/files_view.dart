@@ -1709,7 +1709,7 @@ class _FilesCodeState extends ConsumerState<FilesCode>
           PageSaveKey():
         editHeard(event);
       case PageKey(:final key):
-        if (windowKeysWork(context, ref)) windowKey(ref, key);
+        if (windowKeysWork(ref)) windowKey(ref, key);
       // A Ctrl+click on a block, or the Note chip on words, notes the lines
       // of the blocks it's on, its card opening level with them (A301).
       // Its lines are those of the text the page shows, your changes waiting

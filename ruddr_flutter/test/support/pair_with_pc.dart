@@ -97,6 +97,7 @@ Future<void> showPairingPhone(
   await pumpApp(
     tester,
     backend: backend,
+    onPhone: true,
     overrides: [
       if (scanner != null) qrScannerProvider.overrideWithValue(scanner),
       localNetworkProvider.overrideWithValue(network ?? AskedNetwork()),

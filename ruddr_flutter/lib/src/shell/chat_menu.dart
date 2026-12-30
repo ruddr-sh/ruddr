@@ -1602,9 +1602,6 @@ class ArchivedBar extends HookConsumerWidget {
 
   final ChatId chat;
 
-  /// How wide it is at the most, as the thread's column.
-  static const _most = 760.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
@@ -1629,7 +1626,10 @@ class ArchivedBar extends HookConsumerWidget {
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _most),
+          // As wide as the thread over it.
+          constraints: BoxConstraints(
+            maxWidth: Sizes.of(context).threadColumn ?? double.infinity,
+          ),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
             decoration: BoxDecoration(

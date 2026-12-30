@@ -486,18 +486,16 @@ void findHere(WidgetRef ref) {
   FindKeys.find();
 }
 
-/// Whether the window's keys work where [context] is ([WindowKeys]): on the
-/// desktop in either frame, a window narrowed to the phone's included, and
-/// on an Android screen as big as a desktop's window; not in the phone's
-/// own frame, which names no key.
-bool windowKeysWork(BuildContext context, WidgetRef ref) =>
-    !ref.read(onPhoneProvider) || FormFactor.of(context) == FormFactor.desktop;
+/// Whether the window's keys work ([WindowKeys]): on the desktop in either
+/// frame, a window narrowed to the phone's included; not on the phone, a
+/// tablet's too, whose frame names no key.
+bool windowKeysWork(WidgetRef ref) => !ref.read(onPhoneProvider);
 
 /// The window's keys on the desktop, wherever the focus is under [child]:
 /// a new chat, Find, Rename, the three doors, a new page, the agent's live
 /// terminal, Send notes, Ctrl+Tab, whose chats opened it keeps from the
 /// window's first frame ([chatsOpenedProvider]), the theme's next and
-/// Keys' sheet ([Keys.showKeys]; A394), those three on a desktop alone, and
+/// Keys' sheet ([Keys.showKeys]; A394), and
 /// a live page's while one shows in the panel ([liveBindings]). Keys' sheet
 /// opens from here ([KeysDoor]), in either frame. What has
 /// the focus takes a key first, and a field takes none of these as a
@@ -515,9 +513,6 @@ class WindowKeys extends ConsumerWidget {
     final live = ref.watch(livePageShownProvider);
     // The chats opened, kept from the window's first frame for Ctrl+Tab.
     ref.watch(chatsOpenedProvider.notifier);
-    // An Android screen as big as a desktop's window keeps the system's
-    // theme, as the phone does.
-    final onPhone = ref.watch(onPhoneProvider);
     return CallbackShortcuts(
       bindings: {
         Keys.newChat: () => windowKey(ref, SiteKey.newChat),
@@ -532,13 +527,10 @@ class WindowKeys extends ConsumerWidget {
         Keys.terminal: () => windowKey(ref, SiteKey.terminal),
         Keys.newTerminal: () => windowKey(ref, SiteKey.newTerminal),
         Keys.sendNotes: () => sendNotesHere(ref),
-        // The desktop's alone, never the phone's app, whatever its size.
-        if (!onPhone) ...{
-          Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
-          Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
-          Keys.theme: () => windowKey(ref, SiteKey.theme),
-          Keys.showKeys: () => windowKey(ref, SiteKey.keys),
-        },
+        Keys.olderChat: () => windowKey(ref, SiteKey.olderChat),
+        Keys.newerChat: () => windowKey(ref, SiteKey.newerChat),
+        Keys.theme: () => windowKey(ref, SiteKey.theme),
+        Keys.showKeys: () => windowKey(ref, SiteKey.keys),
         if (live != null) ...liveBindings(ref, live),
       },
       child: FocusScope(

@@ -26,7 +26,6 @@ import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/motion.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/avatar.dart';
@@ -40,6 +39,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/in_column.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
@@ -1056,7 +1056,7 @@ class ChatThreads extends HookConsumerWidget {
           child: GiveWay(
             top: phone
                 ? const SizedBox.shrink()
-                : _InColumn(
+                : InColumn(
                     around: 10,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
@@ -1087,7 +1087,7 @@ class ChatThreads extends HookConsumerWidget {
                       MediaQuery.viewInsetsOf(context).bottom > 0 &&
                       inShortWindow(context)
                   ? null
-                  : _InColumn(
+                  : InColumn(
                       around: 12,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -1449,7 +1449,7 @@ class _ThreadCards extends HookConsumerWidget {
               // While a box takes all the room, whole (phone.md; A418).
               child: BoxHasAll.of(context)
                   ? null
-                  : _InColumn(
+                  : InColumn(
                       around: marginSide,
                       child: _FilterHead(
                         filter: filter,
@@ -1473,11 +1473,13 @@ class _ThreadCards extends HookConsumerWidget {
                   padding: _around,
                   bars: BarsAt.both,
                   spot: spot,
-                  child: GlideColumn(
-                    gap: marginGap,
-                    children: cards(
-                      (id, card) =>
-                          KeyedSubtree(key: ValueKey(id), child: card),
+                  child: InColumn(
+                    child: GlideColumn(
+                      gap: marginGap,
+                      children: cards(
+                        (id, card) =>
+                            KeyedSubtree(key: ValueKey(id), child: card),
+                      ),
                     ),
                   ),
                 ),
@@ -1544,32 +1546,6 @@ class _CardsView extends InheritedWidget {
   bool updateShouldNotify(_CardsView oldWidget) => boxMost != oldWidget.boxMost;
 }
 
-/// [child] in the middle of its room, no wider than a chat's thread reads
-/// ([Sizes.threadColumn]), with [around] more on each side for the room it
-/// keeps itself: Find, the filter, the cards and the box of a chat's Threads
-/// given the whole window (threads.md; small-r3/p1 A). As wide as its room
-/// on the phone.
-class _InColumn extends StatelessWidget {
-  const _InColumn({this.around = 0, required this.child});
-
-  final double around;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) =>
-      switch (Sizes.of(context).threadColumn) {
-        final column? => Align(
-          alignment: Alignment.topCenter,
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: column + 2 * around),
-            child: SizedBox(width: double.infinity, child: child),
-          ),
-        ),
-        null => child,
-      };
-}
-
 /// The ground a chat's cards, [child], stand on in the side panel, as tall
 /// as its view at the [least]: a click on it, around them, does [onTap].
 class _Ground extends StatelessWidget {
@@ -1596,7 +1572,7 @@ class _Ground extends StatelessWidget {
             onTap: onTap,
           ),
         ),
-        _InColumn(child: child),
+        InColumn(child: child),
       ],
     ),
   );

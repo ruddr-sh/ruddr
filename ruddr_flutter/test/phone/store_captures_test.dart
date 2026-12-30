@@ -84,6 +84,7 @@ Future<DemoBackend> showStore(
     tester,
     backend: backend,
     clock: clock,
+    onPhone: true,
     overrides: [if (web != null) pageWebProvider.overrideWithValue(web)],
   );
   await readDecisions(tester);

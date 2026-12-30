@@ -23,6 +23,7 @@ import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
 import '../widgets/glide_size.dart';
+import '../widgets/in_column.dart';
 import '../widgets/least_height.dart';
 import '../widgets/own_layer.dart';
 import '../widgets/pending_dim.dart';
@@ -1152,27 +1153,31 @@ class ChatBody extends HookConsumerWidget {
       drawnOf(chat, (chat) => (archived: chat.archived)),
     );
     if (draft == null && row == null) return const SizedBox.shrink();
+    final cardPlaced = Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        phone ? phoneSide : ChatArea.side,
+        cardTop,
+        phone ? phoneSide : 0,
+        0,
+      ),
+      child: Align(
+        alignment: AlignmentDirectional.topStart,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (focused) => inCard.value = focused,
+          child: const NewChatCard(),
+        ),
+      ),
+    );
     final card = Fold(
       key: cardFold,
       child: draft == null || draft.starting != null
           ? null
-          : Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                phone ? phoneSide : ChatArea.side,
-                cardTop,
-                phone ? phoneSide : 0,
-                0,
-              ),
-              child: Align(
-                alignment: AlignmentDirectional.topStart,
-                child: Focus(
-                  canRequestFocus: false,
-                  skipTraversal: true,
-                  onFocusChange: (focused) => inCard.value = focused,
-                  child: const NewChatCard(),
-                ),
-              ),
-            ),
+          : phone
+          // In what you read and write in, on a tablet (A655).
+          ? InColumn(around: phoneSide, child: cardPlaced)
+          : cardPlaced,
     );
     final overThread = Expanded(
       child: StateOverThread(

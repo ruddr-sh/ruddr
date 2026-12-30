@@ -118,18 +118,21 @@ void useFrameChange(
   useEffect(() {
     if (!reads) return null;
     final change = ref.read(frameChangeProvider);
-    change.to(roomOf(view));
-    final hears = _HearsRoom(() => change.to(roomOf(view)));
+    void changed() =>
+        change.to(roomOf(view, onPhone: ref.read(onPhoneProvider)));
+    changed();
+    final hears = _HearsRoom(changed);
     WidgetsBinding.instance.addObserver(hears);
     return () => WidgetsBinding.instance.removeObserver(hears);
   }, [reads, view]);
 }
 
-WindowRoom roomOf(FlutterView view) {
+/// The room of [view]'s window, on the phone when [onPhone].
+WindowRoom roomOf(FlutterView view, {required bool onPhone}) {
   final size = view.physicalSize / view.devicePixelRatio;
   final bars = view.padding.left + view.padding.right;
   return (
-    frame: FormFactor.ofSize(size),
+    frame: FormFactor.ofWindow(size, onPhone: onPhone),
     width: size.width - bars / view.devicePixelRatio,
   );
 }

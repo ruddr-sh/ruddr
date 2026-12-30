@@ -12,7 +12,6 @@ import '../model/account.dart';
 import '../model/agents.dart';
 import '../model/chat.dart' show AgentKind;
 import '../model/machine.dart';
-import '../theme/form_factor.dart' show onPhoneProvider;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
@@ -112,20 +111,17 @@ class StatusBar extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final machine = ref.watch(machineProvider).value ?? const Machine();
-    // The R, on the desktop alone: Android has none, whatever its
-    // screen's size (the coordinator on A285, 5). Signed out too, when it
-    // offers Sign in (go-to-market/p1 A), but not before the server's
-    // first reading, nor with a stage the app doesn't know.
-    final accountRead =
-        !ref.watch(onPhoneProvider) &&
-        ref.watch(
-          accountProvider.select(
-            (account) => switch (account.value) {
-              SignedOut() || SigningIn() || SignedIn() => true,
-              AccountUnknown() || null => false,
-            },
-          ),
-        );
+    // The R. Signed out too, when it offers Sign in (go-to-market/p1 A), but
+    // not before the server's first reading, nor with a stage the app doesn't
+    // know.
+    final accountRead = ref.watch(
+      accountProvider.select(
+        (account) => switch (account.value) {
+          SignedOut() || SigningIn() || SignedIn() => true,
+          AccountUnknown() || null => false,
+        },
+      ),
+    );
     // While the server can't be reached, the bar is painted in the
     // warning's tint and says so at its start, its words the button that
     // tries again; the figures dim, as they're from before (loading.md). On

@@ -21,7 +21,6 @@ import '../model/pairing.dart';
 import '../model/phone_pairing.dart';
 import '../shell/open_item.dart' show DecisionShows, openCall;
 import '../shell/page_web.dart' show localhostHostOf, localhostHostProvider;
-import '../theme/form_factor.dart' show FormFactor;
 import 'pair_with_pc.dart';
 import 'phone_model.dart';
 import 'phone_moves.dart';
@@ -733,14 +732,7 @@ class _OpensAtStartState extends ConsumerState<_OpensAtStart> {
     // this.
     scheduleMicrotask(() {
       if (!mounted) return;
-      openCall(
-        ref,
-        widget.call,
-        shows: switch (FormFactor.ofSize(MediaQuery.sizeOf(context))) {
-          FormFactor.phone => DecisionShows.ownScreen,
-          FormFactor.desktop => DecisionShows.besideChat,
-        },
-      );
+      openCall(ref, widget.call, shows: DecisionShows.ownScreen);
       setState(() => _opened = true);
     });
   }

@@ -17,7 +17,7 @@ import 'package:ruddr_flutter/src/shell/wsl.dart';
 import 'package:ruddr_flutter/src/widgets/zoom.dart';
 
 import '../shell/startup_test.dart' show loseServer;
-import '../support/app.dart' show pumpApp;
+import '../support/app.dart' show FakeFrame, deliver, drawingClock, pumpApp;
 import '../support/first_minutes.dart';
 import '../support/machine.dart';
 import '../support/machine_fixtures.dart';
@@ -107,6 +107,28 @@ Future<void> showFootAlone(
     overrides: [startLineProvider.overrideWithBuild((_, _) => line)],
   );
   await tester.pump(motionLimit);
+}
+
+/// Starts the app on [backend] in a desktop's window narrowed to the phone's
+/// frame, WSL as [wsl] has it, as [showDesktop] does, but said to be a
+/// desktop's: a test's app stands for a phone by the size its window starts at,
+/// and a phone keeps its frame however wide its window goes (A655).
+Future<void> showNarrowedDesktop(
+  WidgetTester tester,
+  FakeBackend backend,
+  FakeWsl wsl,
+) async {
+  setDesktopDrawingSize(tester);
+  tester.view.physicalSize = narrow;
+  await pumpApp(
+    tester,
+    backend: backend,
+    frame: FakeFrame(),
+    clock: drawingClock(MachinePage.readAt),
+    onPhone: false,
+    overrides: [wslProvider.overrideWithValue(wsl)],
+  );
+  await deliver(tester);
 }
 
 /// Clicks [words] in the narrow frame's foot, and lets what it asks answer.
@@ -232,12 +254,7 @@ void main() {
         'when the server is lost, the window widened to 1280 by 800, then narrowed again, '
         'then the line stands in the narrow foot, then in the status bar, then in the narrow foot again, one at a time.',
         (tester) async {
-          await showDesktop(
-            tester,
-            backend,
-            window: narrow,
-            overrides: [wslProvider.overrideWithValue(wsl)],
-          );
+          await showNarrowedDesktop(tester, backend, wsl);
           await loseServer(tester, backend);
           await tester.pump(motionLimit);
 
@@ -262,12 +279,7 @@ void main() {
         "then the status bar says Starting WSL… from the wide frame's first frame (A401's round 5 ruling).",
         (tester) async {
           final starting = wsl.held = Completer<void>();
-          await showDesktop(
-            tester,
-            backend,
-            window: narrow,
-            overrides: [wslProvider.overrideWithValue(wsl)],
-          );
+          await showNarrowedDesktop(tester, backend, wsl);
           await loseServer(tester, backend);
           await tester.pump(motionLimit);
           await clickOnStartFoot(tester, 'Start the WSL');

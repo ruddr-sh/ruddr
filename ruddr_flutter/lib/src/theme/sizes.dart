@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../widgets/whole_pixels.dart' show onWholePixels;
 import 'form_factor.dart';
 import 'tokens.dart';
 
@@ -37,7 +38,37 @@ class Sizes {
     required this.projectRowPadding,
     required this.projectRowSpacing,
     required this.foldedCount,
-  });
+  }) : sheetWidth = double.infinity;
+
+  /// The phone's, its thread's column [threadColumn] and its sheets at most
+  /// [sheetWidth].
+  const Sizes._phone({this.threadColumn, this.sheetWidth = double.infinity})
+    : base = 14,
+      rowName = 15,
+      rowText = 13.5,
+      rowPadding = const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      roundRows = false,
+      rowSpacing = 12,
+      rowsGap = 0,
+      rowsOnPage = true,
+      avatar = 36,
+      smallAvatar = 28,
+      section = const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      divider = const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      threadPadding = const EdgeInsets.fromLTRB(12, 10, 12, 18),
+      threadGap = 10,
+      bubbleWidth = .86,
+      bubbleText = 15,
+      cardWidth = double.infinity,
+      composerMargin = const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      viewLink = 20,
+      viewLinksGap = 18,
+      menuRow = 44,
+      viewRowPadding = const EdgeInsets.symmetric(horizontal: 16),
+      viewRowSpacing = 14,
+      projectRowPadding = const EdgeInsets.only(left: 20, right: 16),
+      projectRowSpacing = 16,
+      foldedCount = 13;
 
   /// The window's: app.css's `.win`, `.rail`, `.lrow`, `.thread`, `.bubble`,
   /// `.card` and `.composer`.
@@ -73,39 +104,17 @@ class Sizes {
 
   /// The phone's: app.css's `.phone` rules, which the phone's screen draws
   /// 15/14 times as large, as app.css's `.ph-screen` zooms them.
-  static const phone = Sizes._(
-    base: 14,
-    rowName: 15,
-    rowText: 13.5,
-    rowPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-    roundRows: false,
-    rowSpacing: 12,
-    rowsGap: 0,
-    rowsOnPage: true,
-    avatar: 36,
-    smallAvatar: 28,
-    section: EdgeInsets.fromLTRB(16, 12, 16, 6),
-    divider: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    threadPadding: EdgeInsets.fromLTRB(12, 10, 12, 18),
-    threadColumn: null,
-    threadGap: 10,
-    bubbleWidth: .86,
-    bubbleText: 15,
-    cardWidth: double.infinity,
-    composerMargin: EdgeInsets.fromLTRB(8, 0, 8, 8),
-    viewLink: 20,
-    viewLinksGap: 18,
-    menuRow: 44,
-    viewRowPadding: EdgeInsets.symmetric(horizontal: 16),
-    viewRowSpacing: 14,
-    projectRowPadding: EdgeInsets.only(left: 20, right: 16),
-    projectRowSpacing: 16,
-    foldedCount: 13,
-  );
+  static const phone = Sizes._phone();
+
+  /// The phone's on a screen as large as a tablet's or an unfolded phone's
+  /// ([FormFactorScope.roomy]; A655): what you read and write in stands in the
+  /// middle, no wider than the desktop's thread, and so does a sheet, no wider
+  /// than a phone turned sideways.
+  static const tablet = Sizes._phone(threadColumn: 760, sheetWidth: 854);
 
   /// The sizes of [context]'s form factor.
   static Sizes of(BuildContext context) => switch (FormFactor.of(context)) {
-    FormFactor.phone => phone,
+    FormFactor.phone => FormFactorScope.roomyOf(context) ? tablet : phone,
     FormFactor.desktop => desktop,
   };
 
@@ -161,6 +170,17 @@ class Sizes {
   /// The width of the column the thread keeps to, centred, or null for the
   /// whole width.
   final double? threadColumn;
+
+  /// How wide a sheet from the foot is at most, centred in a wider screen.
+  final double sheetWidth;
+
+  /// How far in from each side of a screen [across] wide a sheet from its
+  /// foot stands ([sheetWidth]), on whole pixels of one that draws [ratio] a
+  /// point.
+  double besideSheet(double across, {required double ratio}) =>
+      across <= sheetWidth
+      ? 0
+      : onWholePixels((across - sheetWidth) / 2, ratio);
 
   /// The room between two pieces of the thread.
   final double threadGap;

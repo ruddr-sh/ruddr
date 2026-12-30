@@ -601,6 +601,7 @@ void main() {
       tester,
       backend: FakeBackend(chats: [ChatState.search]),
       frame: FakeFrame(),
+      onPhone: false,
     );
     await showChat(tester, ChatState.search.id);
 

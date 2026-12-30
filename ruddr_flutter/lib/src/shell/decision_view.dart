@@ -25,6 +25,7 @@ import '../widgets/glide_column.dart';
 import '../widgets/flash.dart';
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
+import '../widgets/in_column.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/still_list.dart';
 import '../widgets/touch_target.dart';
@@ -622,7 +623,7 @@ class _Decision extends HookConsumerWidget {
                     thread: threadBlock,
                     yours: yours,
                     padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-                    child: down(go: go),
+                    child: InColumn(child: down(go: go)),
                   )
                 : _OptionPage(
                     key: ValueKey(options[at - 1].id),
@@ -3169,7 +3170,10 @@ class _OptionPage extends HookWidget {
         child: StillList.read(
           starts: starts,
           padding: inner,
-          child: StillItem(id: option.id, child: words),
+          child: StillItem(
+            id: option.id,
+            child: InColumn(child: words),
+          ),
         ),
       ),
     );
