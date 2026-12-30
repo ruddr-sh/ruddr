@@ -77,19 +77,13 @@ void main() {
 
       testWidgets(
         'when it opens in the panel and its page has told no title of its own yet, '
-        'then its bar names it How a decision opens, then its file, at v1.',
+        'then its bar names it How a decision opens, at v1, its file gone whole for want of room (A767).',
         (tester) async {
           await startWithPage(tester, backend, web);
 
           await openPageIn(tester);
 
-          expect(barWords(tester), [
-            'How a decision opens',
-            'index.html',
-            // Cut where the docked head has no room for it whole.
-            isNot('design/decisions'),
-            'v1',
-          ]);
+          expect(barWords(tester), ['How a decision opens', 'v1']);
         },
       );
 
@@ -163,8 +157,8 @@ void main() {
 
   testWidgets(
     'Given the threads page, docs/features/threads.md, a Markdown page whose first heading, Threads, the server saved as its title, in Design pages on the desktop, '
-    'when it opens docked in the panel, '
-    'then its bar reads Threads, threads.md whole, then docs/features, cut as it gives way first, and v1, in that order.',
+    'when it opens given the window, '
+    'then its bar reads Threads, threads.md, docs/features and v1, in that order.',
     (tester) async {
       await startWithPage(
         tester,
@@ -176,13 +170,12 @@ void main() {
         FakePageWeb(),
       );
 
-      await openPageIn(tester);
+      await openPageExpanded(tester);
 
       expect(barWords(tester), [
         'Threads',
         'threads.md',
-        // Cut where the docked head has no room for it whole.
-        isNot('docs/features'),
+        'docs/features',
         'v1',
       ]);
     },

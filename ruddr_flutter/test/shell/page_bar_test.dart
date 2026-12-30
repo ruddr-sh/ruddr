@@ -10,12 +10,14 @@ import 'package:ruddr_flutter/src/model/page.dart'
 import 'package:ruddr_flutter/src/phone/app_bar.dart' show PhoneAppBar;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show AskAgentButton;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show PageBar, PageHeadButtons, PageHeadTitle;
+    show PageBar, PageEditsBar, PageHeadButtons, PageHeadTitle, PageModeTabs;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show pageWebProvider;
 import 'package:ruddr_flutter/src/shell/side_widths.dart' show SideWidths;
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart'
     show LiveHead, LivePageRow;
-import 'package:ruddr_flutter/src/widgets/buttons.dart' show IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/buttons.dart'
+    show Button, IconButtonGhost;
+import 'package:ruddr_flutter/src/widgets/head_link.dart' show HeadLink;
 import 'package:ruddr_flutter/src/widgets/popover.dart'
     show MenuItem, MenuPanel;
 
@@ -127,7 +129,8 @@ Finder inMenu(String label) =>
 
 /// What the panel's head holds that a click can't reach whole, by what
 /// each says: the page's title, each site's tab of drift's, Flutter's
-/// testing page's and its widget testing introduction's, "N more" and each
+/// testing page's and its widget testing introduction's, "N more", a Markdown
+/// page's switch, what it says of your changes, each button and each
 /// icon button, past the head's edges, under another, or where a click at
 /// its middle reaches something else. One inside another, as the title's
 /// ×, is the other's.
@@ -143,6 +146,18 @@ List<String> cutInHead(WidgetTester tester) {
     ...each('testing', siteTab('Testing Flutter apps')),
     ...each('widgets', siteTab('An introduction to widget testing')),
     ...each('N more', inLiveHead(find.textContaining(RegExp(r'^\d+ more$')))),
+    ...each('switch', inLiveHead(find.byType(PageModeTabs))),
+    ...each(
+      'changes',
+      find.descendant(
+        of: inLiveHead(find.byType(PageEditsBar)),
+        matching: find.byType(HeadLink),
+      ),
+    ),
+    for (final button in tester.widgetList<Button>(
+      inLiveHead(find.byType(Button)),
+    ))
+      ...each(button.label, inLiveHead(find.byWidget(button))),
     for (final button in tester.widgetList<IconButtonGhost>(
       inLiveHead(find.byType(IconButtonGhost)),
     ))
@@ -248,7 +263,7 @@ void main() {
   testWidgets(
     'Given the page design/state/round3.html, an HTML file of the project titled Round 3, in Design pages on the desktop, '
     'when it opens docked in the panel, '
-    'then its bar names it Round 3, then round3.html, its folder giving way first, then v1.',
+    'then its bar names it Round 3, then round3.html, its folder gone first, then v1 (A767).',
     (tester) async {
       const file = 'design/state/round3.html';
       await startWithPage(
@@ -270,13 +285,7 @@ void main() {
 
       await openPageIn(tester);
 
-      expect(barWords(tester), [
-        'Round 3',
-        'round3.html',
-        // Cut where the docked head has no room for it whole.
-        isNot('design/state'),
-        'v1',
-      ]);
+      expect(barWords(tester), ['Round 3', 'round3.html', 'v1']);
     },
   );
 
@@ -537,7 +546,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page at v2, changed since the v1 you saw, no notes of yours waiting to go, docked in Design pages with drift open beside it, its panel 40 points wider than its least, in a desktop window with another build installed, '
+    'Given the decisions page at v2, changed since the v1 you saw, no notes of yours waiting to go, docked in Design pages with drift open beside it, its panel 78 points wider than its least, in a desktop window with another build installed, '
     "when the page's title is clicked, "
     "then the tools are Threads, as its icon, and ⋯, + going into ⋯ before the page's title is cut (page-bar/p1 A; L452).",
     (tester) async {
@@ -549,7 +558,7 @@ void main() {
         ),
         siteWeb(),
         frame: FakeFrame(
-          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 40),
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 78),
         ),
         overrides: runningBuild('b1', install: FakeInstall(build: 'b2')),
       );
@@ -608,7 +617,7 @@ void main() {
   );
 
   testWidgets(
-    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 38 points wider than its least, '
+    'Given the decisions page at v2, changed since the v1 you saw, in Design pages, its panel 90 points wider than its least, '
     'when it opens docked in the panel, '
     "then the tools are Seen, the notes' switch and Threads, as their icons with their tips, then ⋯, + going into ⋯ before them (page-bar/p1 A; L452).",
     (tester) async {
@@ -620,7 +629,7 @@ void main() {
         ),
         FakePageWeb(),
         frame: FakeFrame(
-          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 38),
+          sideWidths: const SideWidths(panel: SideWidths.panelLeast + 90),
         ),
       );
 

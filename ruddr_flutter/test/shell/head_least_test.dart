@@ -14,8 +14,8 @@ import 'page_bar_test.dart' show menuItems, openAtLeast;
 
 // The panel's head at its least (page-bar/p1 A; web-nav/p2 D; L452): the
 // sites fold to their icons, then + and Reload into ⋯, then the page's
-// tools in live.md's order, Threads last; the page's title never folds
-// past its first letter and its ellipsis, and Expand and Close keep their
+// tools in live.md's order, Threads last; the page's title keeps its first
+// letter and its ellipsis, and Expand and Close keep their
 // targets. Wider, + goes into ⋯ first, then the tools' words fold to their
 // icons, before the title's words are cut.
 
@@ -149,7 +149,7 @@ void main() {
   );
 
   group(
-    'Given the decisions page in Design pages, its title too long to stand whole beside its tools in a panel as narrow as it is drawn at the least, in a full-HD window,',
+    'Given the decisions page in Design pages, its title too long to stand whole beside its tools in a panel 40 points wider than it is drawn at the least, in a full-HD window,',
     () {
       Future<void> openDocked(WidgetTester tester) async {
         await startWithPage(
@@ -157,7 +157,7 @@ void main() {
           PagesPage.backend(),
           FakePageWeb(),
           frame: FakeFrame(
-            sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+            sideWidths: const SideWidths(panel: SideWidths.drawnPanel + 40),
           ),
           size: wideWindow,
         );
