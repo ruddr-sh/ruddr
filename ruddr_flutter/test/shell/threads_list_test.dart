@@ -962,29 +962,28 @@ void main() {
       },
     );
 
-    testWidgets("when you answer A context with no window in its box, "
-        'then its card stays under Waiting on you, where it stood.', (
-      tester,
-    ) async {
-      await showThreads(tester, backend);
-      final before = topOf(tester, Threaded.context);
-      final field = find.descendant(
-        of: boxIn(Threaded.context),
-        matching: find.byType(EditableText),
-      );
+    testWidgets(
+      "when you answer A context with no window in its box, "
+      'then its card stays under Waiting on you, its box where it stood (L748).',
+      (tester) async {
+        await showThreads(tester, backend);
+        final box = boxIn(Threaded.context);
+        final before = tester.getRect(box);
+        final field = find.descendant(
+          of: box,
+          matching: find.byType(EditableText),
+        );
 
-      await tester.enterText(field, 'Good, take it.');
-      await ctrlEnter(tester);
-      await settle(tester);
+        await tester.enterText(field, 'Good, take it.');
+        await ctrlEnter(tester);
+        await settle(tester);
 
-      expect(
-        (
-          top: topOf(tester, Threaded.context),
-          group: groupOf(tester, Threaded.context),
-        ),
-        (top: before, group: 'Waiting on you'),
-      );
-    });
+        expect(
+          (box: tester.getRect(box), group: groupOf(tester, Threaded.context)),
+          (box: before, group: 'Waiting on you'),
+        );
+      },
+    );
 
     testWidgets(
       "when Done until Clear all's card is open and the agent replies in it, "
@@ -1020,26 +1019,22 @@ void main() {
   testWidgets(
     "Given fifteen of Design pages' threads in the panel, the last, Part 12, open at its foot, "
     'when your reply of 40 lines comes in it, '
-    'then its foot stays where it stood in every frame, its head in sight.',
+    "then it comes up to show in half the list's view at least, its head in sight.",
     (tester) async {
       final backend = await showManyThreads(tester, to: 0);
       final scroll = threadsScroll(tester);
       scroll.jumpTo(scroll.maxScrollExtent);
       await tester.pump();
       await tapThenSettle(tester, cardOf(part(12)));
-      final before = tester.getRect(cardOf(part(12))).bottom;
 
       backend.writeToThread(part(12).id, [longReply]);
       await deliver(tester);
-      final seen = await eachFrame(
-        tester,
-        motionLimit,
-        () => tester.getRect(cardOf(part(12))).bottom,
-      );
+      await settle(tester);
 
+      final view = tester.getRect(threadsList);
       expect(
-        [seen.where((at) => (at - before).abs() > .5), topOf(tester, part(12))],
-        [isEmpty, greaterThanOrEqualTo(tester.getRect(threadsList).top)],
+        topOf(tester, part(12)),
+        inInclusiveRange(view.top, view.center.dy),
       );
     },
   );
@@ -1079,8 +1074,8 @@ void main() {
 
   testWidgets(
     'Given Design pages with A context with no window whole in its card, a long reply of yours in it, and the pointer resting on its head, '
-    'when the wheel turns its messages to their end, '
-    "then its box shows whole, above the panel's own.",
+    'when the wheel turns until its box comes into sight, '
+    "then the box shows whole, above the panel's own.",
     (tester) async {
       final backend = Threaded.backend();
       await startThreaded(tester, backend);
@@ -1093,19 +1088,17 @@ void main() {
       await tester.pump(Motion.cardRest);
       await settle(tester);
 
-      for (var notch = 0; notch < 10; notch++) {
-        await turnWheel(
-          tester,
-          tester.getCenter(cardOf(Threaded.context)),
-          200,
-        );
+      final box = boxIn(Threaded.context);
+      final foot = tester.getRect(threadsList).bottom;
+      for (
+        var notch = 0;
+        notch < 20 && tester.getRect(box).bottom > foot;
+        notch++
+      ) {
+        await turnWheel(tester, tester.getCenter(threadsList), 100);
+        await settle(tester);
       }
-      await settle(tester);
 
-      final box = find.descendant(
-        of: cardOf(Threaded.context),
-        matching: find.byType(ThreadBox),
-      );
       final shown = tester.getRect(box);
       expect(
         (

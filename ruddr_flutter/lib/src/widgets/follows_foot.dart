@@ -45,7 +45,9 @@ bool atFoot(ScrollMetrics metrics) => metrics.axisDirection == AxisDirection.up
 /// right ([JumpButton]; chat.md, *Scrolled up*): once the view has left the
 /// foot, and with its dot once what calls you came in since it stood there
 /// ([calls]), by the chat's rule ([arrivedCalls]). A press takes the view
-/// there, a jump then a glide ([WheelGlidePosition.glideToFoot]).
+/// there, a jump then a glide ([WheelGlidePosition.glideToFoot]). In a list
+/// that scrolls it, as tall as what it holds, it has no foot to leave: the list
+/// shows the same button over itself ([LatestOver]).
 ///
 /// What you send from its box ([sends]) takes the view there the same way
 /// wherever it had stood at its foot and you haven't scrolled since (A579):
@@ -138,6 +140,9 @@ class FollowsFoot extends StatefulWidget {
   final EdgeInsetsGeometry? padding;
   final Widget? child;
   final List<Widget>? slivers;
+
+  /// How far in from its foot and its side To the latest stands.
+  static const jumpInset = 8.0;
 
   @override
   State<FollowsFoot> createState() => _FollowsFootState();
@@ -386,7 +391,7 @@ class _FollowsFootState extends State<FollowsFoot> {
       fit: StackFit.passthrough,
       children: [
         ThumbFoot(
-          room: JumpButton.footOf(context, above: _jumpInset),
+          room: JumpButton.footOf(context, above: FollowsFoot.jumpInset),
           child: ThreadKeyboard(child: view),
         ),
         // At its foot's right, over what it holds, as the chat's waits
@@ -395,8 +400,8 @@ class _FollowsFootState extends State<FollowsFoot> {
         // and goes from then on.
         if (_built)
           Positioned(
-            right: _jumpInset,
-            bottom: _jumpInset,
+            right: FollowsFoot.jumpInset,
+            bottom: FollowsFoot.jumpInset,
             child: JumpButton(
               glyph: Glyphs.chevronsDown,
               label: 'To the latest',
@@ -408,9 +413,6 @@ class _FollowsFootState extends State<FollowsFoot> {
       ],
     );
   }
-
-  /// How far in from its foot and its side To the latest stands.
-  static const _jumpInset = 8.0;
 }
 
 /// The platform's scrolling, which, at the foot as what's in the view or the

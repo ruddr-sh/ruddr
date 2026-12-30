@@ -45,8 +45,10 @@ import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/head_link.dart';
+import '../widgets/in_view.dart';
 import '../widgets/in_column.dart';
 import '../widgets/labeled_field.dart';
+import '../widgets/latest_over.dart';
 import '../widgets/least_height.dart' show GiveWay;
 import '../widgets/marked_words.dart';
 import '../widgets/own_menu.dart';
@@ -321,8 +323,8 @@ class ThreadRenameAsk extends Notifier<ChatThreadId?> {
 /// and its agent's calls name it by, stays. One on words you selected shows
 /// them quoted in its title's place ([onWordsLabel]; docs.md, *A note on
 /// words*), and its field renames its title all the same. One that doesn't
-/// [renames] shows it alone, as a card at rest in a chat's Threads, which a
-/// click anywhere on opens (small-r3/p1 A).
+/// [renames] shows it alone, as a card that isn't open, which a click anywhere
+/// on opens (small-r3/p1 A; L748).
 class ThreadTitle extends ConsumerWidget {
   const ThreadTitle({
     super.key,
@@ -1335,12 +1337,17 @@ const threadsApart = 10.0;
 /// A card rests at its line, Waiting on you's open, and a click or a tap
 /// opens one whole; nothing opens as the pointer passes, and nothing moves
 /// by itself ([heldPlacesProvider]). In the side panel, one opens where you
-/// clicked it and comes into sight as it opens ([SliverStillList]), no taller
-/// than the panel's room, its thread scrolling in it. You're in it from
-/// there, and the one you were in stays open, its ring gone, so that nothing
+/// clicked it and comes into sight as it opens ([SliverStillList]). You're in
+/// it from there, and the one you were in stays open, its ring gone, so that nothing
 /// over the one you clicked moves ([SidePanel.threadsOpen]; small-r3/p2 A). A
 /// click on any that stands open folds that one alone, and one on the ground
 /// around the cards the one you're in. The phone opens one at a time.
+///
+/// A thread's card stands as tall as what it holds, in either, and the list
+/// scrolls it; its box takes no more than the view ([_CardsView]). The chat's
+/// To the latest stands over the list for the one you're in ([LatestOver]). A new
+/// thread's on the desktop is no taller than the view, its box, which has the
+/// cursor, in sight.
 class _ThreadCards extends HookConsumerWidget {
   const _ThreadCards({
     required this.chat,
@@ -1407,10 +1414,12 @@ class _ThreadCards extends HookConsumerWidget {
         : ThreadCardLook.line;
     // The room around a group's head, which the gap under it adds to.
     final head = EdgeInsets.fromLTRB(2, phone ? 10 : 8, 2, 0);
-    // Its cards, each as [carded] stands it in its list, by its key there.
+    // Its cards, each as [carded] stands it in its list, by its key there, a
+    // new thread's [newMost] tall at the most.
     List<Widget> cards(
-      Widget Function(Key key, Widget card, {required bool stays}) carded,
-    ) => [
+      Widget Function(Key key, Widget card, {required bool stays}) carded, {
+      double newMost = double.infinity,
+    }) => [
       // A new thread's card stands under New, over the others, a head as a
       // group's with no count (design page 73's #chat-c `.grp`).
       if (replies.isNotEmpty)
@@ -1419,13 +1428,16 @@ class _ThreadCards extends HookConsumerWidget {
         carded(
           stays: true,
           _replyKey(each),
-          _InNewThread(
-            box: replyInThreadDraft(chat, each.from, each.words),
-            child: ReplyCard(
-              chat: chat,
-              from: each.from,
-              quoted: each.words,
-              focused: each == reply,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: newMost),
+            child: _InNewThread(
+              box: replyInThreadDraft(chat, each.from, each.words),
+              child: ReplyCard(
+                chat: chat,
+                from: each.from,
+                quoted: each.words,
+                focused: each == reply,
+              ),
             ),
           ),
         ),
@@ -1460,6 +1472,14 @@ class _ThreadCards extends HookConsumerWidget {
     final found = useMemoized(FoundRows.new)
       ..looks(finding: finding, left: leftAt);
     final column = Sizes.of(context).threadColumn;
+    final latest = useMemoized(LatestBelow.new);
+    useEffect(() => latest.dispose, [latest]);
+    // The card you're in, while the list has it: Find and the filter leave it
+    // out, you being in it still.
+    final listed = parts.any(
+      (part) => part.$2.any((each) => each.id == focused),
+    );
+    latest.isIn(reply == null && listed ? focused : null);
     // The threads it lists are read as it lists them, though it builds the
     // cards in sight alone (A719): their last words stand in each card as that
     // scrolls in, and Find looks in them from its first letter.
@@ -1477,7 +1497,7 @@ class _ThreadCards extends HookConsumerWidget {
         ? null
         : reply != null
         ? _newHead
-        : parts.any((part) => part.$2.any((each) => each.id == focused))
+        : listed
         ? _threadKey(focused!)
         : null;
     final opens = useRef(true);
@@ -1553,104 +1573,108 @@ class _ThreadCards extends HookConsumerWidget {
                       ),
                     ),
             ),
-      body: phone
-          // A card's box takes no more than its view, and scrolls the rest
-          // (L647).
-          ? LayoutBuilder(
-              builder: (context, room) => _CardsView(
-                boxMost: math.max(
-                  0,
-                  room.maxHeight -
-                      _around.bottom -
-                      ThreadCardBody.threadPadding.bottom,
-                ),
-                child: GlideScrollView.slivers(
-                  key: ValueKey(found.returns),
-                  bars: BarsAt.both,
-                  spot: spot,
-                  slivers: [
-                    SliverCentredColumn(
-                      padding: _around,
-                      column: column,
-                      sliver: listOf(
-                        cards(
-                          (key, card, {required stays}) =>
-                              _Carded(key: key, stays: stays, child: card),
-                        ),
-                        gap: marginGap,
-                        height: room.maxHeight,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : LayoutBuilder(
-              builder: (context, room) {
-                final onGround = shows is ThreadList
-                    ? null
-                    : () => ref
-                          .read(sidePanelProvider.notifier)
-                          .showThreads(const ThreadList());
-                return GlideScrollView.slivers(
-                  key: ValueKey(found.returns),
-                  bars: BarsAt.both,
-                  spot: spot,
-                  slivers: [
-                    SliverGround(
-                      onTap: onGround,
-                      sliver: SliverCentredColumn(
-                        padding: _around,
-                        column: column,
-                        sliver: SliverStillList(
-                          open: reply != null
-                              ? _replyKey(reply)
-                              : focused == null
-                              ? null
-                              : _threadKey(focused),
-                          whole: {
-                            for (final each in replies) _replyKey(each),
-                            if (reply == null)
-                              for (final thread in whole) _threadKey(thread),
-                          },
-                          reads: reads,
-                          cards: {
-                            for (final each in replies) _replyKey(each),
-                            for (final (_, group) in parts)
-                              for (final thread in group) _threadKey(thread.id),
-                          },
-                          of: (shown, finding),
-                          view: room.maxHeight,
+      body: LayoutBuilder(
+        builder: (context, room) {
+          final onGround = phone || shows is ThreadList
+              ? null
+              : () => ref
+                    .read(sidePanelProvider.notifier)
+                    .showThreads(const ThreadList());
+          return _CardsView(
+            boxMost: math.max(
+              0,
+              room.maxHeight -
+                  _around.bottom -
+                  ThreadCardBody.threadPadding.bottom,
+            ),
+            latest: latest,
+            child: LatestOver(
+              latest: latest,
+              width: room.maxWidth,
+              padding: _around,
+              column: column,
+              child: GlideScrollView.slivers(
+                key: ValueKey(found.returns),
+                bars: BarsAt.both,
+                spot: spot,
+                slivers: phone
+                    ? [
+                        SliverCentredColumn(
                           padding: _around,
-                          sliver: (still) => listOf(
+                          column: column,
+                          sliver: listOf(
                             cards(
-                              (key, card, {required stays}) => StillItem(
-                                key: key,
-                                id: key,
-                                still: still,
-                                child: _Carded(stays: stays, child: card),
-                              ),
+                              (key, card, {required stays}) =>
+                                  _Carded(key: key, stays: stays, child: card),
                             ),
-                            gap: threadsApart,
+                            gap: marginGap,
                             height: room.maxHeight,
-                            still: still,
                           ),
                         ),
-                      ),
-                    ),
-                    // What a short list leaves of the view is its ground too.
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        onTap: onGround,
-                      ),
-                    ),
-                  ],
-                );
-              },
+                      ]
+                    : [
+                        SliverGround(
+                          onTap: onGround,
+                          sliver: SliverCentredColumn(
+                            padding: _around,
+                            column: column,
+                            sliver: SliverStillList(
+                              open: reply != null
+                                  ? _replyKey(reply)
+                                  : focused == null
+                                  ? null
+                                  : _threadKey(focused),
+                              whole: {
+                                for (final each in replies) _replyKey(each),
+                                if (reply == null)
+                                  for (final thread in whole)
+                                    _threadKey(thread),
+                              },
+                              reads: reads,
+                              cards: {
+                                for (final each in replies) _replyKey(each),
+                                for (final (_, group) in parts)
+                                  for (final thread in group)
+                                    _threadKey(thread.id),
+                              },
+                              of: (shown, finding),
+                              padding: _around,
+                              sliver: (still) => listOf(
+                                cards(
+                                  newMost: math.max(
+                                    0,
+                                    room.maxHeight - _around.vertical,
+                                  ),
+                                  (key, card, {required stays}) => StillItem(
+                                    key: key,
+                                    id: key,
+                                    still: still,
+                                    child: _Carded(stays: stays, child: card),
+                                  ),
+                                ),
+                                gap: threadsApart,
+                                height: room.maxHeight,
+                                still: still,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // What a short list leaves of the view is its ground
+                        // too.
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            excludeFromSemantics: true,
+                            onTap: onGround,
+                          ),
+                        ),
+                      ],
+              ),
             ),
+          );
+        },
+      ),
     );
   }
 }
@@ -1671,26 +1695,33 @@ class _Carded extends HookWidget {
   }
 }
 
-/// The view a chat's cards scroll in on the phone, where a card's box takes
-/// [boxMost] at the most, what the view holds of it (L647).
+/// The view a chat's cards scroll in, where a card's box takes [boxMost] at
+/// the most, what the view holds of it (L647), and the one you're in tells
+/// [latest] where its newest message stands.
 class _CardsView extends InheritedWidget {
-  const _CardsView({required this.boxMost, required super.child});
+  const _CardsView({
+    required this.boxMost,
+    required this.latest,
+    required super.child,
+  });
 
   final double boxMost;
+  final LatestBelow latest;
 
-  static double? boxMostOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<_CardsView>()?.boxMost;
+  static _CardsView? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CardsView>();
 
   @override
-  bool updateShouldNotify(_CardsView oldWidget) => boxMost != oldWidget.boxMost;
+  bool updateShouldNotify(_CardsView oldWidget) =>
+      boxMost != oldWidget.boxMost || latest != oldWidget.latest;
 }
 
 /// A thread's card (design page 11's `.tc`): the margin's one card
 /// ([MarginThreadCard]; threads.md, *One core*; A187) with a chat's
 /// thread's parts. Its head: its topic, how many replies and when, a dot for
 /// one you haven't read. Open, its messages, each earlier one a line, and its
-/// box, in half the room; whole, in all of it, with who resolved it once
-/// resolved, its head's Resolve and Open in the panel shown; or at its line, with its last words under it in the
+/// box, in half the room where cards pile, as a margin's; whole, in all of it,
+/// with who resolved it once resolved, its head's Resolve and Open in the panel shown; or at its line, with its last words under it in the
 /// chat's Threads ([_LastWords]). Its messages are the chat's in a
 /// page note's look ([ThreadNote]), a dot before each reply you hadn't read
 /// as it showed whole ([useUnreadMarks]), what its turns ran folded as the
@@ -1752,6 +1783,23 @@ class ThreadCard extends HookConsumerWidget {
     // shows them at once; its body reads it once it shows them whole.
     ref.listen(chatThreadItemsProvider((chat, thread.id)), (_, _) {});
     final inPanel = onFocus == null;
+    // Whether a click on it folds it: in a margin, where it stands open or
+    // whole under the pointer before you're in it, only once you are.
+    final open = inPanel ? whole : focused;
+    // In the chat's Threads, whose list holds what you read and write still, its
+    // height glides as it opens from its line or folds to it, and as its
+    // messages come.
+    final glidesOn = !inPanel
+        ? null
+        : (
+            line: look == ThreadCardLook.line,
+            loaded: ref.watch(
+              chatThreadItemsProvider((
+                chat,
+                thread.id,
+              )).select((items) => items.loaded),
+            ),
+          );
     void focus() {
       if (focused) return;
       if (onFocus case final onFocus?) return onFocus();
@@ -1780,6 +1828,7 @@ class ThreadCard extends HookConsumerWidget {
       thread: thread,
       look: look,
       actions: whole,
+      renames: open,
       inPanel: inPanel,
       onResolve: onResolve,
     );
@@ -1795,9 +1844,10 @@ class ThreadCard extends HookConsumerWidget {
       label: 'Thread ${thread.topic}',
       look: look,
       focused: focused,
-      open: inPanel ? whole : null,
+      open: open,
       raised: raised,
       boxed: boxed,
+      glidesOn: glidesOn,
       onOpen: focus,
       onFold: fold,
       darkens: inPanel && FormFactor.of(context) != FormFactor.phone,
@@ -2060,15 +2110,16 @@ String threadLinesLabel(FilesLines lines) => lines.first == lines.last
 /// A card's head (`.tc-h`, [CardHead]): its thread's icon, a check once
 /// resolved, its topic, and how many replies and when, a dot before them
 /// while one is unread; with [actions], Resolve while it is open and,
-/// [inPanel], Open in the panel. Its title renames on a click, in the
-/// chat's Threads once the card is open, and its icons take theirs, never
-/// its card's ([OwnClick]).
+/// [inPanel], Open in the panel. Its title [renames] on a click once the
+/// card is open, and its icons take theirs, never its card's ([OwnClick]); the
+/// click that opens the card only opens it, on its title too (L748).
 class _CardHead extends ConsumerWidget {
   const _CardHead({
     required this.chat,
     required this.thread,
     required this.look,
     required this.actions,
+    required this.renames,
     this.inPanel = true,
     this.onResolve,
   });
@@ -2077,6 +2128,7 @@ class _CardHead extends ConsumerWidget {
   final ChatThread thread;
   final ThreadCardLook look;
   final bool actions;
+  final bool renames;
   final bool inPanel;
   final VoidCallback? onResolve;
 
@@ -2089,7 +2141,6 @@ class _CardHead extends ConsumerWidget {
         : repliesLabel(thread.replies);
     final before = replies.isEmpty ? '' : '$replies · ';
     final panel = ref.read(sidePanelProvider.notifier);
-    final renames = !inPanel || look == ThreadCardLook.whole;
     final title = ThreadTitle(
       chat: chat,
       thread: thread,
@@ -2109,7 +2160,7 @@ class _CardHead extends ConsumerWidget {
       ),
       // One on words you selected quotes them in its topic's place (docs.md,
       // *A note on words*), its line in the chat keeping the topic.
-      title: renames ? OwnClick(opens: true, child: title) : title,
+      title: renames ? OwnClick(child: title) : title,
       stands: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2387,8 +2438,9 @@ Future<void> _starts(
 /// [whole], in all its room, under them the line of a turn its agent runs in
 /// it ([LiveLine]), a band saying who resolved it once resolved, the box
 /// while [boxed], and [foot] under it; its replies are read while it [reads]
-/// them. While they're on their way, its agent's face heads them, and they rise in under it as
-/// it leaves ([useThreadFace]).
+/// them, once the newest showed to its foot ([_StandsInView]). While they're on
+/// their way, its agent's face heads them, and they rise in under it as it
+/// leaves ([useThreadFace]).
 class _CardBody extends HookConsumerWidget {
   const _CardBody({
     required this.chat,
@@ -2439,14 +2491,26 @@ class _CardBody extends HookConsumerWidget {
       ...notes,
       ...live,
     ], middle: false);
+    final newest = newReplyOf(thread, items);
+    final seen = useState<String?>(null);
+    // Its newest reply waits to be seen. One that its title says, and no message
+    // of its own, stands in sight with that.
+    final waits =
+        newest != null &&
+        seen.value != newest &&
+        (held.contains(newest) || notes.any((note) => _saysIn(note, newest)));
     // It is read once it shows whole with its agent's words up to its
-    // latest drawn, never before you could see them, nor while they wait
-    // below what you read, nor while you're away or it's off show (A450).
-    final toRead = reads && seesLatest && thread.unread;
+    // latest drawn, and that one was in sight to its foot, never before you
+    // could see them, nor while they wait below what you read, nor while
+    // you're away or it's off show (A450).
+    final sees = seesLatest && !waits;
+    final toRead = reads && sees && thread.unread;
     final read = useSeen(listens: toRead) && toRead;
-    useReadThread(ref, thread, reads: read, open: reads, drawn: seesLatest);
+    useReadThread(ref, thread, reads: read, open: reads, drawn: sees);
     final unread = {...unreadRepliesOf(thread, items), ...marks};
     final find = ref.watch(threadsFindProvider(chat)).trim();
+    final view = _CardsView.maybeOf(context);
+    final last = notes.whereType<ThreadNote>().lastOrNull;
     return ThreadCardBody(
       padding: padding,
       head: head,
@@ -2463,8 +2527,25 @@ class _CardBody extends HookConsumerWidget {
               ),
               // Find leads to it, whose words it holds.
               shown: find.isNotEmpty && findsIn(find, [note.words]),
-              around: (drawn) =>
-                  RisesIn(rise: (each as RisesIn).rise, child: drawn),
+              around: (drawn) => RisesIn(
+                rise: (each as RisesIn).rise,
+                child: _StandsInView(
+                  reply: reads && waits && _saysIn(note, newest)
+                      ? newest
+                      : null,
+                  onSeen: (reply) => seen.value = reply,
+                  onStands: !inIt || view == null || !identical(note, last)
+                      ? null
+                      : (share, message) => view.latest.stands(
+                          thread.id,
+                          share,
+                          message: message,
+                          at: context,
+                          news: waits,
+                        ),
+                  child: drawn,
+                ),
+              ),
             ),
             _ => CardEntry(each),
           },
@@ -2486,7 +2567,7 @@ class _CardBody extends HookConsumerWidget {
             ),
       box: !boxed
           ? null
-          : switch (_CardsView.boxMostOf(context)) {
+          : switch (view?.boxMost) {
               final most? => ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: most),
                 child: BoxInRoom(
@@ -2498,6 +2579,96 @@ class _CardBody extends HookConsumerWidget {
       foot: foot,
     );
   }
+}
+
+/// Whether [note] draws message [id] of a thread's.
+bool _saysIn(Widget note, String? id) =>
+    note is ThreadNote && note.bubble.blocks.any((block) => block.id == id);
+
+/// [child], a message of a thread's card, as it stands in every view that scrolls
+/// it ([InView]): its card's, and the list's its card stands in, which scrolls a
+/// card taller than the view (L748). It tells [onSeen] of [reply], the newest in
+/// it and new to you, once its foot, the message's own, stands in sight: one that
+/// comes opens in from nothing, on its foot, over [Motion.medium], in sight at
+/// first wherever it ends, so it's looked for once it stands whole. And it tells
+/// [onStands] wherever it goes, the newest message of the card you're in. Null
+/// for neither.
+class _StandsInView extends StatefulWidget {
+  const _StandsInView({
+    required this.reply,
+    required this.onSeen,
+    required this.onStands,
+    required this.child,
+  });
+
+  final String? reply;
+  final ValueChanged<String> onSeen;
+  final void Function(ViewShare share, BuildContext message)? onStands;
+  final Widget child;
+
+  @override
+  State<_StandsInView> createState() => _StandsInViewState();
+}
+
+class _StandsInViewState extends State<_StandsInView>
+    with SingleTickerProviderStateMixin {
+  late final _opens = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) setState(() {});
+    });
+
+  /// The reply [_opens] last turned for.
+  String? _reply;
+
+  void _comes() {
+    if (widget.reply == _reply) return;
+    _reply = widget.reply;
+    if (_reply != null) unawaited(_opens.forward(from: 0));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _opens.duration = Motion.of(context).medium;
+    _comes();
+  }
+
+  @override
+  void didUpdateWidget(_StandsInView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _comes();
+  }
+
+  @override
+  void dispose() {
+    _opens.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reply = _opens.isCompleted ? widget.reply : null;
+    final onStands = widget.onStands;
+    return InView(
+      reads: reply != null || onStands != null,
+      everyView: true,
+      onRead: (share) {
+        onStands?.call(share, context);
+        if (reply != null && share.foot) widget.onSeen(reply);
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// The newest reply of [thread] among [items] while it's new to you: come since
+/// you last read it, as the thread's row says, or while it showed, which that
+/// may not say yet; null for none.
+String? newReplyOf(ChatThread thread, Thread items) {
+  final newest = _sinceYours(thread, items).lastOrNull;
+  final read = thread.readAt;
+  if (newest == null || read != null && !newest.at.isAfter(read)) return null;
+  return thread.unread || items.arrived.contains(newest.id) ? newest.id : null;
 }
 
 /// The replies of [thread] you haven't read, among [items], its messages

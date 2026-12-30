@@ -246,9 +246,6 @@ void main() {
       expect(moved, 0);
       expect(selected, _partOfOneLine);
     },
-    // The card grows by a line as the pointer comes over it once it's scrolled
-    // out of sight in part: mended in the next part, L748.
-    skip: true,
   );
 
   testWidgets(

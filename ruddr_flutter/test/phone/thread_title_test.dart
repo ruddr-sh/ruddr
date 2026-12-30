@@ -5,13 +5,24 @@ import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/phone/app_bar.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart' show PanelKind;
 import 'package:ruddr_flutter/src/shell/message_frame.dart';
 
 import '../shell/thread_title_test.dart'
-    show messageIn, noThreadYet, question, shownIn, startUntitled;
+    show
+        clickTitle,
+        messageIn,
+        noThreadYet,
+        openedIn,
+        question,
+        shownIn,
+        startUntitled,
+        titleFieldOf;
 import '../support/app.dart';
 import '../support/motion.dart';
+import '../support/pages.dart' show goThrough;
 import '../support/semantics.dart';
+import '../support/thread_fixtures.dart';
 import '../support/threads.dart';
 
 // A thread's title on the phone (threads.md, *A title that holds its first
@@ -144,6 +155,47 @@ void main() {
               messages: messagesOnScreen(question),
             ),
             (asked: (thread.id, 'Random tabs'), bar: 1, messages: 1),
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    "Given Design pages' Threads on the phone, Pause beside the name's card at rest in them,",
+    () {
+      Future<void> open(WidgetTester tester) async {
+        await startThreadedPhone(tester, Threaded.backend());
+        await goThrough(tester, PanelKind.threads);
+        await settle(tester);
+      }
+
+      testWidgets("when the card's title is tapped, "
+          'then the card opens, its title no field (L748).', (tester) async {
+        await open(tester);
+
+        await clickTitle(tester, Threaded.pause);
+        await settle(tester);
+
+        expect(openedIn(tester, Threaded.pause), (open: true, fields: 0));
+      });
+
+      testWidgets(
+        "when the card's title is tapped, and tapped again once the card is open, "
+        'then the title turns into a field holding it (L748).',
+        (tester) async {
+          await open(tester);
+
+          await clickTitle(tester, Threaded.pause);
+          await settle(tester);
+          await clickTitle(tester, Threaded.pause);
+
+          expect(
+            tester
+                .widget<EditableText>(titleFieldOf(Threaded.pause))
+                .controller
+                .text,
+            Threaded.pause.topic,
           );
         },
       );

@@ -22,13 +22,20 @@ import 'written_field.dart';
 ///   past the view's top. Any you fold keeps its head where it stood, and
 ///   those below close up to it.
 /// - What grows, comes or goes above the one you're in, [open], moves the
-///   scroll in its place. As a reply grows it, it grows down within the room
-///   under its head, its thread following its own foot, so that neither its
-///   head nor its box moves (L310); one too short to read it in grows to half
-///   the view, its foot kept in sight. With you in none in sight, the first
-///   one in sight stays so, but for a list at its top, which stays at its
-///   top.
-/// - None stands taller than the [view], where it's given one.
+///   scroll in its place. As a reply grows it, it grows down from its head,
+///   which stays (L310); one too low in the view to read it in comes up, its
+///   foot in sight, until it shows in half the view. With you in none in
+///   sight, the first one in sight stays so, but for a list at its top, which
+///   stays at its top.
+/// - The box you write in stays before them all, in a card of any height, what
+///   comes above it growing up (A721); its card's foot stays in sight as it
+///   grows.
+/// - A press of yours that opens or folds something in a card, as an earlier
+///   message its line or with Alt them all, keeps what you pressed where it
+///   stands before that while it moves ([StillOpens]); so does one that puts
+///   you in the card, which then brings nothing more of itself into sight.
+/// - One taller than the view scrolls with the list. One you fold with its
+///   head scrolled away keeps its foot where it stood until its head shows.
 /// - Another list in its place, as another filter's, [of], starts plain.
 ///
 /// It moves the scroll as it's laid out, in the same frame, so that nothing
@@ -50,7 +57,6 @@ class StillList extends StatefulWidget {
     this.reads = false,
     required this.cards,
     required this.of,
-    this.view,
     this.padding = EdgeInsets.zero,
     required this.child,
   }) : _blocks = false,
@@ -94,8 +100,7 @@ class StillList extends StatefulWidget {
        whole = const {},
        reads = false,
        cards = const {},
-       of = StillList,
-       view = null;
+       of = StillList;
 
   /// Whether it holds blocks you read, rather than cards.
   final bool _blocks;
@@ -140,12 +145,6 @@ class StillList extends StatefulWidget {
   /// What it lists, compared as it's built again.
   final Object of;
 
-  /// How tall its scroll's view is; null for a list that opens none of its
-  /// cards, as a team's rows, which reads it off its scroll as it's laid out.
-  /// So nothing above it has to build as its room changes, and a card that
-  /// builds lays out nothing around it (A507).
-  final double? view;
-
   /// The room its scroll keeps around it.
   final EdgeInsets padding;
 
@@ -157,7 +156,6 @@ class StillList extends StatefulWidget {
     reads: reads,
     cards: cards,
     of: of,
-    view: view,
     padding: padding,
   );
 
@@ -510,10 +508,6 @@ class _RenderStillList extends RenderProxyBox
   var _over = 0.0;
   var _started = 0.0;
 
-  /// How tall [item] stands at the most.
-  double mostOf(_RenderStillItem item) =>
-      _cards?.mostOf(item.id) ?? double.infinity;
-
   /// How tall its view is, as its scroll last stood.
   double get _view => position.hasViewportDimension
       ? position.viewportDimension
@@ -539,15 +533,15 @@ class _RenderStillList extends RenderProxyBox
     }
   }
 
+  /// No card of a column has a box to write in.
   @override
-  void laysOut({bool cards = false}) {
-    if (cards) {
-      for (final item in _items) {
-        item.markNeedsLayout();
-      }
-    }
-    markNeedsLayout();
-  }
+  PartIn? get written => null;
+
+  @override
+  double? downIn(PartIn part) => null;
+
+  @override
+  void laysOut() => markNeedsLayout();
 
   /// It scrolled: the room under its cards goes as they come down to it, and
   /// what you read is another.
@@ -822,6 +816,10 @@ class _RenderStillList extends RenderProxyBox
 /// Where a card stands down its list's scroll, as it was last laid out.
 typedef CardPlace = ({double top, double foot});
 
+/// A [part] of a [card], by what draws it: the box you write in, or what a press
+/// of yours opens something in.
+typedef PartIn = ({Object card, RenderObject part});
+
 /// What a list tells [StillCards] of its cards, each by its id.
 abstract interface class CardPlaces {
   /// Where [card] stands, as it was last laid out, or, for one a list hasn't
@@ -831,9 +829,15 @@ abstract interface class CardPlaces {
   /// Those it built, where they stand.
   Iterable<(Object, CardPlace)> get laidOut;
 
-  /// Lays the list out again, and with [cards] each of its cards, as how tall
-  /// they may stand changed.
-  void laysOut({bool cards});
+  /// The box you write in, with its card, in sight as they were last laid out;
+  /// null for none.
+  PartIn? get written;
+
+  /// How far down its card [part] was last laid out; null once it's gone.
+  double? downIn(PartIn part);
+
+  /// Lays the list out again.
+  void laysOut();
 }
 
 /// What a still list's cards are, as it's built: [StillList]'s own words.
@@ -843,13 +847,13 @@ typedef HeldCards = ({
   bool reads,
   Set<Object> cards,
   Object of,
-  double? view,
   EdgeInsets padding,
 });
 
-/// Where a card's head stood in the view before a layout, whether it was in
-/// sight, and how much room the view had under its foot, with that in sight.
-typedef _CardStood = ({double? at, bool head, double? under});
+/// Where a card's head and its foot stood in the view before a layout, whether
+/// the head was in sight, and how much room the view had under the foot, with
+/// that in sight.
+typedef _CardStood = ({double? at, double? foot, bool head, double? under});
 
 /// Which of a list's cards stays where it stands in the view as the list is
 /// laid out, and where its scroll goes for that (threads.md, *Nothing opens as
@@ -882,16 +886,6 @@ final class StillCards {
 
   CardPlaces? places;
 
-  /// Its cards that a [SliverStillList] built.
-  final _items = <_RenderStillItem>{};
-
-  /// Lays out each of those again, no taller than [mostOf].
-  void laysOutCards() {
-    for (final item in _items) {
-      item.markNeedsLayout();
-    }
-  }
-
   HeldCards _held;
   set held(HeldCards value) {
     final was = _held;
@@ -908,9 +902,8 @@ final class StillCards {
       _folded = folded.where(value.cards.contains).firstOrNull;
       _plain = _folded == null && value.open == null;
     }
-    if (value.view != was.view || value.padding != was.padding) {
-      places?.laysOut(cards: true);
-    } else if (value.open != was.open ||
+    if (value.padding != was.padding ||
+        value.open != was.open ||
         !setEquals(value.whole, was.whole) ||
         value.reads != was.reads ||
         !setEquals(value.cards, was.cards)) {
@@ -931,6 +924,10 @@ final class StillCards {
   /// The card you folded last, which stays where it stands until you scroll.
   Object? _folded;
 
+  /// What a press of yours opens or folds something in, as an earlier message
+  /// its line, in its card, while that moves ([StillOpens]).
+  PartIn? _pressed;
+
   /// Whether it moves as any list does, until you open one or scroll it: as
   /// it comes, its cards still reading what they hold and its scroll going
   /// where you left it; as it lists something else; or as the open one
@@ -946,29 +943,27 @@ final class StillCards {
   /// How tall its view was as it was last laid out.
   double? _viewed;
 
-  /// How tall the open card grows at the most, standing whole in sight; null
-  /// for as tall as any.
+  /// How much of the open card, whole in sight, its foot is followed to show
+  /// as it grows; null for none.
   double? _grows;
 
-  /// How tall [card] stands at the most.
-  double mostOf(Object card) => switch (_grows) {
-    final grows? when card == _held.open => grows,
-    _ => _most,
-  };
-  double get _most =>
-      math.max(0, (_held.view ?? double.infinity) - _held.padding.vertical);
+  /// The part of a card that stays in the layout under way, what you pressed,
+  /// else the box you write in, and how far down its card it stood; null for
+  /// neither.
+  PartIn? _part;
+  var _down = 0.0;
 
-  /// How tall its view is: as it's given, or as its scroll last stood.
-  double get _view =>
-      _held.view ??
-      (position.hasViewportDimension
-          ? position.viewportDimension
-          : double.infinity);
+  /// How tall its view is, as its scroll last stood.
+  double get _view => position.hasViewportDimension
+      ? position.viewportDimension
+      : double.infinity;
 
   CardPlace? _placeOf(Object? card) =>
       card == null ? null : places?.placeOf(card);
 
   void _opens() {
+    // You're in it by a press on a part of it, which stays under your pointer.
+    if (_pressed?.card == _held.open) return letGo();
     final top = _placeOf(_held.open)?.top;
     _openedAt = top != null && position.hasPixels
         ? top - position.pixels
@@ -997,33 +992,51 @@ final class StillCards {
 
   /// Where [card]'s head stood in the view with the scroll at [pixels], as it
   /// was last laid out, and what of it was in sight, which stays in sight:
-  /// its head and its foot, both for one that opens. Its foot by the room under
-  /// it in the view, no more than the list's own: a list that builds those in
-  /// sight alone is laid out at each step of a scroll, which goes on past it.
+  /// its head and its foot, both for one that opens, its foot alone for one you
+  /// write in, and neither for one you pressed. Its foot by the room under it in
+  /// the view, no more than the list's own: a list that builds those in sight
+  /// alone is laid out at each step of a scroll, which goes on past it. The foot
+  /// is followed for what comes, with the head in sight too, and never for what
+  /// you open in it.
   _CardStood _stoodOf(Object? card, double pixels) {
-    if (_opening) {
-      return (at: _openedAt, head: true, under: _held.padding.bottom);
+    if (_opening && _part == null) {
+      return (
+        at: _openedAt,
+        foot: null,
+        head: true,
+        under: _held.padding.bottom,
+      );
     }
     final place = _placeOf(card);
     if (place == null) return _nowhere;
     final at = place.top - pixels;
     final under = (_viewed ?? _view) - (place.foot - pixels);
+    final part = _part != null;
+    final head = !part && at >= _held.padding.top - .5;
     return (
       at: at,
-      head: at >= _held.padding.top - .5,
-      under: under >= -.5
+      foot: place.foot - pixels,
+      head: head,
+      under: under >= -.5 && (part || head) && card != _pressed?.card
           ? math.min(math.max(0, under), _held.padding.bottom)
           : null,
     );
   }
 
-  static const _CardStood _nowhere = (at: null, head: false, under: null);
+  static const _CardStood _nowhere = (
+    at: null,
+    foot: null,
+    head: false,
+    under: null,
+  );
 
   /// The card that stays where it stands with the scroll at [pixels], as
-  /// they were last laid out: the one you're in, in sight or on its way
-  /// there, or the one you folded, else the first in sight; none for a list
-  /// at its top with neither.
+  /// they were last laid out: the one you pressed a part of, else the one whose
+  /// box you write in, else the one you're in, in sight or on its way there, or
+  /// the one you folded, else the first in sight; none for a list at its top
+  /// with none of these.
   Object? _staying(double pixels) {
+    if (_part?.card case final stays?) return stays;
     if (_plain) return null;
     final open = _held.open;
     if (_opening || _inSight(_placeOf(open), pixels)) return open;
@@ -1054,6 +1067,11 @@ final class StillCards {
   void begins(double pixels) {
     _from = pixels;
     _roomed = _room;
+    _part = _pressed ?? (_opening ? null : places?.written);
+    _down = switch (_part) {
+      final part? => places?.downIn(part) ?? 0,
+      null => 0,
+    };
     final stays = _stays = _staying(pixels);
     final stood = _stood = _stoodOf(stays, pixels);
     final place = _placeOf(stays);
@@ -1074,17 +1092,12 @@ final class StillCards {
             apart: place.top - foldedAt.top,
           )
         : null;
-    _grows =
-        !_opening &&
-            stays != null &&
-            stays == _held.open &&
-            place != null &&
-            stood.head &&
-            stood.under != null
+    final most = math.max(0.0, _view - _held.padding.vertical);
+    _grows = !_opening && place != null && stood.head && stood.under != null
         ? math.min(
-            _most,
+            most,
             math.max(
-              math.max(place.foot - place.top, _most / 2),
+              math.max(place.foot - place.top, most / 2),
               _view - _held.padding.bottom - stood.at!,
             ),
           )
@@ -1105,6 +1118,7 @@ final class StillCards {
         _stays = over.card;
         _stood = over.stood;
         _over = null;
+        _part = null;
       }
     }
     // One that opens may come only now, as a new thread's card.
@@ -1112,15 +1126,31 @@ final class StillCards {
     var to = pixels;
     if (_placeOf(_stays) case (:final top, :final foot)) {
       final stood = _stood;
+      // A part of it stays by how much further down its card it is.
+      final down = switch (_part) {
+        final part? => (places?.downIn(part) ?? _down) - _down,
+        null => 0.0,
+      };
       var holds = switch (stood.at) {
-        final at? => top - at,
+        final at? => top - at + down,
         null => _from,
       };
       var shows = holds;
       if (stood.under case final under?) {
-        shows = math.max(shows, foot + under - view);
+        final follows = foot + under - view;
+        shows = math.max(shows, switch (_grows) {
+          final grows? => math.min(
+            follows,
+            top - (view - padding.bottom - grows),
+          ),
+          null => follows,
+        });
       }
-      if (stood.head) shows = math.min(shows, top - padding.top);
+      if (stood.head) {
+        shows = math.min(shows, top - padding.top);
+      } else if (stood.foot case final down? when _stays == _folded) {
+        shows = math.min(shows, math.max(top - padding.top, foot - down));
+      }
       // From far off, it goes near at once and glides the rest of the way
       // (motion.md: a landing far down jumps, then glides).
       if (_far) {
@@ -1129,20 +1159,32 @@ final class StillCards {
         if (way.abs() > Motion.landingGlide) {
           holds = shows - Motion.landingGlide * way.sign;
           _openedAt = top - holds;
-          _stood = (at: _openedAt, head: stood.head, under: stood.under);
+          _stood = (
+            at: _openedAt,
+            foot: null,
+            head: stood.head,
+            under: stood.under,
+          );
         }
       }
       // One that came with its list is held from where it first stands.
       if (_opening && !_fresh && _openedAt == null) {
         _openedAt = top - holds;
-        _stood = (at: _openedAt, head: stood.head, under: stood.under);
+        _stood = (
+          at: _openedAt,
+          foot: null,
+          head: stood.head,
+          under: stood.under,
+        );
       }
       to = math.max(0, holds + (shows - holds) * coming.value);
     }
     // The room the list needs under its cards to stand there: made for the
     // card you opened or folded alone, and only less of it once made.
     final needs = math.max(0.0, to + view - padding.vertical - content);
-    final makes = _stays != null && (_stays == _held.open || _stays == _folded);
+    final makes =
+        _part != null ||
+        _stays != null && (_stays == _held.open || _stays == _folded);
     _room = makes ? needs : math.min(_roomed, needs);
     return to;
   }
@@ -1175,7 +1217,6 @@ class SliverStillList extends StatefulWidget {
     this.reads = false,
     required this.cards,
     required this.of,
-    required this.view,
     this.padding = EdgeInsets.zero,
     required this.sliver,
   });
@@ -1186,7 +1227,6 @@ class SliverStillList extends StatefulWidget {
   final bool reads;
   final Set<Key> cards;
   final Object of;
-  final double view;
   final EdgeInsets padding;
 
   final Widget Function(StillCards still) sliver;
@@ -1203,7 +1243,6 @@ class _SliverStillListState extends State<SliverStillList>
     reads: widget.reads,
     cards: widget.cards,
     of: widget.of,
-    view: widget.view,
     padding: widget.padding,
   );
 
@@ -1246,8 +1285,8 @@ abstract interface class StillColumn {
   set held(RenderBox? row);
 }
 
-/// A card of a [StillList]'s, [child], known by [id] among its cards, no
-/// taller than its list lets it be; or a block of a [StillList.read]'s, with
+/// A card of a [StillList]'s, [child], known by [id] among its cards; or a
+/// block of a [StillList.read]'s, with
 /// the room [over] what it holds, which isn't it, and whether it [leaves],
 /// folding away.
 class StillItem extends SingleChildRenderObjectWidget {
@@ -1287,7 +1326,8 @@ class StillItem extends SingleChildRenderObjectWidget {
 /// a thread's earlier message its line: from the press until it has moved, over
 /// [moves], that block stays where it stands, and its scroll follows no foot
 /// for it, neither a thread's own nor the code's (threads.md, *A long thread,
-/// at a glance*; A722).
+/// at a glance*; A722), nor a chat's list for the card it's in
+/// ([SliverStillList]), which that block stays in by the same rule.
 ///
 /// It's told by [opens], at the press; what the press opens moves from the
 /// frame that builds it, as this does.
@@ -1313,6 +1353,10 @@ class _StillOpensState extends State<StillOpens>
   AnimationController? _moving;
   _RenderStillItem? _item;
 
+  /// That block as a part of its card in a [SliverStillList], and what keeps
+  /// that still; null in none.
+  ({StillCards still, PartIn part})? _card;
+
   /// Whether a press opened something since this was last built.
   var _pressed = false;
 
@@ -1324,14 +1368,28 @@ class _StillOpensState extends State<StillOpens>
     ) {
       if (at is! _RenderStillItem || at._holder == null) continue;
       at._holder!._opened = _item = at;
+      for (RenderObject? over = at._holder; over != null; over = over.parent) {
+        if (over case _RenderStillItem(:final _still?, :final id)) {
+          final part = (card: id, part: at);
+          _still._pressed = part;
+          _card = (still: _still, part: part);
+          break;
+        }
+      }
       setState(() => _pressed = true);
       return;
     }
   }
 
-  static void _rests(_RenderStillItem? item) {
+  static void _rests(
+    _RenderStillItem? item,
+    ({StillCards still, PartIn part})? card,
+  ) {
     if (item?._holder case final holder? when holder._opened == item) {
       holder._opened = null;
+    }
+    if (card != null && card.still._pressed == card.part) {
+      card.still._pressed = null;
     }
   }
 
@@ -1339,15 +1397,15 @@ class _StillOpensState extends State<StillOpens>
       AnimationController(vsync: this)..addStatusListener((status) {
         if (!status.isCompleted) return;
         // Once the frame it came to rest in is laid out.
-        final item = _item;
-        _item = null;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _rests(item));
+        final (item, card) = (_item, _card);
+        _item = _card = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _rests(item, card));
       });
 
   @override
   void dispose() {
     // What a press opened may leave before it has moved.
-    _rests(_item);
+    _rests(_item, _card);
     _moving?.dispose();
     super.dispose();
   }
@@ -1372,10 +1430,6 @@ class _RenderStillItem extends RenderProxyBox {
   StillCards? _still;
   set still(StillCards? value) {
     if (value == _still) return;
-    if (attached) {
-      _still?._items.remove(this);
-      value?._items.add(this);
-    }
     _still = value;
     markNeedsLayout();
   }
@@ -1383,13 +1437,8 @@ class _RenderStillItem extends RenderProxyBox {
   double over = 0;
   bool leaves = false;
 
-  /// What holds it among its blocks, the nearest; and the list that holds it,
-  /// where that is one.
+  /// What holds it among its blocks, the nearest.
   StillBlocks? _holder;
-  _RenderStillList? get _list => switch (_holder) {
-    final _RenderStillList list => list,
-    _ => null,
-  };
 
   /// The item of the same list it stands in, and how many stand in it.
   _RenderStillItem? _within;
@@ -1412,10 +1461,7 @@ class _RenderStillItem extends RenderProxyBox {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    if (_still case final still?) {
-      still._items.add(this);
-      return;
-    }
+    if (_still != null) return;
     var above = parent;
     while (above != null && above is! StillBlocks) {
       if (above is _RenderStillItem) _within ??= above;
@@ -1427,7 +1473,6 @@ class _RenderStillItem extends RenderProxyBox {
 
   @override
   void detach() {
-    _still?._items.remove(this);
     _holder?._items.remove(this);
     if (_holder?._opened == this) _holder?._opened = null;
     _holder = null;
@@ -1440,11 +1485,7 @@ class _RenderStillItem extends RenderProxyBox {
 
   @override
   void performLayout() {
-    final most = _still?.mostOf(id) ?? _list?.mostOf(this) ?? double.infinity;
-    child!.layout(
-      constraints.copyWith(maxHeight: math.min(constraints.maxHeight, most)),
-      parentUsesSize: true,
-    );
+    child!.layout(constraints, parentUsesSize: true);
     size = child!.size;
     laid = size;
     _tall = size.height;

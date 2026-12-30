@@ -2,16 +2,21 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat_thread.dart';
+import 'package:ruddr_flutter/src/phone/phone_shell.dart' show PhoneShell;
 import 'package:ruddr_flutter/src/phone/threads_screen.dart';
 import 'package:ruddr_flutter/src/shell/chat_threads.dart';
 import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/margin.dart'
-    show ThreadsFilter, ThreadsFilterTabs;
+    show ThreadCardBody, ThreadsFilter, ThreadsFilterTabs;
 import 'package:ruddr_flutter/src/widgets/avatar.dart' show Avatar;
 
 import '../shell/chat_threads_test.dart' show headingOf, longReply;
+import '../shell/one_card_test.dart' show latestDotShown, latestIn, latestShown;
+import '../shell/thread_long_test.dart'
+    show scrollToFootOf, theThreads, underHeadOf;
 import '../shell/thread_new_to_you_test.dart'
     show holding, itsReply, markedNew, neverRead, yourQuestion;
+import '../shell/threads_list_test.dart' show replyIn;
 import '../support/chat_menu.dart' show chooseInChatMenu;
 import '../support/fixtures.dart';
 import '../support/motion.dart';
@@ -440,6 +445,97 @@ void main() {
           );
         },
       );
+
+      testWidgets('when its Threads is tapped in the app bar, '
+          'then its messages start one gap under its head.', (tester) async {
+        await startThreadedPhone(tester, backend);
+
+        await goThrough(tester, PanelKind.threads);
+        await settle(tester);
+
+        expect(
+          underHeadOf(tester, Threaded.context),
+          moreOrLessEquals(ThreadCardBody.gap * PhoneShell.zoom),
+        );
+      });
+    },
+  );
+
+  group(
+    'Given you in A context with no window on the phone, open whole in its Threads, its last message a 40-line reply of yours, the list at its top,',
+    () {
+      Future<FakeBackend> open(WidgetTester tester) async {
+        final backend = Threaded.backend()
+          ..writeToThread(Threaded.context.id, [longReply]);
+        await startThreadedPhone(tester, backend);
+        await goThrough(tester, PanelKind.threads);
+        await tapThenSettle(tester, headOfCard(Threaded.context));
+        threadsScroll(tester).jumpTo(0);
+        await settle(tester);
+        return backend;
+      }
+
+      testWidgets('when its agent answers, '
+          "then the server doesn't hear you read it (L748).", (tester) async {
+        final backend = await open(tester);
+        final read = backend.threadsRead.length;
+
+        await replyIn(tester, backend, Threaded.context, 'It says so too.');
+        await settle(tester);
+
+        expect(backend.threadsRead.skip(read), isEmpty);
+      });
+
+      testWidgets('when its agent answers, and the list is scrolled to it, '
+          'then the server hears you read it (L748).', (tester) async {
+        final backend = await open(tester);
+        final read = backend.threadsRead.length;
+
+        await replyIn(tester, backend, Threaded.context, 'It says so too.');
+        await settle(tester);
+        await scrollToFootOf(tester, Threaded.context);
+
+        expect(backend.threadsRead.skip(read), [Threaded.context.id]);
+      });
+
+      testWidgets('when its agent answers, '
+          'then To the latest shows over the list, with its dot (L748).', (
+        tester,
+      ) async {
+        final backend = await open(tester);
+
+        await replyIn(tester, backend, Threaded.context, 'It says so too.');
+        await settle(tester);
+
+        expect(
+          (
+            shown: latestShown(tester, theThreads),
+            dot: latestDotShown(tester, theThreads),
+          ),
+          (shown: 1, dot: 1),
+        );
+      });
+
+      testWidgets('when its agent answers, and To the latest is tapped, '
+          'then the server hears you read it, and the button is gone (L748).', (
+        tester,
+      ) async {
+        final backend = await open(tester);
+        final read = backend.threadsRead.length;
+
+        await replyIn(tester, backend, Threaded.context, 'It says so too.');
+        await settle(tester);
+        await tester.tap(latestIn(theThreads));
+        await settle(tester);
+
+        expect(
+          (
+            read: backend.threadsRead.length - read,
+            shown: latestShown(tester, theThreads),
+          ),
+          (read: 1, shown: 0),
+        );
+      });
     },
   );
 }

@@ -163,18 +163,23 @@ void main() {
       );
 
       testWidgets(
-        'when a new thread from your ask is sent, and A context with no window opened before the server refuses it, '
+        'when a new thread from your ask is sent, A context with no window opened before the server refuses it, and the list scrolled to its top, '
         'then its card stands among the threads with the words and why, A context with no window still the one you are in.',
         (tester) async {
           final answers = Completer<void>();
           backend.threadsAfter = answers.future;
           await startThreaded(tester, backend);
           await replyToTheAsk(tester, title: title, words: words);
+          await tester.ensureVisible(headOfCard(Threaded.context));
+          await settle(tester);
           await tapThenSettle(tester, headOfCard(Threaded.context));
 
           answers.complete();
           await deliver(tester);
           await letPageSettle(tester);
+          // It comes back over the one you're in, which stays where it stands.
+          threadsScroll(tester).jumpTo(0);
+          await settle(tester);
 
           expect(
             [...boxSays(tester, replyFields.last), panelOf(tester).threadShows],

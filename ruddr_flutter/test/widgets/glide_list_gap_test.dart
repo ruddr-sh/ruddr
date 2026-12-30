@@ -7,13 +7,22 @@ import '../support/motion.dart';
 // A421: a list that builds only what shows can start as a column does, its
 // first child at its top, the gap over it standing outside the list.
 
-/// A row 40 tall, keyed by [name].
-Widget _row(String name) =>
-    SizedBox(key: ValueKey(name), height: 40, child: Text(name));
+/// A row 40 tall and as wide as the list, keyed by [name], which tells [onTap]
+/// of a click on it.
+Widget _row(String name, {ValueChanged<String>? onTap}) => GestureDetector(
+  key: ValueKey(name),
+  behavior: HitTestBehavior.opaque,
+  onTap: onTap == null ? null : () => onTap(name),
+  child: SizedBox(width: double.infinity, height: 40, child: Text(name)),
+);
 
 /// A scrolling list of [rows], 10 between one and the next and none over the
 /// first, and a foot under it.
-Widget _list(List<String> rows, {ScrollController? scroll}) => Directionality(
+Widget _list(
+  List<String> rows, {
+  ScrollController? scroll,
+  ValueChanged<String>? onTap,
+}) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
     data: const MediaQueryData(),
@@ -23,7 +32,7 @@ Widget _list(List<String> rows, {ScrollController? scroll}) => Directionality(
         GlideList(
           gap: 10,
           gapOverFirst: false,
-          children: [for (final name in rows) _row(name)],
+          children: [for (final name in rows) _row(name, onTap: onTap)],
         ),
         SliverToBoxAdapter(child: _row('Foot')),
       ],
@@ -122,4 +131,28 @@ void main() {
     final foot = tester.getSize(find.byType(CustomScrollView)).height;
     expect(_topsOf(tester, ['Row 100', 'Foot']), [foot - 80, foot - 40]);
   });
+
+  testWidgets(
+    'Given a list of a hundred rows, 40 tall and 10 apart, none over the first, scrolled down by 20 in a window 600 tall, '
+    'when the last point of the window is clicked, '
+    'then the row drawn there, Row 13, takes the click.',
+    (tester) async {
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final clicked = <String>[];
+      await tester.pumpWidget(
+        _list(
+          [for (var row = 1; row <= 100; row++) 'Row $row'],
+          scroll: scroll,
+          onTap: clicked.add,
+        ),
+      );
+      scroll.jumpTo(20);
+      await tester.pump();
+
+      await tester.tapAt(const Offset(400, 599));
+
+      expect(clicked, ['Row 13']);
+    },
+  );
 }

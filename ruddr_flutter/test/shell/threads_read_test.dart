@@ -20,6 +20,8 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/thread_fixtures.dart';
+import '../support/threads.dart' show threadsScroll;
+import 'chat_threads_test.dart' show longReply;
 
 // What you read is a thread, never a chat (A674): a call is seen where its
 // chat's conversation stands in the window, or its own thread's card is open.
@@ -417,6 +419,46 @@ void main() {
       await deliverCall(tester, backend, answered);
 
       expect(toasts(), 1);
+    },
+  );
+
+  group(
+    "Given Design pages' Threads given the whole window, you in A context with no window, its last message a 40-line reply of yours, and answered under what shows of it, its call come,",
+    () {
+      Future<void> answeredUnder(WidgetTester tester) async {
+        backend.writeToThread(Threaded.context.id, [longReply]);
+        await start(tester, front: true);
+        await openWhole(tester, Threaded.context);
+        threadsScroll(tester).jumpTo(0);
+        await settle(tester);
+        backend
+          ..tellThread(Threaded.contextReplied)
+          ..writeToThread(Threaded.context.id, [Threaded.laterReply]);
+        await deliverCall(tester, backend, answered);
+        await settle(tester);
+      }
+
+      testWidgets('when nothing else comes, '
+          "then the server doesn't hear you have it (A674).", (tester) async {
+        await answeredUnder(tester);
+
+        expect(backend.places.last.shown, isEmpty);
+      });
+
+      testWidgets('when the list is scrolled to the answer, '
+          'then no toast shows, and the server hears you have it (A674).', (
+        tester,
+      ) async {
+        await answeredUnder(tester);
+
+        threadsScroll(tester).jumpTo(threadsScroll(tester).maxScrollExtent);
+        await settle(tester);
+
+        expect(
+          (toasts: toasts(), shown: backend.places.last.shown.join(', ')),
+          (toasts: 0, shown: '${answered.id}'),
+        );
+      });
     },
   );
 
