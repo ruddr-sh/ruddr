@@ -27,7 +27,8 @@
 #
 # With no file, every folder of ruddr_server/test but units, in
 # test_batches' 40 batches, with the files at its top, in one dart test;
-# then the files tagged suite, by themselves, one at a time (S639); then
+# then the files tagged suite, by themselves, one at a time (S639), and
+# those tagged live, the agents' live runs, so too (S849); then
 # test/units as its part runs it (units.sh --here 1 1). Each runs to its
 # end whatever fails, and it fails when one does, with the first's exit.
 # Tests tagged hc or service stay skipped (dart_test.yaml), hc's running on
@@ -41,7 +42,10 @@
 # failed, from ruddr_server as their output names them, each runs by
 # itself: a units one as its part runs it, one tagged suite as above, any
 # other in a dart test of its own, those tagged service among its tests,
-# which install a real build. One of another package's, given as
+# which install a real build. One tagged live, an agent's live run on a
+# version no night met (S849), runs so too, and one that skipped itself, as
+# with that agent signed out, is said as one that couldn't start, and why
+# (S807). One of another package's, given as
 # ../ruddr_flutter/test/…, runs from that package, its words and its report
 # naming it so too (L652): its tests of the tags the night takes there alone
 # (below), as the check runs its others. It fails when one does, with the
@@ -148,6 +152,27 @@ named() {
   '
 }
 
+# Runs the test file given, tagged live, by itself. Where its test skipped
+# itself, the check's report says that it couldn't start and why, in the
+# words it skipped itself with, in place of a file that passed whole (S849).
+live_test() {
+  local report why ran
+  report=$(mktemp) || return 70
+  (cd ruddr_server && dart --max-polymorphic-checks=1 test -j 1 -P live \
+    --file-reporter "json:$report" "$1") | named "$1"
+  ran=$?
+  why=$(sed -n 's/.*"messageType":"skip","message":"\(.*\)","type":"print".*/\1/p' "$report")
+  if [ -n "$report_to" ]; then
+    if [ -n "$why" ]; then
+      printf '{"type":"unstarted","path":"%s","why":"%s"}\n' "$1" "$why" >> "$report_to"
+    else
+      cat -- "$report" >> "$report_to"
+    fi
+  fi
+  rm -f -- "$report"
+  return "$ran"
+}
+
 # Runs the tests of the test files after $2, all of one package beside
 # ruddr_server and each given from there, that hold a tag of $2's, $1 files at
 # once, in one run from that package, its json report joining the check's once
@@ -217,6 +242,11 @@ suite_files() {
   (cd ruddr_server && dart run tool/test_batches.dart --tagged suite test)
 }
 
+# Each test file tagged live, a line each, from ruddr_server.
+live_files() {
+  (cd ruddr_server && dart run tool/test_batches.dart --tagged live test)
+}
+
 # Runs each test file given, tagged suite, by itself, on HC_BIN; it fails
 # when one does, with the first such exit.
 suite_tests() {
@@ -250,8 +280,11 @@ if [ -z "$tagged_alone" ] && [ $# -gt 0 ]; then
       test/units/*) RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1 "$file" ;;
       *)
         tagged=$(suite_files) || exit 70
+        live=$(live_files) || exit 70
         if grep -qxF -- "$file" <<< "$tagged"; then
           suite_tests "$file"
+        elif grep -qxF -- "$file" <<< "$live"; then
+          live_test "$file"
         else
           tests -j 1 "${installs[@]}" "$file" | named "$file"
         fi
@@ -286,6 +319,8 @@ done
 paths=$(cd ruddr_server &&
   dart run tool/test_batches.dart --batches 40 "${folders[@]}") || exit 70
 [ -z "$tagged" ] || paths=$(grep -vxF -- "$tagged" <<< "$paths")
+live=$(live_files) || exit 70
+[ -z "$live" ] || paths=$(grep -vxF -- "$live" <<< "$paths")
 tops=()
 for top in ruddr_server/test/*_test.dart; do
   [ -e "$top" ] && tops+=("${top#ruddr_server/}")
@@ -302,9 +337,18 @@ if [ -n "$tagged" ]; then
   suite_tests $tagged
   suite=$?
 fi
+lives=0
+if [ "${#leave[@]}" = 0 ]; then
+  for file in $live; do
+    live_test "$file"
+    ran=$?
+    [ "$ran" = 0 ] || [ "$lives" != 0 ] || lives=$ran
+  done
+fi
 RUDDR_TESTS_REPORT=$report_to tool/ci/units.sh "${units_here[@]}" 1 1
 units=$?
-echo "nightly: the server's tests exit $server; the suite's $suite; units exit $units"
+echo "nightly: the server's tests exit $server; the suite's $suite; the live runs' $lives; units exit $units"
 [ "$server" = 0 ] || exit "$server"
 [ "$suite" = 0 ] || exit "$suite"
+[ "$lives" = 0 ] || exit "$lives"
 exit "$units"

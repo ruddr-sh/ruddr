@@ -823,7 +823,16 @@ Future<bool> _suite(
   stdout.writeln('the suite on the run\'s kits: ${tests.join(' ')}');
   final ran = await Process.start(
     Platform.resolvedExecutable,
-    ['test', '-P', 'hc', ...tests],
+    [
+      ...['test', '-P', 'hc'],
+      // Dart's own count is half the machine's cores, whatever the guard over
+      // this run gives it.
+      if (Platform.environment['RUDDR_TEST_JOBS'] case final jobs?) ...[
+        '-j',
+        jobs,
+      ],
+      ...tests,
+    ],
     environment: {
       'RUDDR_CONTRACT_KITS': kits,
       for (final MapEntry(key: program, value: cli) in clis.entries)

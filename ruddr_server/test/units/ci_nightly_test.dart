@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/units/land_steps.dart';
 import 'package:test/test.dart';
 
+import '../contract/support/failing_line.dart';
 import '../projects/support/folders.dart';
 import 'support/night_checkout.dart';
 
@@ -670,7 +671,96 @@ void main() {}
       );
     },
   );
+
+  group(
+    'Given a checkout whose test/contract/claude_live_test.dart is an agent\'s live run, tagged here and live,',
+    () {
+      /// The night of it, its live run's dart test [ending] so.
+      Future<LandStepsRan> nightEnding(String ending) async => (await _night(
+        await nightCheckout(
+          files: ['test/notes/a_test.dart'],
+          texts: {
+            'test/contract/claude_live_test.dart': """
+@Tags(['here', 'live'])
+library;
+
+void main() {}
+""",
+          },
+          dart: standInDart(
+            '''
+      *.dart_tool/test_batches/*)
+        batched "\$@" -- test/notes/a_test.dart:success
+        exit 0 ;;
+      *-P\\ live*test/contract/claude_live_test.dart*)
+$ending
+''',
+            leftOut: ['test/contract/claude_live_test.dart'],
+          ),
+          units: '#!/bin/bash\nexit 0\n',
+        ),
+      )).steps;
+
+      test(
+        "when its nightly's check runs, and the live run skips itself, as Claude's limit is used up, "
+        "then the night says that it couldn't start, and why, and names no failure (S849).",
+        () async {
+          final steps = await nightEnding(r'''
+        for arg; do case $arg in json:*) out=${arg#json:} ;; esac; done
+        passed "$@"
+        echo '{"testID":2,"messageType":"skip","message":"Claude 2.1.999 waits for a live run: its limit is used up","type":"print","time":0}' >> "$out"
+        exit 0 ;;''');
+
+          expect(
+            [steps.unstarted, steps.unstartedAlone, steps.failing],
+            [
+              [
+                (
+                  file: 'test/contract/claude_live_test.dart',
+                  why:
+                      'Claude 2.1.999 waits for a live run: its limit is used up',
+                ),
+              ],
+              true,
+              isEmpty,
+            ],
+          );
+        },
+      );
+
+      test(
+        "when its nightly's check runs, and the live run differs from its kit in a field, "
+        'then the night names the recording, the line and the field, as a test of its that failed (S849).',
+        () async {
+          final steps = await nightEnding('''
+        echo "${failingLine((0, _duration))}"
+        exit 1 ;;''');
+
+          expect(
+            [for (final test in steps.failing) (test.file, test.name)],
+            [('test/contract/claude_live_test.dart', _duration)],
+          );
+        },
+      );
+
+      test("when its nightly's check runs, and the live run passes, "
+          'then the night passed whole (S849).', () async {
+        final steps = await nightEnding('''
+        passed "\$@"
+        exit 0 ;;''');
+
+        expect(
+          [steps.whole, steps.passedWhole],
+          [(passed: 2, listed: 2), true],
+        );
+      });
+    },
+  );
 }
+
+/// A difference of a live run's, as shape.dart says one.
+const _duration =
+    "claude: transcripts/turn.jsonl:12: durationMs: a string, where its kit's is a number";
 
 /// What a units test does that runs a job of its own, as ci_jobs_test
 /// runs tool/ci/app.sh, which writes its report where RUDDR_TESTS_REPORT
