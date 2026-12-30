@@ -15192,7 +15192,9 @@ final class AgentService {
   /// own queue holds, in that order, then what no line of its transcript
   /// shows yet. It waits ahead of what waits already, wakes none, and goes
   /// in as its agent is back. Yours and another agent's show as what waits
-  /// does; Ruddr's own never do, as in Claude's queue.
+  /// does; Ruddr's own never do, as in Claude's queue. One held before, whose
+  /// row stands still, as another agent's does until its own line (S752), waits
+  /// again by that row alone, its queue's copy left out (S878).
   Future<void> _takeUntakenAlong(int chatId, String terminal) async {
     // One that was held has its row still, and waits again where it stood
     // once that terminal ended ([_backToWaiting]).
@@ -15213,6 +15215,21 @@ final class AgentService {
     };
     // Theirs from here, whenever that terminal ends ([_holdUntaken]).
     _takenAlong[chatId] = {...typed.keys};
+    // Those in its queue whose rows stand, by what their lines read as.
+    final standing = [
+      for (final ask in record?.liveAsks ?? const <m.AskRec>[])
+        if (ask.terminal == terminal &&
+            ask.waiting &&
+            _heldRow(chatId, ask.held) != null)
+          ask.form,
+    ];
+    bool stands(ChatItem item) {
+      final words = takenWords(item);
+      if (words == null) return false;
+      final (:form, :before) = _formsOf(words);
+      return standing.remove(form) || standing.remove(before);
+    }
+
     final left = [
       for (final MapEntry(key: ask, value: typed) in typed.entries)
         (ask: ask as int?, typed: typed),
@@ -15241,10 +15258,15 @@ final class AgentService {
       if (!message.typedAgain) continue;
       if (!message.asked) {
         for (final other in message.others) {
+          if (stands(
+            messageItem(id: 'queued', at: _now().toUtc(), text: other),
+          )) {
+            continue;
+          }
           queued(other, yours: false);
         }
       }
-      if (message.item case final item?) {
+      if (message.item case final item? when !stands(item)) {
         queued(_sentAgain(chatId, message, item), yours: true);
       }
     }
@@ -20276,11 +20298,19 @@ final class AgentService {
         if (message.state != HeldState.waiting) message.id,
     };
     await _readBack(chatId);
+    var waits = false;
     for (final message in [...?_held[chatId]]) {
       if (message.state != HeldState.waiting && went.contains(message.id)) {
         await _setHeld(message, HeldState.waiting);
+        waits = true;
       }
     }
+    if (!waits || _closed) return;
+    // Its record counted them gone as they were typed: it holds them again, for
+    // its next held typing.
+    _typingHeld.contains(chatId)
+        ? _askedMeanwhile.add(chatId)
+        : _heldAgain(chatId);
   }
 
   /// Deletes chat [chatId]'s waiting message [id] (§21, Cancel): one not

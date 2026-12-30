@@ -813,6 +813,14 @@ final class PullWorld {
     await untilDone(seen, 'Claude to queue $text');
   }
 
+  /// Waits until [agent]'s record has a message in Claude's own queue, whoever
+  /// wrote it.
+  Future<void> untilOneQueues(PulledAgent agent) => _recordReads(
+    agent,
+    (record) => record.liveAsks.any((ask) => ask.waiting),
+    what: 'a message in its queue',
+  );
+
   /// Waits until [count] messages were typed into [agent]'s terminal.
   Future<void> typedInto(PulledAgent agent, {required int count}) => until(
     () => _world.typedInto(agent.agentId).length >= count,
@@ -827,6 +835,22 @@ final class PullWorld {
     int runs = 2,
   }) async {
     final back = await backUp(agent, runs: runs);
+    return told(back, count: count);
+  }
+
+  /// What [agent]'s next terminal, its [runs]th, is told as it rests there, at
+  /// least [count] of it, once nothing waits for it any more.
+  Future<List<String>> toldAllBack(
+    PulledAgent agent, {
+    required int count,
+    required int runs,
+  }) async {
+    final back = await backUp(agent, runs: runs);
+    await told(back, count: count);
+    await until(
+      () => _world.chats.agents.waitingCount(agent.chatId) == 0,
+      what: 'all that waited typed',
+    );
     return told(back, count: count);
   }
 

@@ -862,6 +862,59 @@ void main() {
       );
 
       group(
+        'Given a Claude chat that another chat\'s agent brought back from its pause with "And the lexer.", which waits in its queue as it runs `sleep 600`,',
+        () {
+          late PulledAgent agent;
+
+          setUp(() async {
+            final other = await world.atRest(
+              's878-other',
+              lines: turnOf([claudeTurnEnd('e1', startedAt)]),
+            );
+            final paused = await world.atRest(
+              's878-held',
+              lines: turnOf([claudeTurnEnd('e1', startedAt)]),
+            );
+            await world.pause(paused);
+            await world.untilPaused(paused);
+            await world.write(paused, 'And the lexer.', from: other);
+            agent = await world.backUp(paused);
+            await world.namesItsSession(agent);
+            await world.typedInto(agent, count: 1);
+            await world.shows(agent, thinking);
+            await world.writes(agent, [
+              claudePrompt('u2', 'Check the lines.', startedAt),
+              claudeCommandCall('c2', 'sleep 600', startedAt),
+              claudeEnqueue(
+                '<hc from="${other.agentId}">And the lexer.</hc>',
+                startedAt,
+              ),
+            ]);
+            await world.untilOneQueues(agent);
+          });
+
+          test(
+            'when Pause all\'s minute cuts it and Resume all brings it back, at rest, '
+            'then the message goes in again once.',
+            () async {
+              await world.pullAt(pulledAt);
+              await world.stopped(agent);
+              world.moveTo(minuteAt);
+              await world.untilPaused(agent);
+              world.moveTo(backAt);
+              await world.resumeAll();
+              final told = await world.toldAllBack(agent, count: 2, runs: 3);
+
+              expect(
+                [for (final words in told) words.contains('And the lexer.')],
+                [false, true],
+              );
+            },
+          );
+        },
+      );
+
+      group(
         'Given a Claude chat running `sleep 600` in its turn, your "And the lexer." waiting in its own queue, that Pause all\'s minute cut at 18:43,',
         () {
           late PulledAgent agent;
