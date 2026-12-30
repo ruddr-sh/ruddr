@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ruddr_client/page_kit.dart' show kitTokens;
+import 'package:ruddr_client/page_kit.dart' show kitTokens, markdownPolicy;
 import 'package:ruddr_flutter/src/shell/page_web.dart' show PageNoteClick;
 
 import 'chromium.dart';
@@ -27,13 +27,16 @@ ul { width: 640px; }
 ''';
 
 /// A Markdown file's page as the server draws it (`markdown_page.dart`):
-/// [body], its blocks, in a `main.md` at the reading width, in the kit's
-/// tokens and the look of `markdownPageStyle` that matters here, its
-/// strong words letting a click through to their line or block.
+/// [body], its blocks, in a `main.md` at the reading width, under the page's
+/// own policy, in the kit's tokens and the look of `markdownPageStyle` that
+/// matters here, its strong words letting a click through to their line or
+/// block.
 String markdownPage(String body) =>
     '''
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Decisions</title>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="$markdownPolicy">
+<title>Decisions</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 ${kitTokens}html, body { margin: 0; background: var(--page); }

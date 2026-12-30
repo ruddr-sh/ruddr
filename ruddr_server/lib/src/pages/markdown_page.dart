@@ -4,6 +4,8 @@ import 'package:ruddr_client/markdown_file.dart'
     show FileLines, markdownNodesOf;
 import 'package:ruddr_client/page_kit.dart';
 
+import 'shown_html.dart';
+
 /// The page the server draws of [markdown], a Markdown file (S93; pages.md,
 /// A Markdown file is a page), as the chat draws a message's Markdown: the
 /// same parser and flavour, GitHub's (flutter_markdown_plus's), in the
@@ -12,7 +14,9 @@ import 'package:ruddr_client/page_kit.dart';
 /// heading is its `<title>`. Each line of a code block is an element of its
 /// own, and what a block holds, but a link, lets a click through to it, so
 /// a note's element is the line or block it's on. Each block names its
-/// lines in the file ([markdownLines]; S408), which Edit opens.
+/// lines in the file ([markdownLines]; S408), which Edit opens. What the file
+/// brings is shown, and never run (S959): its HTML is [shownHtml], and the page
+/// takes no script ([markdownPolicy]).
 String markdownPage(String markdown) {
   final (:nodes, lines: _) = _drawn(markdown);
   final title = _firstHeading(nodes)?.trim();
@@ -20,6 +24,7 @@ String markdownPage(String markdown) {
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="$markdownPolicy">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ${title == null || title.isEmpty ? '' : '<title>${title.replaceAll(RegExp(r'\s+'), ' ')}</title>\n'}<link rel="stylesheet" href="$kitFonts">
 <style>
@@ -89,15 +94,18 @@ String? markdownBlock(
 /// comparison leaves them out.
 const markdownLines = 'data-lines';
 
-/// [markdown]'s nodes as a page draws them ([markdownNodesOf]), each code
-/// block's lines apart ([_codeLines]), each alert's name over its words
-/// ([_alertNames]) and each block naming its lines ([_named]), and the [lines]
-/// each block drawn stands on, at any depth, named or not, as the words of a
-/// paragraph a tight list drew bare do.
+/// [markdown]'s nodes as a page draws them ([markdownNodesOf]), with only what a
+/// page shows of what it brings ([keepShown]), each code block's lines apart
+/// ([_codeLines]), each alert's name over its words ([_alertNames]) and each
+/// block naming its lines ([_named]), and the [lines] each block drawn stands
+/// on, at any depth, named or not, as the words of a paragraph a tight list drew
+/// bare do.
 ({List<md.Node> nodes, Map<md.Node, FileLines> lines}) _drawn(
   String markdown,
 ) {
   final read = markdownNodesOf(markdown);
+  // Before what Ruddr draws of its own, which a file can't write.
+  keepShown(read.nodes, read.lines);
   _named(read.nodes, read.lines);
   _codeLines(read.nodes);
   _alertNames(read.nodes);
