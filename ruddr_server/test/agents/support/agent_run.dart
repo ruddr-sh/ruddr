@@ -135,7 +135,8 @@ final class AgentRun {
   /// The path of the transcript its agent writes.
   static const transcript = '/scratch/atlas.jsonl';
 
-  /// The transcripts its terminal's labels name, the one it's on last.
+  /// The transcripts its terminal's labels name, the one it's on last; none
+  /// before its session named one, or once its terminal went.
   final transcripts = [transcript];
 
   /// Whether a rename holds its project.
@@ -231,7 +232,7 @@ final class AgentRun {
   /// Where what's written or done at [at] stands: in the order of the
   /// steady clock, and of one moment, in the order asked.
   TranscriptPlace _placeOf(DateTime at) => TranscriptPlace(
-    transcripts.last,
+    transcripts.lastOrNull ?? transcript,
     at.subtract(_stepped).difference(machineEpoch).inMilliseconds * 1000000 +
         _asked,
   );

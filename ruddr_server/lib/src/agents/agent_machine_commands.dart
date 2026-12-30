@@ -1451,7 +1451,8 @@ abstract final class _Commands {
   /// A note that [YourNote.goesIn] goes in now: as your message does into an
   /// agent pausing short of its mark (S685), where it's yours, or the pause is
   /// the weekly one, which any turn calls off; else typed as its agent stands,
-  /// where a message would be.
+  /// where a message would be. One typed [YourNote.back] was in it before, and
+  /// goes in as it stands.
   static Refused? _noteGoesIn(_Step s, YourNote move) {
     final live = s.record.liveTerminal;
     // Nor before its agent's first word (S899).
@@ -1459,7 +1460,10 @@ abstract final class _Commands {
       return const Refused('it takes no note before its first word');
     }
     final asks = live?.blockedOnYou ?? false;
-    if (s.record.openPause case final pause?) {
+    if (move.back) {
+      if (live == null) return const Refused('it has no terminal');
+      typeIn(s, live.address, Typing.message);
+    } else if (s.record.openPause case final pause?) {
       if (pause.holdsTheirs && !move.yours ||
           pause.marked ||
           pause.onItsWay ||

@@ -1876,7 +1876,7 @@ void main() {
 
     group(
       'Given project herdlet with two Claude chats in it, idle, reporting sessions "s129-late" and "s129-gone", '
-      'hc refusing to run chat two\'s agent in ruddlet, and Claude ending its turn at an interrupt,',
+      'and hc refusing to run chat two\'s agent in ruddlet, chat one\'s agent there slow to load its session, and Claude ending its turn at an interrupt,',
       () {
         late RenameWorld world;
         late AgentView one;
@@ -1906,6 +1906,7 @@ void main() {
           addTearDown(() => world.chats.core.onCall = answer);
           world.chats.terminals.onInterrupt = (address) =>
               world.chats.terminals.status(address, 'idle');
+          world.chats.terminals.nextLoads = false;
         });
 
         group(

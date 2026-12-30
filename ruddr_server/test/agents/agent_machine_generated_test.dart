@@ -325,10 +325,17 @@ final class _Generator {
       Typed(terminal),
       Typed(terminal, ask: id),
       NotTyped(terminal, ask: id),
-      // Its message left in its agent's box (S335).
-      LeftInBox(terminal, ask: id),
+      // Its message left in its agent's box (S335), or gone nowhere (S853).
+      LeftInBox(terminal, ask: id, stays: chance(50)),
+      LeftInBox(terminal, ask: id, again: true),
       // Held again as its pause ends its terminal (S853).
       WaitsAgain(terminal, ask: id),
+      // Held as it goes in, by its row (S857).
+      HeldAs(terminal, ask: id, held: id),
+      // A held one that stands with no line, or was left in its box; and its
+      // transcripts read since its terminal ended (S857).
+      SentAs(terminal, ask: id, send: 'send $id'),
+      ReadToEnd(terminal),
       LaneAnswered(terminal, ask: id, unsure: chance(20)),
       // Taken with no line of it (S752).
       TookUnseen(terminal, ask: id),
@@ -340,6 +347,7 @@ final class _Generator {
         form: 'form ${random.nextInt(agent.record.nextId + 1)}',
         at: agent.now,
         queued: chance(30),
+        line: chance(50) ? 'line $id' : null,
       ),
       Pulled(
         terminal,
@@ -607,7 +615,7 @@ final class _Generator {
               final form = 'form $ask';
               final over = agent.now.add(const Duration(seconds: 1));
               owed.addAll([
-                Sending(terminal, ask: ask!, form: form),
+                Sending(terminal, ask: ask!, form: form, held: ask),
                 if (chance(90))
                   Typed(terminal, ask: ask)
                 else
@@ -618,7 +626,13 @@ final class _Generator {
                   Took(terminal, form: form, at: agent.now, queued: true),
                 // Now and then pulled back by Up, untaken.
                 if (chance(5))
-                  Pulled(terminal, form: form, at: agent.now)
+                  // Now and then one the server holds still (S857).
+                  Pulled(
+                    terminal,
+                    form: form,
+                    at: agent.now,
+                    stillHeld: {if (ask % 4 == 0) ask},
+                  )
                 else
                   Took(terminal, form: form, at: agent.now),
                 Reported(terminal, AgentState.working),
@@ -701,6 +715,8 @@ final class _Generator {
         case Hold() ||
             Forget() ||
             SendTyped() ||
+            WentIn() ||
+            Lineless() ||
             HandoverFailed() ||
             HandoverCalledOff():
           break;
@@ -1604,6 +1620,7 @@ abstract final class _Rules {
                 NotTyped(:final ask) ||
                 LeftInBox(:final ask) ||
                 WaitsAgain(:final ask) ||
+                HeldAs(:final ask) ||
                 TookUnseen(:final ask) ||
                 Sending(:final ask))
           for (final it in before.asks)
@@ -1639,6 +1656,19 @@ abstract final class _Rules {
                 it.isTurn &&
                 it.takenAt == null)
               key(it),
+        // One that closed with no line told goes by its own, come late, or as
+        // none comes any more (S857); its terminal, ended, keeps that line.
+        if (move is Took ||
+            move is Sending ||
+            move is LeftInBox ||
+            move is HeldAs ||
+            move is SentAs ||
+            move is ReadToEnd)
+          for (final it in before.asks)
+            if (it.unread && it.terminal == terminal) key(it),
+        if (move is Took)
+          for (final it in before.terminals)
+            if (!it.live && it.address == terminal) key(it),
         if (move is Compacted || move is ContextDropped)
           if (before.typedCompaction case final it?)
             if (it.terminal == terminal) key(it),
@@ -1839,15 +1869,21 @@ String _describe(AgentMove move) => switch (move) {
     'reported($terminal, ${status.name}${asks ? ', asks' : ''})',
   Typed(:final terminal, :final ask) => 'typed($terminal, ask $ask)',
   NotTyped(:final terminal, :final ask) => 'notTyped($terminal, ask $ask)',
-  LeftInBox(:final terminal, :final ask) => 'leftInBox($terminal, ask $ask)',
+  LeftInBox(:final terminal, :final ask, :final stays, :final again) =>
+    'leftInBox($terminal, ask $ask${stays ? ', stays' : ''}${again ? ', again' : ''})',
   WaitsAgain(:final terminal, :final ask) => 'waitsAgain($terminal, ask $ask)',
+  HeldAs(:final terminal, :final ask, :final held) =>
+    'heldAs($terminal, ask $ask, held $held)',
+  SentAs(:final terminal, :final ask, :final send) =>
+    'sentAs($terminal, ask $ask, $send)',
+  ReadToEnd(:final terminal) => 'readToEnd($terminal)',
   TookUnseen(:final terminal, :final ask) => 'tookUnseen($terminal, ask $ask)',
   LaneAnswered(:final terminal, :final ask, :final unsure) =>
     'laneAnswered($terminal, ask $ask${unsure ? ', unsure' : ''})',
   Sending(:final terminal, :final ask, :final form) =>
     'sending($terminal, ask $ask, $form)',
-  Took(:final terminal, :final form, :final queued) =>
-    'took($terminal, $form${queued ? ', queued' : ''})',
+  Took(:final terminal, :final form, :final queued, :final line) =>
+    'took($terminal, $form${line == null ? '' : ', $line'}${queued ? ', queued' : ''})',
   Pulled(:final terminal, :final form) => 'pulled($terminal, $form)',
   TurnEnded(:final terminal, at: _?) => 'turnEnded($terminal, dated)',
   Queued(:final terminal, :final queued) => 'queued($terminal, $queued)',

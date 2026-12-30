@@ -528,6 +528,19 @@ final class TerminalRec extends AgentRec {
   /// one a server from before it launched.
   final DateTime? awayFrom;
 
+  /// Whether [line] stands in the transcript its launch resumed, before it did
+  /// ([resumedAt]): one of an earlier terminal's.
+  bool isBeforeLaunch(TranscriptPlace line) => _isBefore(resumedAt, line);
+
+  /// Its [transcripts], and those of [named], as its session's labels name
+  /// them, that its agent moved to since, one it went back to again.
+  List<String> listing(List<String> named) => transcripts.isEmpty
+      ? named
+      : [
+          ...transcripts,
+          ...named.sublist(named.lastIndexOf(transcripts.last) + 1),
+        ];
+
   /// Whether a turn that ended at [end], its line at [place], ended outside
   /// Ruddr before this terminal: before its session came in ([cameInAt]), or
   /// while no agent of its chat's ran here ([awayFrom]).
@@ -1379,21 +1392,41 @@ enum AskPhase {
 /// before hc types them until its line shows (S853), as nothing else keeps
 /// them: yours stand with their send, a held one's in its row. A restart finds
 /// them here, so its look at the agent tells whether they went in, and types
-/// again what didn't.
+/// again what didn't. So are yours sent with no id, as no send of theirs keeps
+/// them.
 final class Said {
-  const Said(this.text, {this.caller});
+  const Said(
+    this.text, {
+    this.caller,
+    this.yours = false,
+    this.chips = const [],
+  });
 
   final String text;
 
-  /// The terminal or the chat that sent it; null for Ruddr's own.
+  /// The terminal or the chat that sent it; null for Ruddr's own, and yours.
   final String? caller;
 
-  Map<String, Object?> toJson() => {'text': text, 'caller': ?caller};
+  /// Whether they're yours, and your picks where they stand in them (S757).
+  final bool yours;
+  final List<MessageChip> chips;
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    'caller': ?caller,
+    if (yours) 'yours': true,
+    if (chips.isNotEmpty) 'chips': [for (final chip in chips) chip.toJson()],
+  };
 
   static Said? fromJson(Object? json) => switch (json) {
     {'text': final String text} && final Map<Object?, Object?> said => Said(
       text,
       caller: said['caller'] as String?,
+      yours: said['yours'] == true,
+      chips: [
+        for (final chip in (said['chips'] as List?) ?? const <Object?>[])
+          MessageChip.fromJson((chip! as Map).cast<String, dynamic>()),
+      ],
     ),
     _ => null,
   };
@@ -1432,6 +1465,8 @@ final class AskRec extends AgentRec {
     this.unsure = false,
     this.said,
     this.gives,
+    this.held,
+    this.awaits = false,
   });
 
   final Typing what;
@@ -1461,7 +1496,7 @@ final class AskRec extends AgentRec {
   /// only its own line proves it went in.
   final bool unsure;
 
-  /// Its words, another agent's or Ruddr's own, while no line shows it took
+  /// Its words, where no send of yours keeps them, while no line shows it took
   /// them (S853).
   final Said? said;
 
@@ -1471,6 +1506,10 @@ final class AskRec extends AgentRec {
   /// next one does as it starts, and types none twice. It stays as the ask closes,
   /// until they're marked ([AgentWorld.marked]).
   final String? gives;
+
+  /// The held message it types, by its row's id (S857), as its [Sending] named
+  /// it: that row goes as its line shows it went in ([WentIn]).
+  final int? held;
 
   /// The id the app sent its message with (S307), as its [Sending] named
   /// it: its own line proves that send typed ([SendTyped]).
@@ -1537,6 +1576,24 @@ final class AskRec extends AgentRec {
   @override
   bool get open => phase == AskPhase.asked || phase == AskPhase.typed;
 
+  /// Whether it closed with no line of it, which may still come (S857): it went
+  /// in, its line late, as on a slow disk (S752), or was left in its box, where
+  /// you may press Enter in its terminal (S335; [AskPhase.refused]).
+  final bool awaits;
+
+  /// Whether it closed with no line of it told yet (S857): it [awaits] it, or its
+  /// terminal ended, and one written as it did still shows that it went in.
+  bool get unread =>
+      awaits ||
+      phase == AskPhase.lost &&
+          isMessage &&
+          form != null &&
+          queuedAt == null &&
+          takenAt == null;
+
+  /// Whether it types a message, sent straight or held.
+  bool get isMessage => what == Typing.message || what == Typing.held;
+
   /// It, giving [what] once it went in ([gives]); as it is with none.
   AskRec giving(String? what) => what == null
       ? this
@@ -1552,6 +1609,7 @@ final class AskRec extends AgentRec {
           midTurnAt: midTurnAt,
           said: said,
           gives: what,
+          held: held,
         );
 
   AskRec copyWith({
@@ -1568,6 +1626,9 @@ final class AskRec extends AgentRec {
     String? line,
     bool? unsure,
     Said? said,
+    int? held,
+    bool? awaits,
+    bool unqueued = false,
     bool marked = false,
     bool owed = false,
   }) => AskRec(
@@ -1583,9 +1644,9 @@ final class AskRec extends AgentRec {
     from: from,
     ended: ended ?? this.ended,
     form: form ?? this.form,
-    waiting: waiting ?? this.waiting,
-    queuedAt: queuedAt ?? this.queuedAt,
-    queuedIn: queuedIn ?? this.queuedIn,
+    waiting: !unqueued && (waiting ?? this.waiting),
+    queuedAt: unqueued ? null : queuedAt ?? this.queuedAt,
+    queuedIn: unqueued ? null : queuedIn ?? this.queuedIn,
     takenAt: takenAt ?? this.takenAt,
     takenIn: takenIn ?? this.takenIn,
     send: send ?? this.send,
@@ -1606,6 +1667,8 @@ final class AskRec extends AgentRec {
         : null,
     // hc refused it: nothing of it went in, and it's owed still.
     gives: marked || owed || phase == AskPhase.refused ? null : gives,
+    held: held ?? this.held,
+    awaits: awaits ?? this.awaits,
   );
 
   @override
@@ -1636,6 +1699,8 @@ final class AskRec extends AgentRec {
     'midTurnAt': ?midTurnAt?.toJson(),
     if (unsure) 'unsure': true,
     'said': ?said?.toJson(),
+    'held': ?held,
+    if (awaits) 'awaits': true,
     'gives': ?gives,
   };
 
@@ -1671,6 +1736,8 @@ final class AskRec extends AgentRec {
     midTurnAt: Place.fromJson(json['midTurnAt']),
     unsure: json['unsure'] == true,
     said: Said.fromJson(json['said']),
+    held: json['held'] as int?,
+    awaits: json['awaits'] == true,
     gives: json['gives'] as String?,
   );
 }

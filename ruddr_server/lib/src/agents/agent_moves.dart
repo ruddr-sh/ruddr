@@ -129,6 +129,7 @@ final class AgentMoves {
   /// Forgets chat [chatId]'s record, as its row went, and tells [gone].
   void forget(int chatId) {
     _unsaved.remove(chatId);
+    _folded.remove(chatId);
     _unread.remove(chatId);
     if (_records.remove(chatId) == null || _gone.isClosed) return;
     _gone.add(chatId);
@@ -148,21 +149,90 @@ final class AgentMoves {
   /// stored, then its effects run. Completes once it's stored, or refused.
   /// A chat with no record refuses every move, and so does one whose record
   /// this version can't read ([keepUnread]).
-  Future<Asked> ask(int chatId, AgentMove move) => _inTurn(chatId, () async {
-    final before = _records[chatId];
-    if (before == null) {
-      return const Refused('no record', words: 'It\'s no longer there.');
-    }
-    if (isUnread(chatId)) return needsNewer;
-    final asked = _asked(chatId, before, move);
-    if (asked case final Moved moved) {
-      if (_toStore(chatId, before, move, moved) case final it?) {
-        await _stored(it);
+  Future<Asked> ask(int chatId, AgentMove move) {
+    final report = AgentMachine.reports(move);
+    if (report) (_asking[chatId] ??= []).add(move);
+    return _inTurn(chatId, () async {
+      try {
+        final before = _records[chatId];
+        if (before == null) {
+          return const Refused('no record', words: 'It\'s no longer there.');
+        }
+        if (isUnread(chatId)) return needsNewer;
+        final asked = _asked(chatId, before, move);
+        if (asked case final Moved moved) {
+          if (_toStore(chatId, before, move, moved) case final it?) {
+            await _stored(it);
+          }
+          // Its record tells it from here.
+          if (report) _askedNow(chatId, move);
+          _take(chatId, before, move, moved, folded: report);
+        }
+        return asked;
+      } finally {
+        if (report) _askedNow(chatId, move);
       }
-      _take(chatId, before, move, moved);
+    });
+  }
+
+  /// The reports asked of each chat's record and not taken yet, in their order
+  /// ([ahead]).
+  final _asking = <int, List<AgentMove>>{};
+
+  /// Each chat's record with the first [folded] of its [_asking] taken ([ahead]):
+  /// each report is folded once, however many lines are read behind it. Dropped
+  /// as another move is taken, which they were folded without.
+  final _folded = <int, ({AgentRecord record, int folded})>{};
+
+  /// Report [move] of chat [chatId] was taken, or refused.
+  void _askedNow(int chatId, AgentMove move) {
+    final asking = _asking[chatId];
+    final at = asking?.indexWhere((it) => identical(it, move)) ?? -1;
+    if (at < 0) return;
+    asking!.removeAt(at);
+    if (asking.isEmpty) _asking.remove(chatId);
+    if (_folded[chatId] case (:final record, :final folded)) {
+      if (at < folded && folded > 1) {
+        _folded[chatId] = (record: record, folded: folded - 1);
+      } else {
+        _folded.remove(chatId);
+      }
     }
-    return asked;
-  });
+  }
+
+  /// Chat [chatId]'s record as the reports asked of it by now will leave it, once
+  /// each is taken, as each is whether or not it's stored; null for none.
+  AgentRecord? ahead(int chatId) {
+    final now = _records[chatId];
+    final asking = _asking[chatId];
+    if (now == null || asking == null || isUnread(chatId)) return now;
+    var (:record, :folded) = _folded[chatId] ?? (record: now, folded: 0);
+    if (folded == asking.length) return record;
+    final world = _world(chatId, _clock());
+    for (final move in asking.skip(folded)) {
+      if (AgentMachine.ask(record, move, world) case final Moved moved) {
+        record = moved.record;
+      }
+    }
+    _folded[chatId] = (record: record, folded: asking.length);
+    return record;
+  }
+
+  /// What [took], a line of chat [chatId]'s transcripts, shows went in, as its
+  /// record will tell it once [ask]ed: a message goes from where it waited as
+  /// its line is read, never a write later, and two alike are told apart however
+  /// soon they come (S857).
+  List<WentIn> foresee(int chatId, Took took) => switch (ahead(chatId)) {
+    final record? => switch (AgentMachine.ask(
+      record,
+      took,
+      _world(chatId, _clock()),
+    )) {
+      Moved(:final effects) => [...effects.whereType<WentIn>()],
+      Refused() => const [],
+    },
+    null => const [],
+  };
 
   /// Asks each of [moves], one a chat's, as [ask] does, at once: stored
   /// together ([storeTogether]; S713), in one transaction that each chat's
@@ -250,8 +320,15 @@ final class AgentMoves {
 
   /// Holds chat [chatId]'s record as [move] of it, [before], left it,
   /// [moved], tells it, and runs its effects.
-  void _take(int chatId, AgentRecord before, AgentMove move, Moved moved) {
+  void _take(
+    int chatId,
+    AgentRecord before,
+    AgentMove move,
+    Moved moved, {
+    bool folded = false,
+  }) {
     _records[chatId] = moved.record;
+    if (!folded) _folded.remove(chatId);
     _told(chatId, move, before, moved);
   }
 

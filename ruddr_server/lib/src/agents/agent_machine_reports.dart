@@ -31,7 +31,13 @@ abstract final class _Reports {
     // Where its line stands, or it does with none (S674), before its own
     // records are read.
     final place = _placed(move)
-        ? s.place((move as TerminalMove).place)
+        ? switch (move as TerminalMove) {
+            Took(:final place, :final terminal) => s.placeOfTook(
+              place,
+              terminal,
+            ),
+            TerminalMove(:final place) => s.place(place),
+          }
         : Place.start;
     switch (_find(s.record, move, place)) {
       case _NotFound(:final why):
@@ -231,9 +237,13 @@ abstract final class _Reports {
   ) {
     final t = record.liveTerminal;
     if (t == null || t.address != move.terminal) {
-      return const _NotFound('not its terminal now');
+      return switch (record.terminalAt(move.terminal)) {
+        final ended? => _sinceItsEnd(record, ended, move, place),
+        null => const _NotFound('not its terminal now'),
+      };
     }
     return switch (move) {
+      ReadToEnd() => _Own.none,
       Reported(
         :final status,
         :final asks,
@@ -264,18 +274,16 @@ abstract final class _Reports {
       LaneAnswered(:final ask?, :final unsure) => _maybe(
         _ask(record, t, ask),
         (it, o) => _Handle.laneAnswered(
-          unsure && it.isTurn ? it.copyWith(unsure: true) : it,
+          // Typed again after an answer that was lost, it goes by this one.
+          it.isTurn ? it.copyWith(unsure: unsure) : it,
           o,
         ),
       ),
       LaneAnswered() => _Own.none,
-      Sending(moveNote: true, :final ask, :final form)
+      Sending(moveNote: true, :final ask, :final form, :final held)
           when record.stillMoving != null =>
-        _noteSent(record, t, ask, form),
-      Sending(:final ask, :final form, :final send, :final said) => _maybe(
-        _ask(record, t, ask),
-        (it, _) => it.copyWith(form: form, send: send, said: said),
-      ),
+        _noteSent(record, t, ask, form, held: held),
+      Sending() => _sending(record, t, move),
       Took(
         :final form,
         :final formBefore,
@@ -296,13 +304,21 @@ abstract final class _Reports {
           whole: whole,
           draws: draws,
         ),
-      Pulled(:final form, :final formBefore, :final at, :final line) => _pulled(
-        record,
-        t,
-        {form, ?formBefore},
-        at == null ? null : (place: place, at: at),
-        line: line,
-      ),
+      Pulled(
+        :final form,
+        :final formBefore,
+        :final at,
+        :final line,
+        :final stillHeld,
+      ) =>
+        _pulled(
+          record,
+          t,
+          {form, ?formBefore},
+          at == null ? null : (place: place, at: at),
+          line: line,
+          stillHeld: stillHeld,
+        ),
       NotTyped(:final ask, :final waits, :final blocked) => _notTyped(
         record,
         t,
@@ -310,11 +326,20 @@ abstract final class _Reports {
         waits,
         blocked: blocked,
       ),
-      LeftInBox(:final ask, :final again) => _leftInBox(
+      LeftInBox(:final ask, :final stays, :final again) => _leftInBox(
         record,
         t,
         ask,
+        stays: stays,
         again: again,
+      ),
+      SentAs(:final ask, :final send) => _maybe(
+        _unreadOn(record, t).where((it) => it.id == ask).firstOrNull,
+        (it, _) => it.copyWith(send: send),
+      ),
+      HeldAs(:final ask, :final held) => _maybe(
+        _ask(record, t, ask),
+        (it, _) => it.copyWith(held: held),
       ),
       WaitsAgain(:final ask) => _maybe(
         _ask(record, t, ask),
@@ -408,7 +433,10 @@ abstract final class _Reports {
           [t],
           (_) => [_Handle.tasksRead(t, running, wakes, crons, createdAt)],
         ),
-      SessionKnown() => _Own([t], (_) => [_Handle.sessionKnown(t)]),
+      SessionKnown(:final transcripts) => _Own(
+        [t],
+        (_) => [_Handle.sessionKnown(t, transcripts)],
+      ),
       // One hc told a word of meanwhile isn't mute.
       FoundMute() => _Own(
         [t],
@@ -806,6 +834,9 @@ abstract final class _Reports {
   /// asked for (S531). Each ask before it in its lane,
   /// neither taken nor waiting, closes as superseded. A line that took or
   /// queued one already, read again, takes nothing ([TerminalRec.proven]).
+  ///
+  /// One that's no open ask's may be that of one which closed with none told
+  /// ([_tookLate]).
   static _Found _took(
     AgentRecord record,
     TerminalRec t,
@@ -821,7 +852,22 @@ abstract final class _Reports {
     final lane = _untaken(record, t, null, null);
     final own = (place: place, at: at);
     final ask = _lineOwn(record, t, forms, own, queued: queued);
-    if (ask == null) return _Own.none;
+    final unread = _unreadOn(record, t);
+    if (ask == null) {
+      return _tookLate(
+        t,
+        unread,
+        forms,
+        own,
+        queued: queued,
+        line: line,
+        draws: draws,
+        open: lane,
+      );
+    }
+    final passed = queued || !draws
+        ? const <AskRec>[]
+        : _passed(unread, forms, own, by: ask);
     final ended = (place: t.endedIn, at: t.endedAt);
     final over =
         !queued &&
@@ -831,32 +877,167 @@ abstract final class _Reports {
         for (final it in lane)
           if (it.id < ask.id && !it.waiting) it,
     ];
-    // Still untaken once this line is told: a read back reaches lines as
-    // old as the oldest of them, and no older.
+    final superseded = [for (final it in before) _Handle.superseded(it)];
+    // Still untaken once this line is told, or their line still to come: a
+    // read back reaches lines as old as the oldest of them, and no older.
     final left = [
       for (final it in lane)
         if (it.id != ask.id || queued)
           if (!before.contains(it)) it,
+      for (final it in unread)
+        if (!passed.contains(it)) it,
+      for (final it in superseded)
+        if (it.awaits) it,
     ];
     // Over as it's taken, so is the turn its typing opened: one that ended
     // since, or none, for a command whose line is all it asked (S531).
     final typedTurn = over ? _turnsOf(record, ask) : const <TurnRec>[];
     return _Own(
-      [ask, ...before, ...typedTurn, t],
+      [ask, ...before, ...passed, ...typedTurn, t],
       (_) => [
         if (queued)
           ask.copyWith(waiting: true, queuedAt: at, queuedIn: place)
         else
           _Handle.taken(ask, at, place, over: over, line: draws ? line : null),
-        for (final it in before) _Handle.superseded(it),
+        ...superseded,
+        for (final it in passed) _Handle.lineless(it),
         ..._Handle.turnsEnded(typedTurn),
         if (line == null)
           t
         else
-          _Handle.proven(t, line, place, keepFrom: _oldestFrom(left)),
+          _Handle.proven(t, line, place, keepFrom: _readFrom(left, place)),
       ],
     );
   }
+
+  /// [move]'s of [t], which ended: what its transcripts, read back, show of what
+  /// it was typed (S857; [AskRec.unread]), and nothing else.
+  static _Found _sinceItsEnd(
+    AgentRecord record,
+    TerminalRec t,
+    TerminalMove move,
+    Place place,
+  ) {
+    final unread = _unreadOn(record, t);
+    return switch (move) {
+      Took(
+        :final form,
+        :final formBefore,
+        :final at,
+        :final queued,
+        :final line,
+        :final draws,
+      )
+          when line == null || !t.proven.containsKey(line) =>
+        _tookLate(
+          t,
+          unread,
+          {form, ?formBefore},
+          (place: place, at: at),
+          queued: queued,
+          line: line,
+          draws: draws,
+        ),
+      ReadToEnd() => _Own(
+        unread,
+        (_) => [
+          for (final it in unread)
+            it.awaits ? _Handle.lineless(it) : _Handle.unproven(it),
+        ],
+      ),
+      SentAs(:final ask, :final send) => _maybe(
+        unread.where((it) => it.id == ask).firstOrNull,
+        (it, _) => it.copyWith(send: send),
+      ),
+      HeldAs(:final ask, :final held) => _maybe(
+        unread.where((it) => it.id == ask).firstOrNull,
+        (it, _) => it.copyWith(held: held),
+      ),
+      _ => const _NotFound('not its terminal now'),
+    };
+  }
+
+  /// The asks of [t] that closed with no line of them told ([AskRec.unread];
+  /// S857), oldest first.
+  static List<AskRec> _unreadOn(AgentRecord record, TerminalRec t) => [
+    for (final it in record.asks)
+      if (it.unread && it.terminal == t.address) it,
+  ]..sort((a, b) => a.id.compareTo(b.id));
+
+  /// A line of [t]'s that's none of its [open] asks', reading as one of [forms]
+  /// ([Took]): the oldest of [unread] it can be went in, as [_took] has it of an
+  /// open one, but that its turn, if any, is no more its own to tell. One that
+  /// awaits its line is known by one that draws it alone. The wait of those that
+  /// came before it, whose own line it isn't, ends by it ([_passed]).
+  static _Found _tookLate(
+    TerminalRec t,
+    List<AskRec> unread,
+    Set<String> forms,
+    _Line own, {
+    required bool queued,
+    required bool draws,
+    required String? line,
+    List<AskRec> open = const [],
+  }) {
+    final drawn = draws && !queued;
+    final ask = unread
+        .where((it) => drawn || !it.awaits)
+        .where((it) => forms.contains(it.form) && _askedBefore(it, own))
+        .firstOrNull;
+    final passed = drawn
+        ? _passed(unread, forms, own, by: ask)
+        : const <AskRec>[];
+    if (ask == null && passed.isEmpty) return _Own.none;
+    return _Own(
+      [?ask, ...passed, if (ask != null) t],
+      (_) => [
+        if (ask != null)
+          if (queued)
+            ask.copyWith(queuedAt: own.at, queuedIn: own.place)
+          else
+            // One no line draws stands as your message from here (S752).
+            _Handle.taken(
+              ask,
+              own.at!,
+              own.place!,
+              over: ask.awaits || !draws,
+              line: draws ? line : null,
+            ),
+        for (final it in passed) _Handle.lineless(it),
+        if (ask != null && line != null)
+          _Handle.proven(
+            t,
+            line,
+            own.place!,
+            keepFrom: _readFrom([
+              ...open,
+              for (final it in unread)
+                if (it.id != ask.id && !passed.contains(it)) it,
+            ], own.place!),
+          ),
+      ],
+    );
+  }
+
+  /// Those of [unread] whose wait a [line] reading as one of [forms] ends, ask
+  /// [by]'s own, or nobody's (S752): an agent's lines come in the order it took
+  /// what it was typed, so each that went in before that one gets none any more,
+  /// but one that reads the same, whose line it may be as well. One left in its
+  /// box may go in yet.
+  static List<AskRec> _passed(
+    List<AskRec> unread,
+    Set<String> forms,
+    _Line line, {
+    required AskRec? by,
+  }) => [
+    for (final it in unread)
+      if (it.awaits &&
+          it.phase != AskPhase.refused &&
+          (by == null || it.id < by.id) &&
+          !forms.contains(it.form) &&
+          _askedBefore(it, line))
+        it,
+  ];
 
   /// The turns still running that [ask]'s typing began.
   static List<TurnRec> _turnsOf(AgentRecord record, AskRec ask) => [
@@ -868,7 +1049,9 @@ abstract final class _Reports {
   /// one of [forms], [line], is: the oldest known by one of [forms]
   /// and asked before it, else the oldest from before S207, which carries no
   /// form, asked by then (the coordinator's ruling, S207 round 1). A
-  /// [queued] line is one not waiting yet (S220).
+  /// [queued] line is one not waiting yet (S220). One that waits in the queue of
+  /// a transcript [t] left, as by a `/clear`, comes after the rest: that queue
+  /// went with it, but where its session goes on in another file.
   static AskRec? _lineOwn(
     AgentRecord record,
     TerminalRec t,
@@ -877,7 +1060,13 @@ abstract final class _Reports {
     bool queued = false,
   }) {
     bool free(AskRec it) => !queued || !it.waiting;
-    return _untaken(record, t, forms, line).where(free).firstOrNull ??
+    bool leftBehind(AskRec it) => switch ((it.queuedIn, line.place)) {
+      (final queue?, final place?) => it.waiting && queue.nth < place.nth,
+      _ => false,
+    };
+    final own = _untaken(record, t, forms, line).where(free).toList();
+    return own.where((it) => !leftBehind(it)).firstOrNull ??
+        own.firstOrNull ??
         [
           for (final it in _untaken(record, t, null, line))
             if (it.form == null && free(it)) it,
@@ -886,40 +1075,48 @@ abstract final class _Reports {
 
   /// A message whose line reads as one of [forms] pulled back out of [t]'s
   /// queue ([Pulled]), queued by [enqueue] when dated, by its transcript's [line]:
-  /// the oldest open turn ask known by one of them, asked by then and not
-  /// taken yet, closes as pulled. An ask from before S207, with no form, is
-  /// never its own. A line that pulled one already, read again, pulls nothing
+  /// the oldest open turn ask known by one of them, asked by then and not taken
+  /// yet, one waiting there first, closes as pulled; but one of those [stillHeld],
+  /// which only leaves that queue. An ask from before S207, with no form, is never
+  /// its own. A line that pulled one already, read again, pulls nothing
   /// ([TerminalRec.proven]).
   static _Found _pulled(
     AgentRecord record,
     TerminalRec t,
     Set<String> forms,
     _Line? enqueue, {
+    required Set<int> stillHeld,
     String? line,
   }) {
     if (line != null && t.proven.containsKey(line)) return _Own.none;
     final place = enqueue?.place;
-    final ask = _untaken(record, t, forms, enqueue).firstOrNull;
+    final own = _untaken(record, t, forms, enqueue);
+    final ask = own.where((it) => it.waiting).firstOrNull ?? own.firstOrNull;
     if (ask == null) return _Own.none;
+    final held = stillHeld.contains(ask.held);
     final left = [
       for (final it in _untaken(record, t, null, null))
-        if (it.id != ask.id) it,
+        if (held || it.id != ask.id) it,
+      ..._unreadOn(record, t),
     ];
     return _Own(
       [ask, t],
       (_) => [
-        _Handle.pulled(ask),
+        held ? _Handle.unqueued(ask) : _Handle.pulled(ask),
         if (line == null || place == null)
           t
         else
-          _Handle.proven(t, line, place, keepFrom: _oldestFrom(left)),
+          _Handle.proven(t, line, place, keepFrom: _readFrom(left, place)),
       ],
     );
   }
 
-  /// Where the oldest of [asks] was asked; null for none, or for one with
-  /// no place.
-  static Place? _oldestFrom(List<AskRec> asks) {
+  /// From where a read back can still find a line of [asks], those a line at
+  /// [place] left untaken: where the oldest was asked; null for one with no
+  /// place. With none left, past [place]: what's asked from here on comes after
+  /// it.
+  static Place? _readFrom(List<AskRec> asks, Place place) {
+    if (asks.isEmpty) return place;
     Place? oldest;
     for (final it in asks) {
       final from = it.from;
@@ -1061,7 +1258,7 @@ abstract final class _Reports {
           !it.waiting &&
           it.send == null &&
           // Its look tells of it, as its words are kept (S853).
-          !(it.what == Typing.message && it.said != null) &&
+          !(it.what == Typing.message && it.said != null && !it.said!.yours) &&
           !(it.what == Typing.held && it.phase == AskPhase.typed) &&
           _askedBefore(it, end))
         it,
@@ -1112,25 +1309,61 @@ abstract final class _Reports {
     );
   }
 
+  /// Its ask is about to go in ([Sending]): what its line is known by, and who
+  /// keeps its words. A send again of one left in its box is that one from here
+  /// (S335), which waits for a line of its own no more.
+  static _Found _sending(AgentRecord record, TerminalRec t, Sending move) {
+    final ask = _ask(record, t, move.ask);
+    if (ask == null) return _Own.none;
+    final left = [
+      for (final it in _unreadOn(record, t))
+        if (it.awaits && it.send != null && it.send == move.send) it,
+    ];
+    return _Own(
+      [ask, ...left],
+      (_) => [
+        ask.copyWith(
+          form: move.form,
+          send: move.send,
+          said: move.said,
+          held: move.held,
+        ),
+        for (final it in left) _Handle.lineless(it),
+      ],
+    );
+  }
+
   /// Its ask [id] on [t], typed or not, stayed in its agent's box (S335):
   /// it closes refused, or, its words to go in [again], as pulled back, and the
-  /// turn its typing began, open on [t] since it was asked, ends with it.
+  /// turn its typing began, open on [t] since it was asked, ends with it. While
+  /// its box holds it still, as it [stays] there, its line may come yet (S857),
+  /// and no more that of one left before it.
   static _Found _leftInBox(
     AgentRecord record,
     TerminalRec t,
     int id, {
+    required bool stays,
     required bool again,
   }) {
     final ask = _ask(record, t, id);
     if (ask == null) return _Own.none;
     final turns = _turnsOf(record, ask);
+    final left = [
+      if (stays)
+        for (final it in _unreadOn(record, t))
+          if (it.awaits && it.phase == AskPhase.refused) it,
+    ];
     return _Own(
-      [ask, ...turns],
+      [ask, ...left, ...turns],
       (_) => [
         if (again)
           _Handle.pulled(ask)
         else
-          ask.copyWith(phase: AskPhase.refused),
+          ask.copyWith(
+            phase: AskPhase.refused,
+            awaits: stays && ask.isMessage && ask.form != null,
+          ),
+        for (final it in left) _Handle.lineless(it),
         ..._Handle.turnsEnded(turns),
       ],
     );
@@ -1138,9 +1371,10 @@ abstract final class _Reports {
 
   /// Turn ask [id] on [t], typed, whose message its agent took with no line of
   /// it by [place] ([TookUnseen]; S752): it closes as taken then, and the
-  /// turn its typing began ends with it. Not one hc never said it typed, one
-  /// its transcript shows taken or in Claude's queue, nor while [t]'s box may not
-  /// be read ([TerminalRec.boxStands]), as its line may be on its way.
+  /// turn its typing began ends with it. Its line may come late. Not one hc
+  /// never said it typed, one its transcript shows taken or in Claude's queue,
+  /// nor while [t]'s box may not be read ([TerminalRec.boxStands]), as its line
+  /// may be on its way.
   static _Found _tookUnseen(
     AgentRecord record,
     TerminalRec t,
@@ -1161,7 +1395,12 @@ abstract final class _Reports {
     return _Own(
       [ask, ...turns],
       (o) => [
-        _Handle.taken(ask, o.now, place, over: true),
+        _Handle.taken(
+          ask,
+          o.now,
+          place,
+          over: true,
+        ).copyWith(awaits: _Handle.mayBeLate(ask)),
         ..._Handle.turnsEnded(turns),
       ],
     );
@@ -1179,14 +1418,18 @@ abstract final class _Reports {
     AgentRecord record,
     TerminalRec t,
     int id,
-    String form,
-  ) {
+    String form, {
+    int? held,
+  }) {
     final ask = _ask(record, t, id);
     if (ask == null) return _Own.none;
     final move = record.stillMoving!;
     return _Own(
       [ask, move],
-      (_) => [ask.copyWith(form: form), move.copyWith(noteAsk: id)],
+      (_) => [
+        ask.copyWith(form: form, held: held),
+        move.copyWith(noteAsk: id),
+      ],
     );
   }
 
@@ -1831,15 +2074,35 @@ abstract final class _Handle {
     waiting: false,
     phase: over ? AskPhase.answered : null,
     line: line,
+    awaits: false,
   );
 
-  /// A later ask of its lane was proven taken (S207).
-  static AskRec superseded(AskRec ask) =>
-      ask.copyWith(phase: AskPhase.superseded);
+  /// Whether the line of [ask], gone in with none, may come late (S752): a
+  /// message's known by its form, that you sent, or that a held row has.
+  static bool mayBeLate(AskRec ask) =>
+      ask.isMessage &&
+      ask.form != null &&
+      (ask.send != null || ask.held != null);
+
+  /// No line of [ask]'s comes any more ([AskRec.awaits]).
+  static AskRec lineless(AskRec ask) => ask.copyWith(awaits: false);
+
+  /// A later ask of its lane was proven taken (S207): typed for sure, it went
+  /// in before that one, and its own line may come late.
+  static AskRec superseded(AskRec ask) => ask.copyWith(
+    phase: AskPhase.superseded,
+    awaits: ask.phase == AskPhase.typed && !ask.unsure && mayBeLate(ask),
+  );
 
   /// Its message was pulled back out of Claude's queue untaken (S207), or
   /// waits again for its agent's resume ([WaitsAgain]).
   static AskRec pulled(AskRec ask) => ask.copyWith(phase: AskPhase.pulled);
+
+  /// Its message was pulled back out of Claude's queue untaken, and the server
+  /// holds it still ([Pulled.stillHeld]): typed, and in that queue no more. Only
+  /// its own line proves it went in, as you may have cleared the box it's in.
+  static AskRec unqueued(AskRec ask) =>
+      ask.copyWith(unqueued: true, unsure: true);
 
   /// A start read its transcript at rest after it, with no line of it
   /// (S296, R4).
@@ -1848,7 +2111,7 @@ abstract final class _Handle {
   /// [line], at [place], its enqueue's for a pull, took, queued or pulled
   /// an ask on [t] (S207): kept as proven, with those a read back can still
   /// reach, from [keepFrom] on; all of them for null, when an ask has no
-  /// place.
+  /// place ([_Reports._readFrom]).
   static TerminalRec proven(
     TerminalRec t,
     String line,
@@ -2023,8 +2286,12 @@ abstract final class _Handle {
           );
   }
 
-  static TerminalRec sessionKnown(TerminalRec t) =>
-      t.copyWith(session: true, named: true);
+  static TerminalRec sessionKnown(TerminalRec t, List<String> transcripts) =>
+      t.copyWith(
+        session: true,
+        named: true,
+        transcripts: t.listing(transcripts),
+      );
 
   /// It closed, [phase] as hc says, dated by the counter, with its exit
   /// code, when hc tells it, and whether its program ended it itself

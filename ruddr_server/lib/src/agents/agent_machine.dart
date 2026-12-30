@@ -30,6 +30,7 @@ import '../generated/protocol.dart'
         ComingIn,
         Interruption,
         InterruptionCause,
+        MessageChip,
         PickPhase,
         RunsOn;
 import '../transcripts/transcript_place.dart';
@@ -910,15 +911,18 @@ final class _Step {
       record.nothingToResume(workWaits: world.workWaits);
 
   /// Where [line], one of its chat's transcripts', stands for its live
-  /// terminal (S674); with none, where this step does, past each line read
-  /// by now ([AgentWorld.readTo]). A line of a transcript its terminal's
-  /// agent was never on is from before that terminal, as an earlier
-  /// session's of a chat started fresh: it stands before every line of its
-  /// own.
-  Place place([TranscriptPlace? line]) {
-    final t = record.liveTerminal;
+  /// terminal (S674), or for [terminal], which may have ended (S857); with
+  /// none, where this step does, past each line read by now
+  /// ([AgentWorld.readTo]). A line of a transcript its terminal's agent was
+  /// never on is from before that terminal, as an earlier session's of a chat
+  /// started fresh: it stands before every line of its own.
+  Place place([TranscriptPlace? line, String? terminal]) {
+    final t = terminal == null
+        ? record.liveTerminal
+        : record.terminalAt(terminal);
     if (t == null) return Place.start;
-    final on = _listed(t);
+    // One that ended with another since went on to no transcript.
+    final on = t.id == record.latestTerminal?.id ? _listed(t) : t.transcripts;
     final at = line ?? world.readTo;
     if (at == null) {
       return t.newest.isAfter(Place.start) ? t.newest : Place.start;
@@ -931,16 +935,21 @@ final class _Step {
   /// The transcripts of [t], its live terminal, those its agent moved to
   /// since listed too, one it went back to again ([AgentWorld.transcripts]).
   List<String> _listed(TerminalRec t) {
-    final listed = t.transcripts;
-    final named = world.transcripts;
-    final since = listed.isEmpty
-        ? named
-        : named.sublist(named.lastIndexOf(listed.last) + 1);
-    if (since.isEmpty) return listed;
-    final on = [...listed, ...since];
+    final on = t.listing(world.transcripts);
+    if (on.length == t.transcripts.length) return t.transcripts;
     terminal(t.copyWith(transcripts: on));
     return on;
   }
+
+  /// Where [line], a message's its transcripts hold ([Took]), stands for
+  /// [terminal], as [place] has it. One from before its launch resumed that
+  /// transcript stands before every line of its own, whoever reads it whole
+  /// (S857): it's no message's typed since, the same words or not.
+  Place placeOfTook(TranscriptPlace? line, String terminal) =>
+      line != null &&
+          (record.terminalAt(terminal)?.isBeforeLaunch(line) ?? false)
+      ? Place.before(line.offset)
+      : place(line, terminal);
 
   AgentStand get stand => record.stand;
 
@@ -1066,6 +1075,34 @@ final class _Step {
   /// The step's end: the closed records no longer needed go, its stand's
   /// change is logged, dated and told why.
   Moved finish(AgentRecord? reported) {
+    // The message this step's line shows went in, by its ask alone (S857).
+    if (move case Took(
+      :final line?,
+      draws: true,
+      :final at,
+      :final place,
+      :final queued,
+    )) {
+      for (final it in record.asks) {
+        final was = before.asks.where((was) => was.id == it.id).firstOrNull;
+        if (queued
+            ? it.queuedAt != null && was?.queuedAt == null
+            : it.line != null && was?.line == null) {
+          effect(
+            WentIn(
+              it.id,
+              terminal: it.terminal,
+              line: line,
+              at: at,
+              held: it.held,
+              send: it.send,
+              queued: queued,
+              place: place,
+            ),
+          );
+        }
+      }
+    }
     // Each message the app sent with its id that its own line proved
     // typed in this step (S307), before the closed asks go.
     for (final it in record.asks) {
@@ -1085,10 +1122,8 @@ final class _Step {
             at: _unseenAt(it),
             form: it.form,
             send: it.send,
-            after: switch (move) {
-              Took(draws: false) when it.phase == AskPhase.answered => null,
-              _ => it.from ?? Place.start,
-            },
+            held: it.held,
+            after: it.awaits ? it.from ?? Place.start : null,
           ),
         );
       }
@@ -1100,7 +1135,20 @@ final class _Step {
         }
       }
     }
+    final proved = {
+      for (final it in record.asks)
+        if (it.line != null) it.id,
+    };
     record = _kept(record);
+    // Each send that stands with no line, which none comes for any more.
+    for (final was in before.asks) {
+      if (was case AskRec(:final send?, awaits: true)
+          when was.phase != AskPhase.refused &&
+              !proved.contains(was.id) &&
+              !record.asks.any((it) => it.id == was.id && it.awaits)) {
+        effect(Lineless(send));
+      }
+    }
     final from = before.stand;
     final to = record.stand;
     if (before.liveTerminal != null &&
@@ -1166,13 +1214,9 @@ final class _Step {
   /// with no line that draws it (S752): taken with none, or typed for sure
   /// and closed by a later message's take (S207).
   bool _wentInUnseen(AskRec it) {
-    if (it.what != Typing.message && it.what != Typing.held ||
-        it.open ||
-        it.line != null) {
-      return false;
-    }
+    if (!it.isMessage || it.open || it.line != null) return false;
     final was = before.asks.where((was) => was.id == it.id).firstOrNull;
-    if (was == null || !was.open) return false;
+    if (was == null || was.awaits || !was.open && !was.unread) return false;
     return switch (it.phase) {
       AskPhase.answered => true,
       AskPhase.superseded => was.phase == AskPhase.typed && !it.unsure,
@@ -1220,11 +1264,17 @@ List<T> _put<T extends AgentRec>(List<T> list, T it) {
 /// would read as its agent's own. An interruption is the newest alone: a
 /// newer failure takes the place of the one before it, open or closed. A move
 /// to another agent stays until that one has its first message, and with it
-/// the last terminal of the agent it left (S738; [MoveRec.leftOn]).
+/// the last terminal of the agent it left (S738; [MoveRec.leftOn]). So does a
+/// message's ask that closed with no line of it ([AskRec.unread]), and its
+/// terminal with it, until its line is read, or none can come.
 AgentRecord _kept(AgentRecord record) {
   final latest = record.latestTerminal?.id;
   final moving = record.stillMoving;
-  List<T> keep<T extends AgentRec>(List<T> list, {int? too}) {
+  List<T> keep<T extends AgentRec>(
+    List<T> list, {
+    int? too,
+    bool Function(T it)? reads,
+  }) {
     if (list.isEmpty) return list;
     final newest = list.map((it) => it.id).reduce((a, b) => a > b ? a : b);
     final kept = [
@@ -1232,6 +1282,7 @@ AgentRecord _kept(AgentRecord record) {
         if (it.open ||
             it.id == newest ||
             it.id == too ||
+            (reads?.call(it) ?? false) ||
             (latest != null &&
                 switch (it) {
                   PauseRec(:final took) ||
@@ -1243,9 +1294,20 @@ AgentRecord _kept(AgentRecord record) {
     return kept.length == list.length ? list : kept;
   }
 
+  // Until its transcripts were read to their end since it ended, or another
+  // terminal came and went: what they show may be one's own line (S857;
+  // [ReadToEnd]).
+  final reads = {
+    for (final it in record.terminals.reversed.take(2)) it.address,
+  };
+  final unread = {
+    for (final it in record.asks)
+      if (it.unread && reads.contains(it.terminal)) it.terminal,
+  };
   final asks = [
     for (final it in record.asks)
       if (it.open ||
+          it.unread && unread.contains(it.terminal) ||
           it.gives != null ||
           it.id ==
               record.asks
@@ -1256,7 +1318,11 @@ AgentRecord _kept(AgentRecord record) {
   ];
   return record.copyWith(
     launches: keep(record.launches),
-    terminals: keep(record.terminals, too: moving?.leftOn),
+    terminals: keep(
+      record.terminals,
+      too: moving?.leftOn,
+      reads: (it) => unread.contains(it.address),
+    ),
     turns: keep(record.turns),
     asks: asks.length == record.asks.length ? record.asks : asks,
     batches: keep(record.batches),

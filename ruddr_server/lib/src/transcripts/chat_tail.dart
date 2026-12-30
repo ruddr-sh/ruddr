@@ -1608,6 +1608,10 @@ final class ChatTail {
         case CallEnded(:final callId):
           callGone(callId, stopped, line);
         case final Enqueued enqueued:
+          // What the lines before it drew is told first: its record finds the
+          // ask of each in their order, and two that read alike are told apart
+          // by it alone ([typedByRuddr]; S857).
+          flush();
           final message = _queue(enqueued, place);
           if (message.item case final item?) {
             items.add(item);
@@ -1784,13 +1788,18 @@ final class ChatTail {
     return _queued.removeAt(index);
   }
 
+  /// The id of your message queued [at], the [n]th of that millisecond.
+  static String queuedId(DateTime at, [int n = 0]) => n == 0
+      ? 'live:q:${at.millisecondsSinceEpoch}'
+      : 'live:q:${at.millisecondsSinceEpoch}:$n';
+
   /// A queued message's item: `live:q:` and its enqueue time in milliseconds,
   /// then a counter when two share one.
   ChatItem _queuedItem(String text, DateTime at) {
     final ms = at.millisecondsSinceEpoch;
     final n = _sameMillisecond[ms] = (_sameMillisecond[ms] ?? -1) + 1;
     return chatItem(
-      id: n == 0 ? 'live:q:$ms' : 'live:q:$ms:$n',
+      id: queuedId(at, n),
       kind: ChatItemKind.userText,
       at: at,
       text: text,

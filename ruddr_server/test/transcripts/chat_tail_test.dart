@@ -12,6 +12,8 @@ import 'package:ruddr_server/src/transcripts/line_machine.dart'
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
+import '../chats/support/compaction_world.dart'
+    show claudeEnqueue, claudePrompt;
 import '../hc/support/waits.dart';
 import 'support/fixtures.dart';
 
@@ -57,6 +59,43 @@ void main() {
 
   final enqueuedAt = DateTime.utc(2026, 11, 7, 7, 4, 45, 641);
   final queuedId = 'live:q:${enqueuedAt.millisecondsSinceEpoch}';
+
+  test(
+    'Given a tail that asks whether Ruddr typed what Claude queues, '
+    'when it reads at once your "Continue", which Claude took, and your "Continue" again, which Claude queued, '
+    'then it has told the first by the time it asks of the second (S857).',
+    () async {
+      final path = '${(await scratchFolder()).path}/twice.jsonl';
+      await File(path).writeAsString('');
+      final told = <String>[];
+      final tail = ChatTail(
+        adapter: claude,
+        key: 'twice',
+        path: path,
+        typedByRuddr: (words, at, place) {
+          told.add('asks of $words');
+          return true;
+        },
+      );
+      collect(
+        tail,
+        hearing: (event) => told.addAll([
+          if (event case TailItems(:final items))
+            for (final item in items)
+              item.queued ? 'queued ${item.text}' : 'took ${item.text}',
+        ]),
+      );
+      await tail.ready;
+
+      await appendLines(path, [
+        claudePrompt('prompt-1', 'Continue', enqueuedAt),
+        claudeEnqueue('Continue', enqueuedAt.add(const Duration(seconds: 1))),
+      ]);
+      await until(() => told.length >= 3, what: 'both told');
+
+      expect(told, ['took Continue', 'asks of Continue', 'queued Continue']);
+    },
+  );
 
   group('Given a tail following an empty Claude transcript,', () {
     late String path;

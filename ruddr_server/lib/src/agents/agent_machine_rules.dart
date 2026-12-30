@@ -773,7 +773,9 @@ abstract final class _Rules {
               it.terminal == t.address &&
               it.phase != AskPhase.asked &&
               it.phase != AskPhase.refused &&
-              it.phase != AskPhase.lost,
+              it.phase != AskPhase.lost &&
+              // One that waits to go in again never went in (S853).
+              (it.phase != AskPhase.pulled || it.queuedAt != null),
         ) ||
         record.turns.any(
           (it) =>
