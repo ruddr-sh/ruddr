@@ -67,13 +67,12 @@ void main() {
           late ChatWorld world;
           late String session;
           late String folder;
-          late String rollout;
 
           setUp(() async {
             homes = await OutsideHomes.create();
             session = newSession();
             folder = await homes.folder('fruit');
-            rollout = await homes.codexRollout(
+            await homes.codexRollout(
               session,
               cwd: folder,
               firstMessage:
@@ -113,15 +112,9 @@ void main() {
                 ),
               );
               final chatId = started.chatId;
-              await until(() => world.agents.agentOf(chatId)?.live ?? false);
-              await world.labelSession(
-                world.agents.agentOf(chatId)!.id,
-                sessionId: session,
-                path: rollout,
-                source: 'resume',
-              );
               await until(
                 () => world.list.rowOf(chatId)?.name == 'Count fruit.txt lines',
+                what: 'its row named as the index has it',
               );
               await homes.codexIndex([
                 codexIndexLine('Fruit line count', thread: session),
@@ -370,7 +363,7 @@ void main() {
           });
 
           test(
-            'when you bring it in with no name you typed and it resumes, '
+            'when you bring it in with no name you typed, '
             'then its row is named "Design pages".',
             () async {
               final started = await world.agents.beginBringIn(
@@ -381,14 +374,7 @@ void main() {
                 ),
               );
               final chatId = started.chatId;
-              await until(() => world.agents.agentOf(chatId)?.live ?? false);
-              await world.labelSession(
-                world.agents.agentOf(chatId)!.id,
-                sessionId: session,
-                path: transcript,
-                source: 'resume',
-              );
-              // Its row read the transcript it resumed.
+              // Its row read the transcript it brought in.
               await until(
                 () => world.list.rowOf(chatId)?.latestLineAt == _written,
               );

@@ -68,14 +68,25 @@ void main() {
       return transcript;
     }
 
-    /// Brings in [kind]'s session [id], run in [folder]; its agent.
-    Future<AgentView> bringsIn(
+    /// Brings in [kind]'s session [id], run in [folder], at rest (S944); its
+    /// chat.
+    Future<int> comesIn(
       AgentKind kind,
       String id, {
       required String folder,
     }) async => (await world.chats.agents.bringIn(
       LaunchRequest(kind: kind, cwd: folder, session: id),
-    )).agent;
+    )).agent.chatId;
+
+    /// Brings in [kind]'s session [id], run in [folder], and starts its agent
+    /// here, which it gives.
+    Future<AgentView> bringsIn(
+      AgentKind kind,
+      String id, {
+      required String folder,
+    }) async => world.chats.agents.resume(
+      await comesIn(kind, id, folder: folder),
+    );
 
     /// Waits until chat [chatId]'s row read its turn's end at [end], and
     /// gives the calls made by then.
@@ -126,12 +137,7 @@ void main() {
           late List<Call> made;
 
           setUp(() async {
-            final agent = await bringsIn(
-              AgentKind.claude,
-              session,
-              folder: folder,
-            );
-            chatId = agent.chatId;
+            chatId = await comesIn(AgentKind.claude, session, folder: folder);
             made = await madeOnceRead(chatId, answered);
           });
 
@@ -184,12 +190,12 @@ void main() {
           'when you bring it in and the server starts again, '
           'then nothing calls you.',
           () async {
-            final agent = await bringsIn(
+            final chatId = await comesIn(
               AgentKind.claude,
               session,
               folder: folder,
             );
-            await madeOnceRead(agent.chatId, answered);
+            await madeOnceRead(chatId, answered);
 
             await world.restart();
             final made = await world.made();
@@ -287,6 +293,11 @@ void main() {
               chatId = started.chatId;
               madeOnceIn = await madeOnceRead(chatId, answered);
               forYouOnceIn = forYouAt(chatId);
+              // Its history is read as it waits, before its agent is here.
+              await until(
+                () => world.chats.agents.agentOf(chatId) != null,
+                what: 'its agent here',
+              );
               final agent = world.chats.agents.agentOf(chatId)!;
               await names(agent, session, transcript);
               final next = answered.add(const Duration(minutes: 1));
@@ -630,7 +641,7 @@ void main() {
               }
               madeOnceIn = await world.made();
               forYouOnceIn = chats.map(forYouAt).toList();
-              final agent = world.chats.agents.agentOf(chats[1])!;
+              final agent = await world.chats.agents.resume(chats[1]);
               await names(agent, three[1].session, three[1].transcript);
               final next = answered.add(const Duration(minutes: 1));
               await world.write(

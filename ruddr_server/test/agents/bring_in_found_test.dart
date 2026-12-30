@@ -43,7 +43,7 @@ void main() {
         world.agents.agentOf(chatId)?.live ?? false;
 
     group(
-      'Given Claude\'s session "Check the build", running nowhere, with hc holding the launch reply,',
+      'Given Claude\'s session "Check the build", at rest in a process of its own, with hc holding the launch reply,',
       () {
         late ChatWorld world;
         late String folder;
@@ -56,6 +56,7 @@ void main() {
           folder = await homes.folder('check-the-build');
           session = newSession();
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           reply = Completer<void>();
           final usual = world.core.onCall;
           world.core.onCall = (method, args) async {
@@ -91,18 +92,25 @@ void main() {
               } finally {
                 reply.complete();
               }
-              await until(() => inNow(world, answer.chatId));
-              await until(() => world.list.rowOf(answer.chatId) != null);
+              await until(
+                () =>
+                    inNow(world, answer.chatId) &&
+                    switch (world.list.rowOf(answer.chatId)) {
+                      final row? => row.comingIn == null,
+                      null => false,
+                    },
+                what: 'its row in, its agent here',
+              );
               chat = world.agents.chat(answer.chatId)!;
               row = world.list.rowOf(answer.chatId)!;
             });
 
             test(
-              'then it answers before hc does that it comes in, loading.',
+              'then it answers before hc does that it comes in, stopping there first.',
               () {
                 expect(
                   (answer.outcome, answer.coming),
-                  (BringInOutcome.broughtIn, ComingIn.loading),
+                  (BringInOutcome.broughtIn, ComingIn.stopping),
                 );
               },
             );
@@ -356,7 +364,7 @@ void main() {
     );
 
     group(
-      'Given a chat in the repository app, and Claude\'s session "Review the pages" in app\'s worktree "review", running nowhere,',
+      'Given a chat in the repository app, and Claude\'s session "Review the pages" in app\'s worktree "review", at rest in a process of its own,',
       () {
         late ChatWorld world;
         late Teammate coordinator;
@@ -377,6 +385,7 @@ void main() {
             cwd: worktree,
             firstMessage: 'Review the pages',
           );
+          await homes.claudeRuns(session);
         });
 
         group('when you drop it onto that chat,', () {
@@ -506,7 +515,7 @@ void main() {
     }
 
     group(
-      'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it" in its folder, running nowhere,',
+      'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it" at rest in a process of its own, in its folder,',
       () {
         late ChatWorld world;
         late String folder;
@@ -530,6 +539,7 @@ void main() {
             cwd: folder,
             firstMessage: 'Follow it',
           );
+          await homes.claudeRuns(follow);
         });
 
         test(
@@ -557,7 +567,7 @@ void main() {
     );
 
     group(
-      'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it", running nowhere, dropped onto its chat,',
+      'Given Claude\'s session "Lead it" busy in a process of its own, brought in and waiting for its turn there, and Claude\'s "Follow it", at rest in a process of its own, dropped onto its chat,',
       () {
         late ChatWorld world;
         late OutsideHomes homes;
@@ -584,6 +594,7 @@ void main() {
             cwd: folder,
             firstMessage: 'Follow it',
           );
+          await homes.claudeRuns(follow);
           followChat = (await world.team.bringInDropped(
             LaunchRequest(
               kind: AgentKind.claude,

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/brought_in.dart';
 import '../agents/support/outside_homes.dart';
 import '../agents/support/timer_gate.dart';
 import '../hc/support/fake_core.dart';
@@ -51,7 +52,8 @@ void main() {
       });
 
       /// A session [id] of [kind] in [folder], written outside Ruddr, whose
-      /// turn ended on [stop], its lines (mechanics only).
+      /// turn ended on [stop], its lines; Claude's at rest in a process of its
+      /// own (mechanics only).
       Future<String> outsideSession(
         AgentKind kind,
         String id, {
@@ -65,6 +67,7 @@ void main() {
           [for (final line in stop) '$line\n'].join(),
           mode: FileMode.append,
         );
+        if (kind == AgentKind.claude) await homes.claudeRuns(id);
         return path;
       }
 
@@ -413,6 +416,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           );
           final agent = came.agent;
@@ -442,14 +446,15 @@ void main() {
             ],
           );
 
-          final came = await world.chats.agents.bringIn(
+          final agent = await codexComesIn(
+            world.chats.agents,
+            homes,
             LaunchRequest(
               kind: AgentKind.codex,
               cwd: folder,
               session: session,
             ),
           );
-          final agent = came.agent;
           await namedThenInError(agent.chatId, session: session, path: path);
           final read = await readOf(agent.chatId);
 
@@ -484,6 +489,7 @@ void main() {
             kind: AgentKind.claude,
             cwd: folder,
             session: session,
+            stop: true,
           );
           final chatId = await launchLost(request);
 
@@ -524,6 +530,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           );
           final chatId = came.agent.chatId;
@@ -573,6 +580,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           );
           final agent = came.agent;

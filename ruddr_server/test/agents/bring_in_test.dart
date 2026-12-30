@@ -123,85 +123,96 @@ void main() {
         );
       });
 
-      group('when it is brought in with haiku and low effort,', () {
-        late AgentView agent;
-        late Map<String, Object?> run;
-        late List<AgentSession> listedAfter;
+      group(
+        'when it is brought in with haiku and low effort, and you resume it,',
+        () {
+          late AgentView agent;
+          late Map<String, Object?> run;
+          late List<AgentSession> listedAfter;
 
-        setUpAll(() async {
-          agent = await world.agents.launch(
-            LaunchRequest(
-              kind: AgentKind.claude,
-              cwd: folder,
-              session: session,
-              model: 'haiku',
-              effort: 'low',
-            ),
-          );
-          run = world.core.calls
-              .firstWhere((call) => call.$1 == 'terminal.run')
-              .$2;
-          await until(
-            () => world.list.rows.any((row) => row.chatId == agent.chatId),
-          );
-          listedAfter = await world.agents.sessions(AgentKind.claude, folder);
-        });
+          setUpAll(() async {
+            agent = await world.agents.launch(
+              LaunchRequest(
+                kind: AgentKind.claude,
+                cwd: folder,
+                session: session,
+                model: 'haiku',
+                effort: 'low',
+              ),
+            );
+            await world.agents.resume(agent.chatId);
+            run = world.core.calls
+                .firstWhere((call) => call.$1 == 'terminal.run')
+                .$2;
+            await until(
+              () => world.list.rows.any((row) => row.chatId == agent.chatId),
+              what: 'the rail to list its chat',
+            );
+            listedAfter = await world.agents.sessions(AgentKind.claude, folder);
+          });
 
-        test(
-          'then hc runs Claude\'s recipe resuming it, with the model and effort, in its folder.',
-          () {
-            expect((run['argv'] as List).skip(3), [
-              'claude',
-              '--settings',
-              '/srv/ruddr/hooks/claude-settings.json',
-              '--plugin-dir',
-              '/srv/ruddr/hooks/plugin',
-              '--plugin-dir',
-              '/srv/ruddr/hooks/quiet',
-              '--model',
-              'haiku',
-              '--effort',
-              'low',
-              '--resume',
-              session,
-            ]);
-            expect(run['cwd'], folder);
-          },
-        );
-
-        test('then the chat is named after the session\'s first message.', () {
-          expect(
-            world.list.rows
-                .firstWhere((row) => row.chatId == agent.chatId)
-                .name,
-            'Tidy the release notes',
-          );
-        });
-
-        test('then the chat and its list row keep the newly drawn avatar.', () {
-          final chat = world.agents.chat(agent.chatId)!;
-          final row = world.list.rows.firstWhere(
-            (row) => row.chatId == agent.chatId,
+          test(
+            'then hc runs Claude\'s recipe resuming it, with the model and effort, in its folder.',
+            () {
+              expect((run['argv'] as List).skip(3), [
+                'claude',
+                '--settings',
+                '/srv/ruddr/hooks/claude-settings.json',
+                '--plugin-dir',
+                '/srv/ruddr/hooks/plugin',
+                '--plugin-dir',
+                '/srv/ruddr/hooks/quiet',
+                '--model',
+                'haiku',
+                '--effort',
+                'low',
+                '--resume',
+                session,
+              ]);
+              expect(run['cwd'], folder);
+            },
           );
 
-          expect(chat.avatarSeed, matches(RegExp(r'^a[0-9a-z]{3}$')));
-          expect(row.avatarSeed, chat.avatarSeed);
-        });
-
-        test('then nothing is typed into it.', () {
-          expect(
-            world.core.calls.where((call) => call.$1 == 'terminal.send'),
-            isEmpty,
+          test(
+            'then the chat is named after the session\'s first message.',
+            () {
+              expect(
+                world.list.rows
+                    .firstWhere((row) => row.chatId == agent.chatId)
+                    .name,
+                'Tidy the release notes',
+              );
+            },
           );
-        });
 
-        test('then the folder\'s sessions no longer list it.', () {
-          expect(
-            listedAfter.map((listed) => listed.id),
-            isNot(contains(session)),
+          test(
+            'then the chat and its list row keep the newly drawn avatar.',
+            () {
+              final chat = world.agents.chat(agent.chatId)!;
+              final row = world.list.rows.firstWhere(
+                (row) => row.chatId == agent.chatId,
+              );
+
+              expect(chat.avatarSeed, matches(RegExp(r'^a[0-9a-z]{3}$')));
+              expect(row.avatarSeed, chat.avatarSeed);
+            },
           );
-        });
-      });
+
+          test('then nothing is typed into it.', () {
+            expect(
+              world.core.calls.where((call) => call.$1 == 'terminal.send'),
+              isEmpty,
+            );
+          });
+
+          test('then the folder\'s sessions no longer list it.', () {
+            expect(
+              listedAfter.map((listed) => listed.id),
+              isNot(contains(session)),
+            );
+          });
+        },
+      );
     });
 
     group('Given a Codex rollout of a folder,', () {
@@ -217,10 +228,10 @@ void main() {
       });
 
       test(
-        'when it is brought in with high effort, '
+        'when it is brought in with high effort, and you resume it, '
         'then hc runs Codex\'s recipe resuming the thread in its folder with that effort.',
         () async {
-          await world.agents.launch(
+          final agent = await world.agents.launch(
             LaunchRequest(
               kind: AgentKind.codex,
               cwd: folder,
@@ -228,6 +239,7 @@ void main() {
               effort: 'high',
             ),
           );
+          await world.agents.resume(agent.chatId);
           final run = world.core.calls
               .firstWhere((call) => call.$1 == 'terminal.run')
               .$2;
@@ -1438,7 +1450,7 @@ void main() {
     );
 
     group(
-      'Given a Claude session "Sort the imports" of a folder, whose agent has yet to load it as hc runs it,',
+      'Given a Claude session "Sort the imports" at rest in a process of its own, whose agent here has yet to load it as hc runs it,',
       () {
         late _World world;
         late String folder;
@@ -1453,10 +1465,11 @@ void main() {
             cwd: folder,
             firstMessage: 'Sort the imports',
           );
+          await world.homes.claudeRuns(session);
           world.terminals.nextLoads = false;
         });
 
-        group('when it is brought in,', () {
+        group('when it is brought in with stop,', () {
           late List<ChatListEvent> rail;
           late BringInResult result;
 
@@ -1469,6 +1482,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: folder,
                 session: session,
+                stop: true,
               ),
             );
             await until(

@@ -388,18 +388,18 @@ void main() {
       );
 
       group(
-        'Given a busy outside Claude session whose agent published an artifact, brought in while busy, its row read before it came in,',
+        'Given a busy outside Claude session whose agent published an artifact,',
         () {
           const session = '32000000-0000-4000-8000-000000000113';
           late ChatWorld world;
           late OutsideHomes homes;
           late OutsideProcess outside;
           late String path;
-          late int chatId;
+          late String cwd;
 
           setUpAll(() async {
             homes = await OutsideHomes.create();
-            final cwd = await homes.folder('busy-artifact');
+            cwd = await homes.folder('busy-artifact');
             path = await homes.claudeSession(session, cwd: cwd);
             await appendLines(
               path,
@@ -425,41 +425,35 @@ void main() {
               readsArtifacts: true,
               sessionPoll: const Duration(milliseconds: 20),
             );
-            chatId = (await world.agents.beginBringIn(
-              LaunchRequest(kind: AgentKind.claude, cwd: cwd, session: session),
-            )).chatId;
-            await until(
-              () => world.list.rowOf(chatId)?.hasArtifacts == false,
-            );
           });
 
-          group('when its turn ends outside and it comes into its chat,', () {
+          group('when you bring it in, its turn there not over yet,', () {
+            late ChatListRow row;
+
             setUpAll(() async {
-              await homes.record(
-                outside.pid,
-                sessionId: session,
-                procStart: outside.procStart,
-                status: 'idle',
-              );
-              await until(
-                () =>
-                    world.agents.rowOf(chatId)?.comingIn == null &&
-                    world.list.rowOf(chatId)?.agentId != null,
-              );
-              await world.labelSession(
-                world.list.rowOf(chatId)!.agentId!,
-                sessionId: session,
-                path: path,
-                source: 'resume',
-              );
+              final chatId = (await world.agents.beginBringIn(
+                LaunchRequest(
+                  kind: AgentKind.claude,
+                  cwd: cwd,
+                  session: session,
+                ),
+              )).chatId;
               await until(
                 () => world.list.rowOf(chatId)?.hasArtifacts == true,
+                what: 'its record read',
               );
+              row = world.list.rowOf(chatId)!;
             });
 
-            test('then its row says its record holds artifacts.', () {
-              expect(world.list.rowOf(chatId)!.hasArtifacts, isTrue);
-            });
+            test(
+              'then its row says its record holds artifacts, coming in after that turn.',
+              () {
+                expect(
+                  (row.hasArtifacts, row.comingIn),
+                  (true, ComingIn.afterTurn),
+                );
+              },
+            );
           });
         },
       );

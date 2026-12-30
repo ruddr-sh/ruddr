@@ -248,6 +248,7 @@ final class ChatModels {
         ),
       )
       ..add(transcripts.turnKept.listen(_onTurnKept))
+      ..add(transcripts.historiesIn.listen(_mapMoved))
       ..add(agents.watchFleet().listen(_onFleet))
       ..add(list.tailMoves.listen((chatId) => _publish(_TailMoved(chatId))))
       ..add(agents.sendOnce.typings.listen(_onTyped));

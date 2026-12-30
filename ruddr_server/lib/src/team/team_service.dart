@@ -346,6 +346,7 @@ final class TeamService {
         parent: caller.agent.id,
         by: Asker.agent,
       );
+      await _tookName(team, name, brought.agent.chatId);
       return (
         outcome: brought.outcome,
         name: name,
@@ -435,7 +436,9 @@ final class TeamService {
     final starting = _starting[team] ??= {};
     starting.add(name);
     try {
-      return await agents.beginBringIn(request, memberName: name);
+      final start = await agents.beginBringIn(request, memberName: name);
+      await _tookName(team, name, start.chatId);
+      return start;
     } finally {
       starting.remove(name);
       if (starting.isEmpty) {
@@ -1485,7 +1488,8 @@ final class TeamService {
   /// name from the members that ended under it ([_leaveName]) once a
   /// launch of its record joins, as hc answers it (SPEC §8.5; [Launched]),
   /// whichever way it came: a start, a bring-in or a drop, a launch whose
-  /// answer hc lost and later told, or a bring-in a restart took up. One
+  /// answer hc lost and later told, or a bring-in a restart took up; or as it
+  /// comes in at rest, with no launch to join ([_tookName]; S944). One
   /// whose agent never joined, as one refused, one that ended before hc's
   /// answer or one waiting where it runs, takes nothing, and
   /// the member that held the name keeps its place. And once, as the
@@ -1534,10 +1538,20 @@ final class TeamService {
     unawaited(_leaveName(team, name, keep: event.chatId));
   }
 
+  /// [team]'s member [name], chat [chatId], takes that name as its session
+  /// came in at rest (S944): no launch of it joins to tell so ([_onMoved]).
+  Future<void> _tookName(int team, String name, int chatId) async {
+    if (agents.asleep(chatId)) await _leaveName(team, name, keep: chatId);
+  }
+
   /// Whether [member]'s agent ran: its record holds a terminal, as a join
-  /// gives it and a pause or an end keeps it. One whose agent never joined
-  /// has none, and hc's report alone gives none.
-  bool _ran(Chat member) => agents.recordOf(member.id!)?.latestTerminal != null;
+  /// gives it and a pause or an end keeps it; or it ran where its session came
+  /// in from, at rest here since (S944). One whose agent never joined has
+  /// none, and hc's report alone gives none.
+  bool _ran(Chat member) => switch (agents.recordOf(member.id!)) {
+    final record? => record.hadTerminal || record.cameAtRest,
+    null => false,
+  };
 
   /// [role], else `role-2`, `role-3`…, the first not [taken], within hc's
   /// 32 characters.

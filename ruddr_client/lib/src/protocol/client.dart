@@ -7267,7 +7267,9 @@ class EndpointTeam extends _isc.EndpointRef {
   /// as a member of the caller's team, named [name] in [role] (S54).
   /// Returns the CLI's line, once hc runs its agent (S693), whose chat tells
   /// the rest: `starting <name>, chat <id>`,
-  /// `<name> is in already, chat <id>` or `replayed <name>, chat <id>`.
+  /// `<name> is in already, chat <id>` or `replayed <name>, chat <id>`; or,
+  /// for a session that ran nowhere, that it's in at rest ([restsLine];
+  /// S944).
   _ida.Future<String> bringIn(
     String token,
     String role,

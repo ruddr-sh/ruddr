@@ -1035,11 +1035,12 @@ final class AttemptEnded extends AttemptMove {
   String get name => 'attemptEnded';
 }
 
-/// A bring-in's wait moved to [step].
+/// A bring-in's wait moved to [step]: its turn to load, with [inLine] (S944).
 final class ComingInStep extends AttemptMove {
-  const ComingInStep(super.attempt, this.step);
+  const ComingInStep(super.attempt, this.step, {this.inLine = false});
 
   final ComingIn step;
+  final bool inLine;
 
   @override
   Cause get cause => Cause(Asker.hc, step.name);
@@ -2353,17 +2354,12 @@ final class FirstLaunch extends FirstMove {
     super.kind, {
     this.why = 'a new chat',
     this.by = Asker.you,
-    this.session = false,
   });
 
   final String why;
 
   /// Who launched it: you, or a coordinator's agent for its member.
   final Asker by;
-
-  /// Whether it resumes a session it brings in, run here: its terminal
-  /// runs on it from the start, as a bring-in's does.
-  final bool session;
 
   @override
   Cause get cause => Cause(by, why);
@@ -2379,6 +2375,25 @@ final class BringIn extends FirstMove {
   });
 
   final ComingIn step;
+  final String why;
+
+  /// Who brought it in: you, or a coordinator's agent for its member.
+  final Asker by;
+
+  @override
+  Cause get cause => Cause(by, why);
+}
+
+/// A bring-in of a session that runs nowhere (S944; agents.md, *Bring in*):
+/// it comes in at rest, with no agent started for it, till work comes to it
+/// ([AgentRecord.asleep]).
+final class BringInAtRest extends FirstMove {
+  const BringInAtRest(
+    super.kind, {
+    this.why = 'Bring in',
+    this.by = Asker.you,
+  });
+
   final String why;
 
   /// Who brought it in: you, or a coordinator's agent for its member.

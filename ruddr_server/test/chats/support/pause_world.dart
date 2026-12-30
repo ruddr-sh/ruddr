@@ -91,7 +91,8 @@ final class PauseWorld {
   /// long without a turn a chat's agents pause on their own, looked at
   /// every [autoEvery]; [roles] the roles a team starts members in;
   /// [outside] the sessions that ran outside the app; [recordedLines] the
-  /// extra records merged into the chat's history, such as decisions. With
+  /// extra records merged into the chat's history, such as decisions. A
+  /// session coming in looks at where it runs every [sessionPoll]. With
   /// [relaunching], agents launched under an older launch follow the
   /// launch now with their next work (SPEC §8.6, S782), as the server's do,
   /// and so do agents whose role's keys changed (S121), looked at as [roles]
@@ -175,6 +176,7 @@ final class PauseWorld {
     Duration autoEvery = const Duration(hours: 1),
     Roles? roles,
     OutsideSessions? outside,
+    Duration sessionPoll = const Duration(milliseconds: 500),
     WithSession? agentSessions,
     FutureOr<List<ChatItem>> Function(int chatId)? recordedLines,
     bool relaunching = false,
@@ -257,6 +259,7 @@ final class PauseWorld {
       compactionLimit: picking?.compactionLimit ?? AgentMachine.notSeenWithin,
       roles: roles,
       outside: outside,
+      sessionPoll: sessionPoll,
       models: models,
       now: now,
       projectOf: projects?.projectFor,
@@ -338,6 +341,16 @@ final class PauseWorld {
     };
     agents.transcriptEnd = transcripts.endOf;
     agents.forgetTranscript = transcripts.forgetSession;
+    // A session brought in shows its history from its chat's first moment
+    // (S944).
+    agents.nameTranscript = (chatId, session, {required kind, required path}) =>
+        transcripts.comesIn(
+          chatId,
+          session,
+          path: path,
+          agent: kind,
+          at: now?.call() ?? DateTime.now().toUtc(),
+        );
     // The note of a move to another agent names each agent's own (S650).
     agents.chatTranscripts = transcripts.transcriptsOf;
     // A move back goes on in its agent's session, after the others' (S656).

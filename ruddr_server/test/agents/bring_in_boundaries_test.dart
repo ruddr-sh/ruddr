@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/brought_in.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 import 'support/timer_gate.dart';
@@ -166,7 +167,9 @@ void main() {
             addTearDown(core.stop);
             FakeTerminals(core, outside: homes.sessions);
             first = await start(homes, core);
-            original = await first.launch(
+            original = await codexComesIn(
+              first,
+              homes,
               LaunchRequest(
                 kind: AgentKind.codex,
                 cwd: folder,

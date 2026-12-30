@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
+import 'support/brought_in.dart';
 import 'support/fake_terminals.dart';
 import 'support/outside_homes.dart';
 
@@ -59,7 +60,9 @@ void main() {
           addTearDown(earlier.close);
           await earlier.start();
           await until(() => earlier.gateway.connected);
-          held = await earlier.launch(
+          held = await codexComesIn(
+            earlier,
+            homes,
             LaunchRequest(kind: AgentKind.codex, cwd: folder, session: thread),
           );
           await until(() => earlier.agents.containsKey(held.id));

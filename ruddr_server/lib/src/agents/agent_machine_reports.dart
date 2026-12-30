@@ -102,10 +102,10 @@ abstract final class _Reports {
         _Handle.lost,
       ),
       final AttemptEnded ended => _attemptEnded(record, ended),
-      ComingInStep(:final attempt, :final step) => _one(
+      ComingInStep(:final attempt, :final step, :final inLine) => _one(
         _comingIn(record, attempt),
         'nothing comes in',
-        (it, _) => _Handle.comingIn(it, step),
+        (it, _) => _Handle.comingIn(it, step, inLine: inLine),
       ),
       DidNotComeIn(:final attempt) => _one(
         _comingIn(record, attempt),
@@ -2357,6 +2357,7 @@ abstract final class _Handle {
       phase: LaunchPhase.launched,
       terminal: address,
       comingIn: null,
+      inLine: false,
       at: launch.at ?? opens.now,
       deadline: opens.arm(opens.waits.noStatus, NoStatus(launch.attempt)),
     );
@@ -2443,8 +2444,11 @@ abstract final class _Handle {
   static LaunchRec gaveUp(LaunchRec it) =>
       it.copyWith(over: true, deadline: null);
 
-  static LaunchRec comingIn(LaunchRec it, ComingIn step) =>
-      it.copyWith(comingIn: step);
+  static LaunchRec comingIn(
+    LaunchRec it,
+    ComingIn step, {
+    required bool inLine,
+  }) => it.copyWith(comingIn: step, inLine: inLine);
 
   /// Its agent never reported: its expiry, dated by the counter.
   static LaunchRec expired(LaunchRec it, _Opens opens) => it.copyWith(

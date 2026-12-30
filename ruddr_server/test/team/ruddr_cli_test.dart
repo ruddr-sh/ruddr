@@ -9,6 +9,7 @@ import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:test/test.dart';
 
 import '../agents/support/fake_terminals.dart';
+import '../agents/support/outside_homes.dart' show OutsideProcess;
 import '../decisions/support/ask_hook.dart';
 import '../hc/support/fake_core.dart';
 import '../hc/support/waits.dart';
@@ -255,6 +256,10 @@ void main() {
             as Map)['ruddr.chat']
         as String,
   );
+
+  /// The chat [printed] names, as `brought in builder, chat 12: …` does.
+  int chatIn(Object? printed) =>
+      int.parse(RegExp('chat ([0-9]+)').firstMatch('$printed')![1]!);
 
   /// The newest page of chat [chatId]'s history, as the app reads it, as
   /// JSON.
@@ -2124,15 +2129,33 @@ void main() {
     () {
       late Directory work;
       late String token;
-      late int coordinator;
       late String session;
       var sessions = 0;
+
+      /// Runs the session at rest in a process of its own, as a terminal's
+      /// Claude records it in the server's home.
+      Future<void> runsThere() async {
+        final process = await OutsideProcess.start();
+        final record = File(
+          '${server.home}/.claude/sessions/${process.pid}.json',
+        );
+        await record.create(recursive: true);
+        addTearDown(record.delete);
+        await record.writeAsString(
+          jsonEncode({
+            'pid': process.pid,
+            'sessionId': session,
+            'procStart': process.procStart,
+            'kind': 'interactive',
+            'status': 'idle',
+          }),
+        );
+      }
 
       setUp(() async {
         work = await Directory.systemTemp.createTemp('work.');
         addTearDown(() => work.delete(recursive: true));
         token = await launchedToken(cwd: work.path);
-        coordinator = lastLaunchedChat();
         final folder = await Directory('${work.path}/server-work').create();
         session = '5e55e540-c11c-4a1a-8a1a-${'${++sessions}'.padLeft(12, '0')}';
         final projects = Directory(
@@ -2155,7 +2178,7 @@ void main() {
 
       test(
         'when its agent runs `agent start implementer --name server-implementer --session <id>`, '
-        'then it prints that server-implementer is starting, with its chat, and exits 0.',
+        'then it prints that it brought server-implementer in, with its chat, at rest until its first message, and exits 0.',
         () async {
           final brought = await ruddr([
             'agent',
@@ -2169,15 +2192,20 @@ void main() {
 
           expect(
             (brought.stdout, brought.exitCode),
-            ('starting server-implementer, chat ${lastLaunchedChat()}\n', 0),
+            (
+              'brought in server-implementer, chat ${chatIn(brought.stdout)}: '
+                  'at rest until its first message\n',
+              0,
+            ),
           );
         },
       );
 
       test(
-        'when its agent brings the session in, and the member\'s agent has yet to load it, '
+        'when the session runs in a terminal, its agent brings it in with --stop, and the member\'s agent has yet to load it, '
         'then it prints that server-implementer is starting, with its chat, and exits 0.',
         () async {
+          await runsThere();
           terminals
             ..nextLoads = false
             ..onRun = (terminal) => terminals.status(terminal, 'idle');
@@ -2191,6 +2219,7 @@ void main() {
             'server-implementer',
             '--session',
             session,
+            '--stop',
           ], token: token);
 
           expect(
@@ -2201,9 +2230,10 @@ void main() {
       );
 
       test(
-        'when its agent brings the session in, and the member\'s agent asks whether you trust its folder, '
+        'when the session runs in a terminal, its agent brings it in with --stop, and the member\'s agent asks whether you trust its folder, '
         'then it prints that server-implementer is starting, with its chat, and exits 0.',
         () async {
+          await runsThere();
           terminals
             ..nextLoads = false
             ..onRun = (terminal) =>
@@ -2218,6 +2248,7 @@ void main() {
             'server-implementer',
             '--session',
             session,
+            '--stop',
           ], token: token);
 
           expect(
@@ -2228,9 +2259,10 @@ void main() {
       );
 
       test(
-        'when its agent brings the session in, and the member\'s agent ends as it loads it, '
+        'when the session runs in a terminal, its agent brings it in with --stop, and the member\'s agent ends as it loads it, '
         'then it prints that server-implementer is starting, with its chat, and exits 0.',
         () async {
+          await runsThere();
           terminals
             ..nextLoads = false
             ..onRun = terminals.exit;
@@ -2244,6 +2276,7 @@ void main() {
             'server-implementer',
             '--session',
             session,
+            '--stop',
           ], token: token);
 
           expect(
@@ -2266,8 +2299,8 @@ void main() {
             '--session',
             session,
           ];
-          await ruddr(args, token: token);
-          final chat = lastLaunchedChat();
+          final first = await ruddr(args, token: token);
+          final chat = chatIn(first.stdout);
 
           final again = await ruddr(args, token: token);
 
@@ -2282,7 +2315,7 @@ void main() {
         'when its agent brings the session in as server-implementer and runs `agent detach server-implementer`, '
         'then it prints that it detached server-implementer, with its chat, and exits 0.',
         () async {
-          await ruddr([
+          final brought = await ruddr([
             'agent',
             'start',
             'implementer',
@@ -2291,7 +2324,7 @@ void main() {
             '--session',
             session,
           ], token: token);
-          final chat = lastLaunchedChat();
+          final chat = chatIn(brought.stdout);
 
           final detached = await ruddr([
             'agent',
@@ -2325,7 +2358,7 @@ void main() {
 
       test(
         'when its agent runs `agent bring <id> --name builder` (S565), '
-        'then it prints that it brought in builder, with its chat, loading, and exits 0.',
+        'then it prints that it brought in builder, with its chat, at rest until its first message, and exits 0.',
         () async {
           final brought = await ruddr([
             'agent',
@@ -2334,14 +2367,14 @@ void main() {
             '--name',
             'builder',
           ], token: token);
-          await until(
-            () => lastLaunchedChat() != coordinator,
-            what: 'the session\'s launch',
-          );
 
           expect(
             (brought.stdout, brought.exitCode),
-            ('brought in builder, chat ${lastLaunchedChat()}: loading\n', 0),
+            (
+              'brought in builder, chat ${chatIn(brought.stdout)}: '
+                  'at rest until its first message\n',
+              0,
+            ),
           );
         },
       );
@@ -2350,12 +2383,11 @@ void main() {
         'when its agent runs `agent bring <id>` twice, '
         'then the second is refused, the session that chat\'s already, and exits 1.',
         () async {
-          await ruddr(['agent', 'bring', session], token: token);
-          await until(
-            () => lastLaunchedChat() != coordinator,
-            what: 'the session\'s launch',
+          final brought = await ruddr(
+            ['agent', 'bring', session],
+            token: token,
           );
-          final chat = lastLaunchedChat();
+          final chat = chatIn(brought.stdout);
 
           final again = await ruddr(['agent', 'bring', session], token: token);
 

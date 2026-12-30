@@ -202,7 +202,7 @@ void main() {
     );
 
     group(
-      'Given a Claude session last run in your home, running nowhere,',
+      'Given a Claude session at rest in your home, in a process of its own,',
       () {
         late String home;
         late String session;
@@ -213,6 +213,7 @@ void main() {
           session = newSession();
           final homes = await OutsideHomes.create();
           await homes.claudeSession(session, cwd: home);
+          await homes.claudeRuns(session);
           world = await worldIn(home, outside: homes);
         });
 
@@ -226,6 +227,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: home,
                 session: session,
+                stop: true,
               ),
             );
           });

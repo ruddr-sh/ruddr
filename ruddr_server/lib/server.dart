@@ -1481,8 +1481,18 @@ Future<Serverpod> _start(
     log: (message) => stderr.writeln('lists: $message'),
   );
   pod.experimental.shutdownTasks.addTask('Lists', shortcutLists.close);
-  // A fresh session's transcript leaves its chat with Undo (S101).
-  agents.forgetTranscript = transcripts.forgetSession;
+  // A fresh session's transcript leaves its chat with Undo (S101), and one
+  // brought in is its chat's as its row is written (S944).
+  agents
+    ..forgetTranscript = transcripts.forgetSession
+    ..nameTranscript = (chatId, session, {required kind, required path}) =>
+        transcripts.comesIn(
+          chatId,
+          session,
+          path: path,
+          agent: kind,
+          at: DateTime.now().toUtc(),
+        );
   // The note of a move to another agent names each agent's own transcript
   // (S650).
   agents.chatTranscripts = transcripts.transcriptsOf;

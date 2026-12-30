@@ -89,19 +89,33 @@ void main() {
       AgentKind kind = AgentKind.claude,
     }) async {
       world.loseFirstRun = true;
+      // It ran where it was, so its agent loads it here at once (S944).
+      final codex = kind == AgentKind.codex;
+      final there = codex
+          ? await world.homes.codexOpens(session)
+          : await world.homes.claudeRuns(session);
       final launching = world.wait.run(
         () => world.answer.run(
           () => _outcome(
-            world.agents.bringIn(
-              LaunchRequest(
-                kind: kind,
-                cwd: folder,
-                session: session,
-              ),
-            ),
+            codex
+                ? world.agents.beginBringIn(
+                    LaunchRequest(kind: kind, cwd: folder, session: session),
+                  )
+                : world.agents.bringIn(
+                    LaunchRequest(
+                      kind: kind,
+                      cwd: folder,
+                      session: session,
+                      stop: true,
+                    ),
+                  ),
           ),
         ),
       );
+      if (codex) {
+        await launching;
+        await there.close();
+      }
       await until(() => world.firstRun != null);
       world.answer.fire();
       await launching;
@@ -252,8 +266,14 @@ void main() {
         folder = await world.homes.folder('running');
         session = newSession();
         await world.homes.claudeSession(session, cwd: folder);
+        await world.homes.claudeRuns(session);
         first = await world.agents.bringIn(
-          LaunchRequest(kind: AgentKind.claude, cwd: folder, session: session),
+          LaunchRequest(
+            kind: AgentKind.claude,
+            cwd: folder,
+            session: session,
+            stop: true,
+          ),
         );
         await until(() => world.agents.agents.containsKey(first.agent.id));
       });
@@ -447,6 +467,7 @@ void main() {
           folder = await world.homes.folder('waiting');
           session = newSession();
           await world.homes.claudeSession(session, cwd: folder);
+          await world.homes.claudeRuns(session);
           world.loseFirstRun = true;
           final launching = world.wait.run(
             () => world.answer.run(
@@ -456,6 +477,7 @@ void main() {
                     kind: AgentKind.claude,
                     cwd: folder,
                     session: session,
+                    stop: true,
                   ),
                 ),
               ),

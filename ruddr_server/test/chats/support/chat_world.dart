@@ -352,6 +352,18 @@ final class ChatWorld {
     // Where each launch finds its chat's transcript ending, as the
     // server's (L274, S701).
     agents.transcriptEnd = transcripts.endOf;
+    // A session brought in shows its history from its chat's first moment
+    // (S944), and none of it once it didn't come in.
+    agents
+      ..forgetTranscript = transcripts.forgetSession
+      ..nameTranscript = (chatId, session, {required kind, required path}) =>
+          transcripts.comesIn(
+            chatId,
+            session,
+            path: path,
+            agent: kind,
+            at: now?.call() ?? DateTime.now().toUtc(),
+          );
     // A limit met in a thread's turn is that thread's too (S549).
     agents.threadRunning = transcripts.threadRunningIn;
     final world = ChatWorld._(

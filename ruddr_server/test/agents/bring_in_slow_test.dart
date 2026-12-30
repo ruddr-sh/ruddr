@@ -9,6 +9,7 @@ import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart';
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart';
+import 'support/brought_in.dart';
 import 'support/outside_homes.dart';
 
 /// A session you bring in is judged as any start is, by what hc tells of its
@@ -49,6 +50,7 @@ void main() {
             final folder = await homes.folder('slow-claude');
             final session = newSession();
             await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             world = await ChatWorld.start(
               sessionBuilder,
               outside: homes.sessions,
@@ -62,6 +64,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: folder,
                 session: session,
+                stop: true,
               ),
             );
             chatId = brought.agent.chatId;
@@ -164,6 +167,7 @@ void main() {
           folder = await homes.folder('ending-claude');
           session = newSession();
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await ChatWorld.start(
             sessionBuilder,
             outside: homes.sessions,
@@ -174,6 +178,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           );
           chatId = brought.agent.chatId;
@@ -241,6 +246,7 @@ void main() {
           final folder = await homes.folder('ended-claude');
           final session = newSession();
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await ChatWorld.start(
             sessionBuilder,
             outside: homes.sessions,
@@ -251,6 +257,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           );
           chatId = brought.agent.chatId;
@@ -325,15 +332,17 @@ void main() {
             sessionPoll: const Duration(milliseconds: 20),
           );
           world.terminals.nextLoads = false;
-          final brought = await world.agents.bringIn(
+          final agent = await codexComesIn(
+            world.agents,
+            homes,
             LaunchRequest(
               kind: AgentKind.codex,
               cwd: folder,
               session: session,
             ),
           );
-          chatId = brought.agent.chatId;
-          ran = brought.agent.id;
+          chatId = agent.chatId;
+          ran = agent.id;
         });
 
         test('when its agent asks whether you trust its folder, '
@@ -382,6 +391,7 @@ void main() {
           final folder = await homes.folder('hanging-claude');
           session = newSession();
           await homes.claudeSession(session, cwd: folder);
+          await homes.claudeRuns(session);
           world = await ChatWorld.start(
             sessionBuilder,
             outside: homes.sessions,
@@ -395,6 +405,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: session,
+              stop: true,
             ),
           )).agent.chatId;
         });
@@ -445,15 +456,17 @@ void main() {
             // A process of its own, which holds nothing.
             ..nextPid = (await OutsideProcess.start()).pid
             ..onRun = (terminal) => world.terminals.status(terminal, 'idle');
-          final brought = await world.agents.bringIn(
+          final agent = await codexComesIn(
+            world.agents,
+            homes,
             LaunchRequest(
               kind: AgentKind.codex,
               cwd: folder,
               session: session,
             ),
           );
-          chatId = brought.agent.chatId;
-          ran = brought.agent.id;
+          chatId = agent.chatId;
+          ran = agent.id;
           await world.agents.sendToChat(chatId, 'Go on.');
         });
 
@@ -567,7 +580,7 @@ void main() {
       });
 
       group('Given a Claude session brought in, idle to hc and yet to load, '
-          'and another that runs nowhere,', () {
+          'and another at rest in a process of its own,', () {
         late ChatWorld world;
         late BringInResult lead;
         late LaunchRequest member;
@@ -578,7 +591,9 @@ void main() {
           final leading = newSession();
           final following = newSession();
           await homes.claudeSession(leading, cwd: folder);
+          await homes.claudeRuns(leading);
           await homes.claudeSession(following, cwd: folder);
+          await homes.claudeRuns(following);
           world = await ChatWorld.start(
             sessionBuilder,
             outside: homes.sessions,
@@ -592,6 +607,7 @@ void main() {
               kind: AgentKind.claude,
               cwd: folder,
               session: leading,
+              stop: true,
             ),
           );
           member = LaunchRequest(
@@ -651,6 +667,7 @@ void main() {
             final folder = await homes.folder('restarted-claude');
             final session = newSession();
             await homes.claudeSession(session, cwd: folder);
+            await homes.claudeRuns(session);
             before = await ChatWorld.start(
               sessionBuilder,
               outside: homes.sessions,
@@ -663,6 +680,7 @@ void main() {
                 kind: AgentKind.claude,
                 cwd: folder,
                 session: session,
+                stop: true,
               ),
             );
             chatId = brought.agent.chatId;
@@ -739,7 +757,7 @@ void main() {
         'Given a Codex session brought in, idle to hc and yet to load as the server restarts,',
         () {
           late ChatWorld after;
-          late BringInResult brought;
+          late AgentView agent;
 
           setUp(() async {
             final homes = await OutsideHomes.create();
@@ -754,7 +772,9 @@ void main() {
             before.terminals
               ..nextLoads = false
               ..onRun = (terminal) => before.terminals.status(terminal, 'idle');
-            brought = await before.agents.bringIn(
+            agent = await codexComesIn(
+              before.agents,
+              homes,
               LaunchRequest(
                 kind: AgentKind.codex,
                 cwd: folder,
@@ -774,14 +794,14 @@ void main() {
 
           test('when its agent takes the session\'s lock, '
               'then its chat rests.', () async {
-            after.terminals.loadLate(brought.agent.id);
+            after.terminals.loadLate(agent.id);
             await until(
-              () => after.list.rowOf(brought.agent.chatId)?.status != null,
+              () => after.list.rowOf(agent.chatId)?.status != null,
               what: 'its agent in',
             );
 
             expect(
-              after.list.rowOf(brought.agent.chatId)?.status?.state,
+              after.list.rowOf(agent.chatId)?.status?.state,
               AgentState.idle,
             );
           });

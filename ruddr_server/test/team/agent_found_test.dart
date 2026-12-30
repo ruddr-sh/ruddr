@@ -257,65 +257,64 @@ void main() {
           ].single;
         });
 
-        group('when the coordinator brings "Moor the ferry" in named ferry,', () {
-          late ({BringInStart start, String shown}) brought;
-          late Chat chat;
-          late List<String> runs;
+        group(
+          'when the coordinator brings "Moor the ferry" in named ferry, and you resume it,',
+          () {
+            late ({BringInStart start, String shown}) brought;
+            late Chat chat;
+            late List<String> runs;
 
-          setUpAll(() async {
-            brought = await world.chats.team.bringFound(
-              coordinator.token,
-              moor,
-              name: 'ferry',
-            );
-            final chatId = brought.start.chatId;
-            await until(
-              () => world.chats.core.calls.any(
-                (call) =>
-                    call.$1 == 'terminal.run' &&
-                    (call.$2['labels'] as Map)['ruddr.chat'] == '$chatId',
-              ),
-              what: 'its launch',
-            );
-            chat = world.chats.agents.chat(chatId)!;
-            runs = runsOn(world, chatId);
-          });
-
-          test('then it answers that it brought ferry in, loading.', () {
-            expect(
-              (brought.start.outcome, brought.start.coming, brought.shown),
-              (BringInOutcome.broughtIn, ComingIn.loading, 'ferry'),
-            );
-          });
-
-          test(
-            'then its chat is a chat of its own in harbor\'s project, named ferry, with the face Bring in listed, holding the session.',
-            () {
-              expect(
-                (
-                  chat.coordinatorChatId,
-                  chat.projectId,
-                  chat.name,
-                  chat.avatarSeed,
-                  chat.sessionId,
-                  chat.cwd,
-                ),
-                (
-                  null,
-                  world.chats.agents.chat(coordinator.chatId)!.projectId,
-                  'ferry',
-                  seed,
-                  moor,
-                  harbor,
-                ),
+            setUpAll(() async {
+              brought = await world.chats.team.bringFound(
+                coordinator.token,
+                moor,
+                name: 'ferry',
               );
-            },
-          );
+              final chatId = brought.start.chatId;
+              await world.chats.agents.resume(chatId);
+              chat = world.chats.agents.chat(chatId)!;
+              runs = runsOn(world, chatId);
+            });
 
-          test('then it resumes on the session\'s model and effort.', () {
-            expect(runs, ['--model', 'claude-opus-5-5', '--effort', 'xhigh']);
-          });
-        });
+            test(
+              'then it answers that it brought ferry in, with nothing to wait for.',
+              () {
+                expect(
+                  (brought.start.outcome, brought.start.coming, brought.shown),
+                  (BringInOutcome.broughtIn, null, 'ferry'),
+                );
+              },
+            );
+
+            test(
+              'then its chat is a chat of its own in harbor\'s project, named ferry, with the face Bring in listed, holding the session.',
+              () {
+                expect(
+                  (
+                    chat.coordinatorChatId,
+                    chat.projectId,
+                    chat.name,
+                    chat.avatarSeed,
+                    chat.sessionId,
+                    chat.cwd,
+                  ),
+                  (
+                    null,
+                    world.chats.agents.chat(coordinator.chatId)!.projectId,
+                    'ferry',
+                    seed,
+                    moor,
+                    harbor,
+                  ),
+                );
+              },
+            );
+
+            test('then it resumes on the session\'s model and effort.', () {
+              expect(runs, ['--model', 'claude-opus-5-5', '--effort', 'xhigh']);
+            });
+          },
+        );
 
         test(
           'when the coordinator brings "Coil the rope" in as its member rope, in the role implementer, '
@@ -736,17 +735,13 @@ void main() {
 
         test(
           'when the coordinator brings it in, '
-          'then a new chat holds the session, and its agent comes in.',
+          'then a new chat holds the session.',
           () async {
             final brought = await world.chats.team.bringFound(
               coordinator.token,
               session,
             );
             final chatId = brought.start.chatId;
-            await until(
-              () => world.chats.agents.agentOf(chatId)?.live ?? false,
-              what: 'its agent in',
-            );
 
             expect(
               [chatId == failed, world.chats.agents.chat(chatId)?.sessionId],

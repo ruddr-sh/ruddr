@@ -222,6 +222,7 @@ void main() {
                 '44440000-0000-4000-8000-'
                 '${'${DateTime.now().microsecondsSinceEpoch % 1000000000000}'.padLeft(12, '0')}';
             final path = await homes.claudeSession(session, cwd: cwd);
+            await homes.claudeRuns(session);
             await appendLines(path, turnEndedAt(end, tokens: 160000));
           });
 
@@ -237,6 +238,7 @@ void main() {
                     kind: AgentKind.claude,
                     cwd: cwd,
                     session: session,
+                    stop: true,
                   ),
                 );
                 await rowRead(
