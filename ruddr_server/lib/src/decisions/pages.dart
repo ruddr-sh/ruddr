@@ -110,6 +110,11 @@ final class PageService {
         })
       >{};
 
+  /// Each page as its last read held it ([standing]), by its row's id: its card
+  /// is made once, however many streams are sent it, and again only once its
+  /// row, its thread, its questions or its review's card moved (S1007).
+  final _held = <int, HeldPage>{};
+
   /// Whether the rows kept were read.
   var _isRead = false;
 
@@ -1767,7 +1772,7 @@ final class PageService {
     if (starter == null) {
       throw DecisionService._notFound('${row.topic} has no note $note');
     }
-    final standing = _standsIn(thread)[starter];
+    final standing = standsIn(thread)[starter];
     if (standing == null || !standing.open) {
       throw DecisionService._invalid(
         '${row.topic}/$starter is resolved already',
@@ -1918,39 +1923,87 @@ final class PageService {
   /// has it; its latest version, its thread and the notes with a reply you
   /// haven't read, as [get]'s snapshot has them; the decisions asked on
   /// it, by id, in the order they were opened; and a review's card, as
-  /// the review keeps it ([ReviewService.cardOf]), with no read of git.
+  /// the review keeps it ([ReviewService.cardOf]), with no read of git: as
+  /// its card reads it, or whole, whichever is asked ([HeldPage]; S1007).
   /// All of them as the server holds them (S527; chat-open/p2 A), taken in
   /// one step once the writes given before it are done, so that its thread
   /// and its version are those its row points at: its thread and its
   /// version were read as the server started, or as they were written
   /// since, and nothing reads them again for it. Null for no such page,
   /// and one whose latest version can't be read.
-  Future<ChatPageState?> standing(int pageId) async {
+  Future<HeldPage?> standing(int pageId) async {
     await _decisions._read.future;
     // Between two writes: its row as those given before it left it.
     await _decisions._writes.idle;
     final row = _rows[pageId];
     if (row == null) return null;
-    final questions = [for (final question in _questionsOf(row)) question.id!];
-    final ChatPageState state;
+    final asked = _questionsOf(row);
+    final questions = [for (final question in asked) question.id!];
+    final counted = [
+      for (final question in asked)
+        if (_decisions.isCounted(question)) question.id!,
+    ];
+    final PageVersion? version;
+    final List<Map<String, Object?>> thread;
     try {
-      final thread = await _threadOf(row);
-      state = ChatPageState(
-        page: row,
-        // A review has no versions (S115), nor has an issue's page (S591).
-        version: row.hasFile ? await _versionOf(row, row.latestVersion) : null,
-        thread: _entriesOf(row, thread),
-        unread: _unreadIn(thread, row),
-        questions: questions,
-      );
+      thread = await _threadOf(row);
+      // A review has no versions (S115), nor has an issue's page (S591).
+      version = row.hasFile ? await _versionOf(row, row.latestVersion) : null;
     } on Object catch (error) {
       _decisions._log('page ${row.topic} can\'t be read for its chat: $error');
       return null;
     }
-    if (state.page.kind != PageKind.review) return state;
     // One never read yet waits for its review's first read, which goes
     // beside the decisions' writes, never in them.
-    return state.copyWith(review: await _decisions.reviews.cardOf(pageId));
+    final review = row.kind == PageKind.review
+        ? await _decisions.reviews.cardOf(pageId)
+        : null;
+    if (_held[pageId] case final held?
+        when held.isStill(
+          row,
+          thread,
+          questions: questions,
+          counted: counted,
+          review: review,
+        )) {
+      return held;
+    }
+    void log(Object error) => _decisions._log(
+      'page ${row.topic} can\'t be read for its chat: $error',
+    );
+    final held = HeldPage(
+      page: row,
+      lines: thread,
+      questions: questions,
+      counted: counted,
+      review: review,
+      entryOf: _entryOf,
+      whole: () {
+        try {
+          return ChatPageState(
+            page: row,
+            version: version,
+            thread: _entriesOf(row, thread),
+            unread: _unreadIn(thread, row),
+            questions: questions,
+            review: review,
+          );
+        } on Object catch (error) {
+          log(error);
+          return null;
+        }
+      },
+    );
+    try {
+      // Made here, where a line of it that can't be told costs its card alone.
+      held.card;
+    } on Object catch (error) {
+      log(error);
+      return null;
+    }
+    // None is held of a page that moved, or was let go, as it was read.
+    if (identical(_rows[pageId], row)) _held[pageId] = held;
+    return held;
   }
 
   /// Each page whose [standing] may have moved, by id, as it moves (S154):
@@ -2029,7 +2082,7 @@ final class PageService {
       toSend += await _decisions._toSendOn(question);
     }
     return PageStanding.of(
-      threads: _standsIn(thread).values.map((thread) => thread.standing),
+      threads: standsIn(thread).values.map((thread) => thread.standing),
       questions: questions.map(DecisionService.turnOf),
       toSend: toSend,
     );
@@ -3057,57 +3110,12 @@ final class PageService {
     return null;
   }
 
-  /// Where each thread of [thread] stands, by the note that starts it,
-  /// yours or its agent's own (S333), as the app's lists read them
-  /// ([ThreadStanding]; S621). A note or a write you deleted counts for
-  /// nothing, and neither does a finding (S131), a team's review's.
-  static Map<String, ThreadStanding> _standsIn(
-    List<Map<String, Object?>> thread,
-  ) {
-    final gone = deletedIn(thread);
-    final stands = <String, ThreadStanding>{};
-    for (final entry in thread) {
-      if (gone.contains(entry['id'])) continue;
-      final upTo = entry['upTo'] as int? ?? 0;
-      switch (entry) {
-        case {'kind': 'note' || 'agentNote', 'id': final String note}:
-          stands[note] ??= ThreadStanding(
-            entryNumberOf(note),
-            agents: entry['kind'] == 'agentNote',
-          );
-        case {'kind': 'write', 'note': final String note}:
-          stands[note]?.wrote(entryNumberOf(entry['id']));
-        case {'kind': 'reply', 'note': final String note}:
-          stands[note]?.replied();
-        case {'kind': 'draft', 'note': final String note}:
-          stands[note]?.drafted(
-            entryNumberOf(entry['id']),
-            byYou: (entry['yourWord'] ?? entry['yours']) == true,
-          );
-        case {'kind': 'discard', 'note': final String note}:
-          stands[note]?.discarded();
-        case {'kind': 'posted', 'note': final String note}:
-          stands[note]?.posted(switch (entry['sent']) {
-            final String sent => entryNumberOf(sent),
-            _ => null,
-          });
-        case {'kind': 'resolve', 'note': final String note}:
-          stands[note]?.closed(upTo);
-        case {'kind': 'version', 'answers': final List<Object?> answers}:
-          for (final note in answers) {
-            stands[note]?.closed(upTo);
-          }
-      }
-    }
-    return stands;
-  }
-
   /// Whether [note]'s thread is open: words of yours in it, its note or a
   /// write, or its agent's own note that starts it (S333), came after the
   /// last its resolves and the versions answering it closed it up to
-  /// ([_standsIn]).
+  /// ([standsIn]).
   static bool _isOpen(List<Map<String, Object?>> thread, String note) =>
-      _standsIn(thread)[note]?.open ?? false;
+      standsIn(thread)[note]?.open ?? false;
 
   /// The number of your latest words in [note]'s thread, its note or a
   /// write, as 5 for n5, those [counts] takes alone when given; 0 for none. A

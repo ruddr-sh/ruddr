@@ -73,7 +73,7 @@ abstract class ChatPageMove
 
   /// Its thread's entries after those told, in order, each as its card
   /// reads it: its kind, id, time and what it points at, none of its
-  /// words; null for none.
+  /// words; null for none its card reads (S1007).
   List<_iem4zisk.PageEntry>? entries;
 
   /// The decisions asked on it, by id, all of them, once one was asked or

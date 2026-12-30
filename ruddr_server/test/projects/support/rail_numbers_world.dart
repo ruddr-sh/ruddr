@@ -1,5 +1,4 @@
 import 'package:ruddr_client/standing.dart';
-import 'package:ruddr_server/src/decisions/decision_service.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/projects/rail_numbers.dart';
 import 'package:ruddr_server/src/services.dart';
@@ -11,6 +10,7 @@ import '../../hc/support/waits.dart';
 import '../../integration/test_tools/serverpod_test_tools.dart';
 import '../../support/sessions.dart';
 import '../../team/support/team_support.dart';
+import 'kept_list.dart' show pageCounts;
 
 /// [world]'s projects' numbers behind the endpoints, as `run` wires them,
 /// with its chats' own terminals, each printing until it printed nothing
@@ -123,53 +123,8 @@ Future<int> ask(
 /// How many pages of [kept], a project's list as `projects.watchArtifacts`
 /// first sends it, wait on you, each counted from its row, its thread and
 /// its questions' as the list holds them (mechanics only).
-int pagesWaitingIn(ArtifactsEvent kept) {
-  final questions = {
-    for (final each in kept.questions!) each.decision.id: each,
-  };
-  int numberOf(String? id) => int.parse((id ?? 'n0').substring(1));
-  var waiting = 0;
-  for (final held in kept.pages!) {
-    final page = held.page;
-    if (page.kind == PageKind.review || page.droppedAt != null) continue;
-    final asked = [for (final id in held.questions) questions[id]!];
-    final stands = <String, ThreadStanding>{};
-    for (final entry in held.thread) {
-      switch (entry.kind) {
-        case PageEntryKind.note:
-          stands[entry.id!] = ThreadStanding(numberOf(entry.id));
-        case PageEntryKind.reply:
-          stands[entry.note]!.replied();
-        default:
-          break;
-      }
-    }
-    bool toSend(int number, int sentUpTo, int watchedUpTo) => waitsToBeSent(
-      number,
-      together: page.notes == PageNotes.together,
-      sentUpTo: sentUpTo,
-      watchedUpTo: watchedUpTo,
-    );
-    final standing = PageStanding.of(
-      threads: stands.values.map((thread) => thread.standing),
-      questions: asked.map((each) => DecisionService.turnOf(each.decision)),
-      toSend: [
-        for (final entry in held.thread)
-          if (entry.kind == PageEntryKind.note &&
-              toSend(numberOf(entry.id), page.sentUpTo, page.watchedUpTo))
-            entry,
-        for (final ChatDecision(:decision, :thread) in asked)
-          for (final entry in thread)
-            if (entry.kind == DecisionEntryKind.answer &&
-                toSend(
-                  numberOf(entry.id),
-                  decision.sentUpTo,
-                  decision.watchedUpTo,
-                ))
-              entry,
-      ].length,
-    );
-    if (standing.standing == Standing.waiting) waiting++;
-  }
-  return waiting;
-}
+int pagesWaitingIn(ArtifactsEvent kept) => [
+  for (final held in kept.pages!)
+    if (held.page.kind != PageKind.review && held.page.droppedAt == null)
+      if (pageCounts(held, kept.questions!).standing == Standing.waiting) held,
+].length;

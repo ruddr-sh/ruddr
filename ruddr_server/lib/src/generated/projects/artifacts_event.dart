@@ -24,8 +24,10 @@ import '../transcripts/artifact_link.dart' as _isi5oqeu;
 /// it, then each change: a chat's artifacts, as its record tells one or it
 /// joins the project or leaves it; a page, as it moves; a question asked
 /// on one. A watch that names cards (S527; chat-open/p2 A) has each page
-/// and question as its card reads it, then what moved of it, as a chat's
-/// model's stream does.
+/// and question as its list reads it (S1007), then what moved of it, as a
+/// chat's model's stream does: no review, which no list of pages shows, and
+/// no question settled with nothing of yours to send, which is read as it's
+/// opened.
 abstract class ArtifactsEvent
     implements _is.SerializableModel, _is.ProtocolSerialization {
   ArtifactsEvent._({

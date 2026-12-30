@@ -1,11 +1,14 @@
 /// What the lines of a decision's and a page's threads mean, said once for
 /// both (S904): the numbers of their entries, what you deleted, the latest
-/// of yours, and what a send of the app's wrote. Each reads a thread's
+/// of yours, where each of a page's threads stands, and what a send of the
+/// app's wrote. Each reads a thread's
 /// entries as [ThreadFile] and [HeldThreads] give them, and keeps nothing.
 ///
 /// Your words on a decision are notes and answers, and on a page notes and
 /// writes: neither thread holds the other's kind, so one rule reads both.
 library;
+
+import 'package:ruddr_client/standing.dart' show ThreadStanding;
 
 import '../sent_in.dart';
 import 'thread_file.dart';
@@ -68,6 +71,51 @@ int latestOfYours(
     }
     return last;
   });
+}
+
+/// Where each thread of [thread] stands, by the note that starts it,
+/// yours or its agent's own (S333), as the app's lists read them
+/// ([ThreadStanding]; S621). A note or a write you deleted counts for
+/// nothing, and neither does a finding (S131), a team's review's.
+Map<String, ThreadStanding> standsIn(
+  List<Map<String, Object?>> thread,
+) {
+  final gone = deletedIn(thread);
+  final stands = <String, ThreadStanding>{};
+  for (final entry in thread) {
+    if (gone.contains(entry['id'])) continue;
+    final upTo = entry['upTo'] as int? ?? 0;
+    switch (entry) {
+      case {'kind': 'note' || 'agentNote', 'id': final String note}:
+        stands[note] ??= ThreadStanding(
+          entryNumberOf(note),
+          agents: entry['kind'] == 'agentNote',
+        );
+      case {'kind': 'write', 'note': final String note}:
+        stands[note]?.wrote(entryNumberOf(entry['id']));
+      case {'kind': 'reply', 'note': final String note}:
+        stands[note]?.replied();
+      case {'kind': 'draft', 'note': final String note}:
+        stands[note]?.drafted(
+          entryNumberOf(entry['id']),
+          byYou: (entry['yourWord'] ?? entry['yours']) == true,
+        );
+      case {'kind': 'discard', 'note': final String note}:
+        stands[note]?.discarded();
+      case {'kind': 'posted', 'note': final String note}:
+        stands[note]?.posted(switch (entry['sent']) {
+          final String sent => entryNumberOf(sent),
+          _ => null,
+        });
+      case {'kind': 'resolve', 'note': final String note}:
+        stands[note]?.closed(upTo);
+      case {'kind': 'version', 'answers': final List<Object?> answers}:
+        for (final note in answers) {
+          stands[note]?.closed(upTo);
+        }
+    }
+  }
+  return stands;
 }
 
 /// Your entry in [thread] that the app's send [sendId] took already, your

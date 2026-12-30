@@ -41,6 +41,7 @@ final class _Forgets {
         _pages
           .._rows.remove(page.id)
           .._lastYours.remove(page.id)
+          .._held.remove(page.id)
           .._left.remove(page.id)
           .._lines.remove(page.id)
           .._versions.remove(page.folder)

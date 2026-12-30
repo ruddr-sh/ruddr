@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ruddr_server/src/decisions/held_page.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
@@ -87,7 +88,7 @@ void main() {
             () {
               late DecisionEntry answer;
               late PageEntry note;
-              late ChatPageState? standing;
+              late HeldPage? standing;
               late String published;
 
               setUpAll(() async {
@@ -133,8 +134,8 @@ void main() {
               test('then its chat reads plan at v1, with your note.', () {
                 expect(
                   [
-                    standing?.version?.version,
-                    [for (final entry in standing!.thread) entry.text],
+                    standing?.whole?.version?.version,
+                    [for (final entry in standing!.whole!.thread) entry.text],
                   ],
                   [
                     1,

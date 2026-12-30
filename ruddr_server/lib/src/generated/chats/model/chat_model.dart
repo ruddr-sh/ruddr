@@ -132,7 +132,9 @@ abstract class ChatModel
   _izwcsi8h.ChatTurn turn;
 
   /// The decisions whose card or line the turn holds, and the questions
-  /// of its pages, as each stands; exactly those. None while [follows]
+  /// of its pages, as each stands; exactly those: to a stream that names
+  /// cards, of its pages' those open, or with words of yours its agent
+  /// wasn't given (S1007). None while [follows]
   /// names `records`: each comes as a `decision` event as it's read,
   /// whichever is read first.
   List<_i7j7082w.ChatDecision> decisions;

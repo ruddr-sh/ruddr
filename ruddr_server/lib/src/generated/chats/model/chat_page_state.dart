@@ -73,7 +73,10 @@ abstract class ChatPageState
   /// review, which has none (S115).
   _idvbh6hx.PageVersion? version;
 
-  /// Its thread's entries, in order.
+  /// Its thread's entries, in order. To a stream that names cards, those a
+  /// card or a list reads alone, none of their words (S527, S1007): its
+  /// latest version's, and each thread open, or with words of yours its agent
+  /// wasn't given, whole; for a review, the latter alone.
   List<_iem4zisk.PageEntry> thread;
 
   /// The notes with a reply you haven't read, by id, in the thread's
@@ -81,7 +84,8 @@ abstract class ChatPageState
   List<String> unread;
 
   /// The decisions asked on it, its project's and topic's, by id: each
-  /// is in the model's decisions.
+  /// is in the model's decisions, but to a stream that names cards, for one
+  /// settled that its turn doesn't name (S1007).
   List<int> questions;
 
   /// A review's, what its card draws of it; null for any other page, and

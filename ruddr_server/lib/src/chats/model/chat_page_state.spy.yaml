@@ -7,13 +7,17 @@ fields:
   ### Its latest version, as pages.get's snapshot has it; null for a
   ### review, which has none (S115).
   version: PageVersion?
-  ### Its thread's entries, in order.
+  ### Its thread's entries, in order. To a stream that names cards, those a
+  ### card or a list reads alone, none of their words (S527, S1007): its
+  ### latest version's, and each thread open, or with words of yours its agent
+  ### wasn't given, whole; for a review, the latter alone.
   thread: List<PageEntry>
   ### The notes with a reply you haven't read, by id, in the thread's
   ### order, as pages.get's snapshot has them.
   unread: List<String>
   ### The decisions asked on it, its project's and topic's, by id: each
-  ### is in the model's decisions.
+  ### is in the model's decisions, but to a stream that names cards, for one
+  ### settled that its turn doesn't name (S1007).
   questions: List<int>
   ### A review's, what its card draws of it; null for any other page, and
   ### for one git can't read now.

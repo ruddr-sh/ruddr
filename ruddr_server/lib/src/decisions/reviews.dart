@@ -10264,7 +10264,7 @@ final class ReviewService {
     final thread = await _pages._threadOf(page);
     final notes = _notesIn(thread);
     final unread = PageService._unreadIn(thread, page).toSet();
-    final stands = PageService._standsIn(thread);
+    final stands = standsIn(thread);
     bool waits(String note) =>
         unread.contains(note) && (stands[note]?.agentsLast ?? false);
     final waiting = [
@@ -10697,7 +10697,7 @@ final class ReviewService {
     }
     final thread = await _pages._threadOf(page);
     final unread = PageService._unreadIn(thread, page).toSet();
-    final stands = PageService._standsIn(thread);
+    final stands = standsIn(thread);
     DateTime? since;
     for (final note in [
       for (final note in _notesIn(thread)) note.id,

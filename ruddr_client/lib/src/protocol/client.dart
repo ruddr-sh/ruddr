@@ -5113,9 +5113,9 @@ class EndpointProjects extends _isc.EndpointRef {
   /// from what the server keeps, then each chat's as they change (S171): as
   /// its record tells a new one or another version, as it joins the project or
   /// leaves it, and as it's deleted. Nothing for a line that tells none. With
-  /// [cards], its pages and their questions come as their cards read them,
-  /// then what moved of each, as `chats.watchModels`' do (S527); an app from
-  /// before names none.
+  /// [cards], its pages and their questions come as its Pages reads them
+  /// (S1007), then what moved of each, as `chats.watchModels`' do (S527); an
+  /// app from before names none.
   _ida.Stream<_inw4y115.ArtifactsEvent> watchArtifacts(
     int projectId, {
     bool? cards,

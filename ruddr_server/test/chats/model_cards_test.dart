@@ -15,6 +15,7 @@ import '../hc/support/waits.dart' show until, untilDone;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../reviews/support/mooring_review.dart'
     show harborWithMooring, mooringUpdated, mooringUrl, noteOnDock;
+import '../reviews/support/review_repos.dart' show commitChanges, numberedLines;
 import '../state/support/files_read.dart';
 import '../state/support/held_folders.dart';
 import '../support/sessions.dart' show asOwner;
@@ -1368,6 +1369,304 @@ void main() {
               'note n1 Narrower Rules',
             ]);
           });
+        },
+      );
+
+      group(
+        'Given a chat whose page design asked design/p1 "Which size?" and design/p2 "Which tone?", eight turns of yours since, its pages two items each, '
+        'then design/p1\'s A patched as "Smaller", both settled on A, and its server started again,',
+        () {
+          late ModelWorld world;
+          late Teammate chat;
+          late int pageId;
+          late int size;
+          late int tone;
+
+          setUp(() async {
+            var clock = DateTime.utc(2026, 12, 19, 9, 2);
+            world = await ModelWorld.start(
+              sessionBuilder,
+              pager: twoItemPages,
+              now: () => clock,
+            );
+            final scene = await sceneIn(
+              world,
+              markdown: whichWay,
+              subject: 'Speed the parser',
+              note: 'Wider',
+            );
+            (:chat, :pageId, repository: _, decisionId: _) = scene;
+            Future<int> asks(String question) async {
+              await world.world.decisions.open(
+                chat.token,
+                topic: 'design',
+                kind: DecisionKind.one,
+                waits: true,
+                markdown: '# $question\n## A. Small {rec}\nAt a glance.',
+                pageOn: '#rules',
+              );
+              return (await world.world.rowsOf(chat)).last.id!;
+            }
+
+            size = await asks('Which size?');
+            tone = await asks('Which tone?');
+            await eightMoreTurns(world, chat);
+            clock = DateTime.utc(2026, 12, 19, 11);
+            await world.world.decisions.patch(
+              chat.token,
+              'design/p1',
+              'A',
+              '## A. Smaller\nAt a glance.',
+            );
+            await world.world.decisions.settle(chat.token, 'design/p1', ['A']);
+            await world.world.decisions.settle(chat.token, 'design/p2', ['A']);
+            await world.close();
+            world = await ModelWorld.start(
+              sessionBuilder,
+              after: world,
+              pager: twoItemPages,
+            );
+          });
+
+          group(
+            'when the desktop\'s stream opens, naming cards, and an old app\'s, naming none,',
+            () {
+              late ModelStream desktop;
+              late ModelStream old;
+
+              setUp(() async {
+                desktop = world.watch(
+                  view: viewOf('desktop'),
+                  app: 1,
+                  cards: true,
+                );
+                old = world.watch(view: viewOf('desktop'), app: 2);
+                await world.wholeModelOf(desktop, chat.chatId);
+                await world.wholeModelOf(old, chat.chatId);
+              });
+
+              test(
+                'then the desktop\'s holds design/p1, which a line of its thread names, with its option\'s title, and design/p2 comes as it\'s opened.',
+                () {
+                  expect(
+                    [
+                      blocksOf(decisionIn(desktop, size)!.version),
+                      decisionIn(desktop, tone),
+                    ],
+                    [
+                      ['q null Which size?', 'ctx null ', 'A Smaller '],
+                      null,
+                    ],
+                  );
+                },
+              );
+
+              test(
+                'then the old app\'s holds both, their options\' words with them.',
+                () {
+                  expect(
+                    [
+                      for (final question in [size, tone])
+                        blocksOf(decisionIn(old, question)!.version).last,
+                    ],
+                    ['A Smaller At a glance.', 'A Small At a glance.'],
+                  );
+                },
+              );
+
+              test('then each holds design, both asked on it.', () {
+                expect(
+                  [
+                    for (final stream in [desktop, old])
+                      pageIn(stream, pageId)!.questions,
+                  ],
+                  [
+                    [size, tone],
+                    [size, tone],
+                  ],
+                );
+              });
+            },
+          );
+
+          test(
+            'when you note "Warmer" on design/p2, the desktop\'s stream holding the chat, '
+            'then it tells design/p2 as its card, with your note.',
+            () async {
+              final desktop = world.watch(
+                view: viewOf('desktop'),
+                app: 1,
+                cards: true,
+              );
+              await world.wholeModelOf(desktop, chat.chatId);
+
+              await world.world.decisions.note(
+                tone,
+                version: 1,
+                pin: 'q',
+                text: 'Warmer',
+              );
+              await desktop.until(
+                (_) => decisionIn(desktop, tone) != null,
+                what: 'design/p2 on the desktop\'s',
+              );
+
+              expect(entriesOf(decisionIn(desktop, tone)!.thread), [
+                'settle null null',
+                'note n1 null',
+              ]);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat holding pages design and plan, a note you deleted on design kept with a time that can\'t be read, and its server started again,',
+        () {
+          late ModelWorld world;
+          late Teammate chat;
+          late int design;
+          late int plan;
+
+          setUpAll(() async {
+            final before = await ModelWorld.start(sessionBuilder);
+            final repository = await gitRepository(name: 'app');
+            chat = await before.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            await writeIn(repository, 'design.html', '<p>Design</p>');
+            await before.world.pages.open(
+              chat.token,
+              file: '$repository/design.html',
+              topic: 'design',
+            );
+            await writeIn(repository, 'plan.html', '<p>Plan</p>');
+            await before.world.pages.open(
+              chat.token,
+              file: '$repository/plan.html',
+              topic: 'plan',
+            );
+            final rows = await before.world.pageRowsOf(chat);
+            design = rows.singleWhere((row) => row.topic == 'design').id!;
+            plan = rows.singleWhere((row) => row.topic == 'plan').id!;
+            await before.close();
+            await File(
+              '${before.world.pageFolderOf(chat, 'design')}/thread.jsonl',
+            ).writeAsString(
+              '{"kind":"note","at":"yesterday","id":"n1","text":"Fewer?"}\n'
+              '{"kind":"delete","at":"2026-12-19T09:01:00.000Z","note":"n1","deletes":"n1"}\n',
+              mode: FileMode.append,
+            );
+            world = await ModelWorld.start(sessionBuilder, after: before);
+          });
+
+          test(
+            'when an old app\'s stream opens, naming no cards, '
+            'then it holds the chat with plan, without design alone.',
+            () async {
+              final old = world.watch(view: viewOf('desktop'), app: 1);
+              await old.modelOf(chat.chatId);
+
+              expect(
+                [pageIn(old, design), pageIn(old, plan)?.page.topic],
+                [null, 'plan'],
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a chat holding the review of its own work, 6,000 findings in its thread, each resolved, and your note n6001 there, and its server started again,',
+        () {
+          late ModelWorld world;
+          late Teammate chat;
+          late int pageId;
+
+          setUpAll(() async {
+            final before = await ModelWorld.start(sessionBuilder);
+            final repository = await gitRepository(name: 'app');
+            await commitChanges(
+              repository,
+              'feat: Draw the picker',
+              branch: 'picker',
+              at: '2026-12-19T09:00:00Z',
+              files: {'lib/picker.dart': numberedLines(3)},
+            );
+            chat = await before.chatWith(
+              'app',
+              drawn,
+              last: 'Drawn.',
+              repository: repository,
+            );
+            await before.world.reviews.openFor(chat.token, null);
+            final row = (await before.world.pageRowsOf(chat)).single;
+            pageId = row.id!;
+            await before.close();
+            const at = '2026-12-19T09:01:00.000Z';
+            // Nothing was written on it yet.
+            final folder = Directory('${before.world.directory}/${row.folder}');
+            await folder.create(recursive: true);
+            await File('${folder.path}/thread.jsonl').writeAsString(
+              [
+                for (var n = 1; n <= 6000; n++) ...[
+                  {
+                    'kind': 'finding',
+                    'at': at,
+                    'id': 'n$n',
+                    'path': 'lib/picker.dart:1',
+                    'text': 'Line $n drifts.',
+                    'by': 'app-reviewer',
+                    'round': 1,
+                  },
+                  {'kind': 'resolve', 'at': at, 'note': 'n$n', 'upTo': 0},
+                ],
+                {
+                  'kind': 'note',
+                  'at': at,
+                  'id': 'n6001',
+                  'path': 'lib/picker.dart:1',
+                  'text': 'Why here?',
+                },
+              ].map((line) => '${jsonEncode(line)}\n').join(),
+            );
+            world = await ModelWorld.start(sessionBuilder, after: before);
+          });
+
+          group(
+            'when the desktop\'s stream opens, naming cards, and an old app\'s, naming none,',
+            () {
+              late ModelStream desktop;
+              late ModelStream old;
+
+              setUpAll(() async {
+                desktop = world.watch(
+                  view: viewOf('desktop'),
+                  app: 1,
+                  cards: true,
+                );
+                old = world.watch(view: viewOf('desktop'), app: 2);
+                await desktop.modelOf(chat.chatId);
+                await old.modelOf(chat.chatId);
+              });
+
+              test(
+                'then the desktop\'s holds your note alone of its thread.',
+                () {
+                  expect(entriesOf(pageIn(desktop, pageId)!.thread), [
+                    'note n6001 null null',
+                  ]);
+                },
+              );
+
+              test('then the old app\'s holds its thread whole.', () {
+                expect(pageIn(old, pageId)!.thread, hasLength(12001));
+              });
+            },
+          );
         },
       );
 
