@@ -116,7 +116,9 @@ tests show what they rule.
   change or a newer answer brings the same, `at` the second of that answer,
   its session's or its subagents', never before its five hours began (S222,
   S823), so an idle chat's line drawn again labels nothing, a line with none
-  changes nothing, and one hc refused goes again at the next line;
+  changes nothing, one hc refused goes again at the next line, and, as the
+  server starts, the newest line's of a chat it hasn't read yet wait for
+  its reads, never the line itself;
   `ruddr.model` and
   `ruddr.effort` with the input's `model.id` and `effort.level` at once
   when either changed (S48: Claude runs it at once on `/model` and

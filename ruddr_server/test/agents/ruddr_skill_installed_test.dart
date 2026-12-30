@@ -50,8 +50,7 @@ void main() {
                     'To review it, open its review first, then each point is a note\n'
                     'on its lines, what to change and why:\n'
                     '`ruddr note open <topic> --on <path>:<first>-<last> [--at <commit>]`; a summary, or that all is\n'
-                    'well, `--on review`. Your chat says only that it\'s open and how many notes; you answer the owner\'s\n'
-                    'in their threads.',
+                    'well, `--on review`. Your chat says only that it\'s open and how many notes.',
                   ),
                 );
               },

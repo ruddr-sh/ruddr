@@ -64,6 +64,7 @@ abstract class ChatItem
     bool? held,
     this.was,
     this.fromAsk,
+    this.toYou,
     this.notSent,
     this.chips,
     this.ruddrResume,
@@ -137,6 +138,7 @@ abstract class ChatItem
     bool? held,
     String? was,
     bool? fromAsk,
+    bool? toYou,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
@@ -233,6 +235,9 @@ abstract class ChatItem
       fromAsk: jsonSerialization['fromAsk'] == null
           ? null
           : _is.BoolJsonExtension.fromJson(jsonSerialization['fromAsk']),
+      toYou: jsonSerialization['toYou'] == null
+          ? null
+          : _is.BoolJsonExtension.fromJson(jsonSerialization['toYou']),
       notSent: jsonSerialization['notSent'] as String?,
       chips: jsonSerialization['chips'] == null
           ? null
@@ -499,6 +504,15 @@ abstract class ChatItem
   /// it's queued, [held] or [notSent]; null for any other item.
   final bool? fromAsk;
 
+  /// Whether these words of its agent's are a message to you though the turn
+  /// isn't yours (S941; quiet.md, *Whose turn it is*): those that end a turn your
+  /// own words began elsewhere, a note, an answer or a question on its state, or
+  /// one that the end of a job left running in such a turn began. The app draws
+  /// them as a bubble, and all else in that turn as its run. It says so as they're
+  /// read, and no more once a step of its agent's follows them there; null for any
+  /// other item.
+  final bool? toYou;
+
   /// Why a message of yours the server held never went in (S766), in
   /// Ruddr's words, one short line, such as "its agent ended": it's Not
   /// sent, still [held] and [queued] by the same id, for an app from
@@ -748,6 +762,7 @@ abstract class ChatItem
     bool? held,
     String? was,
     bool? fromAsk,
+    bool? toYou,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -933,6 +948,11 @@ abstract class ChatItem
                   fromAsk,
                 ) ||
                 other.fromAsk == fromAsk) &&
+            (identical(
+                  other.toYou,
+                  toYou,
+                ) ||
+                other.toYou == toYou) &&
             (identical(
                   other.notSent,
                   notSent,
@@ -1183,6 +1203,7 @@ abstract class ChatItem
       held,
       was,
       fromAsk,
+      toYou,
       notSent,
       const _iss.DeepCollectionEquality().hash(chips),
       ruddrResume,
@@ -1260,6 +1281,7 @@ abstract class ChatItem
       'held': held,
       if (was != null) 'was': was,
       if (fromAsk != null) 'fromAsk': fromAsk,
+      if (toYou != null) 'toYou': toYou,
       if (notSent != null) 'notSent': notSent,
       if (chips != null) 'chips': chips?.toJson(valueToJson: (v) => v.toJson()),
       if (ruddrResume != null) 'ruddrResume': ruddrResume,
@@ -1336,6 +1358,7 @@ abstract class ChatItem
       'held': held,
       if (was != null) 'was': was,
       if (fromAsk != null) 'fromAsk': fromAsk,
+      if (toYou != null) 'toYou': toYou,
       if (notSent != null) 'notSent': notSent,
       if (chips != null)
         'chips': chips?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -1485,6 +1508,7 @@ class _ChatItemImpl extends ChatItem {
     bool? held,
     String? was,
     bool? fromAsk,
+    bool? toYou,
     String? notSent,
     List<_ilm8ku4h.MessageChip>? chips,
     bool? ruddrResume,
@@ -1556,6 +1580,7 @@ class _ChatItemImpl extends ChatItem {
          held: held,
          was: was,
          fromAsk: fromAsk,
+         toYou: toYou,
          notSent: notSent,
          chips: chips,
          ruddrResume: ruddrResume,
@@ -1633,6 +1658,7 @@ class _ChatItemImpl extends ChatItem {
     bool? held,
     Object? was = _Undefined,
     Object? fromAsk = _Undefined,
+    Object? toYou = _Undefined,
     Object? notSent = _Undefined,
     List<_ilm8ku4h.MessageChip>? chips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
@@ -1716,6 +1742,7 @@ class _ChatItemImpl extends ChatItem {
       held: held ?? this.held,
       was: was is String? ? was : this.was,
       fromAsk: fromAsk is bool? ? fromAsk : this.fromAsk,
+      toYou: toYou is bool? ? toYou : this.toYou,
       notSent: notSent is String? ? notSent : this.notSent,
       chips: chips is _is.UndefinedSentinel
           ? this.chips?.map((e0) => e0.copyWith()).toList()

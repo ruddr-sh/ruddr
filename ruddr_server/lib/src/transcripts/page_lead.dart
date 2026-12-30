@@ -320,8 +320,9 @@ typedef FoldDay = ({String day, String itemId, DateTime at});
 /// What the app's thread draws of a chat's items, taken oldest first from
 /// the chat's start, counted as its `entriesOf` folds them (S119; thread.dart,
 /// entriesOf; wire.dart, itemOf), for the chat's map: your messages, and the
-/// agent's in turns of yours, each a bubble, the blocks of one message one;
-/// the information lines between them folded into runs, the agent's words
+/// agent's in turns of yours, or that end one your note began (S941;
+/// [ChatItem.toYou]), each a bubble, the blocks of one message one;
+/// the information lines between them folded into runs, the agent's other words
 /// in a turn you didn't start among them; and compactions, pauses, picks,
 /// Allow?s and the cards of decisions, pages and threads each a line of its
 /// own. Whose turn it is goes as [TurnReader]'s steps read it, forward. A
@@ -336,8 +337,9 @@ final class ThreadFold {
 
   /// Which rules of whose turn it is it folds by, which what was folded by
   /// others can't go on from: 2 since Ruddr's resume goes on with the turn
-  /// it cut short (team/p29 A), where the turn was Ruddr's before (A165).
-  static const rules = 2;
+  /// it cut short (team/p29 A), where the turn was Ruddr's before (A165); 3
+  /// since the words that end a turn your note began are a bubble (S941).
+  static const rules = 3;
 
   /// A fold that begins where [lead] says the turns stand, as entriesOf
   /// begins a page's items (A170): at the chat's start when [fromStart];
@@ -492,7 +494,7 @@ final class ThreadFold {
         _turnStart = item.id;
         step = FoldStep.bubble;
       case _Drawn.words:
-        if (!_yours) {
+        if (!_yours && item.toYou != true) {
           step = _line();
         } else if (item.messageId == null || item.messageId != _joins) {
           _messages++;
@@ -602,7 +604,8 @@ enum _Drawn {
   /// Your message, a bubble of its own.
   yours,
 
-  /// The agent's words: a bubble in a turn of yours, else a run's line.
+  /// The agent's words: a bubble in a turn of yours, or where they're a message
+  /// to you ([ChatItem.toYou]; S941), else a run's line.
   words,
 
   /// A line of a run.

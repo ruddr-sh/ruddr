@@ -443,7 +443,16 @@ extension _PiecePages on TranscriptService {
       }
       final items = <ChatItem>[
         if (piece.recorded case final id?) ?byId[id],
-        ...RunStamper(piece.lead.run).stampAll(itemsOf(index)),
+        ...RunStamper(piece.lead.run).stampAll(
+          // The agent's words that are a message of their own in a turn that
+          // isn't yours are to you, as its map read them (S941).
+          piece.kind == PieceKind.message && !piece.lead.yours
+              ? [
+                  for (final item in itemsOf(index))
+                    isAgentWords(item) ? item.copyWith(toYou: true) : item,
+                ]
+              : itemsOf(index),
+        ),
       ];
       final joined = TranscriptService._byTime([
         for (final id in piece.joined) ?byId[id],

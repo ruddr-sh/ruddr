@@ -547,7 +547,8 @@ final class CallService {
 
   /// Keeps that your words came into chat [chatId], from its tail's
   /// [event], and where a failure ended its turn; a member's words are
-  /// known from what you send it alone.
+  /// known from what you send it, and from a turn that answered your note, or
+  /// that a job left in a turn of yours began (S941).
   void _onTail(({int chatId, TailEvent event}) told) {
     if (told.event case TailItems(:final items)
         when agents.chat(told.chatId)?.coordinatorChatId == null &&
@@ -556,9 +557,12 @@ final class CallService {
     }
     if (told.event case TailTurnFinished(
       :final at,
+      :final yours,
       :final failed,
       :final earlier,
     )) {
+      // An earlier turn's is none of the one that goes on: it's read back.
+      if (yours && !earlier) _yours.add(told.chatId);
       _told[told.chatId] = (at: at, failed: failed, earlier: earlier);
     }
   }
@@ -935,10 +939,9 @@ final class CallService {
   /// Whether the turn that ended at [end] in [row]'s chat was yours, read
   /// back from its transcript's end: for the first end a start sees, whose
   /// words came before it, and for the end after one that may not end its
-  /// turn ([_unsure]). Never a member's, whose launch's task reads as
-  /// yours.
+  /// turn ([_unsure]). Only your notes make a member's yours, and the jobs left in
+  /// their turns, as its launch's task reads as yours too (S941).
   Future<bool> _readYoursBack(ChatListRow row, DateTime end) async {
-    if (row.coordinatorChatId != null) return false;
     final files = [
       for (final transcript in await transcripts.transcriptsOf(row.chatId))
         TranscriptFile(
@@ -952,6 +955,7 @@ final class CallService {
       files,
       adapterFor(row.agentKind),
       end,
+      notesAlone: row.coordinatorChatId != null,
       adapterOf: eachOnce(adapterFor),
     );
   }

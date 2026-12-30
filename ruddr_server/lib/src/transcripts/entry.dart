@@ -13,6 +13,10 @@ sealed class TranscriptEntry {
   /// Claude's: what Ruddr keeps of those it typed tells which they are (S919).
   /// Null for any other.
   ImagedLine? get imaged => null;
+
+  /// Whether it's its agent's lone `·` ([isQuietEnd]), by which it says that it
+  /// has nothing more for you (S941), whatever else its line tells.
+  bool get saysNothing => false;
 }
 
 /// A message with images as Claude's line [id] holds it, written [at] (S919):
@@ -38,10 +42,19 @@ final class Skipped extends TranscriptEntry {
     this.takenIn,
     this.ran,
     this.imaged,
+    this.saysNothing = false,
+    this.job,
   });
 
   @override
   final ImagedLine? imaged;
+
+  @override
+  final bool saysNothing;
+
+  /// The job whose end it tells, by the name [ItemEntry.leaves] gave it, for an
+  /// agent that draws none (S941): Antigravity's task.
+  final String? job;
 
   /// When the server's typed note it is went in (S211), a watch line, a
   /// mail's or a unit's step; null for any other line.
@@ -126,9 +139,15 @@ final class ItemEntry extends TranscriptEntry {
     this.parentLine,
     this.endsCall,
     this.imaged,
+    this.leaves,
   });
 
   final ChatItem item;
+
+  /// The job its line says runs on past its call, by the name its end gives it
+  /// ([Skipped.job]), for an agent whose end names no call (S941): Antigravity's
+  /// task.
+  final String? leaves;
 
   @override
   final ImagedLine? imaged;
@@ -248,6 +267,7 @@ final class ItemEntry extends TranscriptEntry {
     parentLine: parentLine,
     endsCall: endsCall,
     imaged: imaged,
+    leaves: leaves,
   );
 
   /// This entry, drawing [after] after its item.
@@ -273,6 +293,7 @@ final class ItemEntry extends TranscriptEntry {
     parentLine: parentLine,
     endsCall: endsCall,
     imaged: imaged,
+    leaves: leaves,
   );
 
   /// This entry, its line's message, whose images it doesn't name, [imaged].
@@ -298,6 +319,7 @@ final class ItemEntry extends TranscriptEntry {
     parentLine: parentLine,
     endsCall: endsCall,
     imaged: imaged,
+    leaves: leaves,
   );
 
   /// This entry, its line the message [sentAs] in its agent's own queue
@@ -324,6 +346,7 @@ final class ItemEntry extends TranscriptEntry {
     parentLine: parentLine,
     endsCall: endsCall,
     imaged: imaged,
+    leaves: leaves,
   );
 
   /// The other Claude session a message from it, or a message to it,
@@ -440,11 +463,14 @@ final class ContextReading {
 }
 
 /// A line that draws nothing and tells the agent's context: Codex's
-/// `token_count`.
+/// `token_count`, or a reply of Claude's that is no item, as its lone `·`.
 final class ContextEntry extends TranscriptEntry {
-  const ContextEntry(this.reading);
+  const ContextEntry(this.reading, {this.saysNothing = false});
 
   final ContextReading reading;
+
+  @override
+  final bool saysNothing;
 }
 
 /// A call's output that draws nothing itself: it ends the transient item of

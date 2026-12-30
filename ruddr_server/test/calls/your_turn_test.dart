@@ -2,12 +2,13 @@ import 'package:ruddr_server/src/calls/your_turn.dart';
 import 'package:ruddr_server/src/claude/claude_adapter.dart';
 import 'package:ruddr_server/src/codex/codex_adapter.dart';
 import 'package:ruddr_server/src/transcripts/adapter.dart'
-    show askNote, resumeNote;
+    show askNote, resumeNote, typedNote;
 import 'package:ruddr_server/src/transcripts/pager.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show
+        claudeBackgroundCall,
         claudeDequeue,
         claudeEnqueue,
         claudePrompt,
@@ -115,6 +116,141 @@ void main() {
           'then it is yours (S900).', () async {
         expect(await yourTurnEndingAt(files, claude, later(70)), isTrue);
       });
+    },
+  );
+
+  group(
+    'Given a Claude transcript where your message at 14:00 left the tests running, its turn ending at 14:00:05, your note on a review at 14:01 left the drafts\' check running, its turn ending at 14:01:10, a unit\'s step at 14:02 left the build running, its turn ending at 14:02:10, and the tests\' turn ended at 14:03:10, the check\'s at 14:04:10, the build\'s at 14:05:10,',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        files = await transcriptOf([
+          claudePrompt('p-1', 'Run the tests.', at),
+          claudeBackgroundCall('tests', 'dart test', later(1)),
+          claudeTurnEnd('end-1', later(5)),
+          claudePrompt(
+            'note-1',
+            typedNote(['harbor-review page note n3 on the review · “Why?”']),
+            later(60),
+          ),
+          claudeBackgroundCall('check', 'dart run tool/drafts.dart', later(61)),
+          claudeTurnEnd('end-2', later(70)),
+          claudePrompt('unit-1', typedNote(['unit S1 passed']), later(120)),
+          claudeBackgroundCall('build', 'dart compile exe', later(121)),
+          claudeTurnEnd('end-3', later(130)),
+          claudeTaskNotice(
+            'tests',
+            'Tests completed',
+            later(180),
+            call: 'toolu_tests',
+          ),
+          claudeReply('reply-4', 'They pass.', later(185), tokens: 3000),
+          claudeTurnEnd('end-4', later(190)),
+          claudeTaskNotice(
+            'check',
+            'Check completed',
+            later(240),
+            call: 'toolu_check',
+          ),
+          claudeReply('reply-5', 'Two wait.', later(245), tokens: 3000),
+          claudeTurnEnd('end-5', later(250)),
+          claudeTaskNotice(
+            'build',
+            'Build completed',
+            later(300),
+            call: 'toolu_build',
+          ),
+          claudeReply('reply-6', 'It is built.', later(305), tokens: 3000),
+          claudeTurnEnd('end-6', later(310)),
+        ]);
+      });
+
+      test(
+        'when the end of the tests\' turn is read back, '
+        'then it is yours, as your message left them running (S941).',
+        () async {
+          expect(await yourTurnEndingAt(files, claude, later(190)), isTrue);
+        },
+      );
+
+      test('when the end of the check\'s turn is read back, '
+          'then it is yours, as your note left it running (S941).', () async {
+        expect(await yourTurnEndingAt(files, claude, later(250)), isTrue);
+      });
+
+      test('when the end of the build\'s turn is read back, '
+          'then it isn\'t yours.', () async {
+        expect(await yourTurnEndingAt(files, claude, later(310)), isFalse);
+      });
+
+      test(
+        'when the end of the check\'s turn is read back for a member, by your notes alone, '
+        'then it is yours (S941).',
+        () async {
+          expect(
+            await yourTurnEndingAt(files, claude, later(250), notesAlone: true),
+            isTrue,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript where a launch\'s task went in at 14:00, its turn ending at 14:00:05, your note on a review at 14:01, its turn ending at 14:01:10, and a unit\'s step at 14:02, its turn ending at 14:02:10,',
+    () {
+      late List<TranscriptFile> files;
+
+      setUpAll(() async {
+        files = await transcriptOf([
+          claudePrompt('task-1', 'Build the retry.', at),
+          claudeReply('reply-1', 'Built.', later(4), tokens: 3000),
+          claudeTurnEnd('end-1', later(5)),
+          claudePrompt(
+            'note-1',
+            typedNote(['harbor-review page note n3 on the review · “Why?”']),
+            later(60),
+          ),
+          claudeReply('reply-2', 'Two drafts wait.', later(65), tokens: 3000),
+          claudeTurnEnd('end-2', later(70)),
+          claudePrompt('unit-1', typedNote(['unit S1 passed']), later(120)),
+          claudeReply('reply-3', 'S1 lands.', later(125), tokens: 3000),
+          claudeTurnEnd('end-3', later(130)),
+        ]);
+      });
+
+      test('when the note\'s turn\'s end is read back, '
+          'then it is yours (S941).', () async {
+        expect(await yourTurnEndingAt(files, claude, later(70)), isTrue);
+      });
+
+      test('when the unit\'s step\'s turn\'s end is read back, '
+          'then it isn\'t yours.', () async {
+        expect(await yourTurnEndingAt(files, claude, later(130)), isFalse);
+      });
+
+      test(
+        'when the note\'s turn\'s end is read back for a member, by your notes alone, '
+        'then it is yours (S941).',
+        () async {
+          expect(
+            await yourTurnEndingAt(files, claude, later(70), notesAlone: true),
+            isTrue,
+          );
+        },
+      );
+
+      test(
+        'when the task\'s turn\'s end is read back for a member, by your notes alone, '
+        'then it isn\'t yours.',
+        () async {
+          expect(
+            await yourTurnEndingAt(files, claude, later(5), notesAlone: true),
+            isFalse,
+          );
+        },
+      );
     },
   );
 

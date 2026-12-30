@@ -10,7 +10,18 @@ import 'package:ruddr_server/src/transcripts/summary.dart';
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
-    show claudePrompt, claudeReply, claudeTurnEnd, codexPrompt, codexReply;
+    show
+        claudeBackgroundCall,
+        claudeEnqueue,
+        claudePrompt,
+        claudeRemove,
+        claudeReply,
+        claudeTakenMidTurn,
+        claudeTaskNotice,
+        claudeTaskStarted,
+        claudeTurnEnd,
+        codexPrompt,
+        codexReply;
 import '../chats/support/resume_world.dart'
     show claudeApiError, codexFailedEnd, codexTurnEnd;
 import '../hc/support/waits.dart';
@@ -27,7 +38,9 @@ import 'support/fixtures.dart';
 // end (TailTurnFinished.answered) and the transcript's summary
 // (answeredAt), which a chat's row and its news read. An ask you sent as its
 // box came is yours to them too, though it draws nothing, and what Ruddr types
-// with nothing pressed is nobody's (S900).
+// with nothing pressed is nobody's (S900). A note of yours it types is yours, as
+// far as the words its turn ends with go, and a job left running in a turn of
+// yours answers you as it ends (S941).
 void main() {
   const claude = ClaudeAdapter();
   const codex = CodexAdapter();
@@ -133,6 +146,289 @@ void main() {
         'then you were last answered at 10:10:06 (S900).',
         () async {
           expect(await summarizedAnswer(lines), at(10, 10, 6));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript where your message at 10:00 left the tests running, its turn ending at 10:00:06, '
+    "and the reviewer's mail at 10:10 left the build running, its turn ending at 10:10:06, "
+    'and the tests ended at 10:20, the agent giving their result and its turn ending at 10:20:06, '
+    'and the build at 10:30, its turn ending at 10:30:06,',
+    () {
+      final lines = [
+        claudePrompt('p1', 'Run the tests.', at(10, 0)),
+        claudeBackgroundCall('tests', 'dart test', at(10, 0, 1)),
+        claudeTaskStarted('tests', at(10, 0, 2)),
+        claudeReply('r1', 'They run.', at(10, 0, 5), tokens: 40000),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+        claudePrompt(
+          'm1',
+          '<hc from="t12 reviewer">approved: the lexer.</hc>',
+          at(10, 10),
+        ),
+        claudeBackgroundCall('build', 'dart compile exe', at(10, 10, 1)),
+        claudeTaskStarted('build', at(10, 10, 2)),
+        claudeReply('r2', 'The lexer lands.', at(10, 10, 5), tokens: 41000),
+        claudeTurnEnd('e2', at(10, 10, 6)),
+        claudeTaskNotice(
+          'tests',
+          'The tests completed',
+          at(10, 20),
+          call: 'toolu_tests',
+        ),
+        claudeReply('r3', 'The tests pass.', at(10, 20, 5), tokens: 42000),
+        claudeTurnEnd('e3', at(10, 20, 6)),
+        claudeTaskNotice(
+          'build',
+          'The build completed',
+          at(10, 30),
+          call: 'toolu_build',
+        ),
+        claudeReply('r4', 'The build is done.', at(10, 30, 5), tokens: 43000),
+        claudeTurnEnd('e4', at(10, 30, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then the turns ending at 10:00:06 and at 10:20:06 alone answered you (S941).',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), true],
+            [at(10, 10, 6), false],
+            [at(10, 20, 6), true],
+            [at(10, 30, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then you were last answered at 10:20:06 (S941).',
+        () async {
+          expect(await summarizedAnswer(lines), at(10, 20, 6));
+        },
+      );
+
+      test(
+        'when its summary is read by a server that had read it to 10:10:06, '
+        'then you were last answered at 10:20:06, by a job left before that (S941).',
+        () async {
+          expect(
+            await summarizedAnswer(lines, readTo: at(10, 10, 6)),
+            at(10, 20, 6),
+          );
+        },
+      );
+
+      test(
+        'when its summary is read by a server that had read it to 10:20:06, '
+        'then nothing in it answers you anew (S941).',
+        () async {
+          expect(
+            await summarizedAnswer(lines, readTo: at(10, 20, 6)),
+            isNull,
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript where your message at 10:00 left the tests running, its turn ending at 10:00:06, '
+    'and the tests ended at 10:20, the agent saying "They pass, as planned." and then `·` alone, its turn ending at 10:20:06,',
+    () {
+      final lines = [
+        claudePrompt('p1', 'Run the tests.', at(10, 0)),
+        claudeBackgroundCall('tests', 'dart test', at(10, 0, 1)),
+        claudeTaskStarted('tests', at(10, 0, 2)),
+        claudeReply('r1', 'They run.', at(10, 0, 5), tokens: 40000),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+        claudeTaskNotice(
+          'tests',
+          'The tests completed',
+          at(10, 20),
+          call: 'toolu_tests',
+        ),
+        claudeReply(
+          'r2',
+          'They pass, as planned.',
+          at(10, 20, 4),
+          tokens: 41000,
+        ),
+        claudeReply('r3', '·', at(10, 20, 5), tokens: 41000),
+        claudeTurnEnd('e2', at(10, 20, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then the turn ending at 10:00:06 alone answered you (S941).',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), true],
+            [at(10, 20, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then you were last answered at 10:00:06 (S941).',
+        () async {
+          expect(await summarizedAnswer(lines), at(10, 0, 6));
+        },
+      );
+    },
+  );
+
+  group(
+    "Given a Claude transcript where your note on a review began a turn at 10:00, the agent said \"I'm on it.\" and took a second note of yours, its turn ending at 10:00:06 with no words after that,",
+    () {
+      final second = typedNote([
+        'harbor-review page note n5 on the review · “And the title?”',
+      ]);
+      final lines = [
+        claudePrompt(
+          'w1',
+          typedNote(['harbor-review page note n3 on the review · “Why?”']),
+          at(10, 0),
+        ),
+        claudeReply('r1', "I'm on it.", at(10, 0, 2), tokens: 40000),
+        claudeEnqueue(second, at(10, 0, 3)),
+        claudeRemove(second, at(10, 0, 4)),
+        claudeTakenMidTurn('w2', second, at(10, 0, 4)),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then that turn answered no one (S941).',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then nothing in it answered you (S941).',
+        () async {
+          expect(await summarizedAnswer(lines), isNull);
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript where your message in the thread "Notes" at 10:00 left the tests running, its turn ending at 10:00:06, '
+    "and the reviewer's mail at 10:10 had its turn end at 10:10:06, "
+    'and the tests ended at 10:20, the agent giving their result in the chat and its turn ending at 10:20:06,',
+    () {
+      final lines = [
+        claudePrompt('p1', '[thread t1 · Notes] Run the tests.', at(10, 0)),
+        claudeBackgroundCall('tests', 'dart test', at(10, 0, 1)),
+        claudeTaskStarted('tests', at(10, 0, 2)),
+        claudeReply('r1', 'They run.', at(10, 0, 5), tokens: 40000),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+        claudePrompt(
+          'm1',
+          '<hc from="t12 reviewer">approved: the lexer.</hc>',
+          at(10, 10),
+        ),
+        claudeReply('r2', 'The lexer lands.', at(10, 10, 5), tokens: 41000),
+        claudeTurnEnd('e2', at(10, 10, 6)),
+        claudeTaskNotice(
+          'tests',
+          'The tests completed',
+          at(10, 20),
+          call: 'toolu_tests',
+        ),
+        claudeReply('r3', 'The tests pass.', at(10, 20, 5), tokens: 42000),
+        claudeTurnEnd('e3', at(10, 20, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then the turn ending at 10:00:06 alone answered you.',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), true],
+            [at(10, 10, 6), false],
+            [at(10, 20, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then you were last answered at 10:00:06.',
+        () async {
+          expect(await summarizedAnswer(lines), at(10, 0, 6));
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a Claude transcript where your message at 10:00 was answered by its turn end at 10:00:06, '
+    'and your note on a review at 10:10 had its turn end at 10:10:06, the agent saying "Two drafts still have the old wording." last, '
+    'and your next note at 10:20 had its turn end at 10:20:06 with `·` alone,',
+    () {
+      final lines = [
+        claudePrompt('p1', 'Is the parser done?', at(10, 0)),
+        claudeReply('r1', 'Yes, merged.', at(10, 0, 5), tokens: 40000),
+        claudeTurnEnd('e1', at(10, 0, 6)),
+        claudePrompt(
+          'w1',
+          typedNote(['harbor-review page note n3 on the review · “Why?”']),
+          at(10, 10),
+        ),
+        claudeReply(
+          'r2',
+          'Two drafts still have the old wording.',
+          at(10, 10, 5),
+          tokens: 41000,
+        ),
+        claudeTurnEnd('e2', at(10, 10, 6)),
+        claudePrompt(
+          'w2',
+          typedNote(['harbor-review page note n5 in n3 · “Fine.”']),
+          at(10, 20),
+        ),
+        claudeReply('r3', '·', at(10, 20, 5), tokens: 42000),
+        claudeTurnEnd('e3', at(10, 20, 6)),
+      ];
+
+      test(
+        'when the live tail reads it as it is written, '
+        'then the turns ending at 10:00:06 and at 10:10:06 answered you (S941).',
+        () async {
+          expect(await tailedEnds(lines), [
+            [at(10, 0, 6), true],
+            [at(10, 10, 6), true],
+            [at(10, 20, 6), false],
+          ]);
+        },
+      );
+
+      test(
+        'when its summary is read, '
+        'then you were last answered at 10:10:06 (S941).',
+        () async {
+          expect(await summarizedAnswer(lines), at(10, 10, 6));
+        },
+      );
+
+      test(
+        'when its summary is read by a server whose version before read it all, '
+        'then nothing in it answers you anew (S941).',
+        () async {
+          expect(
+            await summarizedAnswer(lines, readTo: at(10, 20, 6)),
+            isNull,
+          );
         },
       );
     },

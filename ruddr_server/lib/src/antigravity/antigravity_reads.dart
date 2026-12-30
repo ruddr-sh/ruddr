@@ -6,7 +6,11 @@ import '../transcripts/chat_tokens.dart';
 import '../transcripts/chat_work.dart';
 import '../transcripts/launch_reads.dart';
 import 'antigravity_adapter.dart'
-    show AntigravityAdapter, antigravityTaskEnds, antigravityWrites;
+    show
+        AntigravityAdapter,
+        antigravityTaskEnds,
+        antigravityTaskLeft,
+        antigravityWrites;
 
 /// The choices an Antigravity conversation's transcript names it ran with
 /// (S259; launchNamedIn): the model its newest step of its model's ran on,
@@ -116,12 +120,6 @@ final class _TaskScan extends TranscriptScan {
     'background tasks have been stopped',
   ]);
 
-  static final _began = RegExp(
-    r'^Tool is running as a background task with task id: (\S+)\n'
-    r'Task Description: ([\s\S]*?)\nTask logs are available at: ',
-    multiLine: true,
-  );
-
   static final _allStopped = RegExp(
     r'^\[Message\] .*? sender=system .*? content=\[Notice\] All your '
     r'subagents and background tasks have been stopped',
@@ -162,9 +160,9 @@ final class _TaskScan extends TranscriptScan {
     if (json == null || content == null) return;
     switch (json['type']) {
       case 'GENERIC' when json['status'] == 'RUNNING':
-        if (_began.firstMatch(content) case final began?) {
-          _running[began[1]!] = (
-            command: oneLine(began[2]!),
+        if (antigravityTaskLeft(content) case (:final task, :final command)?) {
+          _running[task] = (
+            command: oneLine(command),
             code: true,
             since: entryTime(json['created_at']),
           );

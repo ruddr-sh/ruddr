@@ -47,6 +47,8 @@ import 'turn_opener.dart';
 import 'turn_fill.dart';
 import 'typed_images.dart' show LineImages;
 import 'whole_at.dart';
+import 'whose_turns.dart';
+import 'words_to_you.dart' show WordsToYouReader;
 
 part 'piece_pages.dart';
 
@@ -917,7 +919,7 @@ final class TranscriptService {
     }
     final recorded = await _recordedLinesOf(chatId);
     final notes = <int, List<({String text, DateTime at})>>{};
-    final (:files, :shown, :pages, :minItems) = await _pagesPast(
+    final (:files, :shown, :pages, :minItems, words: _) = await _pagesPast(
       chat,
       chatId,
       rows: _inParts(rows),
@@ -1360,6 +1362,30 @@ final class TranscriptService {
     } on FileSystemException catch (error) {
       _log('could not read the commands left running in $path: $error');
       return null;
+    }
+  }
+
+  /// The jobs that [chat]'s agent left running in turns of yours in its
+  /// transcript at [path], as they stand at [start] there ([jobsLeftAt]; S941):
+  /// none where its background reader says that none runs, and none for a
+  /// transcript that isn't its current one, or can't be read.
+  Future<JobsLeft> _jobsLeft(Chat chat, String path, int start) async {
+    final reader = _backgroundOf(chat.id!);
+    if (reader == null || reader.path != path) return noJobsLeft;
+    try {
+      final (:commands, wakes: _) = await reader.left();
+      if (commands.isEmpty) return noJobsLeft;
+      return await jobsLeftAt(
+        path,
+        start,
+        agentAdapter(chat.agentKind),
+        since: commands
+            .map((command) => command.since)
+            .reduce((a, b) => a.isBefore(b) ? a : b),
+      );
+    } on FileSystemException catch (error) {
+      _log('could not read whose the commands left running in $path: $error');
+      return noJobsLeft;
     }
   }
 
@@ -2316,6 +2342,24 @@ final class TranscriptService {
         chatLines: lines,
       ),
     };
+    // Its words that end a turn your note began before it are a message to you
+    // (S941), where the turn isn't yours, whose words all are; and so are those
+    // of a turn that a job's end began, left before the page in such a turn.
+    final inYours = lead.lead?.yours ?? true;
+    if ((page.words, page.before) case (
+      final words?,
+      final next?,
+    ) when words.whose.waitsOnJobs || !inYours && words.pending) {
+      await _tellWords(
+        chat,
+        chatId,
+        words,
+        files: files,
+        from: next,
+        inYours: inYours,
+        map: await _keptMapFor(chat, chatId, transcripts, lines),
+      );
+    }
     final next = switch (page.before) {
       final PagePosition next => _encode(
         next.offset,
@@ -2331,7 +2375,7 @@ final class TranscriptService {
     return (
       page: ChatPage(
         items: _stampedMerge(
-          read,
+          page.words?.marked(read) ?? read,
           recorded,
           page.before == null ? noRun : runOfLead(lead.lead),
         ),
@@ -2344,6 +2388,65 @@ final class TranscriptService {
       until: until,
       start: page.start,
     );
+  }
+
+  /// Tells [words], those of chat [chatId]'s page that ends at [from] in its
+  /// transcripts [files], whose the turns are that they end (S941): read on back
+  /// before it, as far as a page scans, until that's told; or, where its kept
+  /// [map] is cut before that, as the map tells from there. A page that begins
+  /// [inYours], a turn of yours, needs only the jobs' turns told.
+  Future<void> _tellWords(
+    Chat chat,
+    int chatId,
+    WordsToYouReader words, {
+    required List<TranscriptFile> files,
+    required PagePosition from,
+    required bool inYours,
+    required KeptMap? map,
+  }) async {
+    final aside = _linesAsideOf(chat);
+    final (:pager, :adapterOf) = _pagerOf(
+      chat,
+      _withoutLimitNoticesOf(chatId, aside),
+    );
+    Future<ReadOn> readOn(List<TranscriptFile> files, PagePosition from) =>
+        pager.readOn(
+          files,
+          from,
+          (_) => inYours ? !words.whose.waitsOnJobs : !words.pending,
+          words: words,
+          adapterOf: adapterOf,
+          aside: aside,
+        );
+
+    if (map == null) {
+      await readOn(files, from);
+      return;
+    }
+    final cut = map.stretches.last;
+    final index = _fileAbove(files, cut.session, cut.offset);
+    final past =
+        index >= 0 &&
+        (index < from.index ||
+            index == from.index &&
+                (from.offset == null || cut.offset < from.offset!));
+    if (!past) {
+      // Every job left before the page is one the map holds.
+      words.whose.knows(map.noteJobs.holds);
+      if (!inYours && words.pending) await readOn(files, from);
+      return;
+    }
+    final read = await readOn([
+      files[index].startingAt(cut.offset),
+      ...files.skip(index + 1),
+    ], PagePosition(from.index - index, from.offset));
+    if (read == ReadOn.atStart) {
+      words.whose.startsFrom(
+        noted: map.noted,
+        yours: map.inYours,
+        isNoted: map.noteJobs.holds,
+      );
+    }
   }
 
   /// Whether chat `chatId`'s current turn is kept once built (S140,
@@ -3463,15 +3566,17 @@ final class TranscriptService {
   /// the page's place among them. With [writings], which writing of each
   /// file its lines are now, by its path (FileTail.linesOf), its lines are
   /// held from this read to the next one that gives them, which reads only
-  /// what came since ([_heldFor]; S803). Returns the files it read, oldest
-  /// first, each one's place among [rows], [shown], and the pager's least
-  /// page.
+  /// what came since ([_heldFor]; S803). Read on from the cut of the map
+  /// [onto], it goes by whose turn that was there (S941). Returns the files it
+  /// read, oldest first, each one's place among [rows], [shown], the pager's
+  /// least page, and what told whose its words are.
   Future<
     ({
       List<TranscriptFile> files,
       List<int> shown,
       List<_MapPage> pages,
       int minItems,
+      WordsToYouReader? words,
     })
   >
   _pagesPast(
@@ -3482,6 +3587,7 @@ final class TranscriptService {
     required Map<String, ({String path, int offset})> from,
     void Function(int page, ({String text, DateTime at}) note)? noted,
     Map<String, int>? writings,
+    KeptMap? onto,
   }) async {
     // The transcripts, each part of each, with lines past where they were
     // read, oldest first, each read from there to where it ends now: where
@@ -3558,7 +3664,23 @@ final class TranscriptService {
       ));
       at = page.before;
     }
-    return (files: files, shown: shown, pages: pages, minItems: minItems);
+    if (pass.words case final words?) {
+      onto != null && (files.firstOrNull?.from ?? 0) > 0
+          ? words.whose.startsFrom(
+              noted: onto.noted,
+              yours: onto.inYours,
+              isNoted: onto.noteJobs.holds,
+            )
+          : words.whose.transcriptStarts();
+      words.told();
+    }
+    return (
+      files: files,
+      shown: shown,
+      pages: pages,
+      minItems: minItems,
+      words: pass.words,
+    );
   }
 
   /// What each chat's map hasn't cut of its transcripts, as its reads hold
@@ -3687,13 +3809,14 @@ final class TranscriptService {
       for (final line in lines)
         if (!kept.recorded.contains(line.id)) line,
     ]);
-    final (:files, :shown, :pages, :minItems) = await _pagesPast(
+    final (:files, :shown, :pages, :minItems, :words) = await _pagesPast(
       chat,
       chatId,
       rows: rows,
       ends: ends,
       from: kept.cutTo,
       writings: writings,
+      onto: kept,
     );
     final newestCut = _partFiles(
       chatId,
@@ -3738,6 +3861,12 @@ final class TranscriptService {
       kept
         ..runs = _runsInto(kept, lines)
         ..tellsLimits = true;
+      if (words != null) {
+        final top = cut.first;
+        kept
+          ..noted = words.isNotedAt(top.row.path, top.offset)
+          ..noteJobs.addAll(words.whose.jobs.names);
+      }
       // Its read is answered first, and only its next cut waits for the
       // write (S820): one of some megabytes takes seconds on a busy loop.
       if (keeps) unawaited(_keeper.keep(chatId, kept));
@@ -4535,6 +4664,7 @@ final class TranscriptService {
             before: null,
             ofFirst: 0,
             start: null,
+            words: null,
           )
         : await pager.page(
             files,
@@ -5365,6 +5495,7 @@ final class TranscriptService {
       path: path,
       log: _log,
       ledgerOf: (path) => _ledgerAt(chat, path),
+      jobsLeft: (path, start) => _jobsLeft(chat, path, start),
       // Since when its agent works, as hc's word on its terminal dates it
       // (S336; chat.md, *Its next step*, 4), when no server heard it go to
       // work: this one hears each later move, as back from an Allow? or a

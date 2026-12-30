@@ -621,7 +621,7 @@ void main() {
   test(
     'Given Grok\'s mirror through its answer to alpha\'s end (notices.jsonl), your message, Grok\'s started, its rest at 13:27:34, the notice\'s turn and its rest at 13:27:58, '
     'when the rail reads its summary, '
-    'then Grok last answered you at 13:27:34, the end of your turn, never at the notice\'s.',
+    'then Grok last answered you at 13:27:58, as what you had it start ended (S941).',
     () async {
       final path = '${(await scratchFolder()).path}/alpha-answer.jsonl';
       final yourTurn = linesThrough(
@@ -643,7 +643,7 @@ void main() {
         TranscriptFile(key: 'alpha-answer', path: path),
       ], grok);
 
-      expect(read.answeredAt, DateTime.utc(2026, 12, 11, 13, 27, 34));
+      expect(read.answeredAt, DateTime.utc(2026, 12, 11, 13, 27, 58));
     },
   );
 }

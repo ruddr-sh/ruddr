@@ -471,6 +471,10 @@ String typedNote(Iterable<String> lines) =>
     '${lines.map((line) => _quoted(line, _quotedTag)).join('\n')}\n'
     '</ruddr-watch>';
 
+/// The first line of the server's typed note that gives an agent back the focus
+/// its compaction was asked with (S165, S483): the lines after it are that focus.
+const compactedFocus = 'compacted as asked, to carry on from this focus:';
+
 /// [text] with each of [tags] in it harmless, as [_quotedTag] those of hc's
 /// and of the server's typed note: `<` as `‹`, and the `>` that closes it,
 /// when on the line, as `›`.

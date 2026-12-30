@@ -11,9 +11,10 @@ import 'support/resume_world.dart' show claudeApiError;
 /// A chat's row says when its agent last answered you (S82; the owner,
 /// 2026-11-11: "an answer from a question of mine is [a dot]"): the end of
 /// the latest turn a message of yours started, or took while it worked,
-/// with the agent's words after it, read from the transcript; another
-/// agent's mail's turn, a job's or a watch line's never sets it, and a
-/// message still unanswered leaves it.
+/// with the agent's words after it, or a note or an answer of yours began, ending
+/// with words to you (S941), or the end of a job left in such a turn, read from
+/// the transcript; another agent's mail's turn, another job's or another watch
+/// line's never sets it, and a message still unanswered leaves it.
 void main() {
   withServerpod('When a chat answered you', (sessionBuilder, _) {
     /// A chat of [kind] in [world] whose transcript, a scratch file of
@@ -247,8 +248,53 @@ void main() {
         );
 
         test(
+          'when your message leaves the tests running, and the turn their end begins ends at 10:20:06 with "The tests pass.", '
+          'then its row says it answered you at 10:20:06 (S941).',
+          () async {
+            final row = await rowAfter(
+              world,
+              agent.chatId,
+              path,
+              [
+                claudePrompt(
+                  'p2',
+                  'Run the tests.',
+                  DateTime.utc(2026, 11, 12, 10, 10),
+                ),
+                claudeBackgroundCall(
+                  'tests',
+                  'dart test',
+                  DateTime.utc(2026, 11, 12, 10, 10, 1),
+                ),
+                claudeTaskStarted(
+                  'tests',
+                  DateTime.utc(2026, 11, 12, 10, 10, 2),
+                ),
+                claudeTurnEnd('e2', DateTime.utc(2026, 11, 12, 10, 10, 6)),
+                claudeTaskNotice(
+                  'tests',
+                  'The tests completed',
+                  DateTime.utc(2026, 11, 12, 10, 20),
+                  call: 'toolu_tests',
+                ),
+                claudeReply(
+                  'r3',
+                  'The tests pass.',
+                  DateTime.utc(2026, 11, 12, 10, 20, 5),
+                  tokens: 41000,
+                ),
+                claudeTurnEnd('e3', DateTime.utc(2026, 11, 12, 10, 20, 6)),
+              ],
+              end: DateTime.utc(2026, 11, 12, 10, 20, 6),
+            );
+
+            expect(row.answeredAt, DateTime.utc(2026, 11, 12, 10, 20, 6));
+          },
+        );
+
+        test(
           'when the server types in a watch line of your answer, the agent replies, and its turn ends at 10:10:06, '
-          'then its row still says it answered you at 10:00:06.',
+          'then its row says it answered you at 10:10:06 (S941).',
           () async {
             final row = await rowAfter(
               world,
@@ -257,7 +303,7 @@ void main() {
               [
                 claudePrompt(
                   'watch-1',
-                  typedNote(['answer n2 on shell/p1: A']),
+                  typedNote(['shell/p1 answer n2: A']),
                   DateTime.utc(2026, 11, 12, 10, 10),
                 ),
                 claudeReply(
@@ -271,7 +317,7 @@ void main() {
               end: DateTime.utc(2026, 11, 12, 10, 10, 6),
             );
 
-            expect(row.answeredAt, DateTime.utc(2026, 11, 12, 10, 0, 6));
+            expect(row.answeredAt, DateTime.utc(2026, 11, 12, 10, 10, 6));
           },
         );
 

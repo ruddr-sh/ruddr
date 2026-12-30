@@ -120,8 +120,8 @@ final class GrokAdapter implements TranscriptAdapter {
       // (S531): no line of the thread's.
       'goal' => const Skipped(),
       'goalStep' => _goalStep(id, at, json),
-      'assistantText' when text.trim().isEmpty || isQuietEnd(text) =>
-        const Skipped(),
+      'assistantText' when text.trim().isEmpty => const Skipped(),
+      'assistantText' when isQuietEnd(text) => const Skipped(saysNothing: true),
       'assistantText' when json['note'] == true => ItemEntry(
         chatItem(id: id, kind: ChatItemKind.progressNote, at: at, text: text),
       ),

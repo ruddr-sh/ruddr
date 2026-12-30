@@ -1,6 +1,7 @@
 import 'package:ruddr_server/src/generated/protocol.dart';
+import 'package:ruddr_server/src/transcripts/adapter.dart' show typedNote;
 import 'package:ruddr_server/src/transcripts/chat_tail.dart'
-    show TailThreadSpan;
+    show TailItems, TailThreadSpan;
 import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
@@ -176,6 +177,75 @@ void main() {
                 'then the chat\'s row shows none of the thread\'s messages as its latest.',
                 () {
                   expect(latest, isNull);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given an idle Claude chat, and your thread "Release notes" started from nothing with "Shall the notes list the fixes?",',
+        () {
+          final note = typedNote([
+            'harbor-review page note n3 on the review · “Why?”',
+          ]);
+          late ThreadWorld world;
+          late ThreadChat chat;
+          late ChatThread thread;
+
+          setUpAll(() async {
+            world = await ThreadWorld.start(builder, now: () => at(0));
+            chat = await world.claudeChat();
+            thread = await world.threads.begin(
+              chat.chatId,
+              'Shall the notes list the fixes?',
+              topic: 'Release notes',
+            );
+          });
+
+          group(
+            'when Claude takes them, takes your note on a review as it works, answers "They do, under Fixed." and ends its turn,',
+            () {
+              late List<ChatItem> inThread;
+              late List<ChatItem> asTold;
+
+              setUpAll(() async {
+                await world.write(chat, [
+                  claudePrompt(
+                    'p1',
+                    '[thread t1 · Release notes] Shall the notes list the fixes?',
+                    at(1),
+                  ),
+                  claudeEnqueue(note, at(2)),
+                  claudeRemove(note, at(3)),
+                  claudeTakenMidTurn('m1', note, at(3)),
+                  claudeReply('r1', 'They do, under Fixed.', at(4), tokens: 9),
+                  claudeTurnEnd('e1', at(5)),
+                ], read: () => world.toldItem(chat, 'r1'));
+                inThread = await world.threadItems(thread.id!);
+                asTold = [
+                  for (final (:chatId, :event) in world.told)
+                    if (chatId == chat.chatId && event is TailItems)
+                      ...event.items,
+                ];
+              });
+
+              test(
+                'then its answer is told as the thread\'s, no message to you in the chat (S941).',
+                () {
+                  expect(answersIn(asTold), [
+                    ('They do, under Fixed.', thread.id, null),
+                  ]);
+                },
+              );
+
+              test(
+                'then the thread\'s page holds it as its answer there, no message to you in the chat (S941).',
+                () {
+                  expect(answersIn(inThread), [
+                    ('They do, under Fixed.', thread.id, null),
+                  ]);
                 },
               );
             },
@@ -781,3 +851,11 @@ void main() {
     rollbackDatabase: RollbackDatabase.disabled,
   );
 }
+
+/// The agent's words in [items], each with its thread and whether it's a message
+/// to you though its turn isn't yours.
+List<(String?, int?, bool?)> answersIn(List<ChatItem> items) => [
+  for (final item in items)
+    if (item.kind == ChatItemKind.assistantText)
+      (item.text, item.threadId, item.toYou),
+];

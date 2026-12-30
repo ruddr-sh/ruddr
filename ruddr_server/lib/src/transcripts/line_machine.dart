@@ -38,6 +38,13 @@ bool isStep(ChatItem item) =>
       _ => false,
     };
 
+/// Whether [item] is a step its agent took itself: its words, a note or a call,
+/// never the message that came to it ([isStep]).
+bool isAgentStep(ChatItem item) =>
+    isStep(item) &&
+    item.kind != ChatItemKind.userText &&
+    item.kind != ChatItemKind.fromAgent;
+
 /// One command a call left running (S58), as its ledger links it: the call
 /// that started it, the session its output named, each poll of it, and its
 /// record once it ends.

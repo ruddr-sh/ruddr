@@ -4,7 +4,11 @@ import '../chats/chat_images.dart' show ChatImages;
 import '../generated/protocol.dart';
 import 'adapter.dart';
 import 'entry.dart';
+import 'line_machine.dart' show isAgentStep;
+import 'thread_routing.dart' show isOfThread;
 import 'transcript_place.dart';
+import 'whose_turns.dart';
+import 'words_to_you.dart' show holdsYourNote;
 
 /// Whether [item] is the agent's words to whoever's turn it is: its text,
 /// but an error's line that a cause marks ([ChatItem.failureCause]), which
@@ -47,8 +51,11 @@ String? rowTextOf(ChatItem item) {
 /// of yours with the agent's words after it ([isAgentWords]). A message of
 /// yours is one you typed, as the agent took it at rest or while it worked, or
 /// an ask you sent as its box came ([isYours]; S900); another agent's mail, a
-/// notice (a job's end, hc's own) and the server's other typed notes, which
-/// draw no item, never are. An interrupt ends the turn
+/// notice of hc's own and the server's other typed notes, which draw no item,
+/// never are. The end of a job that the agent left running in such a turn, after
+/// your message, stands for one where it begins a turn: its words then answer you
+/// (S941; [YourJobs]), but for what a lone `·` follows there, which says that it has
+/// nothing for you. An interrupt ends the turn
 /// it stops unanswered, with no turn end of its own, Claude's line
 /// ([isInterrupt]) or Codex's [TurnAborted]: what comes after it is the
 /// next turn's.
@@ -72,38 +79,64 @@ final class TurnAnswers {
   /// where it was yours; empty for none.
   var _cut = const <_Part>[];
 
+  /// The jobs left in turns of yours, whose ends begin more of them.
+  final jobs = YourJobs();
+
+  /// Whether the end of one of [jobs] began the latest turn told to have ended
+  /// ([end], [endedAt]).
+  bool get byJob => _byJob;
+  var _byJob = false;
+
   /// Takes [item], the turn's next.
   void take(ChatItem item) {
     if (item.queued) return;
-    final cut = _told(_cut).yours;
+    final cut = _cut.any((part) => part.yours);
+    final job = _jobOf(_cut);
     _cut = const [];
     if (isInterrupt(item)) return reset();
     final part = _parts.last;
     if (item.ruddrResume == true) {
-      part.yours = part.yours || cut;
+      part
+        ..yours = part.yours || cut
+        ..job ??= job;
       return;
     }
     switch (item.kind) {
       case ChatItemKind.userText || ChatItemKind.yourAsk:
-        part.yours = true;
+        part.takeYours(ofThread: isOfThread(item));
+      case ChatItemKind.toolCall:
+        if (item.toolCallId case final call?) part.left.add(call);
       case ChatItemKind.assistantText when isAgentWords(item):
         part.yours ? part.answered = true : part.words = true;
       default:
     }
   }
 
-  /// A message that starts a turn ([turnStartOf]) comes on the line at
-  /// [offset], before it's taken: this one's, or, where no end was read yet,
-  /// the next one's.
-  void begins(int offset) => _parts.add(_Part(offset));
+  /// Takes that the turn may leave [job] running, which none of its items names
+  /// ([ItemEntry.leaves]).
+  void leaves(String job) => _parts.last.left.add(job);
+
+  /// Takes the agent's lone `·` ([TranscriptEntry.saysNothing]): what it wrote with no
+  /// message of yours before it, as at a job's end, is none to you.
+  void saysNothing() => _parts.last.words = false;
+
+  /// A message that starts a turn ([turnStartOf]), or the end of [job], comes on
+  /// the line at [offset], before it's taken: this one's, or, where no end was
+  /// read yet, the next one's.
+  void begins(int offset, {String? job}) =>
+      _parts.add(_Part(offset, begun: true, job: job));
 
   /// Takes [entry], the turn's next line: its item, Codex's interrupt, or
   /// a failed turn's end, as a turn's read back takes them; a line that
   /// ends its turn as it draws its item, the item first (S259).
   void takeEntry(TranscriptEntry entry) {
     switch (entry) {
-      case ItemEntry(:final item):
+      case ItemEntry(:final item, :final after, leaves: final job):
         take(item);
+        after.forEach(take);
+        if (job != null) leaves(job);
+      case TranscriptEntry(saysNothing: true):
+        saysNothing();
       case TurnAborted():
         reset();
       default:
@@ -119,6 +152,7 @@ final class TurnAnswers {
     final ended = [..._parts];
     reset();
     if (failed) _cut = ended;
+    _byJob = _begunByJob(ended);
     return _told(ended).answered;
   }
 
@@ -128,16 +162,37 @@ final class TurnAnswers {
   bool endedAt(int end) {
     final all = [..._cut, ..._parts];
     bool isOver(_Part part) => part.at <= end;
+    final over = [...all.takeWhile(isOver)];
+    _keepJobs(over);
     _cut = [..._cut.skipWhile(isOver)];
     _parts.removeWhere(isOver);
     if (_parts.isEmpty) _parts.add(_Part(end));
-    return _told([...all.takeWhile(isOver)]).answered;
+    _byJob = _begunByJob(over);
+    return _told(over).answered;
   }
 
-  /// Whether [parts], one after another, hold a message of yours, and the
-  /// agent's words after it.
-  static ({bool yours, bool answered}) _told(List<_Part> parts) {
-    var yours = false;
+  /// Whether the end of one of your [jobs] began [parts], a turn's.
+  bool _begunByJob(List<_Part> parts) => jobs.holds(_jobOf(parts));
+
+  /// The job whose end began [parts], a turn's; null for none.
+  static String? _jobOf(List<_Part> parts) =>
+      parts.where((part) => !part.isBlank).firstOrNull?.job;
+
+  /// Keeps the [jobs] left in [parts], a turn's, once it was yours in the chat
+  /// itself: what a side thread's turn left running answers no one there.
+  void _keepJobs(List<_Part> parts) {
+    var yours = _begunByJob(parts);
+    for (final part in parts) {
+      if (yours) jobs.addAll(part.early);
+      yours = yours || part.yours && !part.ofThread;
+      if (yours) jobs.addAll(part.left);
+    }
+  }
+
+  /// Whether [parts], one after another, are yours, by a message of yours or a
+  /// job's end, and hold the agent's words after it.
+  ({bool yours, bool answered}) _told(List<_Part> parts) {
+    var yours = _begunByJob(parts);
     var answered = false;
     for (final part in parts) {
       answered = answered || part.answered || yours && part.words;
@@ -147,8 +202,9 @@ final class TurnAnswers {
   }
 
   /// Starts afresh, as at a transcript's start: a turn never goes on
-  /// across transcripts.
+  /// across transcripts, but the [jobs] left in one do.
   void reset() {
+    _keepJobs([..._cut, ..._parts]);
     _parts
       ..clear()
       ..add(_Part(-1));
@@ -158,10 +214,19 @@ final class TurnAnswers {
 
 /// What one message holds of its turn, to the next ([TurnAnswers]).
 final class _Part {
-  _Part(this.at);
+  _Part(this.at, {this.begun = false, this.job});
 
   /// Where the message's line starts.
   final int at;
+
+  /// Whether a message began it, or the end of a job, [job] by its name.
+  final bool begun;
+  String? job;
+
+  /// The jobs that may have been left in it: before your message, and after it,
+  /// or in all of it where it holds none.
+  var early = const <String>[];
+  var left = <String>[];
 
   /// Whether it holds a message of yours, and the agent's words after it.
   var yours = false;
@@ -170,6 +235,21 @@ final class _Part {
   /// Whether it holds the agent's words with no message of yours before them:
   /// they answer one of a part before.
   var words = false;
+
+  /// Whether nothing began it, and nothing it keeps came in it yet.
+  bool get isBlank => !begun && !yours && !words && left.isEmpty;
+
+  /// Whether all your messages in it are a side thread's.
+  var ofThread = false;
+
+  void takeYours({required bool ofThread}) {
+    if (!yours) {
+      early = left;
+      left = [];
+    }
+    this.ofThread = ofThread && (!yours || this.ofThread);
+    yours = true;
+  }
 }
 
 /// A turn's end, when and where its line stands.
@@ -181,9 +261,12 @@ typedef _End = ({DateTime at, TranscriptPlace place});
 /// ended by an interrupt, answers nothing; Ruddr's resume goes on with the
 /// turn it cut short, as [TurnAnswers] reads it, across the failed end
 /// before it: what the turn answered before that end answered you there,
-/// and what it answered after it, at the turn's own end. With [readTo], the
-/// end of the latest turn read before, as a chat's row keeps it, it reads
-/// only the turns that ended after it.
+/// and what it answered after it, at the turn's own end. One your note began
+/// answers you where it ends with the agent's words (S941; WordsToYou), as far
+/// as the entries taken hold its steps, and one that a job's end began as the
+/// turn that job was left in does ([WhoseTurns]), read back to however many turns
+/// before. With [readTo], the end of the latest turn read before, as a chat's row
+/// keeps it, only a turn that ended after it answers.
 final class AnsweredReader {
   AnsweredReader({this.readTo});
 
@@ -194,17 +277,25 @@ final class AnsweredReader {
   /// at the transcript's end, or one an interrupt ended.
   _End? _end;
 
-  /// Whether the agent's words come in that turn after the entries taken.
+  /// Whether the agent's words come in that turn after the entries taken,
+  /// since its last end.
   var _replied = false;
 
-  /// Whether Ruddr's resume came in that turn after the entries taken, and
-  /// since its last end: a failed end before it ends no turn.
-  var _resumed = false;
+  /// Whether that turn ends with the agent's words, none of its steps after
+  /// them; null while neither came, and false for one a failure ended.
+  bool? _endsInWords;
 
-  /// The end of that turn after a failed end the entries taken passed,
-  /// when the agent's words came after it: the turn answered you there,
-  /// once it is yours.
-  _End? _carried;
+  /// Whether its agent's lone `·` came in that turn after the entries taken, with
+  /// no words after it.
+  var _quiet = false;
+
+  /// The turns whose words may have answered you, the newest first, each by the
+  /// name it's claimed under: whose it is tells whether they did.
+  final _words = <({String name, _End end, bool last, bool quiet})>[];
+  var _claimed = 0;
+
+  /// Whose the turns are.
+  final _whose = WhoseTurns();
 
   /// The end of the latest turn that answered you, once found.
   DateTime? get answeredAt => _answered?.at;
@@ -225,97 +316,119 @@ final class AnsweredReader {
   final _late = LateEnds();
 
   /// Whether the entries taken tell all it reads: it found the answer, or
-  /// reached the turns read before.
-  bool get done => found || _reached;
+  /// reached the turns read before, with none after them that may have answered
+  /// you still untold.
+  bool get done => found || _reached && _words.isEmpty;
 
-  /// Whether it took a turn's end and not yet its start, so older entries
-  /// may tell that the turn answered you (S301): what a read reading only
+  /// Whether it took a turn's end and not yet what tells whose it is, so older
+  /// entries may tell that the turn answered you (S301): what a read reading only
   /// what a transcript gained since a read before reads back for.
-  bool get inTurn => !done && (_end != null || _late.pending);
+  bool get inTurn =>
+      !done && (_end != null || _late.pending || _words.isNotEmpty);
 
   /// Takes [entry], its line at [place], older than every entry taken so far.
   void take(TranscriptEntry entry, TranscriptPlace place) {
     if (done) return;
+    _whose.take(entry);
+    _tell();
+    if (done) return;
+    if (!_reached) _read(entry, place);
+  }
+
+  /// Reads what [entry], its line at [place], tells of a turn not read before.
+  void _read(TranscriptEntry entry, TranscriptPlace place) {
     // Its end first, as it reads from the newest: a line that ends its turn
     // as it draws its item ends it after that item.
     if (turnEndIn(entry) case final end?) _takeEnd(end, place);
-    if (done) return;
     // One read late, of a turn read before, with none after it: nothing
     // newer ended.
     if (lateEndIn(entry) case TurnFinished(
       :final at,
     ) when _end == null && (readTo?.isAtSameMomentAs(at) ?? false)) {
       _reached = true;
-      return;
     }
-    _takeItem(entry);
-    // An earlier turn's, read late, stands right above the message it comes
-    // before.
-    for (final end in _late.take(entry)) {
-      if (!done) _takeEnd(end, TranscriptPlace(place.path, place.offset - 1));
-    }
-  }
-
-  /// Takes [end], a turn's, which stands at [place].
-  void _takeEnd(TurnFinished end, TranscriptPlace place) {
-    switch (end) {
-      // The end a failure gave the turn Ruddr's resume goes on with: the
-      // turn goes on before it, what it answered before it answering you
-      // here, as the live tail tells it.
-      case TurnFinished(failure: _?, :final at) when _resumed:
-        _resumed = false;
-        if (_replied) _carried = _end;
-        if (_carried == null) {
-          if (readTo case final read? when at.isAtSameMomentAs(read)) {
-            _reached = true;
-            return;
-          }
-        }
-        _end = (at: at, place: place);
-        _replied = false;
-      case TurnFinished(:final at):
-        _resumed = false;
-        _carried = null;
-        if (readTo case final read? when at.isAtSameMomentAs(read)) {
-          _reached = true;
-          return;
-        }
-        _end = (at: at, place: place);
-        _replied = false;
-    }
-  }
-
-  /// Takes the item [entry] draws, or the turn it aborts.
-  void _takeItem(TranscriptEntry entry) {
+    if (_reached) return;
     switch (entry) {
       // What comes before it is a turn it ended, unanswered.
       case TurnAborted():
-        _end = null;
-        _replied = false;
-        _resumed = false;
-        _carried = null;
+        _takeNoEnd();
       case ItemEntry(:final item) when !item.queued:
         // What comes before it is a turn it ended, unanswered.
-        if (isInterrupt(item)) {
-          _end = null;
-          _replied = false;
-          _resumed = false;
-          _carried = null;
-          return;
-        }
-        if (item.ruddrResume == true) {
-          _resumed = true;
-          return;
-        }
-        switch (item.kind) {
-          case ChatItemKind.assistantText when isAgentWords(item):
-            _replied = true;
-          case ChatItemKind.userText || ChatItemKind.yourAsk
-              when _replied || _carried != null:
-            _answered = _carried ?? _end;
-          default:
-        }
+        isInterrupt(item) ? _takeNoEnd() : _takeItem(item);
+      case TranscriptEntry(saysNothing: true):
+        _endsInWords ??= false;
+        _quiet = !_replied;
       default:
+    }
+    // What came before your note answered no word of it.
+    if (holdsYourNote(entry)) _endsInWords = false;
+    // An earlier turn's, read late, stands right above the message it comes
+    // before.
+    for (final end in _late.take(entry)) {
+      if (!_reached) {
+        _takeEnd(end, TranscriptPlace(place.path, place.offset - 1));
+      }
+    }
+  }
+
+  /// Takes [end], a turn's, which stands at [place], or the end a failure gave the
+  /// turn Ruddr's resume goes on with, before which what it answered answered you
+  /// there.
+  void _takeEnd(TurnFinished end, TranscriptPlace place) {
+    if (readTo case final read? when end.at.isAtSameMomentAs(read)) {
+      _reached = true;
+      return;
+    }
+    _end = (at: end.at, place: place);
+    _replied = _quiet = false;
+    _endsInWords = end.failure == null ? null : false;
+  }
+
+  /// What comes before is a turn with no end of its own.
+  void _takeNoEnd() {
+    _end = null;
+    _replied = _quiet = false;
+    _endsInWords = null;
+  }
+
+  /// Takes [item], the turn's.
+  void _takeItem(ChatItem item) {
+    if (isAgentWords(item)) {
+      if (item.threadId == null) _endsInWords ??= true;
+      final end = _end;
+      if (_replied || end == null) return;
+      _replied = true;
+      final name = '${_claimed++}';
+      _words.add((
+        name: name,
+        end: end,
+        last: _endsInWords ?? false,
+        quiet: _quiet,
+      ));
+      _whose.claim(name);
+    } else if (isAgentStep(item)) {
+      _endsInWords ??= false;
+    }
+  }
+
+  /// Takes what [_whose] told of [_words]: the newest that answered you, once
+  /// every newer one is another's.
+  void _tell() {
+    for (final (:name, :end, :last, :quiet) in [..._words]) {
+      switch (_whose.of(name)) {
+        case null:
+          return;
+        case Whose.noted when !last:
+          // The words it ends with aren't to you, but a message of yours before
+          // that note may have them for its answer.
+          return _whose.claim(name);
+        case Whose.yours when quiet && _whose.isByJob(name):
+        case Whose.another:
+          _words.removeAt(0);
+        case Whose.yours || Whose.noted:
+          _answered = end;
+          return;
+      }
     }
   }
 
@@ -324,9 +437,8 @@ final class AnsweredReader {
   /// is a turn that never ended.
   void transcriptStart() {
     _late.clear();
-    _end = null;
-    _replied = false;
-    _resumed = false;
-    _carried = null;
+    _whose.transcriptStarts();
+    _tell();
+    _takeNoEnd();
   }
 }

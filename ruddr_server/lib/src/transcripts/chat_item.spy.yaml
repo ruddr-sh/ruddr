@@ -113,6 +113,14 @@ fields:
   ### no box of its chat, so Up in none takes it back (S934). It says so while
   ### it's queued, [held] or [notSent]; null for any other item.
   fromAsk: bool?
+  ### Whether these words of its agent's are a message to you though the turn
+  ### isn't yours (S941; quiet.md, *Whose turn it is*): those that end a turn your
+  ### own words began elsewhere, a note, an answer or a question on its state, or
+  ### one that the end of a job left running in such a turn began. The app draws
+  ### them as a bubble, and all else in that turn as its run. It says so as they're
+  ### read, and no more once a step of its agent's follows them there; null for any
+  ### other item.
+  toYou: bool?
   ### Why a message of yours the server held never went in (S766), in
   ### Ruddr's words, one short line, such as "its agent ended": it's Not
   ### sent, still [held] and [queued] by the same id, for an app from

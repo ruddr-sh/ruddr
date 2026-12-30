@@ -27,6 +27,25 @@ void main() {
   test(
     'Given the quiet skill a coordinator and an agent alone in its chat both get, '
     'when it is read, '
+    'then it ends a turn their note began with `·` alone, its thread holding the whole answer (S941).',
+    () async {
+      final skill = await File(
+        'hooks/quiet/skills/quiet/SKILL.md',
+      ).readAsString();
+
+      expect(
+        skill,
+        contains(
+          '- In a turn they didn\'t start, end the turn with `·` alone, which Ruddr drops. '
+          'So too in one their note began: its thread holds the whole answer, a warning or what you need from them included.',
+        ),
+      );
+    },
+  );
+
+  test(
+    'Given the quiet skill a coordinator and an agent alone in its chat both get, '
+    'when it is read, '
     'then it says to keep the headline as where things stand changes, and that Ruddr writes the units\' items (state-r3/p1 A).',
     () async {
       final skill = await File(

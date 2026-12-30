@@ -383,8 +383,10 @@ final class LaunchRecipe {
   /// without its name from before the rename (S898), which changes neither
   /// kind's latest: every launch since the rename gives it; 54 your ask on a
   /// pull request or an issue, `<ruddr-ask>` (S900), as your message, in the
-  /// CLI's skill (L734), which changes neither kind's latest, as 40's.
-  static const version = 54;
+  /// CLI's skill (L734), which changes neither kind's latest, as 40's; 55 your
+  /// note answered whole in its thread, its turn ended with `·` alone, in both
+  /// skills (S941), which changes neither kind's latest, as 40's.
+  static const version = 55;
 
   /// The newest [version] that changed [kind]'s launch: an agent of [kind]
   /// launched under an older one is behind (§8.6). Codex's is 42, its way

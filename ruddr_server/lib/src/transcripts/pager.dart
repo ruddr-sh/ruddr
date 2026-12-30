@@ -13,6 +13,7 @@ import 'line_machine.dart';
 import 'packed_transcript.dart';
 import 'thread_routing.dart';
 import 'whole_at.dart';
+import 'words_to_you.dart';
 
 /// What one window of a page tells of the context (§22).
 typedef _WindowContext = ({String? open, bool sets, int? last});
@@ -141,12 +142,15 @@ final class PagePosition {
 /// A page read through a [PagesPass] whose compaction's context lies
 /// before it gets that context as the pages after it read it. [start] is
 /// what told where it begins, for a newest page read to a given end, which
-/// goes on telling it as its transcript grows; null for any other.
+/// goes on telling it as its transcript grows; null for any other. [words] marks
+/// its words to you, those whose turn began before it once it's read on that far
+/// (S941; [TranscriptPager.readOn]); null for one of a page's stretches.
 typedef TranscriptPage = ({
   List<ChatItem> items,
   PagePosition? before,
   int ofFirst,
   PageStart? start,
+  WordsToYouReader? words,
 });
 
 /// Where a chat's newest page begins, told here alone (S824): at the last
@@ -354,6 +358,7 @@ final class TranscriptPager {
   }) async {
     var index = before?.index ?? files.length - 1;
     var end = before == null ? newestTo : before.offset;
+    final words = pass == null ? WordsToYouReader() : pass.words;
     if (pass?._leftWaiting(before) case final left?) {
       await _contextOf(files, left, adapterOf);
     }
@@ -384,6 +389,7 @@ final class TranscriptPager {
         }
       }
       final items = [for (final chunk in chunks) ...chunk];
+      words?.endPage(items);
       pass?._ended(
         next,
         open == null ? null : (items: items, id: open.id, left: maxScan),
@@ -393,6 +399,7 @@ final class TranscriptPager {
         before: next,
         ofFirst: ofFirst ?? count,
         start: before == null && newestTo != null ? start : null,
+        words: words,
       );
     }
 
@@ -444,6 +451,7 @@ final class TranscriptPager {
         drawnAt: drawnAt,
         notedAt: notedAt,
         aside: aside,
+        words: words,
       );
       ofFirst ??= count;
       if (read > file.from) return done(PagePosition(index, read));
@@ -493,7 +501,8 @@ final class TranscriptPager {
   /// up to [window]: what it needs is most often just before the page.
   /// Each transcript's record of the commands left running comes from
   /// [ledgerOf] as the read reaches it, and each is read by the adapter
-  /// [adapterOf] gives it, [aside] when given, as [page]'s.
+  /// [adapterOf] gives it, [aside] when given, as [page]'s. A page's [words]
+  /// read on with it (S941).
   Future<ReadOn> readOn(
     List<TranscriptFile> files,
     PagePosition position,
@@ -501,6 +510,7 @@ final class TranscriptPager {
     LedgerOf? ledgerOf,
     AdapterOf? adapterOf,
     LinesAside? aside,
+    WordsToYouReader? words,
   }) async {
     var index = position.index;
     var end = position.offset;
@@ -524,6 +534,7 @@ final class TranscriptPager {
         firstWindow: firstWindow,
         ledger: ledger,
         aside: aside,
+        words: words,
       );
       if (enough) return ReadOn.enough;
       if (read > files[index].from) return ReadOn.spent;
@@ -659,6 +670,7 @@ final class TranscriptPager {
     LineDrawn? drawnAt,
     NoteRead? notedAt,
     LinesAside? aside,
+    WordsToYouReader? words,
   }) async {
     final source = transcriptAt(file.path);
     final held = pass?._heldFor(file, end);
@@ -678,6 +690,7 @@ final class TranscriptPager {
         pass: pass,
         drawnAt: drawnAt,
         notedAt: notedAt,
+        words: words,
       );
     }
     if (aside != null) {
@@ -707,6 +720,7 @@ final class TranscriptPager {
         pass: pass,
         drawnAt: drawnAt,
         notedAt: notedAt,
+        words: words,
       );
     }
     if (!await source.exists()) return 0;
@@ -737,6 +751,7 @@ final class TranscriptPager {
         pass: pass,
         drawnAt: drawnAt,
         notedAt: notedAt,
+        words: words,
       );
     } finally {
       await raf.close();
@@ -764,7 +779,10 @@ final class TranscriptPager {
     PagesPass? pass,
     LineDrawn? drawnAt,
     NoteRead? notedAt,
+    WordsToYouReader? words,
   }) async {
+    // A thread's words are its answer there, never the chat's (S941).
+    if (file.thread != null) words = null;
     // What ends its calls after what the reading reaches next: in the
     // look-ahead, past a span's end too, where its turn's end can be;
     // then in each newer chunk as the reading goes back. A transcript
@@ -772,6 +790,7 @@ final class TranscriptPager {
     final calls = pass?._callsOf(file.path) ?? RunningCalls();
     if (movedPast) calls.movedPast();
     final ahead = await source.ahead(stop, lookAhead);
+    final wordsGoOn = words?.goesOnFrom(file.path, stop) ?? true;
     if (ahead != null) {
       final read = [
         for (final line in ahead)
@@ -782,10 +801,12 @@ final class TranscriptPager {
       ];
       for (final (:entry, :at) in read.reversed) {
         calls.takeNewer(entry, at: at);
+        if (!wordsGoOn) words?.take(entry, drawn: file.takes(at, entry));
       }
       // What it read there is newer than the page, and draws nothing.
       adapter.settle(const []);
     }
+    words?.readsFrom(file.path, stop);
     // A window's size, from [firstWindow], each twice the last, up to
     // [window]; the window grows past it while it holds no whole line.
     var base = _min(firstWindow ?? window, window);
@@ -863,6 +884,7 @@ final class TranscriptPager {
       final drawn = <List<ChatItem>>[];
       for (final (:entry, :at, drawn: draws) in entries.reversed) {
         calls.takeNewer(entry, at: at);
+        words?.take(entry, drawn: draws);
         if (notedAt != null) {
           noteLinesOf(entry).forEach(notedAt);
         }
@@ -889,6 +911,7 @@ final class TranscriptPager {
       base = _min(base * 2, window);
       size = base;
     }
+    words?.readTo(file.path, stop);
     return stop;
   }
 
@@ -970,10 +993,19 @@ final class TranscriptPager {
 /// Given [held], by their paths, the lines of transcripts a read before it
 /// held (S803), a transcript they hold is read from them; one they don't
 /// yet is read from its file, and they take what it reads.
+///
+/// Its pages' [words] to you whose turn your note began on a page after theirs
+/// are marked as that page is read (S941). One page's stretches leave out what
+/// tells them, so who reads those marks them (PiecePages).
 final class PagesPass {
-  PagesPass({this.held = const {}}) : _calls = null;
+  PagesPass({this.held = const {}})
+    : _calls = null,
+      words = WordsToYouReader(collects: true);
 
-  PagesPass.ofOnePage() : _calls = {}, held = const {};
+  PagesPass.ofOnePage() : _calls = {}, held = const {}, words = null;
+
+  /// What marks its pages' words to you; null for one page's stretches.
+  final WordsToYouReader? words;
 
   /// The lines held of each transcript, by its path; none for most reads.
   final Map<String, HeldLines> held;

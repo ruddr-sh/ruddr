@@ -8,6 +8,7 @@ import '../reads_aside.dart';
 import '../serial.dart';
 import 'file_tail.dart' show WholeLines;
 import 'page_lead.dart';
+import 'whose_turns.dart' show WhoseTurns, YourJobs;
 
 /// Where the turns stand at a stretch's top, and the run open there
 /// (A171): whose turn it is, whether the agent's latest step was its
@@ -444,6 +445,16 @@ final class KeptMap {
   /// the next cut's stamps go on from.
   OpenRun run;
 
+  /// Whether a note of yours began the turn under way as the newest stretch cut
+  /// leaves it, and the jobs left in such turns ([WhoseTurns]; S941): what whose
+  /// the words read after it are goes by.
+  var noted = false;
+  final noteJobs = YourJobs();
+
+  /// Whether a turn of yours is under way as the newest stretch cut leaves it, by
+  /// your message or by a job's end.
+  bool get inYours => fold.yours && !fold.turnEnded;
+
   /// Whether each of its stretches keeps its lead (A171): a map kept
   /// before them has none, and is cut anew.
   bool get hasLeads => stretches.every((stretch) => stretch.lead != null);
@@ -617,6 +628,8 @@ final class KeptMap {
     },
     'fold': fold.toJson(),
     'run': [run.at, ?run.id],
+    'noted': noted,
+    'noteJobs': [...noteJobs.names],
     'foldRules': ThreadFold.rules,
     'recorded': [...recorded.skip(from.recorded)],
     'leftOut': leftOut,
@@ -658,6 +671,8 @@ final class KeptMap {
       'cutTo': final Map<String, Object?> cutTo,
       'fold': final Object? fold,
       'foldRules': ThreadFold.rules,
+      'noted': final bool noted,
+      'noteJobs': final List<Object?> noteJobs,
       'recorded': final List<Object?> recorded,
       'leftOut': final String leftOut,
     }) {
@@ -672,6 +687,8 @@ final class KeptMap {
           // cut anew.
           _ => noRun,
         }
+        ..noted = noted
+        ..noteJobs.addAll(noteJobs.whereType<String>())
         ..leftOut = leftOut
         // One kept before runs were (S244) holds none.
         ..runs = switch (json['runs']) {

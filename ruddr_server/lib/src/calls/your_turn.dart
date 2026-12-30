@@ -3,20 +3,26 @@ import '../transcripts/entry.dart';
 import '../transcripts/file_tail.dart';
 import '../transcripts/packed_transcript.dart';
 import '../transcripts/pager.dart';
+import '../transcripts/whose_turns.dart';
 
 /// Whether the turn that ended at [end] in [files], newest last, was yours
 /// (S51's calls; quiet.md, Whose turn it is): one you started, or wrote
 /// into while it worked. Its lines are those after the turn end before it;
 /// a message of yours among them, or an ask you sent as its box came
 /// ([isYours]; S900), as the agent took it or as its queue took it while it
-/// worked, makes it yours. Another agent's message, hc's notes, a job's
-/// notification and your notes the server typed in aren't yours;
-/// Ruddr's resume goes on with the turn it cut short, whoever's it was
-/// (team/p29 A), so the lines before it are that turn's too, back past the
-/// end a failure gave it, as Codex's failed task does.
+/// worked, makes it yours. So does a note of yours the server typed in, or an
+/// answer ([Whose.noted]; S941): the words it ends with are to you. One that a
+/// job's end began is yours as the turn that job was left in is, read on back to.
+/// Another agent's message, hc's notes, any other job's notification and the
+/// server's other lines aren't yours; Ruddr's resume goes on with the turn it cut
+/// short, whoever's it was (team/p29 A), so the lines before it are that turn's
+/// too, back past the end a failure gave it, as Codex's failed task does.
 /// A queued one is yours only as the line it went in as says a person typed
 /// it (S220), as the chat's tail reads it: its enqueue names no origin, so
 /// Claude's own, as its `/rate-limit-options`, never is.
+///
+/// With [notesAlone], as for a member, whose launch's task reads as yours, only
+/// such a note makes it yours, or a job left in a turn of one.
 ///
 /// Reads backwards from the end, at most [maxScan] bytes, across the
 /// transcripts; false when it doesn't find that end. Given [adapterOf],
@@ -27,12 +33,20 @@ Future<bool> yourTurnEndingAt(
   TranscriptAdapter adapter,
   DateTime end, {
   AdapterOf? adapterOf,
+  bool notesAlone = false,
   int maxScan = 4 * 1024 * 1024,
 }) async {
   final budget = ReadBudget(maxScan);
-  var inTurn = false;
-  // Whether Ruddr's resume came in the turn, since its last end.
-  var resumed = false;
+  // Whose the turn is that ended there, asked from its end back.
+  final whose = WhoseTurns(notesAlone: notesAlone);
+  const turn = 'turn';
+  var ended = false;
+  void endsAt(DateTime at) {
+    if (ended || at.isAfter(end)) return;
+    ended = true;
+    whose.claim(turn);
+  }
+
   // The lines of messages a person typed, read so far, from the newest: what
   // each went in as in the agent's queue.
   final typed = <SentAs>[];
@@ -41,6 +55,7 @@ Future<bool> yourTurnEndingAt(
   for (final file in files.reversed) {
     if (budget.spent) break;
     late.clear();
+    whose.transcriptStarts(goesOn: true);
     final source = transcriptAt(file.path);
     if (!await source.exists()) continue;
     final reader = file.readBy(adapter, adapterOf);
@@ -51,35 +66,32 @@ Future<bool> yourTurnEndingAt(
         final text = line.text;
         if (text == null) continue;
         final entry = reader.parse(text);
-        // Its end first, as it reads from the newest: a line that ends its
-        // turn as it draws its item ends it after that item.
-        switch (turnEndIn(entry)) {
-          // A failure's end before Ruddr's resume ends no turn.
-          case TurnFinished(failure: _?) when inTurn && resumed:
-            resumed = false;
-          // The end before it starts it; one after it is a newer turn's.
-          case TurnFinished(:final at):
-            if (inTurn) return false;
-            if (!at.isAfter(end)) inTurn = true;
+        whose.take(entry);
+        switch (whose.of(turn)) {
+          case Whose.yours || Whose.noted:
+            return true;
+          case Whose.another:
+            return false;
           case null:
         }
-        // What the line holds, of the turn it's in, before an earlier one's
-        // end that stands right above it.
+        // Its end first, as it reads from the newest: a line that ends its
+        // turn as it draws its item ends it after that item.
+        if (turnEndIn(entry) case TurnFinished(:final at)) endsAt(at);
         switch (entry) {
-          case ItemEntry(:final item) when item.ruddrResume == true:
-            resumed = inTurn;
-          case ItemEntry(:final item) when isYours(item) && !item.queued:
-            if (inTurn) return true;
+          case ItemEntry(:final item)
+              when !notesAlone && isYours(item) && !item.queued:
             // Taken after its end, a message queued in it goes in after.
             if (sentAsOf(entry) case final sent?) typed.add(sent);
           case Enqueued(text: final queued)
-              when inTurn && typed.any((sent) => sent.takes(queued)):
+              when whose.isHere(turn) &&
+                  typed.any((sent) => sent.takes(queued)):
             return true;
           default:
         }
-        for (final earlier in late.take(entry)) {
-          if (inTurn) return false;
-          if (!earlier.at.isAfter(end)) inTurn = true;
+        // An earlier one's end, read late, stands right above the message it
+        // comes before.
+        for (final TurnFinished(:at) in late.take(entry)) {
+          endsAt(at);
         }
       }
     } finally {

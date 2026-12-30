@@ -476,6 +476,7 @@ final class AgentMessage extends ThreadItem {
     this.messageId,
     this.progress = false,
     this.fromMemory = false,
+    this.toYou = false,
   });
 
   final String text;
@@ -490,6 +491,11 @@ final class AgentMessage extends ThreadItem {
   /// Whether the server holds them in memory alone, as its disk takes no
   /// writes (S749; A536): the same words come again without it once kept.
   final bool fromMemory;
+
+  /// Whether they're a message to you in a turn you didn't start, as the server
+  /// says: they end one that a note or an answer of yours began (S941;
+  /// quiet.md, *Whose turn it is*).
+  final bool toYou;
 }
 
 /// What the machine's disk cost the chat while it took no writes (S749;
@@ -1801,7 +1807,7 @@ sealed class ThreadEntry {
 }
 
 /// One message: yours, or the agent's blocks of one message in a turn of
-/// yours.
+/// yours, or to you in another ([AgentMessage.toYou]).
 final class Bubble extends ThreadEntry {
   const Bubble(this.blocks);
 
@@ -1854,8 +1860,8 @@ final class Bubble extends ThreadEntry {
 /// its program's notices, what other agents send it and what it does with
 /// its team (shell.md, *Information lines pass by*), the lines for your
 /// notes and answers on a decision and for its patches, and the words it
-/// writes in a turn you didn't start (quiet.md, *Only your words and the
-/// agent's replies to them are bubbles*).
+/// writes in a turn you didn't start, but those to you ([AgentMessage.toYou];
+/// quiet.md, *Only your words and the agent's replies to them are bubbles*).
 final class Run extends ThreadEntry {
   const Run(this.lines);
 
@@ -2367,7 +2373,9 @@ const _sameMoment = Duration(milliseconds: 250);
 ///
 /// Only your words and the agent's replies to them are bubbles (quiet.md,
 /// *Whose turn it is*): in a turn you didn't start, its words are lines of
-/// its run. A turn belongs to whoever wrote its first user line. Nothing
+/// its run, but those the server says are to you, as they end one your note
+/// began ([AgentMessage.toYou]; S941), a bubble that parts that run from the
+/// next. A turn belongs to whoever wrote its first user line. Nothing
 /// read marks where a turn ends, and a message the agent reads between two
 /// steps comes as one that starts a turn does, so a mail from another
 /// agent, a notice the transcript holds, hc's or a finished job's, or your
@@ -2474,7 +2482,7 @@ List<ThreadEntry> entriesOf(
       case AgentMessage(progress: true):
         addLine(item);
         turnEnded = false;
-      case AgentMessage() when !yours:
+      case AgentMessage(toYou: false) when !yours:
         addLine(item);
         turnEnded = true;
       case AgentMessage(:final messageId?)
