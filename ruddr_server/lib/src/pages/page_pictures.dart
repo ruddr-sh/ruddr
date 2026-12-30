@@ -148,18 +148,21 @@ final class PagePictures {
   /// `files/[page]`, or at [page] under [root] when it's given, as an
   /// artifact's file is pictured from its own folder (S113): the one kept,
   /// else taken now, ahead of what waits and nobody looks at (S810); null
-  /// for a version that can't be pictured.
+  /// for a version that can't be pictured. Where the page is drawn as it's
+  /// asked for, [drawn] draws it, and the file kept at [page] isn't read
+  /// (S962).
   Future<Uint8List?> of(
     String folder,
     String page, {
     required bool dark,
     String? root,
+    Future<List<int>> Function()? drawn,
   }) async {
     final before = await kept(folder, dark: dark);
     if (before != null) return before;
     _asked.add(folder);
     try {
-      await _taken(folder, page, root: root);
+      await _taken(folder, page, root: root, drawn: drawn);
     } finally {
       _asked.remove(folder);
     }
@@ -247,7 +250,12 @@ final class PagePictures {
         .whenComplete(() => server?.close(force: true));
   }
 
-  Future<void> _taken(String folder, String page, {String? root}) {
+  Future<void> _taken(
+    String folder,
+    String page, {
+    String? root,
+    Future<List<int>> Function()? drawn,
+  }) {
     if (_has(folder) || _failed.contains(folder) || _closed) {
       return Future.value();
     }
@@ -255,6 +263,7 @@ final class PagePictures {
       folder,
       page,
       root,
+      drawn,
     ).whenComplete(() => _taking.removeWhere((taken, _) => taken == folder));
   }
 
@@ -263,8 +272,14 @@ final class PagePictures {
       File(fileOf(folder, dark: true)).existsSync();
 
   /// Pictures [page] into [folder]: a version's, served from its kept
-  /// files, or with [root], an artifact's, served from that folder.
-  Future<void> _picture(String folder, String page, String? root) async {
+  /// files, or with [root], an artifact's, served from that folder; what
+  /// [drawn] draws in its place, where it's given.
+  Future<void> _picture(
+    String folder,
+    String page,
+    String? root,
+    Future<List<int>> Function()? drawn,
+  ) async {
     final browser = _browser;
     if (browser == null) {
       _failed.add(folder);
@@ -282,6 +297,7 @@ final class PagePictures {
               under: 'files',
               kit: kit,
               letters: letters,
+              drawn: drawn == null ? null : (page: page, draw: drawn),
             )
           : _serve(root, letters: letters),
       (tab, served) => _pictureIn(
@@ -330,12 +346,14 @@ final class PagePictures {
   /// is 404, and so is all of it for one who asks it by another name than the
   /// address given, a key of this server's alone (S956): under `localhost`,
   /// which Ruddr's Chromium takes to 127.0.0.1 whatever stands before it, so
-  /// that an address from `/` carries it too.
+  /// that an address from `/` carries it too. A page [drawn] as it's asked for
+  /// is what that draws.
   static Future<({HttpServer server, Uri address})> _serve(
     String root, {
     String? under,
     String? kit,
     required String letters,
+    ({String page, Future<List<int>> Function() draw})? drawn,
   }) async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final address = Uri(
@@ -370,12 +388,15 @@ final class PagePictures {
             !await file.exists()) {
           response.statusCode = HttpStatus.notFound;
         } else {
+          final draw = segments.join('/') == drawn?.page ? drawn?.draw : null;
           // As the app serves it.
           await answerPageFile(
             request,
             segments.last,
-            whole: () async => file.openRead(),
-            part: (range) => partOfFile(file, range),
+            whole: () async =>
+                draw == null ? file.openRead() : Stream.value(await draw()),
+            part: (range) async =>
+                draw == null ? partOfFile(file, range) : null,
           );
         }
       } on Object {

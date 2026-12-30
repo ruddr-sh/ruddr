@@ -2057,11 +2057,14 @@ final class PageService {
   Future<ByteData> file(int pageId, int version, String path) async {
     final (:file, :drawnFrom) = await _keptFile(pageId, version, path);
     if (drawnFrom != null) {
-      final drawn = markdownPage(await drawnFrom.readAsString());
-      return ByteData.sublistView(utf8.encode(drawn));
+      return ByteData.sublistView(await _drawnPage(drawnFrom));
     }
     return ByteData.sublistView(await file.readAsBytes());
   }
+
+  /// The page the server draws of the Markdown [file] a version keeps.
+  static Future<Uint8List> _drawnPage(File file) async =>
+      utf8.encode(markdownPage(await file.readAsString()));
 
   /// The part [range] asks of the file [file] gives (L557), no more of it
   /// read; null for a Markdown page's drawn page, which comes whole.
@@ -2094,23 +2097,28 @@ final class PageService {
         '${row.topic} v$version keeps no file $path',
       );
     }
-    final files = '$_directory/${row.folder}/v$version/files';
-    final drawn =
-        row.kind != PageKind.review &&
-        path != row.file &&
-        path == _openedAs(row.file) &&
-        kept.files.contains(row.file);
     return (
-      file: File('$files/$path'),
-      drawnFrom: drawn ? File('$files/${row.file}') : null,
+      file: File('$_directory/${row.folder}/v$version/files/$path'),
+      drawnFrom: _drawnFrom(row, kept, path),
     );
   }
+
+  /// The Markdown file that [path], one version [kept] of [row] keeps, is drawn
+  /// from as it's asked for; null for a file that's as it was kept.
+  File? _drawnFrom(Page row, PageVersion kept, String path) =>
+      row.kind != PageKind.review &&
+          path != row.file &&
+          path == _openedAs(row.file) &&
+          kept.files.contains(row.file)
+      ? File('$_directory/${row.folder}/v${kept.version}/files/${row.file}')
+      : null;
 
   /// Version [version] of page [pageId] pictured in the app's [dark] or
   /// light theme, its top at 1,280 by 800 as WebP (S93; [PagePictures]):
   /// as it was taken when the version was opened or published, else taken
-  /// now, as a version from before is when first asked for. Null for one
-  /// that can't be pictured.
+  /// now, as a version from before is when first asked for, a Markdown page's
+  /// drawn as the app is sent it then (S962). Null for one that can't be
+  /// pictured.
   ///
   /// Throws [AgentException] `notFound` for no such page or version.
   Future<ByteData?> picture(
@@ -2124,8 +2132,15 @@ final class PageService {
     var bytes = await pictures?.kept(folder, dark: dark);
     if (bytes == null) {
       // A picture kept says its version is there (S815).
-      await _versionOf(row, version);
-      bytes = await pictures?.of(folder, _openedAs(row.file), dark: dark);
+      final kept = await _versionOf(row, version);
+      final page = _openedAs(row.file);
+      final from = _drawnFrom(row, kept, page);
+      bytes = await pictures?.of(
+        folder,
+        page,
+        dark: dark,
+        drawn: from == null ? null : () => _drawnPage(from),
+      );
     }
     return bytes == null ? null : ByteData.sublistView(bytes);
   }

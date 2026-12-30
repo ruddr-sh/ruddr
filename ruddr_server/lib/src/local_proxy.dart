@@ -26,13 +26,16 @@ import 'package:ruddr_client/socket_pass.dart';
 /// - **A page of this machine's:** a request whose page is another site's
 ///   ([_otherSiteOf]) is answered 403, so a site open on the phone reaches
 ///   nothing here that trusts localhost (S960). One that opens a page goes, as
-///   one from a localhost page does. A `CONNECT` names no page, so a tunnel
-///   goes whatever page asks for it: Android's `ws://` and `https://`, and all
-///   an iPhone sends, whose proxy is asked by `CONNECT` alone.
+///   one from a localhost page does. A `CONNECT` names no page, and what goes
+///   through its tunnel does: each request in it is read as any other is
+///   (S962), Android's for a `ws://` address, and all an iPhone sends, whose
+///   proxy is asked by `CONNECT` alone. A tunnel of TLS, as an `https://`
+///   page's, can't be read, and goes unread.
 /// - **Both forms a web view sends:** a request for a whole address,
 ///   forwarded with its body, and a `CONNECT`, a tunnel to the port, as a
 ///   live reload's WebSocket and an `https://` page take. One that nothing
-///   answers is answered 502.
+///   answers is answered 502. A WebSocket goes on both ways once its request
+///   did.
 /// - **Any form of address:** a name, an IPv4 address or a bracketed IPv6
 ///   one alike (S406). A `CONNECT`'s target is read here, from the head
 ///   of its connection's first request, as `host:port` alone: dart:io's
@@ -114,7 +117,7 @@ final class LocalProxy {
     ..autoUncompress = false;
 
   /// The connections it holds itself: those whose first request it is
-  /// still reading, and each side of each tunnel.
+  /// still reading, and each side of each tunnel and each WebSocket.
   final _held = <Socket>{};
 
   /// Listens on 127.0.0.1's [port], 0 for a free one. Returns the port it
@@ -282,24 +285,56 @@ final class LocalProxy {
       )) {
         return await _refuse(request, status, why);
       }
-      if (_otherSiteOf(request) case final site?) {
-        return await _refuse(
-          request,
-          HttpStatus.forbidden,
-          'Ruddr\'s proxy serves this machine\'s localhost to its own pages, '
-          'never to a page of $site',
-        );
-      }
-      await _forward(request, address);
+      await _pass(request, address);
     } on Object catch (error) {
-      _log('a request for ${request.uri} ended: $error');
-      try {
-        await request.response.close();
-      } on Object {
-        // Its connection went already.
-      }
+      await _ended(request, error);
     }
   }
+
+  /// Answers [request], sent through a tunnel to [host]'s [port], which it
+  /// goes to whatever it names.
+  Future<void> _answerIn(HttpRequest request, String host, int port) async {
+    try {
+      await _pass(
+        request,
+        request.uri.replace(scheme: 'http', host: host, port: port),
+      );
+    } on Object catch (error) {
+      await _ended(request, error);
+    }
+  }
+
+  /// [request]'s answer couldn't be sent, or not all of it.
+  Future<void> _ended(HttpRequest request, Object error) async {
+    _log('a request for ${request.uri} ended: $error');
+    try {
+      await request.response.close();
+    } on Object {
+      // Its connection went already.
+    }
+  }
+
+  /// Has [address], on this machine, answer [request], unless another site's
+  /// page sent it.
+  Future<void> _pass(HttpRequest request, Uri address) async {
+    if (_otherSiteOf(request) case final site?) {
+      return _refuse(
+        request,
+        HttpStatus.forbidden,
+        'Ruddr\'s proxy serves this machine\'s localhost to its own pages, '
+        'never to a page of $site',
+      );
+    }
+    return _upgrades(request)
+        ? _upgrade(request, address)
+        : _forward(request, address);
+  }
+
+  /// Whether [request] asks for its connection to become another, as a
+  /// WebSocket's does.
+  static bool _upgrades(HttpRequest request) =>
+      request.headers[HttpHeaders.upgradeHeader] != null &&
+      _named(request.headers).contains('upgrade');
 
   /// Whether [values], a request's proxy authorization, carry a paired
   /// app's token as their password.
@@ -388,6 +423,37 @@ final class LocalProxy {
     await request.response.close();
   }
 
+  /// Sends [request], one that asks for another connection, to [address] as
+  /// it came, but for this proxy's key, and passes on what both send after it,
+  /// until both end.
+  Future<void> _upgrade(HttpRequest request, Uri address) async {
+    final client = await request.response.detachSocket(writeHeaders: false);
+    _held.add(client);
+    final socket = await _reached(
+      client,
+      address.host,
+      address.port,
+      asked: address.authority,
+    );
+    if (socket == null) return;
+    final path = address.path.isEmpty ? '/' : address.path;
+    final head = StringBuffer(
+      '${request.method} $path${address.hasQuery ? '?${address.query}' : ''} '
+      'HTTP/1.1\r\n',
+    );
+    request.headers.forEach((name, values) {
+      if (name == HttpHeaders.proxyAuthorizationHeader) return;
+      for (final value in values) {
+        head.write('$name: $value\r\n');
+      }
+    });
+    socket.add(latin1.encode('$head\r\n'));
+    await passBothWays(client, socket);
+    _held
+      ..remove(client)
+      ..remove(socket);
+  }
+
   /// Forwards [request] to [address], with its body, and answers with
   /// what the address answers, as it comes.
   Future<void> _forward(HttpRequest request, Uri address) async {
@@ -395,6 +461,11 @@ final class LocalProxy {
     try {
       final out = await _client.openUrl(request.method, address)
         ..followRedirects = false;
+      // As the phone sent them, and none of dart:io's own: a page may answer by
+      // the browser that asks.
+      out.headers
+        ..removeAll(HttpHeaders.userAgentHeader)
+        ..removeAll(HttpHeaders.acceptEncodingHeader);
       _copy(request.headers, out.headers);
       if (request.headers.chunkedTransferEncoding) {
         out.headers.chunkedTransferEncoding = true;
@@ -440,7 +511,7 @@ final class LocalProxy {
   /// is, and 400 when [target] is no `host:port`.
   Future<void> _open(
     Socket client,
-    Stream<List<int>> sent, {
+    Stream<Uint8List> sent, {
     required String target,
     required List<String> keys,
   }) async {
@@ -504,43 +575,115 @@ final class LocalProxy {
     }
   }
 
+  /// A connection to [host]'s [port], [asked] as [client] did, for it to go on
+  /// through; null where nothing answers there, which [client] is told, and
+  /// ends with.
+  Future<Socket?> _reached(
+    Socket client,
+    String host,
+    int port, {
+    required String asked,
+  }) async {
+    try {
+      final socket = await Socket.connect(host, port);
+      _held.add(socket);
+      return socket;
+    } on SocketException catch (error) {
+      await _refuseOn(
+        client,
+        HttpStatus.badGateway,
+        'nothing answers on $asked: ${error.osError?.message ?? error}',
+      );
+      return null;
+    }
+  }
+
+  /// What a tunnel of TLS starts with: the record of a handshake (RFC 8446,
+  /// 5.1).
+  static const _tlsHandshake = 0x16;
+
   /// Opens a tunnel from [client] to [host]'s [port], [target] as it was
-  /// asked for, and pipes [sent] to the port and the port's bytes to
-  /// [client] until both end.
+  /// asked for, until both end: one of TLS, as what it [sent] starts, pipes it
+  /// to the port and the port's bytes to [client], and any other has each of
+  /// its requests answered ([_answerIn]).
   Future<void> _tunnel(
     Socket client,
-    Stream<List<int>> sent,
+    Stream<Uint8List> sent,
     String target,
     String host,
     int port,
   ) async {
-    final Socket socket;
-    try {
-      socket = await Socket.connect(host, port);
-    } on SocketException catch (error) {
-      return _refuseOn(
-        client,
-        HttpStatus.badGateway,
-        'nothing answers on $target: ${error.osError?.message ?? error}',
-      );
-    }
-    _held.add(socket);
+    final socket = await _reached(client, host, port, asked: target);
+    if (socket == null) return;
     client.add(ascii.encode('HTTP/1.1 200 Connection Established\r\n\r\n'));
-    await passBothWays(client, socket, aSends: sent);
+    final incoming = StreamIterator(sent);
+    final first = await _firstOf(incoming);
+    final rest = _rest(first, incoming);
+    if (first.firstOrNull == _tlsHandshake) {
+      await passBothWays(client, socket, aSends: rest);
+    } else {
+      // It was there to say that something answers.
+      socket.destroy();
+      await _serve(client, rest, host, port);
+    }
     _held
       ..remove(client)
       ..remove(socket);
   }
 
+  /// The first bytes [incoming] brings; none where it ends, or breaks, before
+  /// any.
+  static Future<Uint8List> _firstOf(StreamIterator<Uint8List> incoming) async {
+    try {
+      while (await incoming.moveNext()) {
+        if (incoming.current.isNotEmpty) return incoming.current;
+      }
+    } on SocketException {
+      // Its connection went.
+    }
+    return Uint8List(0);
+  }
+
+  /// Answers each request [client] sends in [sent], through its tunnel to
+  /// [host]'s [port], until it ends.
+  Future<void> _serve(
+    Socket client,
+    Stream<Uint8List> sent,
+    String host,
+    int port,
+  ) async {
+    final ended = Completer<void>();
+    final requests = HttpServer.listenOn(
+      _Handed(
+        _listener!,
+        (StreamController<Socket>()..add(
+              SocketBringing(client, _telling(sent, ended.complete)),
+            ))
+            .stream,
+      ),
+    );
+    requests.defaultResponseHeaders.clear();
+    requests.listen((request) => unawaited(_answerIn(request, host, port)));
+    await ended.future;
+    await requests.close();
+  }
+
+  /// [bytes], [ended] told once they end or nobody listens any more.
+  static Stream<Uint8List> _telling(
+    Stream<Uint8List> bytes,
+    void Function() ended,
+  ) async* {
+    try {
+      yield* bytes;
+    } finally {
+      ended();
+    }
+  }
+
   /// Copies [from]'s headers to [to], but those of one hop and those
   /// [from]'s `Connection` names.
   static void _copy(HttpHeaders from, HttpHeaders to) {
-    final hop = {
-      ..._ownHop,
-      for (final value in from[HttpHeaders.connectionHeader] ?? <String>[])
-        for (final name in value.split(','))
-          if (name.trim().isNotEmpty) name.trim().toLowerCase(),
-    };
+    final hop = {..._ownHop, ..._named(from)};
     from.forEach((name, values) {
       if (hop.contains(name)) return;
       for (final value in values) {
@@ -549,6 +692,13 @@ final class LocalProxy {
     });
   }
 }
+
+/// What the `Connection` of [headers] names, in lower case.
+Set<String> _named(HttpHeaders headers) => {
+  for (final value in headers[HttpHeaders.connectionHeader] ?? <String>[])
+    for (final name in value.split(','))
+      if (name.trim().isNotEmpty) name.trim().toLowerCase(),
+};
 
 /// The listener [LocalProxy] hands dart:io's server the connections it
 /// doesn't answer itself through: [_listener]'s port and address, and
