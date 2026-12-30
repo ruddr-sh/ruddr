@@ -376,6 +376,99 @@ void main() {
     expect(fact, '300 KB free');
   });
 
+  group('Given a machine whose disk has 1536 of its 2048 GB free,', () {
+    const machine = Machine(diskTotal: 2048 * gb, diskFree: 1536 * gb);
+
+    test("when Machine's Disk tile says what's left, "
+        'then it reads 1.5 TB free.', () {
+      expect(tileFact(machine, MachineTile.disk), '1.5 TB free');
+    });
+
+    test("when Disk's tip is read, "
+        'then it reads Disk: 25% in use, 1.5 TB free of 2.0 TB.', () {
+      expect(diskTip(machine), 'Disk: 25% in use, 1.5 TB free of 2.0 TB');
+    });
+
+    test('when a row says as much as is free, '
+        'then it reads 1.5 TB.', () {
+      expect(sizeLabel(machine.diskFree), '1.5 TB');
+    });
+  });
+
+  group(
+    "Given This PC with WSL's disk on C:, 89% of it in use, the last reading before WSL's disk moved,",
+    () {
+      final before = MachineDrawn.pc;
+
+      test("when the next names L:, which can't be read, and Windows on C:, "
+          "then nothing of C:'s is L:'s.", () {
+        final now = DrivesDrawn.unread.over(before);
+
+        expect(
+          (work: drivesOf(now).first, holds: now.wslDiskHolds),
+          (work: const MachineDrive(name: 'L:'), holds: null),
+        );
+      });
+
+      test('when the next names L:, before what WSL holds of it is read, '
+          "then what it held of C: isn't L:'s.", () {
+        final now = const Machine(
+          diskName: 'L:',
+          diskTotal: 2000 * gb,
+          diskFree: 1504 * gb,
+          vm: 'WSL',
+        ).over(before);
+
+        expect(now.wslDiskHolds, isNull);
+      });
+    },
+  );
+
+  group("Given This PC with WSL's disk on L: and Windows on C:,", () {
+    final before = DrivesDrawn.roomy;
+
+    test("when a reading comes with none of Windows' figures, "
+        'then both drives stand as last read.', () {
+      final now = const Machine(vm: 'WSL').over(before);
+
+      expect(drivesOf(now), drivesOf(before));
+    });
+
+    test("when L: can't be read, "
+        'then it has its name alone, beside C: as read.', () {
+      final now = DrivesDrawn.unread.over(before);
+
+      expect(drivesOf(now), const [
+        MachineDrive(name: 'L:'),
+        DrivesDrawn.windows,
+      ]);
+      expect(now.wslDiskHolds, isNull);
+    });
+
+    test('when a reading comes with C: alone, for both, '
+        'then it has one drive.', () {
+      final now = MachineDrawn.pc.over(before);
+
+      expect(drivesOf(now), const [
+        MachineDrive(name: 'C:', total: 1000 * gb, free: 106 * gb),
+      ]);
+    });
+  });
+
+  test(
+    "Given This PC with WSL's disk on L:, which can't be read, and Windows on C:, "
+    "when a reading comes with none of Windows' figures, "
+    'then L: is still named, with no size, beside C:.',
+    () {
+      final now = const Machine(vm: 'WSL').over(DrivesDrawn.unread);
+
+      expect(drivesOf(now), const [
+        MachineDrive(name: 'L:'),
+        DrivesDrawn.windows,
+      ]);
+    },
+  );
+
   test('Given a machine with 700 MB of its 8 GB of memory in use, '
       "when Machine's Memory tile says it, "
       'then it reads 700 MB of 8 GB (L700).', () {

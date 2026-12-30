@@ -661,16 +661,31 @@ abstract final class MachineDrawn {
   /// Windows' apps, the rest of WSL, and WSL's cache.
   static final pc = pcWith(cpu: 23);
 
-  /// The PC as [pc] is, its CPU at [cpu].
-  static Machine pcWith({required double cpu}) => Machine(
+  /// The PC as [pc] is, its CPU at [cpu], or its work on [main] rather than
+  /// C:, of which WSL's disk [wslDiskHolds] as given, or on [diskUnread], which
+  /// can't be read, and Windows on [windowsDrive] of its own (design page 140;
+  /// [DrivesDrawn]).
+  static Machine pcWith({
+    double cpu = 23,
+    MachineDrive main = const MachineDrive(
+      name: 'C:',
+      total: 1000 * gb,
+      free: 106 * gb,
+    ),
+    int? wslDiskHolds = 496 * gb,
+    String? diskUnread,
+    MachineDrive? windowsDrive,
+  }) => Machine(
     cpu: cpu,
     ramTotal: 80 * gb,
     ramUsed: 42 * gb,
     wslHolds: 41 * gb,
-    diskTotal: 1000 * gb,
-    diskFree: 106 * gb,
-    diskName: 'C:',
-    wslDiskHolds: 496 * gb,
+    diskTotal: main.total,
+    diskFree: main.free,
+    diskName: main.name,
+    wslDiskHolds: wslDiskHolds,
+    diskUnread: diskUnread,
+    windowsDrive: windowsDrive,
     remaining: MachinePage.drawn.remaining,
     host: 'desk',
     os: 'Windows 11',
@@ -733,6 +748,7 @@ abstract final class MachineDrawn {
   /// 213 GB free in WSL's disk.
   static final pcDisk = DiskReading(
     at: measuredAt,
+    diskName: 'C:',
     projects: [
       ProjectDisk(project: Projects.larch.id, folder: gbOf(14.2)),
       ProjectDisk(project: Projects.fieldNotebook.id, folder: gbOf(6.8)),
@@ -868,6 +884,81 @@ abstract final class MachineDrawn {
     ],
     ruddr: 120 * mb,
     other: 532 * gb,
+  );
+}
+
+/// Design page 140's PC with two drives (design/machine/drives.html, `#disk-a`
+/// and `#disk-fills`): [MachineDrawn.pc], WSL's disk on L:, a drive of 2000 GB,
+/// and Windows on C:.
+abstract final class DrivesDrawn {
+  static const gb = MachineDrawn.gb;
+
+  /// Windows' own drive: 398 of C:'s 1000 GB in use, 40% of them.
+  static const windows = MachineDrive(
+    name: 'C:',
+    total: 1000 * gb,
+    free: 602 * gb,
+  );
+
+  /// The PC with [used] of L:'s 2000 GB in use, all of it WSL's disk's unless
+  /// it [holds] another part of it, and Windows on [windows].
+  static Machine withWork({
+    required int used,
+    int? holds,
+    MachineDrive windows = windows,
+  }) => MachineDrawn.pcWith(
+    main: MachineDrive(name: 'L:', total: 2000 * gb, free: 2000 * gb - used),
+    wslDiskHolds: holds ?? used,
+    windowsDrive: windows,
+  );
+
+  /// The PC while L: can't be read, as the server says it: its name alone, and
+  /// Windows on [windows].
+  static final unread = MachineDrawn.pcWith(
+    main: const MachineDrive(),
+    wslDiskHolds: null,
+    diskUnread: 'L:',
+    windowsDrive: windows,
+  );
+
+  /// As it's drawn: 496 GB of L: in use, 25% of it, and 40% of C:.
+  static final roomy = withWork(used: 496 * gb);
+
+  /// Once L: fills: 1740 GB of it in use, 87%, past C:'s 40%.
+  static final filled = withWork(used: 1740 * gb);
+
+  /// Where the PC's drives go, as [MachineDrawn.pcDisk], [beside] what else
+  /// lies on L: outside WSL's disk.
+  static DiskReading diskWith({int beside = 0}) => DiskReading(
+    at: MachineDrawn.measuredAt,
+    diskName: 'L:',
+    projects: MachineDrawn.pcDisk.projects,
+    ruddr: MachineDrawn.pcDisk.ruddr,
+    vmOther: MachineDrawn.pcDisk.vmOther,
+    hostOther: beside,
+    vmFree: MachineDrawn.pcDisk.vmFree,
+  );
+
+  /// As they're drawn: nothing on L: but WSL's disk.
+  static final disk = diskWith();
+
+  /// Where they go once L: fills: kestrel's 310 GB, Basalt upkeep's 168,
+  /// Larch's 96, field_notebook's 44 and pebble_sync's 22, 980 GB of the rest
+  /// of WSL, and 118 GB free in its disk.
+  static final filledDisk = DiskReading(
+    at: MachineDrawn.measuredAt,
+    diskName: 'L:',
+    projects: [
+      ProjectDisk(project: Projects.larch.id, folder: 96 * gb),
+      ProjectDisk(project: Projects.fieldNotebook.id, folder: 44 * gb),
+      ProjectDisk(project: Projects.kestrel.id, folder: 310 * gb),
+      ProjectDisk(project: Projects.basalt.id, folder: 168 * gb),
+      ProjectDisk(project: Projects.pebbleSync.id, folder: 22 * gb),
+    ],
+    ruddr: 2 * gb,
+    vmOther: 980 * gb,
+    hostOther: 0,
+    vmFree: 118 * gb,
   );
 }
 
