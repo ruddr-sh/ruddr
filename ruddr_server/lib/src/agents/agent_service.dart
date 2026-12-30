@@ -4435,7 +4435,7 @@ final class AgentService {
       // A try on another subscription (S204) takes Claude's queue along.
       if (record?.openMove case final move?
           when move.kind == m.MoveKind.tryAgain && move.stops == terminal) {
-        await _takeQueueAlong(chatId);
+        await _takeQueueAlong(chatId, terminal);
       }
       // So does a pause at its agent's step (S699), with all its agent was
       // typed and hasn't taken: it waits for its resume.
@@ -15169,17 +15169,11 @@ final class AgentService {
   /// notes, as each was sent, wait on the server again, ahead of what waits
   /// there, which came after them, in their order, never shown, as a
   /// message hc refused waits ([typeBack]). They go in once its note did,
-  /// on its new process; its tails let go of their queued marks. A
-  /// background task's notice goes with its process, and so does one
-  /// Ruddr didn't type, as Claude's own `/rate-limit-options` (S220).
-  Future<void> _takeQueueAlong(int chatId) async {
-    final queue = letQueueGo?.call(chatId) ?? const <QueuedMessage>[];
+  /// on its new process; its tails let go of their queued marks
+  /// ([_outOfQueue]).
+  Future<void> _takeQueueAlong(int chatId, String terminal) async {
     final texts = [
-      for (final message in queue)
-        if (message.typedAgain) ...[
-          if (!message.asked) ...message.others,
-          if (message.item case final item?) _sentAgain(chatId, message, item),
-        ],
+      for (final (:text, yours: _) in _outOfQueue(chatId, terminal)) text,
     ];
     if (texts.isEmpty) return;
     _log(
@@ -15193,14 +15187,51 @@ final class AgentService {
     }
   }
 
+  /// What Claude's own queue holds for chat [chatId]'s agent as [terminal] is to
+  /// end, whichever way the chat goes on (S878, S881): each message as it goes in
+  /// again, oldest first, and whether it's yours, its tails letting go of it. A
+  /// background task's notice goes with its process, and so does one Ruddr
+  /// didn't type, as Claude's own `/rate-limit-options` (S220).
+  ///
+  /// None whose row stands still, as another agent's held one does until its own
+  /// line (S752): it waits again by that row alone, once that terminal ended
+  /// ([_backToWaiting]). It's known by its ask, as its line reads.
+  List<({String text, bool yours})> _outOfQueue(int chatId, String terminal) {
+    final standing = [
+      for (final ask in _moves.ahead(chatId)?.liveAsks ?? const <m.AskRec>[])
+        if (ask.terminal == terminal &&
+            ask.waiting &&
+            _heldRow(chatId, ask.held) != null)
+          ask.form,
+    ];
+    // Each row answers for one message.
+    bool stands(ChatItem item) {
+      final words = takenWords(item);
+      if (words == null) return false;
+      final (:form, :before) = _formsOf(words);
+      return standing.remove(form) || standing.remove(before);
+    }
+
+    ChatItem read(String text) =>
+        messageItem(id: 'queued', at: _now().toUtc(), text: text);
+    return [
+      for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[])
+        if (message.typedAgain) ...[
+          if (!message.asked)
+            for (final other in message.others)
+              if (!stands(read(other))) (text: other, yours: false),
+          if (message.item case final item? when !stands(item))
+            (text: _sentAgain(chatId, message, item), yours: true),
+        ],
+    ];
+  }
+
   /// Holds what chat [chatId]'s agent in [terminal] was typed and didn't
   /// take before its pause ends that terminal (S699), as it waited: what its
   /// own queue holds, in that order, then what no line of its transcript
   /// shows yet. It waits ahead of what waits already, wakes none, and goes
   /// in as its agent is back. Yours and another agent's show as what waits
-  /// does; Ruddr's own never do, as in Claude's queue. One held before, whose
-  /// row stands still, as another agent's does until its own line (S752), waits
-  /// again by that row alone, its queue's copy left out (S878).
+  /// does; Ruddr's own never do, as in Claude's queue ([_outOfQueue]).
   Future<void> _takeUntakenAlong(int chatId, String terminal) async {
     // One that was held has its row still, and waits again where it stood
     // once that terminal ended ([_backToWaiting]).
@@ -15221,21 +15252,6 @@ final class AgentService {
     };
     // Theirs from here, whenever that terminal ends ([_holdUntaken]).
     _takenAlong[chatId] = {...typed.keys};
-    // Those in its queue whose rows stand, by what their lines read as.
-    final standing = [
-      for (final ask in record?.liveAsks ?? const <m.AskRec>[])
-        if (ask.terminal == terminal &&
-            ask.waiting &&
-            _heldRow(chatId, ask.held) != null)
-          ask.form,
-    ];
-    bool stands(ChatItem item) {
-      final words = takenWords(item);
-      if (words == null) return false;
-      final (:form, :before) = _formsOf(words);
-      return standing.remove(form) || standing.remove(before);
-    }
-
     final left = [
       for (final MapEntry(key: ask, value: typed) in typed.entries)
         (ask: ask as int?, typed: typed),
@@ -15260,21 +15276,8 @@ final class AgentService {
       ));
     }
 
-    for (final message in letQueueGo?.call(chatId) ?? const <QueuedMessage>[]) {
-      if (!message.typedAgain) continue;
-      if (!message.asked) {
-        for (final other in message.others) {
-          if (stands(
-            messageItem(id: 'queued', at: _now().toUtc(), text: other),
-          )) {
-            continue;
-          }
-          queued(other, yours: false);
-        }
-      }
-      if (message.item case final item? when !stands(item)) {
-        queued(_sentAgain(chatId, message, item), yours: true);
-      }
+    for (final (:text, :yours) in _outOfQueue(chatId, terminal)) {
+      queued(text, yours: yours);
     }
     line.addAll(left);
     // Each takes its place at once, the last first: nothing goes past them.
@@ -15335,7 +15338,8 @@ final class AgentService {
   ///
   /// None whose lane hc hasn't answered yet, which its sender is told of, nor
   /// one held already, as its pause took it along ([_takenAlong]), nor yours its
-  /// box was seen to hold, which is Not sent by that ([_leftIn]).
+  /// box was seen to hold, which is Not sent by that ([_leftIn]). One held
+  /// already waits again as they do.
   void _holdUntaken(int chatId, m.AgentRecord before, m.AgentRecord after) {
     final live = before.liveTerminal;
     if (live == null ||
@@ -15364,7 +15368,15 @@ final class AgentService {
               when !_isLeftIn(chatId, typed))
             (ask: ask, typed: typed),
     ];
-    if (untaken.isEmpty) return;
+    // Its next terminal is on its way, as on a fresh start or a try on another
+    // subscription: neither its end nor a pause has what it held wait again.
+    final goesOn = after.stand is! m.Ended && after.stand is! m.Paused;
+    if (untaken.isEmpty) {
+      if (goesOn && held.any((it) => it.state != HeldState.waiting)) {
+        unawaited(_backToWaiting(chatId));
+      }
+      return;
+    }
     // Each takes its place at once, the last first: nothing goes past them.
     final places = [
       for (final (:ask, :typed) in untaken.reversed)
@@ -15421,11 +15433,7 @@ final class AgentService {
         }
       }),
     );
-    // Its next terminal is on its way, as on a fresh start: neither its end nor
-    // a pause has them wait again.
-    if (after.stand is! m.Ended && after.stand is! m.Paused) {
-      unawaited(_backToWaiting(chatId));
-    }
+    if (goesOn) unawaited(_backToWaiting(chatId));
   }
 
   /// Each chat's messages being held as their agent's terminal ended

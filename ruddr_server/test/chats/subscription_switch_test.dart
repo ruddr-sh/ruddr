@@ -127,12 +127,13 @@ void main() {
 
       /// Has [agent]'s turn, at work, stop at 17:00 on Main's usage limit as
       /// Claude's limit question holds its queue, then its new process report
-      /// in on its session, [session], take its resume and go to work.
-      /// Returns its terminal (mechanics only).
+      /// in on its session, [session], take its resume and go to work: its
+      /// chat's [runs]th run. Returns its terminal (mechanics only).
       Future<String> goneOn(
         ResumeWorld world,
         ({String agentId, int chatId, String path}) agent, {
         required String session,
+        int runs = 2,
       }) async {
         world.chats.terminals.status(
           agent.agentId,
@@ -148,7 +149,7 @@ void main() {
           usageLimit('limit', limitAt, mainReset),
         ]);
         await until(
-          () => runsFor(world, agent.chatId).length == 2,
+          () => runsFor(world, agent.chatId).length == runs,
           what: 'the restart\'s run',
         );
         final back = latestTerminalOf(world, agent.chatId);
@@ -973,6 +974,124 @@ void main() {
                 'then it rests: that line proves the mail (S697).',
                 () {
                   expect(record?.phase, m.AgentPhase.resting);
+                },
+              );
+            },
+          );
+        },
+      );
+
+      group(
+        'Given Second kept, and a Claude chat on Main that t7\'s mail brought back from its pause, whose account reads its week all used until Nov 27 at 09:00, at work with that mail in Claude\'s own queue,',
+        () {
+          const words = 'U1 is ready';
+          const mail = '<hc from="t7">$words</hc>';
+          late ResumeWorld world;
+          late ({String agentId, int chatId, String path}) agent;
+
+          setUpAll(() async {
+            final clock = FakeClock(
+              limitAt.subtract(const Duration(minutes: 2)),
+            );
+            final ({String agentId, int chatId, String path}) paused;
+            (:world, second: _, agent: paused) = await onMain(
+              's881-mail',
+              main: [weekWindow(used: 100, resetsAt: mainReset)],
+              clock: clock,
+            );
+            await world.pauses.pause(paused.chatId);
+            await world.chats.agents.sendToChat(
+              paused.chatId,
+              words,
+              caller: 't7',
+            );
+            await until(
+              () => runsFor(world, paused.chatId).length == 2,
+              what: 'its agent back',
+            );
+            final back = latestTerminalOf(world, paused.chatId);
+            agent = (agentId: back, chatId: paused.chatId, path: paused.path);
+            await world.chats.labelSession(
+              back,
+              sessionId: 's881-mail',
+              path: agent.path,
+              source: 'resume',
+            );
+            await until(
+              () => world.chats.list.follows(agent.chatId),
+              what: 'its tail once it\'s back',
+            );
+            await world.status(back, 'idle');
+            await until(
+              () => world.typedInto(back).isNotEmpty,
+              what: 'the mail typed',
+            );
+            await world.status(back, 'working');
+            await world.writes(agent.path, [
+              claudeEnqueue(
+                mail,
+                limitAt.subtract(const Duration(minutes: 1)),
+              ),
+            ]);
+            await world.chats.agents.until(
+              agent.chatId,
+              (record) => record.liveAsks.any((ask) => ask.waiting),
+              timeout: hangAfter,
+            );
+            clock.moveTo(limitAt);
+          });
+
+          group(
+            'when Claude\'s limit question holds its queue as its turn stops at 17:00 on Main\'s usage limit, its new process goes on with its session, and its transcript then shows its resume taken, the mail taken again, and that turn ended,',
+            () {
+              late String back;
+
+              setUpAll(() async {
+                back = await goneOn(
+                  world,
+                  agent,
+                  session: 's881-mail',
+                  runs: 3,
+                );
+                await until(
+                  () => world.typedInto(back).length > 1,
+                  what: 'the mail typed again',
+                );
+                final at = limitAt.add(const Duration(seconds: 1));
+                await world.writes(agent.path, [
+                  claudePrompt('resume', resumeNote, at),
+                  claudeTakenMidTurn(
+                    'again',
+                    mail,
+                    at.add(const Duration(seconds: 1)),
+                  ),
+                  claudeTurnEnd('end', at.add(const Duration(seconds: 2))),
+                ]);
+                await world.status(back, 'idle');
+                await world.chats.agents.until(
+                  agent.chatId,
+                  (record) => record.phase == m.AgentPhase.resting,
+                  timeout: hangAfter,
+                );
+              });
+
+              test(
+                'then the mail goes into its new process once, after "Continue where you stopped.".',
+                () {
+                  expect(
+                    [
+                      for (final typed in world.typedInto(back))
+                        typed.contains(words),
+                    ],
+                    [false, true],
+                  );
+                },
+              );
+
+              test(
+                'then nothing of it waits for the chat\'s next pause.',
+                () {
+                  expect(world.chats.agents.heldOf(agent.chatId), isEmpty);
                 },
               );
             },
