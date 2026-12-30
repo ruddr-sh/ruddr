@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
+import 'package:ruddr_flutter/src/model/box_draft.dart' show DraftPlace;
 import 'package:ruddr_flutter/src/model/machine.dart' show Machine;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart' show reviewAskOf;
 import 'package:ruddr_flutter/src/shell/draft_sync.dart' show draftPause;
@@ -12,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart' show BoxSwitch;
 import 'package:ruddr_flutter/src/model/review.dart' show ReviewBox;
 
 import '../support/app.dart' show FakeFrame, deliver, pumpApp, showChat;
+import '../support/begun.dart' show heldIn;
 import '../support/captures.dart' show setDesktopDrawingSize;
 import '../support/cut_off.dart';
 import '../support/fixtures.dart' show ChatState;
@@ -343,6 +345,23 @@ void main() {
       overrides: cutOffStart(server, sends: device),
     );
 
+    /// Sends the note from its card, gives it to Release notes, and closes
+    /// Ruddr before the answer comes.
+    Future<void> givesInMargin(WidgetTester tester) async {
+      await sendInMargin(tester, note);
+      server.answersHeld.add(Completer<void>().future);
+      await clickInStart(tester, HarborAsk.releaseNotes.name);
+      await tester.pump(const Duration(seconds: 2));
+      await closeWindow(tester);
+    }
+
+    /// What the new note's card holds, and how often the margin says to check
+    /// the issue first.
+    ({String words, int says}) marginHolds(WidgetTester tester) => (
+      words: heldIn(tester, marginField),
+      says: inMargin(find.textContaining(noteNotAnswered)).evaluate().length,
+    );
+
     testWidgets(
       'when your first note on it is given to Release notes, Ruddr closed on its answer and started again, and the issue opened, '
       'then its box holds the note on Note, saying to check the issue before it goes again.',
@@ -365,6 +384,49 @@ void main() {
           ),
           (box: (on: ReviewBox.note, words: note), says: 1),
         );
+      },
+    );
+
+    testWidgets(
+      "when your first note on socket path is too long, in quayside's comment, is given to Release notes, Ruddr closed on its answer and started again, and the issue opened, "
+      'then its card holds the note, saying to check the issue before it goes again.',
+      (tester) async {
+        await opensIssue(tester);
+        await noteOnWords(tester, 'socket path is too long');
+        await givesInMargin(tester);
+
+        await opensIssue(tester);
+
+        expect(marginHolds(tester), (words: note, says: 1));
+      },
+    );
+
+    testWidgets(
+      "when your first note on a line of quayside's comment, clicked with Ctrl held, is given to Release notes, Ruddr closed on its answer and started again, and the issue opened, "
+      'then its card holds the note, saying to check the issue before it goes again.',
+      (tester) async {
+        await opensIssue(tester);
+        await ctrlClickIssueWords(tester, commentText);
+        await givesInMargin(tester);
+
+        await opensIssue(tester);
+
+        expect(marginHolds(tester), (words: note, says: 1));
+      },
+    );
+
+    testWidgets(
+      "when your first note on socket path is too long, in quayside's comment, is given to Release notes, Ruddr closed on its answer as a version before this one, which kept a page's new note in one box, and started again as this one, and the issue opened, "
+      'then its card holds the note, saying to check the issue before it goes again.',
+      (tester) async {
+        await opensIssue(tester);
+        await noteOnWords(tester, 'socket path is too long');
+        await givesInMargin(tester);
+        device.namesBox(DraftPlace.page(FakeBackend.issuePageOf(number)));
+
+        await opensIssue(tester);
+
+        expect(marginHolds(tester), (words: note, says: 1));
       },
     );
 
