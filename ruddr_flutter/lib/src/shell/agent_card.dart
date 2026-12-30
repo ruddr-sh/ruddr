@@ -702,6 +702,7 @@ class CardTitle {
     required this.face,
     this.where,
     this.onRename,
+    this.refuses,
   });
 
   /// [chat]'s, by [name], its role's or its own: its avatar, in its
@@ -718,6 +719,10 @@ class CardTitle {
   final Widget Function(double size, Color ring) face;
   final String? where;
   final ValueChanged<String>? onRename;
+
+  /// Why a name you typed can't be its, said under its field
+  /// ([NameInPlace.refuses]).
+  final String? Function(String typed)? refuses;
 }
 
 /// The one card for what an agent runs on (picker.md, *The card has four
@@ -1082,6 +1087,7 @@ class RunsOnCard extends ConsumerWidget {
                       ),
                       gap: 10,
                       onRename: title.onRename,
+                      refuses: title.refuses,
                     ),
                   ),
                 ],
@@ -1107,6 +1113,7 @@ class RunsOnCard extends ConsumerWidget {
                   where: title.where,
                   gap: 7,
                   onRename: title.onRename,
+                  refuses: title.refuses,
                 ),
               ),
             ),
@@ -1420,6 +1427,7 @@ class _WhoIn extends StatelessWidget {
     this.whereStyle,
     required this.gap,
     this.onRename,
+    this.refuses,
   });
 
   final String name;
@@ -1431,6 +1439,10 @@ class _WhoIn extends StatelessWidget {
   /// Takes the name typed in its place, which a tap on it opens
   /// ([NameInPlace]); none for a name that stays.
   final ValueChanged<String>? onRename;
+
+  /// Why a name you typed can't be its, said under its field
+  /// ([NameInPlace.refuses]).
+  final String? Function(String typed)? refuses;
 
   /// Where [chat] is, as its card's title says it after its name: in its
   /// project, or nowhere for a chat in no project, which names none.
@@ -1471,6 +1483,7 @@ class _WhoIn extends StatelessWidget {
               opening: name,
               style: DefaultTextStyle.of(context).style.merge(nameStyle),
               onKeep: rename,
+              refuses: refuses,
             ),
           ),
           null => part(name, nameStyle),

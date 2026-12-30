@@ -466,6 +466,22 @@ void main() {
       );
 
       testWidgets(
+        "when you pick Design pages in Teams' +, and click Save with a name kestrel has, "
+        'then the cursor is still in the name (L726).',
+        (tester) async {
+          await show(tester);
+          await openSaveFromTeams(tester, 'Design pages');
+
+          await tapSave(tester);
+
+          expect(
+            tester.widget<EditableText>(templateNameField).focusNode.hasFocus,
+            isTrue,
+          );
+        },
+      );
+
+      testWidgets(
         "when you pick Design pages in Teams' +, Save, and then write design-pages-2, "
         'then what the sheet said is gone.',
         (tester) async {

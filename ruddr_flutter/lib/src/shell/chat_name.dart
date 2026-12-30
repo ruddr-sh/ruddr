@@ -194,6 +194,178 @@ class NewChatName extends ConsumerWidget {
   }
 }
 
+/// A name's field as it edits in its place ([useNameEdit]).
+final class NameEdit {
+  const NameEdit._({
+    required this.editing,
+    required this.field,
+    required this.focus,
+    required this.open,
+    required this._refusal,
+    required this._enter,
+    required this._close,
+  });
+
+  /// Whether its field stands in the name's place.
+  final bool editing;
+  final TextEditingController field;
+  final FocusNode focus;
+
+  /// Puts the field in the name's place, holding the value given.
+  final ValueChanged<TextEditingValue> open;
+
+  final String? _refusal;
+  final VoidCallback _enter;
+  final VoidCallback _close;
+
+  /// The name as it's [shown], or its field ([NameField]) in the name's
+  /// [style], set as [placed] has it, with why what you wrote can't be the
+  /// name under it, or [refusal], why the server refused it.
+  Widget draw({
+    required Widget shown,
+    required TextStyle style,
+    NameFieldLook look = NameFieldLook.well,
+    Widget Function(Widget field)? placed,
+    String? refusal,
+  }) {
+    // A refusal's words grow from the field and fold back into it, the
+    // field's place keeping them as it turns back into the name.
+    if (!editing) return RefusalUnder(words: null, child: shown);
+    final field = NameField(
+      field: this.field,
+      focus: focus,
+      style: style,
+      look: look,
+      onKeep: _enter,
+      onLeave: _close,
+    );
+    return RefusalUnder(
+      words: _refusal ?? refusal,
+      child: placed?.call(field) ?? field,
+    );
+  }
+}
+
+/// The names open in their fields under an [OpenNamesScope], for the button
+/// that acts on them all, as New team's Start the team.
+class OpenNames {
+  final _open = <Object, bool Function()>{};
+
+  /// Keeps what's written in each, as Enter does. False where one can't be the
+  /// name: its field stays with why under it, the cursor in it.
+  bool take() {
+    var taken = true;
+    for (final take in [..._open.values]) {
+      if (!take()) taken = false;
+    }
+    return taken;
+  }
+}
+
+/// Holds [names] for the names that edit in [child] ([useNameEdit]).
+class OpenNamesScope extends InheritedWidget {
+  const OpenNamesScope({super.key, required this.names, required super.child});
+
+  final OpenNames names;
+
+  @override
+  bool updateShouldNotify(OpenNamesScope oldWidget) => names != oldWidget.names;
+}
+
+/// How a name edits in its place, a chat's, a project's, a team's agent's and
+/// a session's to bring in alike (L726): once its field is open, Enter keeps
+/// what you typed ([onKeep]), and so does the focus as it leaves, for a click
+/// or a touch elsewhere; Esc leaves the name as it was. One that can't be the
+/// name, as [refuses] says, stays in its field with why under it, until you
+/// change it, or Esc. [onEdited] is told as you type, and as the field closes.
+/// Under an [OpenNamesScope], its button takes it too ([OpenNames.take]).
+NameEdit useNameEdit({
+  required String debugLabel,
+  required ValueChanged<String> onKeep,
+  String? Function(String typed)? refuses,
+  VoidCallback? onEdited,
+}) {
+  final editing = useState(false);
+  final refusal = useState<String?>(null);
+  final field = useTextEditingController();
+  final focus = useFocusNode(debugLabel: debugLabel);
+  final edited = useRef(onEdited)..value = onEdited;
+  // What it held last, as its cursor's moves are no change.
+  final held = useRef('');
+
+  void close() {
+    editing.value = false;
+    refusal.value = null;
+    edited.value?.call();
+  }
+
+  void keep() {
+    if (!editing.value) return;
+    refusal.value = refuses?.call(field.text);
+    if (refusal.value != null) return;
+    close();
+    onKeep(field.text);
+  }
+
+  // The focus leaves with the latest of what the field knows.
+  final keeping = useRef(keep)..value = keep;
+  useEffect(() {
+    void moved() {
+      if (!focus.hasFocus) keeping.value();
+    }
+
+    focus.addListener(moved);
+    return () => focus.removeListener(moved);
+  }, [focus]);
+
+  // Typing takes a refusal away.
+  useEffect(() {
+    void typed() {
+      if (!editing.value || field.text == held.value) return;
+      held.value = field.text;
+      refusal.value = null;
+      edited.value?.call();
+    }
+
+    field.addListener(typed);
+    return () => field.removeListener(typed);
+  }, [field]);
+
+  void enter() {
+    keep();
+    // A phone's Done lets the keys go, and so does a click on a button.
+    if (refusal.value != null) focus.requestFocus();
+  }
+
+  final names = useContext()
+      .dependOnInheritedWidgetOfExactType<OpenNamesScope>()
+      ?.names;
+  final entering = useRef(enter)..value = enter;
+  useEffect(() {
+    if (names == null || !editing.value) return null;
+    final open = Object();
+    names._open[open] = () {
+      entering.value();
+      return refusal.value == null;
+    };
+    return () => names._open.remove(open);
+  }, [names, editing.value]);
+
+  return NameEdit._(
+    editing: editing.value,
+    field: field,
+    focus: focus,
+    open: (value) {
+      held.value = value.text;
+      field.value = value;
+      editing.value = true;
+    },
+    refusal: refusal.value,
+    enter: enter,
+    close: close,
+  );
+}
+
 /// A name that a click or a tap turns into a field in its place
 /// ([NameField]) to rename what it names: a chat's in its header
 /// ([ChatName]), a thread's in its card's head, a project's in its
@@ -216,6 +388,7 @@ class NameInPlace extends HookWidget {
     this.asked = false,
     this.onAskTaken,
     this.unchanged,
+    this.refuses,
     this.refusal,
     this.onEdited,
     this.takeTap,
@@ -246,6 +419,10 @@ class NameInPlace extends HookWidget {
   /// refused.
   final String? unchanged;
 
+  /// Why what you typed can't be its name, which the window knows itself, said
+  /// under the field, which stays ([useNameEdit]); null as it can.
+  final String? Function(String typed)? refuses;
+
   /// Why what was kept last was refused, in the server's words.
   final String? refusal;
 
@@ -257,45 +434,38 @@ class NameInPlace extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final editing = useState(false);
-    final field = useTextEditingController();
-    final focus = useFocusNode(debugLabel: 'Name');
-    // What the field renames, what was in it as it opened, and what keeping
-    // changes nothing from.
-    final renaming = useRef(onKeep);
-    final opened = useRef('');
+    // What the field renames, and what keeping changes nothing from.
+    final renaming = useRef((onKeep: onKeep, refuses: refuses));
     final same = useRef('');
-    final edited = useRef(onEdited)..value = onEdited;
-
-    void close() {
-      editing.value = false;
-      edited.value?.call();
-    }
-
-    void keep() {
-      if (!editing.value) return;
-      close();
-      final typed = foldedName(field.text);
-      if (typed == foldedName(same.value)) return;
-      renaming.value(typed);
-    }
+    bool changes(String typed) => typed != foldedName(same.value);
+    final edit = useNameEdit(
+      debugLabel: 'Name',
+      refuses: (typed) => changes(foldedName(typed))
+          ? renaming.value.refuses?.call(foldedName(typed))
+          : null,
+      onKeep: (typed) {
+        final kept = foldedName(typed);
+        if (changes(kept)) renaming.value.onKeep(kept);
+      },
+      onEdited: onEdited,
+    );
 
     void startEditing() {
-      renaming.value = onKeep;
-      opened.value = opening;
+      renaming.value = (onKeep: onKeep, refuses: refuses);
       same.value = unchanged ?? opening;
-      field.value = TextEditingValue(
-        text: opening,
-        selection: TextSelection(baseOffset: 0, extentOffset: opening.length),
+      edit.open(
+        TextEditingValue(
+          text: opening,
+          selection: TextSelection(baseOffset: 0, extentOffset: opening.length),
+        ),
       );
-      editing.value = true;
       // The cursor comes to the field, once it's in the tree, from whatever
       // box held it: the field's own autofocus yields to any focus in its
       // scope, so F2 pressed in the composer, a card's box, the note's or a
       // page's view opened it without the cursor, and Escape went to that
       // box, up a level (A393). From a page's view, the window takes the
       // keyboard back from it as the focus comes into the window.
-      focus.requestFocus();
+      edit.focus.requestFocus();
     }
 
     // An ask opens it as the click does, the name shown, not warming out of
@@ -312,44 +482,6 @@ class NameInPlace extends HookWidget {
       });
       return null;
     }, [asked, warm]);
-
-    // The focus leaves with the latest of what the field knows.
-    final keeping = useRef(keep)..value = keep;
-    useEffect(() {
-      void moved() {
-        if (!focus.hasFocus) keeping.value();
-      }
-
-      focus.addListener(moved);
-      return () => focus.removeListener(moved);
-    }, [focus]);
-
-    // Typing takes a refusal away.
-    useEffect(() {
-      void typed() {
-        if (editing.value && field.text != opened.value) {
-          edited.value?.call();
-        }
-      }
-
-      field.addListener(typed);
-      return () => field.removeListener(typed);
-    }, [field]);
-
-    // A refusal's words grow from the field and fold back into it, the
-    // field's place keeping them as it turns back into the name.
-    if (editing.value) {
-      return RefusalUnder(
-        words: refusal,
-        child: NameField(
-          field: field,
-          focus: focus,
-          style: style,
-          onKeep: keep,
-          onLeave: close,
-        ),
-      );
-    }
 
     final shown = TouchTarget(
       child: Semantics(
@@ -372,9 +504,10 @@ class NameInPlace extends HookWidget {
         ),
       ),
     );
-    return RefusalUnder(
-      words: null,
-      child: FormFactor.of(context) == FormFactor.phone
+    return edit.draw(
+      style: style,
+      refusal: refusal,
+      shown: FormFactor.of(context) == FormFactor.phone
           ? shown
           : Tip(tip: 'Rename', keys: Keys.rename, child: shown),
     );

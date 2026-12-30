@@ -436,6 +436,46 @@ void main() {
       );
     });
 
+    testWidgets(
+      'when you click Design pages, press Enter with nothing typed and click its Bring in, '
+      'then the server is asked to bring it in with no name of yours, its chat to follow its title (L726).',
+      (tester) async {
+        await showBringInPage(tester, backend);
+
+        await tester.tap(inFoundRow('Design pages', find.text('Design pages')));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await bringInRow(tester, 'Design pages');
+
+        expect(
+          backend.bringIns.map((each) => '$each').join(', '),
+          '(design-pages, null, null)',
+        );
+      },
+    );
+
+    testWidgets(
+      'when you click Design pages, type Design and click its Bring in with the field still open, '
+      'then the server is asked to bring it in named Design (L726).',
+      (tester) async {
+        await showBringInPage(tester, backend);
+
+        await tester.tap(inFoundRow('Design pages', find.text('Design pages')));
+        await tester.pump();
+        await tester.enterText(
+          inFoundRow('Design pages', find.byType(TextField)),
+          'Design',
+        );
+        await bringInRow(tester, 'Design pages');
+
+        expect(
+          backend.bringIns.map((each) => '$each').join(', '),
+          '(design-pages, Design, null)',
+        );
+      },
+    );
+
     testWidgets('when you click Design pages, type Design and press Escape, '
         'then its name stays Design pages.', (tester) async {
       await showBringInPage(tester, backend);

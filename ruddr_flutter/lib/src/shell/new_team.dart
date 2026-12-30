@@ -125,6 +125,16 @@ String? memberNameOf(String name) {
 /// What a name's field says of one [memberNameOf] can't make.
 const namesTakeWords = 'Up to 32 letters, digits, - or _';
 
+/// Why the agent [key] of [rows], a team's, can't be named what you [typed]:
+/// no name is made of it ([memberNameOf]), or another has it; null as it can.
+String? whyNoMemberName(List<TeamRow> rows, int key, String typed) {
+  final made = memberNameOf(typed);
+  if (made == null) return namesTakeWords;
+  return rows.any((row) => row.key != key && row.agent.name == made)
+      ? 'The team has an agent by that name'
+      : null;
+}
+
 /// The rows of [team], or of a team with its coordinator alone when null:
 /// its coordinator first, named so unless the template names it, then its
 /// members, each named as the template names it, else after its role,
@@ -490,13 +500,9 @@ class NewTeamNotifier extends Notifier<NewTeam?> {
   /// Names the agent [key] [name], made a member's name, unless it can't be
   /// one or another agent of the team has it.
   void rename(int key, String name) {
-    final made = memberNameOf(name);
     final team = state;
-    if (made == null || team == null) return;
-    if (team.rows.any((row) => row.key != key && row.agent.name == made)) {
-      return;
-    }
-    _change(key, (agent) => agent.copyWith(name: made));
+    if (team == null || whyNoMemberName(team.rows, key, name) != null) return;
+    _change(key, (agent) => agent.copyWith(name: memberNameOf(name)));
   }
 
   /// Puts the agent [key] in the role [name], or none, on the agent its
@@ -724,7 +730,9 @@ class NewTeamPopover extends ConsumerWidget {
 /// start; Add a member, or a session of yours brought in as one; and
 /// Start the team, its members idle until the coordinator gives them work. It
 /// closes once the server has taken the team; where it couldn't, it stays as
-/// you left it, and says why (L698).
+/// you left it, and says why (L698). A name still open in its field is taken
+/// first, and one that can't be the agent's keeps the team from starting
+/// (L726).
 ///
 /// On the phone it is the phone's sheet (design page 68, `#ph-team`;
 /// agents.md, *New team is a sheet*), as tall as its members need, at the
@@ -733,7 +741,7 @@ class NewTeamPopover extends ConsumerWidget {
 /// and Cancel and Start the team at its foot, under your thumb. Members
 /// that need more room than the sheet has grow it to the screen's top, and
 /// scroll there. A session brought in as a member stays on the desktop.
-class NewTeamSheet extends ConsumerWidget {
+class NewTeamSheet extends HookConsumerWidget {
   const NewTeamSheet({super.key, required this.close});
 
   final VoidCallback close;
@@ -743,6 +751,7 @@ class NewTeamSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final names = useMemoized(OpenNames.new);
     final team = ref.watch(newTeamProvider);
     if (team == null) return const SizedBox.shrink();
     final palette = Palette.of(context);
@@ -788,43 +797,48 @@ class NewTeamSheet extends ConsumerWidget {
           : TextOverflow.ellipsis,
     );
     final rows = stands(
-      TeamRows(
-        // Until its roles come, the face where its rows will come, or why
-        // they couldn't be read (loading.md).
-        wait: switch (team) {
-          NewTeam(failure: final error?) => ViewFailed.of(
-            "Couldn't read the roles",
-            error,
-            again: notifier.readAgain,
+      OpenNamesScope(
+        names: names,
+        child: TeamRows(
+          // Until its roles come, the face where its rows will come, or why
+          // they couldn't be read (loading.md).
+          wait: switch (team) {
+            NewTeam(failure: final error?) => ViewFailed.of(
+              "Couldn't read the roles",
+              error,
+              again: notifier.readAgain,
+            ),
+            NewTeam(templates: null) => const ViewReading('Reading the roles'),
+            _ => null,
+          },
+          rows: team.rows,
+          roles: roles,
+          colors: AvatarPalettes.of(
+            team.project?.palette ?? ProjectPalette.teal,
           ),
-          NewTeam(templates: null) => const ViewReading('Reading the roles'),
-          _ => null,
-        },
-        rows: team.rows,
-        roles: roles,
-        colors: AvatarPalettes.of(team.project?.palette ?? ProjectPalette.teal),
-        // What each member's card says it's in: the template, else, empty,
-        // the project, as a new chat's card says.
-        inside: switch ((from, team.project)) {
-          (final from?, _) => from.label,
-          (null, final project?) => project.name,
-          (null, null) => null,
-        },
-        onRename: notifier.rename,
-        onRole: notifier.chooseRole,
-        onKind: notifier.runOn,
-        onModel: notifier.pickModel,
-        onEffort: notifier.pickEffort,
-        onLeaveOut: notifier.leaveOut,
-        onAdd: notifier.add,
-        // Bringing a session in as a member stays on the desktop, as Bring
-        // in's drag does (agents.md, *On the phone*).
-        onBringIn: phone
-            ? null
-            : () {
-                close();
-                ref.read(bringInProvider.notifier).open();
-              },
+          // What each member's card says it's in: the template, else, empty,
+          // the project, as a new chat's card says.
+          inside: switch ((from, team.project)) {
+            (final from?, _) => from.label,
+            (null, final project?) => project.name,
+            (null, null) => null,
+          },
+          onRename: notifier.rename,
+          onRole: notifier.chooseRole,
+          onKind: notifier.runOn,
+          onModel: notifier.pickModel,
+          onEffort: notifier.pickEffort,
+          onLeaveOut: notifier.leaveOut,
+          onAdd: notifier.add,
+          // Bringing a session in as a member stays on the desktop, as Bring
+          // in's drag does (agents.md, *On the phone*).
+          onBringIn: phone
+              ? null
+              : () {
+                  close();
+                  ref.read(bringInProvider.notifier).open();
+                },
+        ),
       ),
     );
     final muted = TextStyle(
@@ -865,6 +879,7 @@ class NewTeamSheet extends ConsumerWidget {
               team.rows.any((row) => roleGone(row.agent, roles))
           ? null
           : () async {
+              if (!names.take()) return;
               if (await notifier.start() && context.mounted) close();
             },
     );
@@ -1144,6 +1159,7 @@ class TeamRows extends StatelessWidget {
                   inside: inside,
                   ofFile: ofFile,
                   onRename: (name) => onRename(row.key, name),
+                  refuses: (name) => whyNoMemberName(rows, row.key, name),
                   onRole: (role) => onRole(row.key, role),
                   onKind: (kind) => onKind(row.key, kind),
                   onModel: (model, effort) => onModel(row.key, model, effort),
@@ -1280,6 +1296,7 @@ class TeamRowView extends HookConsumerWidget {
     this.inside,
     this.ofFile = false,
     required this.onRename,
+    required this.refuses,
     required this.onRole,
     required this.onKind,
     required this.onModel,
@@ -1301,6 +1318,9 @@ class TeamRowView extends HookConsumerWidget {
   final bool ofFile;
 
   final ValueChanged<String> onRename;
+
+  /// Why a name you typed can't be its ([whyNoMemberName]); null as it can.
+  final String? Function(String typed) refuses;
   final ValueChanged<String?> onRole;
   final ValueChanged<AgentKind> onKind;
 
@@ -1326,9 +1346,6 @@ class TeamRowView extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final hovered = useState(false);
-    final editing = useState(false);
-    final field = useTextEditingController();
-    final focus = useFocusNode(debugLabel: 'Team member name');
     final agents = ref.watch(agentsProvider).value;
     final row = ofFile ? this.row : this.row.on(agents);
     final agent = row.agent;
@@ -1340,21 +1357,13 @@ class TeamRowView extends HookConsumerWidget {
     final lists = listsFor(ref, kind);
     final (:model, :effort) = runsOnOf(row, kind, roles, lists);
 
-    void keep() {
-      if (!editing.value) return;
-      editing.value = false;
-      if (field.text != name) onRename(field.text);
-    }
-
-    final keeping = useRef(keep)..value = keep;
-    useEffect(() {
-      void moved() {
-        if (!focus.hasFocus) keeping.value();
-      }
-
-      focus.addListener(moved);
-      return () => focus.removeListener(moved);
-    }, [focus]);
+    final edit = useNameEdit(
+      debugLabel: 'Team member name',
+      refuses: (typed) => typed == name ? null : refuses(typed),
+      onKeep: (typed) {
+        if (typed != name) onRename(typed);
+      },
+    );
     final carded = useState(false);
     final seed = agent.seed ?? steadySeed(name);
     final taking = rolesToTake(roles);
@@ -1405,6 +1414,7 @@ class TeamRowView extends HookConsumerWidget {
               null => null,
             },
             onRename: onRename,
+            refuses: refuses,
           ),
           // Its role, among those a member takes; the coordinator's, No
           // role too.
@@ -1428,41 +1438,33 @@ class TeamRowView extends HookConsumerWidget {
       fontWeight: FontWeight.w500,
       color: palette.ink,
     );
-    final named = editing.value
-        ? Align(
-            alignment: Alignment.centerLeft,
-            child: NameField(
-              field: field,
-              focus: focus,
-              style: nameStyle,
-              look: NameFieldLook.ringed,
-              onKeep: keep,
-              onLeave: () => editing.value = false,
-            ),
-          )
-        : MouseRegion(
-            cursor: SystemMouseCursors.text,
-            child: Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  field.value = TextEditingValue(
-                    text: name,
-                    selection: TextSelection.collapsed(offset: name.length),
-                  );
-                  editing.value = true;
-                },
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: nameStyle,
-                ),
+    final named = edit.draw(
+      style: nameStyle,
+      look: NameFieldLook.ringed,
+      placed: (field) => Align(alignment: Alignment.centerLeft, child: field),
+      shown: MouseRegion(
+        cursor: SystemMouseCursors.text,
+        child: Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => edit.open(
+              TextEditingValue(
+                text: name,
+                selection: TextSelection.collapsed(offset: name.length),
               ),
             ),
-          );
+            child: Text(
+              name,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: nameStyle,
+            ),
+          ),
+        ),
+      ),
+    );
     // On the sheet's surface, the raised hover (L512).
     final hover = StandingOn.hoverOf(context);
     return MouseRegion(

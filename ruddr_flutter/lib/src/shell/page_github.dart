@@ -1170,83 +1170,21 @@ class ThreadDraft extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
     final chat = ref.watch(agentPageProvider(page).select((row) => row?.chat));
     final agent = chat == null ? null : ref.watch(agentNameProvider(chat));
-    final words = draft.words ?? '';
-    // Whether the server has the note it's in.
-    final held = !noteOnItsWay(note.first);
     final box = pageDraftBox(page, note);
     final editing = ref.watch(draftEditedIn(box)) != null;
     return PendingDim(
       on: noteOnItsWay(draft),
-      child: Semantics(
-        container: true,
-        label: 'Draft',
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(
-              palette.accent.withValues(alpha: .07),
-              palette.page,
-            ),
-            borderRadius: BorderRadius.circular(Radii.card),
-            border: Border.all(color: palette.accent.withValues(alpha: .70)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 6,
-            children: [
-              Unselected(
-                child: Row(
-                  spacing: 8,
-                  children: [
-                    const DraftChip(),
-                    Expanded(
-                      child: Text(
-                        whoseOf(note, draft, agent),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: palette.ink3),
-                      ),
-                    ),
-                    _DraftActs(
-                      editing: editing,
-                      children: [
-                        IconButtonGhost(
-                          glyph: Glyphs.edit,
-                          label: 'Edit',
-                          onPressed: !held
-                              ? null
-                              : () => _editDraft(ref, box, draft),
-                        ),
-                        IconButtonGhost(
-                          glyph: Glyphs.trash,
-                          label: 'Delete',
-                          firstClickOnly: true,
-                          onPressed: !held
-                              ? null
-                              : () => _deleteDraft(ref, page, note, draft),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              DefaultTextStyle.merge(
-                style: TextStyle(
-                  fontSize: FontSizes.m,
-                  height: 1.45,
-                  color: palette.ink,
-                ),
-                child: editing
-                    ? PageDraftInPlace(page: page, note: note, draft: draft)
-                    : MessageText(words, onPage: true),
-              ),
-            ],
-          ),
-        ),
+      child: WaitsCard.inThread(
+        whose: Text(whoseOf(note, draft, agent)),
+        held: !noteOnItsWay(note.first),
+        editing: editing,
+        onEdit: () => _editDraft(ref, box, draft),
+        onDelete: () => _deleteDraft(ref, page, note, draft),
+        body: editing
+            ? PageDraftInPlace(page: page, note: note, draft: draft)
+            : MessageText(draft.words ?? '', onPage: true),
       ),
     );
   }

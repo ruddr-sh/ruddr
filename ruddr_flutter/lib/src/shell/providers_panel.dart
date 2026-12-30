@@ -20,6 +20,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/ask_once.dart';
+import '../widgets/asking_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/glide_column.dart';
@@ -2398,7 +2399,7 @@ class _Expiring extends StatelessWidget {
 /// PC out of reach stays and says so ([PcPress]). Reset now
 /// fades as the row's does, its tip saying there's nothing to reset, once a
 /// reading shows every one of its windows 100% left while it's open (n6).
-class ResetSheet extends HookConsumerWidget {
+class ResetSheet extends ConsumerWidget {
   const ResetSheet({
     super.key,
     required this.vendor,
@@ -2432,8 +2433,6 @@ class ResetSheet extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final palette = Palette.of(context);
-    final phone = Popover.inSheet(context);
     // It floats apart from the row, which it never rebuilds with: it reads
     // the machine itself.
     final nothing = ref.watch(
@@ -2444,58 +2443,18 @@ class ResetSheet extends HookConsumerWidget {
         },
       ),
     );
-    final unreached = useState<String?>(null);
-    final words = TextStyle(
-      fontSize: FontSizes.s,
-      height: 1.5,
-      color: palette.ink3,
-    );
-    final reset = Button(
-      label: 'Reset now',
-      look: ButtonLook.ink,
-      firstClickOnly: true,
-      tall: phone,
-      onPressed: nothing
-          ? null
-          : () {
-              unreached.value = ref.read(pcPressProvider).why;
-              if (unreached.value != null) return;
-              close();
-              onReset();
-            },
-    );
-    return SheetPanel(
+    return AskingSheet(
       width: width,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          SheetHead(glyph: Glyphs.reload, title: titleOf(vendor)),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(wordsOf(vendor, left), style: words),
-              AskedWhy(unreached.value, style: words),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: FootButtons(
-              children: [
-                Button(
-                  label: 'Cancel',
-                  look: ButtonLook.ghost,
-                  tall: phone,
-                  onPressed: close,
-                ),
-                if (nothing) Tip(tip: _nothingToReset, child: reset) else reset,
-              ],
-            ),
-          ),
-        ],
-      ),
+      glyph: Glyphs.reload,
+      title: titleOf(vendor),
+      lines: [Text(wordsOf(vendor, left), style: AskingSheet.leadOf(context))],
+      act: 'Reset now',
+      // What it uses doesn't come back.
+      firstClickOnly: true,
+      off: nothing ? _nothingToReset : null,
+      whyNot: () => ref.read(pcPressProvider).why,
+      onAct: onReset,
+      close: close,
     );
   }
 }

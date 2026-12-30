@@ -18,6 +18,7 @@ import '../widgets/cross_fade.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
+import '../widgets/reported.dart';
 import '../widgets/share_bar.dart';
 import '../widgets/state_fade.dart';
 import '../widgets/tip.dart';
@@ -410,19 +411,10 @@ class ReviewStepsLog extends Notifier<ReviewStepsNow> {
   /// Prepares its packages that couldn't be again, those alone (L725). An ask
   /// that doesn't reach the server leaves their line as it is, to ask again.
   void preparePackagesAgain() => unawaited(
-    ref
-        .read(backendProvider)
-        .preparePackagesAgain(page)
-        .catchError(
-          (Object error, StackTrace stack) => FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'ruddr',
-              context: ErrorDescription('while preparing packages again'),
-            ),
-          ),
-        ),
+    quietly(
+      ref.read(backendProvider).preparePackagesAgain(page),
+      'while preparing packages again',
+    ),
   );
 
   ReviewStepsNow _now(ReviewStepsNow? before) {
