@@ -28,8 +28,13 @@ Future<T> onLoopbackOnly<T>(
 }) => IOOverrides.runWithIOOverrides(body, _LoopbackOnly(secure));
 
 /// Where a server socket that speaks https binds, [at], with its
-/// certificate's [context].
-typedef SecureBind = ({SecurityContext context, InternetAddress at});
+/// certificate's [context], and what each of its connections is [over] to its
+/// server, past its handshake, as with its streams' messages bounded (S962).
+typedef SecureBind = ({
+  SecurityContext context,
+  InternetAddress at,
+  Socket Function(Socket connection) over,
+});
 
 /// [config] serving its API, Insights and web servers on the dart:io HTTP
 /// adapter (S550), whose sockets [onLoopbackOnly] binds, whatever a config
@@ -72,7 +77,7 @@ final class _LoopbackOnly extends IOOverrides {
       _secure = null;
       return super
           .serverSocketBind(secure.at, port, backlog: backlog, shared: shared)
-          .then((socket) => _Secure(socket, secure.context));
+          .then((socket) => _Secure(socket, secure));
     }
     return super.serverSocketBind(
       _isWildcard(address) ? InternetAddress.loopbackIPv4 : address,
@@ -114,19 +119,21 @@ bool onPrivateNetwork(InternetAddress address) => switch (address.rawAddress) {
 /// is closed before its handshake, so it's shown no certificate: a machine
 /// with an address on the Internet never answers it.
 final class _Secure extends StreamView<Socket> implements ServerSocket {
-  _Secure(this._socket, SecurityContext context)
-    : super(_secured(_socket, context));
+  _Secure(this._socket, SecureBind bind) : super(_secured(_socket, bind));
 
   final ServerSocket _socket;
 
-  static Stream<Socket> _secured(ServerSocket socket, SecurityContext context) {
+  static Stream<Socket> _secured(ServerSocket socket, SecureBind bind) {
     late final StreamController<Socket> secured;
     late final StreamSubscription<Socket> connections;
     Future<void> secure(Socket connection) async {
       try {
-        final socket = await SecureSocket.secureServer(connection, context);
+        final socket = await SecureSocket.secureServer(
+          connection,
+          bind.context,
+        );
         if (secured.isClosed || !secured.hasListener) return socket.destroy();
-        secured.add(socket);
+        secured.add(bind.over(socket));
       } on Object catch (error, stack) {
         if (!secured.isClosed) secured.addError(error, stack);
       }

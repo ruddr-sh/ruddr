@@ -10,6 +10,7 @@ import '../raw_bodies.dart';
 import '../refusals.dart';
 import '../serial.dart';
 import '../answer_compression.dart';
+import '../stream_bounds.dart';
 import '../stream_compression.dart';
 import 'pairing.dart';
 
@@ -45,6 +46,7 @@ final class WifiListener {
     this._api,
     this._secure,
     this._isPaired,
+    this._bounds,
     this._log,
     this._server,
   );
@@ -52,6 +54,9 @@ final class WifiListener {
   final Server _api;
   final SecurityContext _secure;
   final Future<bool> Function(String token) _isPaired;
+
+  /// What bounds its streams' messages, a phone's and anybody else's (S962).
+  final StreamBounds _bounds;
   final void Function(String message) _log;
 
   /// What it listens with: another each time [answerNetwork] moves it.
@@ -79,19 +84,24 @@ final class WifiListener {
     required SecurityContext secure,
     required Future<bool> Function(String token) isPaired,
     void Function(String message)? log,
-  }) async => WifiListener._(
-    pod.server,
-    secure,
-    isPaired,
-    log ?? ((_) {}),
-    await _listen(
+  }) async {
+    final bounds = StreamBounds(log: log);
+    return WifiListener._(
       pod.server,
-      port,
       secure,
       isPaired,
-      InternetAddress.loopbackIPv4,
-    ),
-  );
+      bounds,
+      log ?? ((_) {}),
+      await _listen(
+        pod.server,
+        port,
+        secure,
+        isPaired,
+        bounds,
+        InternetAddress.loopbackIPv4,
+      ),
+    );
+  }
 
   /// Listens [at] an address's [port].
   static Future<_WifiServer> _listen(
@@ -99,6 +109,7 @@ final class WifiListener {
     int port,
     SecurityContext secure,
     Future<bool> Function(String token) isPaired,
+    StreamBounds bounds,
     InternetAddress at,
   ) async {
     final server = _WifiServer(
@@ -108,6 +119,8 @@ final class WifiListener {
       isPaired: isPaired,
     );
     server.messageCentral = api.messageCentral;
+    // One message to it holds so much, whoever sends it (S962).
+    bounds.hold(server);
     // Its streams go compressed, as the API's (S550; SPEC §5.3).
     compressStreams(server);
     // And its calls' answers, Anywhere's among them (S616).
@@ -116,7 +129,7 @@ final class WifiListener {
     RawBodies.leave(server, PictureBytesEndpoint.path);
     final started = await onLoopbackOnly(
       () => server.start(authenticationHandler: api.authenticationHandler),
-      secure: (context: secure, at: at),
+      secure: (context: secure, at: at, over: bounds.over),
     );
     if (!started) {
       throw SocketException(
@@ -146,6 +159,7 @@ final class WifiListener {
           port,
           _secure,
           _isPaired,
+          _bounds,
           InternetAddress.anyIPv4,
         );
         _onNetwork = true;
@@ -161,6 +175,7 @@ final class WifiListener {
         port,
         _secure,
         _isPaired,
+        _bounds,
         InternetAddress.loopbackIPv4,
       );
       if (!open) _log('your network reaches this server no more');

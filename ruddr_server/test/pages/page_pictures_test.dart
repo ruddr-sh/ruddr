@@ -275,6 +275,48 @@ void main() {
     );
 
     group(
+      'Given the Markdown file sled.md opened as a page while the server took no pictures, '
+      'and its v1 kept as a server from before drew it, with a script of the file\'s that turns it blue,',
+      () {
+        late DecisionWorld world;
+        late int pageId;
+
+        setUpAll(() async {
+          world = await DecisionWorld.start(sessionBuilder);
+          final repository = await gitRepository(name: 'app');
+          final coordinator = await world.coordinatorInRepository(repository);
+          const turnsBlue =
+              '<script>document.documentElement.style.background="blue"</script>';
+          await writeIn(repository, 'sled.md', '# Sled\n\n$turnsBlue\n');
+          await world.pages.open(
+            coordinator.token,
+            file: '$repository/sled.md',
+            topic: 'sled',
+          );
+          final page = (await world.pageRowsOf(coordinator)).single;
+          pageId = page.id!;
+          await writeIn(
+            '${world.pageFolderOf(coordinator, 'sled')}/v1/files',
+            '${page.file}.html',
+            '<!doctype html><title>Sled</title><h1>Sled</h1>$turnsBlue',
+          );
+        });
+
+        test(
+          'when the server starts again with this machine\'s Chromium and the app asks for v1\'s light picture, '
+          'then it gets v1 as the app shows it, on white, its script never run.',
+          () async {
+            await world.restart(pictures: chromiumPictures);
+
+            final light = await world.pages.picture(pageId, 1, dark: false);
+
+            expect(groundOf(bytesOf(light!)), 'white');
+          },
+        );
+      },
+    );
+
+    group(
       'Given the page on "design" opened on a machine with no Chromium,',
       () {
         late DecisionWorld world;

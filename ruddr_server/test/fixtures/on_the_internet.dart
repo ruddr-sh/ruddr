@@ -17,7 +17,11 @@ Future<void> main(List<String> args) async {
   );
   final server = await onLoopbackOnly(
     () => HttpServer.bind(InternetAddress.anyIPv4, 0),
-    secure: (context: certificate!.context, at: InternetAddress.anyIPv4),
+    secure: (
+      context: certificate!.context,
+      at: InternetAddress.anyIPv4,
+      over: (connection) => connection,
+    ),
   );
   server.listen(
     (request) => (request.response..write('answered')).close(),

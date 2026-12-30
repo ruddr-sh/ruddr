@@ -1,6 +1,7 @@
 @Timeout(Duration(minutes: 4))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ruddr_client/paired_key.dart';
@@ -389,7 +390,7 @@ void main() {
         'when your phone opens a tunnel to the page\'s port through the proxy with your app\'s token, as a live reload\'s WebSocket does, '
         'and asks for /assets/app.js through it,',
         () {
-          late ({String tunnel, String body}) tunnelled;
+          late ({String tunnel, int status, String body}) tunnelled;
 
           setUpAll(() async {
             tunnelled = await throughTunnel(
@@ -412,6 +413,172 @@ void main() {
               );
             },
           );
+        },
+      );
+
+      group(
+        'when a page of a site open on your phone asks for /assets/app.js through a tunnel to the page\'s port, as an iPhone sends all it asks for,',
+        () {
+          late ({String tunnel, int status, String body}) tunnelled;
+          late List<String> asked;
+
+          setUpAll(() async {
+            final before = page.asked.length;
+            tunnelled = await throughTunnel(
+              proxyPort,
+              'localhost:${page.port}',
+              '/assets/app.js',
+              token: await server.appToken,
+              headers: {
+                'Referer': 'https://news.example/',
+                'Sec-Fetch-Site': 'cross-site',
+                'Sec-Fetch-Mode': 'no-cors',
+                'Sec-Fetch-Dest': 'script',
+              },
+            );
+            asked = page.asked.sublist(before);
+          });
+
+          test('then it\'s refused with 403.', () {
+            expect(tunnelled.status, 403);
+          });
+
+          test('then the page is never asked.', () {
+            expect(asked, isEmpty);
+          });
+        },
+      );
+
+      test(
+        'when a page of a site open on your phone asks for /assets/app.js through a tunnel to the page\'s port, its request\'s head in two pieces, '
+        'then it\'s refused with 403.',
+        () async {
+          final tunnelled = await throughTunnel(
+            proxyPort,
+            'localhost:${page.port}',
+            '/assets/app.js',
+            token: await server.appToken,
+            headers: {
+              'Referer': 'https://news.example/',
+              'Sec-Fetch-Site': 'cross-site',
+              'Sec-Fetch-Mode': 'no-cors',
+              'Sec-Fetch-Dest': 'script',
+            },
+            inTwo: true,
+          );
+
+          expect(tunnelled.status, 403);
+        },
+      );
+
+      test(
+        'when the page itself asks for /assets/app.js through a tunnel to its port, its request\'s head in two pieces, '
+        'then it gets the script.',
+        () async {
+          final tunnelled = await throughTunnel(
+            proxyPort,
+            'localhost:${page.port}',
+            '/assets/app.js',
+            token: await server.appToken,
+            headers: {
+              'Referer': 'http://localhost:${page.port}/',
+              'Sec-Fetch-Site': 'same-origin',
+              'Sec-Fetch-Mode': 'no-cors',
+              'Sec-Fetch-Dest': 'script',
+            },
+            inTwo: true,
+          );
+
+          expect(
+            (tunnelled.status, tunnelled.body),
+            (200, 'console.log("served");'),
+          );
+        },
+      );
+
+      test(
+        'when a page of a site open on your phone opens a WebSocket at /live through a tunnel to the page\'s port, '
+        'then it\'s refused with 403.',
+        () async {
+          final tunnelled = await throughTunnel(
+            proxyPort,
+            'localhost:${page.port}',
+            '/live',
+            token: await server.appToken,
+            headers: {
+              'Origin': 'https://news.example',
+              'Upgrade': 'websocket',
+              'Connection': 'Upgrade',
+              'Sec-WebSocket-Key': 'BwcHBwcHBwcHBwcHBwcHBw==',
+              'Sec-WebSocket-Version': '13',
+            },
+          );
+
+          expect(tunnelled.status, 403);
+        },
+      );
+
+      group(
+        'when your phone loads the script down a tunnel to the page\'s port, and then a page of a site open on it posts down the same one,',
+        () {
+          late String script;
+          late int posted;
+          late List<String> asked;
+
+          setUpAll(() async {
+            final before = page.asked.length;
+            final phone = await clientInTunnel(
+              proxyPort,
+              'localhost:${page.port}',
+              token: await server.appToken,
+            );
+            addTearDown(() => phone.close(force: true));
+            final loading = await phone.get(
+              'localhost',
+              page.port,
+              '/assets/app.js',
+            );
+            script = await utf8.decodeStream(await loading.close());
+            final posting = await phone.post(
+              'localhost',
+              page.port,
+              '/api/notes',
+            );
+            posting.headers.set('origin', 'https://news.example');
+            final answer = await posting.close();
+            await untilDone(answer.drain<void>(), 'the post\'s answer');
+            posted = answer.statusCode;
+            asked = page.asked.sublist(before);
+          });
+
+          test('then the script comes.', () {
+            expect(script, 'console.log("served");');
+          });
+
+          test('then the post is refused with 403.', () {
+            expect(posted, 403);
+          });
+
+          test('then the page is asked for the script alone.', () {
+            expect(asked, ['/assets/app.js']);
+          });
+        },
+      );
+
+      test(
+        'when your phone asks for the page through the proxy, as the browser Phone/1.0, '
+        'then the page is asked by Phone/1.0, and nothing else.',
+        () async {
+          final before = page.browsers.length;
+
+          await keyedThroughProxy(
+            proxyPort,
+            'http://localhost:${page.port}/',
+            key: proxyKey(await server.appToken),
+            headers: {HttpHeaders.userAgentHeader: 'Phone/1.0'},
+          );
+
+          expect(page.browsers.sublist(before), ['Phone/1.0']);
         },
       );
 

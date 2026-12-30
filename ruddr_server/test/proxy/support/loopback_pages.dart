@@ -1,19 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ruddr_client/socket_pass.dart';
 
 import '../../hc/support/waits.dart';
 
 /// A page a dev server serves on one loopback address alone (S375), as one
 /// bound there answers the desktop: each of its files by its absolute
-/// path, and the paths it was asked for, in the order they came.
+/// path, and the paths it was asked for, in the order they came, by which
+/// browsers.
 final class LoopbackPage {
-  LoopbackPage._(this._server, this.asked);
+  LoopbackPage._(this._server, this.asked, this.browsers);
 
   final HttpServer _server;
 
   /// The paths it was asked for, in the order they came.
   final List<String> asked;
+
+  /// What asked for each of [asked], as every `User-Agent` of it says.
+  final List<String?> browsers;
 
   /// The port it serves on.
   int get port => _server.port;
@@ -43,9 +50,12 @@ final class LoopbackPage {
     final server = secure == null
         ? await HttpServer.bind(at, 0)
         : await HttpServer.bindSecure(at, 0, secure);
-    final page = LoopbackPage._(server, []);
+    final page = LoopbackPage._(server, [], []);
     server.listen((request) async {
       page.asked.add(request.uri.path);
+      page.browsers.add(
+        request.headers[HttpHeaders.userAgentHeader]?.join(', '),
+      );
       final path = request.uri.path;
       final response = request.response;
       if (WebSocketTransformer.isUpgradeRequest(request)) {
@@ -216,14 +226,18 @@ Future<Answer> askingTheProxy(int proxyPort, {required String token}) async {
 
 /// Opens a tunnel to [target], a `host:port`, through the proxy on
 /// 127.0.0.1's [proxyPort], with [token] as its key, as a live reload's
-/// WebSocket does, then asks for [path] through it: the first line the
-/// proxy answered the tunnel with, and the body of what came back through
-/// it.
-Future<({String tunnel, String body})> throughTunnel(
+/// WebSocket and all an iPhone sends do, then asks for [path] through it, with
+/// [headers] besides: the first line the proxy answered the tunnel with, and
+/// the status and the body of what came back through it. With [inTwo], the
+/// request's head goes in two pieces, the second once the proxy has answered
+/// another caller since the first came.
+Future<({String tunnel, int status, String body})> throughTunnel(
   int proxyPort,
   String target,
   String path, {
   required String token,
+  Map<String, String> headers = const {},
+  bool inTwo = false,
 }) async {
   final socket = await Socket.connect('127.0.0.1', proxyPort);
   final received = <int>[];
@@ -251,18 +265,69 @@ Future<({String tunnel, String body})> throughTunnel(
   final head = latin1.decode(received);
   final tunnel = head.substring(0, head.indexOf('\r\n'));
   received.clear();
+  socket.write('GET $path HTTP/1.1\r\nHo');
+  if (inTwo) {
+    await socket.flush();
+    await askingTheProxy(proxyPort, token: token);
+  }
   socket.write(
-    'GET $path HTTP/1.1\r\n'
-    'Host: $target\r\n'
-    'Connection: close\r\n\r\n',
+    [
+      'st: $target',
+      for (final MapEntry(:key, :value) in {
+        'Connection': 'close',
+        ...headers,
+      }.entries)
+        '$key: $value',
+      '\r\n',
+    ].join('\r\n'),
   );
   await ended.future;
   socket.destroy();
   final answer = utf8.decode(received);
   return (
     tunnel: tunnel,
+    status: int.parse(answer.split(' ')[1]),
     body: answer.substring(answer.indexOf('\r\n\r\n') + 4),
   );
+}
+
+/// A client whose requests all go through one tunnel to [target], a
+/// `host:port`, through the proxy on 127.0.0.1's [proxyPort], with [token] as
+/// its key, as a browser sends one after another down the tunnel it holds: one
+/// that would open a second fails.
+Future<HttpClient> clientInTunnel(
+  int proxyPort,
+  String target, {
+  required String token,
+}) async {
+  final socket = await Socket.connect('127.0.0.1', proxyPort);
+  socket.write(
+    'CONNECT $target HTTP/1.1\r\n'
+    'Host: $target\r\n'
+    'Proxy-Authorization: ${proxyKey(token)}\r\n\r\n',
+  );
+  final incoming = StreamIterator<Uint8List>(socket);
+  // It answers with a head alone, and nothing more until it's asked.
+  var head = '';
+  while (!head.endsWith('\r\n\r\n')) {
+    if (!await untilDone(incoming.moveNext(), 'the tunnel to open')) {
+      throw StateError('the proxy ended the connection, no tunnel open');
+    }
+    head += latin1.decode(incoming.current);
+  }
+  Stream<Uint8List> rest() async* {
+    while (await incoming.moveNext()) {
+      yield incoming.current;
+    }
+  }
+
+  Socket? tunnel = SocketBringing(socket, rest());
+  return HttpClient()
+    ..connectionFactory = (_, _, _) async {
+      final held = tunnel ?? (throw StateError('the tunnel is in use'));
+      tunnel = null;
+      return ConnectionTask.fromSocket(Future.value(held), held.destroy);
+    };
 }
 
 /// Opens a tunnel to [target], a `host:port`, through the proxy on
