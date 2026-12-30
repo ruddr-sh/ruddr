@@ -2488,6 +2488,9 @@ Future<Serverpod> _start(
   unawaited(projectDeletes.start());
   // Its tails tell each turn that ended short.
   unawaited(autoResume.start());
+  // A tail that opened tells it once, and a device's chat waits for that
+  // word (S991): nothing is awaited from here to the rows.
+  chatModels.start();
   chatList.start();
   // How far what was said in each chat is kept, which a Find waits for; each
   // is brought up to now once the rows say which chat is the latest.
@@ -2519,8 +2522,6 @@ Future<Serverpod> _start(
   );
   await settingsFollow.start();
   pod.experimental.shutdownTasks.addTask('Settings', settingsFollow.stop);
-  // After the rows, the decisions, the state and the threads it follows.
-  chatModels.start();
   // Each chat's record, read for its artifacts in the background (S113),
   // as its Pages reads and keeps it.
   chatList.readArtifacts();

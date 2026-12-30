@@ -68,6 +68,7 @@ final class PlanWorld {
     required DateTime Function() now,
     Map<String, Object?>? Function(int subscription)? readsShow,
     Future<SubscriptionPlan?> Function()? loginPlan,
+    Future<void> Function()? meanwhile,
   }) async {
     final machine = await MachineWorld.start(
       now: now,
@@ -82,8 +83,9 @@ final class PlanWorld {
       askIn: (chatId) =>
           decisions.chats.agents.chat(chatId)?.coordinatorChatId ?? chatId,
     );
-    questions.start();
     addTearDown(questions.close);
+    await meanwhile?.call();
+    questions.start();
     return (machine, questions);
   }
 
@@ -100,8 +102,12 @@ final class PlanWorld {
 
   /// Starts the machine, the subscriptions, the decisions and the
   /// questions again on the same rows and data, as a server that starts
-  /// again, its clock reading [now].
-  Future<void> startAgain({required DateTime Function() now}) async {
+  /// again, its clock reading [now]; [meanwhile] runs once the decisions take
+  /// your answers, before the questions start.
+  Future<void> startAgain({
+    required DateTime Function() now,
+    Future<void> Function()? meanwhile,
+  }) async {
     await questions.close();
     await machine.machine.close();
     await decisions.restart();
@@ -111,6 +117,7 @@ final class PlanWorld {
       subscriptions,
       now: now,
       loginPlan: _loginPlan,
+      meanwhile: meanwhile,
     );
     machine = startedMachine;
     questions = startedQuestions;

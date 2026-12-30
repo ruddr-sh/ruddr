@@ -4,6 +4,7 @@ import 'package:ruddr_server/src/chats/chat_models.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:test/test.dart';
 
+import '../hc/support/waits.dart' show until;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
 import 'support/compaction_world.dart' show claudePrompt, claudeReply;
@@ -214,6 +215,78 @@ void main() {
               );
             });
           });
+        },
+      );
+
+      group(
+        'Given a chat whose agent runs, its transcript still being read as the server starts, and an app that asks for the chats meanwhile,',
+        () {
+          late PauseWorld world;
+          late AgentView paused;
+          late ChatModels models;
+          late ModelStream stream;
+          Completer<void>? opens;
+
+          setUpAll(() async {
+            world = await PauseWorld.start(
+              builder,
+              tailPace: (chatId) => opens?.future,
+            );
+            String transcript;
+            (paused, transcript) = await world.pausedChat('asked-at-start');
+            opens = Completer();
+            await world.agents.resume(paused.chatId);
+            final resumed = await world.readyResumed(paused);
+            await world.labelSession(
+              resumed.id,
+              sessionId: 'asked-at-start',
+              path: transcript,
+            );
+            await until(
+              () => world.list.opening(paused.chatId),
+              what: 'the chat\'s transcript to be read',
+            );
+            // Not started yet, as while the server's start is on its way.
+            models = ChatModels(
+              agents: world.agents,
+              list: world.list,
+              transcripts: world.transcripts,
+            );
+            addTearDown(models.close);
+            stream = ModelStream(models.watch());
+            await pumpEventQueue();
+          });
+
+          group(
+            'when that read ends before the server follows what changes in the chats,',
+            () {
+              late ChatModel model;
+
+              setUpAll(() async {
+                opens!.complete();
+                await until(
+                  () => !world.list.opening(paused.chatId),
+                  what: 'the chat\'s transcript read',
+                );
+                models.start();
+                model = await stream.modelOf(paused.chatId);
+              });
+
+              test('then the app has the chat, with what its agent said.', () {
+                expect(
+                  [
+                    for (final item in model.turn.items)
+                      if (item.kind == ChatItemKind.assistantText) item.text,
+                  ],
+                  ['Ready.'],
+                );
+              });
+
+              test('then it hears the server is caught up with it.', () {
+                expect(model.caughtUp, isTrue);
+              });
+            },
+          );
         },
       );
     },

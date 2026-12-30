@@ -195,8 +195,10 @@ final class ChatModels {
   final _chatOfAgent = <String, int>{};
 
   /// Follows what changes in the chats, once for every device. Call it
-  /// once its sources started.
+  /// before the rows' tails open, whose first words a device's stream waits
+  /// for ([_Client._buildOnce]): each stream begins only from here on (S991).
   void start() {
+    if (_following.isCompleted) return;
     _subscriptions
       ..add(list.changes.listen(_onRow))
       ..add(list.tailEvents.listen(_onTail))
@@ -322,10 +324,15 @@ final class ChatModels {
         }
       }),
     );
+    _following.complete();
   }
+
+  /// Done once it follows what changes ([start]), or closed first.
+  final _following = Completer<void>();
 
   Future<void> close() async {
     _closed = true;
+    if (!_following.isCompleted) _following.complete();
     for (final client in [..._clients]) {
       client._close();
     }
@@ -356,8 +363,9 @@ final class ChatModels {
   /// and a slow network brings the chats sooner without them (S617).
   /// No event of a chat comes before its model, and none of it after it
   /// went (`gone`). While the server starts, the stream waits for the
-  /// chats' rows; if the server stops first, it ends with no error, for
-  /// the app to open it again.
+  /// chats' rows, and for what changes in them to be followed ([start]): a
+  /// change told before then is one it reads. If the server stops first, it
+  /// ends with no error, for the app to open it again.
   /// [view], the device's largest view of a chat, joins the views each
   /// chat's fill fills while the stream is open (A170; [ChatViews]).
   /// [app], the paired app whose stream it is (Pairing.appOf), takes the
@@ -395,6 +403,7 @@ final class ChatModels {
         try {
           if (!agents.isLoaded) await agents.loaded;
           await list.ready;
+          await _following.future;
         } on AgentException {
           // The server stopped before it read the rows.
           if (!cancelled) await controller.close();

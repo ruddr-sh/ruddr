@@ -298,6 +298,57 @@ void main() {
       );
 
       group(
+        'Given Second, added with no plan, whose question of its plan waits for you in a coordinator\'s chat,',
+        () {
+          late PlanWorld world;
+          late int second;
+
+          setUp(() async {
+            world = await PlanWorld.start(builder, now: () => now);
+            second = (await world.subscriptions.add('Second', token)).id!;
+            world.machine.limits(
+              await world.chatOn(second),
+              readingOf(DateTime.utc(2026, 11, 27, 9), weekUsed: 20),
+            );
+            await until(
+              () => world.subscriptions.byId(second)?.planQuestionId != null,
+              what: 'its question kept',
+            );
+          });
+
+          group(
+            'when the server starts again, and you answer Max while it still starts,',
+            () {
+              setUp(() async {
+                await world.startAgain(
+                  now: () => now,
+                  meanwhile: () => world.decisions.decisions.answer(
+                    world.question('p1')!.id!,
+                    version: 1,
+                    options: ['B'],
+                  ),
+                );
+                await until(
+                  () => world.subscriptions.byId(second)?.plan != null,
+                  what: 'Second\'s plan',
+                );
+              });
+
+              test('then Second is on Max, and its question settled.', () {
+                expect(
+                  [
+                    world.subscriptions.byId(second)?.plan,
+                    world.question('p1')?.state,
+                  ],
+                  [SubscriptionPlan.max, DecisionState.settled],
+                );
+              });
+            },
+          );
+        },
+      );
+
+      group(
         'Given Second and Third, added with no plan, in a coordinator\'s project, and Second\'s first reading, at 09:00, from the terminal of a chat the server doesn\'t have, so no question of its plan could open,',
         () {
           late PlanWorld world;
