@@ -766,10 +766,20 @@ final class ChatModels {
     );
   }
 
-  /// Chat [chatId]'s map, one read for all who ask at once, after the one
-  /// under way (S119): what a chat's stream tells of it too.
+  /// Chat [chatId]'s map as its agent goes on, one read for all who ask at
+  /// once, after the one under way (S119): what a chat's stream tells of it
+  /// too.
   Future<ChatMap> readMap(int chatId) async =>
       (await _mapsOf(chatId).next()).value.map;
+
+  /// Chat [chatId]'s map as a device opens it
+  /// ([TranscriptService.mapOpens]).
+  Future<_Seen<({ChatMap map, MapRead read, Duration took})>> _openedMap(
+    int chatId,
+  ) {
+    transcripts.mapOpens(chatId);
+    return _mapsOf(chatId).next();
+  }
 
   /// Chat [chatId]'s map's reads, each with how it went (S342).
   _Reads<({ChatMap map, MapRead read, Duration took})> _mapsOf(int chatId) =>
@@ -3403,7 +3413,7 @@ final class _ModelReads {
         ChatModels._timed(
           clock,
           BuildPart.map,
-          () => models._mapsOf(chatId).next(),
+          () => models._openedMap(chatId),
         ).then((map) {
           clock?.mapRead(map.value.read, map.value.took);
           return _Part(chatId, _Kind.map, map.seq, map.value.map);

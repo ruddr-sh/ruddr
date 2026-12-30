@@ -232,7 +232,9 @@ final class ChatStreams {
         if (cancelled) return;
         final ChatMap now;
         try {
-          now = await (models?.readMap(chatId) ?? transcripts.map(chatId));
+          now =
+              await (models?.readMap(chatId) ??
+                  transcripts.mapRead(chatId).then((read) => read.map));
         } on Object catch (error) {
           _log('could not read chat $chatId\'s map: $error');
           return;
@@ -331,6 +333,7 @@ final class ChatStreams {
         );
         // The map as the stream begins, which its `map` events tell the
         // changes of (S119).
+        transcripts.mapOpens(chatId);
         readMap();
         // The chat's draft, each time a write or clear stores it (§6).
         subscriptions.add(

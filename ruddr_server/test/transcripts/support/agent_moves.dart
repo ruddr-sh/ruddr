@@ -152,6 +152,14 @@ final class AgentMoves {
     }
   }
 
+  /// A server started now on the maps its own keeps, stopped after the test
+  /// or group that started it.
+  TranscriptService startedNow() {
+    final started = _another(onItsMaps: true);
+    addTearDown(started.close);
+    return started;
+  }
+
   /// The path of [session]'s file.
   String pathOf(String session) => '$folder/$session.jsonl';
 

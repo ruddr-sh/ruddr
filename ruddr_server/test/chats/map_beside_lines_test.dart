@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/transcripts/file_tail.dart';
 import 'package:test/test.dart';
@@ -6,7 +8,8 @@ import '../hc/support/waits.dart' as waits;
 import '../integration/test_tools/serverpod_test_tools.dart';
 import '../team/support/team_support.dart' show Teammate;
 import '../transcripts/support/counted_reads.dart';
-import '../transcripts/support/fixtures.dart' show appendLines;
+import '../transcripts/support/fixtures.dart'
+    show appendLines, scratchFolder, writeLines;
 import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/link_lines.dart' show claudeOutput, claudeToolUse;
@@ -101,6 +104,53 @@ void main() {
                 },
               );
             },
+          );
+        },
+      );
+
+      test(
+        'Given a chat of two sessions, each a message and its reply, held by the desktop, then the first one\'s transcript taken away, '
+        'when the phone connects and takes its model whole, '
+        'then its map counts the second\'s two messages alone (S922).',
+        () async {
+          final world = await ModelWorld.start(sessionBuilder);
+          final chat = await world.chatWith('app', [
+            claudePrompt('p1', 'Plan the harbor.', at),
+            claudeReply('r1', 'Planned.', at, tokens: 40000),
+            claudeTurnEnd('e1', at),
+          ], last: 'Planned.');
+          final later = at.add(const Duration(minutes: 5));
+          final second = '${(await scratchFolder()).path}/second.jsonl';
+          await writeLines(second, [
+            claudePrompt('p2', 'Plan the tides.', later),
+            claudeReply('r2', 'All planned.', later, tokens: 40000),
+            claudeTurnEnd('e2', later),
+          ]);
+          await world.chats.labelSession(
+            chat.agent.id,
+            sessionId: 'second',
+            path: second,
+            source: 'clear',
+            at: later.millisecondsSinceEpoch,
+          );
+          await waits.until(
+            () =>
+                world.chats.list.rowOf(chat.chatId)?.latestMessage ==
+                'All planned.',
+            what: 'the row to read "All planned."',
+          );
+          await world.wholeModelOf(world.watch(), chat.chatId);
+          final rows = await world.chats.transcripts.transcriptsOf(chat.chatId);
+          await File(rows.first.path).delete();
+
+          final model = await world.wholeModelOf(world.watch(), chat.chatId);
+
+          expect(
+            model.map.stretches.fold<int>(
+              0,
+              (sum, stretch) => sum + stretch.messages,
+            ),
+            2,
           );
         },
       );
