@@ -252,7 +252,7 @@ final class ServerBackend implements Backend {
   final _screens = <int, String>{};
 
   /// Tells the rail's rows that a screen changed.
-  final _screensChanged = StreamController<void>.broadcast(sync: true);
+  final _screensChanged = StreamController<int>.broadcast(sync: true);
 
   /// The projects as the app shows them, in the order they were made: as
   /// the server last listed them ([_listed]), each as its stream last told
@@ -413,7 +413,6 @@ final class ServerBackend implements Backend {
       }
       final again = resync || relisted;
       relisted = false;
-      made.removeWhere((chat, _) => !rows.containsKey(chat));
       listener.add(
         ChatListing([
           for (final row in rows.values) chatFor(row),
@@ -450,13 +449,25 @@ final class ServerBackend implements Backend {
                     for (final row in event.rows ?? const <wire.ChatListRow>[])
                       row.chatId: _seenIn(row),
                   });
+                made.removeWhere((chat, _) => !rows.containsKey(chat));
               case wire.ChatListEventKind.added ||
                   wire.ChatListEventKind.changed:
-                final row = event.row;
-                if (row == null) return;
-                rows[row.chatId] = _seenIn(row);
+                final told = event.row;
+                if (told == null) return;
+                final row = _seenIn(told);
+                final had = made[row.chatId]?.$4;
+                rows[row.chatId] = row;
+                // One that draws as it did moves none of the list (A653).
+                if (listed &&
+                    !relisted &&
+                    had != null &&
+                    identical(chatFor(row), had)) {
+                  _rows[row.chatId] = row;
+                  return;
+                }
               case wire.ChatListEventKind.removed:
                 rows.remove(event.chatId);
+                made.remove(event.chatId);
               // What each agent can do, as the stream opens (A621), or told anew
               // (S534): no chat's row moved.
               case wire.ChatListEventKind.agents:
@@ -487,7 +498,14 @@ final class ServerBackend implements Backend {
           onError: listener.addError,
           onDone: ends,
         );
-    final screens = _screensChanged.stream.listen((_) => list());
+    // Its row reads what its agent's screen shows where that waits on you
+    // alone, an agent's dialog or a stop: else none of the list moves (A653).
+    final screens = _screensChanged.stream.listen((chat) {
+      final (row, _, project, had) = made[chat] ?? (null, null, null, null);
+      if (row == null || had == null) return;
+      if (_showsScreen(had)) return list();
+      made[chat] = (row, _screens[chat], project, had);
+    });
     final projects = _projectsChanged.stream.listen((_) => list());
     final described = _agentsRead.stream.listen((_) => list());
     final seens = _seenChanged.stream.listen((chat) {
@@ -964,6 +982,7 @@ final class ServerBackend implements Backend {
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
     ChatId? Function()? opens,
+    ValueListenable<bool>? rests,
   }) {
     // Each chat's state as it last stood, which its changes fold into, and
     // what each chat's results answered their calls with, which a team
@@ -975,41 +994,45 @@ final class ServerBackend implements Backend {
     final told = _asTold;
     List<ChatModelChange> changesOf(wire.ChatModelEvent event) =>
         _modelChangesOf(event, states: states, answers: answers);
-    final live = _watched<ChatModelChange>(() {
-      final again = opened++ > 0;
-      return _api
-          // It takes each record as its card reads it, and what moves of it
-          // (S527; chat-open/p2 A): a record's own read brings the rest as
-          // it opens.
-          .watchModels(
-            view == null ? null : wireChatViewOf(view),
-            cards: true,
-            holds: switch (holds?.call()) {
-              final marks? => [
-                for (final MapEntry(key: chat, value: mark) in marks.entries)
-                  wire.HeldChat(chatId: chat.value, mark: mark),
-              ],
-              null => null,
-            },
-          )
-          .expand((event) {
-            if (again && event.kind == wire.ChatModelEventKind.listed) {
-              _tellShows();
-            }
-            told?.heard(event);
-            final changes = changesOf(event);
-            return switch ((event.chatId, event.mark)) {
-              (final chat?, final mark?) => [
-                ChatMarked(
-                  ChatId(chat),
-                  mark.isEmpty ? null : mark,
-                  changes: changes,
-                ),
-              ],
-              _ => changes,
-            };
-          });
-    }, dropped: () => const ChatModelsDropped());
+    final live = _watched<ChatModelChange>(
+      () {
+        final again = opened++ > 0;
+        return _api
+            // It takes each record as its card reads it, and what moves of it
+            // (S527; chat-open/p2 A): a record's own read brings the rest as
+            // it opens.
+            .watchModels(
+              view == null ? null : wireChatViewOf(view),
+              cards: true,
+              holds: switch (holds?.call()) {
+                final marks? => [
+                  for (final MapEntry(key: chat, value: mark) in marks.entries)
+                    wire.HeldChat(chatId: chat.value, mark: mark),
+                ],
+                null => null,
+              },
+            )
+            .expand((event) {
+              if (again && event.kind == wire.ChatModelEventKind.listed) {
+                _tellShows();
+              }
+              told?.heard(event);
+              final changes = changesOf(event);
+              return switch ((event.chatId, event.mark)) {
+                (final chat?, final mark?) => [
+                  ChatMarked(
+                    ChatId(chat),
+                    mark.isEmpty ? null : mark,
+                    changes: changes,
+                  ),
+                ],
+                _ => changes,
+              };
+            });
+      },
+      dropped: () => const ChatModelsDropped(),
+      rests: rests,
+    );
     final kept = _keptChats;
     _keptChats = null;
     return kept == null
@@ -1510,6 +1533,12 @@ final class ServerBackend implements Backend {
     );
   }
 
+  /// Whether [chat], as its row reads, shows what its agent's screen does
+  /// ([chatOf]).
+  static bool _showsScreen(Chat chat) =>
+      chat.stop != null ||
+      chat.approvals.any((approval) => approval.kind == ApprovalKind.dialog);
+
   /// Keeps [text] as what [chat]'s agent's screen shows, or forgets it,
   /// unless it's on its way, as [follows] says (S511): the one held stands
   /// until its own change comes.
@@ -1520,7 +1549,7 @@ final class ServerBackend implements Backend {
     } else {
       _screens[chat] = text;
     }
-    _screensChanged.add(null);
+    _screensChanged.add(chat);
   }
 
   /// [chat]'s agent's terminal, as the rows last named it, or as its launch
@@ -6621,7 +6650,8 @@ final class ServerBackend implements Backend {
   }
 
   /// What [open] opens, opened again as it drops ([reconnecting]), with
-  /// this backend's waits and reach: the server's refusal that ends it told
+  /// this backend's waits and reach, and none while [rests] is true: the
+  /// server's refusal that ends it told
   /// as [Refused], in its words, as every call's is ([refusedOf]), so that
   /// a view that waits on it says why, and offers to read again only where
   /// that can help (A132).
@@ -6629,6 +6659,7 @@ final class ServerBackend implements Backend {
     Stream<T> Function() open, {
     T Function()? dropped,
     bool Function(T event)? last,
+    ValueListenable<bool>? rests,
   }) => _refusedOn(
     reconnecting(
       open,
@@ -6637,6 +6668,7 @@ final class ServerBackend implements Backend {
       repaired: _repaired,
       dropped: dropped,
       last: last,
+      rests: rests,
     ),
   );
 

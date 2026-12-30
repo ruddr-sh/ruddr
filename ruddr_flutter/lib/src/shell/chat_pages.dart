@@ -34,7 +34,7 @@ import 'chat_draws.dart';
 import 'chat_links.dart';
 import 'project_kept.dart';
 import 'chat_models.dart'
-    show chatDecisionProvider, liveChatModelProvider, liveChatModelsProvider;
+    show chatDecisionProvider, liveChatModelProvider, modelPagesProvider;
 import 'decisions_state.dart';
 import 'list_spots.dart';
 import 'find_field.dart';
@@ -245,10 +245,10 @@ class _PageIds {
 /// (A138), in the order they were opened.
 final _heldPageIdsProvider = Provider.autoDispose.family<_PageIds, ProjectId>(
   (ref, project) => ref.watch(
-    liveChatModelsProvider.select(
-      (models) => _PageIds([
-        for (final model in models.values)
-          for (final MapEntry(key: id, value: state) in model.pages.entries)
+    modelPagesProvider.select(
+      (held) => _PageIds([
+        for (final (_, pages) in held)
+          for (final MapEntry(key: id, value: state) in pages.entries)
             if (state.page.project == project) id,
       ]),
     ),

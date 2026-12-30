@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/acts.dart' show Acts;
@@ -372,8 +373,9 @@ class _ModelTrails extends FakeBackend {
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
     ChatId? Function()? opens,
+    ValueListenable<bool>? rests,
   }) => super
-      .watchModels(view: view, holds: holds, opens: opens)
+      .watchModels(view: view, holds: holds, opens: opens, rests: rests)
       .where(
         (change) =>
             !(trails &&

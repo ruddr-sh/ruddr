@@ -24,6 +24,7 @@ import 'draft_sync.dart';
 import 'chat_models.dart';
 import 'kept_boxes.dart';
 import 'kept_sends.dart';
+import 'left_kept.dart';
 import 'send_to.dart';
 import 'new_chat.dart';
 import 'open_chat.dart';
@@ -315,8 +316,9 @@ class _Landing {
 /// Whether [item] is a message of yours on its way from this window.
 bool _onItsWay(ThreadItem item) => item is YourMessage && item.sending != null;
 
-/// Each of the chats' threads as it last stood once read, for the window's
-/// life, which it opens from as it opens again (A425).
+/// Each of the chats' threads as it last stood once read, which it opens
+/// from as it opens again (A425), until the window lets go of the one you
+/// left longest ago ([LeftKept]).
 final threadsKeptProvider = Provider<Map<ChatThreadId, Thread>>((_) => {});
 
 /// The threads you started from this window, each with what you started
@@ -770,6 +772,17 @@ class ThreadNotifier extends Notifier<Thread> {
       listenSelf((_, now) {
         if (now.loaded && now.ended == null) keptAll[thread] = now;
       });
+      final place = (chat: chat, thread: thread);
+      final all = ref.read(leftKeptProvider)..opened(place);
+      ref.onDispose(() {
+        if (keptAll[thread] case final left?) {
+          all.left(
+            place,
+            bytes: bytesOfItems(left.items),
+            go: () => keptAll.remove(thread),
+          );
+        }
+      });
       if (kept != null && started == null) {
         final standing = [
           for (final item in kept.items)
@@ -818,7 +831,8 @@ class ThreadNotifier extends Notifier<Thread> {
     // The chat's model, as the window's one store keeps it (A131), is what
     // the thread draws: it opens from it at once, where you left it, and
     // follows what the store takes after it. Nothing is read as it opens.
-    final models = ref.read(chatModelsProvider.notifier);
+    final models = ref.read(chatModelsProvider.notifier)..opens(chat);
+    ref.onDispose(() => models.closes(chat));
     final follows = models.changesOf(chat).listen((change) {
       switch (change) {
         case ChatThreadChanged(change: final changed):
@@ -985,6 +999,10 @@ class ThreadNotifier extends Notifier<Thread> {
       started: true,
     );
     final keptPage = left?.page;
+    _readsAt = switch (left) {
+      ChatLeft(place: final place?, at: final at?) => (place: place, at: at),
+      _ => null,
+    };
     if (keptPage == null) {
       // Where you stood, kept with none of the thread, opens it from its
       // turn (A263).
@@ -1069,6 +1087,17 @@ class ThreadNotifier extends Notifier<Thread> {
   /// the page before it ends, and how its turns stand as it begins. What
   /// the window keeps of the thread begins at one of them (L191).
   final _pageStarts = <String, (String?, PageLead?)>{};
+
+  /// Where the chat's view opens though the thread holds none of it, the
+  /// window having let it go since you left ([LeftKept]): it's read again
+  /// there ([openAt]), once.
+  ({ThreadPlace place, DateTime at})? takeReadsAt() {
+    final reads = _readsAt;
+    _readsAt = null;
+    return reads;
+  }
+
+  ({ThreadPlace place, DateTime at})? _readsAt;
 
   /// Where the chat's view stands, as it last said ([placeIs]), or as the
   /// window kept it as the thread opened: where a view opens.

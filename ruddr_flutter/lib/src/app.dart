@@ -6,6 +6,7 @@ import 'backend/backend.dart' show backendProvider, rootReadsProvider;
 import 'phone/phone_shell.dart';
 import 'shell.dart';
 import 'shell/account.dart' show accountAtFrontProvider;
+import 'shell/app_rests.dart';
 import 'shell/draft_sync.dart' show boxDraftsProvider;
 import 'shell/calls.dart';
 import 'shell/chat_models.dart';
@@ -101,6 +102,8 @@ class _Frame extends HookConsumerWidget {
     // What you're in stays in front as the window changes size, and the keys
     // with it (A543).
     useFrameChange(context, ref, reads: reads);
+    // Nobody seeing its window, Ruddr rests (A653).
+    useAppRests(ref);
     final formFactor = FormFactor.of(context);
     final frame = switch (formFactor) {
       FormFactor.phone => const PhoneShell(),

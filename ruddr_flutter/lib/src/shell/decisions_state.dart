@@ -19,7 +19,7 @@ import '../model/quoted_words.dart';
 import '../model/shortcuts.dart' show MessageChip, trimmedWithChips;
 import '../widgets/held_here.dart';
 import 'chat_find_state.dart' show chatFindProvider;
-import 'chat_models.dart' show chatModelsProvider, liveChatModelsProvider;
+import 'chat_models.dart' show chatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart'
     show
@@ -1243,7 +1243,7 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     }
 
     ref.listen(agentPagesProvider, (_, _) => heldAnew());
-    ref.listen(liveChatModelsProvider, (_, _) => heldAnew());
+    ref.listen(heldPagesProvider, (_, _) => heldAnew());
     // Nor is a page's question a decision alone (L56): one opened before the
     // lists had it, as a notification that starts Ruddr opens it, goes to its
     // page once they do ([_onItsPage]).
@@ -1336,14 +1336,15 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     if (state[owner] == shown) _put(owner, was);
   }
 
-  /// [panel] with the page it holds under Code once its row says it's a
-  /// review, which is never a page (A156); else as it is.
+  /// [panel] with the page it holds under Code once its row, as it's told
+  /// ([pageRowTold]), says it's a review, which is never a page (A156); else as
+  /// it is.
   SidePanel _asCode(SidePanel panel) {
     final page = panel.agentPage;
     if (page == null) return panel;
     // A review no chat holds stands where its PR's row opened it, in no
     // chat's panel (S567).
-    return switch (ref.read(agentPageProvider(page))) {
+    return switch (pageRowTold(ref.read, page)) {
       AgentPage(review: true, chat: _?) => panel._reviewToCode(),
       _ => panel,
     };

@@ -9,9 +9,9 @@ import 'server_backend_test.dart'
     show backendOver, heard, searchRow, snapshotOf;
 
 // A131: a chat whose row didn't change is the chat the app had, so that what
-// draws it, as its kept view coming back, builds none of it anew; A181: as
-// does a row the server tells again as it was, and one whose seenAt alone
-// moved draws as it did.
+// draws it, as its kept view coming back, builds none of it anew; A181: one
+// whose seenAt alone moved draws as it did; A653: a row the server tells again
+// as it was moves none of the list.
 
 void main() {
   test(
@@ -48,11 +48,12 @@ void main() {
   );
   test('Given the server listing Search and Retry fix, '
       "when it tells Search's row again as it was, "
-      "then the app's list holds the Search it had.", () async {
+      'then the app lists its chats no second time (A653).', () async {
     final api = FakeApi();
     final lists = heard(backendOver(api).watchChats());
     await pumpEventQueue();
     await api.list(snapshotOf([searchRow(), retryFixRow()]));
+    final before = lists.length;
 
     await api.list(
       wire.ChatListEvent(
@@ -61,14 +62,7 @@ void main() {
       ),
     );
 
-    final [..., before, after] = lists;
-    expect(
-      identical(
-        before.singleWhere((each) => each.id == ChatState.search.id),
-        after.singleWhere((each) => each.id == ChatState.search.id),
-      ),
-      isTrue,
-    );
+    expect((before: before, after: lists.length), (before: 1, after: 1));
   });
 
   test(

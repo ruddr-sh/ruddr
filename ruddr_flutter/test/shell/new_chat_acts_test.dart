@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -458,7 +459,8 @@ class _ModelsTrail extends FakeBackend {
     LargestChatView? view,
     Map<ChatId, String> Function()? holds,
     ChatId? Function()? opens,
+    ValueListenable<bool>? rests,
   }) => super
-      .watchModels(view: view, holds: holds, opens: opens)
+      .watchModels(view: view, holds: holds, opens: opens, rests: rests)
       .where((change) => !(trails && change is ChatModelWhole));
 }

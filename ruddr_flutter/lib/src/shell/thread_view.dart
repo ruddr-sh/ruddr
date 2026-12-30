@@ -1257,6 +1257,19 @@ class _Thread extends HookConsumerWidget {
       if (placeOf(laid.value, to) case final place?) land(place, to);
     }
 
+    // Opened where you left it, what stood there let go since, it's read
+    // again there (A653).
+    useEffect(() {
+      final reads = ref.read(threadProvider(chat).notifier).takeReadsAt();
+      if (reads case (:final place, :final at)?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!context.mounted) return;
+          goTo(at, item: place.at!, edge: place.edge);
+        });
+      }
+      return null;
+    }, const []);
+
     // In the frame that draws another part of the chat, or what came in
     // below what it drew, the view stands where it belongs before anything
     // is painted (A106): on the piece it went to, once what it opened at

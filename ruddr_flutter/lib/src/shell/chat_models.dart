@@ -10,13 +10,15 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart';
 import '../model/chat_map.dart';
 import '../model/chat_model.dart';
-import '../model/chat_order.dart';
 import '../model/decision.dart';
+import '../model/growing_turn.dart';
 import '../model/page.dart';
 import '../model/thread.dart';
-import 'chat_acts.dart' show heardFreshLines;
+import 'app_rests.dart';
+import 'chat_acts.dart' show freshActs, heardFreshLines;
 import 'chat_view_size.dart';
 import 'draft_sync.dart';
+import 'left_kept.dart';
 import 'new_chat.dart' show NewChat, newChatProvider;
 import 'open_chat.dart';
 import 'staged.dart';
@@ -117,27 +119,35 @@ class _Current extends Notifier<Set<ChatId>> {
       state = {if (chat != null && state.contains(chat)) chat};
 }
 
-/// The models the stream keeps current, by their chats: the store's, but
-/// one read by itself as its chat opened, an archived chat's or one the
-/// stream hasn't brought yet, whose pages and decisions stand as they did
-/// then (A138).
-final liveChatModelsProvider = Provider<Map<ChatId, ChatModel>>((ref) {
-  final models = ref.watch(chatModelsProvider);
+/// [chat]'s model while the stream keeps it current: null for one read by
+/// itself as its chat opened, an archived chat's or one the stream hasn't
+/// brought yet, whose pages and decisions stand as they did then (A138).
+final liveChatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>((
+  ref,
+  chat,
+) {
   final store = ref.read(chatModelsProvider.notifier);
-  return models.keys.every(store._listed.contains)
-      ? models
-      : {
-          for (final MapEntry(:key, :value) in models.entries)
-            if (store._listed.contains(key)) key: value,
-        };
+  return ref.watch(
+    chatModelsProvider.select(
+      (models) => store._listed.contains(chat) ? models[chat] : null,
+    ),
+  );
 });
 
-/// [chat]'s model while the stream keeps it current
-/// ([liveChatModelsProvider]); null while it doesn't, as for an archived
-/// chat.
-final liveChatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
-  (ref, chat) =>
-      ref.watch(liveChatModelsProvider.select((models) => models[chat])),
+/// The pages each live model holds ([ChatModel.pages]), by their chats in the
+/// models' order: told again only as one of them changes, never as a chat's
+/// lines come (A653).
+final modelPagesProvider = Provider<List<(ChatId, Map<PageId, ChatPageState>)>>(
+  (ref) {
+    final store = ref.read(chatModelsProvider.notifier);
+    ref.watch(chatModelsProvider.select((_) => store._pagesTold));
+    return [
+      for (final MapEntry(key: chat, value: model)
+          in ref.read(chatModelsProvider).entries)
+        if (model.pages.isNotEmpty && store._listed.contains(chat))
+          (chat, model.pages),
+    ];
+  },
 );
 
 /// Where you left a chat (L191): the part of its thread its view drew from
@@ -146,10 +156,15 @@ final liveChatModelProvider = Provider.autoDispose.family<ChatModel?, ChatId>(
 /// stands with it (A263).
 @immutable
 class ChatLeft {
-  const ChatLeft(this.page, this.place);
+  const ChatLeft(this.page, this.place, {this.at});
 
   final ThreadPage? page;
   final ThreadPlace? place;
+
+  /// When what stood at the view's foot came, once the part of the thread
+  /// that held it was let go ([LeftKept]), which is read again there as the
+  /// chat opens; null for none let go.
+  final DateTime? at;
 }
 
 /// What the pages of a chat's history you read hold, which its model
@@ -232,34 +247,50 @@ Records recordsOf(Iterable<ThreadItem> items) {
   return (decisions: decisions, pages: pages);
 }
 
-/// Tells [acts] the pages and the decisions' views as [models] hold them
-/// ([chatPageActs], [chatDecisionViewActs]; A519), a model the window no
-/// longer holds having nothing to wait for: as an act on them is made, so
-/// that it knows what they hold, and as they change while one is on its way.
-void heardChatPages(Acts acts, Map<ChatId, ChatModel> models) {
-  acts
-    ..heard(
-      chatPageActs,
-      [for (final model in models.values) ...model.pages.values],
-      (held) => held.page.id,
-      absentBrings: true,
-    )
-    ..heard(
-      chatDecisionViewActs,
-      [
-        for (final model in models.values)
-          for (final MapEntry(key: id, value: held) in model.decisions.entries)
-            (id: id, view: held.view),
-      ],
-      (held) => held.id,
-      absentBrings: true,
-    );
-}
+/// What tells your acts each kind of thing the chats' models hold, as
+/// [models] hold them: as an act on it is made, so that it knows what they
+/// hold ([Acts.toldBy]), and as they change while one is on its way (A425,
+/// A519, A653). An answer stands on a chat's card until the chat's model
+/// tells it, whichever of it and the decisions' list comes first; a model the
+/// window no longer holds has nothing to wait for.
+final _tells =
+    <ActsOn<Object>, void Function(Acts acts, Map<ChatId, ChatModel> models)>{
+      chatThreadActs: (acts, models) => acts.heard(chatThreadActs, [
+        for (final model in models.values) ...model.threads,
+      ], (thread) => thread.id),
+      chatDecisionActs: (acts, models) => acts.heard(
+        chatDecisionActs,
+        [
+          for (final model in models.values)
+            for (final held in model.decisions.values) held.decision,
+        ],
+        (decision) => decision.id,
+        absentBrings: true,
+      ),
+      chatPageActs: (acts, models) => acts.heard(
+        chatPageActs,
+        [for (final model in models.values) ...model.pages.values],
+        (held) => held.page.id,
+        absentBrings: true,
+      ),
+      chatDecisionViewActs: (acts, models) => acts.heard(
+        chatDecisionViewActs,
+        [
+          for (final model in models.values)
+            for (final MapEntry(key: id, value: held)
+                in model.decisions.entries)
+              (id: id, view: held.view),
+        ],
+        (held) => held.id,
+        absentBrings: true,
+      ),
+      freshActs: heardFreshLines,
+    };
 
 class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
-  /// The models as the stream keeps them, told to your acts on the chats'
-  /// threads on their way as they change, as the server's word on what
-  /// they brought ([chatThreadActs]; A425).
+  /// The models as the stream keeps them, told to your acts on what they hold
+  /// that are on their way as they change, as the server's word on what they
+  /// brought ([_tells]; A425).
   @override
   set state(Map<ChatId, ChatModel> models) {
     final was = stateOrNull;
@@ -273,30 +304,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         !was.containsKey(started)) {
       ref.read(newChatProvider.notifier).modelCame(started);
     }
-    // Your acts on what the models hold hear each telling, so that one
-    // made later knows what they hold as it's made (A425).
     if (identical(was, models)) return;
-    final acts = ref.read(actsProvider.notifier)
-      ..heard(chatThreadActs, [
-        for (final model in models.values) ...model.threads,
-      ], (thread) => thread.id);
-    // An answer stands on a chat's card until the chat's model tells it,
-    // whichever of it and the decisions' list comes first; a model the
-    // window no longer holds has nothing to wait for.
-    acts.heard(
-      chatDecisionActs,
-      [
-        for (final model in models.values)
-          for (final held in model.decisions.values) held.decision,
-      ],
-      (decision) => decision.id,
-      absentBrings: true,
-    );
-    // The rest of what they hold is told only while an act touches it, and
-    // as one is made ([heardChatPages]).
-    if (acts.touchesAny(chatPageActs) ||
-        acts.touchesAny(chatDecisionViewActs)) {
-      heardChatPages(acts, models);
+    final acts = ref.read(actsProvider.notifier);
+    for (final MapEntry(key: on, value: tell) in _tells.entries) {
+      if (acts.touchesAny(on)) tell(acts, models);
     }
   }
 
@@ -330,6 +341,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// The chats the stream lists now.
   final _listed = <ChatId>{};
 
+  /// How often the pages the live models hold changed ([modelPagesProvider]).
+  var _pagesTold = 0;
+
   /// The chat open now, whose model the store reads by itself
   /// ([Backend.model]) when it's archived, since the stream lists no
   /// archived chat, or when others' models come ahead of its own (A455).
@@ -346,9 +360,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// ([ChatsListed.asKept]; A619).
   bool _asKept = false;
 
-  /// The chats whose model held is as the phone kept it: the one you open is
-  /// read by itself as one that hasn't come is.
-  final _fromCopy = <ChatId>{};
+  /// The chats whose model held is from before the server lists them: as the
+  /// phone kept it (A619), or as the stream left it as it dropped or rested
+  /// (A653). The one you open is read by itself as one that hasn't come is.
+  final _fromBefore = <ChatId>{};
 
   /// The chats whose model held was read by itself, since the stream last
   /// dropped, and hasn't come on it.
@@ -381,10 +396,23 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   Map<ChatId, ChatModel> build() {
     final changes = _changes = StreamController.broadcast(sync: true);
     ref.onDispose(changes.close);
+    final acts = ref.read(actsProvider.notifier);
+    for (final MapEntry(key: on, value: tell) in _tells.entries) {
+      acts.toldBy(on, () {
+        if (ref.mounted) tell(acts, state);
+      });
+    }
     _listing = null;
     _come.clear();
     // Before the stream opens, which names them: it holds no model yet.
     _marks.clear();
+    // While nobody can see the window, it hears nothing of the chats, and
+    // what it holds stands: they come again, by their marks, as you come
+    // back (A653).
+    final rests = ValueNotifier(ref.read(appRestsProvider));
+    ref
+      ..listen(appRestsProvider, (_, now) => rests.value = now)
+      ..onDispose(rests.dispose);
     // Its models' history above their turns fills this device's largest
     // view of a chat (A170).
     final heard = ref
@@ -393,6 +421,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           view: ref.read(largestChatViewProvider),
           holds: () => Map.of(_marks),
           opens: () => _opened?.chat,
+          rests: rests,
         )
         .listen(
           _take,
@@ -410,28 +439,13 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     ref.onDispose(heard.cancel);
     _listed.clear();
     _asKept = false;
-    _fromCopy.clear();
+    _fromBefore.clear();
     _modelReads.dropAll();
     _byThemselves.clear();
     _answers.clear();
     _fills.clear();
     _fillReads.dropAll();
     _leftReads.dropAll();
-    listenSelf((was, models) {
-      // A member's fill key that moved, its turn moving on or its view,
-      // lets go of the fill read for the key before, and of its read on
-      // its way (A170).
-      for (final MapEntry(key: chat, value: model) in models.entries) {
-        if (was?[chat]?.fillKey != model.fillKey) {
-          _fills.remove(chat);
-          _fillReads.drop(chat);
-        }
-      }
-      // A chat that leaves the list lets what its history held go.
-      if (was == null || was.keys.every(models.containsKey)) return;
-      _fills.removeWhere((chat, _) => !models.containsKey(chat));
-      ref.read(historyHeldProvider.notifier).keepOnly(models);
-    });
     ref.listen(_openedProvider, (_, opened) => _open(opened));
     // None is listed yet: what's open now is read as the list comes, an
     // archived one's as its row says so.
@@ -453,21 +467,21 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
       _modelReads.drop(was);
       _byThemselves.remove(was);
       _left.remove(was);
-      state = {...state}..remove(was);
+      _drop(was);
     }
     _opened = opened;
     _readOpened();
   }
 
   /// Reads the open chat's model by itself (`chat.model`) while the store
-  /// holds none, or holds it as the phone kept it (A619), and no read of it is
-  /// on its way: an archived chat's, which no stream brings (S154; A131), and
-  /// one others' models come ahead of, as when Ruddr starts on a slow network
-  /// (A455).
+  /// holds none, or holds it from before the server lists it ([_fromBefore]),
+  /// and no read of it is on its way: an archived chat's, which no stream
+  /// brings (S154; A131), and one others' models come ahead of, as when Ruddr
+  /// starts on a slow network (A455), or as you come back to it (A653).
   void _readOpened() {
     if (_opened case (:final chat, :final archived)?
         when (archived || _behindOthers(chat)) &&
-            (!state.containsKey(chat) || _fromCopy.contains(chat)) &&
+            (!state.containsKey(chat) || _fromBefore.contains(chat)) &&
             !_modelReads.reading(chat)) {
       unawaited(_readModel(chat));
     }
@@ -530,7 +544,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     if (!ref.mounted || !read.lands) return;
     read.end();
     final kept = state[chat];
-    if (kept != null && !_fromCopy.remove(chat)) return;
+    if (kept != null && !_fromBefore.remove(chat)) return;
     _byThemselves.add(chat);
     if (model.answerKey case final key?) {
       _answers[chat] = (key: key, kept: kept, copy: null);
@@ -539,8 +553,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _marks.remove(chat);
     _heardDraft(chat, model.draft);
     final held = _inPlaceOf(kept, model.copyWith(caughtUp: false));
-    state = {...state, chat: held};
+    _put(held);
     ref.read(_currentProvider.notifier).add(chat);
+    // What it read above its turn before the stream dropped comes on this one.
+    if (kept != null) _readComingAgain(chat);
     _changes.add(ChatModelWhole(held));
   }
 
@@ -563,10 +579,10 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   void _told(ChatId chat) {
     final current = ref.read(_currentProvider.notifier);
     if (_asKept) {
-      _fromCopy.add(chat);
+      _fromBefore.add(chat);
       current.remove(chat);
     } else {
-      _fromCopy.remove(chat);
+      _fromBefore.remove(chat);
       current.add(chat);
     }
   }
@@ -755,7 +771,63 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
 
   /// Keeps [left] as where you left [chat], while it's listed.
   void leave(ChatId chat, ChatLeft left) {
-    if (state.containsKey(chat)) _left[chat] = left;
+    if (!state.containsKey(chat)) return;
+    // Its place still to be read again stays so until its view moves on.
+    final was = _left[chat];
+    _left[chat] = was?.at != null && was!.place == left.place
+        ? ChatLeft(left.page, left.place, at: was.at)
+        : left;
+  }
+
+  /// How many threads draw each chat now.
+  final _drawn = <ChatId, int>{};
+
+  /// A thread draws [chat] from now on: it's none of those you left.
+  void opens(ChatId chat) {
+    _drawn[chat] = (_drawn[chat] ?? 0) + 1;
+    ref.read(leftKeptProvider).opened((chat: chat, thread: null));
+  }
+
+  /// A thread that drew [chat] goes: with none left, what's kept of it is of
+  /// a chat you left ([LeftKept]). Told right after, as no provider may be
+  /// read while one goes, nor is a chat another thread draws at once left.
+  void closes(ChatId chat) {
+    _drawn[chat] = (_drawn[chat] ?? 1) - 1;
+    scheduleMicrotask(() {
+      if (!ref.mounted || (_drawn[chat] ?? 0) > 0) return;
+      _drawn.remove(chat);
+      final held = ref.read(historyHeldProvider)[chat];
+      final bytes =
+          bytesOfItems(_left[chat]?.page?.items ?? const []) +
+          bytesOfItems(_fills[chat]?.fill.page.items ?? const []) +
+          bytesOfCard *
+              ((held?.decisions.length ?? 0) + (held?.pages.length ?? 0));
+      if (bytes == 0) return;
+      ref
+          .read(leftKeptProvider)
+          .left(
+            (chat: chat, thread: null),
+            bytes: bytes,
+            go: () => _forget(chat),
+          );
+    });
+  }
+
+  /// Lets go of what's kept of [chat]'s history, which you left, but for
+  /// where its view stood.
+  void _forget(ChatId chat) {
+    if (!ref.mounted) return;
+    _fills.remove(chat);
+    ref.read(historyHeldProvider.notifier).forget(chat);
+    if (_left[chat] case ChatLeft(:final page?, :final place, :final at)) {
+      _left[chat] = ChatLeft(
+        null,
+        place,
+        at:
+            page.items.where((item) => item.id == place?.at).firstOrNull?.at ??
+            at,
+      );
+    }
   }
 
   /// Keeps [place] as where [chat]'s view stands, while it's listed, with
@@ -763,7 +835,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// its thread, as its view last told it (A263).
   void stands(ChatId chat, ThreadPlace? place) {
     if (!state.containsKey(chat)) return;
-    _left[chat] = ChatLeft(_left[chat]?.page, place);
+    final was = _left[chat];
+    _left[chat] = ChatLeft(
+      was?.page,
+      place,
+      at: place == was?.place ? was?.at : null,
+    );
   }
 
   void _take(ChatModelChange change) {
@@ -782,7 +859,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         // back to or a notification's.
         _readOpened();
       case ChatModelWhole(model: final whole, :final asHeld):
-        _listed.add(whole.chat);
+        if (_listed.add(whole.chat)) _pagesTold++;
         // Its mark says nothing of what comes in its place: a server that
         // marks gives another, and one from before S643 gives none.
         if (asHeld.isEmpty) _marks.remove(whole.chat);
@@ -795,14 +872,14 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         }
         _heardDraft(model.chat, model.draft);
         _comingIn(model);
-        state = {...state, model.chat: model};
+        _put(model);
         _told(model.chat);
         told = ChatModelWhole(model);
         _comes(model.chat);
       // It stands as held (A460): its turn, its decisions and its pages are
       // what they were, and so is each part but those on their way.
       case ChatModelHeld(:final chat):
-        _listed.add(chat);
+        if (_listed.add(chat)) _pagesTold++;
         _heardDraft(chat, change.draft);
         _change(chat, (model) => _standing(model, change));
         _told(chat);
@@ -837,9 +914,9 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         _fills.remove(chat);
         _fillReads.drop(chat);
         _leftReads.drop(chat);
-        _fromCopy.remove(chat);
+        _fromBefore.remove(chat);
         ref.read(_currentProvider.notifier).remove(chat);
-        state = {...state}..remove(chat);
+        _drop(chat);
         // One gone as the listing goes on leaves it, as one whose model
         // the server couldn't build.
         if (_listing case final listing?) {
@@ -962,6 +1039,12 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
           (:final chat, archived: true)? => chat,
           _ => null,
         });
+        // Each model held is from before now, but an archived chat's, which
+        // no stream brings.
+        _fromBefore.addAll([
+          for (final chat in state.keys)
+            if (_opened != (chat: chat, archived: true)) chat,
+        ]);
         // A read on its way may not fit the models that come whole again.
         _fillReads.dropAll();
         _byThemselves.clear();
@@ -1051,7 +1134,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     _catching = true;
     try {
       if (kept != null && copy.firstOrNull is ChatModelHeld) {
-        state = {...state, chat: kept};
+        _put(kept);
       }
       copy.forEach(_take);
     } finally {
@@ -1090,9 +1173,40 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
   /// [chat]'s model with [change], once the store holds it, which the
   /// server tells what changed in it after it (S154).
   void _change(ChatId chat, ChatModel Function(ChatModel model) change) {
-    if (state[chat] case final model?) {
-      state = {...state, chat: change(model)};
+    if (state[chat] case final model?) _put(change(model));
+  }
+
+  /// Holds [model] as its chat's. A member's fill key that moved, its turn
+  /// moving on or its view, lets go of the fill read for the key before, and
+  /// of its read on its way (A170).
+  void _put(ChatModel model) {
+    final chat = model.chat;
+    final was = state[chat];
+    if (was?.fillKey != model.fillKey) {
+      _fills.remove(chat);
+      _fillReads.drop(chat);
     }
+    if (!identical(was?.pages, model.pages)) _pagesTold++;
+    state = {...state, chat: model};
+  }
+
+  /// Lets [chat]'s model go, and what its history held.
+  void _drop(ChatId chat) {
+    if (!state.containsKey(chat)) return;
+    _keepOnly({...state}..remove(chat));
+  }
+
+  /// Holds [models] alone of those held: a chat that leaves lets what its
+  /// history held go.
+  void _keepOnly(Map<ChatId, ChatModel> models) {
+    _pagesTold++;
+    _fills.removeWhere((chat, _) => !models.containsKey(chat));
+    final left = ref.read(leftKeptProvider);
+    for (final chat in state.keys) {
+      if (!models.containsKey(chat)) left.opened((chat: chat, thread: null));
+    }
+    state = models;
+    ref.read(historyHeldProvider.notifier).keepOnly(models);
   }
 
   /// The decisions and pages [was], [chat]'s model, held that [now] lets
@@ -1169,6 +1283,7 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
     final listing = _listing ?? const <ChatId>[];
     _listing = null;
     _come.clear();
+    _pagesTold++;
     _listed
       ..clear()
       ..addAll(listing);
@@ -1183,47 +1298,28 @@ class ChatModels extends Notifier<Map<ChatId, ChatModel>> {
         chat == opened?.chat &&
             (opened!.archived || _byThemselves.contains(chat));
     if (state.keys.every(stays)) return;
-    state = {
+    _keepOnly({
       for (final MapEntry(key: chat, value: model) in state.entries)
         if (stays(chat)) chat: model,
-    };
+    });
     _left.removeWhere((chat, _) => !state.containsKey(chat));
-    _fromCopy.removeWhere((chat) => !state.containsKey(chat));
+    _fromBefore.removeWhere((chat) => !state.containsKey(chat));
   }
 
-  /// [model] with [change], as the server's model takes it (S154): each
-  /// item in its turn replacing the one with its id, or where the chat's
-  /// transcript has it ([placeOf]; A544), above the messages queued now,
-  /// which stay last; those that went leaving it; and its draft, its map's
-  /// change and its history's expiry. A line of Ruddr's of a time before the
-  /// turn, as a thread's on a message far up, is its history's, and comes
-  /// with its page.
+  /// [model] with [change], as the server's model takes it (S154): its turn
+  /// with each item, which it puts in place as it's read ([GrowingTurn]);
+  /// and its draft, its map's change and its history's expiry.
   static ChatModel _changed(ChatModel model, ThreadChange change) {
-    final turn = model.turn;
-    final went = {...change.gone, ...change.pulled};
-    final items = [
-      for (final item in turn.items)
-        if (!went.contains(item.id)) item,
-    ];
-    final times = TimesHeld(items, atStart: turn.before == null);
-    for (final item in change.items) {
-      final at = items.indexWhere((each) => each.id == item.id);
-      if (at >= 0) {
-        items[at] = item;
-      } else if (!isRuddrs(item) || times.hold(item)) {
-        items.insert(placeOf(items, item), item);
-      }
-    }
+    final turns =
+        change.items.isNotEmpty ||
+        change.gone.isNotEmpty ||
+        change.pulled.isNotEmpty ||
+        change.answers.isNotEmpty;
     // A decision or a page the items hold newly comes after them (S523),
     // and none is let go here: only a turn that moved on lets them go
     // ([_held]).
     return model.copyWith(
-      turn: ThreadPage(
-        items: List.unmodifiable(items),
-        before: turn.before,
-        answers: {...turn.answers, ...change.answers},
-        lead: turn.lead,
-      ),
+      turn: turns ? GrowingTurn.after(model.turn, change) : null,
       draft: change.draft,
       map: switch (change.map) {
         final changed? => (model.map ?? const ChatMap()).changedFrom(
@@ -1597,6 +1693,13 @@ class HistoryHeldStore extends Notifier<Map<ChatId, HistoryHeld>> {
       for (final MapEntry(:key, :value) in state.entries)
         if (chats.containsKey(key)) key: value,
     };
+  }
+
+  /// Lets go of what [chat]'s history held, which its pages bring again as
+  /// they're read again.
+  void forget(ChatId chat) {
+    if (!state.containsKey(chat)) return;
+    state = {...state}..remove(chat);
   }
 
   /// Takes what [history], a page of [chat]'s history, holds, and, read

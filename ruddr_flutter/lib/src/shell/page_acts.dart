@@ -569,10 +569,6 @@ class PageActions {
       return sent;
     }
 
-    heardChatPages(
-      _ref.read(actsProvider.notifier),
-      _ref.read(chatModelsProvider),
-    );
     unawaited(
       _ref
           .read(actsProvider.notifier)
