@@ -2921,7 +2921,7 @@ class ClientApi implements ServerApi {
 
   @override
   Stream<wire.TerminalsEvent> watchProjectTerminals(int projectId) =>
-      _watched(() => client.terminals.watchProject(projectId));
+      _watched(() => streams.terminals.watchProject(projectId));
 
   @override
   Future<wire.ChatTerminal> openTerminal(int chatId) =>
@@ -4861,7 +4861,7 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.PairedPhonesEvent?> pairedPhones() =>
       _watched<wire.PairedPhonesEvent>(
-        client.pairing.phones,
+        () => streams.pairing.phones(),
       ).transform(_orNone());
 
   @override
@@ -4873,7 +4873,7 @@ class ClientApi implements ServerApi {
   @override
   Stream<wire.PhonePairingEvent?> pairPhone() =>
       _watched<wire.PhonePairingEvent>(
-        client.pairing.pairPhone,
+        () => streams.pairing.pairPhone(),
       ).transform(_orNone());
 
   /// From the client's events to the app's, where none is an older server's,
