@@ -85,10 +85,33 @@ final class MarkdownHeading extends MarkdownBlock {
 /// A paragraph, and an item's words in a tight list; an item with no words has
 /// one with none.
 final class MarkdownParagraph extends MarkdownBlock {
-  const MarkdownParagraph(super.lines, super.within, this.node);
+  const MarkdownParagraph(super.lines, super.within, this.node, {this.picture});
 
   /// Its `p`.
   final md.Element node;
+
+  /// The picture it is, where it holds one and nothing else (S946); null for
+  /// words, and for a picture among them, which its run says
+  /// ([LineMarks.picture]).
+  final MarkdownPicture? picture;
+}
+
+/// A picture alone in its paragraph, which stands on that one's lines.
+final class MarkdownPicture {
+  const MarkdownPicture({
+    required this.address,
+    required this.words,
+    required this.link,
+  });
+
+  /// Where it is, as the file has it.
+  final String address;
+
+  /// What stands for it where it can't be drawn ([pictureWordsOf]).
+  final String words;
+
+  /// Where a click on it leads; null for no link.
+  final String? link;
 }
 
 /// A row of a table, the first its head.
@@ -358,7 +381,34 @@ final class _Blocks {
         lines,
         within,
         of != null && own.length == words.length ? of : md.Element('p', own),
+        picture: _pictureOf(own),
       ),
+    );
+  }
+
+  /// The picture [words], a paragraph's, are; null for any more than it.
+  static MarkdownPicture? _pictureOf(List<md.Node> words) {
+    final own = [
+      for (final word in words)
+        if (word is! md.Text || word.text.trim().isNotEmpty) word,
+    ];
+    final (image, link) = switch (own) {
+      [md.Element(tag: 'img') && final image] => (image, null),
+      [
+        md.Element(
+          tag: 'a',
+          children: [md.Element(tag: 'img') && final image],
+          :final attributes,
+        ),
+      ] =>
+        (image, attributes['href']),
+      _ => (null, null),
+    };
+    if (image == null) return null;
+    return MarkdownPicture(
+      address: image.attributes['src'] ?? '',
+      words: pictureWordsOf(image),
+      link: link,
     );
   }
 

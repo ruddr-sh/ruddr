@@ -368,8 +368,10 @@ import 'reviews/review_landed.dart' as _ijdh77j4;
 import 'reviews/review_line.dart' as _inq9r5xv;
 import 'reviews/review_line_kind.dart' as _i62g39y0;
 import 'reviews/review_lines.dart' as _iigtmeow;
+import 'reviews/review_linked.dart' as _iddtv3g7;
 import 'reviews/review_note_lines.dart' as _i2g2h1sv;
 import 'reviews/review_pending.dart' as _ihcdp5m2;
+import 'reviews/review_picture.dart' as _isnhsa2j;
 import 'reviews/review_place.dart' as _iuio2prm;
 import 'reviews/review_post_comment.dart' as _ip563wxo;
 import 'reviews/review_post_reply.dart' as _iitm34dz;
@@ -787,8 +789,10 @@ export 'reviews/review_landed.dart';
 export 'reviews/review_line.dart';
 export 'reviews/review_line_kind.dart';
 export 'reviews/review_lines.dart';
+export 'reviews/review_linked.dart';
 export 'reviews/review_note_lines.dart';
 export 'reviews/review_pending.dart';
+export 'reviews/review_picture.dart';
 export 'reviews/review_place.dart';
 export 'reviews/review_post_comment.dart';
 export 'reviews/review_post_reply.dart';
@@ -1221,8 +1225,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_inq9r5xv.ReviewLine>,
           _isc.getType<_i62g39y0.ReviewLineKind>,
           _isc.getType<_iigtmeow.ReviewLines>,
+          _isc.getType<_iddtv3g7.ReviewLinked>,
           _isc.getType<_i2g2h1sv.ReviewNoteLines>,
           _isc.getType<_ihcdp5m2.ReviewPending>,
+          _isc.getType<_isnhsa2j.ReviewPicture>,
           _isc.getType<_iuio2prm.ReviewPlace>,
           _isc.getType<_ip563wxo.ReviewPostComment>,
           _isc.getType<_iitm34dz.ReviewPostReply>,
@@ -1640,8 +1646,10 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_inq9r5xv.ReviewLine?>,
           _isc.getType<_i62g39y0.ReviewLineKind?>,
           _isc.getType<_iigtmeow.ReviewLines?>,
+          _isc.getType<_iddtv3g7.ReviewLinked?>,
           _isc.getType<_i2g2h1sv.ReviewNoteLines?>,
           _isc.getType<_ihcdp5m2.ReviewPending?>,
+          _isc.getType<_isnhsa2j.ReviewPicture?>,
           _isc.getType<_iuio2prm.ReviewPlace?>,
           _isc.getType<_ip563wxo.ReviewPostComment?>,
           _isc.getType<_iitm34dz.ReviewPostReply?>,
@@ -2291,8 +2299,10 @@ class Protocol extends _isc.SerializationManager
           'ReviewLine',
           'ReviewLineKind',
           'ReviewLines',
+          'ReviewLinked',
           'ReviewNoteLines',
           'ReviewPending',
+          'ReviewPicture',
           'ReviewPlace',
           'ReviewPostComment',
           'ReviewPostReply',
@@ -3353,11 +3363,17 @@ class Protocol extends _isc.SerializationManager
     if (t == _iigtmeow.ReviewLines) {
       return _iigtmeow.ReviewLines.fromJson(data) as T;
     }
+    if (t == _iddtv3g7.ReviewLinked) {
+      return _iddtv3g7.ReviewLinked.fromJson(data) as T;
+    }
     if (t == _i2g2h1sv.ReviewNoteLines) {
       return _i2g2h1sv.ReviewNoteLines.fromJson(data) as T;
     }
     if (t == _ihcdp5m2.ReviewPending) {
       return _ihcdp5m2.ReviewPending.fromJson(data) as T;
+    }
+    if (t == _isnhsa2j.ReviewPicture) {
+      return _isnhsa2j.ReviewPicture.fromJson(data) as T;
     }
     if (t == _iuio2prm.ReviewPlace) {
       return _iuio2prm.ReviewPlace.fromJson(data) as T;
@@ -4771,12 +4787,19 @@ class Protocol extends _isc.SerializationManager
     if (t == _isc.getType<_iigtmeow.ReviewLines?>()) {
       return (data != null ? _iigtmeow.ReviewLines.fromJson(data) : null) as T;
     }
+    if (t == _isc.getType<_iddtv3g7.ReviewLinked?>()) {
+      return (data != null ? _iddtv3g7.ReviewLinked.fromJson(data) : null) as T;
+    }
     if (t == _isc.getType<_i2g2h1sv.ReviewNoteLines?>()) {
       return (data != null ? _i2g2h1sv.ReviewNoteLines.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_ihcdp5m2.ReviewPending?>()) {
       return (data != null ? _ihcdp5m2.ReviewPending.fromJson(data) : null)
+          as T;
+    }
+    if (t == _isc.getType<_isnhsa2j.ReviewPicture?>()) {
+      return (data != null ? _isnhsa2j.ReviewPicture.fromJson(data) : null)
           as T;
     }
     if (t == _isc.getType<_iuio2prm.ReviewPlace?>()) {
@@ -6935,8 +6958,10 @@ class Protocol extends _isc.SerializationManager
       _inq9r5xv.ReviewLine => 'ReviewLine',
       _i62g39y0.ReviewLineKind => 'ReviewLineKind',
       _iigtmeow.ReviewLines => 'ReviewLines',
+      _iddtv3g7.ReviewLinked => 'ReviewLinked',
       _i2g2h1sv.ReviewNoteLines => 'ReviewNoteLines',
       _ihcdp5m2.ReviewPending => 'ReviewPending',
+      _isnhsa2j.ReviewPicture => 'ReviewPicture',
       _iuio2prm.ReviewPlace => 'ReviewPlace',
       _ip563wxo.ReviewPostComment => 'ReviewPostComment',
       _iitm34dz.ReviewPostReply => 'ReviewPostReply',
@@ -7684,10 +7709,14 @@ class Protocol extends _isc.SerializationManager
         return 'ReviewLineKind';
       case _iigtmeow.ReviewLines():
         return 'ReviewLines';
+      case _iddtv3g7.ReviewLinked():
+        return 'ReviewLinked';
       case _i2g2h1sv.ReviewNoteLines():
         return 'ReviewNoteLines';
       case _ihcdp5m2.ReviewPending():
         return 'ReviewPending';
+      case _isnhsa2j.ReviewPicture():
+        return 'ReviewPicture';
       case _iuio2prm.ReviewPlace():
         return 'ReviewPlace';
       case _ip563wxo.ReviewPostComment():
@@ -8852,11 +8881,17 @@ class Protocol extends _isc.SerializationManager
     if (dataClassName == 'ReviewLines') {
       return deserialize<_iigtmeow.ReviewLines>(data['data']);
     }
+    if (dataClassName == 'ReviewLinked') {
+      return deserialize<_iddtv3g7.ReviewLinked>(data['data']);
+    }
     if (dataClassName == 'ReviewNoteLines') {
       return deserialize<_i2g2h1sv.ReviewNoteLines>(data['data']);
     }
     if (dataClassName == 'ReviewPending') {
       return deserialize<_ihcdp5m2.ReviewPending>(data['data']);
+    }
+    if (dataClassName == 'ReviewPicture') {
+      return deserialize<_isnhsa2j.ReviewPicture>(data['data']);
     }
     if (dataClassName == 'ReviewPlace') {
       return deserialize<_iuio2prm.ReviewPlace>(data['data']);

@@ -151,6 +151,10 @@ final class ReviewService {
   /// from git once (S172).
   late final _texts = BlobTexts(_git);
 
+  /// Where the links in the Markdown of some commits lead ([_linkedFilesOf]),
+  /// each counted as one.
+  final _linkedFiles = KeptBySize<String, Future<LinkedFiles>>(most: 8);
+
   /// The readers of the reviews' test files, one per language (S518).
   static const _testReaders = TestReaders.all;
 
@@ -5749,6 +5753,10 @@ final class ReviewService {
       ? path
       : path.substring(source.key.length + 1);
 
+  /// [local], a path in [source], carrying its key, as [_localIn] takes it off.
+  static String _pathIn(_Source source, String local) =>
+      source.key.isEmpty ? local : '${source.key}/$local';
+
   /// The code of the file at [path] in review [pageId], a path carrying
   /// its folder ([ReviewFile.path]), at the ends its folder was read at
   /// (S161): every line's tokens, by their numbers at each end, from one
@@ -6009,6 +6017,119 @@ final class ReviewService {
       for (final MapEntry(key: blob, value: text) in texts.entries)
         ReviewText(blob: blob, text: text),
     ];
+  }
+
+  /// Where a link to [address], written in the Markdown file at [from] of review
+  /// [pageId], leads (S946; review.md, *A Markdown file reads as its page*), as its
+  /// repository was at [at], the commit of the end shown: the file's path there, as
+  /// [from] is one, carrying its folder's key ([ReviewFile.path]), and the heading
+  /// it names, with the text it's named in. Null for none ([LinkedFiles.linkOf]).
+  ///
+  /// The caller says which commit, as the review may have read a newer one while
+  /// the page is still drawn at this one.
+  ///
+  /// Throws [AgentException]: `notFound` for no such review; `invalid` for an [at]
+  /// that isn't a commit's id; `unavailable` where git can't read it.
+  Future<ReviewLinked?> linked(
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) => _linkedAt(pageId, from, at, (files, source, local) async {
+    final found = await files.linkOf(address, from: local);
+    if (found == null) return null;
+    final (:path, :heading) = found;
+    final blob = files.files.blobs[path];
+    return ReviewLinked(
+      path: _pathIn(source, path),
+      heading: heading,
+      text: heading == null || blob == null
+          ? null
+          : await _texts.shownOf(source.folder, blob),
+    );
+  });
+
+  /// The picture at [address], written in the Markdown file at [from] of review
+  /// [pageId], as its repository was at [at], as [linked] takes them (S946): its
+  /// type by its name, and its bytes, but for one of more than Files reads of a
+  /// file, or whose blob the caller [has]. Null for none
+  /// ([LinkedFiles.pictureOf]).
+  ///
+  /// Throws [AgentException] as [linked] does.
+  Future<ReviewPicture?> picture(
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) => _linkedAt(pageId, from, at, (files, source, local) async {
+    final path = await files.pictureOf(address, from: local);
+    final blob = files.files.blobs[path];
+    if (path == null || blob == null) return null;
+    final read = await _texts.bytesOf(source.folder, blob);
+    if (read == null) return null;
+    final (:size, :bytes) = read;
+    return ReviewPicture(
+      path: _pathIn(source, path),
+      blob: blob,
+      type: contentTypeOf(path).mimeType,
+      size: size,
+      bytes: bytes == null || blob == has ? null : ByteData.sublistView(bytes),
+    );
+  });
+
+  /// What [take] makes of the files of commit [at] in the folder of review
+  /// [pageId] that [from] is in, and of [from]'s path there; null where it's in
+  /// none.
+  ///
+  /// Throws [AgentException] as [linked] does.
+  Future<T?> _linkedAt<T>(
+    int pageId,
+    String from,
+    String at,
+    Future<T?> Function(LinkedFiles files, _Source source, String local) take,
+  ) async {
+    await _codeReviewOf(pageId);
+    if (!_commitId.hasMatch(at)) {
+      throw DecisionService._invalid('$at is no commit\'s id');
+    }
+    // Its folders as they stand, as [texts] takes its read.
+    final read =
+        _read[pageId] ??
+        await _inReview<_ReadReview>(pageId, () => _readOf(pageId));
+    final placed = _sourceIn(read.sources, from);
+    if (placed == null) return null;
+    final (:source, :local) = placed;
+    try {
+      final made = await take(
+        await _linkedFilesOf(source.folder, at),
+        source,
+        local,
+      );
+      _refuseClosed(pageId);
+      return made;
+    } on ReviewGitException catch (error) {
+      throw refusal(
+        AgentErrorKind.unavailable,
+        'the review can\'t be read: $error',
+        says: 'This review\'s code couldn\'t be read. Try again.',
+      );
+    }
+  }
+
+  /// The files of [commit] in [folder], as the links of its Markdown find them:
+  /// kept with the pages' addresses they read, those of the commits most recently
+  /// asked.
+  Future<LinkedFiles> _linkedFilesOf(String folder, String commit) {
+    final key = '$folder\n$commit';
+    if (_linkedFiles.asked(key) case final kept?) return kept;
+    final reading = _texts
+        .filesAt(folder, commit)
+        .then(
+          (files) => LinkedFiles(files, GitCommitReads(_git, folder, commit)),
+        );
+    _linkedFiles.keep(key, reading, reading.then((_) => 1));
+    return reading;
   }
 
   /// [file]'s code at both ends of [source], review [pageId]'s folder it's

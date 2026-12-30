@@ -1,0 +1,15 @@
+### A picture of a review's Markdown file, as `reviews.picture` reads it from
+### git (S946).
+class: ReviewPicture
+fields:
+  ### Its path at that end, as [ReviewLinked.path] is one.
+  path: String
+  ### Its blob: the same one at both ends is a picture that didn't change.
+  blob: String
+  ### Its type by its name, as `image/png`.
+  type: String
+  ### How many bytes it has.
+  size: int
+  ### Its bytes; null for more than 4 MB of them, and for the blob the caller
+  ### said it has.
+  bytes: ByteData?

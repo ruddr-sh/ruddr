@@ -17,10 +17,12 @@ final class GitBatchClosed implements Exception {
   const GitBatchClosed();
 }
 
-/// What [GitBatch.read] throws for a blob longer than its reader takes: its
-/// bytes are left unread, for a git of its own to read.
+/// What [GitBatch.read] throws for a blob longer than its reader takes, [size]
+/// bytes: they're left unread, for a git of its own to read.
 final class GitBlobLong implements Exception {
-  const GitBlobLong();
+  const GitBlobLong(this.size);
+
+  final int size;
 }
 
 /// The batches of one repository a review follows (S205; the coordinator,
@@ -206,7 +208,7 @@ final class GitBatch {
       // next read.
       await _drop(gently: false);
       open();
-      throw const GitBlobLong();
+      throw GitBlobLong(size);
     }
     final bytes = await replies.take(size);
     // The newline after its bytes.

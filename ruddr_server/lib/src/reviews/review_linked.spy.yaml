@@ -1,0 +1,14 @@
+### Where an address in a review's Markdown file leads (S946), as
+### `reviews.linked` finds it.
+class: ReviewLinked
+fields:
+  ### The file's path at that end, as [ReviewFile.path] names one: a base's may
+  ### be a renamed file's [ReviewFile.from], or a file the review doesn't hold.
+  path: String
+  ### The heading it names, as its anchor is written; null for none.
+  heading: String?
+  ### The file's text at that end, where the address names a heading: the one
+  ### the link was written against, for the heading to be found in once a later
+  ### text renames it. Null for no heading, for a binary file, and for one of
+  ### more than 4 MB.
+  text: String?

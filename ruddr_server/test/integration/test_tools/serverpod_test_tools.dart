@@ -210,6 +210,10 @@ import 'package:ruddr_server/src/generated/reviews/review_found_symbol.dart'
     as _i10q24wr;
 import 'package:ruddr_server/src/generated/reviews/review_lines.dart'
     as _inhllwl4;
+import 'package:ruddr_server/src/generated/reviews/review_linked.dart'
+    as _i530pi3m;
+import 'package:ruddr_server/src/generated/reviews/review_picture.dart'
+    as _i7cz12z7;
 import 'package:ruddr_server/src/generated/reviews/review_place.dart'
     as _ii08vbso;
 import 'package:ruddr_server/src/generated/reviews/review_post_sheet.dart'
@@ -11382,6 +11386,86 @@ class _ReviewsEndpoint {
                   _localCallContext.arguments,
                 )
                 as _ida.Future<List<_ibmyhy2k.ReviewText>>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i530pi3m.ReviewLinked?> linked(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'linked',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'linked',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'from': from,
+            'at': at,
+            'address': address,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i530pi3m.ReviewLinked?>);
+        return _localReturnValue;
+      } finally {
+        await _localUniqueSession.close();
+      }
+    });
+  }
+
+  _ida.Future<_i7cz12z7.ReviewPicture?> picture(
+    _ist.TestSessionBuilder sessionBuilder,
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) async {
+    return _ist.callAwaitableFunctionAndHandleExceptions(() async {
+      var _localUniqueSession =
+          (sessionBuilder as _ist.InternalTestSessionBuilder).internalBuild(
+            endpoint: 'reviews',
+            method: 'picture',
+          );
+      try {
+        var _localCallContext = await _endpointDispatch.getMethodCallContext(
+          createSessionCallback: (_) => _localUniqueSession,
+          endpointPath: 'reviews',
+          methodName: 'picture',
+          parameters: _ist.testObjectToJson({
+            'pageId': pageId,
+            'from': from,
+            'at': at,
+            'address': address,
+            'has': has,
+          }),
+          serializationManager: _serializationManager,
+        );
+        var _localReturnValue =
+            await (_localCallContext.method.call(
+                  _localUniqueSession,
+                  _localCallContext.arguments,
+                )
+                as _ida.Future<_i7cz12z7.ReviewPicture?>);
         return _localReturnValue;
       } finally {
         await _localUniqueSession.close();

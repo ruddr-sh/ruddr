@@ -473,6 +473,30 @@ class ImageWordsSyntax extends md.ImageSyntax {
   }
 }
 
+/// What stands for [picture], an `img`, among words: its own, or its file's name
+/// where it has none.
+String pictureWordsOf(md.Element picture) {
+  final words = picture.attributes['alt'] ?? '';
+  if (words.trim().isNotEmpty) return words.replaceAll(_fileBreak, ' ');
+  final address = picture.attributes['src'] ?? '';
+  // One written whole in its address has no name.
+  if (address.startsWith('data:')) return address.split(RegExp('[;,]')).first;
+  final path = address.split(RegExp('[?#]')).first;
+  final name = path
+      .split('/')
+      .lastWhere(
+        (part) => part.isNotEmpty,
+        orElse: () => address,
+      );
+  try {
+    return Uri.decodeComponent(name);
+  } on ArgumentError {
+    return name;
+  } on FormatException {
+    return name;
+  }
+}
+
 /// The numbers of the images, of the [images] a message of yours carried,
 /// whose tokens its [text] holds where your bubble draws them as markers:
 /// none in code, none past its images (A66).
@@ -1037,14 +1061,14 @@ List<LineRun> _trimmed(List<LineRun> line) {
 
 /// Adds the runs of [nodes], a block's own, with [marks] and each node's
 /// own, to [runs]: up to the first line break past its first words when
-/// [first], which it returns whether it reached; each line break of its text a
-/// space where it [joins] them. A chat's mention adds its chip's run.
+/// [first], which it returns whether it reached; with [ofPage], as a page reads
+/// them ([wordRunsOf]). A chat's mention adds its chip's run.
 bool _runsOf(
   List<md.Node> nodes,
   LineMarks marks,
   List<LineRun> runs, {
   required bool first,
-  bool joins = false,
+  bool ofPage = false,
 }) {
   bool add(String words) {
     final begun = runs.any((run) => run.words.trim().isNotEmpty);
@@ -1052,6 +1076,16 @@ bool _runsOf(
     final end = first ? from.indexOf('\n') : -1;
     runs.add(LineRun(end < 0 ? from : from.substring(0, end), marks));
     return end >= 0;
+  }
+
+  bool picture(md.Element element) {
+    runs.add(
+      LineRun(
+        pictureWordsOf(element),
+        marks._ofPicture(element.attributes['src'] ?? ''),
+      ),
+    );
+    return false;
   }
 
   bool chip(md.Element mention) {
@@ -1062,17 +1096,18 @@ bool _runsOf(
   for (final node in nodes) {
     final ended = switch (node) {
       md.Text(:final text) => add(
-        joins ? text.replaceAll(_fileBreak, ' ') : text,
+        ofPage ? text.replaceAll(_fileBreak, ' ') : text,
       ),
       md.Element(tag: mentionTag) => chip(node),
       md.Element(tag: 'br') => add('\n'),
+      md.Element(tag: 'img') when ofPage => picture(node),
       md.Element(tag: 'img') => add(node.attributes['alt'] ?? ''),
       md.Element(:final children?) => _runsOf(
         children,
         marks._and(node),
         runs,
         first: first,
-        joins: joins,
+        ofPage: ofPage,
       ),
       _ => false,
     };
@@ -1082,10 +1117,11 @@ bool _runsOf(
 }
 
 /// The runs of [nodes], the words of one block of a page, as a page reads
-/// them: a line break of its file is a space, and one of its own stays.
+/// them: a line break of its file is a space, and one of its own stays. A picture
+/// is its words ([pictureWordsOf]), in a run of its own ([LineMarks.picture]).
 List<LineRun> wordRunsOf(List<md.Node> nodes) {
   final runs = <LineRun>[];
-  _runsOf(nodes, const LineMarks(), runs, first: false, joins: true);
+  _runsOf(nodes, const LineMarks(), runs, first: false, ofPage: true);
   return runs;
 }
 
@@ -1109,7 +1145,8 @@ final class LineRun {
 }
 
 /// The marks a line draws: bold, italic, struck and code, as the bubble's
-/// own; and the address of the [link] that holds it, none for none.
+/// own; and the address of the [link] that holds it, and of the [picture] it
+/// stands for, none for none.
 final class LineMarks {
   const LineMarks({
     this.bold = false,
@@ -1117,6 +1154,7 @@ final class LineMarks {
     this.struck = false,
     this.code = false,
     this.link,
+    this.picture,
   });
 
   final bool bold;
@@ -1124,6 +1162,9 @@ final class LineMarks {
   final bool struck;
   final bool code;
   final String? link;
+
+  /// Told of a page's words alone ([wordRunsOf]).
+  final String? picture;
 
   /// Whether words with these marks are drawn as those with [other]'s, in a
   /// link or not, wherever each goes.
@@ -1140,6 +1181,15 @@ final class LineMarks {
     struck: struck || element.tag == 'del',
     code: code || element.tag == 'code',
     link: element.tag == 'a' ? element.attributes['href'] : link,
+  );
+
+  LineMarks _ofPicture(String address) => LineMarks(
+    bold: bold,
+    italic: italic,
+    struck: struck,
+    code: code,
+    link: link,
+    picture: address,
   );
 }
 

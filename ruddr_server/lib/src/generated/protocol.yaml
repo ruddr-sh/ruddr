@@ -315,6 +315,8 @@ reviews:
   - commitChanges:
   - lines:
   - texts:
+  - linked:
+  - picture:
   - code:
   - blame:
   - noteOnGitHub:

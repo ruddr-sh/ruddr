@@ -191,6 +191,10 @@ import 'package:ruddr_client/src/protocol/reviews/review_found_symbol.dart'
     as _i7xydf8l;
 import 'package:ruddr_client/src/protocol/reviews/review_lines.dart'
     as _iysc3k2w;
+import 'package:ruddr_client/src/protocol/reviews/review_linked.dart'
+    as _i0jr5m0z;
+import 'package:ruddr_client/src/protocol/reviews/review_picture.dart'
+    as _i7u2c00s;
 import 'package:ruddr_client/src/protocol/reviews/review_place.dart'
     as _icxckvz5;
 import 'package:ruddr_client/src/protocol/reviews/review_post_sheet.dart'
@@ -6075,6 +6079,51 @@ class EndpointReviews extends _isc.EndpointRef {
       'pageId': pageId,
       'blobs': blobs,
       'commit': commit,
+    },
+  );
+
+  /// The file a link to [address] leads to, as it's written in the Markdown file at
+  /// [from] of review [pageId] (S946; review.md, *A Markdown file reads as its
+  /// page*), both as the review names its files. It's looked for in the repository
+  /// as it was at [at], the commit of the end shown: a folder's
+  /// [ReviewFolderView.base], or its uncommitted commit, else its head; in History,
+  /// a commit's sha, or its first parent's. [address] is as the file has it, its
+  /// `%20` and its `#` in it. Null for one on the web, or out of the repository,
+  /// for a folder, and where two files would do.
+  _ida.Future<_i0jr5m0z.ReviewLinked?> linked(
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) => caller.callServerEndpoint<_i0jr5m0z.ReviewLinked?>(
+    'reviews',
+    'linked',
+    {
+      'pageId': pageId,
+      'from': from,
+      'at': at,
+      'address': address,
+    },
+  );
+
+  /// The picture at [address], as [linked] takes its arguments (S946). [has] is
+  /// the blob of one whose bytes the caller holds, such as the other end's:
+  /// they're left out where the picture is that one.
+  _ida.Future<_i7u2c00s.ReviewPicture?> picture(
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) => caller.callServerEndpoint<_i7u2c00s.ReviewPicture?>(
+    'reviews',
+    'picture',
+    {
+      'pageId': pageId,
+      'from': from,
+      'at': at,
+      'address': address,
+      'has': has,
     },
   );
 

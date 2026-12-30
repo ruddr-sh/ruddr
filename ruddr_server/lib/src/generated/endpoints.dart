@@ -8832,6 +8832,86 @@ class Endpoints extends _is.EndpointDispatch {
                     commit: params['commit'],
                   ),
         ),
+        'linked': _is.MethodConnector(
+          name: 'linked',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'at': _is.ParameterDescription(
+              name: 'at',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).linked(
+                    session,
+                    params['pageId'],
+                    params['from'],
+                    params['at'],
+                    params['address'],
+                  ),
+        ),
+        'picture': _is.MethodConnector(
+          name: 'picture',
+          params: {
+            'pageId': _is.ParameterDescription(
+              name: 'pageId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+            'from': _is.ParameterDescription(
+              name: 'from',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'at': _is.ParameterDescription(
+              name: 'at',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'address': _is.ParameterDescription(
+              name: 'address',
+              type: _is.getType<String>(),
+              nullable: false,
+            ),
+            'has': _is.ParameterDescription(
+              name: 'has',
+              type: _is.getType<String?>(),
+              nullable: true,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['reviews'] as _iiv23w4j.ReviewsEndpoint).picture(
+                    session,
+                    params['pageId'],
+                    params['from'],
+                    params['at'],
+                    params['address'],
+                    has: params['has'],
+                  ),
+        ),
         'code': _is.MethodConnector(
           name: 'code',
           params: {

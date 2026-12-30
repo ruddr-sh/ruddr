@@ -20,6 +20,17 @@ import 'blob_text.dart';
 import 'git_batch.dart';
 import 'review_diff.dart';
 
+/// The files a commit holds, by their paths from the repository's top: the blob
+/// of each, and which are [links] of git's, whose blob is the path they lead to.
+typedef CommitFiles = ({Map<String, String> blobs, Set<String> links});
+
+/// How many bytes a blob has, and the bytes; null where they're more than were
+/// asked for.
+typedef BlobBytes = ({int size, Uint8List? bytes});
+
+/// Reads an object by its name, as [GitBatch.read] does.
+typedef _ReadsObject = Future<GitObject?> Function(String name, {int? most});
+
 /// A repository's batches ([ReviewGit.hold]) and how many hold them.
 final class _Held {
   _Held(this.batches);
@@ -1288,11 +1299,18 @@ final class ReviewGit {
   static const _pathsAtOnce = 2000;
 
   /// The blob of each file [commit] holds, by its path from the
-  /// repository's top (S172): a submodule's commit and a folder are none.
+  /// repository's top (S172), as [filesAt] lists them.
   ///
   /// Throws [ReviewGitException] with what git said.
-  Future<Map<String, String>> blobsAt(String folder, String commit) async {
+  Future<Map<String, String>> blobsAt(String folder, String commit) async =>
+      (await filesAt(folder, commit)).blobs;
+
+  /// The files [commit] holds: a submodule's commit and a folder are none.
+  ///
+  /// Throws [ReviewGitException] with what git said.
+  Future<CommitFiles> filesAt(String folder, String commit) async {
     final blobs = <String, String>{};
+    final links = <String>{};
     // Each entry: <mode> SP <type> SP <object> TAB <path>, NUL.
     for (final entry in (await _out(folder, [
       'ls-tree',
@@ -1305,11 +1323,16 @@ final class ReviewGit {
       if (tab < 0) continue;
       final fields = entry.substring(0, tab).split(' ');
       if (fields.length == 3 && fields[1] == 'blob') {
-        blobs[entry.substring(tab + 1)] = fields[2];
+        final path = entry.substring(tab + 1);
+        blobs[path] = fields[2];
+        if (fields[0] == _linkMode) links.add(path);
       }
     }
-    return blobs;
+    return (blobs: blobs, links: links);
   }
+
+  /// What git lists a link as.
+  static const _linkMode = '120000';
 
   /// The texts of [blobs] (S172), by their ids, read by the batches a
   /// review holds for [folder]'s repository (S205; [hold]), else together
@@ -1324,21 +1347,54 @@ final class ReviewGit {
     List<String> blobs,
   ) async {
     if (blobs.isEmpty) return const {};
+    return _reading(folder, (read) => _textsBy(folder, read, blobs));
+  }
+
+  /// The bytes of [blob], and how many they are: their count alone past [most].
+  /// They're read as [blobTexts] reads a text; null for one [folder]'s
+  /// repository lacks, or that isn't a blob.
+  ///
+  /// Throws [ReviewGitException] when git can't read them.
+  Future<BlobBytes?> blobBytes(
+    String folder,
+    String blob, {
+    required int most,
+  }) => _reading(folder, (read) async {
+    try {
+      return switch (await read(blob, most: most)) {
+        (id: _, type: 'blob', :final bytes) => (
+          size: bytes.length,
+          bytes: bytes,
+        ),
+        _ => null,
+      };
+    } on GitBlobLong catch (long) {
+      return (size: long.size, bytes: null);
+    } on GitBatchException catch (error) {
+      throw ReviewGitException(error.message);
+    }
+  });
+
+  /// What [take] makes of the objects it reads, by the batches a review holds for
+  /// [folder]'s repository, else by one of its own, for it alone.
+  Future<T> _reading<T>(
+    String folder,
+    Future<T> Function(_ReadsObject read) take,
+  ) async {
     final common = _commonOf[folder];
     final held = common == null ? null : _batches[common]?.batches;
     if (held != null) {
       try {
-        return await _textsBy(folder, held.read, blobs);
+        return await take(held.read);
       } on GitBatchClosed {
-        // Closed as it read: read by a batch of their own.
+        // Closed as it read: read by a batch of its own.
       }
     }
-    // A batch of their own, for these alone, as a review holds none here.
     final own = GitBatch(
       () => _runs.start(folder, ['cat-file', '--batch']),
     );
     try {
-      return await _textsBy(folder, own.read, blobs);
+      return await take(own.read);
     } finally {
       await own.close();
     }
@@ -1350,7 +1406,7 @@ final class ReviewGit {
   /// Throws [ReviewGitException] when it can't read them.
   Future<Map<String, BlobText>> _textsBy(
     String folder,
-    Future<GitObject?> Function(String name, {int? most}) read,
+    _ReadsObject read,
     List<String> blobs,
   ) async {
     Future<BlobText?> textOf(String blob) async {
