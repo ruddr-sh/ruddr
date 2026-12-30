@@ -507,14 +507,18 @@ final class _Wait implements Timer {
   int get tick => 0;
 }
 
-/// An app watching the calls: the calls it got, and where it says it is.
+/// An app watching the calls: the calls it got, those it heard have gone, and
+/// where it says it is.
 final class Watching {
-  Watching._(this._places, this.calls, this._at);
+  Watching._(this._places, this.calls, this.gones, this._at);
 
   final StreamController<AppPlace> _places;
 
   /// The calls it got, in order.
   final List<CallView> calls;
+
+  /// The calls it heard have gone, by their ids, in order (A643).
+  final List<int> gones;
 
   AppPlace _at;
 
@@ -524,6 +528,9 @@ final class Watching {
   /// Says it has shown the calls it got, where it is (S834).
   void saysItShowed() =>
       at(_at.copyWith(shown: [for (final call in calls) call.id]));
+
+  /// Asks about calls [ids], whose notifications stand there (A643).
+  void asks(List<int> ids) => at(_at.copyWith(asks: ids));
 
   /// Says you've left it, with no key, click or touch after the calls it got
   /// (S838): its PC's 5 minutes or its lock came, or the app left the
@@ -547,37 +554,60 @@ Watching watchAs(CallWorld world, AppPlace place, {int? app}) {
   // Sync: the place stands as soon as it's sent.
   final places = StreamController<AppPlace>(sync: true);
   final calls = <CallView>[];
+  final gones = <int>[];
   final subscription = world.calls
       .watch(places.stream, app: app)
-      .where((event) => event.kind == CallEventKind.call)
-      .listen((event) => calls.add(event.call!));
+      .listen(
+        (event) => switch (event.kind) {
+          CallEventKind.call => calls.add(event.call!),
+          CallEventKind.gone => gones.addAll(event.gone!),
+          CallEventKind.hearsShown || CallEventKind.unknown => null,
+        },
+      );
   addTearDown(subscription.cancel);
   places.add(place);
-  return Watching._(places, calls, place);
+  return Watching._(places, calls, gones, place);
 }
 
 /// The desktop app at [chatId], or at none, [front] or behind: one from
 /// before S834, which doesn't say what it showed, unless told [shown].
-/// Or one you left, that showed those [unseen] to nobody (S838).
+/// Or one you left, that showed those [unseen] to nobody (S838). It asks about
+/// [asks], whose notifications stand there (A643); one from before asks none.
 AppPlace desktopAt({
   required bool front,
   int? chatId,
   List<int>? shown,
   List<int>? unseen,
+  List<int>? asks,
 }) => AppPlace(
   platform: DevicePlatform.windows,
   front: front,
   chatId: chatId,
   shown: shown,
   unseen: unseen,
+  asks: asks,
 );
 
 /// The phone at [chatId], or at none, [front] or behind: one from before
-/// S834, unless told [shown], as [desktopAt].
-AppPlace phoneAt({required bool front, int? chatId, List<int>? shown}) =>
-    AppPlace(
-      platform: DevicePlatform.android,
-      front: front,
-      chatId: chatId,
-      shown: shown,
-    );
+/// S834, unless told [shown], as [desktopAt]. It asks about [asks], as
+/// [desktopAt] does.
+AppPlace phoneAt({
+  required bool front,
+  int? chatId,
+  List<int>? shown,
+  List<int>? asks,
+}) => AppPlace(
+  platform: DevicePlatform.android,
+  front: front,
+  chatId: chatId,
+  shown: shown,
+  asks: asks,
+);
+
+/// Has a phone in front ask [world]'s server about calls [ids], those of the
+/// notifications it shows (A650), and gives back which it hears are over.
+Future<List<int>> phoneAsks(CallWorld world, List<int> ids) async {
+  final phone = watchAs(world, phoneAt(front: true, asks: ids));
+  await world.made();
+  return phone.gones;
+}

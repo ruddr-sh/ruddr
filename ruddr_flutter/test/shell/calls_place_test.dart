@@ -348,6 +348,7 @@ void main() {
           front: true,
           chat: ChatState.search.id,
           shown: [CallsPage.searchDecision.id],
+          asks: [CallsPage.searchDecision.id],
         ),
       );
     },

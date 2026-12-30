@@ -1430,24 +1430,6 @@ class Endpoints extends _is.EndpointDispatch {
                 params['approvalId'],
               ),
         ),
-        'over': _is.MethodConnector(
-          name: 'over',
-          params: {
-            'calls': _is.ParameterDescription(
-              name: 'calls',
-              type: _is.getType<List<int>>(),
-              nullable: false,
-            ),
-          },
-          call:
-              (
-                _is.Session session,
-                Map<String, dynamic> params,
-              ) async => (endpoints['calls'] as _iqvni65q.CallsEndpoint).over(
-                session,
-                params['calls'],
-              ),
-        ),
         'watch': _is.MethodStreamConnector(
           name: 'watch',
           params: {},

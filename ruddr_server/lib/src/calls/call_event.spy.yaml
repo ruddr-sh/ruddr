@@ -5,3 +5,10 @@ class: CallEvent
 fields:
   kind: CallEventKind
   call: CallView?
+  ### On the first of a stream (A643): this server tells which of the calls
+  ### the app asks about ([AppPlace.asks]) have gone. Null from one before it.
+  tellsGone: bool?
+  ### Of the calls the app asks about, those that have gone, by their ids
+  ### (A643): what each is about waits for you no more, or its chat was
+  ### deleted. One this server doesn't know is never among them.
+  gone: List<int>?

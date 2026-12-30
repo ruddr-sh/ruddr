@@ -33,11 +33,4 @@ class CallsEndpoint extends Endpoint {
     decisionId: decisionId,
     approvalId: approvalId,
   );
-
-  /// Which of [calls], by their rows, wait for you no more (A650): a phone
-  /// asks it of the notifications it shows, and takes those down. One the
-  /// server doesn't know, or can't tell of yet as it starts, isn't among
-  /// them.
-  Future<List<int>> over(Session session, List<int> calls) =>
-      RuddrServices.calls.over(calls);
 }

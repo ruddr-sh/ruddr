@@ -4763,15 +4763,20 @@ CallType? callTypeOf(wire.CallType type) => switch (type) {
 };
 
 /// [place] as the server takes it, with the calls it showed you, or nobody
-/// (S838), where the server [hearsShown] (S834).
-wire.AppPlace appPlaceOf(AppPlace place, {bool hearsShown = false}) =>
-    wire.AppPlace(
-      platform: devicePlatformOf(place.platform),
-      front: place.front,
-      chatId: place.chat?.value,
-      shown: hearsShown ? place.shown : null,
-      unseen: hearsShown ? place.unseen : null,
-    );
+/// (S838), where the server [hearsShown] (S834), and those it asks about,
+/// where the server says which have gone ([tellsGone]; A643).
+wire.AppPlace appPlaceOf(
+  AppPlace place, {
+  bool hearsShown = false,
+  bool tellsGone = false,
+}) => wire.AppPlace(
+  platform: devicePlatformOf(place.platform),
+  front: place.front,
+  chatId: place.chat?.value,
+  shown: hearsShown ? place.shown : null,
+  unseen: hearsShown ? place.unseen : null,
+  asks: tellsGone ? place.asks : null,
+);
 
 /// [platform], what the app runs on, as the server names it (S272).
 wire.DevicePlatform devicePlatformOf(TargetPlatform platform) =>

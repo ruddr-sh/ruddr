@@ -262,7 +262,7 @@ void main() {
           () async {
             await answer(world, p1);
 
-            final over = await world.calls.over([call]);
+            final over = await phoneAsks(world, [call]);
 
             expect(over, isEmpty);
           },
@@ -274,7 +274,7 @@ void main() {
           () async {
             await gonesAsYouAnswer([p2, p3, p1]);
 
-            final over = await world.calls.over([call]);
+            final over = await phoneAsks(world, [call]);
 
             expect(over, [call]);
           },

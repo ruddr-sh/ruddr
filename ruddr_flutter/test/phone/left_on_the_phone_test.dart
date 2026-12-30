@@ -125,6 +125,24 @@ void main() {
   );
 
   testWidgets(
+    "Given the phone put down on Home, Retry fix's Allow? in its toast, "
+    'when the server says it has gone, answered on the PC, and the screen goes off, '
+    'then no notification stands there (A643).',
+    (tester) async {
+      final push = FakePush();
+      final backend = callsBackend()..tellsGone = true;
+      await putDown(tester, backend, push);
+      await deliverCall(tester, backend, CallsPage.retryPush);
+
+      backend.callsGone([CallsPage.retryPush.id]);
+      await deliver(tester);
+      await screenGoesOff(tester);
+
+      expect(silent(push), isEmpty);
+    },
+  );
+
+  testWidgets(
     "Given Retry fix's Allow? in the toast of the phone in your hand, "
     'when you touch the screen, and it goes off, '
     'then no notification stands there: you saw it.',

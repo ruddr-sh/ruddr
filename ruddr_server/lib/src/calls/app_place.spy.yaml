@@ -24,3 +24,10 @@ fields:
   ### desktop's on, those that still wait for you; a phone's stand as its own
   ### silent notifications, whose gone it sends. Null as [shown] is.
   unseen: List<int>?
+  ### The calls it asks about, by their ids (A643): its notifications that
+  ### stand, and those it showed with nobody there since. The server tells
+  ### which of them have gone, at once and as each goes
+  ### ([CallEventKind.gone]). Null from an app that doesn't ask, as one from
+  ### before it; an app asks once this server said it tells them
+  ### ([CallEvent.tellsGone]).
+  asks: List<int>?

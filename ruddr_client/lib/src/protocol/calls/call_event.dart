@@ -23,11 +23,15 @@ abstract class CallEvent
   CallEvent._({
     required this.kind,
     this.call,
+    this.tellsGone,
+    this.gone,
   });
 
   factory CallEvent({
     required _iaebgj8n.CallEventKind kind,
     _iwu2v61o.CallView? call,
+    bool? tellsGone,
+    List<int>? gone,
   }) = _CallEventImpl;
 
   factory CallEvent.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -40,6 +44,14 @@ abstract class CallEvent
           : _iiuo4gst.Protocol().deserialize<_iwu2v61o.CallView>(
               jsonSerialization['call'],
             ),
+      tellsGone: jsonSerialization['tellsGone'] == null
+          ? null
+          : _isc.BoolJsonExtension.fromJson(jsonSerialization['tellsGone']),
+      gone: jsonSerialization['gone'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<List<int>>(
+              jsonSerialization['gone'],
+            ),
     );
   }
 
@@ -47,12 +59,23 @@ abstract class CallEvent
 
   _iwu2v61o.CallView? call;
 
+  /// On the first of a stream (A643): this server tells which of the calls
+  /// the app asks about ([AppPlace.asks]) have gone. Null from one before it.
+  bool? tellsGone;
+
+  /// Of the calls the app asks about, those that have gone, by their ids
+  /// (A643): what each is about waits for you no more, or its chat was
+  /// deleted. One this server doesn't know is never among them.
+  List<int>? gone;
+
   /// Returns a shallow copy of this [CallEvent]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
   CallEvent copyWith({
     _iaebgj8n.CallEventKind? kind,
     _iwu2v61o.CallView? call = const _UndefinedCallEvent$call(),
+    bool? tellsGone,
+    List<int>? gone = const _isc.$UndefinedList<int>(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -60,6 +83,8 @@ abstract class CallEvent
       '__className__': 'CallEvent',
       'kind': kind.toJson(),
       if (call != null) 'call': call?.toJson(),
+      if (tellsGone != null) 'tellsGone': tellsGone,
+      if (gone != null) 'gone': gone?.toJson(),
     };
   }
 
@@ -69,6 +94,8 @@ abstract class CallEvent
       '__className__': 'CallEvent',
       'kind': kind.toJson(),
       if (call != null) 'call': call?.toJsonForProtocol(),
+      if (tellsGone != null) 'tellsGone': tellsGone,
+      if (gone != null) 'gone': gone?.toJson(),
     };
   }
 
@@ -77,6 +104,8 @@ abstract class CallEvent
     return _isc.SerializationManager.encode(this);
   }
 }
+
+class _Undefined {}
 
 class _UndefinedCallEvent$call extends _isc.UndefinedSentinel
     implements _iwu2v61o.CallView {
@@ -87,9 +116,13 @@ class _CallEventImpl extends CallEvent {
   _CallEventImpl({
     required _iaebgj8n.CallEventKind kind,
     _iwu2v61o.CallView? call,
+    bool? tellsGone,
+    List<int>? gone,
   }) : super._(
          kind: kind,
          call: call,
+         tellsGone: tellsGone,
+         gone: gone,
        );
 
   /// Returns a shallow copy of this [CallEvent]
@@ -99,10 +132,16 @@ class _CallEventImpl extends CallEvent {
   CallEvent copyWith({
     _iaebgj8n.CallEventKind? kind,
     _iwu2v61o.CallView? call = const _UndefinedCallEvent$call(),
+    Object? tellsGone = _Undefined,
+    List<int>? gone = const _isc.$UndefinedList<int>(),
   }) {
     return CallEvent(
       kind: kind ?? this.kind,
       call: call is _isc.UndefinedSentinel ? this.call?.copyWith() : call,
+      tellsGone: tellsGone is bool? ? tellsGone : this.tellsGone,
+      gone: gone is _isc.UndefinedSentinel
+          ? this.gone?.map((e0) => e0).toList()
+          : gone,
     );
   }
 }

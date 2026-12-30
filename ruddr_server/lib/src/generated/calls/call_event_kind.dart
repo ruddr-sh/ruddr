@@ -20,6 +20,10 @@ enum CallEventKind implements _is.SerializableModel {
   /// has shown ([AppPlace.shown]). An app from before it reads it as
   /// unknown, and one that does tells an older server nothing.
   hearsShown,
+
+  /// Of the calls the app asks about, those that have gone (A643;
+  /// [CallEvent.gone]). An app from before it asks about none.
+  gone,
   unknown;
 
   static CallEventKind fromJson(String name) {
@@ -28,6 +32,8 @@ enum CallEventKind implements _is.SerializableModel {
         return CallEventKind.call;
       case 'hearsShown':
         return CallEventKind.hearsShown;
+      case 'gone':
+        return CallEventKind.gone;
       case 'unknown':
         return CallEventKind.unknown;
       default:
