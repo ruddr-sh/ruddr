@@ -50,6 +50,9 @@ part of 'decision_service.dart';
 /// once for each question's PRs, and its files are set apart as its
 /// review sets them ([ReviewService._apartIn]: S160's rules and its
 /// `.gitattributes`), so a row's load and its review's count the same.
+/// So a PR you open has its code there, which its review shows at once
+/// ([ReviewService._bringCodeIn]; S911); and one that hasn't goes before the
+/// next step of a reading there ([ReviewService._inClone]).
 /// Files GitHub left uncounted, past its diff's limit, are counted with
 /// `git diff --numstat` there, and its row says so with a +.
 ///
