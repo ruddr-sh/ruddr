@@ -34,6 +34,10 @@ Color? codeColorOf(CodeKind kind, Palette palette) {
     CodeKind.key => inks.key,
     CodeKind.value => inks.value,
     CodeKind.emphasis => null,
+    CodeKind.failed => palette.negative,
+    CodeKind.passed => palette.levelOk,
+    CodeKind.faint => palette.ink3,
+    CodeKind.place => palette.code,
   };
 }
 
@@ -42,7 +46,7 @@ Color? codeColorOf(CodeKind kind, Palette palette) {
 TextStyle codeStyleOf(CodeKind kind, Palette palette) => TextStyle(
   color: codeColorOf(kind, palette),
   fontWeight: switch (kind) {
-    CodeKind.heading || CodeKind.strong => FontWeight.w600,
+    CodeKind.heading || CodeKind.strong || CodeKind.failed => FontWeight.w600,
     _ => null,
   },
   fontStyle: kind == CodeKind.emphasis ? FontStyle.italic : null,

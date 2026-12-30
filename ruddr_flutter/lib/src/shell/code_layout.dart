@@ -984,6 +984,7 @@ class CodeLayout extends ChangeNotifier {
     CodeEnds ends = CodeEnds.none,
     double across = double.infinity,
     PageLook? page,
+    CodeGutter gutter = CodeGutter.desktop,
   }) {
     if (wrap == _wrap &&
         metrics == _metrics &&
@@ -998,7 +999,7 @@ class CodeLayout extends ChangeNotifier {
     _columns = wrap.columns;
     _within.clear();
     _pageWrap = null;
-    _peekWrap = peekWrapOf(wrap);
+    _peekWrap = peekWrapOf(wrap, gutter);
     _metrics = metrics;
     _ends = ends;
     _settledOffsets = null;
@@ -1160,6 +1161,7 @@ class CodeLayout extends ChangeNotifier {
   /// as they stand, measured as a still line is ([_runOf]).
   void _place(List<CodeRow> rows) {
     _rows = rows;
+    _heads = null;
     _settledOffsets = null;
     final count = rows.length;
     final own = _own = Float64List(count);
@@ -1930,6 +1932,43 @@ class CodeLayout extends ChangeNotifier {
   /// [index]'s leading edge stands [down] the view ([inView]).
   double scrollFor(int index, double down) => startsAt + offsetOf(index) - down;
 
+  /// The aside that stays at the view's top, scrolled by [pixels]
+  /// ([CodeAside.keeps]), and where down the view it stands: at its top, or as
+  /// far over it as the next aside that isn't one of its rows has pushed it.
+  /// None while the one the view's top is in stands there itself, or doesn't
+  /// stay.
+  ({CodeAside row, double top})? keptAt(double pixels) {
+    final heads = _heads ??= [
+      for (final (at, row) in _rows.indexed)
+        if (row is CodeAside && !row.within) at,
+    ];
+    if (heads.isEmpty) return null;
+    var next = 0, end = heads.length;
+    while (next < end) {
+      final middle = (next + end) ~/ 2;
+      if (inView(heads[middle], pixels) < 0) {
+        next = middle + 1;
+      } else {
+        end = middle;
+      }
+    }
+    if (next == 0) return null;
+    final row = _rows[heads[next - 1]] as CodeAside;
+    if (!row.keeps) return null;
+    final under = next < heads.length
+        ? inView(heads[next], pixels)
+        : offsetOf(_rows.length - 1) +
+              heightAt(_rows.length - 1) +
+              startsAt -
+              pixels;
+    final top = math.min(0.0, under - row.height);
+    return top <= -row.height ? null : (row: row, top: top);
+  }
+
+  /// The asides that stand among no other's rows, by their indexes, once asked
+  /// for the rows as they stand ([keptAt]).
+  List<int>? _heads;
+
   /// The row [down] the code's view, its top [pixels] down its scroll
   /// ([inView]): the first above it, the first for the room above them,
   /// the last past them all; none for no rows.
@@ -1988,6 +2027,25 @@ class CodeMetrics {
     top: 0,
     foot: 0,
   );
+
+  /// A check's log's (A750; design page 149): the desktop's lines under its
+  /// steps' heads, with no room over the first.
+  static const log = CodeMetrics._(
+    line: codeLineHeight,
+    fold: codeFoldHeight,
+    top: 0,
+    foot: 14,
+  );
+
+  /// The same on the phone, its lines [grown] times as tall as at 100 %.
+  const CodeMetrics.phoneLog({required double head, required double grown})
+    : this._(
+        line: ReviewPhoneCode.lineHeight * grown,
+        fold: ReviewPhoneCode.foldHeight * grown,
+        top: 0,
+        foot: 14,
+        head: head,
+      );
 
   /// The phone's, its file's head [head] tall, as its type lays it out, its
   /// lines and dividers [grown] times as tall as at 100 %, as its type is,

@@ -18,6 +18,7 @@ import '../model/answered_thread.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
+import '../model/check_log.dart';
 import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
@@ -54,7 +55,7 @@ import '../model/work.dart';
 import '../shell/system_hours.dart';
 import '../shell/time.dart' show inYourDay, tryLabel;
 
-import 'backend.dart' show Refused;
+import 'backend.dart' show CheckTold, Refused;
 
 /// The app's own types from the server's envelopes (SPEC §12.1): the window
 /// switches over its sealed types, and a kind the server adds later maps to
@@ -1261,19 +1262,100 @@ ReviewChecksMove reviewChecksMoveOf(wire.ReviewChecksMove move) =>
 ReviewChecksRow _reviewChecksRowOf(wire.ReviewChecksRow row) => ReviewChecksRow(
   id: row.id,
   name: row.name,
-  state: switch (row.state) {
-    wire.ReviewChecksState.failed => ReviewChecksState.failed,
-    wire.ReviewChecksState.cancelled => ReviewChecksState.cancelled,
-    wire.ReviewChecksState.running => ReviewChecksState.running,
-    wire.ReviewChecksState.passed => ReviewChecksState.passed,
-    wire.ReviewChecksState.skipped => ReviewChecksState.skipped,
-    wire.ReviewChecksState.neutral ||
-    wire.ReviewChecksState.unknown => ReviewChecksState.neutral,
-  },
+  state: _reviewChecksStateOf(row.state),
   startedAt: row.startedAt,
   endedAt: row.endedAt,
   url: row.url,
   step: row.step,
+);
+
+ReviewChecksState _reviewChecksStateOf(wire.ReviewChecksState state) =>
+    switch (state) {
+      wire.ReviewChecksState.failed => ReviewChecksState.failed,
+      wire.ReviewChecksState.cancelled => ReviewChecksState.cancelled,
+      wire.ReviewChecksState.running => ReviewChecksState.running,
+      wire.ReviewChecksState.passed => ReviewChecksState.passed,
+      wire.ReviewChecksState.skipped => ReviewChecksState.skipped,
+      wire.ReviewChecksState.neutral ||
+      wire.ReviewChecksState.unknown => ReviewChecksState.neutral,
+    };
+
+/// What [event] tells of a check watched (S970); null for one of a kind the
+/// app doesn't know yet.
+CheckTold? checkToldOf(wire.ReviewCheckEvent event) => switch (event) {
+  wire.ReviewCheckEvent(
+    kind: wire.ReviewCheckEventKind.check,
+    :final check?,
+    :final lines,
+  ) =>
+    (
+      check: checkReadOf(check),
+      lines: lines == null ? null : checkLogLinesOf(lines),
+    ),
+  _ => null,
+};
+
+/// [check], as its log's view draws it (S970).
+CheckRead checkReadOf(wire.ReviewCheck check) => CheckRead(
+  id: check.id,
+  commit: check.commit,
+  steps: List.unmodifiable([
+    for (final step in check.steps)
+      CheckStep(
+        number: step.number,
+        name: step.name,
+        state: _reviewChecksStateOf(step.state),
+        startedAt: step.startedAt,
+        endedAt: step.endedAt,
+        runs: step.runs,
+        firstLine: step.firstLine,
+        lastLine: step.lastLine,
+      ),
+  ]),
+  log: CheckLog(
+    state: switch (check.log.state) {
+      wire.ReviewCheckLogState.kept => CheckLogState.kept,
+      wire.ReviewCheckLogState.coming => CheckLogState.coming,
+      wire.ReviewCheckLogState.gone => CheckLogState.gone,
+      wire.ReviewCheckLogState.none ||
+      wire.ReviewCheckLogState.unknown => CheckLogState.none,
+    },
+    firstLine: check.log.firstLine,
+    lastLine: check.log.lastLine,
+    missingBytes: check.log.missingBytes ?? 0,
+    keptDays: check.log.keptDays,
+  ),
+  summary: check.summary,
+  onBase: switch (check.onBase) {
+    wire.ReviewCheckOnBase.passed => CheckOnBase.passed,
+    wire.ReviewCheckOnBase.failed => CheckOnBase.failed,
+    wire.ReviewCheckOnBase.notThere => CheckOnBase.notThere,
+    wire.ReviewCheckOnBase.unknown || null => null,
+  },
+);
+
+/// [lines] of a check's log (S970).
+CheckLogLines checkLogLinesOf(wire.ReviewCheckLines lines) => (
+  first: lines.first,
+  lines: List.unmodifiable([
+    for (final line in lines.lines)
+      CheckLogLine(
+        line.text,
+        at: line.at,
+        mark: switch (line.mark) {
+          wire.ReviewCheckMark.group => CheckLineMark.group,
+          wire.ReviewCheckMark.groupEnd => CheckLineMark.groupEnd,
+          wire.ReviewCheckMark.action => CheckLineMark.action,
+          wire.ReviewCheckMark.actionEnd => CheckLineMark.actionEnd,
+          wire.ReviewCheckMark.error => CheckLineMark.error,
+          wire.ReviewCheckMark.warning => CheckLineMark.warning,
+          wire.ReviewCheckMark.notice => CheckLineMark.notice,
+          wire.ReviewCheckMark.debug => CheckLineMark.debug,
+          wire.ReviewCheckMark.command => CheckLineMark.command,
+          wire.ReviewCheckMark.unknown || null => null,
+        },
+      ),
+  ]),
 );
 
 /// [held], a review as the server told it last, at the new head [view] and

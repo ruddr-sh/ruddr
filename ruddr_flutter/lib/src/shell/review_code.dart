@@ -33,6 +33,7 @@ import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/floating.dart';
+import '../widgets/found_words.dart' show FoundWords;
 import '../widgets/glyph.dart';
 import '../widgets/head_link.dart';
 import '../widgets/middle_cut.dart' show StartCut;
@@ -228,6 +229,7 @@ final class CodeAside extends CodeRow {
     this.growth,
     this.depth = 0,
     this.words,
+    this.keeps = false,
   });
 
   final Object key;
@@ -248,6 +250,11 @@ final class CodeAside extends CodeRow {
   /// under a file's lines, or a file's tests under its head. Its own rows
   /// run up to the next aside no deeper than it.
   final int depth;
+
+  /// Whether it stays at the view's top while its own rows are under it there,
+  /// the next aside that isn't one of them pushing it up as it comes, as the head
+  /// of a log's step does (A750; [CodeLayout.keptAt]).
+  final bool keeps;
 
   /// Whether it stands among the rows of an aside before it.
   bool get within => depth > 0;
@@ -1110,17 +1117,18 @@ const _peekTextStart = _peekNumberStart + _peekNumberColumn + _peekNumberGap;
 const _peekTextEnd = RenderCodeLine.textEnd;
 
 /// How a definition's card wraps its lines in a pane whose code's lines
-/// wrap as [code] has it (L216): as they do, at the room its card leaves
+/// wrap as [code] has it, past their [gutter] (L216): as they do, at the room its card leaves
 /// its lines' text, past the boxes' column, its number and its edges.
-CodeWrap peekWrapOf(CodeWrap code) => !code.width.isFinite
+CodeWrap peekWrapOf(CodeWrap code, [CodeGutter gutter = CodeGutter.desktop]) =>
+    !code.width.isFinite
     ? code
     : CodeWrap(
         wraps: code.wraps,
         width: math.max(
           0,
           code.width +
-              RenderCodeLine.textStart +
-              RenderCodeLine.textEnd -
+              gutter.textStart +
+              gutter.end -
               _boxColumn -
               _peekEnd / codeScale -
               _peekTextStart -
@@ -1189,6 +1197,7 @@ final class CodeLine extends CodeRow {
     this.corners = BorderRadius.zero,
     this.onPage = false,
     this.barred = const [],
+    this.failed = false,
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -1209,6 +1218,10 @@ final class CodeLine extends CodeRow {
   final bool onPage;
   @override
   final List<ReviewChange> barred;
+
+  /// Whether it says why a check failed, in its log (A750; page 149's `.er`):
+  /// its number in the negative's ink, on its faint ground ([failedGround]).
+  final bool failed;
 
   /// In how many places of the review the same change as its change's
   /// stands (S201; [ReviewChange.same]), on its change's first line, whose
@@ -1239,6 +1252,7 @@ final class CodeLine extends CodeRow {
     divider,
     edited,
     onPage,
+    failed,
     inset,
     corners,
     says(diffs: diffs),
@@ -3122,7 +3136,16 @@ class ReviewCode extends StatefulWidget {
     this.around,
     this.indent = EdgeInsets.zero,
     this.metrics = CodeMetrics.desktop,
+    this.gutter = CodeGutter.desktop,
+    this.finds = false,
   });
+
+  /// Its lines' gutter: a log's holds their numbers alone.
+  final CodeGutter gutter;
+
+  /// Whether a Find around it looks in its lines, by their numbers
+  /// ([FoundScope]), and lights what it finds there.
+  final bool finds;
 
   /// The rows, where they stand.
   final CodeLayout layout;
@@ -3198,7 +3221,8 @@ class ReviewCode extends StatefulWidget {
   /// A click on a line of no change.
   final ValueChanged<CodeLine>? onLine;
 
-  /// Ctrl+click on a name of a line: its definition's peek (A102).
+  /// Ctrl+click on a name of a line: its definition's peek (A102); any click on
+  /// a file a log names ([CodeKind.place]; A750).
   final void Function(CodeLine row, CodeToken name)? onName;
 
   /// A name of a line Ctrl+hover shows as a link, which a click would open
@@ -3966,6 +3990,12 @@ mixin CodeMeasuredAhead<T extends StatefulWidget> on State<T> {
 
 class _ReviewCodeState extends State<ReviewCode>
     with TickerProviderStateMixin, CodeMeasuredAhead {
+  /// Where its lines' text starts across it, in the window's points, and where
+  /// [row]'s does: a page's block's further in ([_gutterEndOf]).
+  double get _textAt => widget.gutter.textStart * codeScale;
+  double _textAtOf(CodeRow? row) =>
+      row is CodeBlock ? _gutterEndOf(row) : _textAt;
+
   /// How its lines fade as their commits come after them (S517): made as
   /// it starts, so that it goes with it, drawn or not.
   late final WrittenCame _came;
@@ -4039,7 +4069,7 @@ class _ReviewCodeState extends State<ReviewCode>
 
   /// Whether [event]'s press goes down on a page's words, past the gutter.
   bool _onWords(PointerDownEvent event) => switch (_pressedRow(event)) {
-    final CodeBlock row => _inRows(event.localPosition).dx >= _gutterEndOf(row),
+    final CodeBlock row => _inRows(event.localPosition).dx >= _textAtOf(row),
     _ => false,
   };
 
@@ -4237,7 +4267,7 @@ class _ReviewCodeState extends State<ReviewCode>
         position.viewportDimension -
         widget.indent.horizontal -
         row.inset.horizontal -
-        _gutterEnd -
+        _textAt -
         room;
     final double to;
     if (x < position.pixels) {
@@ -4262,7 +4292,7 @@ class _ReviewCodeState extends State<ReviewCode>
         wraps: widget.wraps,
         width: math.max(
           0,
-          width / codeScale - RenderCodeLine.textStart - RenderCodeLine.textEnd,
+          width / codeScale - widget.gutter.textStart - widget.gutter.end,
         ),
         advance: _advanceAt(scaler),
         style: codeMeasureStyle,
@@ -4270,6 +4300,7 @@ class _ReviewCodeState extends State<ReviewCode>
         zoom: codeScale,
       ),
       metrics: widget.metrics,
+      gutter: widget.gutter,
       ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
       across: width,
       page: PageLook(
@@ -4401,7 +4432,7 @@ class _ReviewCodeState extends State<ReviewCode>
   /// none off its text, or off every name.
   CodeToken? _nameAt(CodeLine row, Offset at) {
     // The gutter stands over the text scrolled across under it.
-    if (at.dx < _gutterEnd) return null;
+    if (at.dx < _textAt) return null;
     final tokens = _tokensOf(row);
     final plain = widget.namesWait && leavesNamesPlain(row.file.path);
     if (!plain && !tokens.any((token) => token.kind.isName)) return null;
@@ -4416,8 +4447,7 @@ class _ReviewCodeState extends State<ReviewCode>
     final (from, to) = rows.rangeOf(within, row.line.text);
     // Across the row's text, in its own pixels.
     final along =
-        (at.dx - _gutterEnd + _across) / codeScale -
-        (within > 0 ? rows.hang : 0);
+        (at.dx - _textAt + _across) / codeScale - (within > 0 ? rows.hang : 0);
     if (along < 0) return null;
     final painter = _painterOf(row.line.text.substring(from, to));
     try {
@@ -4450,8 +4480,7 @@ class _ReviewCodeState extends State<ReviewCode>
     final text = row.line.text;
     final (from, to) = rows.rangeOf(within, text);
     final along =
-        (at.dx - _gutterEnd + _across) / codeScale -
-        (within > 0 ? rows.hang : 0);
+        (at.dx - _textAt + _across) / codeScale - (within > 0 ? rows.hang : 0);
     if (along <= 0) return from;
     final painter = _painterOf(text.substring(from, to));
     try {
@@ -4485,7 +4514,7 @@ class _ReviewCodeState extends State<ReviewCode>
         widget.layout.offsetOf(index) - _scrolledDown + within * codeLineHeight;
     final start =
         row.inset.left +
-        _gutterEnd +
+        _textAt +
         (within > 0 ? rows.hang : 0) * codeScale -
         _across;
     return Rect.fromLTRB(
@@ -4654,7 +4683,7 @@ class _ReviewCodeState extends State<ReviewCode>
     final pressed = at == null ? null : widget.layout.rows[at];
     // Past the gutter, a press puts the cursor down, Shift running its
     // selection on from where it stood.
-    if (x >= _gutterEndOf(pressed)) {
+    if (x >= _textAtOf(pressed)) {
       final cursor = widget.cursor;
       final row = cursor == null ? null : _readableAt(local);
       if (cursor == null || row == null) return;
@@ -4806,6 +4835,12 @@ class _ReviewCodeState extends State<ReviewCode>
     // starts a note.
     if (primaryHeld() && widget.onName != null && _downAt != null) {
       if (_nameAt(row, _downAt!) case final name?) {
+        return widget.onName!(row, name);
+      }
+    }
+    // A file a log names opens on any click.
+    if (_downAt case final at? when widget.onName != null) {
+      if (_nameAt(row, at) case final name? when name.kind == CodeKind.place) {
         return widget.onName!(row, name);
       }
     }
@@ -5164,36 +5199,43 @@ class _ReviewCodeState extends State<ReviewCode>
       if (marks.cursorLine)
         ?widget.cursorEndOf?.call(row, MediaQuery.textScalerOf(context))?.end,
     ];
-    Widget drawn(TextSpan span) => ReviewLineRow(
-      over: over,
-      row: row,
-      marked: marked,
-      light: look.light,
-      accepted: look.accepted,
-      check: look.check,
-      ends: ends,
-      faded: fadedIn(widget.bright, row, widget.written),
-      fading: _came.of(row.file.path),
-      front: (change != null && widget.front == change.id) || row.edited,
-      barred: row.isBarredFor(widget.front),
-      ringed: _ringOf(row, palette),
-      taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
-      span: span,
-      rows: widget.layout.rowsAt(row),
-      sideways: widget.wraps || row.onPage ? null : _sideways,
-      marks: marks,
-      advance: widget.layout.wrap.advance,
-      under: _under,
-      notes: widget.onNote != null,
-      onMark: (marked) {
-        if (change != null) widget.onMark(change, marked);
-      },
-      onTap: () => _tap(row),
-      // Worked out as it's pressed, as a click's is: a line kept as it was
-      // built can come to stand under another thread (A629).
-      onActivate: _lineAction(row) == null
-          ? null
-          : () => _lineAction(row)?.call(),
+    Widget drawn(TextSpan span) => _found(
+      widget.finds,
+      row,
+      ReviewLineRow(
+        gutter: widget.gutter,
+        over: over,
+        row: row,
+        marked: marked,
+        light: look.light,
+        accepted: look.accepted,
+        check: look.check,
+        ends: ends,
+        faded: fadedIn(widget.bright, row, widget.written),
+        fading: _came.of(row.file.path),
+        front: (change != null && widget.front == change.id) || row.edited,
+        barred: row.isBarredFor(widget.front),
+        ringed: _ringOf(row, palette),
+        taken: isIn(row, taken)
+            ? kindColourOf(widget.takenKind, palette)
+            : null,
+        span: span,
+        rows: widget.layout.rowsAt(row),
+        sideways: widget.wraps || row.onPage ? null : _sideways,
+        marks: marks,
+        advance: widget.layout.wrap.advance,
+        under: _under,
+        notes: widget.onNote != null,
+        onMark: (marked) {
+          if (change != null) widget.onMark(change, marked);
+        },
+        onTap: () => _tap(row),
+        // Worked out as it's pressed, as a click's is: a line kept as it was
+        // built can come to stand under another thread (A629).
+        onActivate: _lineAction(row) == null
+            ? null
+            : () => _lineAction(row)?.call(),
+      ),
     );
     // A name shown as a link, or fading back, follows its motion alone.
     final pointed = _pointedOn(row);
@@ -5492,7 +5534,7 @@ class _ReviewCodeState extends State<ReviewCode>
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   // Its end level with one's under a line.
-                  maxWidth: threadWidest - (_threadStart(thread) - _gutterEnd),
+                  maxWidth: threadWidest - (_threadStart(thread) - _textAt),
                 ),
                 child: CardInCode(
                   layout: widget.layout,
@@ -5601,8 +5643,8 @@ class _ReviewCodeState extends State<ReviewCode>
             onHover: _hovered,
             onExit: _left,
             // A name shown as a link takes a link's hand, as an editor's
-            // does (A129).
-            cursor: popups.link == null
+            // does (A129), and a file a log names always.
+            cursor: popups.link == null && _pointed?.name.kind != CodeKind.place
                 ? MouseCursor.defer
                 : SystemMouseCursors.click,
             child: Stack(
@@ -5673,8 +5715,8 @@ class _ReviewCodeState extends State<ReviewCode>
                         width: widget.wraps
                             ? 0
                             : (layout.widest +
-                                          RenderCodeLine.textStart +
-                                          RenderCodeLine.textEnd) *
+                                          widget.gutter.textStart +
+                                          widget.gutter.end) *
                                       codeScale +
                                   widget.indent.horizontal,
                         // Its own scroll's end, not one of what its rows
@@ -5851,6 +5893,21 @@ class _ReviewCodeState extends State<ReviewCode>
     widget.layout.keptOver = scopes.isEmpty
         ? 0
         : widget.metrics.top + _keptHeight;
+    // The head of a log's step, over its lines (A750).
+    if (widget.scroll.hasClients) {
+      if (_keptAside(
+            widget.layout,
+            widget.scroll.offset,
+            ground: widget.ground,
+            asideOf: widget.asideOf,
+          )
+          case (:final height, :final drawn)?) {
+        _keptHeight = height;
+        cursor?.keptOver = height;
+        widget.layout.keptOver = height;
+        return drawn;
+      }
+    }
     final text = top?.text;
     if (top == null || text == null || scopes.isEmpty) {
       return const SizedBox.shrink();
@@ -5956,7 +6013,7 @@ class _ReviewCodeState extends State<ReviewCode>
       widget.asideOf?.call(aside) ?? const SizedBox.shrink(),
     // At a thread's indent, as tall as a folded thread's line.
     final CodePile pile => Padding(
-      padding: const EdgeInsets.only(left: _gutterEnd, right: 28),
+      padding: EdgeInsets.only(left: _textAt, right: 28),
       child: ReviewPileRow(
         pile: pile,
         onTap: () => widget.onPile?.call(pile.file.path),
@@ -6081,6 +6138,44 @@ class _ReviewCodeState extends State<ReviewCode>
       ),
     ),
   };
+}
+
+/// [line], [row]'s as its code draws it, whose words a Find around the code
+/// lights by its number, where it [finds] there (A750).
+Widget _found(bool finds, CodeLine row, Widget line) => finds
+    ? FoundWords(item: '${row.line.number}', whole: row.line.text, child: line)
+    : line;
+
+/// The aside [layout] keeps at the view's top as it's scrolled by [pixels]
+/// ([CodeLayout.keptAt]), as its place draws it, on the code's [ground], and how
+/// far down the view it reaches: the next one's push cuts it at the top. None
+/// while none is kept.
+({double height, Widget drawn})? _keptAside(
+  CodeLayout layout,
+  double pixels, {
+  required Color ground,
+  required Widget Function(CodeAside aside)? asideOf,
+}) {
+  final kept = layout.keptAt(pixels);
+  if (kept == null) return null;
+  final (:row, :top) = kept;
+  return (
+    height: row.height + top,
+    drawn: Positioned(
+      top: top,
+      left: 0,
+      right: 0,
+      height: row.height,
+      child: Semantics(
+        label: 'Kept over the code',
+        container: true,
+        child: ColoredBox(
+          color: ground,
+          child: asideOf?.call(row) ?? const SizedBox.shrink(),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Whether [row] stands in from its code's edges, or with corners of its
@@ -7103,11 +7198,14 @@ class ReviewLineRow extends HookWidget {
     this.under,
     this.notes = false,
     this.over,
+    this.gutter = CodeGutter.desktop,
   });
 
   /// Its change's divider, fading in over it as its change folds into it;
   /// none for a line that folds into none.
   final Widget? over;
+
+  final CodeGutter gutter;
 
   final CodeLine row;
   final bool marked;
@@ -7198,6 +7296,7 @@ class ReviewLineRow extends HookWidget {
     final over = this.over;
     return LinePaint(
       zoom: codeScale,
+      gutter: gutter,
       marks: marks.isEmpty
           ? CodeMarks.none
           : CodeMarks(
@@ -7231,6 +7330,7 @@ class ReviewLineRow extends HookWidget {
       ground:
           lineGroundOf(line, palette, taken: taken) ??
           (row.edited ? editedGround(palette) : null) ??
+          (row.failed ? failedGround(palette) : null) ??
           (hovered ? palette.codeInks.hovered : null),
       cursorEdge: marks.cursorLine ? palette.codeInks.cursorEdge : null,
       fadesGround: taken == null,
@@ -7242,7 +7342,11 @@ class ReviewLineRow extends HookWidget {
           fontFamily: Fonts.code,
           fontSize: 11.5,
           fontFeatures: const [FontFeature.tabularFigures()],
-          color: edge != null || marks.cursorLine ? palette.ink : palette.ink3,
+          color: edge != null || marks.cursorLine
+              ? palette.ink
+              : row.failed
+              ? palette.negative
+              : palette.ink3,
         ),
       ),
       sign: TextSpan(
@@ -7877,6 +7981,31 @@ class CodeGutter {
     number: ReviewPhoneCode.gutter - 4 - 13 - ReviewPhoneCode.signColumn,
     numberPad: 0,
     sign: ReviewPhoneCode.signColumn,
+    row: ReviewPhoneCode.lineHeight,
+    end: 12,
+  );
+
+  /// A log's on the desktop (design page 149's `.lns`): its numbers alone, no
+  /// box or sign beside them.
+  static const log = CodeGutter._(
+    boxFrom: 0,
+    box: 0,
+    number: 50.6,
+    numberPad: 0,
+    sign: 0,
+    past: 15.4,
+    row: codeLinePixels,
+    end: 15.4,
+  );
+
+  /// The same on the phone.
+  static const phoneLog = CodeGutter._(
+    boxFrom: 0,
+    box: 0,
+    number: 38,
+    numberPad: 0,
+    sign: 0,
+    past: 10,
     row: ReviewPhoneCode.lineHeight,
     end: 12,
   );
@@ -10003,6 +10132,10 @@ const _notedShare = .14;
 /// (A268; design page 73's `.cr.chl`): the accent's, faint.
 Color editedGround(Palette palette) => palette.accent.withValues(alpha: .07);
 
+/// The ground of a line of a log that says why its check failed (page 149's
+/// `.er`; [CodeLine.failed]).
+Color failedGround(Palette palette) => palette.negative.withValues(alpha: .12);
+
 /// The band an accepted change's added [line] takes (round 4's `.cl.acc`,
 /// the owner's n53): a soft neutral ground where it changed, the ink's,
 /// faint; none for another line, or one a new note [taken] takes.
@@ -10359,7 +10492,24 @@ class ReviewPhoneCode extends StatefulWidget {
     this.pinned,
     this.sheetTop,
     this.replyOn,
+    this.linesGutter = CodeGutter.phone,
+    this.metrics,
+    this.finds = false,
+    this.onName,
   });
+
+  /// Its lines' gutter at 100 %, and whether a Find around it looks in them, as
+  /// the desktop's ([ReviewCode.gutter], [ReviewCode.finds]).
+  final CodeGutter linesGutter;
+  final bool finds;
+
+  /// How its rows stand, given how tall a file's head does and how large its
+  /// type is, where its place says so, as a log's ([CodeMetrics.phoneLog]).
+  final CodeMetrics Function({required double head, required double grown})?
+  metrics;
+
+  /// A tap on a file a log's line names ([CodeKind.place]).
+  final void Function(CodeLine row, CodeToken name)? onName;
 
   /// A tap on a link of a Markdown file's page.
   final PageLinkTap? onPageLink;
@@ -10527,7 +10677,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   (TextScaler, TextStyle, double, double, CodeEnds, double)? _measured;
 
   /// Its lines' gutter, as large as its type stands.
-  CodeGutter _gutter = CodeGutter.phone;
+  late CodeGutter _gutter = widget.linesGutter;
   CodeGutter _pageGutter = CodeGutter.phonePage;
 
   /// The words selected of its pages, where those of a note open stand, and its
@@ -10609,8 +10759,10 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// none does.
   CodeLines? _held;
 
-  /// The line the last pointer on one went down on, by its row's id.
+  /// The line the last pointer on one went down on, by its row's id, and where
+  /// on it.
   (int, Object)? _pressed;
+  Offset _pressedAt = Offset.zero;
 
   /// How much of its view's foot the sheet covers, which only what stands
   /// by the sheet hears: the room past its end, and a finger's hold as it
@@ -10859,7 +11011,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
         );
     final ends = codeEndsIn(around, scaler);
     final grown = TextSize.times(context, ReviewPhoneCode._size);
-    _gutter = CodeGutter.phone.grownBy(grown);
+    _gutter = widget.linesGutter.grownBy(grown);
     _pageGutter = CodeGutter.phonePage.grownBy(grown);
     _measured = (scaler, around, column, head, ends, grown);
     return (column, head, ends, grown);
@@ -10976,6 +11128,11 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
 
   Widget _lineOf(CodeLine row, double column, Palette palette, {Widget? over}) {
     final lines = linesOfRows([row], 0, 0);
+    final names =
+        widget.onName != null &&
+        widget.layout.lines
+            .tokensOf(widget.language, row)
+            .any((token) => token.kind == CodeKind.place);
     return _phoneLineOf(
       row,
       column,
@@ -10984,7 +11141,11 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       // It says that a finger went down on it, before [CodeHold] over the
       // code hears of it; and a screen reader's long press, which has no
       // finger to drag, takes it alone.
-      onDown: (event) => _pressed = (event.pointer, row.id),
+      onDown: (event) {
+        _pressed = (event.pointer, row.id);
+        _pressedAt = event.localPosition;
+      },
+      onTap: names ? () => _tapNamed(row, column) : null,
       onHold: widget.onNote == null || lines == null
           ? null
           : () => widget.onNote?.call(lines),
@@ -10998,6 +11159,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     required Widget? over,
     required PointerDownEventListener onDown,
     required VoidCallback? onHold,
+    VoidCallback? onTap,
   }) {
     final change = row.change;
     final reviewed = change != null && widget.marked.contains(change.id);
@@ -11007,38 +11169,88 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       lightOf: widget.lightOf,
       diffOf: widget.diffOf,
     );
-    return ReviewPhoneLine(
-      gutter: _gutter,
-      row: row,
-      span: _spanOf(row, palette),
-      rows: widget.layout.rowsAt(row),
-      marked: reviewed,
-      front: change != null && widget.front == change.id,
-      light: look.light,
-      accepted: look.accepted,
-      check: look.check,
-      ends: endsOf(
-        row.says(diffs: widget.onDiff != null),
-        onDiff: (shows) {
-          if (change != null) widget.onDiff?.call(change, shows);
+    return _found(
+      widget.finds,
+      row,
+      ReviewPhoneLine(
+        gutter: _gutter,
+        row: row,
+        span: _spanOf(row, palette),
+        rows: widget.layout.rowsAt(row),
+        marked: reviewed,
+        front: change != null && widget.front == change.id,
+        light: look.light,
+        accepted: look.accepted,
+        check: look.check,
+        ends: endsOf(
+          row.says(diffs: widget.onDiff != null),
+          onDiff: (shows) {
+            if (change != null) widget.onDiff?.call(change, shows);
+          },
+        ),
+        faded: fadedIn(widget.bright, row, widget.written),
+        fading: _came.of(row.file.path),
+        thread: _threadOn(row),
+        stoodOn: widget.cursor?.at?.row == row.id,
+        taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
+        indent: column,
+        across: widget.wraps || row.onPage ? null : widget.across,
+        onMark: (marked) {
+          if (row.change case final change?) widget.onMark(change, marked);
         },
+        onThread: (thread) => widget.onThread(thread),
+        onDown: onDown,
+        onTap: onTap,
+        onHold: onHold,
+        over: over,
+        overTall: widget.layout.metrics.fold,
       ),
-      faded: fadedIn(widget.bright, row, widget.written),
-      fading: _came.of(row.file.path),
-      thread: _threadOn(row),
-      stoodOn: widget.cursor?.at?.row == row.id,
-      taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
-      indent: column,
-      across: widget.wraps || row.onPage ? null : widget.across,
-      onMark: (marked) {
-        if (row.change case final change?) widget.onMark(change, marked);
-      },
-      onThread: (thread) => widget.onThread(thread),
-      onDown: onDown,
-      onHold: onHold,
-      over: over,
-      overTall: widget.layout.metrics.fold,
     );
+  }
+
+  /// A tap on [row]'s line, which names a file: on its words, it opens
+  /// ([ReviewPhoneCode.onName]); [column] a column of its type. None for the
+  /// finger that held the line.
+  void _tapNamed(CodeLine row, double column) {
+    if (_held != null) return;
+    final rows = widget.layout.rowsAt(row);
+    final text = row.line.text;
+    final spaces = text.length - text.trimLeft().length;
+    final within = (_pressedAt.dy / _gutter.row).floor().clamp(
+      0,
+      rows.count - 1,
+    );
+    final (start, end) = rows.rangeOf(within, text);
+    final from = math.max(start, spaces).clamp(0, end);
+    final along =
+        _pressedAt.dx -
+        _gutter.textStart -
+        (within == 0 ? spaces * column : rows.hang);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text.substring(from, end),
+        style: ReviewPhoneCode.measureStyle,
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final CodeToken? name;
+    try {
+      name = nameUnder(
+        Offset(along, painter.height / 2),
+        width: painter.width,
+        positionOf: painter.getPositionForOffset,
+        caretOf: (position) => painter.getOffsetForCaret(position, Rect.zero),
+        tokens: widget.layout.lines.tokensOf(widget.language, row),
+        from: from,
+      );
+    } finally {
+      painter.dispose();
+    }
+    if (name != null && name.kind == CodeKind.place) {
+      widget.onName?.call(row, name);
+    }
   }
 
   @override
@@ -11085,12 +11297,14 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   style: ReviewPhoneCode.measureStyle,
                   scaler: scaler,
                 ),
-                metrics: CodeMetrics.phone(
-                  head: head,
-                  grown: grown,
-                  foot: widget.foot,
-                  room: widget.around == null,
-                ),
+                metrics:
+                    widget.metrics?.call(head: head, grown: grown) ??
+                    CodeMetrics.phone(
+                      head: head,
+                      grown: grown,
+                      foot: widget.foot,
+                      room: widget.around == null,
+                    ),
                 ends: ends,
                 across: room.maxWidth - widget.indent.horizontal,
                 page: PageLook(
@@ -11108,7 +11322,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
               // Its lines unwrapped, it scrolls sideways as far as its
               // widest; wrapped, not at all, its list standing in the same
               // place, so that its scroll stays as its wrap changes.
-              return _phoneAcross(
+              final code = _phoneAcross(
                 across,
                 width: across == null || widget.wraps
                     ? 0
@@ -11154,6 +11368,33 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                     ),
                   ),
                 ),
+              );
+              if (widget.metrics == null) return code;
+              // The head of a log's step over its lines, as the desktop's.
+              return Stack(
+                fit: StackFit.passthrough,
+                children: [
+                  code,
+                  ListenableBuilder(
+                    listenable: Listenable.merge([
+                      widget.scroll,
+                      layout.moved,
+                      layout,
+                    ]),
+                    builder: (context, _) {
+                      final kept = !widget.scroll.hasClients
+                          ? null
+                          : _keptAside(
+                              layout,
+                              widget.scroll.offset,
+                              ground: widget.ground,
+                              asideOf: widget.asideOf,
+                            );
+                      layout.keptOver = kept?.height ?? 0;
+                      return kept?.drawn ?? const SizedBox.shrink();
+                    },
+                  ),
+                ],
               );
             },
           ),
@@ -11384,12 +11625,17 @@ class ReviewPhoneLine extends StatelessWidget {
     this.rows = const CodeRows([], width: 0),
     this.across,
     this.onDown,
+    this.onTap,
     this.onHold,
     this.over,
     this.overTall = 0,
   });
 
   final CodeLine row;
+
+  /// A tap on it while it's none of a thread's, as on a file a log names; none
+  /// for a line that takes none.
+  final VoidCallback? onTap;
 
   /// Told as a finger goes down on it, and as a screen reader holds it.
   final PointerDownEventListener? onDown;
@@ -11458,7 +11704,7 @@ class ReviewPhoneLine extends StatelessWidget {
     final thread = this.thread;
     final across = this.across;
     final over = this.over;
-    final open = thread == null ? null : () => onThread(thread);
+    final open = thread == null ? onTap : () => onThread(thread);
     return LinePaint(
       onTap: open,
       onActivate: open,
@@ -11468,7 +11714,9 @@ class ReviewPhoneLine extends StatelessWidget {
       boxed: row.first,
       over: over == null ? 0 : overTall,
       gutter: gutter,
-      ground: lineGroundOf(line, palette, taken: taken),
+      ground:
+          lineGroundOf(line, palette, taken: taken) ??
+          (row.failed ? failedGround(palette) : null),
       cursorEdge: stoodOn ? palette.codeInks.cursorEdge : null,
       fadesGround: taken == null,
       band: bandOf(line, palette, taken: taken != null),
@@ -11479,7 +11727,11 @@ class ReviewPhoneLine extends StatelessWidget {
           fontFamily: Fonts.code,
           fontSize: 11.5,
           fontFeatures: const [FontFeature.tabularFigures()],
-          color: stoodOn ? palette.ink : palette.ink3,
+          color: stoodOn
+              ? palette.ink
+              : row.failed
+              ? palette.negative
+              : palette.ink3,
         ),
       ),
       sign: TextSpan(

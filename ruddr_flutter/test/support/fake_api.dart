@@ -2661,6 +2661,7 @@ class FakeApi implements ServerApi {
     String ask, {
     List<wire.MessageChip>? chips,
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -2671,6 +2672,7 @@ class FakeApi implements ServerApi {
       ask,
       ...?chipsNamed(chips),
       if (!keepAsk) 'its own ask kept',
+      if (check != null) 'its log of $check named',
       ?_sendIdNamed(sendId),
     ]);
     return _pullPageOr('giveReview');
@@ -2681,6 +2683,7 @@ class FakeApi implements ServerApi {
     int pageId,
     wire.LaunchRequest request, {
     required bool keepAsk,
+    String? check,
     String? sendId,
     wire.DraftPlace? box,
   }) async {
@@ -2695,6 +2698,7 @@ class FakeApi implements ServerApi {
       request.model,
       request.effort,
       if (!keepAsk) 'its own ask kept',
+      if (check != null) 'its log of $check named',
       ?_sendIdNamed(sendId),
     ]);
     return wire.AgentView(
@@ -3698,6 +3702,52 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['reviewLinked', pageId, from, at, address]);
     return reviewLinks[(pageId, from, address)];
+  }
+
+  /// Each watch of a review's check opened, in order; and what its lines, its
+  /// Find and its files answer (S970).
+  final checkWatches = <StreamController<wire.ReviewCheckEvent>>[];
+  wire.ReviewCheckLines checkLines = wire.ReviewCheckLines(first: 1, lines: []);
+  wire.ReviewCheckFound checkFound = wire.ReviewCheckFound(lines: [], all: 0);
+  List<String?> checkFiles = [];
+
+  @override
+  Stream<wire.ReviewCheckEvent> watchReviewCheck(int pageId, String check) {
+    calls.add(['watchReviewCheck', pageId, check]);
+    final events = StreamController<wire.ReviewCheckEvent>();
+    checkWatches.add(events);
+    return _streamOf('reviews.watchCheck', events.stream);
+  }
+
+  @override
+  Future<wire.ReviewCheckLines> reviewCheckLines(
+    int pageId,
+    String check,
+    int from,
+    int to,
+  ) async {
+    calls.add(['reviewCheckLines', pageId, check, from, to]);
+    return checkLines;
+  }
+
+  @override
+  Future<wire.ReviewCheckFound> findInReviewCheck(
+    int pageId,
+    String check,
+    String words,
+  ) async {
+    calls.add(['findInReviewCheck', pageId, check, words]);
+    return checkFound;
+  }
+
+  @override
+  Future<List<String?>> reviewCheckFiles(
+    int pageId,
+    String check,
+    List<String> paths,
+  ) async {
+    calls.add(['reviewCheckFiles', pageId, check, paths]);
+    return checkFiles;
   }
 
   /// The pictures of its reviews' Markdown files, by the review's page, the file

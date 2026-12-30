@@ -729,18 +729,18 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// The rows whose lines stand open under them, by their keys, each with
   /// how far they stand open as they open or fold back; and what hears
   /// each one's lines read, which opens them once they're read.
-  final _open = <Object, _Growth>{};
+  final _open = <Object, RowsGrowth>{};
   final _reads =
       <Object, ProviderSubscription<AsyncValue<List<ReviewLine>?>>>{};
 
   /// On the phone, how far the lines of those of [_open] stand open whose
   /// lines were read once what the row says had started opening, which they
   /// open under.
-  final _late = <Object, _Growth>{};
+  final _late = <Object, RowsGrowth>{};
 
   /// What opens or folds the rows under a row of its own, a fold's or a
   /// file's head's, by its key, as they open or fold back.
-  final _growing = <Object, _Growth>{};
+  final _growing = <Object, RowsGrowth>{};
 
   /// The rows held by a fold or a file's head as they fold back into it,
   /// by its key, until they're folded: its own as the view lists them, those
@@ -879,7 +879,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     } else {
       _resume(left);
     }
-    final growth = _growing[key] ??= _Growth(
+    final growth = _growing[key] ??= RowsGrowth(
       this,
       Motion.of(context).medium,
       at: opens ? 0 : 1,
@@ -896,7 +896,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
 
   /// What opens under each of [rows], those an open fold among them holds
   /// too, by its row's key.
-  Iterable<(Object, _Growth)> _openingOf(List<_TestsRow> rows) => [
+  Iterable<(Object, RowsGrowth)> _openingOf(List<_TestsRow> rows) => [
     for (final _TestsRow(:key) in _shownOf(rows))
       for (final growth in [_growing[key], _open[key], _late[key]])
         if (growth != null && growth.opens) (key, growth),
@@ -934,7 +934,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
   /// Starts [growth] opening under the row keyed [key], held where it
   /// stands ([_hold]); while the rows it stands among fold back, it waits
   /// for them ([_halt]).
-  void _openUnder(Object key, _Growth growth) {
+  void _openUnder(Object key, RowsGrowth growth) {
     final opened = growth.clock.forward();
     final folds = _leaving.values.any(
       (rows) => _shownOf(rows).any((row) => row.key == key),
@@ -1015,7 +1015,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     if (open == null) {
       if (key case ('call', final String path, final String call)) {
         final time = Motion.of(context).medium;
-        final open = _Growth(this, time);
+        final open = RowsGrowth(this, time);
         setState(() => _open[key] = open);
         // On the phone, what it says opens at once, whether its lines can
         // be read or not.
@@ -1042,7 +1042,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
             if (!says) {
               _openUnder(key, open);
             } else if (!opening) {
-              final late = _late[key] = _Growth(this, time);
+              final late = _late[key] = RowsGrowth(this, time);
               if (!open.folds) _openUnder(key, late);
             }
           },
@@ -1272,7 +1272,7 @@ class _ReviewTestsViewState extends ConsumerState<ReviewTestsView>
     final type = _type!;
     List<CodeRow> rowsOf({required bool moving}) {
       final out = <CodeRow>[];
-      Animation<double>? growthOf(_Growth? growth) =>
+      Animation<double>? growthOf(RowsGrowth? growth) =>
           moving && growth != null && !growth.clock.isCompleted
           ? growth.growth
           : null;
@@ -1763,10 +1763,11 @@ class _RowType {
   int get hashCode => Object.hash(around, scaler, phone);
 }
 
-/// Something of the Tests view opening from under its row, or folding back
-/// into it: its [clock], and how far it stands open on the app's one curve.
-class _Growth {
-  _Growth(TickerProvider vsync, Duration time, {double at = 0})
+/// Something of a view of code's rows opening from under its row, or folding
+/// back into it, as a test's lines in Tests and a step's in a check's log
+/// (A750): its [clock], and how far it stands open on the app's one curve.
+class RowsGrowth {
+  RowsGrowth(TickerProvider vsync, Duration time, {double at = 0})
     : clock = AnimationController(vsync: vsync, duration: time, value: at) {
     growth = Motion.curved(clock);
   }

@@ -15,6 +15,8 @@ import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 import '../backend/backend.dart';
 import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
+import '../model/check_kinds.dart' show checkNameOf;
+import '../model/check_log.dart' show CheckLogState;
 import '../model/code_grammar.dart';
 import '../model/count_label.dart';
 import '../model/files.dart' show fileLinesOf;
@@ -86,6 +88,9 @@ import 'composer.dart'
         composerDraftsProvider,
         composerNotSentProvider;
 import 'composer_images.dart' show noImagesOnGitHub;
+import 'check_log_state.dart'
+    show checkFindProvider, checkLogProvider, checkLogsLackProvider;
+import 'check_log_view.dart';
 import 'code_cursor.dart';
 import 'code_layout.dart';
 import 'code_left.dart';
@@ -210,7 +215,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     with
         TickerProviderStateMixin,
         CodeReads<ReviewPane>,
-        CodePeeks<ReviewPane, _PeekAt> {
+        CodePeeks<ReviewPane, _PeekAt>
+    implements CheckLogFiles {
   /// How far down the code of what shows is, and its rows as laid out
   /// (A133). Each pick scrolls and lays out its own, as the one before
   /// cross-fades out with its own, so that a row moving in one never
@@ -1106,6 +1112,16 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   bool get _fromPost => _underPost != null;
   var _wasInCode = false;
 
+  /// What you left of the checks and their logs as you went to the code (A750).
+  final _checksLeft = ChecksLeft();
+
+  /// The check whose log took you to the code on the phone, which Back goes back
+  /// to, until you leave the code.
+  String? _underLog;
+
+  /// The check whose log you read last, which Checks opens on again beside them.
+  String? _checkRead;
+
   late final VoidCallback _leaveEscapes = EscapeOrder.join(_escape);
   late final VoidCallback _leaveFinds = FindKeys.brings(_bringFind);
 
@@ -1387,7 +1403,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// code draws none, it comes up in the page's sheet (A658).
   void _peekPlace(ReviewDefinition place, String name) {
     if (_phone) {
-      return setState(() => _foundOutside = (place: place, name: name));
+      return setState(
+        () => _foundOutside = (place: place, name: name, commit: null),
+      );
     }
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     final from = cursor.where.value;
@@ -3078,7 +3096,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// What the phone's Find found outside what the review's code shows, whose
   /// peek stands in the sheet (A658).
-  ({ReviewDefinition place, String name})? _foundOutside;
+  /// [commit] is the one a check's log names it at (A750), null for the
+  /// review's own.
+  ({ReviewDefinition place, String name, String? commit})? _foundOutside;
 
   /// Looks for [words] in the phone's Find, none to clear it.
   void _find(String words) =>
@@ -3116,15 +3136,28 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
 
   /// Goes up from what the code shows, on the phone: to what Find found, over
   /// it, where it opened from there (A658), whatever a lens took the place of;
-  /// else as its place does ([ReviewPlaceNotifier.back]).
+  /// from a check's log to its list, and from the code a log took you to back to
+  /// it (A750); else as its place does ([ReviewPlaceNotifier.back]).
   void _upFromCode() {
     final place = ref.read(reviewPlaceProvider(widget.page));
+    final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    if (place.shows case ReviewChecksShows(:final check?)) {
+      // A log's Find goes first, as an open Find does.
+      final finds = checkFindProvider((page: widget.page, check: check));
+      if (ref.read(finds).open) return ref.read(finds.notifier).close();
+      places.backToChecks();
+      return;
+    }
+    if (_underLog case final check? when !_listOver(place)) {
+      _underLog = null;
+      return places.showChecks(check: check);
+    }
     final over = _foundOver;
     _foundOver = null;
     if (over != null && over == place.shows && !_listOver(place)) {
       return setState(() => _listOverAt = place.goes);
     }
-    ref.read(reviewPlaceProvider(widget.page).notifier).back();
+    places.back();
   }
 
   /// From the code back to Post's sheet, which took you there, as you left it,
@@ -3448,6 +3481,179 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     return false;
   }
+
+  /// [review]'s checks, in the code's place, the log open that [shows] names
+  /// (A750).
+  Widget _checksOf(Review review, ReviewShows? shows) => ReviewChecksView(
+    review: review,
+    check: shows is ReviewChecksShows ? shows.check : null,
+    onCheck: (check) => ref
+        .read(reviewPlaceProvider(widget.page).notifier)
+        .showChecks(check: check),
+    onBack: ref.read(reviewPlaceProvider(widget.page).notifier).backToChecks,
+    files: this,
+    left: _checksLeft,
+  );
+
+  /// The phone's bar over the log of [row], a check of [review]'s (design page
+  /// 149, *On the phone*): its kind over which of it it is, and the glass, whose
+  /// Find takes their place, ‹ and › after it.
+  Widget _logBar(Review review, ReviewChecksRow row) {
+    final of = (page: widget.page, check: row.id);
+    final (:kind, :which) = checkNameOf(row.name);
+    return Consumer(
+      key: const ValueKey('log'),
+      builder: (context, ref, _) {
+        final finding = ref.watch(checkFindProvider(of));
+        final finds = ref.read(checkFindProvider(of).notifier);
+        final book = ref.watch(checkLogProvider(of));
+        Widget button(GlyphData glyph, String label, VoidCallback onPressed) =>
+            IconButtonGhost(
+              glyph: glyph,
+              label: label,
+              small: false,
+              onPressed: onPressed,
+            );
+        return ListenableBuilder(
+          listenable: book,
+          builder: (context, _) => PhoneAppBar(
+            onBack: _upFromCode,
+            stays: true,
+            title: finding.open
+                ? CheckLogFind(of: of)
+                : PhoneBarTitle(title: kind, detail: which),
+            actions: [
+              if (finding.open) ...[
+                button(Glyphs.back, 'Previous', () => finds.step(-1)),
+                button(Glyphs.chevronRight, 'Next', () => finds.step(1)),
+              ] else if (book.read?.log.state == CheckLogState.kept)
+                button(Glyphs.search, CheckLogFind.hint, finds.ask),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  // The files a check's log names (A750; design page 149's rule 4).
+
+  /// Whether [commit], the one a check ran at, is the one the review shows; null
+  /// for the review's own.
+  bool _atHead(String? commit) =>
+      commit == null ||
+      commit == ref.read(reviewScopedProvider(widget.page)).value?.head;
+
+  /// In the code, where the review has the file as the check's commit does and
+  /// shows that line; else in the page's sheet on the phone, and by the log
+  /// itself on the desktop.
+  @override
+  bool openLogFile(String path, {required int? line, required String? commit}) {
+    final ReviewDefinition place = (
+      path: path,
+      side: CodeSide.head,
+      line: line ?? 1,
+      start: 0,
+      length: 0,
+      text: '',
+    );
+    final file = _atHead(commit) ? _fileOf(place) : null;
+    if (file != null &&
+        (line == null || reachedIn(_heldOf(file), _linesOf(place)))) {
+      final shows = ref.read(reviewPlaceProvider(widget.page)).shows;
+      if (line == null) {
+        _goTo(GoToFile(file.path));
+      } else {
+        _goToWhere((file: file, side: CodeSide.head, line: line, offset: null));
+      }
+      _underLog = switch (shows) {
+        ReviewChecksShows(:final check) when _phone => check,
+        _ => null,
+      };
+      return true;
+    }
+    if (!_phone) return false;
+    setState(
+      () => _foundOutside = (
+        place: place,
+        name: path.split('/').last,
+        commit: commit,
+      ),
+    );
+    return true;
+  }
+
+  /// The file a log named last, as its check's commit has it.
+  ({String path, String commit, List<String> lines})? _logFile;
+
+  /// [place]'s file whole, as [commit], a check's, has it: the review reads at
+  /// its own ends alone, so it comes as what a link leads to does (S946).
+  Future<List<String>> _logFileOf(ReviewDefinition place, String commit) async {
+    if (_logFile case (
+      :final path,
+      commit: final at,
+      :final lines,
+    ) when path == place.path && at == commit) {
+      return lines;
+    }
+    final read = await ref
+        .read(backendProvider)
+        .reviewLinked(widget.page, place.path, commit, '#L${place.line}');
+    final text = read?.text;
+    if (text == null) throw const Refused('It has no text to show here');
+    final lines = text.split('\n');
+    _logFile = (path: place.path, commit: commit, lines: lines);
+    return lines;
+  }
+
+  Future<CodePeekLines> _logFileLines(
+    ReviewDefinition place,
+    String commit,
+    int from,
+    int to,
+  ) async {
+    final all = await _logFileOf(place, commit);
+    final first = math.max(1, from);
+    final lines = all.sublist(
+      (first - 1).clamp(0, all.length),
+      to.clamp(0, all.length),
+    );
+    return (
+      first: first,
+      lines: lines,
+      tokens: await linesRead(place.path, first, lines),
+    );
+  }
+
+  @override
+  Future<CodePeekRead?> readLogFile(
+    ReviewDefinition place,
+    String? commit,
+  ) async {
+    if (_atHead(commit)) return definitionRead(place);
+    final read = await _logFileLines(
+      place,
+      commit!,
+      place.line - peekAbove,
+      place.line + peekBelow,
+    );
+    return (
+      place: place,
+      first: read.first,
+      lines: read.lines,
+      tokens: read.tokens,
+      inReview: _fileOf(place) != null,
+      inDiff: false,
+      uses: null,
+    );
+  }
+
+  @override
+  Future<CodePeekLines> Function(int from, int to)? logFileLines(
+    CodePeekRead? read,
+    String? commit,
+  ) => read == null || _atHead(commit)
+      ? peekLinesOf(read)
+      : (from, to) => _logFileLines(read.place, commit!, from, to);
 
   /// The review's file the definition at [place] is in; none for one
   /// outside its files.
@@ -5786,6 +5992,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _tellShown();
     final shows = place.shows;
     _scrollFor(shows);
+    if (shows case ReviewChecksShows(:final check)) _checkRead = check;
     _hearOnShow();
     _comeBack(review, shows, place.goes);
     if (review != null) _askLenses(review, shows);
@@ -5793,9 +6000,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // History stays as its commits open in it, and a lens on its way picked
     // while the last was keeps its place ([_lensPlaceOf]).
     final lensPlace = _lensPlaceOf(showsNow, lensWait);
-    final codeKey = ValueKey<Object>(
-      shows is ReviewHistoryShows ? ReviewHistoryShows : lensPlace,
-    );
+    final codeKey = ValueKey<Object>(switch (shows) {
+      ReviewHistoryShows() => ReviewHistoryShows,
+      // As its logs open in it.
+      ReviewChecksShows() => ReviewChecksShows,
+      _ => lensPlace,
+    });
     final sections = _sectionsOf(review, shows);
     _pages.shows = sections.length;
     _linesCame(sections);
@@ -6460,7 +6670,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                                   ),
                                 // A PR's checks in the code's place (A488).
                                 (ReviewChecksShows(), final review?) =>
-                                  ReviewChecksView(review: review),
+                                  _checksOf(review, shows),
                                 // Left on a file or a lens, its files not in:
                                 // its steps where its code will stand, with
                                 // no list beside it for them.
@@ -6634,7 +6844,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             onChecks: !stands.ofPull || stands.closed != null
                 ? null
                 : () {
-                    places.showChecks();
+                    // The log you read last, while it's of the commit you see.
+                    final read = stands.checks?.rows
+                        .where((row) => row.id == _checkRead)
+                        .firstOrNull;
+                    places.showChecks(check: _phone ? null : read?.id);
                     _foldBesideChat();
                   },
             // Tests, above the keys, in the code's place (A364).
@@ -6997,11 +7211,19 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // of, ← back to the review's list, the bar crossing into it as the list
     // does into them.
     final onChecks = shows is ReviewChecksShows && stands != null;
+    // The check whose log is open over them (A750).
+    final logOf = switch (shows) {
+      ReviewChecksShows(:final check?) when !ref.watch(checkLogsLackProvider) =>
+        _checksLeft.rowOf(check, stands?.checks),
+      _ => null,
+    };
     final bar = AnimatedSwitcher(
       duration: motion.medium,
       switchInCurve: Motion.curve,
       switchOutCurve: Motion.reverseCurve,
-      child: onChecks && !over
+      child: onChecks && !over && logOf != null
+          ? _logBar(stands, logOf)
+          : onChecks && !over
           ? PhoneAppBar(
               key: const ValueKey('checks'),
               onBack: ref.read(reviewPlaceProvider(widget.page).notifier).back,
@@ -7075,6 +7297,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     if (_wasInCode && !inCode || review != null && !waitsForPost) {
       _underPost = null;
     }
+    if (!inCode || onChecks) _underLog = null;
     _wasInCode = inCode;
     final backToPost = _fromPost && inCode;
     final sheetUp =
@@ -7245,8 +7468,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
         key: ValueKey(outside.place),
         place: outside.place,
         name: outside.name,
-        read: () => definitionRead(outside.place),
-        readLines: peekLinesOf,
+        read: () => readLogFile(outside.place, outside.commit),
+        readLines: (read) => logFileLines(read, outside.commit),
         onClose: _putSheetAway,
       ),
       _ when _composing && newLines != null => _newNoteCard(
@@ -7315,9 +7538,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             shows == null
                 ? listed
                 : onChecks
-                ? ReviewChecksView(
+                ? KeyedSubtree(
                     key: const ValueKey('checks'),
-                    review: stands,
+                    child: _checksOf(stands, shows),
                   )
                 : KeyedSubtree(key: const ValueKey('code'), child: code),
           ),

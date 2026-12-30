@@ -522,6 +522,11 @@ String soFarLabel(DateTime since, DateTime now) {
   return '${tookLabel(shown)} so far';
 }
 
+/// The same of one of its steps, to the second (design page 149's `.sp`):
+/// `4 min 20 s so far`. It changes as [elapsedLabel] does.
+String stepSoFarLabel(DateTime since, DateTime now) =>
+    '${tookLabel(now.difference(since))} so far';
+
 /// When [soFarLabel] of [since] next changes after [now]: at its next whole
 /// second within the first minute, then at its next whole minute.
 DateTime soFarLabelChanges(DateTime since, DateTime now) {

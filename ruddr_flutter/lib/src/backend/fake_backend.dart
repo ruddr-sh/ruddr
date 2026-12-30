@@ -42,6 +42,7 @@ import 'package:flutter/foundation.dart'
         setEquals;
 import 'package:ruddr_client/asks.dart' show issueAsk;
 import 'package:ruddr_client/call_connections.dart' show CallConnections;
+import 'package:ruddr_client/find_words.dart' show FindWords;
 import 'package:ruddr_client/line_marks.dart' show linesStanding;
 import 'package:ruddr_client/message_words.dart'
     show lineWordsOf, startedNameOf, titleTextsOf, writtenMentions;
@@ -61,6 +62,7 @@ import '../model/answered_thread.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
+import '../model/check_log.dart';
 import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
@@ -73,6 +75,7 @@ import '../model/files.dart';
 import '../model/found.dart';
 import '../model/issues.dart';
 import '../model/goals.dart';
+import '../model/log_text.dart' show logTextOf;
 import '../model/links.dart';
 import '../model/live_terminal.dart';
 import '../model/routine.dart';
@@ -9846,10 +9849,12 @@ class FakeBackend implements Backend {
     String ask, {
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () async {
     reviewsGiven.add((page, chat, ask));
+    if (check != null) checksGiven.add((page, check));
     await givesAfter;
     if (reviewGiveRefusal case final refusal?) {
       reviewGiveRefusal = null;
@@ -9877,6 +9882,7 @@ class FakeBackend implements Backend {
     String? effort,
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   }) => _once(box: box, sendId, () async {
@@ -9897,6 +9903,7 @@ class FakeBackend implements Backend {
       },
     );
     reviewersStarted.add((page, chat));
+    if (check != null) checksGiven.add((page, check));
     if (keepAsk) _keepAsk(page, ask);
     _given(page, chat);
     return chat;
@@ -12876,6 +12883,153 @@ class FakeBackend implements Backend {
     await reviewLinksHeld[address];
     if (reviewLinksFail case final error?) throw error;
     return reviewLinksGiven[(from, address)];
+  }
+
+  /// The checks an ask was about, each by its review and its id, whose log its
+  /// message names.
+  final checksGiven = <(PageId, String)>[];
+
+  /// What its reviews' checks do, each by its id, with its log's lines, from
+  /// its first ([CheckLog.firstLine]) on ([setCheck]). Null, as unless it's
+  /// given any, for a server from before S970, which reads none.
+  Map<String, ({CheckRead check, List<CheckLogLine> lines})>? checksRead;
+  final _checksMoved = StreamController<String>.broadcast(sync: true);
+
+  /// The checks watched and the lines asked for, `check from-to`, in order; and
+  /// what each of either waits for before it's answered, while it's set.
+  final checksWatched = <String>[];
+  final checkLinesAsked = <String>[];
+  Future<void>? checksHeld;
+  Future<void>? checkLinesHeld;
+
+  /// Why a check, and its lines, can't be read, while it's set.
+  Object? checksFail;
+  Object? checkLinesFail;
+
+  /// How many lines of the step a check ended at come with it.
+  int checkTail = 200;
+
+  /// How many lines of a log it gives in one go.
+  int checkLinesMost = 1000;
+
+  /// How many of the lines a Find looks for in a log it says.
+  int checkFoundMost = 5000;
+
+  /// Where the files its logs name are in the repository, by their paths as a
+  /// log has them; and those asked for, in order.
+  final checkFilesGiven = <String, String>{};
+  final checkFilesAsked = <String>[];
+
+  /// What each ask of where they are waits for before it's answered, and why none
+  /// can be, while it's set.
+  Future<void>? checkFilesHeld;
+  Object? checkFilesFail;
+
+  /// Has check [check] do what it says, telling those who watch it: its log is
+  /// [lines], once it's [CheckLogState.kept].
+  void setCheck(CheckRead check, {List<CheckLogLine> lines = const []}) {
+    (checksRead ??= {})[check.id] = (check: check, lines: lines);
+    _checksMoved.add(check.id);
+  }
+
+  /// Lines [from] to [to] of check [check]'s log, those it has.
+  CheckLogLines _checkLinesOf(String check, int from, int to) {
+    final given = checksRead?[check];
+    if (given == null) throw const Refused('That check is gone');
+    final first = given.check.log.firstLine ?? 1;
+    final start = math.max(from, first);
+    final end = math.min(
+      math.min(to + 1, start + checkLinesMost),
+      first + given.lines.length,
+    );
+    return (
+      first: start,
+      lines: start >= end
+          ? const []
+          : given.lines.sublist(start - first, end - first),
+    );
+  }
+
+  @override
+  Stream<CheckTold> watchReviewCheck(PageId page, String check) =>
+      Stream.multi((listener) async {
+        checksWatched.add(check);
+        if (checksRead == null) {
+          return listener.addError(const ServerLacks('reviews.watchCheck'));
+        }
+        // Whether its log's last lines went to it.
+        var tailed = false;
+        void tell() {
+          if (checksFail case final error?) {
+            listener
+              ..addError(error)
+              ..closeSync();
+            return;
+          }
+          final read = checksRead?[check]?.check;
+          if (read == null) return;
+          final ended = read.ended;
+          CheckLogLines? lines;
+          if (!tailed && read.log.state == CheckLogState.kept) {
+            tailed = true;
+            if (ended case CheckStep(:final firstLine?, :final lastLine?)) {
+              lines = _checkLinesOf(
+                check,
+                math.max(firstLine, lastLine - checkTail + 1),
+                lastLine,
+              );
+            }
+          }
+          listener.addSync((check: read, lines: lines));
+        }
+
+        final moves = _checksMoved.stream
+            .where((each) => each == check)
+            .listen((_) => tell());
+        listener.onCancel = moves.cancel;
+        await checksHeld;
+        if (!listener.isClosed) tell();
+      });
+
+  @override
+  Future<CheckLogLines> reviewCheckLines(
+    PageId page,
+    String check,
+    int from,
+    int to,
+  ) async {
+    checkLinesAsked.add('$check $from-$to');
+    await checkLinesHeld;
+    if (checkLinesFail case final error?) throw error;
+    return _checkLinesOf(check, from, to);
+  }
+
+  @override
+  Future<CheckFound> findInReviewCheck(
+    PageId page,
+    String check,
+    String words,
+  ) async {
+    final given = checksRead?[check];
+    final looks = FindWords.of(words);
+    final first = given?.check.log.firstLine ?? 1;
+    final lines = [
+      for (final (at, line) in (given?.lines ?? const []).indexed)
+        if (looks.heldBy(logTextOf(line.text).text)) first + at,
+    ];
+    return (lines: lines.take(checkFoundMost).toList(), all: lines.length);
+  }
+
+  @override
+  Future<List<String?>> reviewCheckFiles(
+    PageId page,
+    String check,
+    List<String> paths,
+  ) async {
+    checkFilesAsked.addAll(paths);
+    await checkFilesHeld;
+    if (checkFilesFail case final failed?) throw failed;
+    return [for (final path in paths) checkFilesGiven[path]];
   }
 
   /// The pictures of its reviews' Markdown files, by their address and the commit

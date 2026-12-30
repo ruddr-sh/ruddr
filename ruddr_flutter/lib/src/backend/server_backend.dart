@@ -18,6 +18,7 @@ import '../model/asleep.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
+import '../model/check_log.dart';
 import '../model/chat.dart';
 import '../model/chat_find.dart';
 import '../model/chat_map.dart';
@@ -3793,6 +3794,7 @@ final class ServerBackend implements Backend {
     String ask, {
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   }) async => _givenPageOf(
@@ -3802,6 +3804,7 @@ final class ServerBackend implements Backend {
       ask,
       chips: wireChipsOf(chips),
       keepAsk: keepAsk,
+      check: check,
       sendId: sendId,
       box: _boxOf(box),
     ),
@@ -3818,6 +3821,7 @@ final class ServerBackend implements Backend {
     String? effort,
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   }) async {
@@ -3836,6 +3840,7 @@ final class ServerBackend implements Backend {
         effort: effort,
       ),
       keepAsk: keepAsk,
+      check: check,
       sendId: sendId,
       box: _boxOf(box),
     );
@@ -4819,6 +4824,38 @@ final class ServerBackend implements Backend {
     ),
     null => null,
   };
+
+  /// The server's `reviews.watchCheck` (S970), opened again as it drops.
+  @override
+  Stream<CheckTold> watchReviewCheck(PageId page, String check) => _watched(
+    () => _api.watchReviewCheck(page.value, check),
+  ).expand((event) => [?checkToldOf(event)]);
+
+  @override
+  Future<CheckLogLines> reviewCheckLines(
+    PageId page,
+    String check,
+    int from,
+    int to,
+  ) async =>
+      checkLogLinesOf(await _api.reviewCheckLines(page.value, check, from, to));
+
+  @override
+  Future<CheckFound> findInReviewCheck(
+    PageId page,
+    String check,
+    String words,
+  ) async {
+    final found = await _api.findInReviewCheck(page.value, check, words);
+    return (lines: found.lines, all: found.all);
+  }
+
+  @override
+  Future<List<String?>> reviewCheckFiles(
+    PageId page,
+    String check,
+    List<String> paths,
+  ) => _api.reviewCheckFiles(page.value, check, paths);
 
   @override
   Future<ReviewPicture?> reviewPicture(

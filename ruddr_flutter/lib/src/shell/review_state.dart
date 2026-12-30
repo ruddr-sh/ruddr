@@ -1160,15 +1160,21 @@ final class ReviewTestsShows extends ReviewShows {
 }
 
 /// A PR's checks in the code's place (A488; github.md, *Pull requests,
-/// Collaborators*): what failed, what runs, and the rest folded.
+/// Collaborators*): what failed, what runs, and the rest folded; and the log of
+/// the [check] you picked, by its row's id, beside them or over them (A750): null
+/// for none, where the first that failed opens by itself if there's room for
+/// both.
 final class ReviewChecksShows extends ReviewShows {
-  const ReviewChecksShows();
+  const ReviewChecksShows({this.check});
+
+  final String? check;
 
   @override
-  bool operator ==(Object other) => other is ReviewChecksShows;
+  bool operator ==(Object other) =>
+      other is ReviewChecksShows && other.check == check;
 
   @override
-  int get hashCode => (ReviewChecksShows).hashCode;
+  int get hashCode => Object.hash(ReviewChecksShows, check);
 }
 
 /// Whether [shows] is a lens on the bar, Since your review or Landed since
@@ -1405,9 +1411,10 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
   void showConversation() =>
       _set(state._with(shows: const ReviewConversationShows(), goes: true));
 
-  /// Shows a PR's checks in the code's place (A488), the list's key staying.
-  void showChecks() =>
-      _set(state._with(shows: const ReviewChecksShows(), goes: true));
+  /// Shows a PR's checks in the code's place (A488), [check]'s log with them
+  /// (A750), the list's key staying.
+  void showChecks({String? check}) =>
+      _set(state._with(shows: ReviewChecksShows(check: check), goes: true));
 
   /// Shows the review's Tests in the code's place (A364), the list's key
   /// staying.
@@ -1518,6 +1525,16 @@ class ReviewPlaceNotifier extends Notifier<ReviewPlace> {
         ? state._with(shows: state.before, goes: true)
         : state._with(shows: null),
   );
+
+  /// Goes up from a check's log to the list of checks it opened from (A750);
+  /// whether one was open.
+  bool backToChecks() {
+    if (state.shows case ReviewChecksShows(check: _?)) {
+      showChecks();
+      return true;
+    }
+    return false;
+  }
 
   /// Goes back to [place], where you stood before, as Back from the code does to
   /// what Post's sheet stood over (A725).

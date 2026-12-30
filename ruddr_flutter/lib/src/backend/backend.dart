@@ -16,6 +16,7 @@ import '../model/awake.dart';
 import '../model/box_draft.dart';
 import '../model/call.dart';
 import '../model/change.dart';
+import '../model/check_log.dart';
 import '../model/chat.dart';
 import '../model/chat_thread.dart';
 import '../model/decision.dart';
@@ -70,6 +71,11 @@ typedef IssueFirstNote = ({
   List<MessageChip> chips,
   bool drafts,
 });
+
+/// What the server tells of a check as it's watched
+/// ([Backend.watchReviewCheck]): the [check] whole, and the last [lines] of the
+/// step it ended at, once, as its log comes.
+typedef CheckTold = ({CheckRead check, CheckLogLines? lines});
 
 /// What the window reads from the server (SPEC §12.3), behind one interface.
 abstract interface class Backend {
@@ -1377,13 +1383,16 @@ abstract interface class Backend {
   ///
   /// With [keepAsk] false, the review keeps the ask it had (S698), as [ask] is
   /// about one of its checks; an older server keeps [ask] all the same. With
-  /// [sendId], it's given once (S714), as [stage] stages once.
+  /// [check], that one's id, the message says where its log is on the PC (S970);
+  /// an older server says nothing of it. With [sendId], it's given once (S714),
+  /// as [stage] stages once.
   Future<AgentPage> giveReview(
     PageId page,
     ChatId chat,
     String ask, {
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   });
@@ -1392,8 +1401,9 @@ abstract interface class Backend {
   /// project, named after its PR, its agent started on [kind] in [role],
   /// on [model] and [effort] as [launch] takes them, the message
   /// [giveReview] sends, made from [ask] and its [chips], its first, its avatar
-  /// drawn from [seed]. The review goes to it, keeping its own ask or not as
-  /// [giveReview] says. With [sendId], it starts once (S591). Returns the
+  /// drawn from [seed]. The review goes to it, keeping its own ask or not, and
+  /// [check]'s log named or not, as [giveReview] says. With [sendId], it starts
+  /// once (S591). Returns the
   /// new chat.
   Future<ChatId> startReviewer(
     PageId page, {
@@ -1405,6 +1415,7 @@ abstract interface class Backend {
     String? effort,
     List<MessageChip> chips = const [],
     bool keepAsk = true,
+    String? check,
     String? sendId,
     DraftPlace? box,
   });
@@ -1839,6 +1850,35 @@ abstract interface class Backend {
     String from,
     String at,
     String address,
+  );
+
+  /// What check [check] of review [page] does (S970's reviews.watchCheck), by
+  /// its row's id: its steps, and how its log and its PR's base stand, whole,
+  /// first and each time they move. As the log of one that failed or was
+  /// cancelled comes, the last lines of the step it ended at come with it. A
+  /// server from before it says that it lacks it ([ServerLacks]).
+  Stream<CheckTold> watchReviewCheck(PageId page, String check);
+
+  /// Lines [from] to [to] of that check's log, those there are of them, a
+  /// thousand at most from the first (S970's reviews.checkLines).
+  Future<CheckLogLines> reviewCheckLines(
+    PageId page,
+    String check,
+    int from,
+    int to,
+  );
+
+  /// The lines of that check's log that hold [words], as a Find's (`FindWords`;
+  /// S970's reviews.checkFind), the first five thousand of them.
+  Future<CheckFound> findInReviewCheck(PageId page, String check, String words);
+
+  /// The files that [paths], as that check's log names them, lead to, in their
+  /// order: each its path in the repository at the check's commit, null for none
+  /// there, and where two would do (S970's reviews.checkFiles).
+  Future<List<String?>> reviewCheckFiles(
+    PageId page,
+    String check,
+    List<String> paths,
   );
 
   /// The picture at [address], as [reviewLinked] takes it (S946's
