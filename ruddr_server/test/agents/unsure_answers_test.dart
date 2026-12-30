@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 
 import '../chats/support/compaction_world.dart'
     show claudeCompaction, claudePrompt, claudeReply, claudeTurnEnd;
+import '../chats/support/held_sessions.dart';
 import '../chats/support/pause_chats.dart' show noEarlierChats;
 import '../chats/support/pause_world.dart';
 import '../chats/support/pick_fixtures.dart';
@@ -49,6 +50,8 @@ void main() {
       // look for words with no sure answer until the test lets it go.
       late DateTime clock;
       late TimerGate look;
+      // The agents' own writes, which a test holds.
+      late HeldSessions writes;
 
       setUp(() async {
         clock = DateTime.now();
@@ -59,9 +62,12 @@ void main() {
       /// Starts a server, on [after]'s hc when given, as a restart does.
       Future<PauseWorld> server({PauseWorld? after}) {
         look = TimerGate(const Duration(hours: 3));
+        writes = HeldSessions(builder);
+        addTearDown(writes.release);
         return look.run(
           () => PauseWorld.start(
             builder,
+            agentSessions: writes.call,
             core: after?.core,
             terminals: after?.terminals,
             now: () => clock,
@@ -407,6 +413,30 @@ void main() {
             nextUnsure(world.core, typing, does: true);
             await look.run(() => world.agents.typeFor(agent.chatId, note));
             await takes(world, agent, note);
+            await untilHeld(builder, agent.chatId, []);
+
+            expect(typed, [note]);
+          },
+        );
+
+        test(
+          'when a note of the server\'s, "Keep the plan.", goes to it, which hc types and can\'t tell of, and Claude answers it while the server still keeps it, '
+          'then it went in once.',
+          () async {
+            nextUnsure(world.core, typing, does: true);
+            writes.holdAnswer((answer) => answer is HeldMessage);
+            final noted = look.run(
+              () => world.agents.typeFor(agent.chatId, note),
+            );
+            await untilDone(writes.held, 'the note\'s row written');
+            await takes(world, agent, note);
+            await rowRead(
+              world.list,
+              agent.chatId,
+              (row) => row.line?.text == 'Done.',
+            );
+            writes.release();
+            await noted;
             await untilHeld(builder, agent.chatId, []);
 
             expect(typed, [note]);

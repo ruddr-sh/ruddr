@@ -10,7 +10,8 @@ import '../../integration/test_tools/serverpod_test_tools.dart';
 /// waits. A test forces what comes while a write is under way with it,
 /// or one write that lands late (S216), or what comes once a read has its
 /// answer and before its service took it (L576), or once its write is in the
-/// database and before its service has it in memory (S781).
+/// database and before its service has it in memory (S781), one write's told by
+/// what it gives (S978).
 final class HeldSessions {
   HeldSessions(this.builder);
 
@@ -21,6 +22,7 @@ final class HeldSessions {
   bool Function()? _picks;
   var _answers = false;
   Future<bool> Function(Session session)? _wrote;
+  bool Function(Object? answer)? _picksAnswer;
   var _running = 0;
 
   /// Done once an action waits.
@@ -43,6 +45,10 @@ final class HeldSessions {
   void holdOnceWritten(Future<bool> Function(Session session) wrote) =>
       _wrote = wrote;
 
+  /// Holds, from now on, the first answer that [picks], once its action ran:
+  /// the others go on.
+  void holdAnswer(bool Function(Object? answer) picks) => _picksAnswer = picks;
+
   /// Lets every action go, those waiting and those after.
   void release() {
     if (!_released.isCompleted) _released.complete();
@@ -55,6 +61,14 @@ final class HeldSessions {
       if (_wrote case final wrote? when !_held.isCompleted) {
         final answer = await action(builder.build());
         if (await wrote(builder.build()) && !_held.isCompleted) {
+          _held.complete();
+          await _released.future;
+        }
+        return answer;
+      }
+      if (_picksAnswer case final picks? when !_held.isCompleted) {
+        final answer = await action(builder.build());
+        if (!_held.isCompleted && picks(answer)) {
           _held.complete();
           await _released.future;
         }

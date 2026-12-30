@@ -15,6 +15,7 @@ import 'support/compaction_world.dart'
     show claudePrompt, claudeReply, claudeTurnEnd;
 import 'support/pull_world.dart';
 import 'support/handover_fixtures.dart';
+import 'support/held_sessions.dart';
 import 'support/pause_chats.dart' show holdNoChat, idleChat;
 import 'support/pause_world.dart';
 import 'support/pick_fixtures.dart';
@@ -595,6 +596,52 @@ void main() {
           expect(shownIn(world, paused.chatId), [
             ('Fix the parser.', 'its agent ended'),
           ]);
+        },
+      );
+
+      test(
+        'Given a paused Claude chat named reviewer, '
+        'when a planner sends it "Look at the parser.", and its agent comes back and crashes before the server hears that the message is written, '
+        'then the planner is owed one line saying its message didn\'t go in.',
+        () async {
+          final sessions = HeldSessions(builder);
+          addTearDown(sessions.release);
+          final world = await PauseWorld.start(
+            builder,
+            agentSessions: sessions.call,
+          );
+          final planner = await world.launch();
+          await world.status(planner.id, 'idle');
+          final (paused, _) = await world.pausedChat('s978-crashes');
+          await world.agents.rename(paused.chatId, 'reviewer');
+
+          sessions.holdAnswer((answer) => answer is HeldMessage);
+          final sent = world.agents.sendToChat(
+            paused.chatId,
+            'Look at the parser.',
+            caller: planner.id,
+          );
+          await untilDone(sessions.held, 'its message written');
+          await crashes(world, paused);
+          await until(
+            () => world.agents.waitingCount(paused.chatId) == 0,
+            what: 'nothing waiting',
+          );
+          sessions.release();
+          await sent;
+
+          expect(
+            [
+              for (final owed in NotSentLines(
+                world.agents,
+              ).owedTo(planner.chatId))
+                owed.line,
+            ],
+            [
+              'your message to reviewer didn\'t go in, its agent ended: '
+                  '"Look at the parser."',
+            ],
+          );
         },
       );
 

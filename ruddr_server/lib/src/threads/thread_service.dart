@@ -13,6 +13,7 @@ import '../decisions/decision_service.dart' show DecisionService;
 import '../decisions/thread_file.dart';
 import '../files_at_once.dart' show ReadsUnderWay;
 import '../generated/protocol.dart';
+import '../numbered_rows.dart';
 import '../one_line.dart';
 import '../reads_aside.dart' show ReadAside;
 import '../server_clock.dart';
@@ -1713,11 +1714,18 @@ final class ThreadService implements ThreadIndex {
   }
 
   /// Writes [row], new, and keeps it; with the [record] of the send that
-  /// starts it ([_with]).
+  /// starts it ([_with]). Its id was no thread's before (S978): its file is
+  /// known as its own by it ([_readWords]), and its number may be that of one
+  /// taken back.
   Future<ChatThread> _insert(ChatThread row, {WriteWithin? record}) async {
     final inserted = await _with(
       record,
-      (session, tx) => ChatThread.db.insertRow(session, row, transaction: tx),
+      (session, tx) => NumberedRows.insertRow(
+        session,
+        row,
+        numbered: (row, id) => row.copyWith(id: id),
+        transaction: tx,
+      ),
     );
     _keep(inserted);
     return inserted;

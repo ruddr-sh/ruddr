@@ -4,6 +4,7 @@ import 'package:serverpod/serverpod.dart';
 
 import '../chats/beside_chats.dart';
 import '../generated/protocol.dart';
+import '../numbered_rows.dart';
 import '../timing/own_writes.dart';
 import '../timing/timed_database.dart' show WriterTurns;
 import 'agent_machine.dart';
@@ -229,9 +230,9 @@ final class AgentRows {
   }) async {
     final first = row.copyWith(agentRecord: jsonEncode(record.toJson()));
     final stored = folderOf == null
-        ? await Chat.db.insertRow(db, first)
+        ? await _insert(db, first)
         : await db.db.transaction((tx) async {
-            final made = await Chat.db.insertRow(db, first, transaction: tx);
+            final made = await _insert(db, first, tx);
             return Chat.db.updateRow(
               db,
               made.copyWith(cwd: await folderOf(made.id!)),
@@ -242,6 +243,17 @@ final class AgentRows {
     _logged(stored.id!, logs);
     return stored;
   }
+
+  /// Inserts [row], a new chat's, under a number no chat had: its pictures,
+  /// its rules and its threads are kept by it, and one whose start was refused
+  /// goes, row first (S978).
+  static Future<Chat> _insert(Session db, Chat row, [Transaction? tx]) =>
+      NumberedRows.insertRow(
+        db,
+        row,
+        numbered: (row, id) => row.copyWith(id: id),
+        transaction: tx,
+      );
 
   /// [log] as chat [chatId]'s log's row.
   static AgentLog logRow(int chatId, MoveLog log) => AgentLog(
