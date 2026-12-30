@@ -8,7 +8,7 @@ import 'package:ruddr_server/src/claude/claude_sessions.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_keeps.dart';
 import 'package:ruddr_server/src/antigravity/antigravity_sessions.dart';
 import 'package:ruddr_server/src/generated/protocol.dart'
-    show AgentKind, ProjectDisk;
+    show AgentKind, Machine, MachineDrive, ProjectDisk;
 import 'package:ruddr_server/src/grok/grok_keeps.dart';
 import 'package:ruddr_server/src/grok/grok_sessions.dart';
 import 'package:ruddr_server/src/machine/disk_service.dart';
@@ -350,6 +350,64 @@ void main() {
             [reading.windowsOther, reading.wslFree],
             [349 * gib, 98 * gib],
           );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given WSL\'s disk image holding 300 GiB of L:, a drive of 1863 GiB with 1500 free, and Windows\' own C: of 930 GiB with 124 free,',
+    () {
+      late Machine machine;
+      late DiskService service;
+
+      setUp(() {
+        machine = machineWith(
+          diskName: 'L:',
+          diskTotal: 1863 * gib,
+          diskFree: 1500 * gib,
+          wslDiskHolds: 300 * gib,
+          windowsDrive: MachineDrive(
+            name: 'C:',
+            total: 930 * gib,
+            free: 124 * gib,
+          ),
+        );
+        service = DiskService(
+          projects: () async => [],
+          dataFolder: '/disk/ruddr',
+          machine: () => machine,
+          inVm: true,
+          git: ReviewGit(git: '/no/git'),
+          sizeOf: (folder) async => null,
+          diskUsed: () async => 280 * gib,
+        );
+        addTearDown(service.close);
+      });
+
+      test(
+        'when the disk is measured, '
+        'then Windows\' other is the 63 GiB that lie on L: beside the image, told as L:\'s, with nothing of C:\'s.',
+        () async {
+          final reading = onTheWire(await firstReadingOf(service.watch()));
+
+          expect([reading.windowsOther, reading.diskName], [63 * gib, 'L:']);
+        },
+      );
+
+      test(
+        'when the disk is measured, and the machine\'s main disk reads as C: after it, '
+        'then the walk\'s reading still tells that it was L:.',
+        () async {
+          await service.measure();
+          machine = machineWith(
+            diskName: 'C:',
+            diskTotal: 930 * gib,
+            diskFree: 124 * gib,
+          );
+          final reading = onTheWire(await firstReadingOf(service.watch()));
+
+          expect(reading.diskName, 'L:');
         },
       );
     },

@@ -1,0 +1,10 @@
+### One of this PC's drives, as the machine's bar and its panel say it (S920;
+### machine.md, Machine).
+class: MachineDrive
+fields:
+  ### Its name, as its system names it, "C:".
+  name: String
+  ### Its size, in bytes.
+  total: int
+  ### Its free space, in bytes: what's used on it is [total] less this.
+  free: int

@@ -38,8 +38,8 @@ typedef _WindowEnd = (UsageWindowKind?, String?, DateTime);
 /// The machine and each vendor's remaining (SPEC §23; shell.md, The status
 /// bar, RAM as really used, Only the main disk; machine.md, S47's answers).
 ///
-/// - Windows' CPU, RAM, the VM's working set and C:'s fill come from one
-///   long-lived `powershell.exe` loop, a JSON line every 5 s: a plain
+/// - Windows' CPU, RAM, the VM's working set and its drives' fill come from
+///   one long-lived `powershell.exe` loop, a JSON line every 5 s: a plain
 ///   script the server writes beside itself and runs by its path
 ///   ([defaultLoop]; S270, platform.md, Windows with WSL). It is started
 ///   again [restartAfter] after it ends, its figures null meanwhile; after
@@ -71,8 +71,11 @@ typedef _WindowEnd = (UsageWindowKind?, String?, DateTime);
 /// - Its [name] is what a phone calls this PC (S448; phone.md, On your own
 ///   Wi-Fi): the one you gave it ([rename]), kept in [settingsFile], else
 ///   its [host].
-/// - WSL's disk (S65): what its image holds of C: comes with the loop's
-///   lines, and what it uses inside from [df], read at most once each
+/// - Inside Windows, the main disk is the drive WSL's disk image is on, as
+///   your agents' work stands there, and Windows' own, C:, is told beside it
+///   where it's another (S920; [_Windows.mainName]).
+/// - WSL's disk (S65): what its image holds of its drive comes with the
+///   loop's lines, and what it uses inside from [df], read at most once each
 ///   [diskEvery], the last reading sent with each line.
 /// - Each agent's windows come as its program reads them (S180, part 8):
 ///   from the `ruddr.limits` label its terminals set, as Claude's status
@@ -296,7 +299,7 @@ final class MachineService implements SubscriptionRooms {
   final String appName;
 
   /// Reads the machine's own main disk off a VM (S271), as
-  /// [DiskService.mainDisk]: inside Windows, the loop reads C:.
+  /// [DiskService.mainDisk]: inside Windows, the loop reads it.
   final Future<MainDisk?> Function() mainDisk;
 
   /// Each agent's home, whose sessions' files its program reads windows
@@ -376,27 +379,20 @@ final class MachineService implements SubscriptionRooms {
     _send(_machine.copyWith(diskTrouble: troubles?.now));
   }
 
-  /// Gives [troubles] what the drive your agents' work stands on has left:
-  /// inside Windows the one WSL's disk image is on, by the loop's line
-  /// [windows], C: where the loop found no image; else the machine's own
-  /// main disk.
+  /// Gives [troubles] what the main disk has left, which your agents' work
+  /// stands on: inside Windows, by the loop's line [windows], null where it
+  /// can't be read, as another drive's says nothing of it (S920).
   void _readLeft(_Windows? windows) {
     if (windows != null) {
-      final drive = switch (windows.image) {
-        final image? when _drive.hasMatch(image) => image.substring(0, 2),
-        _ => null,
-      };
       troubles?.left(
-        (drive == null ? null : windows.imageDriveFree) ?? windows.diskFree,
-        drive: (windows.imageDriveFree == null ? null : drive) ?? 'C:',
+        windows.mainDrive?.free,
+        drive: windows.mainName,
         growsHere: true,
       );
     } else if (_mainDisk case final disk?) {
       troubles?.left(disk.free, drive: diskName);
     }
   }
-
-  static final _drive = RegExp('^[A-Za-z]:');
 
   /// How long after the loop ends it starts again.
   final Duration restartAfter;
@@ -434,8 +430,8 @@ final class MachineService implements SubscriptionRooms {
   /// busy time, as Process Explorer shows it (% Processor Time, at most
   /// 100, L107; Task Manager's % Processor Utility weights it by the
   /// cores' clock over their base), its RAM and what is available of it,
-  /// WSL's VM's working set, C:'s size and free space, and WSL's disk
-  /// image as Windows names it, every 5 s, as one JSON line
+  /// WSL's VM's working set, C:'s size and free space, WSL's disk image as
+  /// Windows names it, and its drive's, every 5 s, as one JSON line
   /// ([lineWriter]), with Windows' CPUs and name, and the app's processes
   /// and its pages' web views ([processReader]). Its counters are made
   /// once, and the image found once ([imageLookup]), so a line costs
@@ -454,7 +450,7 @@ final class MachineService implements SubscriptionRooms {
   /// to it still goes through, so no write that fails ends it. An error
   /// ends it ([counters]' `Stop`), and [errorTrap] writes its words.
   static const script =
-      '$errorTrap$counters$processState$imageLookup$_loopHead$processReader$lineWriter}\n';
+      '$errorTrap$counters$processState$imageLookup$_loopHead$imageDriveReader$processReader$lineWriter}\n';
 
   /// What an error that ends the loop writes (S270): its words alone, one
   /// line to its errors, in UTF-8 with no mark, whatever Windows' code
@@ -589,22 +585,32 @@ if ($heard) { $missed = 0 } else {
       r''') { exit 0 }
 }
 $c = [System.IO.DriveInfo]::new('C')
-$imageDrive = 'null'
-if ($image) {
-  try {
-    $root = [System.IO.Path]::GetPathRoot($image)
-    $room = [System.IO.DriveInfo]::new($root).AvailableFreeSpace
-    if ($null -ne $room) { $imageDrive = [string]$room }
-  } catch { $imageDrive = 'null' }
-}
 $vm = Get-Process -Name vmmemWSL -ErrorAction SilentlyContinue | Select-Object -First 1
 $held = if ($vm) { $vm.WorkingSet64 } else { 0 }
 ''';
 
+  /// What the drive [imageLookup]'s `$image` is on has free, `$imageDrive`,
+  /// and its size, `$imageDriveTotal`, in bytes, read each turn (S749, S920);
+  /// `null` for no image, and for what couldn't be read.
+  static const imageDriveReader = r'''
+$imageDrive = 'null'
+$imageDriveTotal = 'null'
+if ($image) {
+  try {
+    $drive = [System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot($image))
+    $room = $drive.AvailableFreeSpace
+    if ($null -ne $room) { $imageDrive = [string]$room }
+    $size = $drive.TotalSize
+    if ($null -ne $size) { $imageDriveTotal = [string]$size }
+  } catch { }
+}
+''';
+
   /// The loop's lookup of WSL's disk image, once, for the distro named
   /// `$distro`: `$image`, `ext4.vhdx` in the `BasePath` of its entry under
-  /// Lxss, its `\\?\` dropped; `$null` for no `$distro`, no such entry, or
-  /// a registry that fails. With it `$imageName`, the image's path as JSON,
+  /// Lxss, its `\\?\` dropped, whether its drive is there or not, which
+  /// `Join-Path` asks (S920); `$null` for no `$distro`, no such entry, or a
+  /// registry that fails. With it `$imageName`, the image's path as JSON,
   /// `null` for none, as each line names it (S332).
   static const imageLookup = r'''
 $image = $null
@@ -614,7 +620,7 @@ if ($distro) {
       ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath } |
       Where-Object { $_.DistributionName -eq $distro } | Select-Object -First 1
     if ($entry -and $entry.BasePath) {
-      $image = Join-Path ($entry.BasePath -replace '^\\\\\?\\', '') 'ext4.vhdx'
+      $image = [System.IO.Path]::Combine(($entry.BasePath -replace '^\\\\\?\\', ''), 'ext4.vhdx')
     }
   } catch { $image = $null }
 }
@@ -625,10 +631,10 @@ if ($image) { $imageName = ConvertTo-Json -Compress -InputObject ([string]$image
   /// The loop's one line, to `$out`, from its counters `$cpu` and
   /// `$available`, `$total`, the VM's `$held`, C:'s `$c`, and the image
   /// [imageLookup] found, named as Windows names it as `image`, `null` for
-  /// none, with what the drive it's on has free, `$imageDrive`: where
-  /// WSL's disk grows, which needn't be C: (S749). Then Windows' `$cpus`
-  /// and `$caption`, and [processReader]'s `$ms` and `$procs`. What the
-  /// image holds of C: is the server's to
+  /// none, with [imageDriveReader]'s `$imageDrive` and `$imageDriveTotal`:
+  /// where WSL's disk grows, which needn't be C: (S749, S920). Then Windows'
+  /// `$cpus` and `$caption`, and [processReader]'s `$ms` and `$procs`. What the
+  /// image holds of its drive is the server's to
   /// read, by its blocks (S332): a trimmed image is a sparse file that
   /// keeps its length, and Windows' PowerShell reads a file's length alone
   /// with nothing compiled for it.
@@ -641,6 +647,7 @@ $out.WriteLine('{"cpu":' + [math]::Round([math]::Min(100, $cpu.NextValue()), 1) 
   ',"diskFree":' + $c.AvailableFreeSpace +
   ',"image":' + $imageName +
   ',"imageDriveFree":' + $imageDrive +
+  ',"imageDriveTotal":' + $imageDriveTotal +
   ',"cpus":' + $cpus +
   ',"os":' + $caption +
   ',"ms":' + $ms +
@@ -1746,8 +1753,8 @@ $out.Flush()
     await _readFiles();
     final windows = inVm ? (line ?? _windows) : null;
     // What the image holds, for the very line whose figures this reading
-    // takes, so C:'s free space and the image's never come from two lines
-    // (S332).
+    // takes, so its drive's free space and the image's never come from two
+    // lines (S332).
     await _readImage(windows);
     await _readFigures(windows, turn: turn);
     if (_closed) return;
@@ -1776,6 +1783,7 @@ $out.Flush()
         kind: _windowsOf(kind, startsNew[kind]),
     };
     final coreAnswers = _coreAnswers();
+    final drive = windows?.mainDrive;
     final machine = Machine(
       at: inVm ? windows?.at : (figures?.read ?? false ? now : null),
       cpu: inVm ? windows?.cpu : figures?.systemCpu,
@@ -1784,12 +1792,12 @@ $out.Flush()
       windowsRamUsed: windows?.inUse,
       wslHolds: windows?.vm,
       wslUses: inVm ? figures?.uses : null,
-      diskTotal: inVm ? windows?.diskTotal : _mainDisk?.total,
-      diskFree: inVm ? windows?.diskFree : _mainDisk?.free,
-      diskName: inVm
-          ? (windows == null ? null : 'C:')
-          : (_mainDisk == null ? null : diskName),
-      wslDiskHolds: windows == null ? null : _imageHolds,
+      diskTotal: inVm ? drive?.total : _mainDisk?.total,
+      diskFree: inVm ? drive?.free : _mainDisk?.free,
+      diskName: inVm ? drive?.name : (_mainDisk == null ? null : diskName),
+      diskUnread: drive == null ? windows?.mainName : null,
+      windowsDrive: windows?.besideMain,
+      wslDiskHolds: drive == null ? null : _imageHolds,
       wslDiskUses: inVm ? _diskUsed : null,
       remaining: [
         for (final AgentProgram(:kind) in agentPrograms)
@@ -2724,6 +2732,7 @@ final class _Windows {
     required this.diskFree,
     required this.image,
     required this.imageDriveFree,
+    required this.imageDriveTotal,
     required this.cpus,
     required this.os,
     required this.holders,
@@ -2737,6 +2746,8 @@ final class _Windows {
   /// Its RAM in use.
   int get inUse => total - available;
   final int vm;
+
+  /// C:'s size and free space, in bytes.
   final int diskTotal;
   final int diskFree;
 
@@ -2744,9 +2755,40 @@ final class _Windows {
   /// `C:\WSL\Ubuntu\ext4.vhdx`; null for none found.
   final String? image;
 
-  /// What the drive [image] is on has free, in bytes; null for no image, or
-  /// a drive that couldn't be read.
+  /// What the drive [image] is on has free, and its size, in bytes; null for
+  /// no image, or a drive that couldn't be read.
   final int? imageDriveFree;
+  final int? imageDriveTotal;
+
+  /// Windows' own drive.
+  MachineDrive get _own =>
+      MachineDrive(name: _ownName, total: diskTotal, free: diskFree);
+  static const _ownName = 'C:';
+
+  static final _drive = RegExp('^[A-Za-z]:');
+
+  /// The main disk's name (S920): that of the drive your agents' work stands
+  /// on, the one [image] is on, as "L:"; Windows' own for an [image] there,
+  /// or one that names no drive.
+  String get mainName =>
+      _drive.stringMatch(image ?? '')?.toUpperCase() ?? _ownName;
+
+  /// The main disk (S920), as [mainName] says which; null for one that
+  /// couldn't be read.
+  MachineDrive? get mainDrive =>
+      switch ((mainName, imageDriveTotal, imageDriveFree)) {
+        (_ownName, _, _) => _own,
+        (final name, final total?, final free?) => MachineDrive(
+          name: name,
+          total: total,
+          free: free,
+        ),
+        _ => null,
+      };
+
+  /// Windows' own drive, where the main disk is another; null where it's
+  /// that one (S920).
+  MachineDrive? get besideMain => mainName == _ownName ? null : _own;
 
   /// Windows' logical CPUs.
   final int? cpus;
@@ -2792,6 +2834,7 @@ final class _Windows {
         _ => null,
       },
       imageDriveFree: whole('imageDriveFree'),
+      imageDriveTotal: whole('imageDriveTotal'),
       cpus: whole('cpus'),
       os: windowsName(json['os']),
       holders: _holdersOf(json['procs'], whole('ms')),

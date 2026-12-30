@@ -118,13 +118,21 @@ wire.DiskEvent eventOnTheWire(DiskEvent event) =>
 /// [event]'s reading as the app reads it off the wire ([eventOnTheWire]).
 wire.DiskReading onTheWire(DiskEvent event) => eventOnTheWire(event).disk!;
 
-/// A machine with C: and WSL's disk image as the loop reads them, in
-/// bytes; null for a figure it has none of.
-Machine machineWith({int? diskTotal, int? diskFree, int? wslDiskHolds}) =>
-    Machine(
-      diskTotal: diskTotal,
-      diskFree: diskFree,
-      wslDiskHolds: wslDiskHolds,
-      remaining: [],
-      missing: [],
-    );
+/// A machine with its main disk, named [diskName], Windows' own drive beside
+/// it, and WSL's disk image as the loop reads them, in bytes; null for what
+/// it has none of.
+Machine machineWith({
+  String? diskName,
+  int? diskTotal,
+  int? diskFree,
+  int? wslDiskHolds,
+  MachineDrive? windowsDrive,
+}) => Machine(
+  diskName: diskName,
+  diskTotal: diskTotal,
+  diskFree: diskFree,
+  wslDiskHolds: wslDiskHolds,
+  windowsDrive: windowsDrive,
+  remaining: [],
+  missing: [],
+);

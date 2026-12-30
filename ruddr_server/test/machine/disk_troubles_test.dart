@@ -41,6 +41,40 @@ void main() {
           reaches: reaches,
         );
 
+    /// The first reading your app gets of a PC whose disks [told] weighs,
+    /// with [onC] GB left on C:, and [onImageDrive] on the drive WSL's
+    /// [image] is on, null for one that can't be read (mechanics only).
+    Future<Machine> firstReading(
+      _Told told, {
+      required double onC,
+      required String image,
+      required double? onImageDrive,
+    }) async {
+      final machine = await MachineWorld.start(
+        windows: [
+          windowsLine(
+            cpu: 20,
+            ramTotal: 80,
+            available: 27,
+            vm: 22,
+            diskTotal: 930,
+            diskFree: onC,
+            image: image,
+            imageDriveFree: onImageDrive,
+            imageDriveTotal: onImageDrive == null ? null : 1863,
+          ),
+        ],
+        meminfo: meminfoOf(total: 60, available: 47),
+        watchedBeforeStart: true,
+        beforeStart: (machine) => machine.troubles = told.troubles,
+      );
+      await until(
+        () => machine.startWatch.isNotEmpty,
+        what: 'the first reading',
+      );
+      return machine.startWatch.first.machine!;
+    }
+
     group('Given WSL\'s disk growing on C:, with 40 GB left there,', () {
       late _Told told;
 
@@ -141,6 +175,112 @@ void main() {
             await told.settled();
 
             expect(told.calls, hasLength(1));
+          },
+        );
+
+        test(
+          'when Ruddr restarts with WSL\'s disk moved to L:, which has 10.5 GB left, '
+          'then your app is told nothing is wrong, and that call goes from the device 3 (S920).',
+          () async {
+            await told.stop();
+            final again = await troubles(reaches: [3]);
+            final reading = await firstReading(
+              again,
+              onC: 9,
+              image: r'L:\WSL\ext4.vhdx',
+              onImageDrive: 10.5,
+            );
+            await until(() => again.gones.isNotEmpty, what: 'the call gone');
+
+            expect(
+              [
+                reading.diskTrouble,
+                [
+                  for (final (:id, :to) in again.gones) [id, ...to],
+                ],
+              ],
+              [
+                isNull,
+                [
+                  [told.calls.single.id, 3],
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr restarts with WSL\'s disk moved to L:, which can\'t be read, '
+          'then your app is told nothing is wrong, and that call goes from the device 3 (S920).',
+          () async {
+            await told.stop();
+            final again = await troubles(reaches: [3]);
+            final reading = await firstReading(
+              again,
+              onC: 9,
+              image: r'L:\WSL\ext4.vhdx',
+              onImageDrive: null,
+            );
+            await until(() => again.gones.isNotEmpty, what: 'the call gone');
+
+            expect(
+              [
+                reading.diskTrouble,
+                [
+                  for (final (:id, :to) in again.gones) [id, ...to],
+                ],
+              ],
+              [
+                isNull,
+                [
+                  [told.calls.single.id, 3],
+                ],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr restarts with WSL\'s disk moved to L:, which has 9 GB left, '
+          'then your app is told that L: is low, and your phone is called of it (S920).',
+          () async {
+            await told.stop();
+            final again = await troubles(reaches: [3]);
+            final reading = await firstReading(
+              again,
+              onC: 9,
+              image: r'L:\WSL\ext4.vhdx',
+              onImageDrive: 9,
+            );
+            await until(() => again.calls.isNotEmpty, what: 'the call');
+            await again.settled();
+
+            expect(
+              [
+                reading.diskTrouble?.drive,
+                [for (final call in again.calls) call.words?.heading],
+              ],
+              [
+                'L:',
+                ['L: has 9 GB left'],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr restarts with C: at 10.5 GB left, '
+          'then your app is still told that it\'s low, with your phone\'s call as it was (S920).',
+          () async {
+            await told.stop();
+            final again = await troubles(reaches: [3]);
+            again.troubles.left(21 * gib ~/ 2, drive: 'C:', growsHere: true);
+            await again.settled();
+
+            expect(
+              [again.troubles.now?.kind, again.calls, again.gones],
+              [DiskTroubleKind.low, isEmpty, isEmpty],
+            );
           },
         );
 
@@ -306,6 +446,7 @@ void main() {
               diskFree: 400,
               image: r'D:\WSL\Ubuntu\ext4.vhdx',
               imageDriveFree: 9,
+              imageDriveTotal: 1863,
             ),
           ],
           meminfo: meminfoOf(total: 60, available: 47),
@@ -322,6 +463,137 @@ void main() {
           [low.kind, low.drive, low.left, low.growsHere],
           [DiskTroubleKind.low, 'D:', 9 * gib, true],
         );
+      },
+    );
+
+    group(
+      'Given C: kept as low by a Ruddr from before S920, which kept no drive with it, your phone called of it on the device 3,',
+      () {
+        setUp(() async {
+          await DiskOutage.db.insertRow(
+            sessionBuilder.build(),
+            DiskOutage(
+              kind: DiskTroubleKind.low,
+              since: DateTime.utc(2026, 12, 28, 9),
+              chatIds: [],
+              pushedTo: [3],
+            ),
+          );
+        });
+
+        test(
+          'when Ruddr starts, with no drive read yet, '
+          'then that call goes from the device 3.',
+          () async {
+            final told = await troubles(reaches: [3]);
+            await told.settled();
+
+            expect(
+              [for (final gone in told.gones) gone.to],
+              [
+                [3],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr starts with WSL\'s disk moved to L:, which has 10.5 GB left, '
+          'then your app is told nothing is wrong, and your phone isn\'t called.',
+          () async {
+            final told = await troubles(reaches: [3]);
+            told.troubles.left(21 * gib ~/ 2, drive: 'L:', growsHere: true);
+            await told.settled();
+
+            expect([told.troubles.now, told.calls], [isNull, isEmpty]);
+          },
+        );
+
+        test(
+          'when Ruddr starts with WSL\'s disk moved to L:, which has 9 GB left, '
+          'then that call goes from the device 3, and your phone is called of L:.',
+          () async {
+            final told = await troubles(reaches: [3]);
+            told.troubles.left(9 * gib, drive: 'L:', growsHere: true);
+            await told.settled();
+
+            expect(
+              [
+                told.troubles.now?.drive,
+                [for (final gone in told.gones) gone.to],
+                [for (final call in told.calls) call.words?.heading],
+              ],
+              [
+                'L:',
+                [
+                  [3],
+                ],
+                ['L: has 9 GB left'],
+              ],
+            );
+          },
+        );
+
+        test(
+          'when Ruddr starts with WSL\'s disk still on C:, which has 9 GB left, '
+          'then that call goes from the device 3, and your phone is called of C: once more.',
+          () async {
+            final told = await troubles(reaches: [3]);
+            told.troubles.left(9 * gib, drive: 'C:', growsHere: true);
+            await told.settled();
+
+            expect(
+              [
+                told.troubles.now?.drive,
+                [for (final gone in told.gones) gone.to],
+                [for (final call in told.calls) call.words?.heading],
+              ],
+              [
+                'C:',
+                [
+                  [3],
+                ],
+                ['C: has 9 GB left'],
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    test(
+      'Given WSL\'s disk on L:, with 1500 GB left there and 9 GB on C:, '
+      'when the machine is read, '
+      'then your app is told nothing is wrong, and your phone isn\'t called (S920).',
+      () async {
+        final told = await troubles();
+        final reading = await firstReading(
+          told,
+          onC: 9,
+          image: r'L:\WSL\ext4.vhdx',
+          onImageDrive: 1500,
+        );
+        await told.settled();
+
+        expect([reading.diskTrouble, told.calls], [isNull, isEmpty]);
+      },
+    );
+
+    test(
+      'Given WSL\'s disk on L:, which can\'t be read, and 9 GB left on C:, '
+      'when the machine is read, '
+      'then your app isn\'t told that C: is low, and your phone isn\'t called (S920).',
+      () async {
+        final told = await troubles();
+        final reading = await firstReading(
+          told,
+          onC: 9,
+          image: r'L:\WSL\ext4.vhdx',
+          onImageDrive: null,
+        );
+        await told.settled();
+
+        expect([reading.diskTrouble, told.calls], [isNull, isEmpty]);
       },
     );
 

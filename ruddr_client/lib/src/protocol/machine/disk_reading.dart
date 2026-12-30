@@ -27,6 +27,7 @@ abstract class DiskReading
     this.windowsOther,
     this.wslFree,
     this.other,
+    this.diskName,
   });
 
   factory DiskReading({
@@ -37,6 +38,7 @@ abstract class DiskReading
     int? windowsOther,
     int? wslFree,
     int? other,
+    String? diskName,
   }) = _DiskReadingImpl;
 
   factory DiskReading.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -50,6 +52,7 @@ abstract class DiskReading
       windowsOther: jsonSerialization['windowsOther'] as int?,
       wslFree: jsonSerialization['wslFree'] as int?,
       other: jsonSerialization['other'] as int?,
+      diskName: jsonSerialization['diskName'] as String?,
     );
   }
 
@@ -67,8 +70,12 @@ abstract class DiskReading
   /// the projects and Ruddr; null on a machine of its own.
   int? wslOther;
 
-  /// Where WSL runs inside Windows: C:'s used space, less WSL's disk
-  /// image; null on a machine of its own, or without Windows' loop.
+  /// Where WSL runs inside Windows: the main disk's used space, less WSL's
+  /// disk image. That's Windows' part where the main disk is its own, C:;
+  /// where it's another ([Machine.windowsDrive]; S920), what else lies on
+  /// that one, and Windows' part is all that's used on its own. Which disk
+  /// it was is [diskName]'s to say. Null on a machine of its own, or
+  /// without Windows' loop.
   int? windowsOther;
 
   /// Where WSL runs inside Windows: what WSL's disk image holds beyond
@@ -78,6 +85,12 @@ abstract class DiskReading
   /// On a machine of its own, a Mac or Linux: its main disk's used
   /// space, less the projects and Ruddr; null where WSL runs in Windows.
   int? other;
+
+  /// The main disk as this walk had it, by the name [Machine.diskName]
+  /// gives it, "C:" or "L:" (S920): the one [windowsOther] and [other] are
+  /// of, whatever the machine's own readings say by now. Null where it
+  /// wasn't read, and from a server before S920.
+  String? diskName;
 
   /// Returns a shallow copy of this [DiskReading]
   /// with some or all fields replaced by the given arguments.
@@ -90,6 +103,7 @@ abstract class DiskReading
     int? windowsOther,
     int? wslFree,
     int? other,
+    String? diskName,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -102,6 +116,7 @@ abstract class DiskReading
       if (windowsOther != null) 'windowsOther': windowsOther,
       if (wslFree != null) 'wslFree': wslFree,
       if (other != null) 'other': other,
+      if (diskName != null) 'diskName': diskName,
     };
   }
 
@@ -116,6 +131,7 @@ abstract class DiskReading
       if (windowsOther != null) 'windowsOther': windowsOther,
       if (wslFree != null) 'wslFree': wslFree,
       if (other != null) 'other': other,
+      if (diskName != null) 'diskName': diskName,
     };
   }
 
@@ -136,6 +152,7 @@ class _DiskReadingImpl extends DiskReading {
     int? windowsOther,
     int? wslFree,
     int? other,
+    String? diskName,
   }) : super._(
          at: at,
          projects: projects,
@@ -144,6 +161,7 @@ class _DiskReadingImpl extends DiskReading {
          windowsOther: windowsOther,
          wslFree: wslFree,
          other: other,
+         diskName: diskName,
        );
 
   /// Returns a shallow copy of this [DiskReading]
@@ -158,6 +176,7 @@ class _DiskReadingImpl extends DiskReading {
     Object? windowsOther = _Undefined,
     Object? wslFree = _Undefined,
     Object? other = _Undefined,
+    Object? diskName = _Undefined,
   }) {
     return DiskReading(
       at: at ?? this.at,
@@ -167,6 +186,7 @@ class _DiskReadingImpl extends DiskReading {
       windowsOther: windowsOther is int? ? windowsOther : this.windowsOther,
       wslFree: wslFree is int? ? wslFree : this.wslFree,
       other: other is int? ? other : this.other,
+      diskName: diskName is String? ? diskName : this.diskName,
     );
   }
 }
