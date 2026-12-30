@@ -6,10 +6,33 @@ import 'package:flutter/foundation.dart';
 
 import 'window_place.dart';
 
+/// Which of its widths the side panel takes, by what it shows (shell.md, *The
+/// panel keeps two widths*; `PanelKind.size`).
+enum PanelSize {
+  /// What holds short lines beside the chat: a decision, Decisions' list,
+  /// Threads, Routines and the chat's Find.
+  narrow,
+
+  /// What you read at size: a page, a review, an issue, a PR, a file, a site
+  /// or the live app, and the list each opens from.
+  wide,
+
+  /// A chat's terminals: as wide, but they keep the chat its least in the
+  /// app's own points, the panel taking the rest (A257; terminal.md, *A
+  /// chat's own terminals*).
+  terminals,
+}
+
+/// A window's width between Android's bars: in its own [pixels], which a
+/// drawing's width is compared with, and in the app's [points], fewer under
+/// the desktop's zoom.
+typedef WindowWidth = ({double pixels, double points});
+
 /// How wide the rail and the side panel are on a desktop's window (shell.md,
 /// *One side panel*), in the app's points: as drawn until a drag on the line
 /// between either and the chat sets them, and as they were left since, which
-/// the window keeps between starts. And how wide a page's margin is beside
+/// the window keeps between starts. The panel keeps two, one for each
+/// [PanelSize]. And how wide a page's margin is beside
 /// it, as the line between them leaves it (L95), one for every page; and a
 /// review's list beside its code, as the line between them leaves it, one
 /// for every review (review.md, *The code*).
@@ -17,7 +40,8 @@ import 'window_place.dart';
 class SideWidths {
   const SideWidths({
     this.rail = drawnRail,
-    this.panel = drawnPanel,
+    this.decision = drawnPanel,
+    this.panel,
     this.margin = drawnMargin,
     this.reviewList = drawnReviewList,
   });
@@ -27,7 +51,8 @@ class SideWidths {
   static const drawnRail = 272.0;
 
   /// How wide the panel is drawn beside the chat (app.css's `.side`), as a
-  /// double click on its line brings it back.
+  /// double click on its line brings a decision's back, and the least a wide
+  /// one is drawn ([drawnWide]).
   static const drawnPanel = 472.0;
 
   /// The least a drag leaves the rail.
@@ -62,7 +87,14 @@ class SideWidths {
   static const drawnReviewList = 272.0;
 
   final double rail;
-  final double panel;
+
+  /// How wide the panel is for a decision and all that's as [PanelSize.narrow].
+  final double decision;
+
+  /// How wide it is for all that needs room ([PanelSize.wide]), as a drag left
+  /// it; null for as drawn ([drawnWide]).
+  final double? panel;
+
   final double margin;
   final double reviewList;
 
@@ -73,16 +105,37 @@ class SideWidths {
       clampDouble(width, marginLeast, math.max(marginLeast, room - pageLeast));
 
   /// How wide a window is at the least, in its own pixels, for the panel to
-  /// sit beside the chat: the rail, the panel and the chat's least, as the
-  /// page draws them, 1216 at the widths drawn. In the window's pixels under
-  /// the desktop's zoom too, so that a window as wide as a drawing keeps the
-  /// panel drawn beside the chat.
-  double get besideFrom => rail + panel + chatLeast;
+  /// sit beside the chat: the rail, the panel's least and the chat's, 1144
+  /// beside the rail as drawn. In the window's pixels under the desktop's
+  /// zoom too, so that a window as wide as a drawing keeps the panel drawn
+  /// beside the chat.
+  double get besideFrom => rail + panelLeast + chatLeast;
 
   /// Whether a window [room] wide, in its own pixels, holds the panel
   /// beside the chat: [besideFrom] wide or wider, to within floating
-  /// point's error, so that a panel dragged to its most still sits there.
+  /// point's error. Whatever the panel shows, as it takes what room there is
+  /// ([panelIn]), so that what it goes to show never moves it over the chat.
   bool fitIn(double room) => room - besideFrom >= -precisionErrorTolerance;
+
+  /// How wide the panel stands beside the chat for what takes [size], in a
+  /// window [room] wide: as it was left, or as drawn, or what there is in a
+  /// window too narrow for that ([panelWithin]).
+  double panelIn(PanelSize size, {required WindowWidth room}) => panelWithin(
+    switch (size) {
+      PanelSize.narrow => decision,
+      PanelSize.wide ||
+      PanelSize.terminals => panel ?? drawnWide(rail: rail, room: room),
+    },
+    size: size,
+    rail: rail,
+    room: room,
+  );
+
+  /// How wide the panel is drawn for what needs room, beside a rail [rail]
+  /// wide in a window [room] wide: half of what's beside the rail, and
+  /// [drawnPanel] at the least.
+  static double drawnWide({required double rail, required WindowWidth room}) =>
+      math.max(drawnPanel, (room.points - rail) / 2);
 
   /// [width] for the rail, from its least to its most.
   static double railWithin(double width) =>
@@ -99,50 +152,69 @@ class SideWidths {
     double least = railLeast,
   }) => clampDouble(width, least, math.max(least, math.min(railMost, most)));
 
-  /// The most a drag gives the panel beside a rail [rail] wide, in a window
-  /// [room] wide in its own pixels: what leaves the chat its least ([fitIn]).
-  static double panelMost({required double rail, required double room}) =>
-      room - rail - chatLeast;
+  /// The most the panel takes for [size] beside a rail [rail] wide, in a
+  /// window [room] wide: what leaves the chat its least, in the window's own
+  /// pixels ([fitIn]), or in the app's points beside a terminal.
+  static double panelMost(
+    PanelSize size, {
+    required double rail,
+    required WindowWidth room,
+  }) =>
+      switch (size) {
+        PanelSize.narrow || PanelSize.wide => room.pixels,
+        PanelSize.terminals => room.points,
+      } -
+      rail -
+      chatLeast;
 
-  /// [width] for the panel beside a rail [rail] wide, in a window [room]
-  /// wide in its own pixels: from its least to its most there.
+  /// [width] for the panel, showing what takes [size], beside a rail [rail]
+  /// wide in a window [room] wide: from its least to its most there
+  /// ([panelMost]).
   static double panelWithin(
     double width, {
+    required PanelSize size,
     required double rail,
-    required double room,
+    required WindowWidth room,
   }) => clampDouble(
     width,
     panelLeast,
-    math.max(panelLeast, panelMost(rail: rail, room: room)),
+    math.max(panelLeast, panelMost(size, rail: rail, room: room)),
   );
 
-  SideWidths copyWith({
-    double? rail,
-    double? panel,
-    double? margin,
-    double? reviewList,
-  }) => SideWidths(
-    rail: rail ?? this.rail,
-    panel: panel ?? this.panel,
-    margin: margin ?? this.margin,
-    reviewList: reviewList ?? this.reviewList,
+  /// These, the panel [width] wide for what takes [size]; null for as drawn.
+  SideWidths withPanel(PanelSize size, double? width) => SideWidths(
+    rail: rail,
+    decision: size == PanelSize.narrow ? width ?? drawnPanel : decision,
+    panel: size == PanelSize.narrow ? panel : width,
+    margin: margin,
+    reviewList: reviewList,
   );
+
+  SideWidths copyWith({double? rail, double? margin, double? reviewList}) =>
+      SideWidths(
+        rail: rail ?? this.rail,
+        decision: decision,
+        panel: panel,
+        margin: margin ?? this.margin,
+        reviewList: reviewList ?? this.reviewList,
+      );
 
   @override
   bool operator ==(Object other) =>
       other is SideWidths &&
       other.rail == rail &&
+      other.decision == decision &&
       other.panel == panel &&
       other.margin == margin &&
       other.reviewList == reviewList;
 
   @override
-  int get hashCode => Object.hash(rail, panel, margin, reviewList);
+  int get hashCode => Object.hash(rail, decision, panel, margin, reviewList);
 
   @override
   String toString() =>
-      'SideWidths(rail: $rail, panel: $panel, margin: $margin, '
-      'reviewList: $reviewList)';
+      'SideWidths(rail: $rail, decision: $decision, panel: $panel, '
+      'margin: $margin, reviewList: $reviewList)';
 }
 
 /// The file a desktop's window keeps the rail's and the panel's widths in
@@ -161,7 +233,11 @@ class SideWidthsFile {
 
   /// The widths kept, or null while none are, or what's kept can't be read
   /// as them. One kept before the margin's (L95) gives the margin drawn,
-  /// and one kept before a review's list's, the list drawn.
+  /// one kept before a review's list's, the list drawn, and one kept before
+  /// a decision's own (A712), a decision's drawn. The panel's is the wide
+  /// one, `wide`, null while no drag set it, whatever its number. One kept
+  /// before A712 has that of the only panel, `panel`, there
+  /// [SideWidths.drawnPanel] while no drag set it.
   Future<SideWidths?> read() async {
     try {
       if (jsonDecode(await file.readAsString())
@@ -169,7 +245,18 @@ class SideWidthsFile {
               final Map<String, Object?> kept when rail > 0 && panel > 0) {
         return SideWidths(
           rail: rail.toDouble(),
-          panel: panel.toDouble(),
+          decision: switch (kept['decision']) {
+            final num decision when decision > 0 => decision.toDouble(),
+            _ => SideWidths.drawnPanel,
+          },
+          panel: kept.containsKey('wide')
+              ? switch (kept['wide']) {
+                  final num wide when wide > 0 => wide.toDouble(),
+                  _ => null,
+                }
+              : panel == SideWidths.drawnPanel
+              ? null
+              : panel.toDouble(),
           margin: switch (kept['margin']) {
             final num margin when margin > 0 => margin.toDouble(),
             _ => SideWidths.drawnMargin,
@@ -188,12 +275,16 @@ class SideWidthsFile {
     return null;
   }
 
-  /// Keeps [widths], whole or not at all ([writeWhole]).
+  /// Keeps [widths], whole or not at all ([writeWhole]). `panel` always has a
+  /// number, by which a Ruddr before A712 knows them for widths, and `wide`
+  /// says whether a drag set it, as one to [SideWidths.drawnPanel] does too.
   Future<void> write(SideWidths widths) => writeWhole(
     file,
     jsonEncode({
       'rail': widths.rail,
-      'panel': widths.panel,
+      'panel': widths.panel ?? SideWidths.drawnPanel,
+      'wide': widths.panel,
+      'decision': widths.decision,
       'margin': widths.margin,
       'reviewList': widths.reviewList,
     }),

@@ -34,7 +34,9 @@ import 'page_one_margin_test.dart' show marginWeb;
 // opens it over the window, from where ← and → go to the other options'.
 
 const _theirs = Size(1589, 993);
-const _drawing = Size(1280, 800);
+
+/// As tall as a drawing, and wide enough for a decision over half of it.
+const _low = Size(1636, 800);
 
 /// Expects [picture] to show one [own] large whole, in its own shape: at most
 /// [share] as tall as what you see, [seen], and no larger than it is.
@@ -291,7 +293,7 @@ void main() {
     },
   );
 
-  group('Given a decision over most of a window of 1280 × 800,', () {
+  group('Given a decision over most of a window of 1636 × 800,', () {
     testWidgets('when an option has a square picture, '
         'then it stands whole beside its words, which keep 340 px at least.', (
       tester,
@@ -299,7 +301,7 @@ void main() {
       await showPictured(
         tester,
         picturedBackend([optionWith(square, title: 'On LinkedIn')]),
-        size: _drawing,
+        size: _low,
       );
 
       final stand = standOf(tester, 0);
@@ -315,7 +317,7 @@ void main() {
         await showPictured(
           tester,
           picturedBackend([optionWith(wide, title: 'On the site')]),
-          size: _drawing,
+          size: _low,
         );
 
         final stand = standOf(tester, 0);
@@ -332,7 +334,7 @@ void main() {
       await showPictured(
         tester,
         picturedBackend([optionWith(square, title: 'On LinkedIn')]),
-        size: _drawing,
+        size: _low,
       );
 
       final stand = standOf(tester, 0);
@@ -350,7 +352,7 @@ void main() {
             optionWith(small, title: 'On LinkedIn'),
             optionWith(small, title: 'On the site'),
           ], kind: DecisionKind.several),
-          size: _drawing,
+          size: _low,
         );
 
         await _open(tester, '2');
@@ -486,7 +488,7 @@ void main() {
       ];
 
       /// Opens it in a window [_theirs] large, its panel [panel] wide beside
-      /// the chat, or in the chat's place, B's head at the view's top.
+      /// the chat, or as wide as it goes, B's head at the view's top.
       Future<({FakeBackend backend, Rect head})> read(
         WidgetTester tester, {
         double? panel,
@@ -585,7 +587,7 @@ void main() {
         optionWith(wide, title: 'On the site'),
         optionWith(square, title: 'On LinkedIn'),
       ])..capturesAfter = far.future;
-      await showPictured(tester, backend, size: _drawing);
+      await showPictured(tester, backend, size: _low);
       int come() => inPanel(find.byType(Image)).evaluate().length;
       final before = (
         come: come(),
@@ -612,7 +614,7 @@ void main() {
       final backend = picturedBackend([
         optionWith(phoneScreen, title: 'On a phone'),
       ], sized: false)..capturesAfter = far.future;
-      await showPictured(tester, backend, size: _drawing);
+      await showPictured(tester, backend, size: _low);
 
       far.complete();
       await deliver(tester);

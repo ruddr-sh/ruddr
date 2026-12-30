@@ -374,14 +374,16 @@ void main() {
   );
 
   testWidgets(
-    'Given the review docked in a 1920 window, its panel dragged 500 px wider, its list beside its code, '
+    'Given the review docked in a 1920 window, its panel left 472 wide and dragged 500 px wider, its list beside its code, '
     'when the line between the list and the code is dragged 300 px right, '
     'then the list stops where it leaves the code its 80 columns beside it.',
     (tester) async {
       await startWithReview(
         tester,
         ReviewPage.backend(),
-        frame: FakeFrame(),
+        frame: FakeFrame(
+          sideWidths: const SideWidths(panel: SideWidths.drawnPanel),
+        ),
         size: wideWindow,
       );
       await openReviewDocked(tester);

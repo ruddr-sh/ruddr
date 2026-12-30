@@ -1,9 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/chat_area.dart';
 import 'package:ruddr_flutter/src/shell/rail.dart';
 import 'package:ruddr_flutter/src/shell/side_panel.dart';
+import 'package:ruddr_flutter/src/shell/side_widths.dart';
 
 // The lines between the rail or the side panel and the chat, as a drag and
 // a double click take them. Each press on a line lets the frames after it
@@ -29,6 +31,19 @@ Offset panelLineOf(WidgetTester tester) => Offset(
   tester.getRect(find.byType(SidePanelView)).left,
   tester.getRect(find.byType(WindowBody)).center.dy,
 );
+
+/// How wide the panel is drawn for what needs room, a page or a review, in a
+/// window [points] wide in the app's own.
+double drawnWideIn(double points) => SideWidths.drawnWide(
+  rail: SideWidths.drawnRail,
+  room: (pixels: points, points: points),
+);
+
+/// Leaves the panel [width] wide for a page, a review and whatever else needs
+/// room, as a drag of its line does.
+void leaveWide(WidgetTester tester, double width) => ProviderScope.containerOf(
+  tester.element(find.byType(WindowBody)),
+).read(sideWidthsProvider.notifier).leavePanel(PanelSize.wide, width);
 
 /// Presses the mouse at [at] and moves it [by] across, holding it, and lets
 /// the frames after it come; the test lets it go.
