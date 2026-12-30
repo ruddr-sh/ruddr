@@ -447,6 +447,26 @@ WantedBy=default.target
     },
   );
 
+  test(
+    'Given an installed service, its database with it, and hc, '
+    'when the service is removed, '
+    'then it says that your data stays, where, and hc too (S953).',
+    () async {
+      final scripts = await _Scripts.create(root, 'removed, hc there');
+      await scripts.run('install_service.sh');
+      File('${scripts.serviceDir}/ruddr.db').writeAsStringSync('your data');
+      await _Scripts._script('${scripts.binHome}/hc', '#!/bin/sh\n');
+
+      final removed = await scripts.run('remove_service.sh');
+
+      expect(
+        removed.stdout,
+        'Ruddr\'s server is removed. Your data stays in '
+        '${scripts.serviceDir}. hc, which ran its agents, stays too.\n',
+      );
+    },
+  );
+
   group(
     'Given a checkout shipping a new reviewer role and an installed coordinator role you have edited,',
     () {
@@ -1130,16 +1150,19 @@ WantedBy=default.target
           files = scripts.serviceFiles();
         });
 
-        test('then it fails, saying the service is as it was.', () {
-          expect(
-            (installed.exitCode, installed.stderr),
-            (
-              1,
-              'install.sh: The update couldn\'t be installed. '
-                  'Nothing changed.\n',
-            ),
-          );
-        });
+        test(
+          'then it fails, saying the server couldn\'t be installed, and that nothing changed (S953).',
+          () {
+            expect(
+              (installed.exitCode, installed.stderr),
+              (
+                1,
+                'install.sh: Ruddr\'s server couldn\'t be installed. '
+                    'Nothing changed.\n',
+              ),
+            );
+          },
+        );
 
         test(
           'then the service\'s folder holds nothing, and there\'s no unit.',
@@ -4190,7 +4213,7 @@ Around it, for your agents:
 
     test(
       'when the service is installed, '
-      'then it succeeds, saying the service runs only while you\'re logged in, and how to keep it running.',
+      'then it succeeds, saying that Ruddr and its agents stop when you sign out, and how to keep them running (S953).',
       () async {
         final installed = await scripts.run('install_service.sh');
 
@@ -4198,13 +4221,304 @@ Around it, for your agents:
           (installed.exitCode, installed.stderr),
           (
             0,
-            'install.sh: Ruddr stops when you log out. To keep it running, '
-                'run: loginctl enable-linger $_user\n',
+            'install.sh: Ruddr stops when you sign out, and its agents with '
+                'it. To keep them running, run: '
+                'sudo loginctl enable-linger $_user\n',
           ),
         );
       },
     );
   });
+
+  test(
+    'Given WSL, its systemd on, and lingering that can\'t be turned on for you, '
+    'when the service is installed, '
+    'then it succeeds, and says nothing of signing out, as WSL keeps your session open as long as it runs (S953).',
+    () async {
+      final scripts = await _Scripts.create(root, 'no lingering in wsl');
+      await scripts.onWsl(systemd: true);
+      await File('${scripts.root}/fail-linger').writeAsString('fail');
+
+      final installed = await scripts.run('install_service.sh');
+
+      expect((installed.exitCode, installed.stderr), (0, ''));
+    },
+  );
+
+  group('Given a bundle, and a shell that your own systemd doesn\'t answer,', () {
+    late _Scripts scripts;
+    late String bundle;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'no own systemd ${made++}');
+      bundle = '${scripts.root}/bundle';
+      await scripts.buildBundle(bundle);
+      scripts.clearCalls();
+    });
+
+    test(
+      'when it\'s installed on a Linux that runs systemd, '
+      'then it says to sign out and in again, and nothing is installed (S953).',
+      () async {
+        await scripts.noOwnSystemd(running: true);
+
+        final installed = await scripts.install(bundle);
+
+        expect(
+          (
+            installed.exitCode,
+            installed.stderr,
+            Directory(scripts.serviceDir).existsSync(),
+            scripts.unit.existsSync(),
+          ),
+          (
+            1,
+            'install.sh: Ruddr\'s server runs on your own systemd, which '
+                'doesn\'t answer; nothing changed. Sign out and in again as '
+                '$_user, not by su or sudo, then try again.\n',
+            false,
+            false,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it\'s installed on a Linux that runs without systemd, '
+      'then it says which run it, and nothing is installed (S953).',
+      () async {
+        await scripts.noOwnSystemd(running: false);
+
+        final installed = await scripts.install(bundle);
+
+        expect(
+          (
+            installed.exitCode,
+            installed.stderr,
+            Directory(scripts.serviceDir).existsSync(),
+            scripts.unit.existsSync(),
+          ),
+          (
+            1,
+            'install.sh: Ruddr\'s server runs on systemd, which this Linux '
+                'runs without; nothing changed. Ubuntu, Debian and Fedora run '
+                'it.\n',
+            false,
+            false,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it\'s installed in WSL, its systemd on, '
+      'then it says to restart WSL, and nothing is installed (S953).',
+      () async {
+        await scripts.onWsl(systemd: true);
+        await scripts.noOwnSystemd(running: true);
+
+        final installed = await scripts.install(bundle);
+
+        expect(
+          (
+            installed.exitCode,
+            installed.stderr,
+            Directory(scripts.serviceDir).existsSync(),
+            scripts.unit.existsSync(),
+          ),
+          (
+            1,
+            'install.sh: Ruddr\'s server runs on your own systemd, which '
+                'doesn\'t answer; nothing changed. Run wsl.exe --shutdown in '
+                'Windows, which ends every program in WSL, then try again.\n',
+            false,
+            false,
+          ),
+        );
+      },
+    );
+
+    test(
+      'when it\'s installed over a service installed before, '
+      'then that one stays as it was, and is never stopped (S953).',
+      () async {
+        await scripts.install(bundle);
+        scripts.clearCalls();
+        final published = scripts.publishedContents();
+        await scripts.noOwnSystemd(running: true);
+
+        final installed = await scripts.install(bundle);
+
+        expect(
+          [
+            installed.exitCode,
+            scripts.publishedContents(),
+            scripts.systemctlCalls(),
+          ],
+          [1, published, <String>[]],
+        );
+      },
+    );
+  });
+
+  test(
+    'Given an installed service, an update whose swap will fail, and a systemd that will refuse to start the old server again, '
+    'when the service is installed again, '
+    'then it says that the version before is back, but couldn\'t be started (S953).',
+    () async {
+      final scripts = await _Scripts.create(root, 'swap and start fail');
+      await scripts.run('install_service.sh');
+      final published = scripts.publishedContents();
+      await scripts.failHookSwap();
+      await scripts.failRestartOnce(31);
+
+      final installed = await scripts.run('install_service.sh');
+
+      expect(
+        [installed.exitCode, installed.stderr, scripts.publishedContents()],
+        [
+          1,
+          'install.sh: The update couldn\'t be installed. The version before it '
+              'is back, but couldn\'t be started. Run this again. Its log: '
+              'journalctl --user-unit=ruddr-server\n',
+          published,
+        ],
+      );
+    },
+  );
+
+  test(
+    'Given an installed service, and a disk with no room left as an update is swapped in, '
+    'when the service is installed again, '
+    'then it says that the disk is full, and that nothing changed (S953).',
+    () async {
+      final scripts = await _Scripts.create(root, 'no room to swap');
+      await scripts.run('install_service.sh');
+      final published = scripts.publishedContents();
+      await scripts.noRoomToSwap();
+
+      final installed = await scripts.run('install_service.sh');
+
+      expect(
+        [installed.exitCode, installed.stderr, scripts.publishedContents()],
+        [
+          1,
+          'install.sh: The update couldn\'t be installed: No space left on '
+              'device. Nothing changed.\n',
+          published,
+        ],
+      );
+    },
+  );
+
+  group('Given a disk with no room left as systemd enables the service,', () {
+    late _Scripts scripts;
+
+    setUp(() async {
+      scripts = await _Scripts.create(root, 'no room to enable ${made++}');
+    });
+
+    test(
+      'when it\'s installed for the first time, '
+      'then its last sentence says that the disk is full, and that nothing was installed (S953).',
+      () async {
+        await scripts.noRoomToEnable();
+
+        final installed = await scripts.run('install_service.sh');
+
+        expect(
+          [
+            installed.exitCode,
+            installed.stderr,
+            scripts.serviceFiles(),
+            scripts.unit.existsSync(),
+          ],
+          [
+            1,
+            'install.sh: Ruddr\'s server couldn\'t be started: No space left '
+                'on device; nothing was installed.\n',
+            <String>[],
+            false,
+          ],
+        );
+      },
+    );
+
+    test(
+      'when it\'s installed over a service installed before, '
+      'then its last sentence says that the disk is full, and that the version before runs again (S953).',
+      () async {
+        await scripts.run('install_service.sh');
+        final published = scripts.publishedContents();
+        await scripts.noRoomToEnable();
+
+        final installed = await scripts.run('install_service.sh');
+
+        expect(
+          [installed.exitCode, installed.stderr, scripts.publishedContents()],
+          [
+            1,
+            'install.sh: The update couldn\'t be started: No space left on '
+                'device. The version before it runs again, with your data.\n',
+            published,
+          ],
+        );
+      },
+    );
+  });
+
+  group(
+    'Given a bundle archive, and a disk with no room left as it\'s unpacked, which tar says after it warns of a file\'s time,',
+    () {
+      late _Scripts scripts;
+      late String archive;
+
+      setUp(() async {
+        scripts = await _Scripts.create(root, 'no room ${made++}');
+        archive = '${scripts.root}/ruddr.tar.gz';
+        await scripts.buildBundle(archive);
+      });
+
+      test(
+        'when it\'s installed for the first time, '
+        'then it says once that the disk is full, and that nothing was installed (S953).',
+        () async {
+          await scripts.noRoomToUnpack();
+
+          final installed = await scripts.install(archive);
+
+          expect(
+            (installed.exitCode, installed.stderr),
+            (
+              1,
+              'install.sh: unpacking Ruddr\'s server failed: No space left on '
+                  'device; nothing was installed.\n',
+            ),
+          );
+        },
+      );
+
+      test(
+        'when it\'s installed over a service installed before, '
+        'then it says once that the disk is full, and that the service is as it was (S953).',
+        () async {
+          await scripts.install(archive);
+          await scripts.noRoomToUnpack();
+
+          final installed = await scripts.install(archive);
+
+          expect(
+            (installed.exitCode, installed.stderr),
+            (
+              1,
+              'install.sh: unpacking Ruddr\'s server failed: No space left on '
+                  'device; the service is as it was.\n',
+            ),
+          );
+        },
+      );
+    },
+  );
 
   group(
     'Given WSL running without systemd, its /etc/wsl.conf holding an [automount] section, and a bundle,',
@@ -4549,7 +4863,7 @@ Around it, for your agents:
         'then it asked, naming what hc\'s absence turns off and hc\'s own installer.',
         () {
           expect(_Scripts.offers(installed.stdout as String), [
-            'hc is missing: ${Tool.hc.off}. Install it with its official '
+            'hc is missing: ${Tool.hc.about}. ${Tool.hc.off}. Install it with its official '
                 'installer, curl -fsSL '
                 'https://releases.herdr.dev/core/install.sh | sh? [y/N] y',
           ]);
@@ -4910,10 +5224,10 @@ Around it, for your agents:
           'then each was offered in turn, with what it turns off and its installer, git\'s saying it takes sudo.',
           () {
             expect(_Scripts.offers(installed.stdout as String), [
-              'claude is missing: ${Tool.named('claude').off}. Install it with its '
+              'claude is missing: ${Tool.named('claude').about}. ${Tool.named('claude').off}. Install it with its '
                   'official installer, curl -fsSL https://claude.ai/install.sh '
                   '| bash? [y/N] y',
-              'git is missing: ${Tool.git.off}. Install it with your '
+              'git is missing: ${Tool.git.about}. ${Tool.git.off}. Install it with your '
                   'system\'s packages, which takes sudo, sudo apt-get install '
                   '-y git? [y/N] y',
             ]);
@@ -4984,22 +5298,22 @@ Around it, for your agents:
           'then each tool with an installer was offered in turn, Chromium as Ubuntu\'s snap, and orca not.',
           () {
             expect(_Scripts.offers(installed.stdout as String), [
-              'hc is missing: ${Tool.hc.off}. Install it with its official '
+              'hc is missing: ${Tool.hc.about}. ${Tool.hc.off}. Install it with its official '
                   'installer, curl -fsSL '
                   'https://releases.herdr.dev/core/install.sh | sh? [y/N] n',
-              'claude is missing: ${Tool.named('claude').off}. Install it with its '
+              'claude is missing: ${Tool.named('claude').about}. ${Tool.named('claude').off}. Install it with its '
                   'official installer, curl -fsSL https://claude.ai/install.sh '
                   '| bash? [y/N] n',
-              'codex is missing: ${Tool.named('codex').off}. Install it with its '
+              'codex is missing: ${Tool.named('codex').about}. ${Tool.named('codex').off}. Install it with its '
                   'official installer, curl -fsSL '
                   'https://chatgpt.com/codex/install.sh | sh? [y/N] n',
-              'git is missing: ${Tool.git.off}. Install it with your '
+              'git is missing: ${Tool.git.about}. ${Tool.git.off}. Install it with your '
                   'system\'s packages, which takes sudo, sudo apt-get install '
                   '-y git? [y/N] n',
-              'gh is missing: ${Tool.gh.off}. Install it with your system\'s '
+              'gh is missing: ${Tool.gh.about}. ${Tool.gh.off}. Install it with your system\'s '
                   'packages, which takes sudo, sudo apt-get install -y gh? '
                   '[y/N] n',
-              'chromium is missing: ${Tool.chromium.off}. Install it with your '
+              'chromium is missing: ${Tool.chromium.about}. ${Tool.chromium.off}. Install it with your '
                   'system\'s packages, which takes sudo, sudo snap install '
                   'chromium? [y/N] n',
             ]);
@@ -5120,10 +5434,10 @@ Around it, for your agents:
           'then each was offered in turn, with what it turns off and its maker\'s own installer.',
           () {
             expect(_Scripts.offers(installed.stdout as String), [
-              'grok is missing: ${Tool.named('grok').off}. Install it with its '
+              'grok is missing: ${Tool.named('grok').about}. ${Tool.named('grok').off}. Install it with its '
                   'official installer, curl -fsSL '
                   'https://x.ai/cli/unified/install.sh | bash? [y/N] n',
-              'agy is missing: ${Tool.named('agy').off}. Install it with its '
+              'agy is missing: ${Tool.named('agy').about}. ${Tool.named('agy').off}. Install it with its '
                   'official installer, curl -fsSL '
                   'https://antigravity.google/cli/install.sh | bash? [y/N] n',
             ]);
@@ -5329,9 +5643,11 @@ chmod 755 "$out/bundle/bin/main"
 if [ -e "$LOGS/fail-build" ]; then exit 23; fi
 ''');
     // Each restart notes whether the agents' CLI was in ~/.local/bin as
-    // the server started, which looks for it then.
+    // the server started, which looks for it then. It answers, unless
+    // [noOwnSystemd] says so.
     await _script('$root/bin/systemctl', r'''
 #!/bin/sh
+case "$*" in *show-environment) [ ! -e "$LOGS/no-own-systemd" ]; exit ;; esac
 printf '%s\n' "$*" >> "$LOGS/systemctl.log"
 case "$*" in
   *restart*)
@@ -5675,7 +5991,10 @@ esac
     bool coreRuns = false,
   }) async {
     await File('$root/check-tools').writeAsString(
-      tools.entries.map((tool) => '${tool.key}\t${tool.value}\n').join(),
+      [
+        for (final MapEntry(:key, :value) in tools.entries)
+          '$key\t$value\t${Tool.named(key).about ?? ''}\n',
+      ].join(),
     );
     if (coreRuns) await File('$root/core-runs').writeAsString('');
     await checkFindsShell('$root/fakes/login-shell');
@@ -5684,11 +6003,11 @@ esac
 [ "$1" = --check ] || exit 0
 pwd > "$LOGS/check-ran-in"
 tab=$(printf '\t')
-while IFS="$tab" read -r name off; do
+while IFS="$tab" read -r name off about; do
   if [ -x "$HOME/.local/bin/$name" ]; then
     printf 'found\t%s\t%s\n' "$name" "$HOME/.local/bin/$name"
   else
-    printf "missing\t%s\t%s\t%s: there's no %s here.\n" "$name" "$off" "$off" "$name"
+    printf "missing\t%s\t%s\t%s: there's no %s here.\t%s\n" "$name" "$off" "$off" "$name" "$about"
   fi
 done < "$LOGS/check-tools"
 cli=${RUDDR_CLI:-$HOME/.local/bin/ruddr}
@@ -5798,6 +6117,27 @@ exit 1
   /// as on a machine where none runs.
   Future<void> noUserManager() =>
       File('$root/no-user-manager').writeAsString('');
+
+  /// Makes your own systemd answer nothing, as in a shell of su's, on a system
+  /// that runs systemd itself when [running] says.
+  Future<void> noOwnSystemd({required bool running}) async {
+    await File('$root/no-own-systemd').writeAsString('');
+    if (running) {
+      await Directory('$systemRoot/run/systemd/system').create(recursive: true);
+    }
+  }
+
+  /// Leaves the disk no room as an archive is unpacked: tar warns of a file's
+  /// time first, then says so for each file, as GNU's does.
+  Future<void> noRoomToUnpack() => _script('$root/fakes/tar', r'''
+#!/bin/sh
+echo 'tar: ruddr/bundle: time stamp 2031-05-02 10:00:00 is 86400 s in the future' >&2
+for each in bundle/bin/main config/production.yaml hooks/cli.sh; do
+  echo "tar: ruddr/$each: Cannot write: No space left on device" >&2
+done
+echo 'tar: Exiting with failure status due to previous errors' >&2
+exit 2
+''');
 
   /// Puts the stand-in for [tool] in [programs], as its installer would.
   Future<void> has(String tool) async {
@@ -5923,6 +6263,37 @@ case "$*" in
 esac
 ''');
   }
+
+  /// Leaves the disk no room as systemd enables the service, once, for the link
+  /// it makes: it says so as it does.
+  Future<void> noRoomToEnable() async {
+    await File('$root/fail-enable').writeAsString('');
+    await _script('$root/bin/systemctl', r'''
+#!/bin/sh
+printf '%s\n' "$*" >> "$LOGS/systemctl.log"
+case "$*" in
+  *enable*)
+    if [ -e "$LOGS/fail-enable" ]; then
+      rm "$LOGS/fail-enable"
+      echo 'Failed to enable unit: No space left on device' >&2
+      exit 1
+    fi
+    ;;
+esac
+''');
+  }
+
+  /// Leaves the disk no room as the hooks are swapped, as `mv` says it.
+  Future<void> noRoomToSwap() => _script('$root/bin/mv', r'''
+#!/bin/sh
+case "$*" in
+  *'/build.new/hooks '*)
+    echo "mv: cannot move 'hooks': No space left on device" >&2
+    exit 1
+    ;;
+esac
+exec /usr/bin/mv "$@"
+''');
 
   /// Makes systemd's restart fail once, with [status], as a server that
   /// can't start makes it.

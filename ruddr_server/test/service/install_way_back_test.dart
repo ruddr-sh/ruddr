@@ -594,7 +594,7 @@ echo "/dev/sda1 1000000 0 \$free 50% /"
   test(
     'Given Ruddr installed, and an update whose build fills the disk as it\'s copied, '
     'when it\'s updated, '
-    'then the install fails, saying that no space is left, and the server before it never stopped.',
+    'then the install fails, saying once that no space is left, and the server before it never stopped (S953).',
     () async {
       final pc = await _installed('build-fills-disk');
       final update = await pc.bundle('new', server: const StandInServer());
@@ -615,8 +615,7 @@ exec /usr/bin/cp "$@"
         (updated.code, updated.err),
         (
           1,
-          'cp: error writing \'main\': No space left on device\n'
-              'install.sh: copying bundle/ failed: No space left on device; '
+          'install.sh: copying bundle/ failed: No space left on device; '
               'the service is as it was.\n',
         ),
       );
@@ -1298,6 +1297,51 @@ exec /usr/bin/cp "$@"
                   'install.sh: The update didn\'t start, and neither did the '
                   'version before it. Your data is as it was. Its log: '
                   'journalctl --user-unit=ruddr-server\n',
+              LinuxPc.wholeOf('old'),
+            ],
+          );
+        },
+      );
+    },
+  );
+
+  group(
+    'Given a version whose server ends as it\'s started again, and an update whose hooks can\'t be moved in,',
+    () {
+      late LinuxPc pc;
+      late String update;
+
+      setUp(() async {
+        pc = await _installed(
+          'swap-fails-old-ends',
+          server: const StandInServer(
+            then:
+                'if [ -e ran ]; then ${StandInServer.ends}fi\n'
+                ': > ran\n${StandInServer.serves}',
+          ),
+        );
+        update = await pc.bundle('new', server: const StandInServer());
+        pc.onPath('mv', r'''
+case "$*" in
+  *'/build.new/hooks '*) exit 25 ;;
+esac
+exec /usr/bin/mv "$@"
+''');
+      });
+
+      test(
+        'when it\'s updated, '
+        'then the install says that the one before it is back, but ended as it started, and never that nothing changed (S953).',
+        () async {
+          final updated = await pc.install(update);
+
+          expect(
+            [updated.code, updated.err, pc.versions()],
+            [
+              1,
+              'install.sh: The update couldn\'t be installed. The version '
+                  'before it is back, but ended as it started. Run this '
+                  'again. Its log: journalctl --user-unit=ruddr-server\n',
               LinuxPc.wholeOf('old'),
             ],
           );

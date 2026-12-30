@@ -378,6 +378,49 @@ void main() {
     },
   );
 
+  test(
+    'Given the Linux app\'s server/, whose install.sh puts the server in, and says that it stops when you sign out and that `sudo loginctl enable-linger mia` keeps it, '
+    'when the app sets the server up, '
+    'then it ends well, with that command (S953).',
+    () async {
+      final folder = '${await scratch()}/server';
+      await write(
+        '$folder/install.sh',
+        '#!/bin/sh\n'
+            'echo "install.sh: Ruddr stops when you sign out, and its agents with it. To keep them running, run: sudo loginctl enable-linger mia" >&2\n'
+            'echo "Ruddr\'s server is installed and running."\n',
+      );
+      await write('$folder/ruddr.tar.gz', 'archive');
+
+      final command = await LinuxServerSetup(
+        folder,
+      ).install(within: const Duration(minutes: 2));
+
+      expect(command, 'sudo loginctl enable-linger mia');
+    },
+  );
+
+  test(
+    'Given the Linux app\'s server/, whose install.sh puts the server in, and says that copying the roles failed, '
+    'when the app sets the server up, '
+    'then it ends well, with no command (S953).',
+    () async {
+      final folder = '${await scratch()}/server';
+      await write(
+        '$folder/install.sh',
+        '#!/bin/sh\n'
+            'echo "install.sh: copying the roles into /home/mia/.local/share/ruddr/roles failed; the server runs without the missing ones." >&2\n',
+      );
+      await write('$folder/ruddr.tar.gz', 'archive');
+
+      final command = await LinuxServerSetup(
+        folder,
+      ).install(within: const Duration(minutes: 2));
+
+      expect(command, isNull);
+    },
+  );
+
   test('Given the Linux app\'s server/, whose install.sh never ends, '
       'when the app sets the server up, and its 2 minutes are up as install.sh runs, '
       'then it fails, saying the installer took too long.', () async {

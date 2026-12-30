@@ -2,13 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/buttons.dart';
 import '../widgets/control.dart';
 import '../widgets/glyph.dart';
 import '../widgets/reported.dart';
+import '../widgets/view_swap.dart';
 
 /// How long Copy shows its check once it has copied: a moment (chat.md,
 /// *Hover and copy*). Reduced motion keeps it whole: it is how long the check
@@ -277,4 +280,54 @@ class CopyShown extends InheritedWidget {
 
   @override
   bool updateShouldNotify(CopyShown oldWidget) => shown != oldWidget.shown;
+}
+
+/// A button whose [label] says that it copies [command], for you to run in a
+/// terminal, with Copy's own check for a moment once it did ([copiedFor];
+/// A510): gold, unless it takes another [look].
+class CopiesCommand extends HookWidget {
+  const CopiesCommand(
+    this.command, {
+    super.key,
+    required this.label,
+    this.look = ButtonLook.primary,
+    this.small = false,
+  });
+
+  final String command;
+  final String label;
+  final ButtonLook look;
+  final bool small;
+
+  /// How wide a small one stands with [label].
+  static double smallWidthOf(BuildContext context, String label) =>
+      Button.widthOf(context, label, small: true, glyph: Glyphs.copy);
+
+  @override
+  Widget build(BuildContext context) {
+    final copied = useState(0);
+    useEffect(() {
+      if (copied.value == 0) return null;
+      return Timer(copiedFor, () => copied.value = 0).cancel;
+    }, [copied.value]);
+    final glyph = copied.value > 0 ? Glyphs.check : Glyphs.copy;
+    final palette = Palette.of(context);
+    return Button(
+      label: label,
+      face: SwapInPlace(
+        child: Glyph(
+          glyph,
+          key: ValueKey(glyph),
+          size: 14,
+          color: look == ButtonLook.primary ? palette.onAccent : palette.ink,
+        ),
+      ),
+      look: look,
+      small: small,
+      onPressed: () {
+        Clipboard.setData(ClipboardData(text: command)).ignore();
+        copied.value++;
+      },
+    );
+  }
 }

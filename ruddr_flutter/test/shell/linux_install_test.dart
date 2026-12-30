@@ -521,8 +521,30 @@ exec /bin/mv "$@"''');
         expect(
           ran.stdout,
           'Ruddr is out of your apps.\n'
-          'Its server stops in a minute, and its agents with it. '
-          'Your data stays.\n',
+          'Its server stops in about a minute, and its agents with it. '
+          'Your data stays in $data/ruddr.\n',
+        );
+      },
+    );
+
+    test(
+      'when the command runs with --remove while that server runs, hc there too, '
+      'then it says that hc stays, beside your data (S953).',
+      () async {
+        await linux.stand('systemctl', 'exit 0');
+        await linux.stand('hc', 'exit 0');
+
+        final ran = await linux.install(
+          arguments: ['--remove'],
+          dataHome: data,
+        );
+
+        expect(
+          ran.stdout,
+          endsWith(
+            'Your data stays in $data/ruddr, and hc, which ran its agents, '
+            'stays too.\n',
+          ),
         );
       },
     );
@@ -542,8 +564,8 @@ exec /bin/mv "$@"''');
         expect(
           ran.stdout,
           endsWith(
-            '\nIts server stops in a minute, and its agents with it. '
-            'Your data stays.\n',
+            '\nIts server stops in about a minute, and its agents with it. '
+            'Your data stays in $data/ruddr.\n',
           ),
         );
       },

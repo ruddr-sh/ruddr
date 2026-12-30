@@ -16,6 +16,33 @@ import 'support/scratch_machine.dart';
 /// every program a stand-in, and the core hc_client's fake: the owner's
 /// tools, ports and core are never asked.
 void main() {
+  test(
+    'Given an installed server\'s Linux whose person has Orca\'s folder in their home, and no orca on PATH, '
+    'when the check runs, '
+    'then it names orca missing (S953).',
+    () async {
+      final folder = await machineScratch();
+      await Directory('$folder/home/.orca').create(recursive: true);
+
+      final lines = await machineCheck(
+        environment: {
+          'HOME': '$folder/home',
+          'PATH': '$folder/server-bin',
+          'RUDDR_SHELL': await stubLoginShell('$folder/shell', path: const []),
+          'XDG_RUNTIME_DIR': await runtimeScratch(),
+        },
+        serverFolder: folder,
+        os: MachineOs.linux,
+        root: folder,
+      );
+
+      expect(
+        [for (final line in lines) line.split('\t').take(2).join(' ')],
+        contains('missing orca'),
+      );
+    },
+  );
+
   group(
     'Given an installed server\'s Linux, its login shell\'s PATH holding claude and git alone, no agents\' CLI in its home, hc\'s core answering on the default session\'s socket in its runtime folder, and an agent\'s hc session named in its environment,',
     () {
@@ -70,7 +97,7 @@ void main() {
         });
 
         test(
-          'then it names each other tool missing, with what that turns off, then the agents\' CLI.',
+          'then it names each other tool missing but Orca, which nobody has here, with what that turns off, then the agents\' CLI (S953).',
           () {
             expect(
               [
@@ -85,7 +112,6 @@ void main() {
                   Tool.named('agy'),
                   Tool.named('grok'),
                   Tool.gh,
-                  Tool.orca,
                   Tool.chromium,
                   Tool.dart,
                   Tool.openssl,
@@ -98,14 +124,14 @@ void main() {
         );
 
         test(
-          'then a missing tool\'s line ends with its words, as the server\'s start logs them.',
+          'then a missing tool\'s line holds its words, as the server\'s start logs them, and ends with what it is (S953).',
           () {
             expect(
               lines.where((line) => line.startsWith('missing\tcodex\t')),
               [
                 'missing\tcodex\t${Tool.named('codex').off}\t${Tool.named('codex').off}: '
                     'codex isn\'t installed. Install it, or give its place in '
-                    'settings.yaml.',
+                    'settings.yaml.\tCodex\'s own command',
               ],
             );
           },

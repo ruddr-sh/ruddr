@@ -304,6 +304,23 @@ void main() {
 
   testWidgets(
     "Given a foot that says nothing, "
+    'when it says that Ruddr stops when you sign out, with each panel closed and open, at 1280, 900 and 720 points, '
+    'then its line stands before the figures, and the figure whose panel is open stays lit (S953).',
+    (tester) async {
+      final said = await openFoot(tester, wide: 1280);
+
+      final faults = await faultsAlong(
+        tester,
+        said,
+        const FootStopsAtSignOut('sudo loginctl enable-linger mia'),
+      );
+
+      expect(faults, isEmpty);
+    },
+  );
+
+  testWidgets(
+    "Given a foot that says nothing, "
     "when it says the theme Ctrl+Shift+L turned to, with each panel closed and open, at 1280, 900 and 720 points, "
     'then its line stands before the figures, and the figure whose panel is open stays lit (L629).',
     (tester) async {

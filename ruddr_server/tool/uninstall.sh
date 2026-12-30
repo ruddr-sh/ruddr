@@ -83,8 +83,12 @@ if [ -d "$service_dir" ] && [ ! -L "$service_dir" ]; then
     "$service_dir/install.sh" "$service_dir/app.removed"
 fi
 rm -f "$HOME/.local/bin/ruddr" "$HOME/.local/bin/.ruddr.new"
+kept=""
 if [ -e "$service_dir/ruddr.db" ]; then
-  printf '%s\n' "Ruddr's server is removed. Your data stays in $service_dir."
-else
-  printf '%s\n' "Ruddr's server is removed."
+  kept=" Your data stays in $service_dir."
 fi
+# hc is a program of its own, which may run more than Ruddr's agents (S953).
+if command -v hc > /dev/null 2>&1 || [ -x "$HOME/.local/bin/hc" ]; then
+  kept="$kept hc, which ran its agents, stays too."
+fi
+printf '%s\n' "Ruddr's server is removed.$kept"

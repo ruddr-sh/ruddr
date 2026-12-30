@@ -25,6 +25,7 @@ final class Tool {
     this.name, {
     required this.label,
     required this.off,
+    this.about,
     this.programs,
     this.apps = const [],
     this.also = const [],
@@ -36,6 +37,7 @@ final class Tool {
     : this._(
         program.command,
         label: program.command,
+        about: '${program.name}\'s own command',
         off: '${program.name} agents can\'t start',
         agent: program.kind,
       );
@@ -43,16 +45,21 @@ final class Tool {
   static const hc = Tool._(
     'hc',
     label: 'hc',
+    about:
+        'the program that keeps your agents running, each in a terminal of '
+        'its own',
     off: 'Agents can\'t start',
   );
   static const git = Tool._(
     'git',
     label: 'git',
+    about: 'the program that keeps your code and its history',
     off: 'Projects, reviews, worktrees and lands can\'t read a repository',
   );
   static const gh = Tool._(
     'gh',
     label: 'gh',
+    about: 'GitHub\'s own command',
     off: 'Reviews of pull requests can\'t read GitHub',
   );
   static const orca = Tool._(
@@ -63,6 +70,7 @@ final class Tool {
   static const chromium = Tool._(
     'chromium',
     label: 'Chromium or Chrome',
+    about: 'a browser, which Ruddr takes your pages\' pictures with',
     off: 'Pages are kept without their pictures',
     programs: [
       'chromium',
@@ -79,11 +87,13 @@ final class Tool {
   static const dart = Tool._(
     'dart',
     label: 'dart',
+    about: 'the Dart language\'s own command',
     off: 'A review\'s Dart goes without its symbols, definitions and hovers',
   );
   static const openssl = Tool._(
     'openssl',
     label: 'openssl',
+    about: 'the program that makes keys and certificates',
     off:
         'Ruddr can\'t make the certificate a phone on your Wi-Fi reaches it by',
   );
@@ -118,6 +128,10 @@ final class Tool {
 
   /// What turns off without it, in words.
   final String off;
+
+  /// What it is, in words, for somebody asked whether to install it (S953);
+  /// null for one nobody is asked about.
+  final String? about;
 
   /// The programs it may be, by name, the first first; null for its own
   /// [name] alone.

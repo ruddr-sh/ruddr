@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:hc_client/hc_client.dart';
 
 import 'core_start.dart';
@@ -17,7 +19,9 @@ const checkArgument = '--check';
 /// - `found`, a tool's name and its full path, for each tool found;
 /// - `missing`, what's missing (a tool's name, `cli` for the agents' CLI,
 ///   `shell` or `settings`), what that turns off for a tool, empty for any
-///   other, and its words;
+///   other, its words, and what it is ([Tool.about]), empty for any other;
+///   Orca's only where its folder is in your home, as almost nobody has it
+///   (S953);
 /// - `shell`, and your login shell as the server takes it, its full path,
 ///   empty when none is known: `RUDDR_SHELL`, the settings file's or the
 ///   system's, as [ThisMachine.shell] has it, for the install to start hc's
@@ -80,14 +84,22 @@ List<String> _linesOf(ThisMachine machine) => [
   for (final MapEntry(key: tool, value: path) in machine.tools.entries)
     _line(['found', tool.name, path]),
   for (final gap in machine.missing)
-    _line([
-      'missing',
-      gap.what,
-      Tool.values.where((tool) => tool.name == gap.what).firstOrNull?.off ?? '',
-      gap.words,
-    ]),
+    if (gap.what != Tool.orca.name || _hasOrca(machine))
+      _line([
+        'missing',
+        gap.what,
+        _toolOf(gap.what)?.off ?? '',
+        gap.words,
+        _toolOf(gap.what)?.about ?? '',
+      ]),
   _line(['shell', machine.shell ?? '']),
 ];
+
+Tool? _toolOf(String what) =>
+    Tool.values.where((tool) => tool.name == what).firstOrNull;
+
+bool _hasOrca(ThisMachine machine) =>
+    machine.home != null && Directory('${machine.home}/.orca').existsSync();
 
 /// [fields] as one line, split by tabs; a tab or a line break inside a
 /// field reads as a space.

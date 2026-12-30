@@ -118,6 +118,8 @@
 # What the machine needs comes first (S139; platform.md, What every machine
 # needs), each asked of you before it changes anything:
 #
+# - Your own systemd, which runs the service: where it doesn't answer, the
+#   install says what to do, and stops with nothing changed (S953).
 # - On WSL running without systemd, which the service runs on, it offers to
 #   turn systemd on in /etc/wsl.conf, which takes sudo and a restart of
 #   WSL. Either way it stops there, with nothing else changed and what to
@@ -131,7 +133,7 @@
 #   time, and sudo only where the question says it takes it. The install
 #   goes on without any you decline.
 # - hc's core is made sure to run: when nothing answers on its socket, hc's
-#   own `hc server start` runs in a login shell of yours with a clean
+#   own `hc server start` runs in your login shell with a clean
 #   environment, never this shell's, which may be an agent's (SPEC §9.1),
 #   through the bundle's hooks/start-core.sh, which the server runs too
 #   (S232): where no systemd user manager answers, it starts nothing.
@@ -278,8 +280,40 @@ drop_staged() {
 fail() {
   drop_staged
   rm -rf "$unpacked"
-  printf 'install.sh: %s; the service is as it was.\n' "$1" >&2
+  as_it_is="nothing was installed"
+  if [ -e "$unit_dir/$unit" ]; then as_it_is="the service is as it was"; fi
+  printf 'install.sh: %s; %s.\n' "$1" "$as_it_is" >&2
   exit 1
+}
+
+# The full disk that $1, what a command said, names; nothing where it doesn't.
+full_in() {
+  printf '%s\n' "$1" |
+    sed -n 's/.*\(No space left on device\).*/\1/p; s/.*\(Disk quota exceeded\).*/\1/p' |
+    head -n 1
+}
+
+# Why a command failed, from what it said, $1, in a few words: a full disk,
+# wherever it names it, as tar can warn of a file's time first; else how its
+# first line ends. None of the others, one for each file (S953).
+why_of() {
+  why=$(full_in "$1")
+  if [ -z "$why" ]; then
+    why=${1%%"$nl"*}
+    why=${why##*: }
+  fi
+  printf '%s' "$why"
+}
+
+# A step before the swap, $1 in words, then its command, which gives up where
+# it fails, saying why once, in the words every system has them in (S953).
+step() {
+  doing=$1
+  shift
+  said=$(LC_ALL=C; export LC_ALL; "$@" 2>&1) || {
+    why=$(why_of "$said")
+    fail "$doing failed${why:+: $why}"
+  }
 }
 
 # A unit file takes % as a specifier, in WorkingDirectory and in ExecStart,
@@ -370,8 +404,11 @@ if [ -n "$systemd_only" ]; then
   exit 1
 fi
 
-if grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null &&
-  [ ! -d "$system_root/run/systemd/system" ]; then
+in_wsl() {
+  grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null
+}
+
+if in_wsl && [ ! -d "$system_root/run/systemd/system" ]; then
   if ask "WSL runs without systemd, which Ruddr's service runs on. Turn it on? That writes [boot] systemd=true in /etc/wsl.conf, which takes sudo, and then WSL needs a restart, which ends every program running in it."; then
     if systemd_on; then
       printf '%s\n' "install.sh: systemd is on in /etc/wsl.conf from WSL's next start; nothing else changed. Restart WSL: run wsl.exe --shutdown in Windows, open WSL again, and run this install again." >&2
@@ -381,6 +418,20 @@ if grep -qi microsoft "$system_root/proc/sys/kernel/osrelease" 2> /dev/null &&
     exit 1
   fi
   printf '%s\n' "install.sh: Ruddr's service runs on systemd, which this WSL runs without; nothing changed. To turn it on, put [boot] and systemd=true in /etc/wsl.conf on two lines, run wsl.exe --shutdown in Windows, open WSL again, and run this install again." >&2
+  exit 1
+fi
+
+# Your own systemd, which runs the service, asked before anything changes. It
+# isn't there in a shell opened by su or sudo, nor where signing in starts none.
+if [ -z "$before_start$stood$recover_only" ] &&
+  ! "$systemctl" --user show-environment > /dev/null 2>&1; then
+  if [ ! -d "$system_root/run/systemd/system" ]; then
+    printf '%s\n' "install.sh: Ruddr's server runs on systemd, which this Linux runs without; nothing changed. Ubuntu, Debian and Fedora run it." >&2
+  elif in_wsl; then
+    printf '%s\n' "install.sh: Ruddr's server runs on your own systemd, which doesn't answer; nothing changed. Run wsl.exe --shutdown in Windows, which ends every program in WSL, then try again." >&2
+  else
+    printf '%s\n' "install.sh: Ruddr's server runs on your own systemd, which doesn't answer; nothing changed. Sign out and in again as $user, not by su or sudo, then try again." >&2
+  fi
   exit 1
 fi
 
@@ -594,6 +645,7 @@ ended() {
 
 # The service's log, which its user's journal may keep by its unit alone.
 log="journalctl --user-unit=ruddr-server"
+its_log="Its log: $log"
 
 # Whether the new server said that the update is done, its start through: once it
 # answered, or once its time was over with no answer (WayBack.answered). From then
@@ -788,8 +840,8 @@ fi
 case $from in
   *.tar.gz | *.tgz)
     [ -f "$from" ] || fail "there's no archive at $from"
-    { mkdir "$unpacked" && tar -xzf "$from" -C "$unpacked"; } ||
-      fail "unpacking $from failed"
+    unpack() { mkdir "$unpacked" && tar -xzf "$from" -C "$unpacked"; }
+    step "unpacking Ruddr's server" unpack
     bundle=$unpacked
     if [ ! -e "$bundle/bundle" ]; then
       set -- "$unpacked"/*
@@ -844,7 +896,7 @@ gaps() {
 }
 
 # The field $2 of the check's $1th missing line: 2 for what's missing, 3 for
-# what that turns off, 4 for its words.
+# what that turns off, 4 for its words, 5 for what it is.
 gap() {
   printf '%s\n' "$report" |
     awk -F "$tab" -v n="$1" -v f="$2" '$1 == "missing" && ++i == n { print $f; exit }'
@@ -923,7 +975,8 @@ while [ "$i" -le "$count" ]; do
       sudo\ *) by="your system's packages, which takes sudo" ;;
       *) by="its official installer" ;;
     esac
-    if ask "$what is missing: $(gap "$i" 3). Install it with $by, $how?"; then
+    is=$(gap "$i" 5)
+    if ask "$what is missing: ${is:+$is. }$(gap "$i" 3). Install it with $by, $how?"; then
       sh -c "$how" 9<&- ||
         printf '%s\n' "install.sh: installing $what failed; the install goes on without it." >&2
       took=1
@@ -934,11 +987,11 @@ done
 if [ -n "$took" ]; then check; fi
 
 # hc's core: asked on its socket by the check, and when it's silent, started
-# by hc's own command in a login shell of yours, with a clean environment,
+# by hc's own command in your login shell, with a clean environment,
 # by the bundle's hooks/start-core.sh, as the server starts it (S232).
 hc=$(found_at hc)
 if [ -n "$hc" ] && ! core_answers; then
-  printf '%s\n' "Starting hc's core with $hc server start, in a login shell of yours"
+  printf '%s\n' "Starting hc, which runs your agents"
   if "$bundle/hooks/start-core.sh" "$hc" "$(shell_found)" > /dev/null 9<&-; then
     check
   else
@@ -946,37 +999,29 @@ if [ -n "$hc" ] && ! core_answers; then
   fi
 fi
 
-printf '%s\n' "Staging $from in $stage"
-mkdir "$stage" || fail "making $stage failed"
-for part in $parts; do
-  said=$(mkdir "$stage/$part" && cp -Rp "$bundle/$part/." "$stage/$part/" 2>&1) || {
-    [ -z "$said" ] || printf '%s\n' "$said" >&2
-    # Why, as the first line ends: a full disk, as a rule.
-    said=${said%%"$nl"*}
-    fail "copying $part/ failed${said:+: ${said##*: }}"
-  }
-done
-cp -p "$bundle/install.sh" "$stage/install.sh" ||
-  fail "copying install.sh failed"
+printf '%s\n' "Installing Ruddr's server"
+step "making $stage" mkdir "$stage"
+stage_part() { mkdir "$stage/$1" && cp -Rp "$bundle/$1/." "$stage/$1/"; }
+for part in $parts; do step "copying $part/" stage_part "$part"; done
+step "copying install.sh" cp -p "$bundle/install.sh" "$stage/install.sh"
 
 # build.old/ as the swap starts it: the unit there now, and a mark for each
 # thing this install adds where there was none.
 staged_old=$stage/old
-mark_none() { touch "$staged_old/$1.none" || fail "writing in $staged_old failed"; }
-mkdir "$staged_old" || fail "making $staged_old failed"
+mark_none() { step "writing in $staged_old" touch "$staged_old/$1.none"; }
+step "making $staged_old" mkdir "$staged_old"
 [ -e "$db" ] || mark_none ruddr.db
 # The scripts too, for the version before to come back with its own (S862):
 # one that asks a server what an older one doesn't know starts it instead.
 for script in install.sh restore.sh uninstall.sh; do
   if [ -e "$service_dir/$script" ]; then
-    cp -p "$service_dir/$script" "$staged_old/$script" ||
-      fail "copying $script failed"
+    step "copying $script" cp -p "$service_dir/$script" "$staged_old/$script"
   else
     mark_none "$script"
   fi
 done
 if [ -e "$unit_dir/$unit" ]; then
-  cp -p "$unit_dir/$unit" "$staged_old/$unit" || fail "copying $unit failed"
+  step "copying $unit" cp -p "$unit_dir/$unit" "$staged_old/$unit"
 else
   mark_none "$unit"
 fi
@@ -1021,7 +1066,8 @@ if [ -n "$RUDDR_APP" ]; then
 "
 fi
 
-cat > "$unit_dir/$unit.new" <<UNIT || fail "writing $unit_dir/$unit failed"
+write_unit() {
+  cat > "$unit_dir/$unit.new" <<UNIT
 # Written by Ruddr's install.sh; the uninstall.sh beside its database removes
 # it.
 [Unit]
@@ -1039,6 +1085,8 @@ RestartSec=2
 [Install]
 WantedBy=default.target
 UNIT
+}
+step "writing $unit_dir/$unit" write_unit
 
 # Cursor's SDK, which reads Grok's chats, kept from the grok/ the swap
 # replaces, for a server from before S575, which held it there: the new one
@@ -1073,13 +1121,18 @@ if [ -e "$unit_dir/$unit" ]; then
   stopped=1
 fi
 
+# Moves $1 to $2; $said is why it couldn't.
+moves() {
+  said=$(LC_ALL=C mv "$1" "$2" 2>&1)
+}
+
 # The agents' CLI staged beside the one on PATH, renamed over it once that
 # one's copy is in build.old/.
 swap_cli() {
   if [ -e "$stage/$cli.old" ]; then
-    mv "$stage/$cli.old" "$old/$cli" || return 1
+    moves "$stage/$cli.old" "$old/$cli" || return 1
   fi
-  mv "$bin_home/.$cli.new" "$bin_home/$cli"
+  moves "$bin_home/.$cli.new" "$bin_home/$cli"
 }
 
 # The unit, then each part and the agents' CLI, set aside in build.old/ as
@@ -1088,20 +1141,20 @@ swap_cli() {
 # start from here on finds build.old/ and takes this up.
 reload=""
 swap() {
-  mv "$staged_old" "$old" || return 1
-  mv "$stage/install.sh" "$service_dir/install.sh" || return 1
-  mv "$unit_dir/$unit.new" "$unit_dir/$unit" || return 1
+  moves "$staged_old" "$old" || return 1
+  moves "$stage/install.sh" "$service_dir/install.sh" || return 1
+  moves "$unit_dir/$unit.new" "$unit_dir/$unit" || return 1
   reload=1
-  "$systemctl" --user daemon-reload || return 1
+  said=$(LC_ALL=C "$systemctl" --user daemon-reload 2>&1) || return 1
   for part in $parts; do
     if [ -e "$service_dir/$part" ] || [ -L "$service_dir/$part" ]; then
-      mv "$service_dir/$part" "$old/$part" || return 1
+      moves "$service_dir/$part" "$old/$part" || return 1
     fi
-    mv "$stage/$part" "$service_dir/$part" || return 1
+    moves "$stage/$part" "$service_dir/$part" || return 1
   done
   for part in $retired; do
     if [ -e "$service_dir/$part" ] || [ -L "$service_dir/$part" ]; then
-      mv "$service_dir/$part" "$old/$part" || return 1
+      moves "$service_dir/$part" "$old/$part" || return 1
     fi
   done
   # The agents' CLI on PATH, in before the new server starts, which looks
@@ -1116,20 +1169,39 @@ swap() {
 
 # Puts the service back as it was after a swap or a new server that failed,
 # its unit reloaded once the new one was in, and starts the old server again
-# when there was one. When what ran can't all be put back, it starts
-# nothing, as the set would be half new, and says so.
+# when there was one, whatever stopped this install: $down says how one that
+# doesn't answer fared. When what ran can't all be put back, it starts nothing,
+# as the set would be half new, and says so.
+down=""
 restore() {
   drop_staged
   if ! put_back; then
-    printf '%s\n' "install.sh: The update couldn't be installed or undone, so Ruddr's server is stopped. Run this again." >&2
+    if [ -n "$stopped" ]; then
+      printf '%s\n' "install.sh: The update couldn't be installed or undone, so Ruddr's server is stopped. Run this again." >&2
+    else
+      printf '%s\n' "install.sh: Ruddr's server couldn't be installed, and part of it is left. Run this again." >&2
+    fi
     return 1
   fi
   if [ -n "$reload" ]; then "$systemctl" --user daemon-reload || :; fi
-  if [ -n "$stopped" ]; then "$systemctl" --user restart "$unit" || :; fi
+  [ -n "$stopped" ] || return 0
+  cut=""
+  if ! "$systemctl" --user restart "$unit"; then
+    down="couldn't be started"
+  elif ! answered; then
+    down=$why
+  fi
 }
 if ! swap; then
+  if [ -n "$stopped" ]; then what="The update"; else what="Ruddr's server"; fi
+  why=$(why_of "$said")
+  what="$what couldn't be installed${why:+: $why}"
   if restore; then
-    printf '%s\n' "install.sh: The update couldn't be installed. Nothing changed." >&2
+    if [ -n "$down" ]; then
+      printf '%s\n' "install.sh: $what. The version before it is back, but $down. Run this again. $its_log" >&2
+    else
+      printf '%s\n' "install.sh: $what. Nothing changed." >&2
+    fi
   fi
   rm -rf "$unpacked"
   exit 1
@@ -1140,10 +1212,11 @@ fi
 # Why is a line of its own, before what it comes to, which the app shows. One
 # that said that the update is done, as take_up has it, is never taken back: this
 # fails, and that server runs on, or, where it said so as it was killed, is
-# started again.
+# started again. Where $barred says why it couldn't start, its log says nothing
+# of it: that's in what the app shows (S953).
 unstarted=""
+barred=""
 take_back() {
-  its_log="Its log: $log"
   if said_done; then return 1; fi
   "$systemctl" --user kill --signal=KILL "$unit" > /dev/null 2>&1 || :
   if ! "$systemctl" --user stop "$unit"; then
@@ -1160,18 +1233,28 @@ take_back() {
   fi
   # Why, where the server said it (sayNotStarted, way_back.dart).
   said=$(cat "$not_started" 2> /dev/null) || said=""
-  printf '%s\n' "The new server $1${said:+, as $said}." >&2
+  if [ -z "$barred" ]; then
+    printf '%s\n' "The new server $1${said:+, as $said}." >&2
+    barred=$(full_in "$said")
+  fi
   restore || return 0
   if [ -z "$stopped" ]; then
-    printf '%s\n' "install.sh: Ruddr's server didn't start, so nothing was installed. $its_log" >&2
+    if [ -n "$barred" ]; then
+      printf '%s\n' "install.sh: Ruddr's server couldn't be started: $barred; nothing was installed." >&2
+    else
+      printf '%s\n' "install.sh: Ruddr's server didn't start, so nothing was installed. $its_log" >&2
+    fi
     return
   fi
-  cut=""
-  if answered; then
+  [ -z "$down" ] || printf '%s\n' "The one before it $down." >&2
+  if [ -n "$barred" ] && [ -z "$down" ]; then
+    printf '%s\n' "install.sh: The update couldn't be started: $barred. The version before it runs again, with your data." >&2
+  elif [ -n "$barred" ]; then
+    printf '%s\n' "install.sh: The update couldn't be started: $barred. The version before it didn't start either. Your data is as it was. $its_log" >&2
+  elif [ -z "$down" ]; then
     printf '%s\n' "install.sh: The update didn't start, so the version before it runs again, with your data. $its_log" >&2
   else
-    printf '%s\n' "The one before it $why." \
-      "install.sh: The update didn't start, and neither did the version before it. Your data is as it was. $its_log" >&2
+    printf '%s\n' "install.sh: The update didn't start, and neither did the version before it. Your data is as it was. $its_log" >&2
   fi
 }
 
@@ -1180,11 +1263,17 @@ take_back() {
 # finds no room for its own beside it.
 rm -f "$not_started"
 status=0
-{ "$systemctl" --user enable "$unit" &&
-  "$systemctl" --user restart "$unit"; } || status=$?
 fared=""
+said=$(LC_ALL=C "$systemctl" --user enable "$unit" 2>&1) || status=$?
+if [ "$status" -ne 0 ]; then
+  barred=$(why_of "$said")
+else
+  said=$(LC_ALL=C "$systemctl" --user restart "$unit" 2>&1) || status=$?
+  if [ "$status" -ne 0 ]; then barred=$(full_in "$said"); fi
+fi
 if [ "$status" -ne 0 ]; then
   fared="couldn't be started"
+  [ -n "$barred" ] || [ -z "$said" ] || printf '%s\n' "$said" >&2
 else
   status=1
   printf '%s\n' "Waiting for the new server to answer, $answer_within s at most"
@@ -1229,10 +1318,13 @@ fi
 rm -rf "$unpacked"
 
 # Lingering keeps the service running with no session of yours open, after a
-# reboot too. Turning it on for yourself takes no sudo.
+# reboot too. Turning it on for yourself takes no sudo, but where a system
+# refuses you that, only root turns it on. The app reads this line's command
+# (stopsAtSignOutIn, server_setup.dart). WSL's own session of yours stays open
+# as long as that Linux runs, and nothing there stops without lingering.
 if [ "$("$loginctl" show-user "$user" --property=Linger --value 2>/dev/null)" != yes ] &&
-  ! "$loginctl" enable-linger "$user"; then
-  printf '%s\n' "install.sh: Ruddr stops when you log out. To keep it running, run: loginctl enable-linger $user" >&2
+  ! "$loginctl" enable-linger "$user" > /dev/null 2>&1 && ! in_wsl; then
+  printf '%s\n' "install.sh: Ruddr stops when you sign out, and its agents with it. To keep them running, run: sudo loginctl enable-linger $user" >&2
 fi
 if [ -n "$unstarted" ]; then
   printf '%s\n' "install.sh: The update is installed, with your data, but its server couldn't be started. $its_log" >&2
