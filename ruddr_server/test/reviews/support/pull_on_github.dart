@@ -161,7 +161,7 @@ final class PullOnGitHub {
 /// when given, as one that holds or fails its fetch
 /// ([PullOnGitHub.fetch]), and with [wakes] the lines it writes for an
 /// agent are typed in, as [DecisionWorld.start]'s. The file is [long] lines
-/// before any commit's.
+/// before any commit's. The decisions go by [now], this PC's clock unless given.
 Future<PullOnGitHub> pullOnGitHub(
   TestSessionBuilder sessionBuilder, {
   required String author,
@@ -176,6 +176,7 @@ Future<PullOnGitHub> pullOnGitHub(
   HeldGit? git,
   bool wakes = false,
   int long = 5,
+  DateTime Function()? now,
 }) async {
   final repository = await gitRepository(name: 'rocket-sled');
   final main = await commitChanges(
@@ -272,6 +273,7 @@ Future<PullOnGitHub> pullOnGitHub(
     },
     teamUnits: teamUnits,
     wakes: wakes,
+    now: now,
   );
   return PullOnGitHub._(
     world: world,

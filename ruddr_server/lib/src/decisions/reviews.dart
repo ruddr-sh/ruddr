@@ -407,6 +407,9 @@ final class ReviewService {
   /// Those of them you opened, with their logs (S970).
   late final _opened = _OpenedChecks(this);
 
+  /// The issues the PRs under review close (S980).
+  late final _closes = _PullCloses(this);
+
   /// The projects' open PRs, as their PRs views list them (S556).
   late final _lanes = _PullLanes(this);
 
@@ -1023,6 +1026,7 @@ final class ReviewService {
     await _github.close();
     await _checks.close();
     await _opened.close();
+    await _closes.close();
     await _lanes.close();
     await _glances.close();
     await _issueLists.close();
@@ -2505,7 +2509,8 @@ final class ReviewService {
               if (told == null &&
                   it.event.kind != ReviewEventKind.coming &&
                   it.event.kind != ReviewEventKind.github &&
-                  it.event.kind != ReviewEventKind.checks) {
+                  it.event.kind != ReviewEventKind.checks &&
+                  it.event.kind != ReviewEventKind.closes) {
                 return;
               }
               if (toldOf(it.event) case final event?) controller.add(event);
@@ -2523,8 +2528,7 @@ final class ReviewService {
                 ReviewEvent(kind: ReviewEventKind.coming, coming: coming),
               );
             }
-            _github.read(pageId);
-            _checks.read(pageId);
+            _readBeside(pageId);
           }
           await _inReview(pageId, () async {
             final row = _rows[pageId]!;
@@ -2532,6 +2536,7 @@ final class ReviewService {
             // Try again on code that didn't come opens it so too.
             if (_awaitsCode(row)) _clone.askAgain();
             final read = await _readOf(pageId);
+            if (row.closed == null) await _closes.known(pageId);
             final snapshot = ReviewEvent(
               kind: ReviewEventKind.snapshot,
               view: await _located(pageId, read.view),
@@ -2540,15 +2545,16 @@ final class ReviewService {
             if (cancelled) return;
             told = snapshot.state;
             toldView = snapshot.view;
-            // A PR's own parts (S258) and its checks (S698) as last read,
-            // taken as it follows what's read after them; none of a closed
-            // one's, its threads alone (S291, review/p7 A), its PR's a
-            // click away on GitHub.
+            // A PR's own parts (S258), its checks (S698) and the issues it
+            // closes (S980) as last read, taken as it follows what's read
+            // after them; none of a closed one's, its threads alone (S291,
+            // review/p7 A), its PR's a click away on GitHub.
             final open = row.closed == null;
             controller.add(
               snapshot.copyWith(
                 github: open ? _github.readOf(pageId) : null,
                 checks: open ? _checks.readOf(pageId) : null,
+                closes: open ? _closes.readOf(pageId) : null,
               ),
             );
             if (changes == null) follow();
@@ -2560,8 +2566,7 @@ final class ReviewService {
             _readNotes(pageId);
             _onGitHub.follow(pageId);
             if (row.source == ReviewSource.pr && row.closed == null) {
-              _github.read(pageId);
-              _checks.read(pageId);
+              _readBeside(pageId);
             }
           });
         } on Object catch (error, stack) {
@@ -4428,6 +4433,15 @@ final class ReviewService {
     );
   }
 
+  /// Reads what a PR's review [pageId] says of its PR beside its code, as a
+  /// device follows it: its own parts (S258), its checks (S698) and the issues
+  /// it closes (S980).
+  void _readBeside(int pageId) {
+    _github.read(pageId);
+    _checks.read(pageId);
+    _closes.read(pageId);
+  }
+
   /// Reads review [pageId]'s head and base, and takes them when either
   /// moved ([_headIs]): its PR through gh, fetched, its base retargeted to
   /// another branch or moved under it; a chat's work's folders read again
@@ -4475,8 +4489,7 @@ final class ReviewService {
     } else if (closed == null) {
       // What GitHub says of it waits for none of its code (S875).
       if (_isFollowed(pageId)) {
-        _github.read(pageId);
-        _checks.read(pageId);
+        _readBeside(pageId);
       }
       // Its code never came in (S712): it comes at its head as it is now.
       try {
@@ -4485,12 +4498,7 @@ final class ReviewService {
         _decisions._log('review $pageId: ${error.message}');
       }
     }
-    // Its own parts and its checks too, while a device follows it (S258,
-    // S698).
-    if (_isFollowed(pageId)) {
-      _github.read(pageId);
-      _checks.read(pageId);
-    }
+    if (_isFollowed(pageId)) _readBeside(pageId);
     // Closed at the head it last read (S291).
     if (closed != null) {
       await _closeOn(

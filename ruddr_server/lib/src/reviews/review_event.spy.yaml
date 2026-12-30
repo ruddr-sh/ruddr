@@ -24,3 +24,10 @@ fields:
   checksMove: ReviewChecksMove?
   ### How far its code came: a `coming` event's (S875).
   coming: ReviewComing?
+  ### The issues a PR closes (S980; Closes #N in its description), as its row
+  ### in Pull requests has them ([PullRequestRow.closes]), in the order it
+  ### names them: a snapshot's, as last known, and a `closes` event's, whole.
+  ### One not read yet isn't in it, and comes as it is. Null reads as none:
+  ### before its description is known, for a review of no PR, for a closed one,
+  ### and from a server before S980.
+  closes: List<PullRequestIssue>?

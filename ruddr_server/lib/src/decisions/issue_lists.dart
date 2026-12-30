@@ -794,6 +794,7 @@ final class _IssueLists {
     }
     await _keep(copy, out);
     _reached(copy, true);
+    _reviews._closes.copyRead(copy.repository);
   }
 
   /// Every open issue of [copy]'s repository, with its comments, by
@@ -1189,6 +1190,40 @@ final class _IssueLists {
     ),
     read: await _readRowOf(session, repository),
   );
+
+  /// What the copy of [repository], as `owner/name`, says of the issues its PR
+  /// [number] closes (S980): those [named] by its description, or those its row
+  /// had, for one whose description isn't known. Null for neither. When it was
+  /// read is read first, so nothing written meanwhile is dated later than it is.
+  Future<_ClosedIn?> closedIn(
+    String repository,
+    int number, {
+    required List<int>? named,
+  }) => _decisions.withSession((session) async {
+    final name = repository.toLowerCase();
+    final read = await _readRowOf(session, name);
+    final pull = await PullCopy.db.findFirstRow(
+      session,
+      where: (t) => t.repository.equals(name) & t.number.equals(number),
+    );
+    final closing = named ?? pull?.closing;
+    if (closing == null) return null;
+    final open = closing.isEmpty
+        ? const <IssueCopy>[]
+        : await IssueCopy.db.find(
+            session,
+            where: (t) =>
+                t.repository.equals(name) & t.number.inSet(closing.toSet()),
+          );
+    final never = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    return (
+      closing: closing,
+      pull: pull,
+      pullsAt: read?.pullsReadAt ?? never,
+      open: {for (final issue in open) issue.number: issue},
+      issuesAt: read?.readAt ?? never,
+    );
+  });
 
   /// Keeps [pulls], open PRs of one repository, as they stand when they're
   /// written, each in place of what the copy held of it.
@@ -1848,6 +1883,19 @@ query($owner: String!, $name: String!, $after: String) {
       a.length == b.length &&
       [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((same) => same);
 }
+
+/// What a repository's copy says of the issues a PR closes (S980): their
+/// numbers, in the order its description names them; the PR's row, null for
+/// none kept, and when the PRs last matched GitHub; and those of the issues that
+/// are open, by their numbers, and when the issues last did. Each time is the
+/// epoch before a first read.
+typedef _ClosedIn = ({
+  List<int> closing,
+  PullCopy? pull,
+  DateTime pullsAt,
+  Map<int, IssueCopy> open,
+  DateTime issuesAt,
+});
 
 /// What a read of a repository's issues gave (S579): [open] issues, as
 /// REST gives one, by number, every open one for a [whole] read; the

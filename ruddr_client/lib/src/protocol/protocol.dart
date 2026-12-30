@@ -1962,6 +1962,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_iv26w7fn.ReviewCodePart>?>,
           _isc.getType<Map<String, String>?>,
           _isc.getType<List<_idwnjs5l.ReviewFile>>,
+          _isc.getType<List<_inr2scs9.PullRequestIssue>?>,
           _isc.getType<List<_ikcajcoq.ReviewTalk>>,
           _isc.getType<List<_i9ndl5do.ReviewGitHubThread>>,
           _isc.getType<List<_iodztgep.ReviewGitHubComment>>,
@@ -6312,6 +6313,14 @@ class Protocol extends _isc.SerializationManager
       return (data as List)
               .map((e) => deserialize<_idwnjs5l.ReviewFile>(e))
               .toList()
+          as T;
+    }
+    if (t == _isc.getType<List<_inr2scs9.PullRequestIssue>?>()) {
+      return (data != null
+              ? (data as List)
+                    .map((e) => deserialize<_inr2scs9.PullRequestIssue>(e))
+                    .toList()
+              : null)
           as T;
     }
     if (t == List<_ikcajcoq.ReviewTalk>) {

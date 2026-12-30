@@ -831,6 +831,8 @@ final class _PullLanes {
         }
         // The issues its PRs close, on the Issues view's rows (S579).
         _reviews._issueLists.lanesMoved(projectId);
+        // And on their reviews (S980).
+        _reviews._closes.copyRead(project.repository);
         // Last, so that none of it waits for GitHub to say your teams.
         await _endIgnores(projectId, project, calls);
       } on GitHubException catch (error) {

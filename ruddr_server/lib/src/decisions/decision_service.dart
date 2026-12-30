@@ -126,6 +126,7 @@ part 'on_github.dart';
 part 'opened_checks.dart';
 part 'pages.dart';
 part 'pull_checks.dart';
+part 'pull_closes.dart';
 part 'pull_github.dart';
 part 'pull_lanes.dart';
 part 'review_gives.dart';
