@@ -11,7 +11,10 @@ void main() {
   /// A machine with [here] alone, [out] those of them whose login isn't in,
   /// null while none was read.
   AgentsHere machineWith(Set<AgentKind> here, {List<AgentKind>? out}) =>
-      AgentsHere(has: here.contains, signedOut: () => out);
+      AgentsHere(
+        has: here.contains,
+        signedIn: (kind) => out == null ? null : !out.contains(kind),
+      );
 
   group('Given a machine with all four agents, signed in,', () {
     final here = machineWith(AgentKind.values.toSet(), out: []);

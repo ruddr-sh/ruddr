@@ -2351,6 +2351,18 @@ abstract interface class Backend {
   /// Stops the agent's sign-in under way (A401).
   Future<void> cancelAgentSignIn();
 
+  /// Has the server look again for the agents' own programs (S864), one you
+  /// installed or removed yourself among them: what it finds comes in
+  /// [watchMachine]'s `missing` and in [agents]. It looks for a few files, so
+  /// it's asked as New chat opens, and every few seconds while the first
+  /// minutes stand on an agent.
+  Future<void> lookForAgents();
+
+  /// Has the server ask [agent] again whether its own login is in (S864), as
+  /// Try again does where it couldn't: [watchMachine]'s `signedOut` and
+  /// `signInUnread` then say.
+  Future<void> readAgentSignIn(AgentKind agent);
+
   /// Asks this machine's server to restart from the build the Mac app
   /// carries (S309), as an app whose server runs another asks once as it
   /// starts: the server the app carries stops as a planned stop does, and

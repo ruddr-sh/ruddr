@@ -56,7 +56,21 @@ Future<ProgramRun?> runWithin(
 
 /// Whether [path] is a file that runs: a file, through its links, with any
 /// of its execute bits (0o111).
-bool isRunnable(String path) {
-  final stat = FileStat.statSync(path);
-  return stat.type == FileSystemEntityType.file && (stat.mode & 0x49) != 0;
+bool isRunnable(String path) => _runs(FileStat.statSync(path));
+
+/// Those of [paths] that run, as [isRunnable] says, each asked in the
+/// background, all at once: a PATH in WSL holds Windows' own folders, whose
+/// files answer slowly.
+Future<Set<String>> runnableOf(Iterable<String> paths) async {
+  final runs = <String>{};
+  await Future.wait([
+    for (final path in paths.toSet())
+      FileStat.stat(path).then((stat) {
+        if (_runs(stat)) runs.add(path);
+      }),
+  ]);
+  return runs;
 }
+
+bool _runs(FileStat stat) =>
+    stat.type == FileSystemEntityType.file && (stat.mode & 0x49) != 0;

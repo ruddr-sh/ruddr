@@ -31,6 +31,7 @@ Future<StartedServer> startWithWifi({
   MachineOs os = MachineOs.linux,
   String? kernel = wslKernel,
   Map<String, String> environment = const {},
+  Set<String> agents = const {},
 }) async {
   // Named, as it listens there on 127.0.0.1 first, and on your network only
   // as a phone pairs: between the two, a port of the system's own range
@@ -44,6 +45,7 @@ Future<StartedServer> startWithWifi({
       'RUDDR_WIFI_PORT': '$wifiPort',
       'TEST_OS': os.name,
     },
+    agents: agents,
     files: {'system/proc/version': ?kernel},
   );
   addTearDown(server.stop);

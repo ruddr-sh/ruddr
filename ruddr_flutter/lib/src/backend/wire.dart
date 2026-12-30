@@ -2533,12 +2533,22 @@ Machine machineOf(wire.Machine machine) => Machine(
     ),
     null => null,
   },
-  signedOut: switch (machine.signedOut) {
-    final signedOut? => List.unmodifiable([
-      for (final kind in signedOut) kindOf(kind),
+  // Its agents' own answers; a server from before S864 has [signedOut] alone.
+  signedOut: switch (machine.signIns) {
+    final answers? => List.unmodifiable([
+      for (final each in answers)
+        if (each.signedIn == false) kindOf(each.agent),
     ]),
-    null => null,
+    null => switch (machine.signedOut) {
+      final out? => List.unmodifiable([for (final kind in out) kindOf(kind)]),
+      null => null,
+    },
   },
+  signInUnread: List.unmodifiable([
+    for (final each in machine.signIns ?? const <wire.AgentSignIn>[])
+      if (each.signedIn == null)
+        AgentSignInUnread(kindOf(each.agent), why: each.why),
+  ]),
   signingIn: switch (machine.signingIn) {
     final kind? => kindOf(kind),
     null => null,

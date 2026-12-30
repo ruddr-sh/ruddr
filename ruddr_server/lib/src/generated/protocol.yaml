@@ -187,6 +187,8 @@ machine:
   - add:
   - signInAgent:
   - cancelAgentSignIn:
+  - lookForAgents:
+  - readAgentSignIn:
   - rename:
   - restart:
   - watchDisk:

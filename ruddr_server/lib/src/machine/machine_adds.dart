@@ -9,6 +9,7 @@ import '../agents/agent_programs.dart';
 import '../agents/agent_versions.dart' show AgentVersions;
 import '../generated/protocol.dart';
 import 'installers.dart';
+import 'programs.dart' show runnableOf;
 import 'this_machine.dart';
 
 /// What Ruddr adds to this machine while it runs (S580; startup.md, The
@@ -16,6 +17,9 @@ import 'this_machine.dart';
 /// agent you pick, each with its maker's own installer ([installers]), and
 /// the tools this machine has now: those its start found ([machine]), and
 /// each it added since, found where its installer put it, with no restart.
+/// And what you add or remove yourself (S864): [look] looks again for each
+/// agent's own program, and one it finds, or finds gone, goes the way of one
+/// Ruddr adds.
 ///
 /// - **As you:** an installer runs in your login shell, as an interactive
 ///   login shell, with a clean environment, your home, your name and your
@@ -34,6 +38,8 @@ final class MachineAdds {
     this.limit = const Duration(minutes: 10),
     this.shellWait = const Duration(seconds: 10),
     this.root = '',
+    this.lookWait = const Duration(seconds: 5),
+    this.lookAfter = const Duration(seconds: 10),
     List<String>? group,
     void Function(String message)? log,
   }) : group = group ?? AgentVersions.groupOn(macOS: Platform.isMacOS),
@@ -60,6 +66,14 @@ final class MachineAdds {
   /// The system's own folders' root, '' but in a test's.
   final String root;
 
+  /// How long your login shell has to give its PATH to a look, which goes on
+  /// with the last it gave when it doesn't, as a profile may wait for a key.
+  final Duration lookWait;
+
+  /// How long after a look finds a program gone it looks once more, as an
+  /// update may take its program away for a moment.
+  final Duration lookAfter;
+
   /// What starts each installer as its own process group's leader
   /// (AgentVersions.groupOn).
   final List<String> group;
@@ -67,16 +81,40 @@ final class MachineAdds {
   final void Function(String message) _log;
 
   /// What follows each tool added, once it's found where its installer put
-  /// it: hc's core started, an agent's version and login read. [adding]
-  /// says it's under way until this is done. Set by the server.
+  /// it, or where you did ([look]): hc's core started, an agent's version and
+  /// login read. [adding] says an add is under way until this is done. Set by
+  /// the server.
   Future<void> Function(Tool tool, String path)? onAdded;
+
+  /// What follows each agent's program that [look] finds gone: its version
+  /// and login read no more. Set by the server.
+  Future<void> Function(Tool tool)? onGone;
 
   /// Told each time [adding] or [missing] changes, so the machine's
   /// readings send it at once. Set by the server.
   void Function()? onChange;
 
-  /// Each tool added since the start, by its full path.
-  final _added = <Tool, String>{};
+  /// Each tool added since the start, or that a look found elsewhere than
+  /// the start did, by its full path, or the gap it is once gone.
+  final _since = <Tool, (String?, MachineGap?)>{};
+
+  /// Your login shell's PATH as last read; null while it couldn't be.
+  late List<String>? _shellPath = switch (machine.loginPath) {
+    final path? => path.split(':'),
+    null => null,
+  };
+
+  /// When your profile's files last changed as [_shellPath] was read; null
+  /// while it wasn't, which the next look does.
+  late Map<String, DateTime?>? _profile = machine.loginPath == null
+      ? null
+      : machine.profile;
+
+  /// The look under way, which another asked meanwhile shares; and what
+  /// follows what the looks found, one after another.
+  Future<void>? _looking;
+  Future<void> _followed = Future.value();
+  Timer? _lookAgain;
 
   MachineAdding? _adding;
 
@@ -94,20 +132,109 @@ final class MachineAdds {
   /// What's being added now, or couldn't be added; null while nothing is.
   MachineAdding? get adding => _adding;
 
-  /// [tool]'s full path now: the start's, or where Ruddr added it; null
-  /// while it's on neither.
-  String? operator [](Tool tool) => machine[tool] ?? _added[tool];
+  /// [tool]'s full path now: the start's, or where it was added since; null
+  /// while it's on neither, and once it's gone.
+  String? operator [](Tool tool) => switch (_since[tool]) {
+    (final path, _) => path,
+    null => machine[tool],
+  };
 
   /// [program]'s own command's full path now ([AgentProgram.command]), as
   /// [operator []] finds it.
   String? commandOf(AgentProgram program) => this[Tool.of(program)];
 
   /// What the start couldn't find on this machine, less what was added
-  /// since.
+  /// since, and what's gone since.
   List<MachineGap> get missing => [
     for (final gap in machine.missing)
-      if (!_added.keys.any((tool) => tool.name == gap.what)) gap,
+      if (!_since.keys.any((tool) => tool.name == gap.what)) gap,
+    for (final (_, gap) in _since.values) ?gap,
   ];
+
+  /// Looks again for each agent's own program, as the start looked for it
+  /// (S864), one you installed or removed while the server runs: one it finds
+  /// is found by every part from here ([operator []]), [onAdded] follows, and
+  /// an add of it that failed stands no more; one that's gone is [missing],
+  /// and [onGone] follows. Done once both are told, before what follows them.
+  /// One that Ruddr adds meanwhile is its add's to find.
+  ///
+  /// It asks for a few files, in the background, and starts no program, but
+  /// your login shell, for its PATH, once a file of your profile changed, as
+  /// an installer adds its folder there ([ThisMachine.profileTimes]), or
+  /// [anew], as for a folder that a file your profile reads names.
+  Future<void> look({bool anew = false}) =>
+      _looking ??= _look(anew).whenComplete(() => _looking = null);
+
+  Future<void> _look(bool anew) async {
+    if (_closed) return;
+    final profile = await machine.profileTimes(environment, root: root);
+    if (anew || !_sameTimes(_profile, profile)) {
+      final path = await machine.readShellPath(environment, wait: lookWait);
+      _shellPath = path ?? _shellPath;
+      _profile = profile;
+    }
+    final looked = await machine.lookAgain(
+      [for (final program in agentPrograms) Tool.of(program)],
+      shellPath: _shellPath ?? const [],
+      environment: environment,
+      root: root,
+    );
+    if (_closed) return;
+    final moved = <Tool, String?>{};
+    for (final MapEntry(key: tool, value: now) in looked.entries) {
+      final (path, _) = now;
+      if (path == this[tool] || (_adds(tool) && _adding?.failed == null)) {
+        continue;
+      }
+      _since[tool] = now;
+      moved[tool] = path;
+      _log(path == null ? '${tool.name} is gone' : '${tool.name} is at $path');
+      if (path != null && _adds(tool)) _adding = null;
+    }
+    if (moved.isEmpty) return;
+    if (moved.values.contains(null)) {
+      _lookAgain?.cancel();
+      _lookAgain = Timer(lookAfter, () => unawaited(look()));
+    }
+    _changed();
+    _followed = _followed.then((_) => _follows(moved));
+  }
+
+  /// What follows [moved], what a look found, or found gone.
+  Future<void> _follows(Map<Tool, String?> moved) async {
+    for (final MapEntry(key: tool, value: path) in moved.entries) {
+      if (_closed) return;
+      try {
+        await (path == null ? onGone?.call(tool) : onAdded?.call(tool, path));
+      } on Object catch (error) {
+        _log('what follows ${tool.name} failed: $error');
+      }
+    }
+  }
+
+  /// Whether [program]'s own command is gone, looked for again now unless
+  /// it's where it was: never said while your login shell's PATH couldn't be
+  /// read, which may hold it, as a launch finds it there.
+  Future<bool> gone(AgentProgram program) async {
+    final path = commandOf(program);
+    if (path != null && (await runnableOf([path])).isNotEmpty) return false;
+    await look();
+    return _shellPath != null && commandOf(program) == null;
+  }
+
+  /// Whether [adding] tells of [tool].
+  bool _adds(Tool tool) => _adding?.what == tool.name;
+
+  static bool _sameTimes(
+    Map<String, DateTime?>? before,
+    Map<String, DateTime?> now,
+  ) =>
+      before != null &&
+      before.length == now.length &&
+      now.entries.every(
+        (each) =>
+            before.containsKey(each.key) && before[each.key] == each.value,
+      );
 
   /// What [of] makes of each agent's own command as this machine has it
   /// now, by its kind, for an agent whose command is here alone: a map
@@ -218,6 +345,7 @@ final class MachineAdds {
   /// it's asked too, and adds nothing from now: done once it ended.
   Future<void> close() async {
     _closed = true;
+    _lookAgain?.cancel();
     // One that starts as the server stops is stopped as it starts.
     await _starting;
     final process = _running;
@@ -282,7 +410,7 @@ final class MachineAdds {
         'shell\'s PATH or in the usual places',
       );
     }
-    _added[tool] = path;
+    _since[tool] = (path, null);
     _log('$what was added: $path');
     try {
       await onAdded?.call(tool, path);

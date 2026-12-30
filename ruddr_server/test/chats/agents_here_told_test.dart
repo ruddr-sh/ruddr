@@ -26,7 +26,7 @@ void main() {
           world = await PauseWorld.start(builder);
           world.agents.here = AgentsHere(
             has: (kind) => here.contains(kind),
-            signedOut: () => const [],
+            signedIn: (_) => true,
           );
           world.list.agentsHereMoved();
           told = [];

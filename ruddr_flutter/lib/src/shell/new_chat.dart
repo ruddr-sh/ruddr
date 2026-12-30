@@ -633,6 +633,23 @@ mixin NewChatPicks on Notifier<NewChat?> {
   NewChat? get _standing => state?.on(ref.read(agentsProvider).value);
 }
 
+/// Has the server look again for the agents on its computer (S864), as you
+/// may have installed or removed one yourself: what it finds is in each list
+/// as its reading tells it. One look at a time, and one that can't be asked,
+/// as of a server before S864, changes nothing.
+final agentLooksProvider = Provider<Future<void> Function()>((ref) {
+  Future<void>? looking;
+  Future<void> look() async {
+    try {
+      await ref.read(backendProvider).lookForAgents();
+    } on Object {
+      // The next one asks again.
+    }
+  }
+
+  return () => looking ??= look().whenComplete(() => looking = null);
+});
+
 /// The new chat in the window, or null while there is none.
 final newChatProvider = NotifierProvider<NewChatNotifier, NewChat?>(
   NewChatNotifier.new,
@@ -821,6 +838,7 @@ class NewChatNotifier extends Notifier<NewChat?> with NewChatPicks {
       ref.read(rolesViewProvider.notifier).leave();
     });
     ref.invalidate(agentModelsProvider);
+    unawaited(ref.read(agentLooksProvider)());
     _rolesRead = _readRoles(project?.id);
   }
 

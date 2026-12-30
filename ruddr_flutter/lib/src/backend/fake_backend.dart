@@ -14189,8 +14189,40 @@ class FakeBackend implements Backend {
       for (final each in _machine.signedOut ?? const <AgentKind>[])
         if (each != agent) each,
     ],
+    signInUnread: [
+      for (final each in _machine.signInUnread)
+        if (each.agent != agent) each,
+    ],
     signingIn: null,
   );
+
+  /// How many times the server was asked to look for the agents' programs
+  /// (S864), and what each look finds: the machine it reads from then on;
+  /// none finds nothing new.
+  var agentLooks = 0;
+  Machine Function(Machine machine)? agentsFound;
+
+  @override
+  Future<void> lookForAgents() async {
+    agentLooks++;
+    if (agentsFound?.call(_machine) case final found? when found != _machine) {
+      machine = found;
+    }
+  }
+
+  /// The agents asked again whether their login is in (S864), in order; what
+  /// each waits for before it answers, while it's set; and the machine read
+  /// once it did, the same while none is.
+  final signInsRead = <AgentKind>[];
+  Future<void>? signInReadHeld;
+  Machine Function(Machine machine)? signInRead;
+
+  @override
+  Future<void> readAgentSignIn(AgentKind agent) async {
+    signInsRead.add(agent);
+    if (signInReadHeld case final held?) await held;
+    if (signInRead?.call(_machine) case final read?) machine = read;
+  }
 
   /// How many times the server was asked to restart from the build the
   /// Mac app carries (S309).

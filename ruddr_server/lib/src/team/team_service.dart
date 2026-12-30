@@ -207,6 +207,7 @@ final class TeamService {
       // Its role's agent, else its coordinator's, which runs here, where the
       // role's isn't: the role's model and effort are its own agent's alone.
       final here = agents.here;
+      await here?.look?.call();
       final named = file.role.agent;
       final onRoles = here == null || here.has(named);
       final kind = onRoles ? named : caller.chat.agentKind;
@@ -1098,6 +1099,7 @@ final class TeamService {
         'or an agent',
       );
     }
+    await agents.here?.look?.call();
     // What an agent named [kind] starts on here, with the template's model and
     // effort where that's its own agent.
     ({AgentKind kind, String? model, String? effort}) onHere(

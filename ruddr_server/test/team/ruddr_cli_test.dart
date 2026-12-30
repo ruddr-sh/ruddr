@@ -136,6 +136,7 @@ void main() {
     terminals = FakeTerminals(core);
     server = await StartedServer.start(
       environment: {'HC_SOCKET': core.socketPath},
+      agents: {'claude'},
     );
     addTearDown(server.stop);
     // Its agents load their sessions from the homes the server reads.

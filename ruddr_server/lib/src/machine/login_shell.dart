@@ -13,7 +13,7 @@ final class LoginShell {
   /// [bash] for any other, and for none.
   factory LoginShell.of(String? path) => switch (path?.split('/').last) {
     'fish' => LoginShell._(path!, fish: true, search: 'command -s'),
-    'zsh' => LoginShell._(path!, fish: false, search: 'whence -p'),
+    'zsh' => LoginShell._(path!, fish: false, search: _zshSearch),
     'bash' => LoginShell._(path!, fish: false, search: 'type -P'),
     _ => bash,
   };
@@ -165,6 +165,62 @@ final class LoginShell {
 
   /// A variable's name, as every shell here takes one.
   static final _variableName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+  /// The files and folders its profile is read from as an interactive login
+  /// shell, and those the system adds its PATH's folders in (S864), whether
+  /// they're there or not: zsh's in `ZDOTDIR`, and fish's in its
+  /// configuration's folder, its own variables' file, which
+  /// `fish_add_path` writes, among them. [environment] is the server's; the
+  /// home is [home], and the system's own folders are under [root].
+  List<String> profileIn(
+    Map<String, String> environment, {
+    required String? home,
+    String root = '',
+  }) {
+    final config =
+        environment['XDG_CONFIG_HOME'] ??
+        (home == null ? null : '$home/.config');
+    final zsh = environment['ZDOTDIR'] ?? home;
+    return [
+      if (fish) ...[
+        if (config != null)
+          for (final name in const [
+            'config.fish',
+            'conf.d',
+            'fish_variables',
+          ])
+            '$config/fish/$name',
+        for (final name in const ['config.fish', 'conf.d'])
+          '$root/etc/fish/$name',
+      ] else if (search == _zshSearch) ...[
+        if (zsh != null)
+          for (final name in const [
+            '.zshenv',
+            '.zprofile',
+            '.zshrc',
+            '.zlogin',
+          ])
+            '$zsh/$name',
+        for (final folder in const ['etc', 'etc/zsh'])
+          for (final name in const ['zshenv', 'zprofile', 'zshrc'])
+            '$root/$folder/$name',
+      ] else ...[
+        if (home != null)
+          for (final name in const [
+            '.bash_profile',
+            '.bash_login',
+            '.profile',
+            '.bashrc',
+          ])
+            '$home/$name',
+        '$root/etc/bash.bashrc',
+      ],
+      for (final name in const ['profile', 'profile.d', 'paths', 'paths.d'])
+        '$root/etc/$name',
+    ];
+  }
+
+  static const _zshSearch = 'whence -p';
 
   /// Interactive and login.
   static const _flags = '-lic';

@@ -1,0 +1,11 @@
+### Whether an agent here is signed in to its own login (S864;
+### Machine.signIns), in three answers: in, out, or not known.
+class: AgentSignIn
+fields:
+  agent: AgentKind
+  ### Whether it's in, as the agent itself said; null while it isn't known.
+  signedIn: bool?
+  ### Why it isn't known, as last asked: "it took too long to answer", else
+  ### its own words. Null while its first answer is on its way, as of one just
+  ### found on this machine, and once it's known.
+  why: String?

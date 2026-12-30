@@ -53,11 +53,16 @@ fields:
   ### agent, or couldn't add (S580; startup.md, The first minutes): null
   ### while it adds nothing, and from a server before S580.
   adding: MachineAdding?
-  ### The agents found here with no login of their own, as each reads its
-  ### login (S580; startup.md, The first minutes): an agent leaves it once
-  ### its login reads in. Null before the first read, and from a server
-  ### before S580.
+  ### For an app from before S864 alone, whose place [signIns] takes: the
+  ### agents found here not known to be in their own login (S580; startup.md,
+  ### The first minutes), each leaving once it reads in. Null before the first
+  ### read, and from a server before S580.
   signedOut: List<AgentKind>?
+  ### Whether each agent found here is signed in to its own login (S864), in
+  ### its three answers. An app goes by it alone, and by [signedOut] on a
+  ### server from before it. Null before the first read, and from such a
+  ### server.
+  signIns: List<AgentSignIn>?
   ### The agent whose sign-in waits in your browser (S580;
   ### `machine.signInAgent`): null while none does, and from a server
   ### before S580.

@@ -65,9 +65,12 @@ final class LoginStatus {
 
 /// A read of an account that failed, and why, in words.
 final class AccountException implements Exception {
-  const AccountException(this.message);
+  const AccountException(this.message, {this.tookTooLong = false});
 
   final String message;
+
+  /// Whether its program didn't answer in the time it had (S864).
+  final bool tookTooLong;
 
   @override
   String toString() => message;
@@ -753,7 +756,10 @@ Future<T> talkWith<T>(
   started?.call(talk);
   final timer = Timer(wait, () {
     talk.fail(
-      AccountException('$vendor didn\'t answer within ${wait.inSeconds} s'),
+      AccountException(
+        '$vendor didn\'t answer within ${wait.inSeconds} s',
+        tookTooLong: true,
+      ),
     );
   });
   try {

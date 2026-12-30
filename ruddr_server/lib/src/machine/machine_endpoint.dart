@@ -104,6 +104,20 @@ class MachineEndpoint extends Endpoint {
         await RuddrServices.signIns.cancelOwn();
       });
 
+  /// Looks again for the agents' own programs on this machine (S864;
+  /// startup.md, The first minutes), as the app asks while its first minutes
+  /// stand on an agent, and as New chat opens: one you installed yourself, or
+  /// removed, is told at once, in [watch]'s `missing` and in the agents each
+  /// list holds. It asks for a few files, and starts none of them. Returns
+  /// once it looked.
+  Future<void> lookForAgents(Session session) => RuddrServices.adds.look();
+
+  /// Asks [agent] again now whether its own login is in (S864), as Try again
+  /// does where it didn't say: [watch]'s `signIns` then tells. Returns once
+  /// it answered, or couldn't.
+  Future<void> readAgentSignIn(Session session, AgentKind agent) =>
+      RuddrServices.signIns.readOwn(only: [agent]);
+
   /// Refuses [session]'s call from a phone's app (S580): what's added to
   /// this machine, and its agents' own sign-ins, are the computer's app's.
   static Future<void> _atDesk(Session session) async {

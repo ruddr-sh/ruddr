@@ -1108,7 +1108,12 @@ Future<Serverpod> _start(
   // to (A652).
   agents.here = AgentsHere(
     has: isHere,
-    signedOut: () => signIns.signedOut,
+    signedIn: signIns.isIn,
+    look: adds.look,
+    gone: (kind) async => switch (programOf(kind)) {
+      final program? => adds.gone(program),
+      null => false,
+    },
     onMac: thisMachine.os == MachineOs.macOS,
   );
   // A chat's own terminals (S378): your login shell in hc, its team's,
@@ -1204,6 +1209,15 @@ Future<Serverpod> _start(
   // Once a tool is in: hc's core started, as the server's start would
   // have (S232), or the agent's version and own login read, so its models
   // are read, and its tile says whether it's signed in.
+  // One you installed or removed yourself goes the same way (S864), found as
+  // the app asks, and before each read of the versions.
+  Future<void> readAgent(Tool tool) async {
+    await versions.read();
+    if (tool.agent case final kind?) await signIns.readOwn(only: [kind]);
+  }
+
+  versions.lookFirst = () => adds.look(anew: true);
+  adds.onGone = readAgent;
   adds.onAdded = (tool, path) async {
     if (tool == Tool.hc) {
       try {
@@ -1215,8 +1229,7 @@ Future<Serverpod> _start(
       }
       return;
     }
-    await versions.read();
-    if (tool.agent case final kind?) await signIns.readOwn(only: [kind]);
+    await readAgent(tool);
   };
   // The phones calls are pushed to (§24).
   final devices = RuddrServices.devices = Devices(

@@ -1446,6 +1446,14 @@ abstract interface class ServerApi {
   /// `machine.cancelAgentSignIn()` (S580).
   Future<void> cancelAgentSignIn();
 
+  /// `machine.lookForAgents()` (S864): looks again for the agents' own
+  /// programs.
+  Future<void> lookForAgents();
+
+  /// `machine.readAgentSignIn(agent)` (S864): asks [agent] again whether its
+  /// own login is in.
+  Future<void> readAgentSignIn(wire.AgentKind agent);
+
   /// `machine.rename(name)` (S448): the name a phone calls this machine
   /// now.
   Future<String?> renameMachine(String name);
@@ -4154,6 +4162,13 @@ class ClientApi implements ServerApi {
 
   @override
   Future<void> cancelAgentSignIn() => client.machine.cancelAgentSignIn();
+
+  @override
+  Future<void> lookForAgents() => client.machine.lookForAgents();
+
+  @override
+  Future<void> readAgentSignIn(wire.AgentKind agent) =>
+      client.machine.readAgentSignIn(agent);
 
   @override
   Future<String?> renameMachine(String name) => client.machine.rename(name);

@@ -39,6 +39,7 @@ class Machine {
     this.missing = const [],
     this.adding,
     this.signedOut,
+    this.signInUnread = const [],
     this.signingIn,
     this.signInWays = const [],
   });
@@ -168,10 +169,25 @@ class Machine {
   /// it adds nothing, and from a server before S580.
   final MachineAdding? adding;
 
-  /// The agents found here with no login of their own (A401), each leaving
-  /// once its login reads in; null from a server before S580, which can't
-  /// tell, and whose first start goes on as before it.
+  /// The agents found here that say you're signed out of their own login
+  /// (A401), each leaving once it reads in; null from a server before S580,
+  /// which can't tell, and whose first start goes on as before it.
   final List<AgentKind>? signedOut;
+
+  /// The agents found here that aren't known to be in or out (S864), as the
+  /// server couldn't ask each, or has no answer of it yet: none of them is
+  /// asked for a sign-in. None from a server before S864.
+  final List<AgentSignInUnread> signInUnread;
+
+  /// [kind]'s in [signInUnread]; none once it said whether it's in.
+  AgentSignInUnread? unreadOf(AgentKind kind) =>
+      signInUnread.where((each) => each.agent == kind).firstOrNull;
+
+  /// Whether [kind] is found here, and in its own login.
+  bool signedInTo(AgentKind kind) =>
+      gapOf(kind) == null &&
+      unreadOf(kind) == null &&
+      !(signedOut?.contains(kind) ?? false);
 
   /// The agent whose sign-in waits in your browser (A401); null while none
   /// does.
@@ -288,6 +304,7 @@ class Machine {
       missing: missing,
       adding: adding,
       signedOut: signedOut,
+      signInUnread: signInUnread,
       signingIn: signingIn,
       signInWays: signInWays,
     );
@@ -298,8 +315,8 @@ class Machine {
   /// [wslDistro], whether hc's core [coreAnswers], as its start changes
   /// it, and why that start failed, [coreFailure], its [name], as a rename
   /// changes it, and what it lacks, [missing], what Ruddr [adding] adds and
-  /// its agents' logins, [signedOut] and [signingIn], and the kinds of
-  /// account they sign in with, [signInWays], as Ruddr's adds and the
+  /// its agents' logins, [signedOut], [signInUnread] and [signingIn], and the
+  /// kinds of account they sign in with, [signInWays], as Ruddr's adds and the
   /// agents' sign-ins change them (A401), [coreFailure], [adding],
   /// [signedOut] and [signingIn] null when given so, and what's wrong with
   /// its disk, [diskTrouble], too; the rest as it was, why Windows' figures
@@ -316,6 +333,7 @@ class Machine {
     List<MachineGap>? missing,
     Object? adding = _same,
     Object? signedOut = _same,
+    List<AgentSignInUnread>? signInUnread,
     Object? signingIn = _same,
     List<AgentSignInWay>? signInWays,
   }) => Machine(
@@ -350,6 +368,7 @@ class Machine {
     signedOut: signedOut == _same
         ? this.signedOut
         : signedOut as List<AgentKind>?,
+    signInUnread: signInUnread ?? this.signInUnread,
     signingIn: signingIn == _same ? this.signingIn : signingIn as AgentKind?,
     signInWays: signInWays ?? this.signInWays,
   );
@@ -445,6 +464,24 @@ class AgentSignInWay {
 
   @override
   int get hashCode => Object.hash(agent, id, name);
+}
+
+/// An agent here whose own login the server doesn't know to be in or out
+/// (S864): [why] it didn't say, in words, or null while its first answer is on
+/// its way, as for one just found on this machine.
+@immutable
+class AgentSignInUnread {
+  const AgentSignInUnread(this.agent, {this.why});
+
+  final AgentKind agent;
+  final String? why;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AgentSignInUnread && other.agent == agent && other.why == why;
+
+  @override
+  int get hashCode => Object.hash(agent, why);
 }
 
 /// What Ruddr adds to this machine (A401; startup.md, *The first

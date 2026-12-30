@@ -12,7 +12,7 @@ import '../generated/protocol.dart';
 import '../refusals.dart';
 import 'login_folders.dart';
 import 'login_shell.dart';
-import 'provider_accounts.dart' show LoginStatus;
+import 'provider_accounts.dart' show AccountException, LoginStatus;
 import 'subscriptions.dart';
 
 /// A new subscription signed in from Ruddr (S351; subscriptions.md, One
@@ -156,8 +156,8 @@ final class SignIns {
   /// or its address is waited for.
   final Duration screenEvery;
 
-  /// Told each time [signedOut], [signingIn] or [signInWays] changes, so
-  /// the machine's readings send it at once. Set by the server.
+  /// Told each time [answers], [signingIn] or [signInWays] changes, so the
+  /// machine's readings send it at once. Set by the server.
   void Function()? onChange;
 
   final void Function(String message) _log;
@@ -180,6 +180,10 @@ final class SignIns {
   /// read here. One whose every read failed so far isn't in it, so it
   /// never reads as in. Null before the first read.
   Map<AgentKind, bool?>? _read;
+
+  /// Why the last read of each agent's own login failed, for one that isn't
+  /// known to be in (S864).
+  final _why = <AgentKind, String>{};
 
   /// The own sign-in under way.
   _OwnSignIn? _ownSignIn;
@@ -355,16 +359,38 @@ final class SignIns {
     ]);
   }();
 
-  /// The agents found here whose own login, the one each keeps for itself,
-  /// isn't in (S580; Machine.signedOut), in the registry's order, as last
-  /// read ([readOwn]): read out, or no read of it answered yet, as when
-  /// each failed; null before the first read.
-  List<AgentKind>? get signedOut => switch (_read) {
+  /// Whether each agent found here is signed in to its own login, the one it
+  /// keeps for itself (S580, S864; Machine.signIns), in the registry's order,
+  /// as last read ([readOwn]), in three answers: in, or out, as it said
+  /// itself; or not known, as its last read failed, with why, or none
+  /// answered yet, as of one found while the server runs. One whose login
+  /// isn't read here counts as in. Null before the first read.
+  List<AgentSignIn>? get answers => switch (_read) {
     final read? => [
-      for (final program in agentPrograms)
-        if (_here(program.kind) &&
-            (!read.containsKey(program.kind) || read[program.kind] == false))
-          program.kind,
+      for (final AgentProgram(:kind) in agentPrograms)
+        if (_here(kind))
+          if (_why[kind] case final why?)
+            AgentSignIn(agent: kind, why: why)
+          else if (read.containsKey(kind))
+            AgentSignIn(agent: kind, signedIn: read[kind] ?? true)
+          else
+            AgentSignIn(agent: kind),
+    ],
+    null => null,
+  };
+
+  /// Whether [kind] is signed in to its own login, as [answers] has it; null
+  /// while it isn't known, and for one that isn't here.
+  bool? isIn(AgentKind kind) =>
+      answers?.where((each) => each.agent == kind).firstOrNull?.signedIn;
+
+  /// The agents in [answers] not known to be in, each asked again [outEvery]
+  /// after. Machine.signedOut tells an app from before S864 of them; what
+  /// goes by who is signed out goes by [answers].
+  List<AgentKind>? get signedOut => switch (answers) {
+    final answers? => [
+      for (final AgentSignIn(:agent, :signedIn) in answers)
+        if (signedIn != true) agent,
     ],
     null => null,
   };
@@ -391,12 +417,11 @@ final class SignIns {
   };
 
   /// Reads whether the own login of each agent found here is in, [only]
-  /// those when given, one read after another: [signedOut] from then, and
-  /// [onChange] told when it changed. One whose read fails stays as it was
-  /// last read, why in the log, and one never read so is out; one that
-  /// isn't here leaves [signedOut]. The own sign-in under way ends once its
-  /// agent's login reads in. Those still out are read again [outEvery]
-  /// after.
+  /// those when given, one read after another: [answers] from then, and
+  /// [onChange] told when they changed. One whose read fails stays in where
+  /// it was last read so, and isn't known otherwise, with why; one that isn't
+  /// here leaves them. The own sign-in under way ends once its agent's login
+  /// reads in. Those not known to be in are read again [outEvery] after.
   Future<void> readOwn({Iterable<AgentKind>? only}) {
     final read = _reading.then((_) => _readOwn(only?.toSet()));
     _reading = read.catchError((Object _) {});
@@ -407,18 +432,27 @@ final class SignIns {
     final read = signedIn;
     if (read == null || _closing != null) return;
     _again?.cancel();
-    final before = signedOut;
+    final before = _told;
     final answers = {...?_read};
     for (final program in agentPrograms) {
       if (only != null && !only.contains(program.kind)) continue;
       if (!_here(program.kind)) {
         answers.remove(program.kind);
+        _why.remove(program.kind);
         continue;
       }
       try {
         answers[program.kind] = await read(program.kind);
+        _why.remove(program.kind);
       } on Object catch (error) {
         _log('${program.name}\'s own login couldn\'t be read: $error');
+        if (answers[program.kind] != true) {
+          _why[program.kind] = switch (error) {
+            AccountException(tookTooLong: true) => 'it took too long to answer',
+            AccountException(:final message) => message,
+            _ => '$error',
+          };
+        }
       }
     }
     if (_closing != null) return;
@@ -427,11 +461,17 @@ final class SignIns {
       signIn.signedIn = true;
     }
     final out = signedOut!;
-    if (before == null || before.join(' ') != out.join(' ')) _changed();
+    if (before != _told) _changed();
     if (out.isNotEmpty) {
       _again = Timer(outEvery, () => unawaited(readOwn(only: out)));
     }
   }
+
+  /// What [answers] tells now, in one text, to tell a change by; null before
+  /// the first read.
+  String? get _told => answers
+      ?.map((each) => '${each.agent}: ${each.signedIn} ${each.why}')
+      .join('\n');
 
   /// Signs [kind]'s own login in (S580; startup.md, The first minutes:
   /// "you sign in with your own plan"), by its program's own login
