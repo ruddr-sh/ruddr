@@ -12,8 +12,8 @@ import 'support/pause_world.dart';
 /// §8.3): it waits, whoever wrote it and though hc would take it, and goes in
 /// once its agent first rests. Typed sooner, its words stay in the box, their
 /// Enter lost. Your own first messages, in their order, are
-/// held_fix_order_test's, New reviewer's review_gives_test's, and one whose
-/// agent ends first not_sent_test's.
+/// held_fix_order_test's, New reviewer's review_gives_beside_test's, and one
+/// whose agent ends first not_sent_test's.
 void main() {
   withServerpod(
     'A message for an agent that still starts',
