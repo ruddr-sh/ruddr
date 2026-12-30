@@ -1364,7 +1364,7 @@ void main() {
       expect(
         find.descendant(
           of: inReviewCode(find.byType(ThreadDraft)),
-          matching: find.textContaining('your comment, drafted by '),
+          matching: find.textContaining('your comment for GitHub, drafted by '),
         ),
         findsOneWidget,
       );

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -23,6 +24,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
 import 'package:url_launcher/url_launcher.dart' show LaunchMode;
 
 import '../support/begun.dart' show heldIn;
+import '../support/draft_first.dart' show downIn, hereOnly;
 import '../support/images.dart' show searchScreen;
 import '../support/links.dart';
 import '../support/pages.dart' show letPageSettle;
@@ -178,6 +180,28 @@ void main() {
             drafts: 0,
             marks: '',
           ));
+        },
+      );
+
+      testWidgets(
+        'when Post review is clicked, GitHub slow to answer, '
+        'then it stands first in its card, as its draft did, then your words to its agent, here only (L736).',
+        (tester) async {
+          final answer = Completer<void>();
+          addTearDown(answer.complete);
+          backend.reviewPostHeld = answer.future;
+          await open(tester);
+
+          await press(tester);
+
+          expect(
+            downIn(tester, _noteCard, [
+              ReviewPage.note.words!,
+              hereOnly,
+              _says,
+            ]),
+            [_says, hereOnly, ReviewPage.note.words!],
+          );
         },
       );
 
@@ -362,6 +386,8 @@ void main() {
             url:
                 'https://github.com/acme/rocket-sled/pull/212#pullrequestreview-9001',
           );
+          // The sheet it was posted from goes from over it.
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
           await letPageSettle(tester);
           await tester.tap(onGitHub, warnIfMissed: false);
           await tester.pump();

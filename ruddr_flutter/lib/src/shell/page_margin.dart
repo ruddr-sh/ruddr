@@ -1156,8 +1156,8 @@ class _NoteBody extends HookConsumerWidget {
 
   /// Whether it shows every entry, or, open, its first, then its newest
   /// reply and what came after it, those between folded under N more,
-  /// whose click is [onMore], its lines as they were above them and its
-  /// draft for GitHub under them.
+  /// whose click is [onMore], its lines as they were and its draft for
+  /// GitHub above them.
   final bool whole;
   final VoidCallback? onMore;
 
@@ -1179,6 +1179,21 @@ class _NoteBody extends HookConsumerWidget {
     final drafting = drafts && !_closedReview(ref, page);
     // A chip of a chat's answers brings its newest reply into sight (A236).
     final ask = footAskOf(ref, noteThread(page, note.id));
+    final entries = _usePageEntries(
+      context,
+      ref,
+      page,
+      note,
+      unread: unread,
+      onShowVersion: onShowVersion,
+      drafts: drafting,
+      onSeen: onSeen,
+    );
+    final posted = [
+      for (final entry in note.thread)
+        if (entry.kind == PageEntryKind.posted)
+          _postedOf(page, note, entry, box: noteBoxOf(page, note)),
+    ];
     return ThreadCardBody(
       padding: padding,
       toFoot: ask.toFoot,
@@ -1190,19 +1205,11 @@ class _NoteBody extends HookConsumerWidget {
         previews: answers && !note.finding,
       ),
       onHead: onHead,
-      before: [?_quoteOf(ref, page, ReviewThread.ofNote(note))],
-      entries: _usePageEntries(
-        context,
-        ref,
-        page,
-        note,
-        unread: unread,
-        onShowVersion: onShowVersion,
-        drafts: drafting,
-        onSeen: onSeen,
-      ),
-      newest: _newestReplyIn(note),
-      after: [
+      before: [
+        ?_quoteOf(ref, page, ReviewThread.ofNote(note)),
+        // What GitHub got or gets stands first, as it does there, then your
+        // talk under what says it's here only, as in GitHub's thread.
+        ...posted,
         if (draft != null)
           _SeenIn(
             key: const ValueKey('draft'),
@@ -1211,7 +1218,15 @@ class _NoteBody extends HookConsumerWidget {
             onSeen: onSeen,
             child: _drawnDraftOf(page, note, draft),
           ),
+        if ((draft != null || posted.isNotEmpty) && entries.isNotEmpty)
+          _HereOnlyLine(
+            key: const ValueKey('here only'),
+            page: page,
+            ruled: true,
+          ),
       ],
+      entries: entries,
+      newest: _newestReplyIn(note),
       calls: _callsIn(note),
       sends: sendsFrom(ref, noteBoxOf(page, note)),
       whole: whole,
@@ -1254,14 +1269,13 @@ bool foldsNewsIn(ReviewThread thread) {
   final note = thread.note;
   if (note == null) return false;
   final unread = note.unreadReplies;
-  final inGitHub = thread.github != null;
   final drawn = [
     for (final entry in note.thread)
-      if (_drawnIn(entry, inGitHub: inGitHub)) entry,
+      if (_drawnIn(entry)) entry,
   ];
   return drawn
-      .take(_newestReplyIn(note, inGitHub: inGitHub) ?? 0)
-      .skip(inGitHub ? 0 : 1)
+      .take(_newestReplyIn(note) ?? 0)
+      .skip(thread.github != null ? 0 : 1)
       .any((entry) => unread.contains(entry.id));
 }
 
@@ -1540,17 +1554,16 @@ LinesAsTheyWere? _quoteOf(WidgetRef ref, PageId page, ReviewThread thread) {
 const askedDraftLine = 'You asked for a draft';
 
 /// Whether [entry] stands among its thread's entries ([_usePageEntries]): a
-/// PR's review's drafts for GitHub (S258) stand at the thread's foot, the
-/// latest alone ([ThreadDraft]); your note with no words at all, as
+/// PR's review's drafts for GitHub (S258) stand apart from them, the latest
+/// alone, first in your note's card (L736) and under GitHub's comments in
+/// their thread ([ThreadDraft]); your note with no words at all, as
 /// Resolve begins one in GitHub's thread (S304), says nothing; nor does one
 /// on its way after a restart, whose words stand as they go ([noteOnItsWay]).
-/// Each comment of yours that Post review sent from it stands there, but
-/// [inGitHub], in GitHub's thread's card, among GitHub's comments, which it
-/// is one of ([_gitHubsOf]; A724).
-bool _drawnIn(PageEntry entry, {bool inGitHub = false}) => switch (entry.kind) {
-  PageEntryKind.posted => !inGitHub,
+/// Each comment of yours that Post review sent from it stands where its draft
+/// did, as one of GitHub's ([_postedOf]; A724).
+bool _drawnIn(PageEntry entry) => switch (entry.kind) {
   _ when noteOnItsWay(entry) => false,
-  PageEntryKind.draft || PageEntryKind.discard => false,
+  PageEntryKind.draft || PageEntryKind.discard || PageEntryKind.posted => false,
   PageEntryKind.note || PageEntryKind.write => !entry.givesNothing,
   _ => true,
 };
@@ -1560,10 +1573,10 @@ bool _drawnIn(PageEntry entry, {bool inGitHub = false}) => switch (entry.kind) {
 /// a reply, its own note or a finding; null for none. A card standing
 /// open shows it and what came after it, as your words since or that you
 /// asked for a draft, under N more (review-threads/p1 A).
-int? _newestReplyIn(PageNote note, {bool inGitHub = false}) {
+int? _newestReplyIn(PageNote note) {
   final at = [
     for (final entry in note.thread)
-      if (_drawnIn(entry, inGitHub: inGitHub)) entry,
+      if (_drawnIn(entry)) entry,
   ].lastIndexWhere(_saidToYou);
   return at < 0 ? null : at;
 }
@@ -1587,10 +1600,9 @@ bool _saidToYou(PageEntry entry) =>
 /// its Copy and its words the chat's; what joins no thread stands as
 /// nothing in its place, one widget for each entry. In a PR's review
 /// (S258; A197), Draft comment with no words of yours says you asked for a
-/// draft; the draft itself stands at the thread's foot ([ThreadDraft]), and
-/// each that Post review sent as the comment it is on GitHub since
-/// ([PostedComment]), or [inGitHub], in GitHub's thread's card, with GitHub's
-/// comments; and a note with no words, as Resolve begins one in GitHub's
+/// draft; the draft itself stands apart from them ([ThreadDraft]), as does
+/// each that Post review sent, the comment it is on GitHub since
+/// ([PostedComment]); and a note with no words, as Resolve begins one in GitHub's
 /// thread, stands as nothing. Where its thread holds a draft for
 /// GitHub, [drafts], each of its agent's replies has Make it the draft
 /// beside its Copy. Each [unread] names tells [onSeen] once it shows
@@ -1603,7 +1615,6 @@ List<Widget> _usePageEntries(
   required Set<String> unread,
   required VoidCallback onShowVersion,
   bool drafts = false,
-  bool inGitHub = false,
   ValueChanged<String>? onSeen,
 }) {
   final panel = PageShowingScope.of(context, ref);
@@ -1651,7 +1662,7 @@ List<Widget> _usePageEntries(
   };
   final shown = [
     for (final entry in entries)
-      if (_drawnIn(entry, inGitHub: inGitHub))
+      if (_drawnIn(entry))
         KeyedSubtree(
           key: _entryKeyOf(entry),
           child: switch (entry.kind) {
@@ -1821,16 +1832,8 @@ List<Widget> _usePageEntries(
             PageEntryKind.move ||
             PageEntryKind.close ||
             PageEntryKind.draft ||
-            PageEntryKind.discard => const SizedBox.shrink(),
-            // Post review sent its draft (S258): it's your comment on GitHub
-            // now, where its draft stood (A724).
-            PageEntryKind.posted => PostedComment(
-              page: page,
-              posted: entry,
-              words: postedWordsOf(entry, entries) ?? '',
-              url: _postedLinkOf(note, entry),
-              box: noteBoxOf(page, note),
-            ),
+            PageEntryKind.discard ||
+            PageEntryKind.posted => const SizedBox.shrink(),
             PageEntryKind.version => _VersionEntry(
               page: page,
               entry: entry,

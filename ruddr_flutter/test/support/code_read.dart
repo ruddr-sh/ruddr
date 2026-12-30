@@ -14,6 +14,7 @@ import 'app.dart' show deliver;
 import 'decision_read.dart' show paragraphs;
 import 'files_fixtures.dart';
 import 'motion.dart';
+import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
 import 'reviews.dart';
 import 'work_fixtures.dart' show CodeWork;
@@ -82,8 +83,10 @@ List<String> _linesWith(int swells, {int over = 1}) => [
 /// The review of the moorings, the changes [marked] reviewed, your notes
 /// [on] their moorings; once a commit wrote [swells] lines over mooring
 /// [over], where it says so, its changes' lines and its text both here but as
-/// [stage] says.
+/// [stage] says; PR #212's where it's [ofPull], whose notes hold drafts for
+/// GitHub.
 Review mooringsReview({
+  bool ofPull = false,
   Set<String> marked = const {},
   Map<String, int> on = const {},
   int swells = 0,
@@ -172,6 +175,10 @@ Review mooringsReview({
   final review = ReviewPage.reviewOf(files: files);
   final now = Review(
     page: review.page,
+    source: ofPull ? ReviewSource.pr : review.source,
+    url: ofPull ? PullReview.url : null,
+    title: ofPull ? PullReview.title : null,
+    github: ofPull ? PullReview.githubOf(threads: const []) : null,
     branch: review.branch,
     baseBranch: review.baseBranch,
     base: review.base,
@@ -228,14 +235,16 @@ FakeBackend mooringsOnDisk({required int from}) => CodeFiles.backend(
   },
 );
 
-/// The app's world with the review of the moorings and your notes [on]
-/// them, the changes [marked] reviewed, its file here as [stage] says.
+/// The app's world with the review of the moorings, a PR's where it's
+/// [ofPull], and your notes [on] them, the changes [marked] reviewed, its
+/// file here as [stage] says.
 FakeBackend mooringsBackend({
+  bool ofPull = false,
   Map<String, int> on = const {},
   Set<String> marked = const {},
   CommitStage stage = CommitStage.whole,
 }) => ReviewPage.backend(
-  review: mooringsReview(on: on, marked: marked, stage: stage),
+  review: mooringsReview(ofPull: ofPull, on: on, marked: marked, stage: stage),
   view: ReviewPage.viewOf([
     for (final MapEntry(key: id, value: n) in on.entries) noteOn(n, id: id),
   ]),
@@ -381,6 +390,18 @@ Future<void> agentReplies(
   required int long,
 }) async {
   backend.replyInPageNote(ReviewPage.id, note, paragraphs('Reply', long));
+  await deliver(tester);
+}
+
+/// Its agent drafts your comment for GitHub in your note [note], in [long]
+/// paragraphs.
+Future<void> agentDrafts(
+  WidgetTester tester,
+  FakeBackend backend,
+  String note, {
+  required int long,
+}) async {
+  backend.draftInPageNote(ReviewPage.id, note, paragraphs('Draft', long));
   await deliver(tester);
 }
 

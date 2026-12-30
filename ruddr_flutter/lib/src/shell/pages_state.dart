@@ -310,7 +310,7 @@ Touch<AgentPageView> editingOnPage(PageId page, String note, KeptSend kept) =>
 
 /// [page]'s view as your comment for GitHub, or your edit of a draft of
 /// one, [words], sent [at] with [sendId], makes it, as the server will
-/// (S258, S516; A517): the draft at the foot of [note]'s thread, in place of
+/// (S258, S516; A517): the draft in [note]'s thread, in place of
 /// the one you edit there, or of yours in GitHub's [thread], begun with no
 /// words where there's none yet, under one that stands (A620).
 Touch<AgentPageView> draftingIn(

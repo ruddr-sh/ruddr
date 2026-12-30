@@ -334,8 +334,8 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review given a window 640 tall, its agent's reply and a draft of forty lines under it in your note's thread, the draft edited from its first line, its foot under the view, the pointer resting on the reply, "
-    'when its agent replies in three paragraphs over the draft, '
+    "Given PR #212's review given a window 640 tall, its agent's reply and a draft of forty lines over it in your note's thread, the draft edited from its first line, its foot under the view, the pointer resting on it, "
+    'when its agent replies in three paragraphs under the draft, '
     'then the line you write stands where it stood, in sight.',
     (tester) async {
       final backend = PullReview.backend(
@@ -362,16 +362,18 @@ void main() {
         '$first\n${_longDraft.words}',
         at: first.length,
       );
-      final reply = inCard(card, find.textContaining('keeps nothing.')).first;
       final scroll = codeScrollOf(tester);
       scroll.jumpTo(
         scroll.pixels +
-            topOf(tester, reply) -
+            topOf(tester, field) -
             tester.getRect(reviewCodeView).top -
             100,
       );
       await letPageSettle(tester);
-      await restMouse(tester, reply);
+      await restMouseAt(
+        tester,
+        tester.getTopLeft(field) + const Offset(40, 40),
+      );
       final stood = caretIn(tester, field);
 
       await agentReplies(tester, backend, 'n1', long: 3);
