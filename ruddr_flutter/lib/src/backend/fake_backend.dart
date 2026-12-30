@@ -12768,13 +12768,79 @@ class FakeBackend implements Backend {
   @override
   Future<Map<String, String>> reviewCommitTexts(
     PageId page,
-    String commit,
+    String? commit,
     List<String> blobs,
   ) async {
+    if (commit == null) {
+      if (reviewTextsFail) throw const Refused("Its texts couldn't be read.");
+      return {
+        for (final MapEntry(key: (its, path, side), value: lines)
+            in _reviewFiles.entries)
+          if (its == page && blobs.contains(_blobOf(path, side)))
+            _blobOf(path, side): lines.join('\n'),
+      };
+    }
     return {
       for (final blob in blobs)
         blob: ?reviewCommitTextsGiven[(page, commit, blob)],
     };
+  }
+
+  /// Where the links of its reviews' Markdown files lead, by the file they're in
+  /// and their address; and those asked, with the commit they were asked at.
+  final reviewLinksGiven = <(String, String), ReviewLinked>{};
+  final reviewLinksAsked = <String>[];
+
+  /// Why a link can't be looked for, while it's set; and what each waits for
+  /// before it's answered, by its address.
+  Object? reviewLinksFail;
+  final reviewLinksHeld = <String, Future<void>>{};
+
+  @override
+  Future<ReviewLinked?> reviewLinked(
+    PageId page,
+    String from,
+    String at,
+    String address,
+  ) async {
+    reviewLinksAsked.add('$from $address $at');
+    await reviewLinksHeld[address];
+    if (reviewLinksFail case final error?) throw error;
+    return reviewLinksGiven[(from, address)];
+  }
+
+  /// The pictures of its reviews' Markdown files, by their address and the commit
+  /// they're looked for at; those asked, as `address at`, in order; and what each
+  /// waits for before it's answered, by the same.
+  final reviewPicturesGiven = <(String, String), ReviewPicture>{};
+  final reviewPicturesAsked = <String>[];
+  final reviewPicturesHeld = <String, Future<void>>{};
+
+  /// Why no picture can be read, while it's set.
+  Object? reviewPicturesFail;
+
+  @override
+  Future<ReviewPicture?> reviewPicture(
+    PageId page,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) async {
+    reviewPicturesAsked.add('$address $at');
+    await reviewPicturesHeld['$address $at'];
+    if (reviewPicturesFail case final error?) throw error;
+
+    final given = reviewPicturesGiven[(address, at)];
+    return given == null || given.blob != has
+        ? given
+        : (
+            path: given.path,
+            blob: given.blob,
+            type: given.type,
+            size: given.size,
+            bytes: null,
+          );
   }
 
   @override

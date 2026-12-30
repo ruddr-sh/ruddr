@@ -1011,6 +1011,23 @@ abstract interface class ServerApi {
     String? commit,
   });
 
+  /// `reviews.linked(pageId, from, at, address)` (S946).
+  Future<wire.ReviewLinked?> reviewLinked(
+    int pageId,
+    String from,
+    String at,
+    String address,
+  );
+
+  /// `reviews.picture(pageId, from, at, address, has: has)` (S946).
+  Future<wire.ReviewPicture?> reviewPicture(
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  });
+
   /// `reviews.definition(pageId, path, side, line, start)`.
   Future<List<wire.ReviewPlace>> reviewDefinition(
     int pageId,
@@ -1852,6 +1869,8 @@ const callsAskedAgain = {
   'reviews.symbolsNamed',
   'reviews.tests',
   'reviews.texts',
+  'reviews.linked',
+  'reviews.picture',
   'reviews.usages',
   'roles.list',
   'roles.role',
@@ -3944,6 +3963,23 @@ class ClientApi implements ServerApi {
     List<String> blobs, {
     String? commit,
   }) => client.reviews.texts(pageId, blobs, commit: commit);
+
+  @override
+  Future<wire.ReviewLinked?> reviewLinked(
+    int pageId,
+    String from,
+    String at,
+    String address,
+  ) => client.reviews.linked(pageId, from, at, address);
+
+  @override
+  Future<wire.ReviewPicture?> reviewPicture(
+    int pageId,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) => client.reviews.picture(pageId, from, at, address, has: has);
 
   @override
   Future<List<wire.ReviewPlace>> reviewDefinition(

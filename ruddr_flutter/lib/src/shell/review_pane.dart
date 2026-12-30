@@ -14,9 +14,11 @@ import '../backend/keyed_reads.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/code_grammar.dart';
 import '../model/count_label.dart';
+import '../model/files.dart' show fileLinesOf;
 import '../model/page.dart';
 import '../model/page_change.dart' show PageChange;
 import '../model/review.dart';
+import '../model/quoted_words.dart';
 import '../model/pull_request.dart' show PullRequest;
 import '../model/review_tests.dart' show ReviewTests;
 import '../model/shortcuts.dart';
@@ -61,7 +63,10 @@ import 'on_show.dart';
 import 'page_acts.dart';
 import 'page_edit.dart' show PageMode;
 import 'page_pane.dart';
+import 'page_links.dart' show openPageLink;
+import 'page_pictures.dart' show PagePictures;
 import 'page_reads.dart';
+import 'page_selection.dart' show PageQuoted;
 import 'new_note_sent.dart';
 import 'note_on.dart';
 import 'pages_state.dart';
@@ -262,7 +267,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// (L630).
   late final CodeMoves _moves = ref.read(codeMovesProvider);
 
-  CodeLayout _layoutOf() => CodeLayout()..addListener(_moves.moved);
+  CodeLayout _layoutOf() =>
+      CodeLayout(pictures: _pictures)..addListener(_moves.moved);
 
   /// The code's scrolls and rows for [shows], new ones once the pick
   /// changed, the last one's as they were while it fades out.
@@ -1224,10 +1230,17 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           address: '',
           words: null,
         ),
-        ReviewNoteBox(:final lines?, :final at?) => (
+        ReviewNoteBox(:final lines?, :final at?, :final on) => (
           path: reviewPathOf(lines.file, lines.first, lines.last),
           address: at,
-          words: null,
+          words:
+              ref.read(reviewBoxProvider(widget.page)) == ReviewBox.comment &&
+                  _commentsOn(
+                    ref.read(reviewScopedProvider(widget.page)).value,
+                    closed: ref.read(reviewClosedProvider(widget.page)) != null,
+                  )
+              ? null
+              : on?.words,
         ),
         _ => null,
       },
@@ -1590,6 +1603,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       )
       ? ref.watch(reviewBoxProvider(widget.page))
       : ReviewBox.note;
+
+  /// The words of a page's the new note is on (A706); none for a comment for
+  /// GitHub, which is on their lines.
+  QuotedWords? _newWords(ReviewBox kind) =>
+      kind == ReviewBox.note ? _newOn?.words : null;
 
   /// Draws [box], the new note's box open, as it's written.
   void _takeBox(ReviewNoteBox box) {
@@ -2439,7 +2457,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               // Its own card's, the box on the lines it opened on (A338).
               going: newNoteGoing(page, _card ?? page as Object),
               agent: agent,
-              element: element,
+              element: _newWords(kind)?.text ?? element,
               name: null,
               focus: _focus,
               ready: _canSend,
@@ -2982,6 +3000,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     _clock.dispose();
     _layout.dispose();
+    _pictures.dispose();
     _focus.dispose();
     _codeFocus.dispose();
     _paneFocus.dispose();
@@ -3297,6 +3316,160 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     _onceShown = (again: go, read: _reads.begin(#onceShown), file: true);
   }
 
+  /// Opens what a link on [row]'s page leads to ([openPageLink]).
+  void _openLink(CodeBlock row, CodeSide side, String address) {
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    if (review == null) return;
+    final (:base, :head) = review.endsOf(row.file.path);
+    final read = _readLink();
+    unawaited(
+      openPageLink(
+        context,
+        ref,
+        page: widget.page,
+        from: pathAt(row.file, side),
+        at: side == CodeSide.base ? base : head,
+        address: address,
+        lands: () => mounted && read.lands,
+        opens: (to) => _showLinked(to, side, lands: () => read.lands),
+      ),
+    );
+  }
+
+  /// The pictures of its files' pages, at the review's own ends.
+  late final _pictures = PagePictures(
+    ask: (end, address, {has}) => ref
+        .read(backendProvider)
+        .reviewPicture(widget.page, end.from, end.at, address, has: has),
+    endOf: (row, side) {
+      final review = ref.read(reviewScopedProvider(widget.page)).value;
+      if (review == null) return null;
+      final (:base, :head) = review.endsOf(row.file.path);
+      final at = side == CodeSide.base ? base : head;
+      return (from: pathAt(row.file, side), at: at);
+    },
+    follows: true,
+  );
+
+  /// A read of where a link leads, from its click until it stands there: the
+  /// newest alone lands, in Code or in History.
+  KeyedRead<Object> _readLink() => _reads.begin(#linked);
+
+  /// Shows the file a link leads to, [to], as the review has it at [side], or at
+  /// its other end where it's at that one alone, while its click [lands]: one of
+  /// the review's here, at the heading the link names, else from its start; one
+  /// it doesn't change in Files, or in the peek where the server doesn't say
+  /// where its folder is.
+  void _showLinked(
+    ReviewLinked to,
+    CodeSide side, {
+    required bool Function() lands,
+  }) => unawaited(_showsLinked(to, side, lands));
+
+  Future<void> _showsLinked(
+    ReviewLinked to,
+    CodeSide from,
+    bool Function() lands,
+  ) async {
+    final review = ref.read(reviewScopedProvider(widget.page)).value;
+    if (review == null) return;
+    // By the path it had where the link is, which a commit since can have
+    // renamed.
+    final file =
+        review.files
+            .where((file) => pathAt(file, from) == to.path)
+            .firstOrNull ??
+        review.files.where((file) => file.from == to.path).firstOrNull;
+    final side = switch (file) {
+      ReviewFile(status: ReviewFileStatus.removed) => CodeSide.base,
+      ReviewFile(status: ReviewFileStatus.added) => CodeSide.head,
+      _ => from,
+    };
+    final disk = file == null ? reviewFileOnDisk(review, to.path) : null;
+    final page = ref.read(agentPageProvider(widget.page));
+    final inFiles = disk == null || page == null
+        ? null
+        : (project: page.project, worktree: disk.folder, path: disk.path);
+    int? line;
+    if (to.heading case final heading?) {
+      try {
+        line = await _headingLineOf(
+          heading,
+          to,
+          () async => switch (file) {
+            final file? => await _textRead(review, file, side),
+            null when inFiles != null =>
+              (await ref
+                      .read(backendProvider)
+                      .filesFile(
+                        inFiles.project,
+                        inFiles.worktree,
+                        inFiles.path,
+                      ))
+                  .lines,
+            null => null,
+          },
+        );
+      } on Object {
+        // Its text couldn't be read: it opens from its start, where it says why.
+      }
+    }
+    if (!mounted || !lands()) return;
+    _reads.drop(#linked);
+    if (file != null && line != null) {
+      return _goToWhere((file: file, side: side, line: line, offset: null));
+    }
+    if (file != null) return _goTo(GoToFile(file.path));
+    if (inFiles != null) {
+      return ref
+          .read(sidePanelProvider.notifier)
+          .openLinkedFile(page!.chat, inFiles, line: line);
+    }
+    _peekPlace((
+      path: to.path,
+      side: side,
+      line: 1,
+      start: 0,
+      length: 0,
+      text: '',
+    ), to.path.split('/').last);
+  }
+
+  /// The line of the heading a link names by [anchor] in the file it leads to,
+  /// [to], as [opens] reads the text that opens: found where the link is, in the
+  /// text it leads to there ([ReviewLinked.text]), and followed to where it
+  /// stands since, renamed or moved.
+  static Future<int?> _headingLineOf(
+    String anchor,
+    ReviewLinked to,
+    Future<List<String>?> Function() opens,
+  ) async {
+    final now = await opens();
+    if (now == null) return null;
+    final text = now.join('\n');
+    return PagesRead.headingLine(to.path, to.text ?? text, anchor, now: text);
+  }
+
+  /// [file]'s text at [side], asked for where the review doesn't hold it yet.
+  Future<List<String>?> _textRead(
+    Review review,
+    ReviewFile file,
+    CodeSide side,
+  ) async {
+    if (review.linesAt(file, side) case final held?) return held;
+    final blob = file.blobAt(side);
+    if (blob == null) return null;
+    final read = await ref.read(backendProvider).reviewCommitTexts(
+      widget.page,
+      null,
+      [blob],
+    );
+    return switch (read[blob]) {
+      final text? => fileLinesOf(text),
+      null => null,
+    };
+  }
+
   /// Takes the code to the peek's definition among the changes, its file
   /// shown, closing the peek.
   void _goToPeek() {
@@ -3322,7 +3495,12 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// focused, the margin coming in for it; written [at] that commit, whose
   /// file reads [text], as one on a commit's file in History is (A296), else
   /// at its file's end.
-  void _startNote(CodeLines lines, {String? at, List<String>? text}) {
+  void _startNote(
+    CodeLines lines, {
+    String? at,
+    List<String>? text,
+    QuotedWords? words,
+  }) {
     if (ref.read(agentPageProvider(widget.page))?.dropped ?? false) return;
     final review = ref.read(reviewScopedProvider(widget.page)).value;
     if (review == null) return;
@@ -3344,10 +3522,35 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               text: at != null || file == null
                   ? text
                   : review.linesAt(file, lines.side),
+              words: words,
             ),
           ),
         );
   }
+
+  /// Starts a note on words selected of a file's page (A706).
+  void _noteWords(PageQuoted on) => _startNote(on.lines, words: on.words);
+
+  /// The words of a page's that a note whose card is open is on, and those a new
+  /// one is, which stay marked in Code.
+  List<PageQuoted> _quotesNow(Review? review) => [
+    if (_newWords(_kindOf(review)) case final words?)
+      if (_new case final lines? when _composing && _newPlaced)
+        (lines: lines, words: words),
+    for (final (:thread, :lines, outdated: _, place: _)
+        in _threadsPlaced.onLines)
+      if (_cardOpen(thread))
+        if (thread.note?.quoted case final words?)
+          (lines: lines!, words: words),
+  ];
+
+  /// Whether [thread]'s card is open: in the phone's sheet, or in its place in
+  /// the code, where each unresolved one stands open.
+  bool _cardOpen(ReviewThread thread) => switch (widget.shows) {
+    PageNoteShows(:final note) when _phone => _keyOf(note) == thread.key,
+    _ when _phone => false,
+    _ => thread.key == _threadOpen || reviewThreadOpen(thread),
+  };
 
   /// Note, on the bar: starts a note on the review itself, its box first
   /// in the list's Threads, focused, the list showing on Threads, or at
@@ -3499,6 +3702,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       path: path,
       text: '',
       address: address,
+      quoted: via == NewNoteVia.note ? box.on?.words : null,
       via: onItself ? NewNoteVia.note : via,
     );
     final going = ref.read(goingProvider.notifier);
@@ -5050,6 +5254,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       _writtenCame(now.value);
       _notesNew(now.value);
     });
+    ref.listen(serverReachProvider.select((reach) => reach.lost), (_, lost) {
+      if (!lost) _pictures.readAgain();
+    });
     // The review's one card, opened and closed by your hand, in this pane
     // or another (A213).
     ref.listen<ReviewCard?>(reviewCardProvider(widget.page), _cardMoved);
@@ -5625,6 +5832,8 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
             taken: _composing && _newPlaced ? _new : null,
             composing: _composing,
             takenKind: _kindOf(review),
+            onNoteWords: _noteWords,
+            quotes: _quotesNow(review),
             threadOf: (thread) => _inlineOf(thread, agent: agent),
             onPile: _togglePile,
             cursor: cursor,
@@ -5657,6 +5866,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
               unawaited(openPeek(row, name));
             },
             onLink: linkPeek,
+            onPageLink: _openLink,
             hoverOf: hoverOf,
             comingOf: (path) =>
                 (shown: _shownOf(path), failed: _comingFailedOf(review, path)),
@@ -6485,8 +6695,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
                           onDiff: (change, shows) =>
                               _showDiffs([change], shows),
                           onNote: _startNote,
+                          onNoteWords: _noteWords,
+                          quotes: _quotesNow(review),
                           onThread: _openThread,
                           onOpen: (fold) => unawaited(_open(fold)),
+                          onPageLink: _openLink,
                         ),
                       ),
                     ),
@@ -7143,8 +7356,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   }) {
     _goToLines(lines, again: again);
     final row = _layout.rows.where((row) => isIn(row, lines)).firstOrNull;
-    // A page's blocks take no cursor.
-    if (row is CodeLine) cursor.put((row: row.id, offset: offset));
+    // A page's blocks take no cursor; on the phone, which has none, one is
+    // marked as a line is.
+    if (row is CodeLine || _phone && row is CodeBlock) {
+      cursor.put((row: row!.id, offset: row is CodeLine ? offset : 0));
+    }
   }
 
   /// What the code's head says of the review's tests while [shows] is
@@ -7315,6 +7531,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     String? agent,
   }) {
     final places = ref.read(reviewPlaceProvider(widget.page).notifier);
+    final words = _newWords(_kindOf(review));
     return ReviewHistory(
       review: review,
       open: commit,
@@ -7323,10 +7540,21 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       onReview: places.showCommit,
       // A note on its lines, as the review's code writes one: from the
       // phone's long press, its box in the sheet (review.md, *The phone*).
-      onNote: (lines, at, text) {
+      onNote: (lines, at, text, {words}) {
         if (!_phone) _codeFocus.requestFocus();
-        _startNote(lines, at: at, text: text);
+        _startNote(lines, at: at, text: text, words: words);
       },
+      // As Code marks them ([_quotesNow]).
+      quotesOf: (commit, file) => [
+        if (words case final words? when _composing)
+          if (_newLinesAt(commit) case final lines?)
+            (lines: lines, words: words),
+        for (final (:note, :lines) in _historyNotes(commit, file, threads))
+          for (final thread in threads)
+            if (thread.key == note && _cardOpen(thread))
+              if (thread.note?.quoted case final words?)
+                (lines: lines, words: words),
+      ],
       // The lines its new note takes while it's written, as the review's
       // code has them, which Shift and a click widen (A358).
       takenOf: (commit) => _composing ? _newLinesAt(commit) : null,
@@ -7342,6 +7570,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
           ? (commit, file) => _historyNotes(commit, file, threads)
           : null,
       onThread: _openThread,
+      onLink: _readLink,
+      // As the review stands now, whichever end of the commit named it.
+      onLinked: (to, lands) => _showLinked(to, CodeSide.head, lands: lands),
       // The lines the commit wrote, found again each time it goes on, as
       // its file's lines come once it shows (S224), and their commits after
       // them (S517): before, its change's.

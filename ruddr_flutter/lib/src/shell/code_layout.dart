@@ -16,6 +16,7 @@ import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
 import 'page_blocks.dart' show PageLook;
+import 'page_pictures.dart' show PagePictures;
 import 'review_code.dart';
 
 // The rows of a pane of code as they're laid out (A133; lifted from Files'
@@ -143,6 +144,13 @@ final class CodeEnds {
 }
 
 class CodeLayout extends ChangeNotifier {
+  CodeLayout({this.pictures}) {
+    pictures?.addListener(redrawn);
+  }
+
+  /// Where the pictures of its pages' blocks come from (A706); none draws their
+  /// names. It follows them for as long as it's kept, on screen or not.
+  final PagePictures? pictures;
   List<CodeRow> _rows = const [];
   List<CodeRow> _settled = const [];
 
@@ -176,19 +184,23 @@ class CodeLayout extends ChangeNotifier {
   double _blockOf(CodeBlock row) =>
       _page?.heightOf(row, _across) ?? _metrics.line;
 
-  /// The blocks measured at their pane's width ([_blockOf]).
-  final _blocks = Expando<(double, PageLook)>();
+  /// The blocks measured at their pane's width, and from what of their pictures
+  /// ([_blockOf]).
+  final _blocks = Expando<(double, PageLook, Object?)>();
 
   /// Whether [row] was measured as its pane sets it now ([_known]).
   bool _knownBlock(CodeBlock row) => switch (_blocks[row.part]) {
-    (final across, final page) => across == _across && identical(page, _page),
+    (final across, final page, final drawn) =>
+      across == _across &&
+          identical(page, _page) &&
+          drawn == pictures?.drawnFrom(row),
     null => false,
   };
 
   /// [row]'s own height at rest, measured now.
   double _measuredBlock(CodeBlock row) {
     if (_page case final page? when !_knownBlock(row)) {
-      _blocks[row.part] = (_across, page);
+      _blocks[row.part] = (_across, page, pictures?.drawnFrom(row));
       _linesMeasured++;
     }
     return _blockOf(row);
@@ -917,6 +929,24 @@ class CodeLayout extends ChangeNotifier {
       _moved.tick();
       notifyListeners();
     });
+  }
+
+  /// A picture came, or can't be drawn after all: each row measured by what
+  /// there was of it before, built or not, stands as tall as it is now, the rows
+  /// under it where it leaves them, and the row you read where it stood
+  /// ([CodeRowsSliver]).
+  void redrawn() {
+    if (_gone) return;
+    for (var at = 0; at < _rows.length; at++) {
+      if (_measured[at] == 0) continue;
+      if (_rows[at] case final CodeBlock block when !_knownBlock(block)) {
+        final was = _own[at];
+        _own[at] = _measuredBlock(block);
+        _grew(at, _own[at] - was);
+      }
+    }
+    _moved.tick();
+    notifyListeners();
   }
 
   /// Whether row [index] is a thread that stands open, or is on its way, and
@@ -1907,6 +1937,7 @@ class CodeLayout extends ChangeNotifier {
 
   @override
   void dispose() {
+    pictures?.removeListener(redrawn);
     for (final motion in _motions) {
       motion
         ..removeListener(_ticked)

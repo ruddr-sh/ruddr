@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
@@ -8,6 +10,7 @@ import '../backend/backend.dart';
 import '../model/file_names.dart';
 import '../model/files.dart';
 import '../model/page.dart';
+import '../model/page_change.dart' show PageRow, foundIn;
 import '../model/review.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
@@ -26,11 +29,14 @@ import '../widgets/tip.dart' show keyName;
 import '../widgets/touch_target.dart';
 import '../widgets/wheel_glide.dart' show GlideScrollView, KeptInSight;
 import 'code_path.dart' show FileMark, SymbolMark;
-import 'files_state.dart' show reviewLinesProvider, reviewNamesProvider;
+import 'files_state.dart'
+    show ReviewWords, reviewLinesProvider, reviewNamesProvider;
 import 'files_view.dart' show useSettled;
 import 'find_field.dart' show FindField;
 import 'list_groups.dart' show Standing;
 import 'message_text.dart' show messageLineSpans;
+import 'page_edit.dart' show PageMode;
+import 'page_reads.dart' show PagesRead, reviewPagesProvider;
 import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_state.dart' show reviewScopedProvider;
@@ -521,29 +527,29 @@ List<ReviewFound> useReviewNamed(WidgetRef ref, Review review, String? words) {
 /// The lines of every file of [review]'s folders that hold [words], In files,
 /// through Files' own find, once you've stopped typing a moment, as Files'
 /// Find does: whole once every folder's find is in, one that failed finding
-/// none and saying why. What the words before found stands meanwhile. None
-/// while [words] is null, as while they're looked for by name alone.
+/// none and saying why. What the words before found stands meanwhile. A Markdown
+/// file of the review's that opens as its page is looked in as its page reads,
+/// a row a block. None while [words] is null, as while they're looked for by name
+/// alone.
 ReviewFound useReviewLines(WidgetRef ref, Review review, String? words) {
-  final inFiles =
-      useRef<({String words, List<({String file, FilesMatch match})> lines})>((
-        words: '',
-        lines: const [],
-      ));
+  final asPages =
+      ref.watch(reviewPagesProvider) == PageMode.read &&
+      review.files.any(PagesRead.finds);
+  final inFiles = useRef<({String words, List<_LineFound> lines})>((
+    words: '',
+    lines: const [],
+  ));
   final settled = useSettled(words ?? '').trim();
   if (words == null) return const ReviewFound(_inFiles, []);
   var whole = settled == words;
-  final found = <({String file, FilesMatch match})>[];
+  final found = <_LineFound>[];
   ViewFailed? failure;
   if (settled.isNotEmpty) {
     // Each folder by its key, at its head, a PR's clone's code at its head
     // too (S209).
     for (final (:key, :head) in _foldersOf(review)) {
-      final linesOf = reviewLinesProvider((
-        page: review.page,
-        folder: key,
-        head: head,
-        words: settled,
-      ));
+      final at = (page: review.page, folder: key, head: head, words: settled);
+      final linesOf = reviewLinesProvider(at);
       final read = ref.watch(linesOf);
       failure ??= _failed(
         ref,
@@ -552,21 +558,60 @@ ReviewFound useReviewLines(WidgetRef ref, Review review, String? words) {
         linesOf,
       );
       if (read.isLoading) whole = false;
-      for (final match in read.value?.lines ?? const <FilesMatch>[]) {
-        found.add((
-          file: key.isEmpty ? match.path : '$key/${match.path}',
-          match: match,
+      final pagesOf = _pagesReadProvider((
+        page: review.page,
+        folder: key,
+        head: head,
+      ));
+      final pages = asPages ? ref.watch(pagesOf) : null;
+      if (pages?.isLoading ?? false) whole = false;
+      failure ??= _failed(
+        ref,
+        "Couldn't look in the files",
+        pages?.error,
+        pagesOf,
+      );
+      final onPages = pages?.value ?? const <String, List<PageRow>>{};
+      final wanted = settled.toLowerCase();
+      final byFile = <String, List<_LineFound>>{
+        for (final MapEntry(key: file, value: rows) in onPages.entries)
+          file: [
+            for (final (:row, :start) in foundIn(rows, settled))
+              (
+                file: file,
+                line: row.line,
+                reads: row.reads,
+                start: start,
+                code: row.code,
+              ),
+          ],
+      };
+      for (final (:path, :line, :text)
+          in read.value?.lines ?? const <FilesMatch>[]) {
+        final file = _pathIn(key, path);
+        if (onPages.containsKey(file)) continue;
+        (byFile[file] ??= []).add((
+          file: file,
+          line: line,
+          reads: text,
+          start: text.toLowerCase().indexOf(wanted),
+          code: true,
         ));
+      }
+      // Each file in its place among them, as git lists them.
+      for (final file in byFile.keys.toList()..sort()) {
+        found.addAll(byFile[file]!);
       }
     }
   }
   if (whole) inFiles.value = (words: settled, lines: found);
   final (words: by, :lines) = inFiles.value;
   final entries = <GoToEntry>[];
-  for (final (:file, :match) in lines.take(ReviewGoTo.mostLines)) {
-    final start = match.text.toLowerCase().indexOf(by.toLowerCase());
-    final text = match.text.trim();
-    final cut = match.text.length - match.text.trimLeft().length;
+  for (final (:file, :line, :reads, :start, :code) in lines.take(
+    ReviewGoTo.mostLines,
+  )) {
+    final text = reads.trim();
+    final cut = reads.length - reads.trimLeft().length;
     entries.add(
       GoToEntry(
         // Its file's mark (review.md, *File icons*).
@@ -576,14 +621,15 @@ ReviewFound useReviewLines(WidgetRef ref, Review review, String? words) {
             ? const []
             : [for (var at = 0; at < by.length; at++) start - cut + at],
         what: '',
-        where: '${file.split('/').last} · ${match.line}',
+        where: '${file.split('/').last} · $line',
+        nameMono: code,
         pick: GoToLine((
           path: file,
           side: CodeSide.head,
-          line: match.line,
+          line: line,
           start: start < 0 ? 0 : start,
           length: start < 0 ? 0 : by.length,
-          text: match.text,
+          text: reads,
         )),
       ),
     );
@@ -1165,6 +1211,65 @@ final _symbolsProvider = FutureProvider.autoDispose
           .reviewSymbolsNamed(key.$1, key.$2, folder: key.$3),
       retry: (_, _) => null,
     );
+
+/// Folder [folder] of review [page] at [head], as [ReviewWords] has them.
+typedef _FolderAt = ({PageId page, String folder, String head});
+
+/// What the pages of the Markdown files of a review's folder read as, by the
+/// path the review names each by (A706; review.md, *A Markdown file reads as its
+/// page*), read once for all that Find then looks for: no search of their files'
+/// lines tells what a page shows, with no mark in a word nor a line's end
+/// between two. A file whose text didn't come is left out, its lines standing as
+/// [reviewLinesProvider] finds them.
+final _pagesReadProvider = FutureProvider.autoDispose
+    .family<Map<String, List<PageRow>>, _FolderAt>((ref, at) async {
+      final backend = ref.watch(backendProvider);
+      final review = ref.read(reviewScopedProvider(at.page)).value;
+      if (review == null) return const {};
+      final files = [
+        for (final file in review.files)
+          if (file.folderKey == at.folder && PagesRead.finds(file)) file,
+      ];
+      final texts = {
+        for (final file in files)
+          file.newBlob!: ?review.texts[file.newBlob]?.join('\n'),
+      };
+      final asks = {
+        for (final file in files)
+          if (!texts.containsKey(file.newBlob)) file.newBlob!,
+      }.toList();
+      for (var from = 0; from < asks.length; from += _textsAtOnce) {
+        // Find closed meanwhile.
+        if (!ref.mounted) return const {};
+        texts.addAll(
+          await backend.reviewCommitTexts(
+            at.page,
+            null,
+            asks.sublist(from, math.min(from + _textsAtOnce, asks.length)),
+          ),
+        );
+      }
+      return PagesRead.rowsOf({
+        for (final file in files) file.path: ?texts[file.newBlob],
+      });
+    }, retry: (_, _) => null);
+
+/// How many files' texts one call asks for.
+const _textsAtOnce = 50;
+
+/// The path the review names the file at [path] of [folder] by.
+String _pathIn(String folder, String path) =>
+    folder.isEmpty ? path : '$folder/$path';
+
+/// A line Find found, of the file at [file]: as it [reads], where the words start
+/// in it, -1 for none, and whether it's in the code's type.
+typedef _LineFound = ({
+  String file,
+  int line,
+  String reads,
+  int start,
+  bool code,
+});
 
 /// A thread's lines as Go to names them: where they stand, or, [outdated],
 /// as they were written.

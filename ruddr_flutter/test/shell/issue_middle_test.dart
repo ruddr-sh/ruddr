@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/shell/issue_glance.dart'
     show IssueBox, IssueHeadline;
-import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show PageMargin, issueNoteLabel;
+import 'package:ruddr_flutter/src/shell/page_pane.dart' show PageMargin;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show noteWordsLabel;
 
 import '../support/captures.dart' show desktopDrawing;
 import '../support/issue_threads.dart';
@@ -121,7 +122,7 @@ void main() {
         await dragOver(tester, commentText, 'socket path is too long');
         await settle(tester);
 
-        await tester.tap(inBar(issueNoteLabel));
+        await tester.tap(inBar(noteWordsLabel));
         await tester.pump();
         final starts = await startsAsItMoves(tester);
 

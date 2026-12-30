@@ -4749,7 +4749,7 @@ final class ServerBackend implements Backend {
   @override
   Future<Map<String, String>> reviewCommitTexts(
     PageId page,
-    String commit,
+    String? commit,
     List<String> blobs,
   ) async => {
     for (final text in await _api.reviewTexts(
@@ -4758,6 +4758,55 @@ final class ServerBackend implements Backend {
       commit: commit,
     ))
       text.blob: text.text,
+  };
+
+  @override
+  Future<ReviewLinked?> reviewLinked(
+    PageId page,
+    String from,
+    String at,
+    String address,
+  ) async => switch (await _api.reviewLinked(page.value, from, at, address)) {
+    wire.ReviewLinked(:final path, :final heading, :final text) => (
+      path: path,
+      heading: heading,
+      text: text,
+    ),
+    null => null,
+  };
+
+  @override
+  Future<ReviewPicture?> reviewPicture(
+    PageId page,
+    String from,
+    String at,
+    String address, {
+    String? has,
+  }) async => switch (await _api.reviewPicture(
+    page.value,
+    from,
+    at,
+    address,
+    has: has,
+  )) {
+    wire.ReviewPicture(
+      :final path,
+      :final blob,
+      :final type,
+      :final size,
+      :final bytes,
+    ) =>
+      (
+        path: path,
+        blob: blob,
+        type: type,
+        size: size,
+        bytes: switch (bytes) {
+          final bytes? => Uint8List.sublistView(bytes),
+          null => null,
+        },
+      ),
+    null => null,
   };
 
   @override

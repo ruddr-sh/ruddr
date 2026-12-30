@@ -329,8 +329,13 @@ class ReviewCardOpen extends Notifier<ReviewCard?> {
   /// [box], begun on lines of a text that hadn't come, notes them as [text]
   /// reads them, now that it's here (A639).
   void reads(ReviewNoteBox box, List<String> text) {
-    if (box._on case NoteOn(noted: null, :final lines, :final at)) {
-      box._on = NoteOn.of(lines, at: at, text: text);
+    if (box._on case NoteOn(
+      noted: null,
+      :final lines,
+      :final at,
+      :final words,
+    )) {
+      box._on = NoteOn.of(lines, at: at, text: text, words: words);
       if (state == box) _keepsOn();
     }
   }

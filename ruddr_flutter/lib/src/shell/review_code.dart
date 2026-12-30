@@ -64,6 +64,8 @@ import 'on_its_way.dart'
         ViewWait,
         useOnItsWay;
 import 'page_blocks.dart';
+import 'page_links.dart' show PageLinkTap;
+import 'page_selection.dart';
 import 'review_state.dart';
 import 'window_keys.dart' show Keys;
 import '../widgets/primary_key.dart';
@@ -120,6 +122,23 @@ const _gutterEnd = (_boxColumn + _numberColumn + _signColumn) * codeScale;
 double _gutterEndOf(CodeRow? row) =>
     row is CodeBlock ? CodeGutter.page.textStart * codeScale : _gutterEnd;
 
+/// What stands [around] a code's [rows], a sliver by its [key], in its one
+/// scroll, the rows' pages alone selected; none with nothing around them.
+List<Widget>? _around(
+  List<Widget> Function(Widget rows)? around,
+  Key key,
+  Widget rows,
+) => around == null
+    ? null
+    : [
+        for (final sliver in around(
+          PagesAmongOthers(
+            child: KeyedSubtree(key: key, child: rows),
+          ),
+        ))
+          NoPagesIn(child: sliver),
+      ];
+
 /// [child], a row of the code, drawn at the code's real size inside the
 /// window's zoom ([codeScale]): laid out in its own pixels, in the window's
 /// points the list gives its row.
@@ -156,6 +175,13 @@ sealed class CodeRow {
   /// Where it stands among the rows growing open with it, or folding back,
   /// from a fold's divider; none for one that stands.
   CodeOpens? get opens => null;
+
+  /// The changes of whose box a Markdown file's page runs a bar past it, while
+  /// one of them is in front of you: from the first block they change to the
+  /// last, and what stands between (design page 143's `.now`). None for what
+  /// they only have around them, nor for a row of the code.
+  List<ReviewChange> get barred => const [];
+  bool isBarredFor(String? change) => barred.any((each) => each.id == change);
 }
 
 /// A file's head in a lens over several files (`.sec-h`): its name and how
@@ -1149,6 +1175,7 @@ final class CodeLine extends CodeRow {
     this.inset = EdgeInsets.zero,
     this.corners = BorderRadius.zero,
     this.onPage = false,
+    this.barred = const [],
   }) : assert(folding == null || opens == null);
 
   final ReviewChange? change;
@@ -1167,6 +1194,8 @@ final class CodeLine extends CodeRow {
   /// Whether it stands among a Markdown file's blocks ([CodeBlock]), as what a
   /// page can't draw does: it wraps, whether its pane's lines do or not.
   final bool onPage;
+  @override
+  final List<ReviewChange> barred;
 
   /// In how many places of the review the same change as its change's
   /// stands (S201; [ReviewChange.same]), on its change's first line, whose
@@ -1268,6 +1297,7 @@ final class CodeBlock extends CodeRow {
     this.saysShow = false,
     this.saysHide = false,
     this.same,
+    this.barred = const [],
   }) : assert(folding == null || opens == null);
 
   final PageChange page;
@@ -1286,8 +1316,10 @@ final class CodeBlock extends CodeRow {
   final List<ReviewChange> boxed;
   bool get first => boxed.isNotEmpty;
 
-  /// Whether it's in [change], by its id, and whether its box marks that one.
-  bool isOf(String? change) => changes.any((each) => each.id == change);
+  @override
+  final List<ReviewChange> barred;
+
+  /// Whether its box marks [change], by its id.
   bool marks(String? change) => boxed.any((each) => each.id == change);
   final bool marked;
   final bool accepted;
@@ -2243,6 +2275,9 @@ void _changeOnPage(
         );
   final stays = showsAt >= 0;
   final boxAt = accepted && stays ? showsAt : box;
+  // One of blank lines alone changes no block: its bar is beside its box's.
+  final barsFrom = parts.indexWhere((part) => part.stands.changed);
+  final barsTo = parts.lastIndexWhere((part) => part.stands.changed);
   final lines = parts.any((part) => part.block.written)
       ? {for (final change in boxed) ..._PageRows._placesOf(change)}
       : const <(CodeSide, int), ReviewLine>{};
@@ -2257,6 +2292,7 @@ void _changeOnPage(
       continue;
     }
     final first = boxes && at == boxAt;
+    final barred = barsFrom < 0 ? at == box : at >= barsFrom && at <= barsTo;
     final divider = gone && !stays && folding != null && !divided;
     if (gone) divided = true;
     if (part.block.written) {
@@ -2282,6 +2318,7 @@ void _changeOnPage(
               : null,
           same: first ? same : null,
           onPage: true,
+          barred: barred ? boxed : const [],
         ),
       );
       continue;
@@ -2305,6 +2342,7 @@ void _changeOnPage(
         saysShow: at == showsAt,
         saysHide: at == hidesAt,
         same: first ? same : null,
+        barred: barred ? boxed : const [],
       ),
     );
   }
@@ -3008,6 +3046,9 @@ class ReviewCode extends StatefulWidget {
     this.onShown,
     this.language = CodeLanguage.none,
     this.onName,
+    this.onPageLink,
+    this.onNoteWords,
+    this.quotes = const [],
     this.onLink,
     this.hoverOf,
     this.peekOf,
@@ -3109,6 +3150,17 @@ class ReviewCode extends StatefulWidget {
   /// A name of a line Ctrl+hover shows as a link, which a click would open
   /// with [onName] (A129).
   final void Function(CodeLine row, CodeToken name)? onLink;
+
+  /// A click on a link of a Markdown file's page.
+  final PageLinkTap? onPageLink;
+
+  /// Starts a note on words selected of a page, on the lines they're in; none
+  /// where [onNote] is none (A706).
+  final ValueChanged<PageQuoted>? onNoteWords;
+
+  /// The words of its pages that a note open is on, or a new one, which stay
+  /// marked.
+  final List<PageQuoted> quotes;
 
   /// What a name's language says of it, which resting on it shows.
   final Future<String?> Function(CodeLine row, CodeToken name)? hoverOf;
@@ -3523,28 +3575,30 @@ Future<void> goToCodeRow(
   if (!scroll.hasClients) return;
   final index = key.indexIn(layout);
   if (index == null) return;
-  final position = scroll.position;
-  final tall = position.viewportDimension;
+  final from = scroll.position;
+  final tall = from.viewportDimension;
   layout.measureAround(index, tall);
   final down = alignment * tall + offset;
   var at = index;
-  // Where the view's top lands for the row as it stands now.
-  double landing() {
+  // Where the top of the view, scrolled by [position], lands for the row as it
+  // stands now. Each frame reads the position anew: the code's view moves into
+  // a selection as its file comes to read as its page, which gives the scroll
+  // another position, and lets this one go.
+  double landing(ScrollPosition position) {
     at = key.indexIn(layout) ?? at;
     return layout
         .scrollFor(at, lands?.call(at) ?? down)
         .clamp(position.minScrollExtent, layout.reach(position));
   }
 
-  if (glide > Duration.zero && position is ScrollActivityDelegate) {
-    final to = landing();
-    final from = position.pixels;
-    if ((to - from).abs() > jumpsFrom) {
-      position.jumpTo(
-        to > from ? to - Motion.landingGlide : to + Motion.landingGlide,
+  if (glide > Duration.zero && from is ScrollActivityDelegate) {
+    final to = landing(from);
+    if ((to - from.pixels).abs() > jumpsFrom) {
+      from.jumpTo(
+        to > from.pixels ? to - Motion.landingGlide : to + Motion.landingGlide,
       );
     }
-    if (!await _glide(position, landing, glide, leaps: lands != null)) return;
+    if (!await _glide(from, landing, glide, leaps: lands != null)) return;
   }
   double? landed;
   for (var pass = 0; pass <= _landsAgain; pass++) {
@@ -3554,7 +3608,8 @@ Future<void> goToCodeRow(
     // lets it, and the rows take it the rest of the way as they're laid out,
     // as a file's that just opened, never past its end, where a scroll that
     // springs back would end as they're laid out.
-    final to = landing();
+    final position = scroll.position;
+    final to = landing(position);
     if (landed != null && (to - landed).abs() < .5) return;
     landed = to;
     position.jumpTo(
@@ -3584,13 +3639,13 @@ const _landsAgain = 2;
 /// false where a scroll of yours, or another, stopped it first.
 Future<bool> _glide(
   ScrollPosition position,
-  double Function() landing,
+  double Function(ScrollPosition position) landing,
   Duration over, {
   bool leaps = false,
 }) {
   final done = Completer<bool>();
   final tall = position.viewportDimension;
-  final to = landing();
+  final to = landing(position);
   final from = position.pixels;
   // From further than two views, a view short of it first, as the code's
   // list did, so that a glide builds no more than a view's rows.
@@ -3600,7 +3655,7 @@ Future<bool> _glide(
   position.beginActivity(
     _CodeGlide(
       position as ScrollActivityDelegate,
-      position: position,
+      vsync: position.context.vsync,
       landing: landing,
       over: over,
       leaps: leaps,
@@ -3624,18 +3679,19 @@ Future<bool> _glide(
 class _CodeGlide extends ScrollActivity {
   _CodeGlide(
     super.delegate, {
-    required this.position,
+    required TickerProvider vsync,
     required this.landing,
     required this.over,
     required this.leaps,
     required this.direction,
     required this.done,
   }) {
-    _ticker = position.context.vsync.createTicker(_tick)..start();
+    _ticker = vsync.createTicker(_tick)..start();
   }
 
-  final ScrollPosition position;
-  final double Function() landing;
+  /// The view's position now, which takes the glide over from one that goes.
+  ScrollPosition get position => delegate as ScrollPosition;
+  final double Function(ScrollPosition position) landing;
   final Duration over;
   final bool leaps;
   double direction;
@@ -3648,7 +3704,7 @@ class _CodeGlide extends ScrollActivity {
   var _landed = false;
 
   void _tick(Duration elapsed) {
-    final to = landing();
+    final to = landing(position);
     final t = math.min(1.0, elapsed.inMicroseconds / over.inMicroseconds);
     final curved = Motion.curve.transform(t);
     var now = position.pixels;
@@ -3911,11 +3967,39 @@ class _ReviewCodeState extends State<ReviewCode>
   (TextScaler, double)? _advanced;
   (TextScaler, TextStyle, CodeEnds)? _endsMeasured;
 
+  /// The words selected of its pages, and where those of a note open stand.
+  late final _selection = PageSelection((row) => widget.layout.indexOf(row));
+  final _quotes = PageQuotes();
+
+  /// Its rows as they stand in its place, whichever holds them: its pages' words
+  /// selected, or, with no page among them, no words of theirs.
+  final _rowsKey = GlobalKey();
+  final _sliverKey = GlobalKey();
+  final _pages = PagesAmong();
+
+  /// Whether [event]'s press goes down on a page's words, past the gutter.
+  bool _onWords(PointerDownEvent event) => switch (_pressedRow(event)) {
+    final CodeBlock row => _inRows(event.localPosition).dx >= _gutterEndOf(row),
+    _ => false,
+  };
+
+  bool _inCard(PointerDownEvent event) => _pressedRow(event) is CodeThread;
+
+  CodeRow? _pressedRow(PointerDownEvent event) {
+    final at = event.localPosition;
+    final index = _underKept(at) ? null : _rowAt(at.dy);
+    return index == null ? null : widget.layout.rows[index];
+  }
+
+  /// What Ctrl C copies before the cursor's line: a page's words selected.
+  String? _copiedWords() => _selection.copied;
+
   @override
   void initState() {
     super.initState();
     _clock = CodeClock(this);
     _came = WrittenCame(this);
+    widget.cursor?.words = _copiedWords;
     widget.scroll.addListener(_scrolled);
     _sideways.addListener(_scrolled);
     widget.layout.addListener(_laid);
@@ -3930,8 +4014,12 @@ class _ReviewCodeState extends State<ReviewCode>
     super.didUpdateWidget(oldWidget);
     _came.moved(oldWidget.written, widget.written, Motion.of(context));
     if (oldWidget.cursor != widget.cursor) {
-      oldWidget.cursor?.removeListener(_cursorMoved);
-      widget.cursor?.addListener(_cursorMoved);
+      oldWidget.cursor
+        ?..removeListener(_cursorMoved)
+        ..words = null;
+      widget.cursor
+        ?..addListener(_cursorMoved)
+        ..words = _copiedWords;
     }
     if (oldWidget.focus != widget.focus) {
       oldWidget.focus?.removeListener(_focusMoved);
@@ -3970,6 +4058,7 @@ class _ReviewCodeState extends State<ReviewCode>
     widget.layout.removeListener(_laid);
     widget.popups.removeListener(_popped);
     widget.cursor?.removeListener(_cursorMoved);
+    if (widget.cursor?.words == _copiedWords) widget.cursor?.words = null;
     widget.focus?.removeListener(_focusMoved);
     HardwareKeyboard.instance.removeHandler(_keyed);
     _sideways.dispose();
@@ -3996,7 +4085,14 @@ class _ReviewCodeState extends State<ReviewCode>
   /// cursor builds nothing, as a review given the window takes the keys
   /// (A353).
   void _focusMoved() {
-    if (mounted && _cursorNow != null) setState(() {});
+    if (!mounted) return;
+    // A page's words selected go with the keys, as Flutter's selection does
+    // with its own, but as you leave the app's window for another.
+    if (!(widget.focus?.hasFocus ?? true) &&
+        SchedulerBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _selection.clear();
+    }
+    if (_cursorNow != null) setState(() {});
   }
 
   /// Scrolls the cursor's line into sight, under the kept scopes and over
@@ -4118,6 +4214,7 @@ class _ReviewCodeState extends State<ReviewCode>
         palette: Palette.of(context),
         scaler: scaler,
         ends: _endsAt(scaler, DefaultTextStyle.of(context).style),
+        pictures: widget.layout.pictures,
       ),
     );
   }
@@ -4467,6 +4564,12 @@ class _ReviewCodeState extends State<ReviewCode>
     final local = _inRows(event.localPosition);
     _downAt = local;
     if (event.buttons != kPrimaryButton) return;
+    // A press off a page's words lets go of those selected; and what one with
+    // Ctrl held on them notes, before it lets go of them too.
+    _noted = primaryHeld() && _selection.isOn(event.position)
+        ? _selection.quoted
+        : null;
+    if (!_onWords(event)) _selection.clear();
     // With a new note's card open, Shift and a click on another line of
     // its change, in the gutter or past it, widen its lines to there as
     // the click ends, as a drag down the gutter takes its lines, and the
@@ -4656,11 +4759,22 @@ class _ReviewCodeState extends State<ReviewCode>
     _lineAction(row, widening: widening)?.call();
   }
 
+  /// The words selected that the last press went down on with Ctrl held; null
+  /// for one off them.
+  PageQuoted? _noted;
+
   /// A click on [row], a page's block, past its gutter: Ctrl+click, ⌘-click on
-  /// macOS, starts a note on its lines; any other does as on a line.
+  /// macOS, starts a note on the words selected, inside them, as on a page
+  /// (docs.md, *A note on words*), else on its lines; any other does as on a
+  /// line.
   void _tapBlock(CodeBlock row) {
     if (_dragged) return;
     if (primaryHeld()) {
+      if ((_noted, widget.onNoteWords) case (final on?, final onNote?)) {
+        _noted = null;
+        _selection.clear();
+        return onNote(on);
+      }
       if (linesOfRows([row], 0, 0) case final lines?) {
         widget.onNote?.call(lines);
       }
@@ -4993,6 +5107,7 @@ class _ReviewCodeState extends State<ReviewCode>
       faded: fadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
       front: (change != null && widget.front == change.id) || row.edited,
+      barred: row.isBarredFor(widget.front),
       ringed: _ringOf(row, palette),
       taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
       span: span,
@@ -5037,6 +5152,7 @@ class _ReviewCodeState extends State<ReviewCode>
           fadedIn(widget.bright, row, widget.written),
           _came.of(row.file.path),
           change != null && widget.front == change.id,
+          row.isBarredFor(widget.front),
           _ringOf(row, palette),
           isIn(row, taken) ? widget.takenKind : null,
           _tokensOf(row),
@@ -5061,12 +5177,14 @@ class _ReviewCodeState extends State<ReviewCode>
           change == null ? null : widget.diffOf?.call(change),
           blockFadedIn(widget.bright, row, widget.written),
           _came.of(row.file.path),
-          row.isOf(widget.front),
+          row.isBarredFor(widget.front),
           row.marks(widget.front),
           _ringOf(row, palette),
           isIn(row, taken) ? widget.takenKind : null,
           widget.layout.page,
           widget.layout.across,
+          _quotes.on(widget.layout.rows, widget.quotes)[row.id],
+          widget.layout.pictures?.drawnFrom(row),
         );
       // Its place draws it, as it stands each time the code builds.
       case CodePeek() || CodeAside():
@@ -5143,13 +5261,19 @@ class _ReviewCodeState extends State<ReviewCode>
       ),
       faded: blockFadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
-      front: row.isOf(widget.front),
       boxInFront: row.marks(widget.front),
+      barred: row.isBarredFor(widget.front),
       ringed: _ringOf(row, palette),
       taken: isIn(row, taken) ? kindColourOf(widget.takenKind, palette) : null,
       under: _under,
       notes: widget.onNote != null,
+      selection: _selection,
+      quotes: _quotes.on(widget.layout.rows, widget.quotes)[row.id],
       onMark: (marked) => widget.onMark(change!, marked),
+      // Ctrl+click notes the block, on a link of it too.
+      onLink: (side, address) => primaryHeld()
+          ? _tapBlock(row)
+          : widget.onPageLink?.call(row, side, address),
       onTap: () => _tapBlock(row),
       onActivate: _blockAction(row) == null
           ? null
@@ -5348,14 +5472,22 @@ class _ReviewCodeState extends State<ReviewCode>
   /// while it holds the focus, so that its words, its focus and its caret
   /// stay as the code scrolls it away (A317); any other row holds nothing
   /// of its own, and is built again as it comes back.
-  Widget _listed(int index, CodeRow row, Widget built) {
-    final thread = row is CodeThread;
+  ///
+  /// A page's block stays built too, while it holds some of what's selected
+  /// ([SelectionLines.keeps]); any other row's words are no part of it.
+  Widget _listed(int index, CodeRow row, Widget built, {required bool pages}) {
+    final keeps = row is CodeThread || row is CodeBlock;
     final listed = IndexedSemantics(
-      key: thread ? null : built.key,
+      key: keeps ? null : built.key,
       index: index,
-      child: RepaintBoundary(child: built),
+      child: RepaintBoundary(
+        // A thread's either way, so that its box stays as a page comes or goes.
+        child: row is CodeThread || (pages && row is! CodeBlock)
+            ? SelectionContainer.disabled(child: built)
+            : built,
+      ),
     );
-    return thread ? AutomaticKeepAlive(key: built.key, child: listed) : listed;
+    return keeps ? AutomaticKeepAlive(key: built.key, child: listed) : listed;
   }
 
   /// How tall the code's pane stands, as it was last laid out.
@@ -5376,6 +5508,17 @@ class _ReviewCodeState extends State<ReviewCode>
       WidgetsBinding.instance.addPostFrameCallback((_) => popups.putTipAway());
     }
     _cursorNow = _cursorIn();
+    final pages = _pages.among(rows);
+    Widget selected(Widget code) => pages
+        ? PageWordsSelected(
+            selection: _selection,
+            onWords: _onWords,
+            inCard: _inCard,
+            onNote: widget.onNoteWords,
+            keys: widget.focus,
+            child: code,
+          )
+        : Unselected(child: code);
     return Semantics(
       container: true,
       label: "The review's code",
@@ -5396,10 +5539,11 @@ class _ReviewCodeState extends State<ReviewCode>
                 : SystemMouseCursors.click,
             child: Stack(
               children: [
-                Unselected(
+                selected(
                   // Its lines wrap at its width, worked out as it's laid out
                   // at one, before its rows are.
-                  child: LayoutBuilder(
+                  LayoutBuilder(
+                    key: _rowsKey,
                     builder: (context, room) {
                       _wrapAt(room.maxWidth - widget.indent.horizontal);
                       _endCursor();
@@ -5425,6 +5569,7 @@ class _ReviewCodeState extends State<ReviewCode>
                                   index,
                                   rows[index],
                                   _builtRow(rows[index], taken, palette),
+                                  pages: pages,
                                 );
                               },
                               childCount: rows.length,
@@ -5447,7 +5592,7 @@ class _ReviewCodeState extends State<ReviewCode>
                         controller: widget.scroll,
                         semanticChildCount: rows.length,
                         slivers:
-                            widget.around?.call(code) ??
+                            _around(widget.around, _sliverKey, code) ??
                             [code, CodeRoomPast(layout)],
                       );
                       // Its lines unwrapped, it scrolls sideways as far as its
@@ -6873,6 +7018,7 @@ class ReviewLineRow extends HookWidget {
     required this.faded,
     this.fading = kAlwaysCompleteAnimation,
     required this.front,
+    this.barred = false,
     required this.ringed,
     required this.taken,
     required this.span,
@@ -6903,6 +7049,10 @@ class ReviewLineRow extends HookWidget {
   /// How far its lens's fade has come ([LinePaint.fading]).
   final Animation<double> fading;
   final bool front;
+
+  /// Whether a bar runs down its gutter, as down a Markdown file's page's blocks
+  /// about it ([CodeRow.barred]).
+  final bool barred;
 
   /// The colour its ring stands in at the gutter's edge, as a thread's
   /// lines are ringed (`.cl.ring > .no`): its thread's kind's in a review
@@ -7051,6 +7201,7 @@ class ReviewLineRow extends HookWidget {
         ),
         null => null,
       },
+      bar: barred ? palette.ink3 : null,
       light: light,
       faded: faded,
       fading: fading,
@@ -7378,6 +7529,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     this.plussed = false,
     this.over = 0,
     this.block,
+    this.selects = false,
     this.onTap,
     this.onDown,
     this.onActivate,
@@ -7392,6 +7544,12 @@ class LinePaint extends MultiChildRenderObjectWidget {
   /// [LineBlock.tall], its one text as tall as it; and its first line, which
   /// its box, its sign and its + stand level with. None for a line.
   final LineBlock? block;
+
+  /// Whether its words are selected around it, as a page's block's: its tap is
+  /// then the pointer's going down and up on it, heard beside the gestures and
+  /// not among them, where it would take a double click's first click, and the
+  /// word it selects, from the selection.
+  final bool selects;
 
   final Color? ground;
   final TextSpan number;
@@ -7432,8 +7590,8 @@ class LinePaint extends MultiChildRenderObjectWidget {
   /// Its gutter's columns and its rows' height, as its device draws them.
   final CodeGutter gutter;
 
-  /// The bar down its gutter's end, as the phone's lines of a thread of
-  /// yours have it; none for none.
+  /// The bar down its gutter, as the phone's lines of a thread of yours have it,
+  /// and a Markdown file's page beside the change in front of you; none for none.
   final Color? bar;
 
   /// The edges over and under it while the cursor stands on it (A152;
@@ -7508,6 +7666,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
     plussed: plussed,
     over: over,
     block: block,
+    selects: selects,
     onTap: onTap,
     onDown: onDown,
     onActivate: onActivate,
@@ -7527,6 +7686,7 @@ class LinePaint extends MultiChildRenderObjectWidget {
         ..plussed = plussed
         ..over = over
         ..block = block
+        ..selects = selects
         ..onTap = onTap
         ..onDown = onDown
         ..onActivate = onActivate
@@ -7564,15 +7724,18 @@ typedef LineBlock = ({double tall, double first, double line});
 class _LineSlot extends ContainerBoxParentData<RenderBox> {}
 
 /// The pointer on a line, which [presses] it but on its +, whose press is
-/// the gutter's.
+/// the gutter's; on what of it takes a press of its own, [taken], as a link, a
+/// box or a button.
 class _LineHit extends BoxHitTestEntry {
   _LineHit(
     RenderCodeLine super.target,
     super.localPosition, {
     required this.presses,
+    required this.taken,
   });
 
   final bool presses;
+  final bool taken;
 }
 
 /// A line's gutter and rows as its device draws them ([RenderCodeLine]),
@@ -7625,7 +7788,8 @@ class CodeGutter {
     end: 12,
   );
 
-  /// The desktop's (`.cl`), at the review's real size ([codeScale]).
+  /// The desktop's (`.cl`), at the review's real size ([codeScale]). Its bar, on
+  /// what a Markdown file's page can't draw, stands where [page]'s does.
   static const desktop = CodeGutter._(
     boxFrom: 0,
     box: _boxColumn,
@@ -7634,6 +7798,8 @@ class CodeGutter {
     sign: _signColumn,
     row: codeLinePixels,
     end: RenderCodeLine.textEnd,
+    barWide: 1.4,
+    barPast: 20,
   );
 
   /// The phone's (`.pcode .cl`, `.g`), at its own size.
@@ -7726,6 +7892,7 @@ class RenderCodeLine extends RenderBox
     this._plussed = false,
     this._over = 0,
     this._block,
+    this.selects = false,
     this.onTap,
     this.onDown,
     this._onActivate,
@@ -8012,6 +8179,8 @@ class RenderCodeLine extends RenderBox
     null => (_gutter.row - tall) / 2,
   };
 
+  /// [LinePaint.selects].
+  bool selects;
   VoidCallback? onTap;
   PointerDownEventListener? onDown;
 
@@ -8178,14 +8347,23 @@ class RenderCodeLine extends RenderBox
     if (!size.contains(position)) return false;
     final plus = _parts.plus;
     var onPlus = false;
+    var taken = false;
     for (var child = lastChild; child != null; child = childBefore(child)) {
+      final before = result.path.length;
       if (!_hitsIn(child, result, position)) continue;
       onPlus = child == plus;
+      taken = selects && result.path.skip(before).any(_takesPress);
       break;
     }
-    result.add(_LineHit(this, position, presses: !onPlus));
+    result.add(_LineHit(this, position, presses: !onPlus, taken: taken));
     return !letsThrough;
   }
+
+  static bool _takesPress(HitTestEntry entry) => switch (entry.target) {
+    TextSpan(:final recognizer) => recognizer != null,
+    RenderPointerListener(:final onPointerDown) => onPointerDown != null,
+    _ => false,
+  };
 
   bool _hitsIn(RenderBox child, BoxHitTestResult result, Offset position) {
     final at = (child.parentData! as _LineSlot).offset;
@@ -8214,15 +8392,38 @@ class RenderCodeLine extends RenderBox
   @override
   void handleEvent(PointerEvent event, HitTestEntry entry) {
     assert(debugHandleEvent(event, entry));
+    if (selects && event is! PointerDownEvent) return _pressGoesOn(event);
     if (event is! PointerDownEvent) return;
     if (entry is! _LineHit || !entry.presses) return;
-    if (onTap != null) {
+    if (selects) {
+      _press = entry.taken || event.buttons != kPrimaryButton ? null : event;
+    } else if (onTap != null) {
       (_tap ??= TapGestureRecognizer(debugOwner: this)
             ..onTap = (() => onTap?.call())
             ..gestureSettings = _gestures)
           .addPointer(event);
     }
     onDown?.call(event);
+  }
+
+  /// The press that may be its tap, while it [selects].
+  PointerDownEvent? _press;
+
+  /// Its tap as its press lifts where it went down.
+  void _pressGoesOn(PointerEvent event) {
+    final press = _press;
+    if (press == null || event.pointer != press.pointer) return;
+    switch (event) {
+      case PointerMoveEvent()
+          when (event.position - press.position).distance <=
+              computeHitSlop(event.kind, _gestures):
+        return;
+      case PointerUpEvent():
+        _press = null;
+        onTap?.call();
+      case _:
+        _press = null;
+    }
   }
 
   final _zoomLayer = LayerHandle<TransformLayer>();
@@ -10059,6 +10260,9 @@ class ReviewPhoneCode extends StatefulWidget {
     required this.onNote,
     required this.onThread,
     required this.onOpen,
+    this.onPageLink,
+    this.onNoteWords,
+    this.quotes = const [],
     this.onDiff,
     this.front,
     this.bright,
@@ -10084,6 +10288,13 @@ class ReviewPhoneCode extends StatefulWidget {
     this.sheetTop,
     this.replyOn,
   });
+
+  /// A tap on a link of a Markdown file's page.
+  final PageLinkTap? onPageLink;
+
+  /// [ReviewCode.onNoteWords] and [ReviewCode.quotes].
+  final ValueChanged<PageQuoted>? onNoteWords;
+  final List<PageQuoted> quotes;
 
   /// How far down its view what its place pins over its lines reaches now,
   /// as the commit's header and its open file's row in History: a finger
@@ -10247,6 +10458,25 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   CodeGutter _gutter = CodeGutter.phone;
   CodeGutter _pageGutter = CodeGutter.phonePage;
 
+  /// The words selected of its pages, where those of a note open stand, and its
+  /// rows whichever holds them, as the desktop's.
+  late final _selection = PageSelection((row) => widget.layout.indexOf(row));
+  final _quotes = PageQuotes();
+  final _rowsKey = GlobalKey();
+  final _sliverKey = GlobalKey();
+  final _pages = PagesAmong();
+
+  /// Whether [event]'s press went down on a page's block, as its row told.
+  bool _onWords(PointerDownEvent event) => switch (_pressed) {
+    (final pointer, final row) when pointer == event.pointer => switch (widget
+        .layout
+        .indexOf(row)) {
+      final index? => widget.layout.rows[index] is CodeBlock,
+      null => false,
+    },
+    _ => false,
+  };
+
   @override
   void initState() {
     super.initState();
@@ -10293,6 +10523,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
 
   @override
   void dispose() {
+    _tapped?.cancel();
     widget.layout.removeListener(_laid);
     widget.scroll.removeListener(viewed);
     widget.sheetTop?.removeListener(_sheetMoved);
@@ -10470,7 +10701,9 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       widget.onNote == null,
       widget.layout.page,
       widget.layout.across,
+      _quotes.on(widget.layout.rows, widget.quotes)[row.id],
       palette,
+      widget.layout.pictures?.drawnFrom(row),
     );
   }
 
@@ -10637,20 +10870,36 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
       ),
       faded: blockFadedIn(widget.bright, row, widget.written),
       fading: _came.of(row.file.path),
-      front: row.isOf(widget.front),
       boxInFront: row.marks(widget.front),
       barred: thread != null,
       stoodOn: widget.cursor?.at?.row == row.id,
       ringed: null,
       taken: _takes(row) ? kindColourOf(widget.takenKind, palette) : null,
       onMark: (marked) => widget.onMark(change!, marked),
-      onTap: open,
+      selection: _selection,
+      quotes: _quotes.on(widget.layout.rows, widget.quotes)[row.id],
+      onLink: (side, address) => widget.onPageLink?.call(row, side, address),
+      onTap: thread == null ? null : () => _tapNoted(thread),
       onActivate: open,
       onDown: (event) => _pressed = (event.pointer, row.id),
       onHold: widget.onNote == null || lines == null
           ? null
           : () => widget.onNote?.call(lines),
     );
+  }
+
+  /// A tap on a page's block that waits to be no double tap's first, which the
+  /// next press anywhere on the code takes back, a scroll's too.
+  Timer? _tapped;
+
+  /// A tap on a block that holds [thread], which opens it once no second tap
+  /// can make it a double tap, which selects a word; none for the finger that
+  /// held the block, or that let go of words selected.
+  void _tapNoted(String thread) {
+    if (_held != null || _selection.copied != null) return;
+    _tapped = Timer(kDoubleTapTimeout, () {
+      if (mounted && _selection.copied == null) widget.onThread(thread);
+    });
   }
 
   Widget _lineOf(CodeLine row, double column, Palette palette, {Widget? over}) {
@@ -10731,13 +10980,22 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
     final layout = widget.layout;
     final across = widget.across;
     final gutter = _gutter;
+    Widget selected(Widget code) => _pages.among(layout.rows)
+        ? PageWordsSelected(
+            selection: _selection,
+            onWords: _onWords,
+            onNote: widget.onNoteWords,
+            child: code,
+          )
+        : Unselected(child: code);
     return Semantics(
       container: true,
       label: "The review's code",
-      child: Unselected(
+      child: selected(
         // Its lines wrap at its width, past the gutter, worked out as it's
         // laid out at one, before its rows are, as the desktop's.
-        child: ColoredBox(
+        ColoredBox(
+          key: _rowsKey,
           color: widget.ground,
           child: LayoutBuilder(
             builder: (context, room) {
@@ -10769,6 +11027,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   ends: ends,
                   gutter: _pageGutter,
                   zoom: 1,
+                  pictures: widget.layout.pictures,
                 ),
               );
               listBuilt(room.maxHeight);
@@ -10799,21 +11058,26 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
                   },
                   onHeld: (lines) => setState(() => _held = lines),
                   onNote: widget.onNote,
-                  child: NotificationListener<ScrollNotification>(
-                    onNotification: _scrolled,
-                    child: CodeRestsOn(
-                      layout: layout,
-                      child: CustomScrollView(
-                        controller: widget.scroll,
-                        semanticChildCount: rows.length,
-                        slivers:
-                            widget.around?.call(
-                              _rowsSliver(rows, column, palette),
-                            ) ??
-                            [
-                              _rowsSliver(rows, column, palette),
-                              CodeRoomPast(layout, covered: _covered),
-                            ],
+                  child: Listener(
+                    onPointerDown: (_) => _tapped?.cancel(),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _scrolled,
+                      child: CodeRestsOn(
+                        layout: layout,
+                        child: CustomScrollView(
+                          controller: widget.scroll,
+                          semanticChildCount: rows.length,
+                          slivers:
+                              _around(
+                                widget.around,
+                                _sliverKey,
+                                _rowsSliver(rows, column, palette),
+                              ) ??
+                              [
+                                _rowsSliver(rows, column, palette),
+                                CodeRoomPast(layout, covered: _covered),
+                              ],
+                        ),
                       ),
                     ),
                   ),
@@ -10830,6 +11094,7 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
   /// type, under the room over its first and over its last.
   Widget _rowsSliver(List<CodeRow> rows, double column, Palette palette) {
     final layout = widget.layout;
+    final pages = _pages.among(rows);
     return SliverPadding(
       padding: EdgeInsets.only(
         top: layout.metrics.top,
@@ -10843,11 +11108,21 @@ class _ReviewPhoneCodeState extends State<ReviewPhoneCode>
             widget.onShown?.call(row.file.path);
             // As the desktop's list holds each, none of them holding anything
             // of its own to stay built for.
-            return IndexedSemantics(
+            final listed = IndexedSemantics(
               key: ValueKey<Object>(row.id),
               index: index,
-              child: RepaintBoundary(child: _builtRow(row, column, palette)),
+              child: RepaintBoundary(
+                child: pages && row is! CodeBlock
+                    ? SelectionContainer.disabled(
+                        child: _builtRow(row, column, palette),
+                      )
+                    : _builtRow(row, column, palette),
+              ),
             );
+            // A block stays built while it holds some of what's selected.
+            return row is CodeBlock
+                ? AutomaticKeepAlive(key: listed.key, child: listed)
+                : listed;
           },
           childCount: rows.length,
           addAutomaticKeepAlives: false,

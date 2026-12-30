@@ -1460,6 +1460,13 @@ Finder get phoneCode => inReview(find.byType(ReviewPhoneCode));
 Finder inPhoneCode(Finder finder) =>
     descendant(of: phoneCode, matching: finder);
 
+/// The head of the file at [path] in the phone's code, over its lines.
+Finder phoneFileHeadAt(String path) => inPhoneCode(
+  find.byWidgetPredicate(
+    (widget) => widget is ReviewHeadRow && widget.head.file.path == path,
+  ),
+);
+
 /// The change's box on the phone's line reading [text], its change's first.
 Finder phoneBoxOn(String text) => descendant(
   of: phoneLine(text),

@@ -58,6 +58,11 @@ class CodeCursor extends ChangeNotifier {
   CodeCaret? get at => _at;
   CodeCaret? get anchor => _anchor;
 
+  /// The words selected of a Markdown file's page in the code, which have no
+  /// line for the cursor: Ctrl C copies them while there are any. None in a code
+  /// that draws no page.
+  String? Function()? words;
+
   /// Whether it selects anything.
   bool get selects => _anchor != null && _anchor != _at;
 
@@ -174,6 +179,7 @@ class CodeCursor extends ChangeNotifier {
   /// whole, its line break after it, as VS Code copies it. Each line is as its
   /// file's text reads it ([lineTextOf]), as Copy on the phone has it (A657).
   String? copiedIn(CodeLayout layout) {
+    if (words?.call() case final words?) return words;
     final rows = layout.rows;
     final range = rangeIn(layout);
     if (range == null) {

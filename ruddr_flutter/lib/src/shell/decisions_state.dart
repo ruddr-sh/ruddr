@@ -2465,6 +2465,23 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     return opened ? project : null;
   }
 
+  /// Opens [file], which a link on a page of project [file]'s review leads to
+  /// (A706): as a name in chat [chat]'s words does ([openNamed]), or, of a review
+  /// of no chat's, in the project's own Files; at [line], none for its start.
+  void openLinkedFile(ChatId? chat, FileIn file, {int? line}) {
+    if (chat != null) return openNamed(chat, file, line: line);
+    ref.opening(() {
+      final opened = ref
+          .read(railProvider.notifier)
+          .openProjectPage(file.project, ProjectPage.code);
+      if (!opened) return;
+      ref
+          .read(filesPlaceProvider(FilesOf(file.project)).notifier)
+          .openNamed(file, line: line);
+      ref.read(codeShowsProvider(file.project).notifier).show(CodeShows.files);
+    }, straight: true);
+  }
+
   /// Opens the project's Code at its Files on [lines], chat [chat]'s
   /// thread [thread]'s, its card focused, as Expand gives a chat's Files
   /// the window there (threads.md, *A thread on a file's lines says where

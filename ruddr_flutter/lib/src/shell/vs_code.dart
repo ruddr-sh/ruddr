@@ -49,22 +49,32 @@ Uri? reviewVsCodeLink(Review review, String path, int line) {
   if (path.startsWith('/')) {
     return vsCodeLink(path, line, distro: review.wslDistro);
   }
+  return switch (reviewFileOnDisk(review, path)) {
+    (:final folder, path: final inIt) => vsCodeLink(
+      fullPathOf(folder, inIt),
+      line,
+      distro: review.wslDistro,
+    ),
+    null => null,
+  };
+}
+
+/// Where the file [review] names [path] is on your PC: its folder's full path,
+/// and its path in it, by the folder as [reviewVsCodeLink] finds it. None while
+/// the server doesn't say.
+({String folder, String path})? reviewFileOnDisk(Review review, String path) {
   ReviewFolder? folder;
   for (final each in review.folders) {
     if (each.key.isEmpty || !path.startsWith('${each.key}/')) continue;
     if (folder == null || each.key.length > folder.key.length) folder = each;
   }
-  final String full;
-  if (folder?.path case final top?) {
-    full = fullPathOf(top, path.substring(folder!.key.length + 1));
-  } else if (review.path case final top?
-      when !review.ofTeam || folder == null) {
-    full = fullPathOf(top, path);
-  } else {
-    // A team's unit's file whose worktree the server doesn't say.
-    return null;
+  final inIt = folder == null ? path : path.substring(folder.key.length + 1);
+  if (folder?.path case final top?) return (folder: top, path: inIt);
+  if (review.path case final top? when !review.ofTeam || folder == null) {
+    return (folder: fullPathOf(top, folder?.key ?? ''), path: inIt);
   }
-  return vsCodeLink(full, line, distro: review.wslDistro);
+  // A team's unit's file whose worktree the server doesn't say.
+  return null;
 }
 
 /// Where [change] stands at its head: the first line it adds, else its

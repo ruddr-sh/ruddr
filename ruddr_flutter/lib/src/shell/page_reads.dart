@@ -225,6 +225,69 @@ class PagesRead extends ChangeNotifier {
     return _atOnce(ask) ? _readNow(ask) : _readApart(ask);
   }
 
+  /// Whether [file] has a page at its head for Find to look in: one [of] reads
+  /// as a page, once its text comes.
+  static bool finds(ReviewFile file) =>
+      _hasPage(file) &&
+      !file.folded &&
+      file.changes.isNotEmpty &&
+      file.newBlob != null &&
+      file.status != ReviewFileStatus.removed;
+
+  /// What the pages of [texts], each file's by its path, read as ([pageRowsOf]),
+  /// on another thread where they're long; none for one that can't be read as a
+  /// page.
+  static Future<Map<String, List<PageRow>>> rowsOf(
+    Map<String, String> texts,
+  ) async {
+    Map<String, List<PageRow>> read() => {
+      for (final MapEntry(key: path, value: text) in texts.entries)
+        path: ?_rowsIn(path, text),
+    };
+    final long = texts.values.fold(0, (sum, text) => sum + text.length);
+    if (CodeGrammar.shared.readsAtOnce(long)) return read();
+    try {
+      return await Isolate.run(read);
+    } on Object {
+      // No thread to read them on.
+      return read();
+    }
+  }
+
+  /// The line of [text], the file at [path]'s, whose heading a link names by
+  /// [anchor] ([headingLineIn]), read on another thread for a long one; null for
+  /// none, as in a file that's no Markdown. With [now], where it stands in what
+  /// the file reads since.
+  static Future<int?> headingLine(
+    String path,
+    String text,
+    String anchor, {
+    String? now,
+  }) async {
+    if (!readsAsPage(path)) return null;
+    final mdx = _isMdx(path);
+    int? read() => headingLineIn(text, anchor, mdx: mdx, now: now);
+    final length = math.max(text.length, now?.length ?? 0);
+    if (CodeGrammar.shared.readsAtOnce(length)) return read();
+    try {
+      return await Isolate.run(read);
+    } on Object {
+      // No thread to read it on.
+      return read();
+    }
+  }
+
+  static List<PageRow>? _rowsIn(String path, String text) {
+    try {
+      return pageRowsOf(text, mdx: _isMdx(path));
+    } on Object catch (error, trace) {
+      _told(error, trace);
+      return null;
+    }
+  }
+
+  static bool _isMdx(String path) => path.toLowerCase().endsWith('.mdx');
+
   static bool _hasPage(ReviewFile file) =>
       readsAsPage(file.path) && !file.binary;
 
@@ -238,7 +301,7 @@ class PagesRead extends ChangeNotifier {
     was: texts[CodeSide.base]?.join('\n'),
     now: texts[CodeSide.head]?.join('\n'),
     changes: pageLinesOf(file),
-    mdx: file.path.toLowerCase().endsWith('.mdx'),
+    mdx: _isMdx(file.path),
   );
 
   static bool _atOnce(_Ask ask) => CodeGrammar.shared.readsAtOnce(
@@ -255,18 +318,20 @@ class PagesRead extends ChangeNotifier {
       );
       return page == null ? null : (page: page);
     } on Object catch (error, trace) {
-      // Its lines, as one no page can be read from; what went wrong is said to
-      // the log, as any other of the app's.
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: trace,
-          context: ErrorDescription('while reading a Markdown file as a page'),
-        ),
-      );
+      _told(error, trace);
       return null;
     }
   }
+
+  /// A file reads as its lines, as one no page can be read from; what went wrong
+  /// is said to the log, as any other of the app's.
+  static void _told(Object error, StackTrace trace) => FlutterError.reportError(
+    FlutterErrorDetails(
+      exception: error,
+      stack: trace,
+      context: ErrorDescription('while reading a Markdown file as a page'),
+    ),
+  );
 
   static Future<PageRead?> _readApart(_Ask ask) async {
     try {

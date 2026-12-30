@@ -61,11 +61,26 @@ import 'search_engine.dart';
 /// A row, a chip or a button in it keeps its press and its words out of a
 /// selection (`Unselected`).
 class ReadSelection extends HookConsumerWidget {
-  const ReadSelection({super.key, this.chat, required this.child});
+  const ReadSelection({
+    super.key,
+    this.chat,
+    this.keys,
+    this.whole = true,
+    required this.child,
+  });
 
   /// The chat whose live page Search's results open as, when not the chat
   /// open.
   final ChatId? chat;
+
+  /// What holds the keys as you select in it, in its own place: the review's
+  /// code's, whose keys go on as its pages' words are selected. It copies what
+  /// is selected on Ctrl C, and lets go of it as it loses the keys.
+  final FocusNode? keys;
+
+  /// Whether the toolbar offers Select all: not in a review's code, of which
+  /// only what's near the view is built, for a selection to take.
+  final bool whole;
 
   final Widget child;
 
@@ -211,6 +226,11 @@ class ReadSelection extends HookConsumerWidget {
       ];
     }
 
+    List<ContextMenuButtonItem> offered(SelectableRegionState area) => [
+      for (final item in area.contextMenuButtonItems)
+        if (whole || item.type != ContextMenuButtonType.selectAll) item,
+    ];
+
     void search(SelectableRegionState area) {
       area.hideToolbar();
       searchSelected(
@@ -222,6 +242,7 @@ class ReadSelection extends HookConsumerWidget {
     }
 
     final focus = useMemoized(() => _ReadingFocus(onPhone), [onPhone]);
+    focus.keys = keys;
     useEffect(() => focus.dispose, [focus]);
     final selectionKey = useMemoized(GlobalKey<SelectionAreaState>.new);
     final area = _Quotables(
@@ -249,7 +270,7 @@ class ReadSelection extends HookConsumerWidget {
                   context,
                   area,
                   ownMenuItems(
-                    area.contextMenuButtonItems,
+                    offered(area),
                     first: [?thread],
                     last: [
                       ?searchItem(
@@ -264,7 +285,7 @@ class ReadSelection extends HookConsumerWidget {
                 anchors: area.contextMenuAnchors,
                 buttonItems: [
                   ...withSearch(
-                    area.contextMenuButtonItems,
+                    offered(area),
                     selected: selected.value,
                     onSearch: () => search(area),
                   ),
@@ -315,8 +336,12 @@ class _ReadingFocus extends FocusNode {
 
   final bool onPhone;
 
+  /// [ReadSelection.keys].
+  FocusNode? keys;
+
   @override
   void requestFocus([FocusNode? node]) {
+    if (keys case final keys?) return keys.requestFocus();
     final context = this.context;
     // The selection toolbar can work while the writer keeps focus and the
     // keyboard. The selection's own focus still serves its keys otherwise.
@@ -555,6 +580,7 @@ class Quotable {
     required this.label,
     String? onPhone,
     required this.glyph,
+    this.offered,
     required this.onQuote,
   }) : onPhone = onPhone ?? label;
 
@@ -564,8 +590,18 @@ class Quotable {
   /// What the phone's toolbar calls it: [label] unless given.
   final String onPhone;
   final GlyphData glyph;
+
+  /// Whether it's offered for the words selected now, as they can lie where
+  /// nothing can be on them; always, unless given.
+  final bool Function()? offered;
   final ValueChanged<QuotedWords> onQuote;
 }
+
+/// What a selection of an issue's words, or of a review's page's, offers to
+/// note them, on the desktop and on the phone's toolbar, whose acts are a word
+/// each.
+const noteWordsLabel = 'Note on these words';
+const noteWordsOnPhoneLabel = 'Note';
 
 /// The words [selected] holds as one of [messages] holds them all, with
 /// what holds them; null for words not all in one of them, or none.
@@ -577,10 +613,9 @@ class Quotable {
       if (message.held.words case final words?) (message, words),
   ];
   return switch (holding) {
-    [(final message, final words)] when words.text == whole => (
-      message,
-      QuotedWords(text: words.text, start: words.start),
-    ),
+    [(final message, final words)]
+        when words.text == whole && (message.offered?.call() ?? true) =>
+      (message, QuotedWords(text: words.text, start: words.start)),
     _ => null,
   };
 }

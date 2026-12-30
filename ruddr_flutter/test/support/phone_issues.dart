@@ -8,8 +8,10 @@ import 'package:ruddr_flutter/src/shell/composer.dart' show SendButton;
 import 'package:ruddr_flutter/src/shell/issue_glance.dart';
 import 'package:ruddr_flutter/src/shell/issue_phone.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
-    show PageSheet, PagePhoneBar, issueNoteOnPhoneLabel;
+    show PageSheet, PagePhoneBar;
 import 'package:ruddr_flutter/src/shell/rail_state.dart' show ProjectPage;
+import 'package:ruddr_flutter/src/shell/read_selection.dart'
+    show noteWordsOnPhoneLabel;
 
 import 'issue_threads.dart';
 import 'issues.dart';
@@ -116,7 +118,7 @@ Future<void> tapInBox(WidgetTester tester, String words) async {
 /// in the toolbar, whose sheet comes up for the note.
 Future<void> noteOnPhone(WidgetTester tester, String words) async {
   await holdWords(tester, words);
-  await tester.tap(inMenu(issueNoteOnPhoneLabel));
+  await tester.tap(inMenu(noteWordsOnPhoneLabel));
   await waitOutMotion(tester);
 }
 

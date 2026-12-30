@@ -451,6 +451,30 @@ Some *words*.
     },
   );
 
+  test(
+    'Given a paragraph that is a picture on the web, named The pier, '
+    'when it is read, '
+    "then it says the picture's address.",
+    () {
+      final paragraph =
+          markdownBlocksOf(
+                '![The pier](https://example.com/pier.png)\n',
+              ).single
+              as MarkdownParagraph;
+
+      expect(
+        (
+          alone: paragraph.picture?.words,
+          words: wordRunsOf(paragraph.node.children!).single.words,
+        ),
+        (
+          alone: 'https://example.com/pier.png',
+          words: 'https://example.com/pier.png',
+        ),
+      );
+    },
+  );
+
   group(
     'Given a file with a picture alone in its paragraph, one alone in an item, one that is a link, two in a paragraph and one among words,',
     () {

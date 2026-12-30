@@ -1,26 +1,37 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Color, ColoredBox, Offset, RichText;
+import 'package:flutter/widgets.dart'
+    show Color, ColoredBox, Offset, Rect, RichText, TextDecoration, TextSpan;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/word_edits.dart' show diffOf;
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/files.dart' show fileLinesOf;
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_change.dart';
+import 'package:ruddr_flutter/src/model/quoted_words.dart';
 import 'package:ruddr_flutter/src/model/review.dart';
 import 'package:ruddr_flutter/src/shell/page_blocks.dart'
     show PageBody, ReviewBlockRow;
 import 'package:ruddr_flutter/src/shell/page_edit.dart' show PageMode;
 import 'package:ruddr_flutter/src/shell/review_code.dart'
-    show CodeBlock, NotePlus;
+    show CodeBlock, LinePaint, NotePlus, ReviewLineRow;
 import 'package:ruddr_flutter/src/widgets/chips.dart' show Tabs;
+import 'package:ruddr_flutter/src/widgets/marked_words.dart'
+    show MarkedWords, RenderMarkedWords;
 
 import 'descendant.dart';
+import 'files_fixtures.dart' show CodeFiles;
+import 'images.dart' show imageOf;
 import 'pages.dart' show letPageSettle;
+import 'pixels.dart';
 import 'pull_review_fixtures.dart';
 import 'review_fixtures.dart';
 import 'reviews.dart';
+import 'selection.dart' show clickAt, wordsLinesIn, wordsRectIn;
 
 // A review's Markdown files as their tests give them (A705): their text at the
 // base and at the head, and the changes git finds between the two; and what
@@ -189,13 +200,18 @@ typedef MarkdownText = ({String path, String? from, String? was, String? now});
 /// that gives a file's text at both its ends once the file shows: [first], then
 /// [others], the changes of each named by [ids], `m`, `n`, `o` and on; your
 /// notes on it, [notes]; and, with threads [onGitHub], none or more, a pull
-/// request's.
+/// request's. With the [folder] its branch is checked out in, its files at its
+/// head stand there, where Find looks, and those it doesn't change, [beside], by
+/// their paths. In History its one commit wrote [written], and no other.
 FakeBackend markdownReview(
   MarkdownText first, {
   List<MarkdownText> others = const [],
   Set<String> marked = const {},
   List<PageEntry> notes = const [],
   List<ReviewGitHubThread>? onGitHub,
+  String? folder,
+  Map<String, String> beside = const {},
+  Map<String, WrittenText> written = const {},
 }) {
   final texts = [first, ...others];
   final files = [
@@ -208,31 +224,8 @@ FakeBackend markdownReview(
         id: String.fromCharCode('m'.codeUnitAt(0) + at),
       ),
   ];
-  final commits = [
-    ReviewCommit(
-      sha: ReviewPage.second,
-      key: ReviewPage.second,
-      subject: 'docs: Say how backups work',
-      author: 'implementer',
-      at: DateTime.utc(2026, 11, 25, 9),
-      changes: const [],
-    ),
-  ];
-  final review = reviewInFolders(
-    page: ReviewPage.id,
-    marked: marked,
-    folders: const [
-      ReviewFolder(
-        key: '',
-        name: 'kestrel',
-        branch: 'backups',
-        base: ReviewPage.base,
-        head: ReviewPage.second,
-      ),
-    ],
-    files: files,
-    commits: commits,
-  );
+  final review = _reviewOf(files, marked: marked, folder: folder);
+  final commits = review.commits;
   return ReviewPage.backend(
     view: ReviewPage.viewOf(notes),
     review: onGitHub == null
@@ -253,12 +246,163 @@ FakeBackend markdownReview(
         if (now != null) (ReviewPage.id, path, CodeSide.head): fileLinesOf(now),
       },
     },
+    worktreeFiles: [
+      if (folder != null)
+        for (final (:path, from: _, was: _, :now) in texts)
+          if (now != null)
+            CodeFiles.inLanguage('markdown', path, now, worktree: folder),
+      if (folder != null)
+        for (final MapEntry(key: path, value: text) in beside.entries)
+          CodeFiles.inLanguage('markdown', path, text, worktree: folder),
+    ],
+    commitDiffs: [if (written.isNotEmpty) _secondWriting(written)],
+    commitTexts: _textsOfSecond(written),
   )..sendsTexts = true;
 }
 
+Review _reviewOf(
+  List<ReviewFile> files, {
+  Set<String> marked = const {},
+  String? folder,
+  String head = ReviewPage.second,
+}) => reviewInFolders(
+  page: ReviewPage.id,
+  marked: marked,
+  folders: [
+    ReviewFolder(
+      key: '',
+      name: 'kestrel',
+      branch: 'backups',
+      base: ReviewPage.base,
+      head: head,
+      path: folder,
+    ),
+  ],
+  path: folder,
+  files: files,
+  commits: [
+    ReviewCommit(
+      sha: ReviewPage.second,
+      key: ReviewPage.second,
+      subject: 'docs: Say how backups work',
+      author: 'implementer',
+      at: DateTime.utc(2026, 11, 25, 9),
+      changes: const [],
+    ),
+  ],
+);
+
+/// kestrel's review of [text] ([markdownReview]) once a commit after it, [head],
+/// changed other files alone.
+Review markdownReviewAt(String head, MarkdownText text) => _reviewOf([
+  markdownFile(path: text.path, from: text.from, was: text.was, now: text.now),
+], head: head);
+
+/// The picture docs/[address] as the repository has it, by its [blob], with its
+/// [bytes]; without them, one of 5 MB, more than the server gives.
+ReviewPicture pictureAt(String address, String blob, Uint8List? bytes) => (
+  path: 'docs/$address',
+  blob: blob,
+  type: 'image/png',
+  size: bytes?.length ?? 5 << 20,
+  bytes: bytes,
+);
+
+/// kestrel's review of docs/backups.md, whose picture of the server room was
+/// another's, over a paragraph that stands: both drawn as a camera takes them.
+FakeBackend photographedReview() =>
+    markdownReview((
+        path: BackupsPage.path,
+        from: null,
+        was:
+            '# Backups\n\n![The server room](img/old.png)\n\nCopies stay here.\n',
+        now:
+            '# Backups\n\n![The server room](img/new.png)\n\nCopies stay here.\n',
+      ))
+      ..reviewPicturesGiven[('img/old.png', ReviewPage.base)] = pictureAt(
+        'img/old.png',
+        'old',
+        _photograph(320, 200),
+      )
+      ..reviewPicturesGiven[('img/new.png', ReviewPage.second)] = pictureAt(
+        'img/new.png',
+        'new',
+        _photograph(480, 200),
+      );
+
+Uint8List _photograph(int width, int height) => (Pixels(
+  width,
+  height,
+)..photograph(Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()))).png;
+
+/// Where the page draws the picture of [bytes], in the window.
+Rect pictureOnPage(WidgetTester tester, Uint8List bytes) => tester.getRect(
+  imageOf(bytes, within: inReview(find.byType(ReviewBlockRow))),
+);
+
+/// How many times the page draws the picture of [bytes].
+int picturesOnPage(Uint8List bytes) => imageOf(
+  bytes,
+  within: inReview(find.byType(ReviewBlockRow)),
+).evaluate().length;
+
+/// Scrolls the review's code down half a view at a time, until the block reading
+/// [words] stands in sight, and waits out what that moves.
+Future<void> scrollToBlock(WidgetTester tester, String words) async {
+  final scroll = codeScrollOf(tester);
+  while (pageBlock(words).hitTestable().evaluate().isEmpty &&
+      scroll.pixels < scroll.maxScrollExtent) {
+    scroll.jumpTo(
+      math.min(
+        scroll.pixels + scroll.viewportDimension / 2,
+        scroll.maxScrollExtent,
+      ),
+    );
+    await tester.pump();
+  }
+  await letPageSettle(tester);
+}
+
+/// A Markdown file as a commit wrote it: as it read before, none for a new one,
+/// and since.
+typedef WrittenText = ({String? was, String now});
+
+/// The review's second commit's own diff, which wrote [files], by their paths.
+ReviewCommitDiff _secondWriting(Map<String, WrittenText> files) =>
+    ReviewCommitDiff(
+      key: ReviewPage.second,
+      sha: ReviewPage.second,
+      parent: ReviewPage.first,
+      files: [
+        for (final MapEntry(key: path, value: (:was, :now)) in files.entries)
+          ReviewFile(
+            path: path,
+            status: was == null
+                ? ReviewFileStatus.added
+                : ReviewFileStatus.changed,
+            oldBlob: was == null ? null : 'old:$path',
+            newBlob: 'new:$path',
+            changes: markdownFile(path: path, was: was, now: now).changes,
+          ),
+      ],
+    );
+
+/// What git gives of [files] at the second commit and its parent.
+Map<(String, String), String> _textsOfSecond(Map<String, WrittenText> files) =>
+    {
+      for (final MapEntry(key: path, value: (:was, :now)) in files.entries) ...{
+        (ReviewPage.second, 'old:$path'): ?was,
+        (ReviewPage.second, 'new:$path'): now,
+      },
+    };
+
 /// Your note n1 on [lines] of docs/backups.md, as `4` or `3-5`: at the review's
-/// head, or, [gone], at its base.
-PageEntry noteOnBackups(String lines, {bool gone = false}) => PageEntry(
+/// head, or, [gone], at its base; on [quoted] words of them alone.
+PageEntry noteOnBackups(
+  String lines, {
+  bool gone = false,
+  QuotedWords? quoted,
+}) => PageEntry(
   kind: PageEntryKind.note,
   at: DateTime(2026, 11, 6, 13, 56),
   id: 'n1',
@@ -266,6 +410,7 @@ PageEntry noteOnBackups(String lines, {bool gone = false}) => PageEntry(
   words: 'Say how long it is kept.',
   path: '${BackupsPage.path}:$lines',
   address: gone ? ReviewPage.base : ReviewPage.second,
+  quoted: quoted,
 );
 
 /// tvaldez's thread on GitHub on [line] of docs/backups.md, at the pull request's
@@ -347,6 +492,91 @@ Finder pageBlock(String words) => inReview(
   ),
 );
 
+/// Clicks, or taps, [words] of the review's page, a link's, and waits out what
+/// that moves.
+Future<void> tapOnPage(WidgetTester tester, String words) async {
+  await tester.tapOnText(
+    find.textRange.ofSubstring(
+      words,
+      descendentOf: inReview(find.byType(ReviewBlockRow)),
+    ),
+  );
+  await letPageSettle(tester);
+}
+
+/// The words of the block reading [words], as they're drawn.
+Finder textOnBlock(String words) =>
+    descendant(of: pageBlock(words), matching: find.byType(RichText)).first;
+
+/// Drags the mouse from the start of [from], in the block reading [block], to
+/// the end of [to], in that block or in the one reading [toBlock]; or, where
+/// [to] stands over it, from its end up to the start of [to]; lets go, and waits
+/// out what that moves.
+Future<void> dragOnPage(
+  WidgetTester tester, {
+  required String block,
+  required String from,
+  String? toBlock,
+  required String to,
+}) async {
+  final start = wordsLinesIn(tester, textOnBlock(block), from);
+  final end = wordsLinesIn(tester, textOnBlock(toBlock ?? block), to);
+  final up = end.last.bottom <= start.first.top;
+  const inside = Offset(1, 0);
+  final mouse = await tester.startGesture(
+    up ? start.last.centerRight - inside : start.first.centerLeft + inside,
+    kind: PointerDeviceKind.mouse,
+  );
+  await tester.pump();
+  await mouse.moveTo(
+    up ? end.first.centerLeft + inside : end.last.centerRight - inside,
+  );
+  await tester.pump();
+  await mouse.up();
+  await letPageSettle(tester);
+}
+
+/// Clicks [words] in the block reading [block] with Ctrl held, and waits out what
+/// that moves.
+Future<void> ctrlClickOnPage(
+  WidgetTester tester,
+  String block,
+  String words,
+) async {
+  final at = middleOnPage(tester, block, words);
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await clickAt(tester, at, times: 1);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await letPageSettle(tester);
+}
+
+/// The middle of [words] in the block reading [block], in the window.
+Offset middleOnPage(WidgetTester tester, String block, String words) =>
+    wordsRectIn(tester, textOnBlock(block), words).center;
+
+/// Whether [words] of the block reading [block] stand marked, as a note open is
+/// on them.
+bool isMarkedOnPage(WidgetTester tester, String block, String words) {
+  final at = middleOnPage(tester, block, words);
+  return tester
+      .renderObjectList<RenderMarkedWords>(
+        descendant(of: pageBlock(block), matching: find.byType(MarkedWords)),
+      )
+      .any(
+        (mark) =>
+            mark.shown == 1 &&
+            mark.marked.any((rect) => rect.contains(mark.globalToLocal(at))),
+      );
+}
+
+/// Taps the block reading [words] on the phone, once, and waits until no second
+/// tap would make it a double tap, and out what that moves.
+Future<void> tapBlockOnPhone(WidgetTester tester, String words) async {
+  await tester.tap(pageBlock(words));
+  await tester.pump(kDoubleTapTimeout);
+  await letPageSettle(tester);
+}
+
 /// Whether what [finder] finds stands between the blocks reading [above] and
 /// [below], clear of both.
 bool standsBetweenBlocks(
@@ -386,6 +616,25 @@ Color barOfBlock(WidgetTester tester, String words) => tester
     )
     .color;
 
+/// The words of that block drawn with a line under them, as a link is.
+List<String> underlinedOnBlock(WidgetTester tester, String words) {
+  final underlined = <String>[];
+  for (final text in tester.widgetList<RichText>(
+    descendant(of: pageBlock(words), matching: find.byType(RichText)),
+  )) {
+    text.text.visitChildren((span) {
+      if (span case TextSpan(
+        text: final words?,
+        :final style,
+      ) when style?.decoration?.contains(TextDecoration.underline) ?? false) {
+        underlined.add(words);
+      }
+      return true;
+    });
+  }
+  return underlined;
+}
+
 /// How tall that block's row stands now, as far as it has folded or opened.
 double blockTallNow(WidgetTester tester, String words) {
   final layout = codeLayoutIn(tester, reviewCode);
@@ -414,6 +663,27 @@ List<String> blocksBoxed(WidgetTester tester) => [
 List<String> blocksInFront(WidgetTester tester) => [
   for (final block in _blocksBuilt(tester))
     if (block.row.first && block.boxInFront) _wordsOf(block.row.part),
+];
+
+/// What the bar beside the change in front of you runs past on the review's
+/// page, down it: each block by its words, and each line a page can't draw.
+List<String> besideTheBar(WidgetTester tester) => [
+  for (final element in inReview(
+    find.byWidgetPredicate(
+      (widget) => widget is ReviewBlockRow || widget is ReviewLineRow,
+    ),
+  ).evaluate())
+    if (tester
+            .widget<LinePaint>(
+              descendant(of: itself(element), matching: find.byType(LinePaint)),
+            )
+            .bar !=
+        null)
+      switch (element.widget) {
+        ReviewBlockRow(:final row) => _wordsOf(row.part),
+        ReviewLineRow(:final row) => row.line.text,
+        _ => throw StateError('No row of the code'),
+      },
 ];
 
 Iterable<ReviewBlockRow> _blocksBuilt(WidgetTester tester) =>
@@ -450,25 +720,24 @@ String wrappedLine(int n, int line, {String goes = 'hourly'}) =>
     'Copy $n, line $line${line == 2 ? ', goes $goes' : ''}.';
 
 /// kestrel's review whose second commit writes docs/backups.md new, reading
-/// [now] there, git giving its text at the commit.
-FakeBackend historyOfBackups(String now) => ReviewPage.backend(
-  commitDiffs: [
-    ReviewCommitDiff(
-      key: ReviewPage.second,
-      sha: ReviewPage.second,
-      parent: ReviewPage.first,
-      files: [
-        ReviewFile(
-          path: BackupsPage.path,
-          status: ReviewFileStatus.added,
-          newBlob: 'new',
-          changes: markdownFile(was: null, now: now).changes,
-        ),
-      ],
-    ),
-  ],
-  commitTexts: {(ReviewPage.second, 'new'): now},
-);
+/// [now] there, and each of [others] by its path, and changes those of
+/// [changed], git giving their texts at the commit.
+FakeBackend historyOfBackups(
+  String now, {
+  Map<String, String> others = const {},
+  Map<String, WrittenText> changed = const {},
+}) {
+  final written = <String, WrittenText>{
+    BackupsPage.path: (was: null, now: now),
+    for (final MapEntry(key: path, value: text) in others.entries)
+      path: (was: null, now: text),
+    ...changed,
+  };
+  return ReviewPage.backend(
+    commitDiffs: [_secondWriting(written)],
+    commitTexts: _textsOfSecond(written),
+  );
+}
 
 /// A long Markdown file of [count] paragraphs, `Copy 1 stays on server 1.` and
 /// on, a blank line between each two, those numbered [stayed] saying that it

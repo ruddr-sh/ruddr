@@ -7,6 +7,7 @@ import '../support/captures.dart';
 import '../support/markdown_review.dart';
 import '../support/pages.dart';
 import '../support/phone.dart' show phoneDrawing;
+import '../support/pictured_fixtures.dart' show decodePictures;
 import '../support/reviews.dart';
 import '../support/semantics.dart';
 import '../support/system.dart';
@@ -139,6 +140,41 @@ void main() {
       await _asMarkdown(tester);
 
       final size = await captureWindow(tester, 'doc-change-phone-b.dark');
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review on the phone in the light theme, the picture on line 3 of docs/backups.md now another's, "
+    'when it opens as its page and the window is captured, '
+    'then the capture is the size of a phone drawing (A706).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      await openReviewOnPhone(tester, photographedReview());
+      await openOnPhone(tester, 'backups.md');
+      await decodePictures(tester);
+
+      final size = await captureWindow(
+        tester,
+        'doc-change-phone-picture.light',
+      );
+
+      expect(size, phoneDrawing);
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review on the phone in the dark theme, the picture on line 3 of docs/backups.md now another's, "
+    'when it opens as its page and the window is captured, '
+    'then the capture is the size of a phone drawing (A706).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      await openReviewOnPhone(tester, photographedReview());
+      await openOnPhone(tester, 'backups.md');
+      await decodePictures(tester);
+
+      final size = await captureWindow(tester, 'doc-change-phone-picture.dark');
 
       expect(size, phoneDrawing);
     },

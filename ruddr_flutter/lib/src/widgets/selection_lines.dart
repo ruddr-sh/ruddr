@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import '../model/quoted_words.dart' show Stretch;
+
 /// What [child] holds of a selection, copied as a page copies it: a line
 /// break between its lines, a space between the words of one line that room
 /// parts, as a table's cells or a line's parts, and nothing between those
@@ -23,6 +25,8 @@ class SelectionLines extends StatefulWidget {
     required this.child,
     this.row = false,
     this.held,
+    this.says,
+    this.keeps = false,
   });
 
   final Widget child;
@@ -36,24 +40,51 @@ class SelectionLines extends StatefulWidget {
   /// selection's far edge lies below it.
   final bool row;
 
+  /// What it holds of a selection reads as, in place of its parts' own text, as
+  /// a review's pages' does, whose words that went are drawn among them; null
+  /// for none.
+  final String? Function()? says;
+
+  /// Whether the list it's a row of keeps it built while it holds any of the
+  /// selection, scrolled away too, as Flutter's own lists keep theirs
+  /// (`SliverChildBuilderDelegate.addAutomaticKeepAlives`).
+  final bool keeps;
+
   @override
   State<SelectionLines> createState() => _SelectionLinesState();
 }
 
-class _SelectionLinesState extends State<SelectionLines> {
+class _SelectionLinesState extends State<SelectionLines>
+    with AutomaticKeepAliveClientMixin {
   final _lines = _Lines();
+  var _holds = false;
+
+  @override
+  bool get wantKeepAlive => widget.keeps && _holds;
 
   @override
   void initState() {
     super.initState();
-    _lines.row = widget.row;
+    _lines
+      ..row = widget.row
+      ..says = widget.says
+      ..addListener(_moved);
     widget.held?._lines = _lines;
+  }
+
+  void _moved() {
+    final holds = _lines.value.hasSelection;
+    if (holds == _holds) return;
+    _holds = holds;
+    if (widget.keeps) updateKeepAlive();
   }
 
   @override
   void didUpdateWidget(SelectionLines oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _lines.row = widget.row;
+    _lines
+      ..row = widget.row
+      ..says = widget.says;
     if (oldWidget.held != widget.held) {
       if (identical(oldWidget.held?._lines, _lines)) {
         oldWidget.held?._lines = null;
@@ -70,8 +101,10 @@ class _SelectionLinesState extends State<SelectionLines> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SelectionContainer(delegate: _lines, child: widget.child);
+  Widget build(BuildContext context) {
+    super.build(context);
+    return SelectionContainer(delegate: _lines, child: widget.child);
+  }
 }
 
 /// The words a [SelectionLines] holds of the selection, read as they're
@@ -97,6 +130,38 @@ class SelectionHeld {
       start: math.min(range.startOffset, range.endOffset) + lead,
     );
   }
+
+  /// What it holds of each of its parts, in their order, in the part's own
+  /// text; null for none of one.
+  List<Stretch?> get parts => [
+    for (final part in _lines?.selectables ?? const <Selectable>[])
+      switch (part.getSelection()) {
+        final range? when range.startOffset != range.endOffset => (
+          from: math.min(range.startOffset, range.endOffset),
+          to: math.max(range.startOffset, range.endOffset),
+        ),
+        _ => null,
+      },
+  ];
+
+  /// Whether [at], in the window, stands on what it holds, by what each of its
+  /// parts does: Flutter's containers say where a selection of several stands
+  /// only for one made downward
+  /// (`MultiSelectableSelectionContainerDelegate.getSelectionGeometry`).
+  bool isOn(Offset at) =>
+      (_lines?.selectables ?? const <Selectable>[]).any((part) {
+        final place = part.getTransformTo(null);
+        return part.value.selectionRects.any(
+          (rect) => MatrixUtils.transformRect(place, rect).contains(at),
+        );
+      });
+
+  /// Lets go of what it holds.
+  void clear() {
+    if (_lines case final lines? when lines.value.hasSelection) {
+      lines.dispatchSelectionEvent(const ClearSelectionEvent());
+    }
+  }
 }
 
 class _Lines extends StaticSelectionContainerDelegate {
@@ -106,6 +171,9 @@ class _Lines extends StaticSelectionContainerDelegate {
 
   /// Whether it holds a row of a list ([SelectionLines.row]).
   var row = false;
+
+  /// What it reads as ([SelectionLines.says]).
+  String? Function()? says;
 
   /// Where the selection's start and end were last put, as the base class
   /// keeps them.
@@ -296,6 +364,10 @@ class _Lines extends StaticSelectionContainerDelegate {
 
   @override
   SelectedContent? getSelectedContent() {
+    if (says case final says?) {
+      final said = says();
+      return said == null ? null : SelectedContent(plainText: said);
+    }
     final text = StringBuffer();
     Rect? end;
     Selectable? last;

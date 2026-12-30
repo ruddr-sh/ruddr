@@ -282,6 +282,76 @@ void main() {
   );
 
   testWidgets(
+    "Given kestrel's review given the window, a word of one paragraph of docs/backups.md changed, its heading and its last paragraph around it as they were, "
+    'when it opens, '
+    'then the bar of the change in front of you runs beside that paragraph alone (design page 143).',
+    (tester) async {
+      await startWithReview(tester, markdownReview(_hourly), size: wideWindow);
+
+      await openReviewExpanded(tester);
+
+      expect(besideTheBar(tester), ['A copy is kept every hour.']);
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, a change of docs/backups.md that edits its first paragraph and rewrites the one under its second heading, its headings and its last paragraph as they were, "
+    'when it opens, '
+    'then the bar runs from the first paragraph to the rewritten one, the second heading between them too (design page 143).',
+    (tester) async {
+      await startWithReview(
+        tester,
+        markdownReview((
+          path: BackupsPage.path,
+          from: null,
+          was:
+              '# Backups\n\nA copy is kept every night.\n\n## Restore\n\nStop the server first.\n\nIt stays here.\n',
+          now:
+              '# Backups\n\nA copy is kept every hour.\n\n## Restore\n\nRun kestrel restore, which does it all.\n\nIt stays here.\n',
+        )),
+        size: wideWindow,
+      );
+
+      await openReviewExpanded(tester);
+
+      expect(besideTheBar(tester), [
+        'A copy is kept every hour.',
+        'Restore',
+        'Stop the server first.',
+        'Run kestrel restore, which does it all.',
+      ]);
+    },
+  );
+
+  testWidgets(
+    "Given kestrel's review given the window, two paragraphs of docs/backups.md changed in one change, an HTML comment between them, which a page can't draw, "
+    'when it opens, '
+    'then the bar runs beside the comment too, and beside nothing over the first or under the second (design page 143).',
+    (tester) async {
+      await startWithReview(
+        tester,
+        markdownReview((
+          path: BackupsPage.path,
+          from: null,
+          was:
+              '# Backups\n\nA copy is kept every night.\n\n<!-- Ask Ada. -->\n\nIt is kept a week.\n\nIt stays here.\n',
+          now:
+              '# Backups\n\nA copy is kept every hour.\n\n<!-- Ask Ada. -->\n\nIt is kept a month.\n\nIt stays here.\n',
+        )),
+        size: wideWindow,
+      );
+
+      await openReviewExpanded(tester);
+
+      expect(besideTheBar(tester), [
+        'A copy is kept every hour.',
+        '<!-- Ask Ada. -->',
+        'It is kept a month.',
+      ]);
+    },
+  );
+
+  testWidgets(
     "Given kestrel's review given the window, docs/backups.md losing two paragraphs between its heading and its last, "
     "when their change's box is clicked, "
     'then they fold into one row that says how many lines went.',

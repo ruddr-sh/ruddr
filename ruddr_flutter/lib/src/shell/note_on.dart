@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:ruddr_client/line_marks.dart';
 
 import '../model/files.dart' show FilesNoted;
+import '../model/quoted_words.dart';
 import '../model/review.dart' show CodeSide;
 import 'review_code.dart' show CodeLines;
 import 'review_state.dart' show linesMoved;
@@ -14,7 +15,7 @@ import 'review_state.dart' show linesMoved;
 /// began, or before that text came, which is on the lines of its numbers. Each
 /// is its own, as its card's Send knows it by.
 class NoteOn {
-  NoteOn(this.lines, {this.at, this.noted});
+  NoteOn(this.lines, {this.at, this.noted, this.words});
 
   /// One begun on [lines] of a file that reads [text], as you read them, its
   /// lines' [marks] where they're made already.
@@ -23,9 +24,11 @@ class NoteOn {
     String? at,
     required List<String>? text,
     String? marks,
+    QuotedWords? words,
   }) => NoteOn(
     lines,
     at: at,
+    words: words,
     noted: text == null || lines.last > text.length
         ? null
         : FilesNoted(
@@ -48,6 +51,7 @@ class NoteOn {
           ),
           at: map['at'] as String?,
           noted: FilesNoted.ofJson(map['noted']),
+          words: QuotedWords.fromJson(map['words']),
         ),
         _ => null,
       },
@@ -57,6 +61,10 @@ class NoteOn {
   final CodeLines lines;
   final String? at;
   final FilesNoted? noted;
+
+  /// The words of a page's it's on, in the blocks of its lines (A706); null for
+  /// one on the lines.
+  final QuotedWords? words;
 
   /// Its lines' text, one to a line, as you read them; null while it [noted]
   /// none of it.
@@ -70,6 +78,7 @@ class NoteOn {
     'side': lines.side.name,
     'at': ?at,
     'noted': ?noted?.toJson(),
+    'words': ?words?.toJson(),
   };
 
   /// Where its lines stand in the file as it reads [now], its lines' [marks]

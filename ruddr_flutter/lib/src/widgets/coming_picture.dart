@@ -22,6 +22,7 @@ class ComingPicture extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.label,
+    this.onFailed,
   });
 
   /// What the picture is of: another, its bytes fade in over the last's.
@@ -37,6 +38,10 @@ class ComingPicture extends StatelessWidget {
   final BoxFit fit;
   final AlignmentGeometry alignment;
   final String? label;
+
+  /// Told, once the frame it's found in is drawn, that its bytes draw nothing,
+  /// as a file cut short, for its parent to say so; its frame stands empty.
+  final VoidCallback? onFailed;
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +67,13 @@ class ComingPicture extends StatelessWidget {
           fit: fit,
           alignment: alignment,
           gaplessPlayback: true,
+          errorBuilder: switch (onFailed) {
+            final onFailed? => (context, error, stack) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => onFailed());
+              return const SizedBox.expand();
+            },
+            null => null,
+          },
           semanticLabel: label,
           excludeFromSemantics: label == null,
         ),
