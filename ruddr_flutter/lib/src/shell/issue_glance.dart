@@ -1289,6 +1289,7 @@ class IssueTalk extends ConsumerWidget {
       calls: {
         for (final comment in issue.comments) issueSaidKeyOf(issue, comment),
       },
+      said: {if (reply != null) ('reply', reply.at)},
       opensAtFoot: opensAtFoot,
       slivers: [
         SliverCentredColumn(

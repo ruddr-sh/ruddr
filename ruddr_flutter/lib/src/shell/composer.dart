@@ -116,9 +116,10 @@ class ComposerDrafts extends Notifier<Map<Object?, String>> {
   /// Empties [chat]'s composer, whose text went as a message, which the
   /// server clears its draft for; why what came back to it before didn't
   /// go folds away ([composerNotSentProvider]), and it counts as one more
-  /// sent from there ([boxSendsProvider]).
-  void sent(Object? chat) {
-    ref.read(boxSendsProvider.notifier).sent(chat);
+  /// sent from there ([boxSendsProvider]), but for an [answer] to a decision,
+  /// which shows over its question, whatever of its thread is in sight.
+  void sent(Object? chat, {bool answer = false}) {
+    if (!answer) ref.read(boxSendsProvider.notifier).sent(chat);
     ref.read(draftSyncProvider).sent(chat);
     ref.read(composerNotSentProvider.notifier).sent(chat);
     take(chat, '');

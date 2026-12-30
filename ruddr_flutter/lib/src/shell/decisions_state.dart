@@ -25,11 +25,7 @@ import 'chat_find_state.dart' show chatFindProvider;
 import 'chat_models.dart' show chatModelsProvider;
 import 'box_lists.dart' show givenPicksProvider;
 import 'composer.dart'
-    show
-        boxSendsProvider,
-        composerDraftsProvider,
-        composerNotSentProvider,
-        neverReached;
+    show composerDraftsProvider, composerNotSentProvider, neverReached;
 import 'composer_images.dart' show composerImagesProvider;
 import 'last_acted.dart';
 import 'new_chat.dart';
@@ -4409,10 +4405,12 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
     _followAnswers(picked: state.repicked, past: past);
   }
 
-  /// The field holds nothing, what it held given, but for its picks where
-  /// it [leaves] them.
-  void _clear({required bool leaves}) {
-    ref.read(composerDraftsProvider.notifier).sent(decisionDraft(id));
+  /// The field holds nothing, what it held given, as an [answer] or a note,
+  /// but for its picks where it [leaves] them.
+  void _clear({required bool leaves, required bool answer}) {
+    ref
+        .read(composerDraftsProvider.notifier)
+        .sent(decisionDraft(id), answer: answer);
     final picks = leaves && state.repicked ? state.picked : null;
     _keepBeside(picks: picks, pin: 'q');
     state = DecisionField(picked: picks ?? const [], repicked: picks != null);
@@ -4524,11 +4522,8 @@ class DecisionFieldNotifier extends Notifier<DecisionField> {
         .extraOf(decisionDraft(id));
     final boxImages = ref.read(composerImagesProvider.notifier);
     final (:text, :images) = boxImages.take(decisionDraft(id), giving.words);
-    _clear(leaves: note);
+    _clear(leaves: note, answer: !giving.note);
     _saysNoMore();
-    if (giving.note) {
-      ref.read(boxSendsProvider.notifier).sent(decisionDraft(id));
-    }
     // Trimmed as every note is, a picture's space kept (A343), with what
     // you picked in it that its agent takes (S757).
     final kept = trimmedWithChips(

@@ -1889,6 +1889,7 @@ class ThreadCardBody extends ConsumerWidget {
     this.live = const [],
     this.onAway,
     this.calls = const {},
+    this.said = const {},
     this.sends,
     this.whole = true,
     this.thread,
@@ -1925,6 +1926,9 @@ class ThreadCardBody extends ConsumerWidget {
 
   final ValueChanged<bool>? onAway;
   final Set<Object> calls;
+
+  /// Yours among its [entries], by their keys ([FollowsFoot.said]).
+  final Set<Object> said;
   final BoxSends? sends;
   final bool whole;
 
@@ -2116,6 +2120,7 @@ class ThreadCardBody extends ConsumerWidget {
           child: FollowsFoot(
             entries: before.length + entries.length + live.length,
             calls: calls,
+            said: said,
             sends: sends,
             opensAtFoot: opensAtFoot,
             toFoot: toFoot,
