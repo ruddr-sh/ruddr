@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show mergeSort;
+import 'package:flutter/material.dart' show Theme;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -10,59 +14,75 @@ import '../model/box_draft.dart';
 import '../model/count_label.dart';
 import '../model/file_names.dart';
 import '../model/page.dart' show PageEntry, PageId;
+import '../model/project.dart' show ProjectId;
+import '../model/pull_request.dart' show sameLogin;
 import '../model/review.dart';
+import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/fold.dart';
+import '../widgets/floating.dart' show RouteTitle;
+import '../widgets/github_face.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeyList;
 import '../widgets/least_height.dart' show GiveWay;
+import '../widgets/middle_cut.dart' show lineWidthOf;
 import '../widgets/popover.dart';
+import '../widgets/wheel_glide.dart' show KeptInSight;
+import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
 import 'ask_agent.dart' show AskAgentButton, AskAgentSheet;
 import 'box_first.dart';
+import 'collaborators_list.dart' show collaboratorsKeptProvider;
 import 'composer.dart';
-import 'decision_text.dart';
 import 'draft_sync.dart';
 import 'github_words.dart' show NamesYourFolder, WordsForGitHub;
 import 'info_run.dart' show FileName;
 import 'kept_boxes.dart';
+import 'list_groups.dart' show ListRowGround;
+import 'message_text.dart' show MessageLine;
 import 'on_its_way.dart';
 import 'page_acts.dart' show postingDrafts;
 import 'page_pane.dart' show ToSendRest;
 import 'pages_state.dart'
     show agentPageProvider, pageNotesToSendProvider, pageViewProvider;
 import 'pc_press.dart';
+import 'review_code.dart' show CodeLines;
 import 'review_state.dart';
 import 'review_steps.dart' show reviewEarlyProvider;
+import 'standing_card.dart';
 import 'time.dart' show clockProvider;
 
 // Post review (S258; review.md, *Its head* and *Round 2*: "Post review is
 // the GitHub page's Post: the drafted comments on their lines, your pending
-// review's words and your verdict"): its button, and its sheet, which reads
-// what it sends again from GitHub as it opens and sends it on your click.
+// review's words and your verdict"): its button, and the card it opens (A725),
+// which reads what it sends again from GitHub as it opens and sends it on your
+// click.
 
 /// Post review, on a PR's review (review.md, *Its head*): in ink with round
 /// ends, as Send (p4 A), counting the comments on lines and the replies it
 /// sends ([ReviewToPost]), faded while nothing waits. It opens the review's
-/// one Post sheet ([ReviewPostSheetHost]) over the window, the phone's sheet
-/// on the phone; as [wide] as its place at a phone's list's foot (round 2's
-/// `pfoot`), [small] at your review's foot in Conversation (round 4's
-/// `.cnv-rf`), where it stands faded while the review's files are on their
-/// way (design page 138). None for a review of no PR, nor for one closed
-/// (S291; review/p7 A).
+/// one Post card ([ReviewPostSheetHost]) from itself, and closes it, a sheet on
+/// the phone; as [wide] as its place at a phone's list's foot (round 2's
+/// `pfoot`), or the code's, where [onPress] goes back to the sheet; [small] at
+/// your review's foot in Conversation (round 4's `.cnv-rf`), where it stands
+/// faded while the review's files are on their way (design page 138). None for a
+/// review of no PR, nor for one closed (S291; review/p7 A).
 class PostReviewButton extends ConsumerWidget {
   const PostReviewButton({
     super.key,
     required this.page,
     this.small = false,
     this.wide = false,
+    this.onPress,
   });
 
   final PageId page;
   final bool small;
   final bool wide;
+  final VoidCallback? onPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -95,7 +115,9 @@ class PostReviewButton extends ConsumerWidget {
       small: small,
       wide: wide,
       count: toPost.count > 0 ? toPost.count : null,
-      onPressed: toPost.waits ? () => _PostAsks.of(context)?.ask() : null,
+      onPressed: toPost.waits
+          ? onPress ?? () => _PostAsks.of(context)?.ask(context)
+          : null,
     );
   }
 }
@@ -113,73 +135,126 @@ Future<({Object error, StackTrace stack})?> _answerOr(Future<void> send) async {
   }
 }
 
-/// Review [page]'s one Post sheet in its pane, which [child] is
-/// ([PostReviewSheet]), whichever Post review in it asks for it, its
-/// head's, its phone list's foot's or your review's in Conversation
-/// ([PostReviewButton]): it stands while the pane does, never inside what
-/// holds the button, so that a close of the review, which takes every Post
-/// review away, Conversation's with it, leaves it open, where a Post shows
-/// the server's refusal, in its words (S291; review/p7 A). Nothing shows of
-/// it until it opens.
+/// Review [page]'s one Post card in its pane, which [child] is
+/// ([PostReviewSheet]), whichever Post review in it asks for it, its bar's,
+/// its phone list's foot's or your review's in Conversation
+/// ([PostReviewButton]): on the desktop a card that grows from the button you
+/// press, the bar's beside the code, which [stands] opens and closes and the
+/// pane makes room by ([StandingCard]; review.md, *Post review, from its
+/// button*); on the phone a sheet, which [asks] opens. It stands while the pane
+/// does, never inside
+/// what holds the button, so that a close of the review, which takes every
+/// Post review away, Conversation's with it, leaves it open, where a Post
+/// shows the server's refusal, in its words (S291; review/p7 A). Nothing shows
+/// of it until it opens.
 class ReviewPostSheetHost extends StatefulWidget {
   const ReviewPostSheetHost({
     super.key,
     required this.page,
+    required this.stands,
+    required this.asks,
+    required this.covers,
+    required this.onGo,
     required this.child,
   });
 
   final PageId page;
+  final CardStands stands;
+  final PopoverAsks asks;
+
+  /// Whether the card stands over the code, asked as you click a comment in
+  /// it ([PostReviewSheet.covers]).
+  final ValueGetter<bool> covers;
+  final ValueChanged<PostGoes> onGo;
   final Widget child;
+
+  /// How much of the code's room the card takes beside it, and the least it
+  /// leaves the code: with less, it stands over it (design page 145).
+  static const room = PostReviewSheet.width + StandingCard.margin;
+  static const codeLeast = 480.0;
 
   @override
   State<ReviewPostSheetHost> createState() => _ReviewPostSheetHostState();
 }
 
 class _ReviewPostSheetHostState extends State<ReviewPostSheetHost> {
-  final _asks = PopoverAsks();
+  /// Where the bar has its Post review, or a closed review's Reopen: what the
+  /// card stands under.
+  final _place = GlobalKey();
+  var _phone = false;
 
   @override
-  void dispose() {
-    _asks.dispose();
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _phone = FormFactor.of(context) == FormFactor.phone;
   }
+
+  RenderBox? get _bars => switch (_place.currentContext?.findRenderObject()) {
+    final RenderBox box => box,
+    _ => null,
+  };
+
+  void _ask(BuildContext button) {
+    if (_phone) return widget.asks.ask();
+    final pressed = button.findRenderObject();
+    widget.stands.toggle(
+      from: pressed is RenderBox && !identical(pressed, _bars) ? pressed : null,
+    );
+  }
+
+  Widget _sheet(VoidCallback close) => PostReviewSheet(
+    page: widget.page,
+    covers: () => _phone || widget.covers(),
+    onGo: widget.onGo,
+    close: close,
+  );
 
   @override
   Widget build(BuildContext context) => _PostAsks(
-    asks: _asks,
-    child: Stack(
-      fit: StackFit.passthrough,
-      children: [
-        widget.child,
-        Positioned(
-          top: 0,
-          left: 0,
-          child: Popover(
-            sheetWidth: PostReviewSheet.width,
-            asks: _asks,
-            anchor: (context, toggle) => const SizedBox.shrink(),
-            panel: (context, close) =>
-                PostReviewSheet(page: widget.page, close: close),
+    ask: _ask,
+    place: _place,
+    child: StandingCard(
+      stands: widget.stands,
+      from: () => _bars,
+      card: (context, close) => _sheet(close),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          widget.child,
+          Positioned(
+            top: 0,
+            left: 0,
+            child: Popover(
+              asks: widget.asks,
+              anchor: (context, toggle) => const SizedBox.shrink(),
+              panel: (context, close) => _sheet(close),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }
 
-/// What asks the pane's one Post sheet to open ([ReviewPostSheetHost]).
+/// What asks for the pane's one Post card, and where its bar has the button
+/// the card stands under ([ReviewPostSheetHost]).
 class _PostAsks extends InheritedWidget {
-  const _PostAsks({required this.asks, required super.child});
+  const _PostAsks({
+    required this.ask,
+    required this.place,
+    required super.child,
+  });
 
-  final PopoverAsks asks;
+  /// Asks for it from the button given.
+  final ValueChanged<BuildContext> ask;
+  final Key place;
 
-  /// What asks the Post sheet of the pane [context] is in, none outside
-  /// one.
-  static PopoverAsks? of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_PostAsks>()?.asks;
+  /// Those of the pane [context] is in, none outside one.
+  static _PostAsks? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PostAsks>();
 
   @override
-  bool updateShouldNotify(_PostAsks oldWidget) => asks != oldWidget.asks;
+  bool updateShouldNotify(_PostAsks oldWidget) => place != oldWidget.place;
 }
 
 /// Reopen, on a closed review (S334; review/p7 A: "Reopen brings its code
@@ -221,7 +296,9 @@ class ReopenReviewButton extends HookConsumerWidget {
 
 /// Where Post review stands, a PR's review's, and where Reopen stands, a
 /// closed review's, in its place (S291; review/p7 A); as [wide] as its
-/// place at a phone's list's foot. Nothing for an open review of no PR.
+/// place at a phone's list's foot. Nothing for an open review of no PR. In the
+/// desktop's bar, the review's Post card stands under it, whichever it holds
+/// ([ReviewPostSheetHost]).
 class ReviewPostPlace extends ConsumerWidget {
   const ReviewPostPlace({super.key, required this.page, this.wide = false});
 
@@ -229,10 +306,12 @@ class ReviewPostPlace extends ConsumerWidget {
   final bool wide;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(reviewClosedProvider(page)) != null
-      ? ReopenReviewButton(page: page, wide: wide)
-      : PostReviewButton(page: page, wide: wide);
+  Widget build(BuildContext context, WidgetRef ref) => KeyedSubtree(
+    key: wide ? null : _PostAsks.of(context)?.place,
+    child: ref.watch(reviewClosedProvider(page)) != null
+        ? ReopenReviewButton(page: page, wide: wide)
+        : PostReviewButton(page: page, wide: wide),
+  );
 }
 
 /// A PR's review's foot on the phone, over its list (round 2's `pfoot`):
@@ -308,38 +387,160 @@ class PhoneReviewFoot extends ConsumerWidget {
   }
 }
 
-/// Post's sheet for PR review [page] (github.md, *Post shows what leaves*:
-/// "Its sheet lists what it sends, in order, who it's sent as and who
-/// GitHub notifies. A review takes its verdict and a summary there"; round
-/// 2's `.psheet`), read again from GitHub as it opens, its agent's face
-/// while that's on its way a while, or why it couldn't be:
-///
-/// - who it's sent as, to which repository, and who GitHub notifies;
-/// - where its review lands, and how many commits the PR's head is past it
-///   (S258's ruling);
-/// - with your review begun on GitHub, that it goes first, and how many of
-///   your drafts on lines here wait for your next Post review;
-/// - its review's comments, each its file and lines, then its words, one
-///   whose file a later commit changes saying so, and one whose lines
-///   changed since it was written saying to draft it again, which stops
-///   Post; then the replies it sends after them;
-/// - your verdict, Comment alone on a PR of yours (round 4's "A PR of yours
-///   posts as a comment"); and your summary, starting as drafted.
-///
-/// Post review sends it once ([Backend.postReview]) and closes it once
-/// GitHub has it. One refused, or lost on its way, stays open, the line
-/// under the summary saying why, and reads the sheet again, which renews
-/// what it lists. Your summary and verdict are yours until GitHub confirms
-/// a Post: the summary is seeded as drafted as it opens, and no read,
-/// refusal or failure after touches either (the owner's ruling on A190).
-class PostReviewSheet extends HookConsumerWidget {
-  const PostReviewSheet({super.key, required this.page, required this.close});
+/// Where a comment or a reply that Post sends stands, for the code to go to it
+/// from its line on Post's card: the thread it's drafted in, by its [note] on
+/// the review's page; or, for one of a review begun on GitHub, its [lines] in
+/// the file at [path], none for one on the whole file.
+typedef PostGoes = ({String? note, String path, CodeLines? lines});
+
+/// What Post's card for a review keeps while it's closed, until you post: your
+/// verdict, and the comment you last went to from it, by its key; and where it
+/// asked a review to open at, until that's there. How far down it stood is its
+/// notifier's ([PostKeeps.down]).
+@immutable
+class PostKept {
+  const PostKept({
+    this.verdict = ReviewVerdict.comment,
+    this.picked,
+    this.asked,
+  });
+
+  final ReviewVerdict verdict;
+  final Object? picked;
+  final PostGoes? asked;
+}
+
+/// [PostKept], by the review's page. Your summary is kept as every box's words
+/// are ([postSummaryKey]).
+final postKeptProvider = NotifierProvider.family<PostKeeps, PostKept, PageId>(
+  PostKeeps.new,
+);
+
+class PostKeeps extends Notifier<PostKept> {
+  PostKeeps(this.page);
 
   final PageId page;
+
+  /// How far down the card's list stands, or stood as it closed.
+  double down = 0;
+
+  /// Your summary as drafted when the card last opened: emptied since, it stays
+  /// so until it's drafted anew.
+  String? drafted;
+
+  /// What the card listed as a click on a comment closed it to show it: it
+  /// opens on it again, once.
+  ReviewPostSheet? _left;
+
+  /// On the phone, once that click opened the review itself, as from a project's
+  /// Unposted, what goes back there, to the sheet as you left it.
+  VoidCallback? _back;
+
+  @override
+  PostKept build() => const PostKept();
+
+  void choose(ReviewVerdict verdict) => state = PostKept(
+    verdict: verdict,
+    picked: state.picked,
+    asked: state.asked,
+  );
+
+  void pick(Object item) => state = PostKept(
+    verdict: state.verdict,
+    picked: item,
+    asked: state.asked,
+  );
+
+  /// The card closes at [sheet] for the code to show the comment you clicked.
+  void leave(ReviewPostSheet sheet) => _left = sheet;
+
+  /// What it was left at ([leave]), told once.
+  ReviewPostSheet? back() {
+    final left = _left;
+    _left = null;
+    return left;
+  }
+
+  /// The review opens from a comment's click, at [goes], which [back] goes back
+  /// from.
+  void opensAt(PostGoes goes, {VoidCallback? back}) {
+    _back = back;
+    if (goes.note != null) return;
+    state = PostKept(verdict: state.verdict, picked: state.picked, asked: goes);
+  }
+
+  /// What goes back to where a comment's click opened the review from, told once.
+  VoidCallback? tookOpening() {
+    final back = _back;
+    _back = null;
+    return back;
+  }
+
+  /// Where it was asked to open at, told once, as the code goes there.
+  PostGoes? tookAsk() {
+    final asked = state.asked;
+    if (asked != null) {
+      state = PostKept(verdict: state.verdict, picked: state.picked);
+    }
+    return asked;
+  }
+
+  /// GitHub has it: the next review starts anew.
+  void posted() {
+    _left = null;
+    down = 0;
+    drafted = null;
+    state = const PostKept();
+  }
+}
+
+/// Post's card for PR review [page] (review.md, *Post review, from its
+/// button*; design page 145), read from GitHub as it opens, its agent's face
+/// while that's on its way a while, or why it couldn't be:
+///
+/// - your verdict first, Comment alone on a PR of yours (round 4's "A PR of
+///   yours posts as a comment"), then your summary, starting as drafted;
+/// - with your review begun on GitHub, that it goes first, and how many of
+///   your drafts on lines here wait for your next Post review (S258);
+/// - each comment, and each reply to one of GitHub's threads, by its first two
+///   lines, under its file's name: one whose lines changed since it was written
+///   first, saying to draft it again, which stops Post, and one whose file a
+///   later commit changes saying so. A click takes the code to it ([onGo]), and
+///   ↓ and ↑ there to the next. Where the card [covers] the code, as the
+///   phone's sheet does, the click closes it, to open again as you left it;
+/// - by its button, who it's sent as, or, once the PR's head is past the commit
+///   it lands on, how many commits came since.
+///
+/// It reads it all again as a draft of it changes, a commit comes, or your
+/// review begun on GitHub does, and stands as it was until that's in.
+///
+/// Post review sends it once ([Backend.postReview]) and closes it once
+/// GitHub has it. One refused, or lost on its way, stays open, saying why over
+/// the button, and reads the sheet again, which renews what it lists. Your
+/// summary and verdict are yours until GitHub confirms a Post, the card closed
+/// or not ([PostKept]): the summary is seeded as drafted as it opens, and no
+/// read, refusal or failure after touches either (the owner's ruling on A190).
+class PostReviewSheet extends HookConsumerWidget {
+  const PostReviewSheet({
+    super.key,
+    required this.page,
+    this.covers = _always,
+    required this.onGo,
+    required this.close,
+  });
+
+  final PageId page;
+
+  /// Whether a click on a comment closes it, to show it: it stands over the
+  /// code.
+  final ValueGetter<bool> covers;
+  final ValueChanged<PostGoes> onGo;
   final VoidCallback close;
 
-  /// How wide it is over the window (round 2's `.psheet`).
-  static const width = 560.0;
+  static bool _always() => true;
+
+  /// How wide it is on the desktop.
+  static const width = PostSheet.width;
 
   /// The words of what opens it, and of what sends it.
   static const title = 'Post review';
@@ -350,7 +551,34 @@ class PostReviewSheet extends HookConsumerWidget {
     final phone = Popover.inSheet(context);
     final backend = ref.read(backendProvider);
     final sync = ref.read(draftSyncProvider);
-    final verdict = useState(ReviewVerdict.comment);
+    final keeps = ref.read(postKeptProvider(page).notifier);
+    final kept = ref.watch(postKeptProvider(page));
+    // The verdict it went with, which it folds away on.
+    final went = useRef<ReviewVerdict?>(null);
+    // As a click on a comment left it.
+    final left = useMemoized(keeps.back);
+    // As far down as it stood when it closed, the phone's by its sheet's own
+    // scroll, once what it lists is there.
+    final down = useMemoized(() => keeps.down);
+    final own = useScrollController(initialScrollOffset: down);
+    final scroll = Popover.scrollOf(context) ?? own;
+    void scrollBack() {
+      if (scroll == own || down == 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!scroll.hasClients) return;
+        scroll.jumpTo(math.min(down, scroll.position.maxScrollExtent));
+      });
+    }
+
+    useEffect(() {
+      if (left != null) scrollBack();
+      void told() {
+        if (scroll.hasClients) keeps.down = scroll.offset;
+      }
+
+      scroll.addListener(told);
+      return () => scroll.removeListener(told);
+    }, [scroll]);
     // Your summary, written in the one message box (A70), kept by its key as
     // every box's is once you change it; until then it's as drafted when the
     // sheet opened, by the first read that comes. No read after it, whatever
@@ -359,10 +587,18 @@ class PostReviewSheet extends HookConsumerWidget {
     final project = ref.watch(
       agentPageProvider(page).select((row) => row?.project),
     );
-    final drafted = useState<String?>(null);
+    final drafted = useState<String?>(left?.review.summary);
+    final seeded = useRef(false);
+    // Whether you wrote in it, or emptied it, before that read came.
+    final edited = useRef(false);
+    ref.listen(
+      composerDraftsProvider.select((all) => all[summaryKey]),
+      (_, _) => edited.value = true,
+    );
     final words = DraftWords(summaryKey, from: drafted.value ?? '');
     final summary = ref.watch(words.kept);
     final review = ref.watch(reviewProvider(page)).value;
+    final thread = ref.watch(pageViewProvider(page)).value?.thread;
     // A PR of yours posts as a comment: GitHub takes no other verdict of
     // its author.
     final author = review?.github?.talk
@@ -370,26 +606,36 @@ class PostReviewSheet extends HookConsumerWidget {
         .firstOrNull
         ?.who;
     bool yoursIn(ReviewPostSheet sheet) =>
-        author != null && author.toLowerCase() == sheet.login.toLowerCase();
+        author != null && sameLogin(author, sheet.login);
     ReviewVerdict chosenIn(ReviewPostSheet sheet) =>
-        yoursIn(sheet) ? ReviewVerdict.comment : verdict.value;
+        yoursIn(sheet) ? ReviewVerdict.comment : went.value ?? kept.verdict;
     final small = TextStyle(fontSize: FontSizes.s, color: palette.ink3);
     return PostSheet<ReviewPostSheet>(
-      width: width,
       glyph: Glyphs.review,
       titleOf: (sheet) => switch (sheet?.number ?? pullNumberOf(review?.url)) {
         null => 'Post your review',
         final number => 'Post your review of #$number',
       },
       postLabel: title,
+      scroll: scroll,
+      stood: left,
+      again: _useChanges(review, thread),
       read: () => backend.reviewPostSheet(page),
       onRead: (sheet) {
-        if (drafted.value != null) return;
-        // One you emptied before is as drafted again.
-        if (summary.trim().isEmpty) {
+        if (seeded.value) return;
+        seeded.value = true;
+        if (left == null) scrollBack();
+        final now = sheet.review.summary ?? '';
+        // One you emptied stays empty, until another is drafted while the card
+        // is closed.
+        if (!edited.value &&
+            keeps.drafted != now &&
+            words.read(ref).trim().isEmpty) {
           ref.read(composerDraftsProvider.notifier).take(summaryKey, '');
         }
-        drafted.value = sheet.review.summary ?? '';
+        keeps.drafted = now;
+        // Once you've done something in it, what stands behind it stays too.
+        if (!edited.value || drafted.value == null) drafted.value = now;
       },
       // What it sends, as the server reads it: nothing while no draft, no
       // summary, no review begun on GitHub and no reply goes, and Comment
@@ -407,12 +653,22 @@ class PostReviewSheet extends HookConsumerWidget {
         for (final reply in sheet.replies) reply.body,
         summary,
       ].join('\n'),
+      goesAs: (sheet) => (
+        login: sheet.login,
+        url:
+            _yourFaceIn(review, sheet.login) ??
+            keptFaceOf(ref, project, sheet.login),
+        label: sheet.review.past > 0
+            ? commitsCameLabel(sheet.review.past)
+            : postedAsLabel(sheet.login),
+      ),
       // Each comment it sends stands in its thread as posted from here on
       // (A724). The box takes your words while GitHub answers, and the answer
       // empties it of the summary that went alone (A613).
       post: (sheet) async {
         // As it stands, drawn yet or not.
         final summary = words.read(ref);
+        final verdict = chosenIn(sheet);
         final lost = await ref
             .read(actsProvider.notifier)
             .act(
@@ -421,7 +677,7 @@ class PostReviewSheet extends HookConsumerWidget {
                 sync.sending(summaryKey)(
                   (box) => backend.postReview(
                     page,
-                    verdict: chosenIn(sheet),
+                    verdict: verdict,
                     summary: summary.trim(),
                     stamp: sheet.stamp,
                     box: box,
@@ -437,190 +693,251 @@ class PostReviewSheet extends HookConsumerWidget {
           Error.throwWithStackTrace(error, stack);
         }
         sync.empties(summaryKey, summary);
+        went.value = verdict;
+        keeps.posted();
       },
       close: close,
       body: (sheet, room, post) {
         final yours = yoursIn(sheet);
+        final files = _postFilesOf(sheet);
         return [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 4,
-            children: [
-              Text(
-                postedAsLabel(sheet.login, sheet.repository, sheet.notifies),
-                style: small,
+          PostInset(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Tabs<ReviewVerdict>(
+                values: yours
+                    ? const [ReviewVerdict.comment]
+                    : ReviewVerdict.values,
+                chosen: chosenIn(sheet),
+                labelOf: (verdict) => verdict.label,
+                height: phone ? 36 : 26,
+                onChosen: keeps.choose,
               ),
-              Text(landsLabel(sheet.review), style: small),
-              if (sheet.waiting > 0)
-                Text(
-                  'The review you began on GitHub is posted first. '
-                  '${countLabel(sheet.waiting, 'draft')} here '
-                  '${sheet.waiting == 1 ? 'stays' : 'stay'} for the next one.',
-                  style: small,
-                ),
-            ],
-          ),
-          if (sheet.review.comments.isNotEmpty || sheet.replies.isNotEmpty)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final comment in sheet.review.comments)
-                  _PostLine(
-                    where: postLinesLabel(
-                      comment.path,
-                      comment.line,
-                      comment.startLine,
-                    ),
-                    body: comment.body,
-                    touched: comment.touched,
-                    moved: comment.moved,
-                  ),
-                for (final reply in sheet.replies)
-                  _PostLine(
-                    lead: 'Reply',
-                    where: postLinesLabel(reply.path, reply.line, null),
-                    body: reply.body,
-                  ),
-              ],
-            ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Tabs<ReviewVerdict>(
-              values: yours
-                  ? const [ReviewVerdict.comment]
-                  : ReviewVerdict.values,
-              chosen: chosenIn(sheet),
-              labelOf: (verdict) => verdict.label,
-              height: phone ? 36 : 24,
-              onChosen: (picked) => verdict.value = picked,
             ),
           ),
           if (yours)
-            Text('GitHub takes only comments on your own PR', style: small),
+            PostInset(
+              child: Text(
+                'GitHub takes only comments on your own PR',
+                style: small,
+              ),
+            ),
           // The one message box (A70), with no Send of its own: Post review
           // sends it, and Ctrl+Enter presses it.
-          Semantics(
-            label: 'Your summary',
-            child: WordsForGitHub(
-              project: project,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: room),
-                child: BoxInRoom(
-                  child: MessageBox(
-                    draft: summaryKey,
-                    words: words,
-                    hint: 'A word for the whole review…',
-                    look: BoxLook.quickNote.upTo(phone ? 4 : 6),
-                    takesImages: false,
-                    clip: false,
-                    chips: false,
-                    send: BoxSend.none,
-                    enterSends: false,
-                    onEnter: post,
-                    ground: palette.page,
+          PostInset(
+            child: Semantics(
+              label: 'Your summary',
+              child: WordsForGitHub(
+                project: project,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: room),
+                  child: BoxInRoom(
+                    child: MessageBox(
+                      draft: summaryKey,
+                      words: words,
+                      hint: 'A word for the whole review…',
+                      look: BoxLook.quickNote.upTo(phone ? 4 : 6),
+                      takesImages: false,
+                      clip: false,
+                      chips: false,
+                      send: BoxSend.none,
+                      enterSends: false,
+                      onEnter: post,
+                      ground: palette.page,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+          if (sheet.waiting > 0)
+            PostInset(
+              child: Text(
+                'The review you began on GitHub is posted first. '
+                '${countLabel(sheet.waiting, 'draft')} here '
+                '${sheet.waiting == 1 ? 'stays' : 'stay'} for the next one.',
+                style: small,
+              ),
+            ),
+          if (files.isNotEmpty)
+            _PostFiles(
+              files: files,
+              picked: kept.picked,
+              onPick: (item) {
+                keeps.pick(item.key);
+                if (covers()) {
+                  keeps.leave(sheet);
+                  close();
+                }
+                onGo(item.goes);
+              },
+            ),
         ];
       },
     );
   }
+
+  /// What the sheet reads again for as it changes: [review]'s head, your
+  /// review begun on GitHub, and the drafts of its page's [thread], with their
+  /// words. None for a closed review's, whose Post says why it goes no more
+  /// (S291), nor for what comes in as it opens.
+  static int _useChanges(Review? review, List<PageEntry>? thread) {
+    final last = useRef<(String, ReviewPending?, String)?>(null);
+    final changes = useRef(0);
+    if (review != null && review.closed == null && thread != null) {
+      final now = (
+        review.head,
+        review.github?.pending,
+        [
+          for (final MapEntry(key: note, value: draft) in reviewDraftsOf(
+            thread,
+          ).entries)
+            '$note ${draft.id} ${draft.words}',
+        ].join('\n'),
+      );
+      if (last.value != null && last.value != now) changes.value++;
+      last.value = now;
+    }
+    return changes.value;
+  }
+
+  /// Your GitHub face, as [login], where [review] has you among its people;
+  /// null for your initials.
+  static String? _yourFaceIn(Review? review, String login) => switch (review) {
+    Review(:final github?) => [
+      for (final item in github.talk)
+        if (sameLogin(item.who, login)) ?item.avatarUrl,
+      for (final thread in github.threads)
+        for (final comment in thread.comments)
+          if (sameLogin(comment.who, login)) ?comment.avatarUrl,
+    ].firstOrNull,
+    _ => null,
+  };
 }
 
-/// Who Post sends as and where, and whom GitHub notifies (github.md, *Post
-/// shows what leaves*), as each of Post's sheets says it first: "As
-/// [login], on [repository]." and, when it notifies anyone, "GitHub
-/// notifies" them.
-String postedAsLabel(String login, String repository, List<String> notifies) =>
-    [
-      'As $login, on $repository.',
-      if (notifies.isNotEmpty) 'GitHub notifies ${namesLabel(notifies)}.',
-    ].join(' ');
+/// Who Post sends as, beside its button: "As [login]" (post-review/p1's n1).
+String postedAsLabel(String login) => 'As $login';
 
-/// Post's sheet over the window, as a review's Post review and an issue's
-/// Post reply open it (github.md, *Post shows what leaves*; A397): read as
-/// it opens, [read], its wait's face while that's on its way a while, or
-/// why it couldn't be read, under its glyph and its title, [titleOf], the
-/// sheet read or not yet; then what [body] lists of it, which scrolls
-/// between its head and its buttons; then, once [wordsOf], the words it
-/// sends, name a folder on your computer, that they do ([NamesYourFolder]);
-/// then Cancel and [postLabel], with [countOf]'s count, taking a click while
-/// the sheet read [sends].
+/// The address of [login]'s GitHub face, as [project]'s Collaborators list last
+/// told it; null for its initials.
+String? keptFaceOf(WidgetRef ref, ProjectId? project, String login) => ref
+    .read(collaboratorsKeptProvider)[project]
+    ?.where((each) => sameLogin(each.login, login))
+    .firstOrNull
+    ?.avatarUrl;
+
+/// How many commits the PR's head is past the one Post's review lands on,
+/// which stands in that place once some came (review.md, *Post review, from
+/// its button*).
+String commitsCameLabel(int past) => '${countLabel(past, 'commit')} came since';
+
+/// Post's card, as a review's Post review and an issue's Post reply open it
+/// from their buttons (github.md, *Post shows what leaves*; A397; review.md,
+/// *Post review, from its button*), and the phone's sheet: read as it opens,
+/// [read], and again as [again] changes, its wait's face while that's on its
+/// way a while, or why it couldn't be read, under its title, [titleOf], the
+/// sheet read or not yet, and its × on the desktop; then what [body] lists of
+/// it, which scrolls between its head and its foot; then, once [wordsOf], the
+/// words it sends, name a folder on your computer, that they do
+/// ([NamesYourFolder]); then who it [goesAs] and [postLabel], with [countOf]'s
+/// count, taking a click while the sheet read [sends].
 ///
-/// Each read is told [onRead] as it comes. [postLabel] sends it once,
+/// Each read it shows is told [onRead] as it comes. [postLabel] sends it once,
 /// [post], and closes it once GitHub has it. One refused, or lost on its way,
-/// stays open, the line under what it lists saying why, in GitHub's words or
-/// the server's, and reads the sheet again, which renews what it lists; it
-/// stands as it was until the new read comes.
+/// stays open, the line over the button saying why, in GitHub's words or the
+/// server's, and reads the sheet again, which renews what it lists; it stands
+/// as it was until the new read comes, and as [stood], as it was left, until
+/// the first. A read that fails then leaves what it lists, says so there, and
+/// offers another.
 class PostSheet<T extends Object> extends HookWidget {
   const PostSheet({
     super.key,
-    required this.width,
     required this.glyph,
     required this.titleOf,
     required this.postLabel,
+    this.scroll,
+    this.stood,
+    this.again = 0,
     required this.read,
     this.onRead,
     required this.sends,
     required this.countOf,
     required this.wordsOf,
+    required this.goesAs,
     required this.post,
     required this.close,
     required this.body,
   });
 
-  final double width;
+  /// The phone's sheet's, before its title.
   final GlyphData glyph;
   final String Function(T? sheet) titleOf;
   final String postLabel;
+  final ScrollController? scroll;
+  final T? stood;
+  final int again;
   final Future<T> Function() read;
   final void Function(T sheet)? onRead;
   final bool Function(T sheet) sends;
   final int? Function(T sheet) countOf;
   final String Function(T sheet) wordsOf;
+
+  /// Your GitHub face, by its address and your login, and what stands by it.
+  final ({String login, String? url, String label}) Function(T sheet) goesAs;
   final Future<void> Function(T sheet) post;
   final VoidCallback close;
 
   /// What it lists of the sheet read, in a view [room] tall, no box in it
   /// taller, so that what you write there scrolls inside its box (L647), and
   /// what a box there does on Ctrl+Enter: [press], which presses [postLabel],
-  /// and does nothing while that takes no click.
+  /// and does nothing while that takes no click. Each is [PostInset], but for
+  /// rows whose ground reaches past their words.
   final List<Widget> Function(T sheet, double room, VoidCallback press) body;
+
+  /// How wide it is on the desktop (design page 145's `.pc`).
+  static const width = 440.0;
 
   @override
   Widget build(BuildContext context) {
-    final palette = Palette.of(context);
-    final phone = Popover.inSheet(context);
     // Each read of the sheet, the first as it opens, another after a Post
-    // that failed or a click on its line's again.
+    // that failed, a click on its line's again, or as what it lists changes,
+    // but for what a Post on its way changes.
     final reads = useState(0);
-    final asked = useMemoized(
-      () => read().then((sheet) {
-        if (context.mounted) onRead?.call(sheet);
-        return sheet;
-      }),
-      [reads.value],
-    );
-    // A sheet read again stands as it was until the new one comes.
-    final snapshot = useFuture(asked);
-    final sheet = snapshot.data;
-    final reading = snapshot.connectionState != ConnectionState.done;
-    final refusal = useState<String?>(null);
     final posting = useState(false);
-    final sending = sheet != null && sends(sheet);
+    final changes = useRef(again);
+    if (!posting.value) changes.value = again;
+    final latest = useRef<Object?>(null);
+    final asked = useMemoized(() {
+      final ask = latest.value = Object();
+      return read().then((sheet) {
+        // One that another took the place of on its way isn't shown.
+        if (context.mounted && identical(latest.value, ask)) {
+          onRead?.call(sheet);
+        }
+        return sheet;
+      });
+    }, [reads.value, changes.value]);
+    // A sheet read again stands as it was until the new one comes, or for as
+    // long as none does.
+    final snapshot = useFuture(asked);
+    final last = useRef<T?>(stood);
+    if (snapshot.data case final read?) last.value = read;
+    final sheet = last.value;
+    final reading = snapshot.connectionState != ConnectionState.done;
+    final failed = !reading && snapshot.hasError;
+    final refusal = useState<String?>(null);
+    final ready = sheet != null && !reading && !failed && sends(sheet);
 
     Future<void> send() async {
       final read = sheet;
-      if (read == null || posting.value || reading || !sends(read)) return;
+      if (read == null || posting.value || !ready) return;
       posting.value = true;
       refusal.value = null;
       try {
         await post(read);
       } on Object catch (error) {
-        // Refused, or lost on its way: why, under what it lists, and the
-        // sheet read again, what went no longer in it.
+        // Refused, or lost on its way: why, over the button, and the sheet
+        // read again, what went no longer in it.
         if (!context.mounted) return;
         posting.value = false;
         refusal.value = switch (error) {
@@ -634,70 +951,272 @@ class PostSheet<T extends Object> extends HookWidget {
       close();
     }
 
-    // Until the sheet is read, the wait's face once it's been on its way a
-    // while, or why it couldn't be read; kept while it's read again.
-    final wait = sheet == null
-        ? waitOf(
-            switch (snapshot) {
-              AsyncSnapshot(:final error?, :final stackTrace) =>
-                AsyncError<void>(error, stackTrace ?? StackTrace.empty),
-              _ => const AsyncLoading<void>(),
-            },
-            reading: 'Reading what Post sends',
-            failed: "Couldn't read what Post sends",
-            again: () => reads.value++,
-          )
-        : null;
-    return PostFrame(
-      width: width,
+    const couldnt = "Couldn't read what Post sends";
+    return _PostCard(
       glyph: glyph,
       title: titleOf(sheet),
+      close: close,
+      scroll: scroll,
+      // Until the sheet is read, the wait's face once it's been on its way a
+      // while, or why it couldn't be read.
       waits: sheet == null
           ? WaitsFor(
-              wait: wait,
+              wait: waitOf(
+                switch (snapshot) {
+                  AsyncSnapshot(:final error?, :final stackTrace) =>
+                    AsyncError<void>(error, stackTrace ?? StackTrace.empty),
+                  _ => const AsyncLoading<void>(),
+                },
+                reading: 'Reading what Post sends',
+                failed: couldnt,
+                again: () => reads.value++,
+              ),
               expand: false,
               builder: (_) => const SizedBox(),
             )
           : null,
       body: (room) => [
         if (sheet != null) ...body(sheet, room, () => unawaited(send())),
-        // Why it stays, under it, opening in and folding away.
-        Fold(
-          fades: true,
-          child: switch (refusal.value) {
-            final refused? => Text(
-              refused,
-              style: TextStyle(fontSize: FontSizes.s, color: palette.negative),
-            ),
-            null => null,
-          },
-        ),
       ],
+      why: switch (refusal.value) {
+        final refused? => refused,
+        null when failed && sheet != null => whyOf(snapshot.error!) ?? couldnt,
+        null => null,
+      },
+      onAgain: failed && sheet != null ? () => reads.value++ : null,
       words: sheet == null ? '' : wordsOf(sheet),
-      buttons: [
-        Button(
-          label: 'Cancel',
-          look: ButtonLook.ghost,
-          tall: phone,
-          onPressed: close,
-        ),
-        Button(
-          label: postLabel,
-          firstClickOnly: true,
-          look: ButtonLook.ink,
-          tall: phone,
-          count: sheet == null ? null : countOf(sheet),
-          onPressed: sending && !posting.value && !reading
-              ? () => unawaited(send())
-              : null,
-        ),
-      ],
+      as: sheet == null ? null : goesAs(sheet),
+      button: (tall) => Button(
+        label: postLabel,
+        firstClickOnly: true,
+        look: ButtonLook.ink,
+        tall: tall,
+        count: sheet == null ? null : countOf(sheet),
+        onPressed: ready && !posting.value ? () => unawaited(send()) : null,
+      ),
     );
   }
 }
 
-/// A sheet that posts on GitHub, Post's ([PostSheet]) and Post as an issue's:
-/// its [glyph] and its [title], then its [body] in the room there is, which
+/// The room a part of Post's card keeps from its sides past its rows'
+/// grounds ([PostSheet.body]).
+class PostInset extends StatelessWidget {
+  const PostInset({super.key, required this.child});
+
+  final Widget child;
+
+  /// That room, and how far in from the card's edge a row's ground stands.
+  static const side = 8.0;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: side),
+    child: child,
+  );
+}
+
+/// How Post's card stands (design page 145's `.pc`), on the page's ground in
+/// the light theme and the surface's in the dark, and the phone's sheet: its
+/// title, over its [body], which scrolls, or what [waits] there; and at its
+/// foot, under a line, whole whatever the room (L686), [why] it stays, with
+/// what reads it again, whether its [words] name your folder, and who it goes
+/// [as] beside its [button].
+class _PostCard extends StatelessWidget {
+  const _PostCard({
+    required this.glyph,
+    required this.title,
+    required this.close,
+    required this.scroll,
+    required this.waits,
+    required this.body,
+    required this.why,
+    required this.onAgain,
+    required this.words,
+    required this.as,
+    required this.button,
+  });
+
+  final GlyphData glyph;
+  final String title;
+  final VoidCallback close;
+  final ScrollController? scroll;
+  final Widget? waits;
+  final List<Widget> Function(double room) body;
+  final String? why;
+  final VoidCallback? onAgain;
+  final String words;
+  final ({String login, String? url, String label})? as;
+  final Widget Function(bool tall) button;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final phone = Popover.inSheet(context);
+    final as = this.as;
+    return BoxSheet(
+      width: PostSheet.width,
+      padding: EdgeInsets.zero,
+      phoneSides: SheetSizes.side - PostInset.side,
+      onPage: Theme.of(context).brightness == Brightness.light,
+      line: palette.line2,
+      child: GiveWay(
+        fills: false,
+        top: phone
+            ? OverBox(
+                gap: 12,
+                child: PostInset(
+                  child: SheetHead(glyph: glyph, title: title),
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(16, 9, 9, 9),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: RouteTitle(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            height: 1,
+                            color: palette.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButtonGhost(
+                      glyph: Glyphs.x,
+                      label: 'Close',
+                      small: false,
+                      color: palette.ink3,
+                      onPressed: close,
+                    ),
+                  ],
+                ),
+              ),
+        body:
+            waits ??
+            LayoutBuilder(
+              builder: (context, room) => SingleChildScrollView(
+                controller: scroll ?? Popover.scrollOf(context),
+                padding: phone
+                    ? EdgeInsets.zero
+                    : const EdgeInsets.symmetric(horizontal: PostInset.side),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: phone ? 12 : 10,
+                  children: body(room.maxHeight),
+                ),
+              ),
+            ),
+        foot: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // The room over them, and under their line, gives way before
+              // they do, and the line goes while the box has all the room.
+              Flexible(child: SizedBox(height: BoxHasAll.of(context) ? 2 : 12)),
+              Flexible(
+                child: BoxHasAll.of(context)
+                    ? const SizedBox.shrink()
+                    : Container(
+                        decoration: BoxDecoration(
+                          border: PixelBorder.of(
+                            context,
+                            top: BorderSide(color: palette.line),
+                          ),
+                        ),
+                        child: SizedBox(height: phone ? 12 : 10),
+                      ),
+              ),
+              Padding(
+                padding: phone
+                    ? const EdgeInsets.symmetric(horizontal: PostInset.side)
+                    : const EdgeInsets.fromLTRB(16, 0, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Opening in and folding away.
+                    Fold(
+                      fades: true,
+                      child: switch (why) {
+                        final why? => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  why,
+                                  style: TextStyle(
+                                    fontSize: FontSizes.s,
+                                    color: palette.negative,
+                                  ),
+                                ),
+                              ),
+                              if (onAgain case final again?)
+                                Button(
+                                  label: 'Try again',
+                                  small: true,
+                                  onPressed: again,
+                                ),
+                            ],
+                          ),
+                        ),
+                        null => null,
+                      },
+                    ),
+                    NamesYourFolder(words: words, gap: 10),
+                    Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: as == null
+                              ? const SizedBox.shrink()
+                              : Row(
+                                  spacing: 7,
+                                  children: [
+                                    GitHubFace(
+                                      login: as.login,
+                                      url: as.url,
+                                      size: 18,
+                                    ),
+                                    Flexible(
+                                      child: Text(
+                                        as.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: palette.ink3,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                        button(phone),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sheet that posts a note as an issue on GitHub: its [glyph] and its
+/// [title], then its [body] in the room there is, which
 /// scrolls between its head and its [buttons], as the phone's keyboard takes
 /// the room under it, or what stands there while it [waits]; then, once
 /// [words], those it sends, name a folder on your computer, that they do
@@ -765,97 +1284,333 @@ class PostFrame extends StatelessWidget {
   );
 }
 
-/// A comment or a reply on Post's sheet (round 2's `.pc`): what it's on,
-/// after [lead] when given, as `Reply`, its file's name and its lines, the
-/// folders after them giving way first; whether a later commit changes its
-/// file, [touched], or its lines changed since it was written, [moved],
-/// which stops Post; then its words, [body], as its thread draws them.
-class _PostLine extends StatelessWidget {
-  const _PostLine({
-    required this.where,
-    required this.body,
-    this.lead,
-    this.touched = false,
-    this.moved = false,
-  });
+/// A comment on lines Post sends, or a [reply] to one of GitHub's threads, as
+/// its line on the card has it.
+class _PostItem {
+  _PostItem.of(ReviewPostComment comment)
+    : key = comment.note ?? comment.id ?? (comment.path, comment.line),
+      goes = (
+        note: comment.note,
+        path: comment.path,
+        lines: switch (comment.line) {
+          final line? => (
+            file: comment.path,
+            first: comment.startLine ?? line,
+            last: line,
+            side: comment.side,
+          ),
+          null => null,
+        },
+      ),
+      line = comment.line,
+      first = comment.startLine ?? comment.line,
+      body = comment.body,
+      reply = false,
+      touched = comment.touched && !comment.moved,
+      moved = comment.moved;
 
-  final ({String name, String? folder}) where;
+  _PostItem.ofReply(ReviewPostReply answer)
+    : key = answer.note,
+      goes = (note: answer.note, path: answer.path, lines: null),
+      line = answer.line,
+      first = answer.line,
+      body = answer.body,
+      reply = true,
+      touched = false,
+      moved = false;
+
+  /// Its thread's note, else its id on GitHub.
+  final Object key;
+  final PostGoes goes;
+
+  /// Its last line, and its first; none for one on the whole file, or on lines
+  /// that aren't there any more.
+  final int? line;
+  final int? first;
   final String body;
-  final String? lead;
+  final bool reply;
+
+  /// Whether a later commit changes its file, and whether its lines changed
+  /// since it was written, which stops Post.
   final bool touched;
   final bool moved;
+
+  /// Its lines, as `58–60`.
+  String get lines => switch ((first, line)) {
+    (final first?, final last?) => first == last ? '$last' : '$first–$last',
+    _ => '',
+  };
+}
+
+/// A file with what Post sends on it.
+typedef _PostFile = ({String path, List<_PostItem> items});
+
+/// What [sheet] sends, by its files, in the order the server has them, each
+/// file's comments and replies down its lines: what can't go before all else,
+/// its file first (review.md, *Post review, from its button*).
+List<_PostFile> _postFilesOf(ReviewPostSheet sheet) {
+  final files = <String, List<_PostItem>>{};
+  for (final item in [
+    for (final comment in sheet.review.comments) _PostItem.of(comment),
+    for (final reply in sheet.replies) _PostItem.ofReply(reply),
+  ]) {
+    files.putIfAbsent(item.goes.path, () => []).add(item);
+  }
+  int last(bool of) => of ? 0 : 1;
+  for (final items in files.values) {
+    mergeSort(
+      items,
+      compare: (one, other) {
+        final moved = last(one.moved).compareTo(last(other.moved));
+        if (moved != 0) return moved;
+        return switch ((one.first, other.first)) {
+          (final one?, final other?) => one.compareTo(other),
+          (null, null) => 0,
+          (null, _) => 1,
+          (_, null) => -1,
+        };
+      },
+    );
+  }
+  final listed = [
+    for (final MapEntry(key: path, value: items) in files.entries)
+      (path: path, items: items),
+  ];
+  mergeSort(
+    listed,
+    compare: (one, other) =>
+        last(one.items.first.moved).compareTo(last(other.items.first.moved)),
+  );
+  return listed;
+}
+
+/// What Post sends, on its card (design page 145's `.fl` and `.ls`): each of
+/// [files] by its name, its folders giving way first, and how many of each it
+/// has, then a line for each. A click on one picks it ([onPick]), and it stays
+/// lit, [picked]; ↓ and ↑ then pick the next and the one before. By the
+/// keyboard it's a list, where Enter picks ([KeyList]).
+class _PostFiles extends HookWidget {
+  const _PostFiles({
+    required this.files,
+    required this.picked,
+    required this.onPick,
+  });
+
+  final List<_PostFile> files;
+  final Object? picked;
+  final ValueChanged<_PostItem> onPick;
+
+  /// The least room its lines' numbers take, and what follows it.
+  static const _numbers = 46.0;
+  static const _gap = 8.0;
+
+  static final _mono = TextStyle(
+    fontFamily: Fonts.mono,
+    fontFamilyFallback: Fonts.fallback,
+    fontSize: 11.5,
+    height: 19 / 11.5,
+  );
 
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: palette.line)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 4,
-        children: [
-          Row(
-            spacing: 6,
-            children: [
-              if (lead case final lead?) Text('$lead ·', style: small),
-              Flexible(
-                child: FileName(name: where.name, folder: where.folder),
+    final phone = Popover.inSheet(context);
+    final node = useFocusNode(
+      debugLabel: "Post's comments",
+      skipTraversal: true,
+    );
+    final items = [for (final file in files) ...file.items];
+    void pick(_PostItem item) {
+      onPick(item);
+      // The arrows go on from it, over what the code took them for.
+      if (!phone && node.context != null) node.requestFocus();
+    }
+
+    KeyEventResult step(FocusNode node, KeyEvent event) {
+      final by = switch (event.logicalKey) {
+        LogicalKeyboardKey.arrowDown => 1,
+        LogicalKeyboardKey.arrowUp => -1,
+        _ => null,
+      };
+      final keyboard = HardwareKeyboard.instance;
+      if (by == null ||
+          event is KeyUpEvent ||
+          !node.hasPrimaryFocus ||
+          keyboard.isControlPressed ||
+          keyboard.isAltPressed ||
+          keyboard.isMetaPressed ||
+          keyboard.isShiftPressed) {
+        return KeyEventResult.ignored;
+      }
+      final at = items.indexWhere((item) => item.key == picked);
+      final to = at < 0 ? 0 : at + by;
+      if (to >= 0 && to < items.length) pick(items[to]);
+      return KeyEventResult.handled;
+    }
+
+    final numbers = items.fold(
+      _numbers,
+      (wide, item) =>
+          math.max(wide, lineWidthOf(context, item.lines, style: _mono)),
+    );
+    return Focus(
+      focusNode: node,
+      includeSemantics: false,
+      onKeyEvent: step,
+      child: KeyList.whole(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: [
+            for (final file in files)
+              Column(
+                key: ValueKey(file.path),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 2,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      PostInset.side,
+                      4,
+                      PostInset.side,
+                      4,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: FileName(
+                            name: fileNameOf(file.path),
+                            folder: switch (parentOf(file.path)) {
+                              '' => null,
+                              final folder => folder,
+                            },
+                            ink: palette.ink,
+                          ),
+                        ),
+                        Text(
+                          _countOf(file.items),
+                          style: TextStyle(fontSize: 11.5, color: palette.ink3),
+                        ),
+                      ],
+                    ),
+                  ),
+                  for (final item in file.items)
+                    _PostLine(
+                      key: ValueKey(item.key),
+                      item: item,
+                      numbers: numbers,
+                      picked: item.key == picked,
+                      onTap: () => pick(item),
+                    ),
+                ],
               ),
-              if (touched && !moved)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  decoration: ControlDecoration(color: palette.accentSoft),
-                  child: Text(
-                    'Its file changed since',
-                    style: small.copyWith(color: palette.ink),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// How many comments [items] are, and how many replies.
+  static String _countOf(List<_PostItem> items) {
+    final replies = items.where((item) => item.reply).length;
+    final comments = items.length - replies;
+    return [
+      if (comments > 0) countLabel(comments, 'comment'),
+      if (replies > 0) countLabel(replies, 'reply', 'replies'),
+    ].join(', ');
+  }
+}
+
+/// A comment or a reply on Post's card (design page 145's `.pl`): its lines,
+/// then its words' first two lines; over them why it can't go, or under them,
+/// faint, that its file changed since. Its ground is lit while it's [picked],
+/// when it comes in sight.
+class _PostLine extends HookWidget {
+  const _PostLine({
+    super.key,
+    required this.item,
+    required this.numbers,
+    required this.picked,
+    required this.onTap,
+  });
+
+  final _PostItem item;
+  final double numbers;
+  final bool picked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    final small = TextStyle(
+      fontSize: FontSizes.xs,
+      height: 17 / FontSizes.xs,
+      color: palette.ink3,
+    );
+    final was = useRef(picked);
+    useEffect(() {
+      final comes = picked && !was.value;
+      was.value = picked;
+      if (!comes) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) KeptInSight.show(context);
+      });
+      return null;
+    }, [picked]);
+    return ListRowGround(
+      padding: const EdgeInsets.symmetric(
+        horizontal: PostInset.side,
+        vertical: 7,
+      ),
+      selected: picked,
+      ground: picked ? palette.ink.withValues(alpha: .07) : null,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: _PostFiles._gap,
+        children: [
+          SizedBox(
+            width: numbers,
+            child: Text(
+              item.lines,
+              maxLines: 1,
+              softWrap: false,
+              style: _PostFiles._mono.copyWith(
+                color: picked ? palette.ink : palette.ink3,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.moved)
+                  Text(
+                    'Its lines changed: draft it again',
+                    style: small.copyWith(color: palette.negative),
+                  ),
+                MessageLine(
+                  item.body,
+                  lead: item.reply ? 'Reply · ' : '',
+                  leadStyle: TextStyle(color: palette.ink3),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 19 / 13,
+                    color: palette.ink,
                   ),
                 ),
-            ],
-          ),
-          if (moved)
-            Text(
-              'Its lines changed: draft it again',
-              style: small.copyWith(color: palette.negative),
+                if (item.touched) Text('Its file changed since', style: small),
+              ],
             ),
-          DefaultTextStyle.merge(
-            style: TextStyle(
-              fontSize: FontSizes.s,
-              height: 1.45,
-              color: palette.ink,
-            ),
-            child: DecisionText(body),
           ),
         ],
       ),
     );
   }
 }
-
-/// Where a comment Post sends stands, as its sheet says it: its file's
-/// name and its lines, as `picker.dart 58–60`, and its folders, which give
-/// way first; the name alone for one on the whole file.
-({String name, String? folder}) postLinesLabel(
-  String path,
-  int? line,
-  int? startLine,
-) {
-  final folder = parentOf(path);
-  return (
-    name: line == null
-        ? fileNameOf(path)
-        : fileLinesLabel(path, startLine ?? line, line),
-    folder: folder.isEmpty ? null : folder,
-  );
-}
-
-/// Where a review Post sends lands, as its sheet says it: its commit, and
-/// how many commits the PR's head is past it.
-String landsLabel(ReviewPostReview review) =>
-    '${['Lands on ${shortSha(review.commit)}', if (review.past > 0) '${countLabel(review.past, 'commit')} behind the head'].join(', ')}.';
 
 /// The key Post's summary for PR review [page] is kept by, among the
 /// message boxes' words.

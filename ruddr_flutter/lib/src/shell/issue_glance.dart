@@ -67,7 +67,7 @@ import 'page_pane.dart'
         boxPreviewsProvider;
 import 'project_prs.dart' show pullClosingProvider;
 import 'rail_state.dart' show ProjectPage;
-import 'review_post.dart' show PostReviewSheet, PostSheet, postedAsLabel;
+import 'review_post.dart' show PostInset, PostSheet, keptFaceOf, postedAsLabel;
 import 'review_code.dart' show kindColourOf;
 import 'review_conversation.dart'
     show DraftedBy, OnTalkLine, ReviewConversation, TalkCard, WaitsCard;
@@ -1568,11 +1568,11 @@ class IssueLabel extends StatelessWidget {
 }
 
 /// Post reply (design page 106's `.ry-b` and `.rx-b`): in ink, as Post
-/// review is. It opens Post's sheet for your reply over the window
-/// ([PostReplySheet]): on the card the reply waits on, for that reply; in
-/// the box, [keep] keeps the box's words as your reply, through the box's
+/// review is. It opens Post's card for your reply from itself
+/// ([PostReplySheet]; A725): on the card the reply waits on, for that reply;
+/// in the box, [keep] keeps the box's words as your reply, through the box's
 /// one send, as Enter does, and only while they're [written], the box
-/// opening the sheet, since the button goes with the words.
+/// opening Post's card, since the button goes with the words.
 class PostReplyButton extends StatelessWidget {
   const PostReplyButton({
     super.key,
@@ -1586,7 +1586,7 @@ class PostReplyButton extends StatelessWidget {
   final int number;
 
   /// Keeps what the box holds as your reply and opens the sheet, as its send
-  /// does ([BoxTools.send]); none for the reply that waits, whose sheet opens
+  /// does ([BoxTools.send]); none for the reply that waits, whose card opens
   /// at once, here.
   final VoidCallback? keep;
   final bool written;
@@ -1604,7 +1604,8 @@ class PostReplyButton extends StatelessWidget {
     );
     if (keep case final keep?) return button(keep);
     return Popover(
-      sheetWidth: PostReplySheet.width,
+      toEnd: true,
+      needs: PostReplySheet.needs,
       anchor: (context, toggle) => button(toggle),
       panel: (context, close) =>
           PostReplySheet(project: project, number: number, close: close),
@@ -1928,8 +1929,8 @@ class IssueBox extends HookConsumerWidget {
         folded.value = true;
       },
     );
-    // Post's sheet hangs where Post reply stands, on the box itself: once its
-    // words went, its foot folds, or gives Note's buttons, and Post reply
+    // Post's card opens from where Post reply stands, on the box itself: once
+    // its words went, its foot folds, or gives Note's buttons, and Post reply
     // with it. One that opens elsewhere is asked for ([onPost]).
     Widget posting(Widget card) => Stack(
       children: [
@@ -1938,7 +1939,8 @@ class IssueBox extends HookConsumerWidget {
           end: _postEnd,
           bottom: _postFoot,
           child: Popover(
-            sheetWidth: PostReplySheet.width,
+            toEnd: true,
+            needs: PostReplySheet.needs,
             openOn: posts.value,
             anchor: (context, _) => SizedBox(
               width: Button.widthOf(
@@ -2058,12 +2060,10 @@ class IssueBox extends HookConsumerWidget {
   }
 }
 
-/// Post's sheet for your reply to project [project]'s issue [number]
-/// (github.md, *Post shows what leaves*: "Its sheet lists what it sends, in
-/// order, who it's sent as and who GitHub notifies"), as Post review's
-/// opens ([PostSheet]): read again as it opens, who it's sent as, to which
-/// repository, and whom GitHub notifies; then the reply's words, as its
-/// thread draws them; Cancel and Post reply, which sends it once
+/// Post's card for your reply to project [project]'s issue [number]
+/// (github.md, *Post shows what leaves*), as Post review's is ([PostSheet];
+/// A725): read again as it opens, the reply's words, as its thread draws them;
+/// then who it's sent as, and Post reply, which sends it once
 /// ([Backend.postIssueReply]) and closes it once GitHub has it. One
 /// refused, or lost on its way, stays open, saying why in GitHub's words,
 /// and reads the sheet again.
@@ -2079,15 +2079,16 @@ class PostReplySheet extends ConsumerWidget {
   final int number;
   final VoidCallback close;
 
-  /// How wide it is over the window, as Post review's.
-  static const width = PostReviewSheet.width;
+  /// How wide it is on the desktop, as Post review's, and the room it takes
+  /// its side of its button by, before its words are read ([Popover.needs]).
+  static const width = PostSheet.width;
+  static const needs = 240.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     final backend = ref.read(backendProvider);
     return PostSheet<IssuePostSheet>(
-      width: width,
       glyph: Glyphs.issue,
       titleOf: (_) => 'Post your reply to #$number',
       postLabel: PostReplyButton.label,
@@ -2096,19 +2097,16 @@ class PostReplySheet extends ConsumerWidget {
       sends: (_) => true,
       countOf: (_) => 1,
       wordsOf: (sheet) => sheet.words,
+      goesAs: (sheet) => (
+        login: sheet.login,
+        url: keptFaceOf(ref, project, sheet.login),
+        label: postedAsLabel(sheet.login),
+      ),
       post: (sheet) =>
           backend.postIssueReply(project, number, words: sheet.words),
       close: close,
       body: (sheet, _, _) => [
-        Text(
-          postedAsLabel(sheet.login, sheet.repository, sheet.notifies),
-          style: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: palette.line)),
-          ),
+        PostInset(
           child: DefaultTextStyle.merge(
             style: TextStyle(
               fontSize: FontSizes.s,

@@ -2622,7 +2622,8 @@ class PopPanel extends StatelessWidget {
 /// Its words wrap, whatever the bar, the row or the name it opened from
 /// cuts to one line. What's new is one, and so is Pause all's. [onPage], it
 /// stands on the page's ground on the desktop, as round 4's Go to (`.pk`)
-/// does.
+/// does; and with a [line] of its own, as Post's card, which stands over code
+/// in use.
 class SheetPanel extends StatelessWidget {
   const SheetPanel({
     super.key,
@@ -2630,6 +2631,7 @@ class SheetPanel extends StatelessWidget {
     required this.padding,
     this.phoneSides = SheetSizes.side,
     this.onPage = false,
+    this.line,
     this.fills = false,
     this.tight = false,
     required this.child,
@@ -2649,6 +2651,9 @@ class SheetPanel extends StatelessWidget {
   /// Whether it stands on the page's ground on the desktop, else the
   /// surface's.
   final bool onPage;
+
+  /// The colour of its line on the desktop; a line's unless given.
+  final Color? line;
 
   /// The room at its sides in the phone's sheet: [SheetSizes.side], or
   /// less for what stands its own words further in, as What's new's
@@ -2708,7 +2713,11 @@ class SheetPanel extends StatelessWidget {
               : BorderRadius.circular(Radii.float),
           border: phone
               ? null
-              : PixelBorder.allOf(context, color: palette.line, width: _line),
+              : PixelBorder.allOf(
+                  context,
+                  color: line ?? palette.line,
+                  width: _line,
+                ),
           boxShadow: palette.shadow2,
         ),
         child: DefaultTextStyle(

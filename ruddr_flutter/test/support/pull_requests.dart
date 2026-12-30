@@ -951,6 +951,16 @@ Future<void> clickBadge(WidgetTester tester, int number) async {
   await tester.pump(motionLimit);
 }
 
+/// Scrolls the issue's glance to the foot of its thread, where your reply
+/// waits.
+Future<void> scrollGlanceToFoot(WidgetTester tester) async {
+  final thread = tester
+      .state<ScrollableState>(inGlance(find.byType(Scrollable)).first)
+      .position;
+  thread.jumpTo(thread.maxScrollExtent);
+  await waitOutMotion(tester);
+}
+
 /// The issue's glance over the lane, its box and its side, while it shows.
 Finder get issueGlance => find.byWidgetPredicate(
   (widget) =>

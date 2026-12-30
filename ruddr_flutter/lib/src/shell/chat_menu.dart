@@ -55,7 +55,11 @@ import 'chat_terminals.dart'
 import 'delete_sheet.dart';
 import 'live_terminal.dart' show hasLiveTerminal;
 import 'decisions_state.dart'
-    show panelOwnerProvider, sidePanelProvider, sidePanelsProvider;
+    show
+        PageNoteShows,
+        panelOwnerProvider,
+        sidePanelProvider,
+        sidePanelsProvider;
 import 'rail_state.dart' show ProjectPage, railProvider;
 import 'open_chat.dart';
 import 'pause.dart';
@@ -759,7 +763,8 @@ class ChatActions {
   /// meanwhile, given the window first when [expand], as the opening's
   /// own request (A132). Its answer lands in that panel, shown or not, as
   /// wide as it is then, on [unit]'s row when given, at what waits on you
-  /// while [waiting] (A230), at [commit] in History when given (L364); it
+  /// while [waiting] (A230), at [commit] in History when given (L364), or at
+  /// [note]'s thread; it
   /// goes back to where it was opened [from], what the panel stands over for
   /// null, a PR's row naming its number, [pull], in [project], for what the
   /// row knows of it to stand at once (A662). One the server refuses says
@@ -772,6 +777,7 @@ class ChatActions {
     String? unit,
     bool waiting = false,
     String? commit,
+    String? note,
     int? pull,
     ProjectId? project,
     required Future<PageId> Function(Backend backend) open,
@@ -789,8 +795,9 @@ class ChatActions {
           project: project,
           from: from,
         );
-    bool lands({PageId? page}) =>
-        _ref.read(sidePanelProvider.notifier).reviewLands(asked, page: page);
+    bool lands({PageId? page}) => _ref
+        .read(sidePanelProvider.notifier)
+        .reviewLands(asked, page: page, note: note);
     _ask(chat, (backend) async {
       final PageId page;
       try {
@@ -881,12 +888,20 @@ class ChatActions {
 
   /// A row of what you haven't posted on pull request [number] (A398): opens
   /// [page], the review that holds it, as [reviewPull] opens one, one
-  /// closed with its pull request too, which stays closed.
-  void reviewPage(PageId page, int number) {
-    if (_pullStands(number)) return;
+  /// closed with its pull request too, which stays closed. A comment of it, on
+  /// Post's card there (A725), opens it at [note]'s thread, or takes the one
+  /// that stands there to it.
+  void reviewPage(PageId page, int number, {String? note}) {
+    if (_pullStands(number)) {
+      if (note != null) {
+        _ref.read(sidePanelProvider.notifier).showOnPage(PageNoteShows(note));
+      }
+      return;
+    }
     _reviewIn(
       null,
       expand: false,
+      note: note,
       pull: number,
       open: (_) async => page,
       doing: "while opening a review that isn't posted",
