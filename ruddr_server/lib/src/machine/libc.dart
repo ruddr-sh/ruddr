@@ -39,6 +39,31 @@ final _strerror = _system
       Pointer<Uint8> Function(int)
     >('strerror');
 
+final _getLimit = _system
+    .lookupFunction<
+      Int32 Function(Int32, Pointer<_Limit>),
+      int Function(int, Pointer<_Limit>)
+    >('getrlimit');
+
+final _setLimit = _system
+    .lookupFunction<
+      Int32 Function(Int32, Pointer<_Limit>),
+      int Function(int, Pointer<_Limit>)
+    >('setrlimit');
+
+/// C's `struct rlimit`: what a process has now, and the most it can ask for,
+/// 64 bits each on macOS and on a 64-bit Linux.
+final class _Limit extends Struct {
+  @Uint64()
+  external int soft;
+
+  @Uint64()
+  external int hard;
+}
+
+/// `RLIMIT_NOFILE`, in each system's `<sys/resource.h>`.
+final _openFiles = Platform.isMacOS ? 8 : 7;
+
 /// Where the calling thread's `errno` is: glibc's `__errno_location`,
 /// macOS's `__error`.
 final _errno = _system
@@ -134,9 +159,33 @@ void hardLink(String path, String name) {
   }
 }
 
+/// Lets this process, and what it starts from then on, have up to [files]
+/// files open at once, as far as its hard limit goes, which stays as it is
+/// (setrlimit(2)). A process that may have more already keeps that.
+///
+/// Returns why it couldn't, null when it could.
+String? allowOpenFiles(int files) {
+  final limit = _malloc(sizeOf<_Limit>()).cast<_Limit>();
+  try {
+    if (_getLimit(_openFiles, limit) != 0) return cText(_strerror(_error));
+    final _Limit(:soft, :hard) = limit.ref;
+    // Linux's RLIM_INFINITY is every bit set, -1 to Dart.
+    final most = hard < 0 || hard > files ? files : hard;
+    if (soft < 0 || soft >= most) return null;
+    limit.ref.soft = most;
+    if (_setLimit(_openFiles, limit) == 0) return null;
+    return cText(_strerror(_error));
+  } finally {
+    _free(limit.cast());
+  }
+}
+
+/// The calling thread's `errno`, read at once after a call that failed.
+int get _error => _errno().value;
+
 /// The failure of [call] on [path] that `errno` tells, read at once.
 FileSystemException _failed(String call, String path) {
-  final code = _errno().value;
+  final code = _error;
   return FileSystemException(
     call,
     path,

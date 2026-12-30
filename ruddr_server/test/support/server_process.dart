@@ -314,15 +314,20 @@ Future<(int, String)> startAndStop(
 }
 
 /// What a start of the server printed until it ran the login shell it asks
-/// for your tools' path, and the names of the variables that shell was
-/// given (S196).
-typedef ShellStart = ({String output, Set<String> shellVariables});
+/// for your tools' path, the names of the variables that shell was given
+/// (S196), and the files it may have open at once, then the most it can ask
+/// for (S981).
+typedef ShellStart = ({
+  String output,
+  Set<String> shellVariables,
+  ({String now, String most}) shellFiles,
+});
 
 /// Starts [server], the server compiled from the sources
 /// ([compiledServer]), with [arguments], such as `--mode production` as the
 /// installed server's or `--mode development`, until it runs its login
 /// shell, then stops it and that shell. The shell is a script that writes down its
-/// environment and holds the start there, so the server never reaches its
+/// environment and its limit on open files, and holds the start there, so the server never reaches its
 /// database, its port or its backups. The server runs in a scratch
 /// environment under [directory] ([serverEnvironment]), none of this
 /// test's variables: its own HOME, PATH and XDG folders, so even the
@@ -335,11 +340,13 @@ Future<ShellStart> startToShell(
 }) async {
   final shell = File('$directory/login-shell');
   final written = File('$directory/login-shell.env');
+  final files = File('$directory/login-shell.files');
   final pid = File('$directory/login-shell.pid');
   writeExecutable(
     shell.path,
     '#!/bin/sh\n'
     'echo \$\$ > "${pid.path}"\n'
+    '{ ulimit -S -n; ulimit -H -n; } > "${files.path}"\n'
     'env > "${written.path}.part"\n'
     'mv "${written.path}.part" "${written.path}"\n'
     'exec sleep 60\n',
@@ -387,8 +394,10 @@ Future<ShellStart> startToShell(
     // All it printed before it was stopped, read to the end.
     await done;
   }
+  final [now, most] = await files.readAsLines();
   return (
     output: '$output',
+    shellFiles: (now: now, most: most),
     shellVariables: {
       for (final line in await written.readAsLines())
         if (line.indexOf('=') case final at when at > 0) line.substring(0, at),

@@ -116,6 +116,7 @@ import 'src/machine/disk_note.dart';
 import 'src/machine/disk_service.dart';
 import 'src/machine/disk_troubles.dart';
 import 'src/machine/disk_writes.dart';
+import 'src/machine/libc.dart' show allowOpenFiles;
 import 'src/machine/last_run.dart';
 import 'src/machine/late_start.dart';
 import 'src/machine/libc.dart' show exitNow;
@@ -297,6 +298,10 @@ Future<Never> _cantStart(WayBack wayBack, String why) async {
   exit(status);
 }
 
+/// The files the server may have open at once, as far as the system lets it
+/// (S981).
+const _openFiles = 65536;
+
 /// The whole start of [run]'s server, each step it awaits, with [os] and
 /// [root] as there. Tells its way back from an update, where it has one
 /// ([tellWayBack]), before anything changes your data.
@@ -306,6 +311,10 @@ Future<Serverpod> _start(
   required String root,
   required void Function(WayBack wayBack) tellWayBack,
 }) async {
+  // Before it opens anything, whoever started it: a system gives a program
+  // 1,024 files open at once, or a Mac's launchd 256, and at that many a
+  // server takes no connection and opens no file (S981).
+  final filesRefused = allowOpenFiles(_openFiles);
   final environment = Platform.environment;
   final carried = CarriedServer.startedBy(args);
   // Serverpod drops every argument when it meets one it doesn't know, the
@@ -332,6 +341,9 @@ Future<Serverpod> _start(
       environment,
       log: (message) => stderr.writeln('log: $message'),
     )?.start();
+  }
+  if (filesRefused case final why?) {
+    stderr.writeln('files: this server can\'t have $_openFiles open: $why');
   }
   final installed = _runModeOf(args, environment) == 'production';
   // First, so every buffer after it follows it: the installed server's
