@@ -14,6 +14,7 @@ import 'package:serverpod/serverpod.dart'
 import '../agents/agent_service.dart' show AgentService, WithSession;
 import '../agents/message_chips.dart';
 import '../chats/chat_images.dart';
+import '../chats/chat_marks.dart' show MarkMaker;
 import '../chats/chat_place.dart';
 import '../decisions/decision_service.dart';
 import '../decisions/given_yours.dart';
@@ -1601,14 +1602,22 @@ final class StateService implements OwedQuestions {
   /// (S352; [filesAtOnce]), beside its units'. Those numbered after are
   /// what it doesn't hold, but a unit saved as it was read, which it holds
   /// and which comes again whole.
-  Future<({ChatState state, int told})> stateOf(int chatId) async {
+  ///
+  /// With [recentUnits], of its team's units those of the last day
+  /// ([_unitsShown]), with what there is of the week's others
+  /// ([earlierUnits]).
+  Future<({ChatState state, int told})> stateOf(
+    int chatId, {
+    bool recentUnits = false,
+  }) async {
     await _read.future;
     final told = _told;
     final shown = _showing(_framedOf(chatId));
     final seenAt = _seen[chatId]?.seenAt;
     final closedAt = _closed[chatId]?.closedAt;
     final lands = _landsOf(chatId);
-    final units = _unitsOf(chatId, lands)..ignore();
+    final units = _unitsOf(chatId, lands, recent: recentUnits)..ignore();
+    final earlier = (recentUnits ? _earlierOf(chatId) : null)?..ignore();
     return (
       state: ChatState(
         blocks: await _reading(
@@ -1617,6 +1626,7 @@ final class StateService implements OwedQuestions {
         ),
         seenAt: seenAt,
         units: await units,
+        earlierUnits: await earlier,
         lands: lands,
         closedAt: closedAt,
       ),
@@ -1655,6 +1665,11 @@ final class StateService implements OwedQuestions {
   /// How long a landed or dropped unit stays on its coordinator's Today and
   /// Next (S102): a week, for the wheel to scroll back through.
   static const _unitsKept = Duration(days: 7);
+
+  /// How long one is sent with its state to an app that takes the recent
+  /// ones alone (S924): the most Today shows at once, so that it opens whole
+  /// at any zoom.
+  static const _unitsShown = Duration(days: 1);
 
   /// Tells [unit]'s coordinator's state of it as it is now (S102;
   /// state.md, Today and Next): after each of its steps and each move, as
@@ -1802,22 +1817,80 @@ final class StateService implements OwedQuestions {
 
   /// The units of chat [chatId]'s team, as its coordinator's state draws
   /// them (S102), beside its land queue [lands]: those open, and those
-  /// landed or dropped in the last [_unitsKept], each with its steps, in
-  /// the order they were added; none for a chat with no team.
-  Future<List<StateUnit>> _unitsOf(int chatId, List<StateLand> lands) async {
-    final since = _now().toUtc().subtract(_unitsKept);
+  /// landed or dropped in the last [_unitsKept], or, with [recent], in the
+  /// last [_unitsShown], each with its steps, in the order they were added;
+  /// none for a chat with no team.
+  Future<List<StateUnit>> _unitsOf(
+    int chatId,
+    List<StateLand> lands, {
+    bool recent = false,
+  }) async {
+    final since = _now().toUtc().subtract(recent ? _unitsShown : _unitsKept);
     return withSession((session) async {
       final units = await TeamUnit.db.find(
         session,
         where: (t) =>
             t.coordinatorChatId.equals(chatId) &
-            (t.status.notInSet({UnitStatus.landed, UnitStatus.dropped}) |
-                (t.steppedAt > since)),
+            (t.status.notInSet(_over) | (t.steppedAt > since)),
         orderBy: (t) => t.id,
       );
       return _unitViewsOf(session, chatId, units, lands: lands);
     });
   }
+
+  /// Where a unit is over.
+  static const _over = {UnitStatus.landed, UnitStatus.dropped};
+
+  /// The units of chat [chatId]'s team that a state with the recent ones
+  /// alone leaves out ([_unitsOf]; S924): those landed or dropped in the
+  /// last [_unitsKept] and not in the last [_unitsShown], by now, so that
+  /// one the state left out is among them however long ago it was read.
+  Future<List<TeamUnit>> _earlier(Session session, int chatId) {
+    final now = _now().toUtc();
+    return TeamUnit.db.find(
+      session,
+      where: (t) =>
+          t.coordinatorChatId.equals(chatId) &
+          t.status.inSet(_over) &
+          (t.steppedAt > now.subtract(_unitsKept)) &
+          (t.steppedAt <= now.subtract(_unitsShown)),
+      orderBy: (t) => t.id,
+    );
+  }
+
+  /// What there is of chat [chatId]'s [_earlier] units, for its state sent
+  /// without them; null for none.
+  Future<EarlierUnits?> _earlierOf(int chatId) => withSession((session) async {
+    final units = await _earlier(session, chatId);
+    if (units.isEmpty) return null;
+    return EarlierUnits(
+      // By each as the state draws it, its steps by when the last was: what
+      // it is says it whole, so the mark takes no server's key.
+      mark: MarkMaker.digest('earlier units', [
+        for (final unit in units) ...[
+          _unitViewOf(unit, const [], turn: null, landed: const {}),
+          unit.steppedAt,
+        ],
+      ]),
+      since: [
+        for (final unit in units) unit.addedAt,
+      ].reduce((a, b) => a.isBefore(b) ? a : b),
+      items: {for (final unit in units) ?unit.item}.toList(),
+    );
+  });
+
+  /// The units a state of chat [chatId] sent with its recent ones alone
+  /// left out ([stateOf]; S924), as the app reads them as its State panel
+  /// opens: each as the state draws it, with its steps, in the order they
+  /// were added.
+  Future<List<StateUnit>> earlierUnits(int chatId) => withSession(
+    (session) async => _unitViewsOf(
+      session,
+      chatId,
+      await _earlier(session, chatId),
+      lands: _landsOf(chatId),
+    ),
+  );
 
   /// [units] of chat [chatId]'s team as its coordinator's state draws
   /// them ([_unitViewOf]), each with its steps, beside its land queue
@@ -1833,6 +1906,7 @@ final class StateService implements OwedQuestions {
   }) async {
     if (units.isEmpty) return const <StateUnit>[];
     final steps = await _stepsOf(session, units);
+    final turns = await _turnsOf(session, chatId, units);
     final first = {for (final unit in units) ?unit.afterLand};
     final landing = _namesIn(lands);
     final ended = first.isEmpty
@@ -1849,8 +1923,31 @@ final class StateService implements OwedQuestions {
           };
     return [
       for (final unit in units)
-        _unitViewOf(unit, steps[unit.id] ?? const [], landed: ended),
+        _unitViewOf(
+          unit,
+          steps[unit.id] ?? const [],
+          turn: turns[unit.id],
+          landed: ended,
+        ),
     ];
+  }
+
+  /// The turn of each of [units] among all of chat [chatId]'s team's, by its
+  /// id ([StateUnit.turn]).
+  static Future<Map<int, int>> _turnsOf(
+    Session session,
+    int chatId,
+    List<TeamUnit> units,
+  ) async {
+    final t = TeamUnit.t;
+    final id = t.id.quoted;
+    final rows = await session.db.unsafeQuery(
+      'SELECT $id, "turn" FROM '
+      '(SELECT $id, ROW_NUMBER() OVER (ORDER BY $id) - 1 AS "turn" '
+      'FROM "${t.tableName}" WHERE ${t.coordinatorChatId.quoted} = $chatId) '
+      'WHERE $id IN (${units.map((unit) => unit.id!).join(', ')})',
+    );
+    return {for (final row in rows) row[0] as int: row[1] as int};
   }
 
   /// The steps of [units], by their unit's id, the oldest first, as its
@@ -1896,6 +1993,7 @@ final class StateService implements OwedQuestions {
   static StateUnit _unitViewOf(
     TeamUnit unit,
     List<UnitStep> steps, {
+    required int? turn,
     required Set<String> landed,
   }) => StateUnit(
     name: unit.name,
@@ -1916,6 +2014,7 @@ final class StateService implements OwedQuestions {
     reports: UnitRows.isReport(unit),
     place: unit.place,
     item: unit.item,
+    turn: turn,
     steps: [
       for (final step in steps)
         if (step.text != null && reviewMoveIn(step.text) == null)

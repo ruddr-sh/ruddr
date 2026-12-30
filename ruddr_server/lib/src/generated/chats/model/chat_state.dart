@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_server/src/generated/protocol.dart' as _i9eg9cwp;
 import 'package:serverpod/serverpod.dart' as _is;
+import '../../state/earlier_units.dart' as _ia9rupf9;
 import '../../state/state_block_view.dart' as _ilz38d13;
 import '../../state/state_land.dart' as _ia0lh5gg;
 import '../../state/state_unit.dart' as _i1vql7ot;
@@ -26,6 +27,7 @@ abstract class ChatState
     required this.blocks,
     this.seenAt,
     required this.units,
+    this.earlierUnits,
     this.lands,
     this.closedAt,
   });
@@ -34,6 +36,7 @@ abstract class ChatState
     required List<_ilz38d13.StateBlockView> blocks,
     DateTime? seenAt,
     required List<_i1vql7ot.StateUnit> units,
+    _ia9rupf9.EarlierUnits? earlierUnits,
     List<_ia0lh5gg.StateLand>? lands,
     DateTime? closedAt,
   }) = _ChatStateImpl;
@@ -49,6 +52,11 @@ abstract class ChatState
       units: _i9eg9cwp.Protocol().deserialize<List<_i1vql7ot.StateUnit>>(
         jsonSerialization['units'],
       ),
+      earlierUnits: jsonSerialization['earlierUnits'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_ia9rupf9.EarlierUnits>(
+              jsonSerialization['earlierUnits'],
+            ),
       lands: jsonSerialization['lands'] == null
           ? null
           : _i9eg9cwp.Protocol().deserialize<List<_ia0lh5gg.StateLand>>(
@@ -71,9 +79,15 @@ abstract class ChatState
   DateTime? seenAt;
 
   /// A coordinator's team's units (S102), whole with their steps: those
-  /// open, and those landed or dropped in the last 7 days; none for a
+  /// open, and those landed or dropped in the last 7 days, or in the last
+  /// day for an app that takes the recent ones alone (S924); none for a
   /// chat with no team.
   List<_i1vql7ot.StateUnit> units;
+
+  /// What there is of the week's others, for an app that takes the recent
+  /// ones alone, `state.earlierUnits` reading them; null with none left
+  /// out, and from a server before S924.
+  _ia9rupf9.EarlierUnits? earlierUnits;
 
   /// A coordinator's land queue (S367), in its order, as
   /// StateEvent.lands; none for a chat with no team, null from a server
@@ -91,6 +105,8 @@ abstract class ChatState
     List<_ilz38d13.StateBlockView>? blocks,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     List<_i1vql7ot.StateUnit>? units,
+    _ia9rupf9.EarlierUnits? earlierUnits =
+        const _UndefinedChatState$earlierUnits(),
     List<_ia0lh5gg.StateLand>? lands =
         const _is.$UndefinedList<_ia0lh5gg.StateLand>(),
     DateTime? closedAt = const _is.$UndefinedDateTime(),
@@ -102,6 +118,7 @@ abstract class ChatState
       'blocks': blocks.toJson(valueToJson: (v) => v.toJson()),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       'units': units.toJson(valueToJson: (v) => v.toJson()),
+      if (earlierUnits != null) 'earlierUnits': earlierUnits?.toJson(),
       if (lands != null) 'lands': lands?.toJson(valueToJson: (v) => v.toJson()),
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
     };
@@ -114,6 +131,8 @@ abstract class ChatState
       'blocks': blocks.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       'units': units.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (earlierUnits != null)
+        'earlierUnits': earlierUnits?.toJsonForProtocol(),
       if (lands != null)
         'lands': lands?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
@@ -126,17 +145,24 @@ abstract class ChatState
   }
 }
 
+class _UndefinedChatState$earlierUnits extends _is.UndefinedSentinel
+    implements _ia9rupf9.EarlierUnits {
+  const _UndefinedChatState$earlierUnits();
+}
+
 class _ChatStateImpl extends ChatState {
   _ChatStateImpl({
     required List<_ilz38d13.StateBlockView> blocks,
     DateTime? seenAt,
     required List<_i1vql7ot.StateUnit> units,
+    _ia9rupf9.EarlierUnits? earlierUnits,
     List<_ia0lh5gg.StateLand>? lands,
     DateTime? closedAt,
   }) : super._(
          blocks: blocks,
          seenAt: seenAt,
          units: units,
+         earlierUnits: earlierUnits,
          lands: lands,
          closedAt: closedAt,
        );
@@ -149,6 +175,8 @@ class _ChatStateImpl extends ChatState {
     List<_ilz38d13.StateBlockView>? blocks,
     DateTime? seenAt = const _is.$UndefinedDateTime(),
     List<_i1vql7ot.StateUnit>? units,
+    _ia9rupf9.EarlierUnits? earlierUnits =
+        const _UndefinedChatState$earlierUnits(),
     List<_ia0lh5gg.StateLand>? lands =
         const _is.$UndefinedList<_ia0lh5gg.StateLand>(),
     DateTime? closedAt = const _is.$UndefinedDateTime(),
@@ -157,6 +185,9 @@ class _ChatStateImpl extends ChatState {
       blocks: blocks ?? this.blocks.map((e0) => e0.copyWith()).toList(),
       seenAt: seenAt is _is.UndefinedSentinel ? this.seenAt : seenAt,
       units: units ?? this.units.map((e0) => e0.copyWith()).toList(),
+      earlierUnits: earlierUnits is _is.UndefinedSentinel
+          ? this.earlierUnits?.copyWith()
+          : earlierUnits,
       lands: lands is _is.UndefinedSentinel
           ? this.lands?.map((e0) => e0.copyWith()).toList()
           : lands,

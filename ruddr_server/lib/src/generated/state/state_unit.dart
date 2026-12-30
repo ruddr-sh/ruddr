@@ -35,6 +35,7 @@ abstract class StateUnit
     this.reports,
     required this.place,
     this.item,
+    this.turn,
     required this.steps,
   });
 
@@ -50,6 +51,7 @@ abstract class StateUnit
     bool? reports,
     required int place,
     String? item,
+    int? turn,
     required List<_ij6871gh.UnitStep> steps,
   }) = _StateUnitImpl;
 
@@ -72,6 +74,7 @@ abstract class StateUnit
           : _is.BoolJsonExtension.fromJson(jsonSerialization['reports']),
       place: jsonSerialization['place'] as int,
       item: jsonSerialization['item'] as String?,
+      turn: jsonSerialization['turn'] as int?,
       steps: _i9eg9cwp.Protocol().deserialize<List<_ij6871gh.UnitStep>>(
         jsonSerialization['steps'],
       ),
@@ -117,6 +120,12 @@ abstract class StateUnit
   /// The coordinator's state item it's under; null for none.
   String? item;
 
+  /// Its turn among its team's units, in the order they were added, from 0
+  /// (S924): the same for as long as it's kept, whichever of the others a
+  /// state is sent with, so its colour in Today never moves. Null from a
+  /// server before S924.
+  int? turn;
+
   /// Its steps, the oldest first, each with its time and who took it,
   /// without the text a question, an answer, a done or findings keep.
   List<_ij6871gh.UnitStep> steps;
@@ -136,6 +145,7 @@ abstract class StateUnit
     bool? reports,
     int? place,
     String? item,
+    int? turn,
     List<_ij6871gh.UnitStep>? steps,
   });
   @override
@@ -153,6 +163,7 @@ abstract class StateUnit
       if (reports != null) 'reports': reports,
       'place': place,
       if (item != null) 'item': item,
+      if (turn != null) 'turn': turn,
       'steps': steps.toJson(valueToJson: (v) => v.toJson()),
     };
   }
@@ -172,6 +183,7 @@ abstract class StateUnit
       if (reports != null) 'reports': reports,
       'place': place,
       if (item != null) 'item': item,
+      if (turn != null) 'turn': turn,
       'steps': steps.toJson(valueToJson: (v) => v.toJsonForProtocol()),
     };
   }
@@ -197,6 +209,7 @@ class _StateUnitImpl extends StateUnit {
     bool? reports,
     required int place,
     String? item,
+    int? turn,
     required List<_ij6871gh.UnitStep> steps,
   }) : super._(
          name: name,
@@ -210,6 +223,7 @@ class _StateUnitImpl extends StateUnit {
          reports: reports,
          place: place,
          item: item,
+         turn: turn,
          steps: steps,
        );
 
@@ -229,6 +243,7 @@ class _StateUnitImpl extends StateUnit {
     Object? reports = _Undefined,
     int? place,
     Object? item = _Undefined,
+    Object? turn = _Undefined,
     List<_ij6871gh.UnitStep>? steps,
   }) {
     return StateUnit(
@@ -243,6 +258,7 @@ class _StateUnitImpl extends StateUnit {
       reports: reports is bool? ? reports : this.reports,
       place: place ?? this.place,
       item: item is String? ? item : this.item,
+      turn: turn is int? ? turn : this.turn,
       steps: steps ?? this.steps.map((e0) => e0.copyWith()).toList(),
     );
   }

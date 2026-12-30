@@ -32,18 +32,21 @@ class ChatEndpoint extends Endpoint {
   /// part, which the stream's own copy brings, and its [ChatModel.answerKey]
   /// when that copy has caught up with it. Read whole all the same for a
   /// chat no stream of the app that calls holds; a server from before
-  /// ignores it, and reads it whole. `notFound` for a chat the server doesn't
-  /// have.
+  /// ignores it, and reads it whole. With [recentUnits], its state's units
+  /// are as `chats.watchModels` has them (S924). `notFound` for a chat the
+  /// server doesn't have.
   Future<ChatModel> model(
     Session session,
     int chatId, {
     bool? cards,
     bool? holdsNone,
     bool? messagesFirst,
+    bool? recentUnits,
   }) => RuddrServices.chatModels.model(
     chatId,
     cards: cards ?? false,
     holdsNone: holdsNone ?? false,
+    recentUnits: recentUnits ?? false,
     messagesFirstTo: messagesFirst ?? false ? Pairing.appOf(session) : null,
   );
 

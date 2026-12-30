@@ -12,6 +12,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
+import '../state/earlier_units.dart' as _i2jeeyo9;
 import '../state/state_block_view.dart' as _ikbrvii4;
 import '../state/state_event_kind.dart' as _ib5jjhai;
 import '../state/state_land.dart' as _ii2h7l49;
@@ -28,6 +29,7 @@ abstract class StateEvent
     this.gone,
     this.seenAt,
     this.units,
+    this.earlierUnits,
     this.unit,
     this.lands,
     this.closedAt,
@@ -40,6 +42,7 @@ abstract class StateEvent
     String? gone,
     DateTime? seenAt,
     List<_iva2v3qy.StateUnit>? units,
+    _i2jeeyo9.EarlierUnits? earlierUnits,
     _iva2v3qy.StateUnit? unit,
     List<_ii2h7l49.StateLand>? lands,
     DateTime? closedAt,
@@ -68,6 +71,11 @@ abstract class StateEvent
           ? null
           : _iiuo4gst.Protocol().deserialize<List<_iva2v3qy.StateUnit>>(
               jsonSerialization['units'],
+            ),
+      earlierUnits: jsonSerialization['earlierUnits'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_i2jeeyo9.EarlierUnits>(
+              jsonSerialization['earlierUnits'],
             ),
       unit: jsonSerialization['unit'] == null
           ? null
@@ -105,9 +113,13 @@ abstract class StateEvent
   DateTime? seenAt;
 
   /// snapshot: the units of the chat's team, a coordinator's (S102): those
-  /// open, and those landed or dropped in the last 7 days; none for a
+  /// open, and those landed or dropped in the last 7 days, or as a
+  /// ChatState's for an app that takes the recent ones alone; none for a
   /// chat with no team.
   List<_iva2v3qy.StateUnit>? units;
+
+  /// snapshot: as a ChatState's.
+  _i2jeeyo9.EarlierUnits? earlierUnits;
 
   /// unit: one of them as it is now, after a step or a move.
   _iva2v3qy.StateUnit? unit;
@@ -134,6 +146,8 @@ abstract class StateEvent
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_iva2v3qy.StateUnit>? units =
         const _isc.$UndefinedList<_iva2v3qy.StateUnit>(),
+    _i2jeeyo9.EarlierUnits? earlierUnits =
+        const _UndefinedStateEvent$earlierUnits(),
     _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
     List<_ii2h7l49.StateLand>? lands =
         const _isc.$UndefinedList<_ii2h7l49.StateLand>(),
@@ -150,6 +164,7 @@ abstract class StateEvent
       if (gone != null) 'gone': gone,
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (units != null) 'units': units?.toJson(valueToJson: (v) => v.toJson()),
+      if (earlierUnits != null) 'earlierUnits': earlierUnits?.toJson(),
       if (unit != null) 'unit': unit?.toJson(),
       if (lands != null) 'lands': lands?.toJson(valueToJson: (v) => v.toJson()),
       if (closedAt != null) 'closedAt': closedAt?.toJson(),
@@ -168,6 +183,8 @@ abstract class StateEvent
       if (seenAt != null) 'seenAt': seenAt?.toJson(),
       if (units != null)
         'units': units?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
+      if (earlierUnits != null)
+        'earlierUnits': earlierUnits?.toJsonForProtocol(),
       if (unit != null) 'unit': unit?.toJsonForProtocol(),
       if (lands != null)
         'lands': lands?.toJson(valueToJson: (v) => v.toJsonForProtocol()),
@@ -188,6 +205,11 @@ class _UndefinedStateEvent$block extends _isc.UndefinedSentinel
   const _UndefinedStateEvent$block();
 }
 
+class _UndefinedStateEvent$earlierUnits extends _isc.UndefinedSentinel
+    implements _i2jeeyo9.EarlierUnits {
+  const _UndefinedStateEvent$earlierUnits();
+}
+
 class _UndefinedStateEvent$unit extends _isc.UndefinedSentinel
     implements _iva2v3qy.StateUnit {
   const _UndefinedStateEvent$unit();
@@ -201,6 +223,7 @@ class _StateEventImpl extends StateEvent {
     String? gone,
     DateTime? seenAt,
     List<_iva2v3qy.StateUnit>? units,
+    _i2jeeyo9.EarlierUnits? earlierUnits,
     _iva2v3qy.StateUnit? unit,
     List<_ii2h7l49.StateLand>? lands,
     DateTime? closedAt,
@@ -211,6 +234,7 @@ class _StateEventImpl extends StateEvent {
          gone: gone,
          seenAt: seenAt,
          units: units,
+         earlierUnits: earlierUnits,
          unit: unit,
          lands: lands,
          closedAt: closedAt,
@@ -229,6 +253,8 @@ class _StateEventImpl extends StateEvent {
     DateTime? seenAt = const _isc.$UndefinedDateTime(),
     List<_iva2v3qy.StateUnit>? units =
         const _isc.$UndefinedList<_iva2v3qy.StateUnit>(),
+    _i2jeeyo9.EarlierUnits? earlierUnits =
+        const _UndefinedStateEvent$earlierUnits(),
     _iva2v3qy.StateUnit? unit = const _UndefinedStateEvent$unit(),
     List<_ii2h7l49.StateLand>? lands =
         const _isc.$UndefinedList<_ii2h7l49.StateLand>(),
@@ -245,6 +271,9 @@ class _StateEventImpl extends StateEvent {
       units: units is _isc.UndefinedSentinel
           ? this.units?.map((e0) => e0.copyWith()).toList()
           : units,
+      earlierUnits: earlierUnits is _isc.UndefinedSentinel
+          ? this.earlierUnits?.copyWith()
+          : earlierUnits,
       unit: unit is _isc.UndefinedSentinel ? this.unit?.copyWith() : unit,
       lands: lands is _isc.UndefinedSentinel
           ? this.lands?.map((e0) => e0.copyWith()).toList()

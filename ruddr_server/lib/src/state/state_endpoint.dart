@@ -202,6 +202,18 @@ class StateEndpoint extends Endpoint {
         )),
   );
 
+  /// The units of the last week that chat [chatId]'s state left out, for an
+  /// app that takes the recent ones alone (S924; `chats.watchModels`,
+  /// `recentUnits`): each with its steps, as its state's are, in the order
+  /// they were added. Asked as the State panel opens, where the state says
+  /// there are any ([ChatState.earlierUnits]). One the state held may be
+  /// among them, its day over since; none for a chat with no team.
+  Future<List<StateUnit>> earlierUnits(Session session, int chatId) =>
+      RuddrServices.ownerVoice.checked(
+        session,
+        () => RuddrServices.state.earlierUnits(chatId),
+      );
+
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every
   /// device; never moved back. With [opened], an app's call from before

@@ -335,6 +335,7 @@ final class HoldingApp {
           blocks: change.blocks!,
           seenAt: change.seenAt,
           units: change.units!,
+          earlierUnits: change.earlierUnits,
           lands: change.lands,
           closedAt: change.closedAt,
         ),

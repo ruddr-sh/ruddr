@@ -53,6 +53,7 @@ import 'package:ruddr_client/src/protocol/reviews/review_text.dart'
 import 'package:ruddr_client/src/protocol/roles/agent_role.dart' as _ikkvequ9;
 import 'package:ruddr_client/src/protocol/roles/team_template.dart'
     as _iw9hxjwp;
+import 'package:ruddr_client/src/protocol/state/state_unit.dart' as _i2ftf95l;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
 import 'package:ruddr_cloud_client/ruddr_cloud_client.dart' as _imtqc230;
@@ -420,6 +421,7 @@ import 'routines/routines_event.dart' as _i5u5ef5q;
 import 'routines/routines_event_kind.dart' as _ifvgpy0l;
 import 'star/star_ask.dart' as _ikipbbku;
 import 'star/star_outcome.dart' as _iblpr2fo;
+import 'state/earlier_units.dart' as _i2nxs1bk;
 import 'state/state_block.dart' as _inzkjam3;
 import 'state/state_block_view.dart' as _ifyec8zy;
 import 'state/state_entry.dart' as _idev2tsj;
@@ -837,6 +839,7 @@ export 'routines/routines_event.dart';
 export 'routines/routines_event_kind.dart';
 export 'star/star_ask.dart';
 export 'star/star_outcome.dart';
+export 'state/earlier_units.dart';
 export 'state/state_block.dart';
 export 'state/state_block_view.dart';
 export 'state/state_entry.dart';
@@ -1269,6 +1272,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifvgpy0l.RoutinesEventKind>,
           _isc.getType<_ikipbbku.StarAsk>,
           _isc.getType<_iblpr2fo.StarOutcome>,
+          _isc.getType<_i2nxs1bk.EarlierUnits>,
           _isc.getType<_inzkjam3.StateBlock>,
           _isc.getType<_ifyec8zy.StateBlockView>,
           _isc.getType<_idev2tsj.StateEntry>,
@@ -1686,6 +1690,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_ifvgpy0l.RoutinesEventKind?>,
           _isc.getType<_ikipbbku.StarAsk?>,
           _isc.getType<_iblpr2fo.StarOutcome?>,
+          _isc.getType<_i2nxs1bk.EarlierUnits?>,
           _isc.getType<_inzkjam3.StateBlock?>,
           _isc.getType<_ifyec8zy.StateBlockView?>,
           _isc.getType<_idev2tsj.StateEntry?>,
@@ -1954,6 +1959,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<List<_ikkvequ9.AgentRole>>,
           _isc.getType<List<_iw9hxjwp.TeamTemplate>>,
           _isc.getType<List<String>?>,
+          _isc.getType<List<_i2ftf95l.StateUnit>>,
           _isc.getType<List<_iliqunfn.TeamMemberView>>,
           _isc.getType<_imtqc230.MachinePlan>,
           _isc.getType<_imtqc230.MachinePlanName>,
@@ -2333,6 +2339,7 @@ class Protocol extends _isc.SerializationManager
           'RoutinesEventKind',
           'StarAsk',
           'StarOutcome',
+          'EarlierUnits',
           'StateBlock',
           'StateBlockView',
           'StateEntry',
@@ -3502,6 +3509,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _iblpr2fo.StarOutcome) {
       return _iblpr2fo.StarOutcome.fromJson(data) as T;
+    }
+    if (t == _i2nxs1bk.EarlierUnits) {
+      return _i2nxs1bk.EarlierUnits.fromJson(data) as T;
     }
     if (t == _inzkjam3.StateBlock) {
       return _inzkjam3.StateBlock.fromJson(data) as T;
@@ -4943,6 +4953,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_iblpr2fo.StarOutcome?>()) {
       return (data != null ? _iblpr2fo.StarOutcome.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_i2nxs1bk.EarlierUnits?>()) {
+      return (data != null ? _i2nxs1bk.EarlierUnits.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_inzkjam3.StateBlock?>()) {
       return (data != null ? _inzkjam3.StateBlock.fromJson(data) : null) as T;
@@ -6546,6 +6559,12 @@ class Protocol extends _isc.SerializationManager
               : null)
           as T;
     }
+    if (t == List<_i2ftf95l.StateUnit>) {
+      return (data as List)
+              .map((e) => deserialize<_i2ftf95l.StateUnit>(e))
+              .toList()
+          as T;
+    }
     if (t == List<_iliqunfn.TeamMemberView>) {
       return (data as List)
               .map((e) => deserialize<_iliqunfn.TeamMemberView>(e))
@@ -6950,6 +6969,7 @@ class Protocol extends _isc.SerializationManager
       _ifvgpy0l.RoutinesEventKind => 'RoutinesEventKind',
       _ikipbbku.StarAsk => 'StarAsk',
       _iblpr2fo.StarOutcome => 'StarOutcome',
+      _i2nxs1bk.EarlierUnits => 'EarlierUnits',
       _inzkjam3.StateBlock => 'StateBlock',
       _ifyec8zy.StateBlockView => 'StateBlockView',
       _idev2tsj.StateEntry => 'StateEntry',
@@ -7752,6 +7772,8 @@ class Protocol extends _isc.SerializationManager
         return 'StarAsk';
       case _iblpr2fo.StarOutcome():
         return 'StarOutcome';
+      case _i2nxs1bk.EarlierUnits():
+        return 'EarlierUnits';
       case _inzkjam3.StateBlock():
         return 'StateBlock';
       case _ifyec8zy.StateBlockView():
@@ -8970,6 +8992,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'StarOutcome') {
       return deserialize<_iblpr2fo.StarOutcome>(data['data']);
+    }
+    if (dataClassName == 'EarlierUnits') {
+      return deserialize<_i2nxs1bk.EarlierUnits>(data['data']);
     }
     if (dataClassName == 'StateBlock') {
       return deserialize<_inzkjam3.StateBlock>(data['data']);

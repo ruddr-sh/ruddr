@@ -33,6 +33,11 @@ fields:
   place: int
   ### The coordinator's state item it's under; null for none.
   item: String?
+  ### Its turn among its team's units, in the order they were added, from 0
+  ### (S924): the same for as long as it's kept, whichever of the others a
+  ### state is sent with, so its colour in Today never moves. Null from a
+  ### server before S924.
+  turn: int?
   ### Its steps, the oldest first, each with its time and who took it,
   ### without the text a question, an answer, a done or findings keep.
   steps: List<UnitStep>

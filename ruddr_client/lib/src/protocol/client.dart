@@ -224,6 +224,7 @@ import 'package:ruddr_client/src/protocol/state/state_entry.dart' as _iyz7kafe;
 import 'package:ruddr_client/src/protocol/state/state_event.dart' as _ieslcmdk;
 import 'package:ruddr_client/src/protocol/state/state_item_kind.dart'
     as _iiiwo13z;
+import 'package:ruddr_client/src/protocol/state/state_unit.dart' as _i2ftf95l;
 import 'package:ruddr_client/src/protocol/team/team_member_view.dart'
     as _iliqunfn;
 import 'package:ruddr_client/src/protocol/terminals/chat_terminal.dart'
@@ -1149,13 +1150,15 @@ class EndpointChat extends _isc.EndpointRef {
   /// part, which the stream's own copy brings, and its [ChatModel.answerKey]
   /// when that copy has caught up with it. Read whole all the same for a
   /// chat no stream of the app that calls holds; a server from before
-  /// ignores it, and reads it whole. `notFound` for a chat the server doesn't
-  /// have.
+  /// ignores it, and reads it whole. With [recentUnits], its state's units
+  /// are as `chats.watchModels` has them (S924). `notFound` for a chat the
+  /// server doesn't have.
   _ida.Future<_iiityp90.ChatModel> model(
     int chatId, {
     bool? cards,
     bool? holdsNone,
     bool? messagesFirst,
+    bool? recentUnits,
   }) => caller.callServerEndpoint<_iiityp90.ChatModel>(
     'chat',
     'model',
@@ -1164,6 +1167,7 @@ class EndpointChat extends _isc.EndpointRef {
       'cards': cards,
       'holdsNone': holdsNone,
       'messagesFirst': messagesFirst,
+      'recentUnits': recentUnits,
     },
   );
 
@@ -1511,12 +1515,16 @@ class EndpointChats extends _isc.EndpointRef {
   /// [holds], the app takes marks (S643): it names each chat it holds by
   /// the mark that came with it, none as it first opens, and the server
   /// sends of those only what isn't as the app holds it; an app from
-  /// before names nothing, and gets no mark.
+  /// before names nothing, and gets no mark. With [recentUnits], as an app
+  /// since S924 asks, a coordinator's state holds its team's units open or
+  /// over in the last day alone, `state.earlierUnits` reading the week's
+  /// others; an app from before names none, and gets them all.
   _ida.Stream<_icvr3ep7.ChatModelEvent> watchModels(
     _isamarns.ChatView? view, {
     bool? cards,
     bool? holdsNone,
     List<_i3znyyex.HeldChat>? holds,
+    bool? recentUnits,
   }) =>
       caller.callStreamingServerEndpoint<
         _ida.Stream<_icvr3ep7.ChatModelEvent>,
@@ -1529,6 +1537,7 @@ class EndpointChats extends _isc.EndpointRef {
           'cards': cards,
           'holdsNone': holdsNone,
           'holds': holds,
+          'recentUnits': recentUnits,
         },
         {},
       );
@@ -7061,6 +7070,19 @@ class EndpointState extends _isc.EndpointRef {
       'block': block,
     },
   );
+
+  /// The units of the last week that chat [chatId]'s state left out, for an
+  /// app that takes the recent ones alone (S924; `chats.watchModels`,
+  /// `recentUnits`): each with its steps, as its state's are, in the order
+  /// they were added. Asked as the State panel opens, where the state says
+  /// there are any ([ChatState.earlierUnits]). One the state held may be
+  /// among them, its day over since; none for a chat with no team.
+  _ida.Future<List<_i2ftf95l.StateUnit>> earlierUnits(int chatId) =>
+      caller.callServerEndpoint<List<_i2ftf95l.StateUnit>>(
+        'state',
+        'earlierUnits',
+        {'chatId': chatId},
+      );
 
   /// Mark all read: marks chat [chatId]'s state read up to [at], the time
   /// of the newest version the app showed you, as [watch] gave it, on every

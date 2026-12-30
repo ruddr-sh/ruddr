@@ -17,9 +17,12 @@ fields:
   ### changed.
   seenAt: DateTime?
   ### snapshot: the units of the chat's team, a coordinator's (S102): those
-  ### open, and those landed or dropped in the last 7 days; none for a
+  ### open, and those landed or dropped in the last 7 days, or as a
+  ### ChatState's for an app that takes the recent ones alone; none for a
   ### chat with no team.
   units: List<StateUnit>?
+  ### snapshot: as a ChatState's.
+  earlierUnits: EarlierUnits?
   ### unit: one of them as it is now, after a step or a move.
   unit: StateUnit?
   ### snapshot and lands: the land queue of the chat's team (S367), a

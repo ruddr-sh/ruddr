@@ -1430,6 +1430,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<bool?>(),
               nullable: true,
             ),
+            'recentUnits': _is.ParameterDescription(
+              name: 'recentUnits',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           call:
               (
@@ -1441,6 +1446,7 @@ class Endpoints extends _is.EndpointDispatch {
                 cards: params['cards'],
                 holdsNone: params['holdsNone'],
                 messagesFirst: params['messagesFirst'],
+                recentUnits: params['recentUnits'],
               ),
         ),
         'history': _is.MethodConnector(
@@ -2170,6 +2176,11 @@ class Endpoints extends _is.EndpointDispatch {
               type: _is.getType<List<_iodsdy6r.HeldChat>?>(),
               nullable: true,
             ),
+            'recentUnits': _is.ParameterDescription(
+              name: 'recentUnits',
+              type: _is.getType<bool?>(),
+              nullable: true,
+            ),
           },
           streamParams: {},
           returnType: _is.MethodStreamReturnType.streamType,
@@ -2184,6 +2195,7 @@ class Endpoints extends _is.EndpointDispatch {
                 cards: params['cards'],
                 holdsNone: params['holdsNone'],
                 holds: params['holds'],
+                recentUnits: params['recentUnits'],
               ),
         ),
         'findSaid': _is.MethodStreamConnector(
@@ -10513,6 +10525,25 @@ class Endpoints extends _is.EndpointDispatch {
                 params['chatId'],
                 params['block'],
               ),
+        ),
+        'earlierUnits': _is.MethodConnector(
+          name: 'earlierUnits',
+          params: {
+            'chatId': _is.ParameterDescription(
+              name: 'chatId',
+              type: _is.getType<int>(),
+              nullable: false,
+            ),
+          },
+          call:
+              (
+                _is.Session session,
+                Map<String, dynamic> params,
+              ) async =>
+                  (endpoints['state'] as _i13fkwog.StateEndpoint).earlierUnits(
+                    session,
+                    params['chatId'],
+                  ),
         ),
         'seen': _is.MethodConnector(
           name: 'seen',
