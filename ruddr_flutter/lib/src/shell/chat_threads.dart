@@ -1480,12 +1480,17 @@ class _ThreadCards extends HookConsumerWidget {
                   padding: _around,
                   bars: BarsAt.both,
                   spot: spot,
-                  child: InColumn(
-                    child: GlideColumn(
-                      gap: marginGap,
-                      children: cards(
-                        (id, card) =>
-                            KeyedSubtree(key: ValueKey(id), child: card),
+                  // What you write in one, or read of one, stands still as the
+                  // others grow (A721).
+                  child: StillList.read(
+                    padding: _around,
+                    child: InColumn(
+                      child: GlideColumn(
+                        gap: marginGap,
+                        children: cards(
+                          (id, card) =>
+                              StillItem(key: ValueKey(id), id: id, child: card),
+                        ),
                       ),
                     ),
                   ),

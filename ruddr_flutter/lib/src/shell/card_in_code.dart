@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../widgets/lent_keys.dart';
 import '../widgets/still_list.dart';
 import '../widgets/wheel_glide.dart' show KeptInSight;
+import '../widgets/written_field.dart';
 import 'code_layout.dart';
 import 'composer.dart' show BoxesWhole;
 import 'window_keys.dart' show boxHasCursor, caretLine;
@@ -431,18 +432,7 @@ class RenderHeadInSight extends RenderBox
 
   @override
   Object? get written {
-    final focused = FocusManager.instance.primaryFocus?.context;
-    if (focused == null || !focused.mounted) return null;
-    // As the code goes, its place is read once what's over it has gone, the
-    // keys' own place among it, which a debug build lets nobody look up.
-    var gone = false;
-    assert(() {
-      gone = !(focused as Element).debugIsActive;
-      return true;
-    }());
-    if (gone) return null;
-    if (!boxHasCursor()) return null;
-    final field = focused.findRenderObject();
+    final field = writtenField();
     for (var at = field; at != null; at = at.parent) {
       if (at == this) return blockOf(field!)?.id ?? CodeCard.box;
     }

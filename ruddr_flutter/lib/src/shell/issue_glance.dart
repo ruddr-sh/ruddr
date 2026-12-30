@@ -1296,6 +1296,7 @@ class IssueTalk extends ConsumerWidget {
           column: width,
           sliver: GlideList(
             rows: rows,
+            holdsSight: true,
             gap: ReviewConversation.gap,
             opensAt: switch (opensAt) {
               final comment? => ValueKey(issueSaidKeyOf(issue, comment)),

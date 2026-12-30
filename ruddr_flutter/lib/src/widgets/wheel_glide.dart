@@ -466,6 +466,21 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
     _stoodAtFoot = atFoot;
   }
 
+  /// What you write stands still in what it shows, which moves it by as much as
+  /// that moved ([correctBy]), past its end too: where what came over it doesn't
+  /// fill the view, or fills less of it than that took. The room that leaves
+  /// under its end stays, less of it as it scrolls back or more comes there.
+  void keepsWritten() => _past ??= hasContentDimensions
+      ? math.max(0, pixels - maxScrollExtent)
+      : 0;
+
+  /// How far past its end an overscroll had it before that, which takes no
+  /// room; null where nothing you write moved it in this layout.
+  double? _past;
+
+  /// The room under its end ([keepsWritten]).
+  var _room = 0.0;
+
   /// Takes it to its foot over [glide], on the one curve, each frame standing
   /// as much less short of it: wherever the foot goes meanwhile, as what came
   /// in opens there and a box gives back the room it took, it ends there when
@@ -522,9 +537,15 @@ mixin WheelGlidePosition on ScrollPositionWithSingleContext {
 
   @override
   bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    final past = _past;
+    final needs = hasPixels
+        ? math.max(0.0, pixels - maxScrollExtent - (past ?? 0))
+        : 0.0;
+    _room = past == null ? math.min(_room, needs) : needs;
+    _past = null;
     final applied = super.applyContentDimensions(
       minScrollExtent,
-      maxScrollExtent,
+      maxScrollExtent + _room,
     );
     _stoodAtFoot = null;
     return applied;

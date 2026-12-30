@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/widgets/glide_column.dart';
 import 'package:ruddr_flutter/src/widgets/glide_list.dart';
 import 'package:ruddr_flutter/src/widgets/still_list.dart' show StillRow;
+import 'package:ruddr_flutter/src/widgets/wheel_glide.dart'
+    show WheelGlideController;
 
 import '../support/motion.dart';
 import 'glide_list_large_test.dart' show inSight, row, rowsUpTo;
@@ -22,13 +24,17 @@ Widget listOf(
   bool holds = true,
   Key? held,
   Key? holdsUnder,
+  ScrollPhysics? physics,
+  double head = 0,
 }) => Directionality(
   textDirection: TextDirection.ltr,
   child: MediaQuery(
     data: const MediaQueryData(),
     child: CustomScrollView(
       controller: scroll,
+      physics: physics,
       slivers: [
+        if (head > 0) SliverToBoxAdapter(child: SizedBox(height: head)),
         GlideList(
           holdsSight: holds,
           held: held,
@@ -754,6 +760,219 @@ void main() {
           row(2).key,
           row(3).key,
         ],
+      );
+    },
+  );
+
+  group(
+    'Given a list of one row 50 tall and a field you write in under it, in a view 600 tall,',
+    () {
+      late ScrollController scroll;
+      late FocusNode keys;
+
+      setUp(() {
+        scroll = WheelGlideController();
+        addTearDown(scroll.dispose);
+        keys = FocusNode();
+        addTearDown(keys.dispose);
+      });
+
+      Widget field() => SizedBox(
+        key: const ValueKey('field'),
+        height: 50,
+        child: EditableText(
+          controller: TextEditingController(text: 'Both.'),
+          focusNode: keys,
+          style: const TextStyle(fontSize: 14, color: Color(0xFF000000)),
+          cursorColor: const Color(0xFF000000),
+          backgroundCursorColor: const Color(0xFF000000),
+        ),
+      );
+
+      double fieldTop(WidgetTester tester) =>
+          tester.getTopLeft(find.byType(EditableText)).dy;
+
+      /// The list with your field under its one row, then with a row [tall]
+      /// between the two; and where the field stood before that came.
+      /// All of it is under a head [head] tall in the same scroll.
+      Future<double> comes(
+        WidgetTester tester, {
+        required double tall,
+        double head = 0,
+      }) async {
+        await tester.pumpWidget(
+          listOf([row(1), field()], scroll, told: false, head: head),
+        );
+        keys.requestFocus();
+        await tester.pump();
+        final stood = fieldTop(tester);
+        await tester.pumpWidget(
+          listOf(
+            [
+              row(1),
+              SizedBox(key: const ValueKey('comment'), height: tall),
+              field(),
+            ],
+            scroll,
+            told: false,
+            head: head,
+          ),
+        );
+        await settle(tester);
+        return stood;
+      }
+
+      testWidgets(
+        'when a row 200 tall comes between them, less than the view has room for, '
+        'then the field stands where it stood (A721).',
+        (tester) async {
+          final stood = await comes(tester, tall: 200);
+
+          expect(fieldTop(tester), moreOrLessEquals(stood, epsilon: .5));
+        },
+      );
+
+      testWidgets('when a row 900 tall comes between them, '
+          'then the field stands where it stood (A721).', (tester) async {
+        final stood = await comes(tester, tall: 900);
+
+        expect(fieldTop(tester), moreOrLessEquals(stood, epsilon: .5));
+      });
+
+      testWidgets(
+        'when a row 900 tall comes between them, all under a head 80 tall that scrolls away with them, '
+        'then the field stands where it stood (A721).',
+        (tester) async {
+          final stood = await comes(tester, tall: 900, head: 80);
+
+          expect(fieldTop(tester), moreOrLessEquals(stood, epsilon: .5));
+        },
+      );
+
+      testWidgets(
+        'when a row 200 tall comes between them, then another over that, out of sight, '
+        'then the field stands where it stood (A721).',
+        (tester) async {
+          final stood = await comes(tester, tall: 200);
+
+          await tester.pumpWidget(
+            listOf(
+              [
+                row(1),
+                const SizedBox(key: ValueKey('earlier'), height: 200),
+                const SizedBox(key: ValueKey('comment'), height: 200),
+                field(),
+              ],
+              scroll,
+              told: false,
+            ),
+          );
+          await settle(tester);
+
+          expect(fieldTop(tester), moreOrLessEquals(stood, epsilon: .5));
+        },
+      );
+
+      testWidgets(
+        'when a row 200 tall comes between them, and you leave the field, '
+        'then its row stands where it stood, as what you clicked does (A721).',
+        (tester) async {
+          final stood = await comes(tester, tall: 200);
+
+          keys.unfocus();
+          await settle(tester);
+
+          expect(fieldTop(tester), moreOrLessEquals(stood, epsilon: .5));
+        },
+      );
+
+      testWidgets(
+        'when a row 200 tall comes between them while a drag holds the list past its end, and the drag ends, '
+        'then the field stands where it stood before the drag (A721).',
+        (tester) async {
+          const bounces = BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          );
+          await tester.pumpWidget(
+            listOf([row(1), field()], scroll, told: false, physics: bounces),
+          );
+          keys.requestFocus();
+          await tester.pump();
+          final stood = fieldTop(tester);
+
+          final drag = await tester.startGesture(const Offset(400, 500));
+          await drag.moveBy(const Offset(0, -40));
+          await drag.moveBy(const Offset(0, -60));
+          await tester.pump();
+          final held = fieldTop(tester);
+          await tester.pumpWidget(
+            listOf(
+              [
+                row(1),
+                const SizedBox(key: ValueKey('comment'), height: 200),
+                field(),
+              ],
+              scroll,
+              told: false,
+              physics: bounces,
+            ),
+          );
+          await tester.pump(motionLimit);
+          await drag.up();
+          await settle(tester);
+
+          expect(
+            (past: held < stood, back: (fieldTop(tester) - stood).abs() < .5),
+            (past: true, back: true),
+          );
+        },
+      );
+
+      testWidgets(
+        'when your cursor is in no field and a row 200 tall comes between them, '
+        'then the field goes down by it, and the list has nothing to scroll (A721).',
+        (tester) async {
+          await tester.pumpWidget(
+            listOf([row(1), field()], scroll, told: false),
+          );
+          final stood = fieldTop(tester);
+
+          await tester.pumpWidget(
+            listOf(
+              [
+                row(1),
+                const SizedBox(key: ValueKey('comment'), height: 200),
+                field(),
+              ],
+              scroll,
+              told: false,
+            ),
+          );
+          await settle(tester);
+
+          expect(
+            (
+              down: fieldTop(tester) - stood,
+              most: scroll.position.maxScrollExtent,
+            ),
+            (down: 200, most: 0),
+          );
+        },
+      );
+
+      testWidgets(
+        'when a row 900 tall comes between them, and you scroll to its top and back to its end, '
+        "then the field's row ends at the view's foot (A721).",
+        (tester) async {
+          await comes(tester, tall: 900);
+
+          scroll.jumpTo(0);
+          await tester.pump();
+          scroll.jumpTo(scroll.position.maxScrollExtent);
+          await tester.pump();
+
+          expect(fieldTop(tester), moreOrLessEquals(600 - 50, epsilon: .5));
+        },
       );
     },
   );
