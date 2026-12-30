@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:math' show min;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:ruddr_client/server_lacks.dart';
 
 import 'backend.dart' show Refused;
 import 'reach.dart';
-import 'server_api.dart' show ServerGone, ServerMoved, isTokenRefusal;
+import 'server_api.dart'
+    show ServerGone, ServerMoved, isLineGone, isTokenRefusal;
 
 /// How long the app waits before it opens a dropped stream again, after
 /// [attempt] tries in a row that brought nothing: half a second, doubling to
@@ -14,14 +17,41 @@ import 'server_api.dart' show ServerGone, ServerMoved, isTokenRefusal;
 Duration backoff(int attempt) {
   const first = Duration(milliseconds: 500);
   const longest = Duration(seconds: 4);
-  if (attempt >= 3) return longest;
+  if (attempt >= _longestFrom) return longest;
   return first * (1 << attempt);
+}
+
+/// The try from which [backoff] grows no more.
+const _longestFrom = 3;
+
+/// How long the app waits before it opens a stream again that failed by itself,
+/// its server there, after [failures] in a row before it (A778): as [wait] has a
+/// dropped one's, then on doubling to a minute. One that fails each time, as at an
+/// event this app can't read, has the server tell it all it told before each time
+/// too.
+Duration failureBackoff(
+  int failures, {
+  Duration Function(int attempt) wait = backoff,
+}) {
+  const longest = Duration(minutes: 1);
+  final more = failures - _longestFrom;
+  if (more <= 0) return wait(failures);
+  // Well past a minute by the tenth, and never past what an int holds.
+  final after = wait(_longestFrom) * (1 << min(more, 10));
+  return after < longest ? after : longest;
 }
 
 /// The events of what [open] opens, opened again each time it ends, as when
 /// the server's WebSocket drops (SPEC §12.4): after a wait that grows with
 /// each try that brings nothing, from [backoff]. Each opening starts with
 /// what the server sends a new watcher, such as its snapshot or `resync`.
+///
+/// One that fails by itself, its server there, waits longer each time, up to a
+/// minute, whatever it brought before it failed ([failureBackoff]; A778): as one
+/// that ends at an event this app can't read, or that the server closes. It waits
+/// as after a first failure again once it has stood for [stands] since it opened.
+/// A connection that went ([isLineGone]) is none, however short it stood, nor is
+/// a refusal that passes or of the app's token.
 ///
 /// The server's own errors, such as a chat it doesn't have, end the stream:
 /// opening it again would bring them again. One [transient] names, as hc's
@@ -67,6 +97,7 @@ Stream<T> reconnecting<T>(
   Reach? reach,
   Future<void> Function()? repaired,
   ValueListenable<bool>? rests,
+  Duration stands = const Duration(seconds: 30),
 }) => Stream.multi((listener) {
   StreamSubscription<T>? current;
   Timer? waiting;
@@ -75,6 +106,9 @@ Stream<T> reconnecting<T>(
   // them anew by then.
   var first = 0;
   var anew = reach?.anew ?? 0;
+  // How many times in a row it failed by itself, and how long it has stood open.
+  var failures = 0;
+  final standing = clock.stopwatch();
   var over = false;
   // What opens it again once the server that lacks it is back.
   void Function()? whenBack;
@@ -96,15 +130,29 @@ Stream<T> reconnecting<T>(
     return true;
   }
 
-  void again({bool gone = false}) {
+  /// It stands open no more: what failed before it counts no more where it stood
+  /// long enough.
+  void stood() {
+    if (standing.elapsed >= stands) failures = 0;
+    standing
+      ..stop()
+      ..reset();
+  }
+
+  void again({bool gone = false, bool byItself = true}) {
     if (over) return;
     if (dropped != null) listener.add(dropped());
     final atOnce = beginsAnew() && heard;
-    final after = atOnce ? Duration.zero : wait(attempt - first);
+    final after = switch (byItself) {
+      _ when atOnce => Duration.zero,
+      true => failureBackoff(failures, wait: wait),
+      false => wait(attempt - first),
+    };
     reach?.waits(
       listener,
       after: after,
       gone: gone,
+      byItself: byItself,
       now: () {
         if (!(waiting?.isActive ?? false)) return;
         waiting?.cancel();
@@ -113,7 +161,11 @@ Stream<T> reconnecting<T>(
         connect();
       },
     );
-    if (!atOnce) attempt++;
+    if (byItself) {
+      failures++;
+    } else if (!atOnce) {
+      attempt++;
+    }
     waiting = Timer(after, connect);
   }
 
@@ -133,6 +185,7 @@ Stream<T> reconnecting<T>(
     if (whenBack != null) return;
     if (!rests!.value) return connect();
     opening++;
+    stood();
     waiting?.cancel();
     reach?.forget(listener);
     unawaited(current?.cancel());
@@ -162,10 +215,16 @@ Stream<T> reconnecting<T>(
     var moved = false;
     var gone = false;
     var lacked = false;
+    // Whether what it ended with is nothing of its own.
+    var line = false;
+    standing
+      ..reset()
+      ..start();
     final Stream<T> stream;
     try {
       stream = open();
     } catch (error, stack) {
+      stood();
       return ends(error) ? end(error, stack) : again();
     }
     current = stream.listen(
@@ -177,6 +236,7 @@ Stream<T> reconnecting<T>(
         if (last?.call(event) ?? false) end();
       },
       onError: (Object error, StackTrace stack) {
+        line = isLineGone(error) || isTokenRefusal(error) || error is Refused;
         if (error is ServerMoved) {
           moved = true;
         } else if (pairedSince != null && isTokenRefusal(error)) {
@@ -192,6 +252,7 @@ Stream<T> reconnecting<T>(
       },
       onDone: () {
         if (over || here != opening) return;
+        stood();
         if (moved) {
           if (dropped != null) listener.add(dropped());
           connect();
@@ -202,7 +263,7 @@ Stream<T> reconnecting<T>(
         } else if (lacked) {
           reach == null ? end() : waitsForAnother(reach);
         } else {
-          again(gone: gone);
+          again(gone: gone, byItself: !line);
         }
       },
     );

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show IOOverrides;
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -20,6 +21,7 @@ import 'package:ruddr_flutter/src/model/phone_pairing.dart';
 import 'package:ruddr_flutter/src/model/thread.dart' show YourImage;
 
 import 'pc_tls.dart' show testPcKey;
+import 'phone_network.dart' show PhoneSockets;
 import 'send_under_id.dart';
 
 // The phone's side of a test of its ways in, mechanics only: in an isolate
@@ -365,6 +367,7 @@ typedef _Stand = ({
 });
 
 Future<void> _standing(_Stand stand) async {
+  IOOverrides.global = PhoneSockets();
   final asks = ReceivePort();
   final way = stand.anywhere?.call(stand.keep);
   final ways = await PhoneWays.start(

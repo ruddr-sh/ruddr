@@ -1858,6 +1858,70 @@ final class ServerMoved implements Exception {
   const ServerMoved();
 }
 
+/// How a stream ends at a message this app can't read (A778), as an event of a
+/// later server's that has a class or a field anew: [call]'s stream, by its
+/// endpoint and method, and none other on its connection. The server is there. It
+/// holds nothing of the message, which may be your own words.
+final class UnreadEvent implements Exception {
+  const UnreadEvent(this.call);
+
+  final String call;
+
+  @override
+  String toString() => 'UnreadEvent: $call';
+}
+
+/// Whether [error], what a stream ended with, tells of its connection, which went
+/// or never stood, and nothing of the stream itself (A778). One that the server
+/// closes with an error, [wire.ConnectionClosedException], failed by itself, its
+/// server being there (S446).
+bool isLineGone(Object error) =>
+    error is ServerGone ||
+    error is wire.MethodStreamException &&
+        error is! wire.ConnectionClosedException ||
+    isUnreached(error);
+
+/// What [_StreamsReader] gives for a message it can't read: an event, or the
+/// refusal a stream ends with.
+final class _Unread implements wire.SerializableException {
+  const _Unread();
+
+  @override
+  Map<String, Object?> toJson() => const {};
+}
+
+/// Reads what comes on the streams' connection as the app's own protocol does, but
+/// for a message that can't be read, which it gives as [_Unread], for its stream
+/// alone to end at (A778). Serverpod closes the connection over one it's thrown,
+/// and every stream on it.
+final class _StreamsReader extends wire.SerializationManager {
+  final _protocol = wire.Protocol();
+
+  @override
+  dynamic deserializeByClassName(Map<String, dynamic> data) {
+    try {
+      return _protocol.deserializeByClassName(data);
+    } on Object {
+      return const _Unread();
+    }
+  }
+
+  // A call's answer and its refusal are read as ever: each fails its call alone.
+  @override
+  Object? decodeWithType(String data) => _protocol.decodeWithType(data);
+
+  @override
+  T deserialize<T>(dynamic data, [Type? t]) =>
+      _protocol.deserialize<T>(data, t);
+
+  @override
+  String? getClassNameForObject(Object? data) =>
+      _protocol.getClassNameForObject(data);
+
+  @override
+  String getModuleName() => _protocol.getModuleName();
+}
+
 /// The calls that ask again by themselves where their connection was cut
 /// (A638), by their endpoint and method: those that change nothing, and those
 /// that open the one page a thing has, which the server gives however often
@@ -1953,8 +2017,9 @@ const callsAskedAgain = {
 /// last of it has ended ([closeOnceDone]); whose streams' connection
 /// can stand before any of them opens ([opensStreams]); and which knows a
 /// server that lacks a call or a stream, as [ServerLacks] (A642), and one that
-/// refuses it, as [RefusedByServer] (A684). Its calls go on the app's own
-/// [CallConnections], every client's alike, and those that change nothing ask
+/// refuses it, as [RefusedByServer] (A684). A stream of it that brings what this
+/// app can't read ends alone, as [UnreadEvent] (A778). Its calls go on the app's
+/// own [CallConnections], every client's alike, and those that change nothing ask
 /// again there ([callsAskedAgain]).
 final class _CountingClient extends wire.Client {
   _CountingClient(
@@ -1966,6 +2031,10 @@ final class _CountingClient extends wire.Client {
   }) : super(httpClientOverride: _connections.shared);
 
   final CallConnections _connections;
+
+  @override
+  wire.SerializationManager get serializationManager => _reads;
+  final _reads = _StreamsReader();
 
   /// The client the calls go through now, which one that asks again goes
   /// through, wherever the server is by then ([ClientApi.client]); null for
@@ -1983,6 +2052,7 @@ final class _CountingClient extends wire.Client {
   /// server's refusal of any of them is the app's own ([RefusedByServer]), and
   /// one that got no answer in time says so ([NoAnswer]).
   Object _told(Object error, String call) {
+    if (error is _Unread) return UnreadEvent(call);
     final told = ServerLacks.asTold(error, call);
     if (told is ServerLacks) _lacked.add(call);
     return asRefused(NoAnswer.asTold(told, connectionTimeout));
@@ -2021,22 +2091,27 @@ final class _CountingClient extends wire.Client {
   /// it. Serverpod opens one with a stream alone, so the machine's watch
   /// does, which tells its reading at once, and holds it until another
   /// stream has heard there ([heard]). A refusal of its token is an answer
-  /// too, as an app that isn't paired gets. One that answers nothing within
-  /// a stream's connect ([streamingConnectionTimeout]) opens none.
+  /// too, as an app that isn't paired gets, and so is one that this app can't
+  /// read (A778). One that answers nothing within a stream's connect
+  /// ([streamingConnectionTimeout]) opens none.
   Future<bool> opensStreams() async {
     final answered = Completer<bool>();
     void answer(bool opens) {
       if (!answered.isCompleted) answered.complete(opens);
     }
 
-    final Stream<wire.MachineEvent> watch = super
-        .callStreamingServerEndpoint<
-          Stream<wire.MachineEvent>,
-          wire.MachineEvent
-        >('machine', 'watch', {}, {});
+    // Of anything, as a reading this app can't read is an answer too.
+    final Stream<Object?> watch = super
+        .callStreamingServerEndpoint<Stream<Object?>, Object?>(
+          'machine',
+          'watch',
+          {},
+          {},
+        );
     final holds = watch.listen(
       (_) => answer(true),
-      onError: (Object error) => answer(isTokenRefusal(error)),
+      onError: (Object error) =>
+          answer(isTokenRefusal(error) || error is _Unread),
       onDone: () => answer(false),
     );
     unawaited(heard.then((_) => holds.cancel()));
@@ -2130,6 +2205,18 @@ final class _CountingClient extends wire.Client {
     if (_streaming > 0 && _lacked.contains(call) && T == Stream<G>) {
       return Stream<G>.error(ServerLacks(call));
     }
+    if (T == Stream<G>) {
+      // Of anything, so that it takes one that couldn't be read ([_Unread]).
+      final Stream<Object?> stream = super
+          .callStreamingServerEndpoint<Stream<Object?>, Object?>(
+            endpoint,
+            method,
+            args,
+            streams,
+            authenticated: authenticated,
+          );
+      return _counted<G>(stream, call);
+    }
     final Object? opened = super.callStreamingServerEndpoint<T, G>(
       endpoint,
       method,
@@ -2138,8 +2225,6 @@ final class _CountingClient extends wire.Client {
       authenticated: authenticated,
     );
     switch (opened) {
-      case final Stream<G> stream:
-        return _counted(stream, call);
       case final Future<G> answer:
         _going++;
         return answer
@@ -2153,9 +2238,9 @@ final class _CountingClient extends wire.Client {
     }
   }
 
-  /// [stream], [call]'s, counted from its listen until it ends or its
-  /// listener leaves it.
-  Stream<G> _counted<G>(Stream<G> stream, String call) =>
+  /// [stream], [call]'s, counted from its listen until it ends, as at the first it
+  /// brings that this app can't read ([UnreadEvent]), or its listener leaves it.
+  Stream<G> _counted<G>(Stream<Object?> stream, String call) =>
       Stream.multi((listener) {
         if (_streaming++ == 0) opens?.call();
         _going++;
@@ -2167,10 +2252,16 @@ final class _CountingClient extends wire.Client {
           _ended();
         }
 
-        final subscription = stream.listen(
+        late final StreamSubscription<Object?> subscription;
+        subscription = stream.listen(
           (event) {
             _hears();
-            listener.add(event);
+            if (event is G) return listener.add(event);
+            unawaited(subscription.cancel());
+            ends();
+            listener
+              ..addError(UnreadEvent(call))
+              ..close();
           },
           onError: (Object error, StackTrace stack) =>
               listener.addError(_told(error, call), stack),
@@ -2536,9 +2627,9 @@ class ClientApi implements ServerApi {
   /// [wire.ConnectionClosedException] comes from a server that's there,
   /// and a server gone ends a stream with [wire.WebSocketClosedException]
   /// (S446); and so does its answer that it has no such stream
-  /// ([ServerLacks]). As it is for a server the build names. Each stream of
-  /// yours waits for the pairing first ([_paired]); the [pairing]'s own
-  /// doesn't. It ends as the server is found nearer ([_untilMoved]), which is there
+  /// ([ServerLacks]), and an event of it this app can't read ([UnreadEvent]). As it
+  /// is for a server the build names. Each stream of yours waits for the pairing
+  /// first ([_paired]); the [pairing]'s own doesn't. It ends as the server is found nearer ([_untilMoved]), which is there
   /// too, unless it [stays] where it was opened until its own end. Where the
   /// PC says that its server isn't there, it fails as [ServerGone]: for one
   /// that's looked for, only once the look has found it nowhere else, as one
@@ -2586,7 +2677,8 @@ class ClientApi implements ServerApi {
             if (isTokenRefusal(error) ||
                 error is wire.ConnectionClosedException ||
                 error is ServerMoved ||
-                error is ServerLacks) {
+                error is ServerLacks ||
+                error is UnreadEvent) {
               answered = true;
             } else if (error is! Refused) {
               local
