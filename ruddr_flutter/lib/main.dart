@@ -78,6 +78,7 @@ import 'src/shell/windows_package.dart';
 import 'src/shell/windows_processor.dart';
 import 'src/shell/windows_store.dart';
 import 'src/shell/windows_version.dart';
+import 'src/shell/write_count.dart' show WriteCountFile;
 import 'src/shell/wsl.dart';
 import 'src/shell/wsl_set_up.dart';
 import 'src/theme/reduced_motion.dart';
@@ -360,6 +361,8 @@ Future<void> main(List<String> given) async {
     builds: offer == null ? builds : null,
     handedView: handedView,
     sends: sends,
+    // Which of its own writes of your boxes it made later, through a restart.
+    counts: WriteCountFile.here(),
     dialogFolders: desktop ? DialogFoldersFile.here() : null,
     // What this device says of its notifications being off (A599).
     notificationsOff: OffKeptFile.here(),

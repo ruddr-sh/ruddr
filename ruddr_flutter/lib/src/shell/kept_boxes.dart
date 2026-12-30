@@ -15,9 +15,9 @@ import 'image_marks.dart' show KeptPicture, picturesOf;
 // follows you*): what every message box is known by, so that what you've
 // begun in it, wherever that is, is the server's.
 
-/// Keeps a box's draft on the server, with when it was typed where this
-/// device held it for a while, and answers with the one there from then on
-/// ([Backend.setDraft]).
+/// Keeps a box's draft on the server, with which of this device's writes it is,
+/// and when it was typed where this device held it for a while, and answers with
+/// the one there from then on ([Backend.setDraft]).
 typedef KeepsDraft =
     Future<ChatDraft> Function(BoxDraft draft, DraftTyped? typed);
 

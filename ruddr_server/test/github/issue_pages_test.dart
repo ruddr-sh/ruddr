@@ -1978,5 +1978,67 @@ void main() {
         expect(after.last.draft?.text, 'We dredge in May.');
       },
     );
+
+    group(
+      'Given "We dredge" typed in the box of harbor\'s issue #5 on the phone and held by a network that went silent, and "We dredge in May." typed on ten minutes ago,',
+      () {
+        late HarborPulls harbor;
+
+        setUp(() async {
+          harbor = (await harborWithFive(
+            post: 'Silt fills the north basin.',
+          )).harbor;
+        });
+
+        Future<ChatDraft> firstComes() => harbor.world.reviews.setIssueDraft(
+          harbor.projectId,
+          5,
+          'We dredge',
+          note: false,
+          typed: (
+            ago: null,
+            over: null,
+            write: DraftWrite(device: 'phone', count: 1),
+          ),
+        );
+
+        Future<ChatDraft> secondComes() => harbor.world.reviews.setIssueDraft(
+          harbor.projectId,
+          5,
+          'We dredge in May.',
+          note: false,
+          typed: (
+            ago: const Duration(minutes: 10),
+            over: null,
+            write: DraftWrite(device: 'phone', count: 2),
+          ),
+        );
+
+        test(
+          'when the first comes, the server restarts, and the second comes, '
+          'then the box holds "We dredge in May.".',
+          () async {
+            await firstComes();
+            await harbor.restart();
+            await secondComes();
+
+            final after = await harbor.watchIssue(5);
+            expect(after.last.draft?.text, 'We dredge in May.');
+          },
+        );
+
+        test(
+          'when the second comes, and then the first, '
+          'then the box holds "We dredge in May.".',
+          () async {
+            await secondComes();
+            await firstComes();
+
+            final after = await harbor.watchIssue(5);
+            expect(after.last.draft?.text, 'We dredge in May.');
+          },
+        );
+      },
+    );
   }, rollbackDatabase: RollbackDatabase.disabled);
 }

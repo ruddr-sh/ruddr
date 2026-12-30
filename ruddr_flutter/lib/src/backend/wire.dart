@@ -728,6 +728,8 @@ Note noteOfView(wire.NoteView view) => Note(
     final by? => NoteBy(ChatId(by.chatId), unit: by.unit),
     null => null,
   },
+  titleWrite: _draftWriteOf(view.titleWrite),
+  wordsWrite: _draftWriteOf(view.wordsWrite),
 );
 
 /// [note] as the server saves it: its time is the server's. Each image it
@@ -4519,6 +4521,7 @@ ChatDraft draftOf(wire.ChatDraft draft) => ChatDraft(
     null => null,
   },
   extra: draft.extra,
+  write: _draftWriteOf(draft.write),
   staged: [
     for (final staged in draft.staged ?? const <wire.StagedMessage>[])
       StagedMessage(
@@ -4531,6 +4534,14 @@ ChatDraft draftOf(wire.ChatDraft draft) => ChatDraft(
       ),
   ],
 );
+
+DraftWrite? _draftWriteOf(wire.DraftWrite? write) =>
+    write == null ? null : DraftWrite(write.device, write.count);
+
+/// [write], a device's of a box, as the server takes it; null for none.
+wire.DraftWrite? wireDraftWriteOf(DraftWrite? write) => write == null
+    ? null
+    : wire.DraftWrite(device: write.device, count: write.count);
 
 List<DraftImage> _draftImagesOf(List<wire.DraftImage>? images) =>
     List.unmodifiable([
@@ -4610,6 +4621,7 @@ wire.DraftPlace wireDraftPlaceOf(DraftPlace place) => wire.DraftPlace(
   },
   id: place.id,
   key: place.key,
+  draft: place.draft,
 );
 
 /// [event] of your boxes' stream as the app takes it; null for a kind it

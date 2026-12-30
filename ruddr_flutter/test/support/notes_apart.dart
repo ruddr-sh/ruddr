@@ -46,6 +46,10 @@ final class NotesApart extends CutOff {
   /// What the phone's next read of its notes waits on, its connection there.
   Completer<void>? holdsRead;
 
+  /// What the phone's next change of a note waits on before the server takes it,
+  /// as over a network that went silent.
+  Completer<void>? holdsNextNote;
+
   /// Whether the answer to the phone's next change of a note is lost, once the
   /// server took it.
   var losesNextNote = false;
@@ -67,6 +71,9 @@ final class NotesApart extends CutOff {
   ) async {
     if (_onThePc) return change();
     await reaches();
+    final held = holdsNextNote;
+    holdsNextNote = null;
+    if (held != null) await held.future;
     final made = await change();
     if (losesNextNote) {
       losesNextNote = false;

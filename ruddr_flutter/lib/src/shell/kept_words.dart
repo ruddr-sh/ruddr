@@ -6,9 +6,15 @@ import 'package:crypto/crypto.dart' show sha256;
 import '../model/box_draft.dart';
 import '../model/shortcuts.dart';
 import '../model/thread.dart';
+import 'write_count.dart' show WriteCount;
 
 // Your words' pictures and chips as this device's files keep them, a send's
 // that waits for the server and a box's alike (A515, A533).
+
+/// A write of a box, as this device knows it again once the server tells it: by
+/// its own count of them ([WriteCount]), and by what it [reads] as
+/// ([draftDigest]), which is all that a server from before counts tells.
+typedef BoxWrite = ({int count, String reads});
 
 /// How a write in the same box reads back from the server (A589, A607),
 /// without keeping its words. Pictures are compared by their server ids

@@ -98,7 +98,12 @@ final class PlaceDrafts {
   final _changes = TellsInOrder<DraftsEvent>();
 
   /// One line for them all ([_line]), as they share a count.
-  late final _drafts = BoxDrafts<int>(_now, name: 'boxes', images: images);
+  late final _drafts = BoxDrafts<int>(
+    _now,
+    name: 'boxes',
+    images: images,
+    made: agents.boxesMade,
+  );
   static const _line = 0;
 
   /// The number given last, and the one a write under way took, whose draft
@@ -238,9 +243,13 @@ final class PlaceDrafts {
     final at = _placeOf(place);
     await _read.future;
     final box = at;
-    // The draft it takes: the one that stands once the writes before are kept.
+    // The draft it takes: the one it names, or, from an app that names none, the
+    // one that stands once the writes before are kept.
     int? taken;
-    await _drafts.after(_line, () async => taken = _rows[at]?.version);
+    await _drafts.after(
+      _line,
+      () async => taken = place.draft ?? _rows[at]?.version,
+    );
     final going = BoxSend(
       sendId,
       ({String? path, String? note, DateTime? at}) => _mark(
@@ -279,7 +288,9 @@ final class PlaceDrafts {
     await _write(at, sentAs: sendId, sent: true, (row) {
       if (row == null && sendId == null) return null;
       if (row?.sentAs?.contains(sendId) ?? false) return null;
-      isNewer = row?.version != taken;
+      // None there was ever written: the app sent its words before their first
+      // save, and names none, or 0.
+      isNewer = row != null && row.version != taken;
       return isNewer ? null : const BoxHeld.nothing();
     });
     if (!isNewer) return;
@@ -563,6 +574,7 @@ final class PlaceDrafts {
               chips: _orNull(draft.chips),
               newChat: draft.newChat,
               extra: draft.extra,
+              write: draft.write,
               at: draft.at,
               version: draft.version,
               sentAs: _sentAs(_rows[at]?.sentAs, sentAs),
@@ -581,6 +593,8 @@ final class PlaceDrafts {
     try {
       return await _drafts.write(
         _line,
+        // A new chat's by its id alone, which its chat's box goes on by.
+        box: at.kind == DraftPlaceKind.newChat ? at.key : at,
         typed: typed,
         held: held ?? () => _draftAt(at),
         number: () {
@@ -643,6 +657,7 @@ final class PlaceDrafts {
       title: row?.title,
       newChat: row?.newChat,
       extra: row?.extra,
+      write: row?.write,
     );
   }
 

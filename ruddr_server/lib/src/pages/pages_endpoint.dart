@@ -325,7 +325,10 @@ class PagesEndpoint extends Endpoint {
   /// Taken, it empties the [box] it was written in (S748; `drafts.set`).
   /// One on a whole issue empties that issue's own box, but where it
   /// [keepsDraft], as one that waited for the server does (A622): you may have
-  /// written there since. An app built before A622 never says so.
+  /// written there since. An app built before A622 never says so. Else it
+  /// [takes] the draft of that number, as the device that sent it knew the box,
+  /// and one written since on another stays (S832); from an app before that, the
+  /// one that stands.
   Future<PageEntry> note(
     Session session,
     int pageId,
@@ -340,6 +343,7 @@ class PagesEndpoint extends Endpoint {
     String? sendId,
     DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) => RuddrServices.ownerVoice.speak(session, () async {
     return RuddrServices.sentFrom(
       box,
@@ -356,6 +360,7 @@ class PagesEndpoint extends Endpoint {
         chips: chips ?? const [],
         sendId: sendId,
         keepsDraft: keepsDraft ?? false,
+        takes: takes,
       ),
     );
   });

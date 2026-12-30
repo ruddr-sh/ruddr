@@ -20,6 +20,7 @@ import 'package:ruddr_flutter/src/shell/changes_state.dart'
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
 import 'package:ruddr_flutter/src/shell/send_to.dart' show KeptSend;
 import 'package:ruddr_flutter/src/shell/thread_view.dart';
+import 'package:ruddr_flutter/src/shell/write_count.dart';
 
 import 'app.dart';
 import 'motion.dart';
@@ -324,6 +325,16 @@ class SendsOnDevice extends KeptSendsFile {
   /// What it holds; null while there's none.
   String? holds;
 
+  /// What its count of its writes keeps beside it; null while there's none, as
+  /// before a build that counts them ran on it.
+  String? counts;
+
+  /// Its count as Ruddr starts on it, which its next start goes on from.
+  WriteCount startsCounting() => WriteCount.after(
+    counts == null ? null : WriteCountFile.decode(counts!),
+    (now) async => counts = WriteCountFile.encode(now),
+  );
+
   @override
   Future<KeptSends> read() async =>
       holds == null ? KeptSends.none : KeptSendsFile.decode(holds!);
@@ -376,6 +387,7 @@ List<Override> cutOffStart(
     keptSendsAtStartProvider.overrideWithValue(
       sends.holds == null ? KeptSends.none : KeptSendsFile.decode(sends.holds!),
     ),
+    writeCountProvider.overrideWithValue(sends.startsCounting()),
   ];
 }
 

@@ -12,6 +12,7 @@ final class FirstNote {
     this.images = const [],
     this.chips = const [],
     this.draft = false,
+    this.takes,
   });
 
   final String element;
@@ -20,6 +21,9 @@ final class FirstNote {
   final List<ChatImage> images;
   final List<MessageChip> chips;
   final bool draft;
+
+  /// Which draft of the issue's box it takes ([_IssuePages._boxOf]).
+  final int? takes;
 }
 
 /// An issue's page (S591; github.md, *An issue, opened*): your notes on the
@@ -178,7 +182,12 @@ final class _IssuePages {
     FirstNote note, {
     String? sendId,
   }) async {
-    final box = await _boxOf(projectId, number, note.element);
+    final box = await _boxOf(
+      projectId,
+      number,
+      note.element,
+      takes: note.takes,
+    );
     return _lists._starts.run(
       projectId,
       () => _notedTo(projectId, number, chatId, note, sendId, box),
@@ -222,18 +231,23 @@ final class _IssuePages {
   /// Which draft your note on [element] of project [projectId]'s issue
   /// [number] takes from the issue's box, by its number, as the note comes,
   /// before anything it waits for ([_IssueBoxes.standing]): one on the whole
-  /// issue is the box's. Null for a note on its post or a comment, and for a
-  /// box that holds nothing.
+  /// issue is the box's. One that says which it [takes], as the device that sent
+  /// it knew the box, takes that alone (S832). Null for a note on its post or a
+  /// comment, for a box that holds nothing, and for one another device wrote in
+  /// since.
   Future<int?> _boxOf(
     int projectId,
     int number,
     String element, {
     String? repository,
-  }) async => element != whole
-      ? null
-      : _reviews._issueBoxes.standing(
-          await _glances.keyOf(projectId, number, repository: repository),
-        );
+    int? takes,
+  }) async {
+    if (element != whole) return null;
+    final stands = await _reviews._issueBoxes.standing(
+      await _glances.keyOf(projectId, number, repository: repository),
+    );
+    return takes == null || takes == stands ? stands : null;
+  }
 
   /// Your [note] on [page], an issue's no chat holds, which goes with the
   /// issue to the chat that takes it: the [box]'s draft it took keeps its
@@ -281,8 +295,8 @@ final class _IssuePages {
   /// Note asks it. It goes to the agent as a note does. With a reply
   /// waiting already, the ask is to write that one again (n34): there's
   /// never a second. Its [chips] go as a note's do (S757), its [sendId] is
-  /// taken once (S491), and with [keepsDraft] it leaves the box as it is, as
-  /// [PageService.note] does. Returns its entry.
+  /// taken once (S491), and it [takes] the box's draft, or with [keepsDraft]
+  /// leaves the box as it is, as [PageService.note] does. Returns its entry.
   ///
   /// Throws [AgentException] as [open] does, `notFound` for no such note,
   /// and `invalid` for a chip refused.
@@ -295,11 +309,18 @@ final class _IssuePages {
     String? repository,
     String? sendId,
     bool keepsDraft = false,
+    int? takes,
   }) async {
     MessageChips.refuseCommands(chips);
     final box = note != null || keepsDraft
         ? null
-        : await _boxOf(projectId, number, whole, repository: repository);
+        : await _boxOf(
+            projectId,
+            number,
+            whole,
+            repository: repository,
+            takes: takes,
+          );
     final page = await open(projectId, number, repository: repository);
     if (note == null) {
       final asked = await _firstNote(
@@ -714,6 +735,7 @@ final class _IssueBoxes {
             draftImages: null,
             draftChips: null,
             draftExtra: null,
+            draftWrite: null,
           );
     // A write meanwhile holds the newer.
     return _rows.containsKey(key) ? _rows[key] : _rows[key] = now;
@@ -777,6 +799,7 @@ final class _IssueBoxes {
       images: [...?row?.draftImages],
       chips: [...?row?.draftChips],
       extra: row?.draftExtra,
+      write: row?.draftWrite,
     );
   }
 
@@ -852,6 +875,7 @@ final class _IssueBoxes {
       draftImages: draft.images!.isEmpty ? null : draft.images,
       draftChips: draft.chips!.isEmpty ? null : draft.chips,
       draftExtra: draft.extra,
+      draftWrite: draft.write,
     );
     return _drafts.write(
       key,
@@ -884,6 +908,7 @@ final class _IssueBoxes {
             t.draftImages,
             t.draftChips,
             t.draftExtra,
+            t.draftWrite,
           ],
         );
         _glances._tell(key);

@@ -2160,7 +2160,8 @@ final class PageService {
   /// whole issue ([_IssuePages._placeFor]), on the [words] you selected in
   /// it; [version] and [path] count for nothing. One on the whole issue is
   /// its box's, whose draft goes with it, as it stood when the note came
-  /// ([_IssueBoxes.standing]). One that [keepsDraft] leaves the box as it is,
+  /// ([_IssueBoxes.standing]), or the one it [takes], by its number, as the
+  /// device that sent it knew the box. One that [keepsDraft] leaves the box as it is,
   /// as a chat's message does ([AgentService.sendToChat]): it waited for the
   /// server, and you may have written there since, on any device.
   ///
@@ -2182,6 +2183,7 @@ final class PageService {
     String? sendId,
     bool draft = false,
     bool keepsDraft = false,
+    int? takes,
   }) async {
     await _decisions._read.future;
     final box = switch (_rows[pageId]) {
@@ -2192,6 +2194,7 @@ final class PageService {
           issue,
           element,
           repository: repository,
+          takes: takes,
         ),
       _ => null,
     };

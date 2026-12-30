@@ -21,12 +21,14 @@ abstract class DraftPlace
     required this.id,
     required this.kind,
     required this.key,
+    this.draft,
   });
 
   factory DraftPlace({
     required int id,
     required _i3u17hti.DraftPlaceKind kind,
     required String key,
+    int? draft,
   }) = _DraftPlaceImpl;
 
   factory DraftPlace.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -36,6 +38,7 @@ abstract class DraftPlace
         (jsonSerialization['kind'] as String),
       ),
       key: jsonSerialization['key'] as String,
+      draft: jsonSerialization['draft'] as int?,
     );
   }
 
@@ -51,6 +54,12 @@ abstract class DraftPlace
   /// new chat's is the id the app launches it with.
   String key;
 
+  /// Which of its drafts a message from it takes with it, by its number, as the
+  /// device that sent it knew the box (S832): one written since on another
+  /// device stays. Null from an app before that, whose message takes the draft
+  /// that stands as it comes, and where nothing is sent.
+  int? draft;
+
   /// Returns a shallow copy of this [DraftPlace]
   /// with some or all fields replaced by the given arguments.
   @_is.useResult
@@ -58,6 +67,7 @@ abstract class DraftPlace
     int? id,
     _i3u17hti.DraftPlaceKind? kind,
     String? key,
+    int? draft,
   });
   @override
   Map<String, dynamic> toJson() {
@@ -66,6 +76,7 @@ abstract class DraftPlace
       'id': id,
       'kind': kind.toJson(),
       'key': key,
+      if (draft != null) 'draft': draft,
     };
   }
 
@@ -76,6 +87,7 @@ abstract class DraftPlace
       'id': id,
       'kind': kind.toJson(),
       'key': key,
+      if (draft != null) 'draft': draft,
     };
   }
 
@@ -85,15 +97,19 @@ abstract class DraftPlace
   }
 }
 
+class _Undefined {}
+
 class _DraftPlaceImpl extends DraftPlace {
   _DraftPlaceImpl({
     required int id,
     required _i3u17hti.DraftPlaceKind kind,
     required String key,
+    int? draft,
   }) : super._(
          id: id,
          kind: kind,
          key: key,
+         draft: draft,
        );
 
   /// Returns a shallow copy of this [DraftPlace]
@@ -104,11 +120,13 @@ class _DraftPlaceImpl extends DraftPlace {
     int? id,
     _i3u17hti.DraftPlaceKind? kind,
     String? key,
+    Object? draft = _Undefined,
   }) {
     return DraftPlace(
       id: id ?? this.id,
       kind: kind ?? this.kind,
       key: key ?? this.key,
+      draft: draft is int? ? draft : this.draft,
     );
   }
 }

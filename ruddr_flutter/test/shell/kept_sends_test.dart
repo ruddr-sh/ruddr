@@ -376,6 +376,20 @@ void main() {
     expect(read.sends.map(_told).join('\n'), _told(_reply()));
   });
 
+  test(
+    "Given a message kept, one of its box's writes unanswered, by a build that counted none, "
+    'when a later build reads it, '
+    'then it goes on, as it stood.',
+    () {
+      final kept = jsonDecode(KeptSendsFile.encode(KeptSends('p', [_reply()])));
+      ((kept as Map)['sends'] as List).single['writing'] = 'a digest of words';
+
+      final read = KeptSendsFile.decode(jsonEncode(kept));
+
+      expect(read.sends.map(_told).join('\n'), _told(_reply()));
+    },
+  );
+
   test("Given Android's rules for its backups and its move to another phone, "
       'when they are read, '
       'then each leaves out the folder of what waits.', () {

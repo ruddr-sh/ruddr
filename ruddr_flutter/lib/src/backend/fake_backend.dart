@@ -3303,6 +3303,10 @@ class FakeBackend implements Backend {
     throw Refused('chat $chat stages no message $staged');
   }
 
+  /// The last write each device made of each chat's box, each issue's, and each
+  /// note's title and words.
+  final _lastWrites = LastWrites();
+
   /// Stores [box] as [chat]'s draft, its staged messages [staged], or
   /// those it has when null, numbered one more than the last change, and
   /// dated [at], else by when it was [typed], unless the one that stands was
@@ -3315,6 +3319,7 @@ class FakeBackend implements Backend {
     DraftTyped? typed,
   }) {
     final stands = _drafts[chat];
+    if (_lastWrites.isOld(chat.value, typed?.write)) return stands!;
     final when = at ?? typedWhen(clockOf(stands), typed, _clock.now());
     if (when == null) return stands!;
     final draft = ChatDraft.of(
@@ -3324,6 +3329,7 @@ class FakeBackend implements Backend {
       staged: List.unmodifiable(
         staged ?? _drafts[chat]?.staged ?? const <StagedMessage>[],
       ),
+      write: typed?.write,
     );
     _drafts[chat] = draft;
     _writes.add((chat, ThreadChange(draft: draft)));
@@ -7062,6 +7068,7 @@ class FakeBackend implements Backend {
           note: kept.copyWith(text: '${kept.text.trimRight()}\n\n$url'),
           title: null,
           words: now,
+          write: null,
         ),
       );
     } else {
@@ -7129,9 +7136,15 @@ class FakeBackend implements Backend {
       box,
       null,
       () async => _changeNote(id, project, (note, clock, now) {
+        if (_lastWrites.isOld((id, 'title'), typed?.write)) return null;
         final at = typedWhen(clock.title, typed, now);
         if (at == null || note.title == title) return null;
-        return (note: note.copyWith(title: title), title: at, words: null);
+        return (
+          note: note.copyWith(title: title),
+          title: at,
+          words: null,
+          write: typed?.write,
+        );
       }),
     ),
   );
@@ -7150,11 +7163,12 @@ class FakeBackend implements Backend {
       box,
       null,
       () async => _changeNote(id, project, (note, clock, now) {
+        if (_lastWrites.isOld((id, 'words'), typed?.write)) return null;
         final at = typedWhen(clock.words, typed, now);
         if (at == null) return null;
         final written = note.withWords(words);
         if (_readsAs(written, note)) return null;
-        return (note: written, title: null, words: at);
+        return (note: written, title: null, words: at, write: typed?.write);
       }),
     ),
   );
@@ -7192,6 +7206,7 @@ class FakeBackend implements Backend {
           note: note.withPicture(placement, kept, after: after),
           title: null,
           words: null,
+          write: null,
         );
       }),
     );
@@ -7202,21 +7217,24 @@ class FakeBackend implements Backend {
     id,
     () async => _changeNote(id, null, (note, clock, now) {
       if (!NoteParts.placementsOf(note).contains(placement)) return null;
-      return (note: note.withoutPicture(placement), title: null, words: null);
+      return (
+        note: note.withoutPicture(placement),
+        title: null,
+        words: null,
+        write: null,
+      );
     }),
   );
 
   /// The note [id] as [change] leaves it, with when its title and its words
-  /// were typed, null for one it didn't write; as it was where it gives none.
+  /// were typed, null for one it didn't write, by which [DraftWrite]; as it was
+  /// where it gives none.
   /// One that isn't there starts empty in [startsIn], and one deleted is gone.
   Note _changeNote(
     String id,
     ProjectId? startsIn,
-    ({Note note, DateTime? title, DateTime? words})? Function(
-      Note note,
-      _NoteClock clock,
-      DateTime now,
-    )
+    ({Note note, DateTime? title, DateTime? words, DraftWrite? write})?
+    Function(Note note, _NoteClock clock, DateTime now)
     change,
   ) {
     if (_gone.contains(id)) {
@@ -7240,22 +7258,30 @@ class FakeBackend implements Backend {
           )
         : _asTold(had);
     final typed = had == null
-        ? (version: 0, at: DateTime.fromMillisecondsSinceEpoch(0))
-        : (version: note.rev!, at: _dateOf(note));
+        ? (version: 0, at: DateTime.fromMillisecondsSinceEpoch(0), write: null)
+        : (version: note.rev!, at: _dateOf(note), write: null);
     final clock = _noteClocks[id] ??= (title: typed, words: typed);
     final changed = change(note, clock, now);
     if (changed == null && had != null) return note;
     final rev = note.rev! + 1;
-    final kept = (changed?.note ?? note).copyWith(updatedAt: now, rev: rev);
+    final write = changed?.write;
     _noteClocks[id] = (
       title: switch (changed?.title) {
-        final at? => (version: rev, at: at),
+        final at? => (version: rev, at: at, write: write),
         null => clock.title,
       },
       words: switch (changed?.words) {
-        final at? => (version: rev, at: at),
+        final at? => (version: rev, at: at, write: write),
         null => clock.words,
       },
+    );
+    final kept = (changed?.note ?? note).copyWith(
+      updatedAt: now,
+      rev: rev,
+      writes: (
+        title: _noteClocks[id]!.title.write,
+        words: _noteClocks[id]!.words.write,
+      ),
     );
     final named = {for (final image in kept.images) image.id};
     _noteImages.removeWhere(
@@ -7312,6 +7338,7 @@ class FakeBackend implements Backend {
         note: whole,
         title: whole.title == had.title ? null : now,
         words: _readsAs(whole, had) ? null : now,
+        write: null,
       );
     });
     return saved.copyWith(images: keptImagesOf(note, saved.images));
@@ -7368,7 +7395,11 @@ class FakeBackend implements Backend {
       final moved = _asTold(
         note,
       ).copyWith(project: project, rev: _revisionOf(note) + 1);
-      final typed = (version: _revisionOf(note), at: _dateOf(note));
+      final typed = (
+        version: _revisionOf(note),
+        at: _dateOf(note),
+        write: null,
+      );
       _noteClocks[id] ??= (title: typed, words: typed);
       _notes.putIfAbsent(project, () => []).add(moved);
       _tellNotes([from, project]);
@@ -8531,7 +8562,7 @@ class FakeBackend implements Backend {
         quoted: itself ? null : quoted,
         sendId: _carried(sendId),
       ),
-      keepsBox: box == null,
+      box: box,
     );
   });
 
@@ -8744,12 +8775,12 @@ class FakeBackend implements Backend {
   /// lets it, numbered after page [id]'s notes, writes and replies, those
   /// deleted included: its view's thread gains it, and its chat a line for
   /// it, but while it waits to be sent (S81). One [pageRefusals] names is
-  /// refused. One on a whole issue [keepsBox] where it leaves that issue's box
-  /// as it is.
+  /// refused. One on a whole issue sent from its [box] empties it of the draft
+  /// it took, and one that names none leaves it as it is.
   Future<PageEntry> _takeOnPage(
     PageId id,
     PageEntry Function(int number) made, {
-    bool keepsBox = false,
+    DraftPlace? box,
   }) async {
     await notedAfter;
     if (pageRefusals[id] case final reason?) throw Refused(reason);
@@ -8763,10 +8794,13 @@ class FakeBackend implements Backend {
     // The box's note on a whole issue takes its box's draft with it, for
     // every device (S591).
     if (page.issue case final issue?
-        when !keepsBox &&
-            entry.path == issueNotePath &&
-            (_issues[(page.project, issue)]?.draft?.text ?? '').isNotEmpty) {
-      _draftIssue(page.project, issue, '');
+        when box != null && entry.path == issueNotePath) {
+      final draft = _issues[(page.project, issue)]?.draft;
+      if (draft != null &&
+          draft.text.isNotEmpty &&
+          draft.version == (box.draft ?? draft.version)) {
+        _draftIssue(page.project, issue, '');
+      }
     }
     // One on a review no chat holds waits, given to no agent, until a chat
     // takes it (S567).
@@ -10705,6 +10739,7 @@ class FakeBackend implements Backend {
         images: note.images,
         chips: note.chips,
         drafts: note.drafts,
+        box: box ?? DraftPlace.issue(project, number, null),
       );
     }
   });
@@ -11322,11 +11357,12 @@ class FakeBackend implements Backend {
       chips: chips,
       drafts: drafts,
       sendId: sendId,
+      box: box ?? DraftPlace.issue(project, number, null),
     );
   });
 
   /// Takes your first note on issue [number]'s page, as a page's note, its
-  /// element its [path].
+  /// element its [path], with the draft it took of its [box].
   Future<PageEntry> _takeFirstNote(
     int number, {
     required String path,
@@ -11336,6 +11372,7 @@ class FakeBackend implements Backend {
     List<MessageChip> chips = const [],
     bool drafts = false,
     String? sendId,
+    required DraftPlace box,
   }) {
     final id = issuePageOf(number);
     if (chips.isNotEmpty) chipsSent.add((id, chips));
@@ -11358,6 +11395,7 @@ class FakeBackend implements Backend {
         asksDraft: drafts,
         sendId: _carried(sendId),
       ),
+      box: box,
     );
   }
 
@@ -11394,7 +11432,7 @@ class FakeBackend implements Backend {
         asksDraft: true,
         sendId: _carried(sendId),
       ),
-      keepsBox: box == null,
+      box: box,
     );
   });
 
@@ -11465,6 +11503,7 @@ class FakeBackend implements Backend {
     DraftTyped? typed,
   }) {
     final issue = _issueOf(project, number);
+    if (_lastWrites.isOld((project, number), typed?.write)) return issue.draft!;
     final when = typedWhen(clockOf(issue.draft), typed, _clock.now());
     if (when == null) return issue.draft!;
     final draft = ChatDraft(
@@ -11477,6 +11516,7 @@ class FakeBackend implements Backend {
       extra: text.isEmpty && images.isEmpty || (extra?.isEmpty ?? true)
           ? null
           : extra,
+      write: typed?.write,
     );
     _issueTypedAt[(project, number)] = _clock.now();
     tellIssue(project, issue.drafted(draft, note: note));
@@ -15685,9 +15725,6 @@ class FakeFind {
   }
 }
 
-/// The revision a note's title and its words were each last written at, and
-/// when.
-typedef _NoteClock = ({
-  ({int version, DateTime at}) title,
-  ({int version, DateTime at}) words,
-});
+/// The revision a note's title and its words were each last written at, when,
+/// and by which write of a device's.
+typedef _NoteClock = ({BoxClock title, BoxClock words});

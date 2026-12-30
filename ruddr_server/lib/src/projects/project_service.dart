@@ -9,7 +9,7 @@ import 'package:serverpod/serverpod.dart' show Column, ColumnOrderingOperations;
 import '../agents/agent_service.dart';
 import '../agents/send_once.dart';
 import '../chats/box_drafts.dart'
-    show BoxDrafts, BoxSend, DraftTyped, typedWhen;
+    show BoxDrafts, BoxSend, DeviceWrites, DraftTyped, typedWhen;
 import '../chats/chat_images.dart';
 import '../decisions/ref_follow.dart';
 import '../file_watch.dart';
@@ -1509,10 +1509,10 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
   }
 
   /// Writes note [id]'s [title], and nothing else of it (A608), as it was
-  /// [typed]: over one typed after it on another device, the note stays as it
-  /// is. A note that isn't there yet starts in project [projectId], which is
-  /// read for that alone, so that a change made before a move finds its note.
-  /// Returns the note as it stands.
+  /// [typed]: over one typed after it on another device, or one its own made
+  /// later ([DeviceWrites]), the note stays as it is. A note that isn't there
+  /// yet starts in project [projectId], which is read for that alone, so that
+  /// a change made before a move finds its note. Returns the note as it stands.
   ///
   /// Throws [AgentException]: `invalid` for an id that isn't a UUID v4;
   /// `notFound` for a new note's project that isn't there; `gone` for a note
@@ -1523,14 +1523,22 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     String title, {
     DraftTyped? typed,
   }) => _changeNote(id, startsIn: projectId, (note, now) {
+    final (write, stands) = (typed?.write, note.titleWrite);
+    if (_titles.isOld(note.uuid, write, stands: stands)) return null;
     final at = typedWhen(
       typed,
       version: note.titleRev!,
       at: note.titleAt!,
       now: now,
+      stands: stands,
     );
     if (at == null || title == note.title) return null;
-    return _written(note, note.copyWith(title: title), title: at);
+    return _written(
+      note,
+      note.copyWith(title: title),
+      title: at,
+      by: write,
+    );
   });
 
   /// Writes note [id]'s [words], with none of its pictures' tokens in them, and
@@ -1547,11 +1555,14 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     List<MessageChip> chips = const [],
     DraftTyped? typed,
   }) => _changeNote(id, startsIn: projectId, (note, now) {
+    final (write, stands) = (typed?.write, note.wordsWrite);
+    if (_words.isOld(note.uuid, write, stands: stands)) return null;
     final at = typedWhen(
       typed,
       version: note.wordsRev!,
       at: note.wordsAt!,
       now: now,
+      stands: stands,
     );
     if (at == null) return null;
     final held = NoteParts.of(note);
@@ -1560,7 +1571,7 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
     if (words.isNotEmpty && held.reads(words, chips) && held.placesAs(then)) {
       return null;
     }
-    return _written(note, then.onto(note), words: at);
+    return _written(note, then.onto(note), words: at, by: write);
   });
 
   /// Puts [image] in note [id] as its picture [placement], the app's id for it,
@@ -1601,21 +1612,29 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
         return _written(note, NoteParts.of(note).without(placement).onto(note));
       });
 
+  /// The last title and the last words each device wrote in each note, by its
+  /// id.
+  final _titles = DeviceWrites<String>(), _words = DeviceWrites<String>();
+
   /// [now], a change of [note], one revision on, its [title] or its [words]
-  /// typed at the time given, null for one it leaves as it was.
+  /// typed at the time given, null for one it leaves as it was, [by] the
+  /// device's write that says which it is, if one does.
   static Note _written(
     Note note,
     Note now, {
     DateTime? title,
     DateTime? words,
+    DraftWrite? by,
   }) {
     final rev = note.rev! + 1;
     return now.copyWith(
       rev: rev,
       titleRev: title == null ? note.titleRev : rev,
       titleAt: title ?? note.titleAt,
+      titleWrite: title == null ? note.titleWrite : by,
       wordsRev: words == null ? note.wordsRev : rev,
       wordsAt: words ?? note.wordsAt,
+      wordsWrite: words == null ? note.wordsWrite : by,
     );
   }
 
@@ -2333,6 +2352,8 @@ query($sourceOwner: String!, $sourceName: String!, $forkOwner: String!, $forkNam
       ),
       null => null,
     },
+    titleWrite: note.titleWrite,
+    wordsWrite: note.wordsWrite,
   );
 
   /// A UUID v4, in lower case.

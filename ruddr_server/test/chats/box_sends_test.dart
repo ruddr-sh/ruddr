@@ -234,6 +234,7 @@ void main() {
         late BoxDevice phone;
 
         setUp(() async {
+          await clearBoxes(builder);
           boxes = await BoxWorld.start(builder);
           final repository = await gitRepository(name: 'app');
           coordinator = await boxes.world.coordinatorInRepository(repository);
@@ -267,6 +268,37 @@ void main() {
             final told = await phone.tells(
               decisionBox(id),
               (draft) => draft.version > written.version,
+            );
+
+            expect(told.text, '');
+          },
+        );
+
+        test(
+          'when you send a note on the question before its words are first saved, its app naming draft 0, '
+          'then your phone is told its box is empty.',
+          () async {
+            await boxes.world.decisions.open(
+              coordinator.token,
+              topic: 'layout',
+              kind: DecisionKind.one,
+              waits: true,
+              markdown: '# Which layout?\n## A. Compact',
+            );
+            final id = (await boxes.world.rowsOf(coordinator)).single.id!;
+
+            await endpoints.decisions.note(
+              asOwner(builder),
+              id,
+              1,
+              'A',
+              'Wider',
+              box: decisionBox(id).copyWith(draft: 0),
+              sendId: 's-10',
+            );
+            final told = await phone.tells(
+              decisionBox(id),
+              (draft) => draft.version > 0,
             );
 
             expect(told.text, '');

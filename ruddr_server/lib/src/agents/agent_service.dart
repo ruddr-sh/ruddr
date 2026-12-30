@@ -1010,6 +1010,12 @@ final class AgentService {
     images: images,
   );
 
+  /// The last write each device made of each chat's box, by the chat, and of
+  /// each new chat's, by the app's id for it ([Chat.sendId]), which stays its
+  /// name once its chat started: the two are one box, so that what one of them
+  /// took says which write is old in the other too (S832; PlaceDrafts).
+  DeviceWrites<Object> get boxesMade => _drafts.made;
+
   /// The number the drafts of a chat launched with an id go on from, once
   /// the box it was written in is its own (S748; PlaceDrafts); null for a
   /// chat no draft became.
@@ -6818,6 +6824,7 @@ final class AgentService {
       images: [...?chat.draftImages],
       chips: [...?chat.draftChips],
       extra: chat.draftExtra,
+      write: chat.draftWrite,
     );
   }
 
@@ -7074,6 +7081,7 @@ final class AgentService {
 
     return _drafts.write(
       chatId,
+      box: _chats[chatId]?.sendId,
       typed: typed,
       asTyped: asTyped,
       held: () {
@@ -7101,6 +7109,7 @@ final class AgentService {
             t.draftImages,
             t.draftChips,
             t.draftExtra,
+            t.draftWrite,
           ],
           transaction: tx,
         );
@@ -7140,6 +7149,7 @@ final class AgentService {
       _ => null,
     },
     draftExtra: draft.extra,
+    draftWrite: draft.write,
   );
 
   /// Each chat as a message of yours goes in, typed or held (S51's

@@ -17,6 +17,7 @@ import '../agents/agent_kind.dart' as _i36msw6e;
 import '../agents/held_dequeue.dart' as _iu7lobw4;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../chats/draft_image.dart' as _idf2zsro;
+import '../chats/draft_write.dart' as _itibyyxg;
 import '../chats/staged_message.dart' as _ib7n3y56;
 
 /// A chat: one agent's conversation (SPEC §6). Its content stays in the
@@ -72,6 +73,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     this.draftImages,
     this.draftChips,
     this.draftExtra,
+    this.draftWrite,
   }) : avatarSeed = avatarSeed ?? 'chat',
        draftVersion = draftVersion ?? 0,
        launchKept = launchKept ?? false;
@@ -125,6 +127,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<_idf2zsro.DraftImage>? draftImages,
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite,
   }) = _ChatImpl;
 
   factory Chat.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -229,6 +232,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
               jsonSerialization['draftChips'],
             ),
       draftExtra: jsonSerialization['draftExtra'] as String?,
+      draftWrite: jsonSerialization['draftWrite'] == null
+          ? null
+          : _i9eg9cwp.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['draftWrite'],
+            ),
     );
   }
 
@@ -498,6 +506,10 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
   String? draftExtra;
 
+  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  /// migration adds its column.
+  _itibyyxg.DraftWrite? draftWrite;
+
   @override
   _is.Table<int?> get table => t;
 
@@ -558,6 +570,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
     List<_ilm8ku4h.MessageChip>? draftChips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite = const _UndefinedChat$draftWrite(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -617,6 +630,7 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
       if (draftChips != null)
         'draftChips': draftChips?.toJson(valueToJson: (v) => v.toJson()),
       if (draftExtra != null) 'draftExtra': draftExtra,
+      if (draftWrite != null) 'draftWrite': draftWrite?.toJson(),
     };
   }
 
@@ -685,6 +699,11 @@ abstract class Chat implements _is.TableRow<int?>, _is.ProtocolSerialization {
 
 class _Undefined {}
 
+class _UndefinedChat$draftWrite extends _is.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedChat$draftWrite();
+}
+
 class _ChatImpl extends Chat {
   _ChatImpl({
     int? id,
@@ -735,6 +754,7 @@ class _ChatImpl extends Chat {
     List<_idf2zsro.DraftImage>? draftImages,
     List<_ilm8ku4h.MessageChip>? draftChips,
     String? draftExtra,
+    _itibyyxg.DraftWrite? draftWrite,
   }) : super._(
          id: id,
          agentKind: agentKind,
@@ -784,6 +804,7 @@ class _ChatImpl extends Chat {
          draftImages: draftImages,
          draftChips: draftChips,
          draftExtra: draftExtra,
+         draftWrite: draftWrite,
        );
 
   /// Returns a shallow copy of this [Chat]
@@ -844,6 +865,7 @@ class _ChatImpl extends Chat {
     List<_ilm8ku4h.MessageChip>? draftChips =
         const _is.$UndefinedList<_ilm8ku4h.MessageChip>(),
     Object? draftExtra = _Undefined,
+    _itibyyxg.DraftWrite? draftWrite = const _UndefinedChat$draftWrite(),
   }) {
     return Chat(
       id: id is int? ? id : this.id,
@@ -928,6 +950,9 @@ class _ChatImpl extends Chat {
           ? this.draftChips?.map((e0) => e0.copyWith()).toList()
           : draftChips,
       draftExtra: draftExtra is String? ? draftExtra : this.draftExtra,
+      draftWrite: draftWrite is _is.UndefinedSentinel
+          ? this.draftWrite?.copyWith()
+          : draftWrite,
     );
   }
 }
@@ -1189,6 +1214,13 @@ class ChatUpdateTable extends _is.UpdateTable<ChatTable> {
     table.draftExtra,
     value,
   );
+
+  _is.ColumnValue<_itibyyxg.DraftWrite, _itibyyxg.DraftWrite> draftWrite(
+    _itibyyxg.DraftWrite? value,
+  ) => _is.ColumnValue(
+    table.draftWrite,
+    value,
+  );
 }
 
 class ChatTable extends _is.Table<int?> {
@@ -1384,6 +1416,10 @@ class ChatTable extends _is.Table<int?> {
     );
     draftExtra = _is.ColumnString(
       'draftExtra',
+      this,
+    );
+    draftWrite = _is.ColumnSerializable<_itibyyxg.DraftWrite>(
+      'draftWrite',
       this,
     );
   }
@@ -1649,6 +1685,10 @@ class ChatTable extends _is.Table<int?> {
 
   late final _is.ColumnString draftExtra;
 
+  /// Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  /// migration adds its column.
+  late final _is.ColumnSerializable<_itibyyxg.DraftWrite> draftWrite;
+
   @override
   List<_is.Column> get columns => [
     id,
@@ -1699,6 +1739,7 @@ class ChatTable extends _is.Table<int?> {
     draftImages,
     draftChips,
     draftExtra,
+    draftWrite,
   ];
 }
 

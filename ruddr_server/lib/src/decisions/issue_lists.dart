@@ -454,7 +454,12 @@ final class _IssueLists {
   }) async {
     final box = note == null
         ? null
-        : await _reviews._issuePages._boxOf(projectId, number, note.element);
+        : await _reviews._issuePages._boxOf(
+            projectId,
+            number,
+            note.element,
+            takes: note.takes,
+          );
     final (:started, :failed) = await _starts.run(
       projectId,
       () => _startCoordinator(projectId, number, request, note, sendId, box),

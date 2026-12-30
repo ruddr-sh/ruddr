@@ -55,9 +55,10 @@ final class NotesWorld {
   /// It's [now].
   void its(DateTime now) => _now = now;
 
-  /// What a device held since [typed], over revision [over], as it says it now.
-  DraftTyped held(DateTime typed, {required int? over}) =>
-      (ago: _now.difference(typed), over: over);
+  /// What a device held since [typed], over revision [over], as it says it now,
+  /// and which of its writes it is, [write], where it counts them.
+  DraftTyped held(DateTime typed, {required int? over, DraftWrite? write}) =>
+      (ago: _now.difference(typed), over: over, write: write);
 
   /// The note [id] as project [projectId] lists it.
   Future<NoteView> noteIn(int projectId, String id) async =>
@@ -249,6 +250,96 @@ void main() {
         expect(note.text, 'It slips.');
       });
     });
+
+    group(
+      'Given the note Belt, "Drive" and then "Drive belt" typed as its title on the phone, "It" and then "It slips." as its words, the first of each held by a network that went silent,',
+      () {
+        late String id;
+        late NotesWorld world;
+        late int known;
+
+        /// The phone's write numbered [count] by its own count.
+        DraftWrite phones(int count) =>
+            DraftWrite(device: 'phone', count: count);
+
+        setUp(() async {
+          id = const Uuid().v4();
+          world = await started();
+          known = (await belt(world, id)).rev!;
+          world.its(at(11));
+        });
+
+        test(
+          'when the first of each comes, the server restarts, and the last of each comes, '
+          'then the note is titled Drive belt and says It slips..',
+          () async {
+            await world.projects.setTitle(
+              id,
+              world.kestrel,
+              'Drive',
+              typed: (ago: null, over: null, write: phones(1)),
+            );
+            await world.projects.setWords(
+              id,
+              world.kestrel,
+              'It',
+              typed: (ago: null, over: null, write: phones(2)),
+            );
+            final again = await started();
+            again.its(at(11, 1));
+            await again.projects.setTitle(
+              id,
+              world.kestrel,
+              'Drive belt',
+              typed: again.held(at(10), over: known, write: phones(3)),
+            );
+            await again.projects.setWords(
+              id,
+              world.kestrel,
+              'It slips.',
+              typed: again.held(at(10), over: known, write: phones(4)),
+            );
+
+            final note = await again.noteIn(world.kestrel, id);
+            expect((note.title, note.text), ('Drive belt', 'It slips.'));
+          },
+        );
+
+        test(
+          'when the last of each comes, and then the first of each, '
+          'then the note is titled Drive belt and says It slips..',
+          () async {
+            await world.projects.setTitle(
+              id,
+              world.kestrel,
+              'Drive belt',
+              typed: world.held(at(10), over: known, write: phones(3)),
+            );
+            await world.projects.setWords(
+              id,
+              world.kestrel,
+              'It slips.',
+              typed: world.held(at(10), over: known, write: phones(4)),
+            );
+            await world.projects.setTitle(
+              id,
+              world.kestrel,
+              'Drive',
+              typed: (ago: null, over: null, write: phones(1)),
+            );
+            await world.projects.setWords(
+              id,
+              world.kestrel,
+              'It',
+              typed: (ago: null, over: null, write: phones(2)),
+            );
+
+            final note = await world.noteIn(world.kestrel, id);
+            expect((note.title, note.text), ('Drive belt', 'It slips.'));
+          },
+        );
+      },
+    );
 
     group(
       'Given the note Belt, a photo on its way to it from the phone, after Like this:,',

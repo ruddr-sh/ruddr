@@ -1299,9 +1299,9 @@ final class KeptSend {
   /// words; null with none told.
   final int? draft;
 
-  /// The write of that draft not answered as it went, by what it reads as
+  /// The last write of that box not answered as it went
   /// ([DraftAsSent.writing]); null with none.
-  final String? writing;
+  final BoxWrite? writing;
 
   /// What that box kept beside them, as its draft does ([BoxDraft.extra]):
   /// an answer's picks, or what a new note is on.
@@ -1321,7 +1321,7 @@ final class KeptSend {
 
   /// It with [draft], its box's as it first went, and the [writing] of it
   /// not answered then.
-  KeptSend wroteAs(int? draft, {String? writing}) =>
+  KeptSend wroteAs(int? draft, {BoxWrite? writing}) =>
       _as(images: images, draft: draft, writing: writing);
 
   /// It, standing Not sent, or, [notSent] no more, going again by your press.
@@ -1343,7 +1343,7 @@ final class KeptSend {
   KeptSend _as({
     required List<YourImage> images,
     required int? draft,
-    required String? writing,
+    required BoxWrite? writing,
     List<MessageChip>? chips,
     bool? notSent,
     SendTo? to,
@@ -1371,7 +1371,8 @@ final class KeptSend {
     if (chips.isNotEmpty) 'chips': [for (final chip in chips) chipToJson(chip)],
     if (box case final box?) 'box': placeToJson(box),
     'draft': ?draft,
-    'writing': ?writing,
+    if (writing case (:final count, :final reads))
+      'writing': {'count': count, 'reads': reads},
     'beside': ?beside,
     if (notSent) 'notSent': true,
   };
@@ -1407,7 +1408,14 @@ final class KeptSend {
           (_, ToChat(thread: null), final int draft) when box == null => draft,
           _ => null,
         },
-        writing: json['writing'] as String?,
+        // Its words' digest, from a build that didn't count its writes.
+        writing: switch (json['writing']) {
+          {'count': final int count, 'reads': final String reads} => (
+            count: count,
+            reads: reads,
+          ),
+          _ => null,
+        },
         beside: json['beside'] as String?,
         notSent: json['notSent'] == true,
       );

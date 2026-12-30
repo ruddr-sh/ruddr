@@ -329,6 +329,10 @@ class NoteSync extends Notifier<NotesHere> {
     },
     version: note.rev!,
     at: note.updatedAt,
+    write: switch (box) {
+      NoteTitleBox() => note.titleWrite,
+      NoteWordsBox() => note.wordsWrite,
+    },
   );
 
   String? _extraOf(NoteBox box) =>
@@ -757,7 +761,8 @@ class NoteSync extends Notifier<NotesHere> {
 
   /// Writes [draft] as the note's words, and takes out of it what you did; a
   /// picture that didn't get there goes again with them. What the server has
-  /// already isn't written again, as where a picture alone changed.
+  /// already isn't written again, as where a picture alone changed, unless an
+  /// earlier write can still land over it ([DraftSync.mayLand]).
   Future<ChatDraft> _writes(
     NoteWordsBox box,
     BoxDraft draft,
@@ -770,7 +775,9 @@ class NoteSync extends Notifier<NotesHere> {
     _goOn(id);
     final sent = _asSaved(id, draft);
     final told = state.told[id];
-    if (told != null && _reads(sent, told)) return _draftOf(box, told);
+    if (told != null && _reads(sent, told) && !_drafts.mayLand(box)) {
+      return _draftOf(box, told);
+    }
     if (told == null && sent.text.isEmpty) {
       // A picture starts it.
       return ChatDraft.of(draft, version: 0, at: ref.read(clockProvider).now());

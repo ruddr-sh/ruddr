@@ -14,6 +14,7 @@ import 'package:ruddr_client/src/protocol/protocol.dart' as _iiuo4gst;
 import 'package:serverpod_client/serverpod_client.dart' as _isc;
 import '../agents/message_chip.dart' as _ilm8ku4h;
 import '../chats/draft_image.dart' as _idf2zsro;
+import '../chats/draft_write.dart' as _itibyyxg;
 import '../chats/new_chat_draft.dart' as _i2jrvjvs;
 import '../chats/staged_message.dart' as _ib7n3y56;
 
@@ -33,6 +34,7 @@ abstract class ChatDraft
     this.title,
     this.newChat,
     this.extra,
+    this.write,
   });
 
   factory ChatDraft({
@@ -45,6 +47,7 @@ abstract class ChatDraft
     String? title,
     _i2jrvjvs.NewChatDraft? newChat,
     String? extra,
+    _itibyyxg.DraftWrite? write,
   }) = _ChatDraftImpl;
 
   factory ChatDraft.fromJson(Map<String, dynamic> jsonSerialization) {
@@ -74,6 +77,11 @@ abstract class ChatDraft
               jsonSerialization['newChat'],
             ),
       extra: jsonSerialization['extra'] as String?,
+      write: jsonSerialization['write'] == null
+          ? null
+          : _iiuo4gst.Protocol().deserialize<_itibyyxg.DraftWrite>(
+              jsonSerialization['write'],
+            ),
     );
   }
 
@@ -116,6 +124,11 @@ abstract class ChatDraft
   /// of its own that the server never reads (S748); null for none.
   String? extra;
 
+  /// Which write of which device's it is (S832); null for what no device
+  /// wrote, as a send's clear, a stage or a bring back, and for one from an app
+  /// that doesn't count its writes.
+  _itibyyxg.DraftWrite? write;
+
   /// Returns a shallow copy of this [ChatDraft]
   /// with some or all fields replaced by the given arguments.
   @_isc.useResult
@@ -132,6 +145,7 @@ abstract class ChatDraft
     String? title,
     _i2jrvjvs.NewChatDraft? newChat = const _UndefinedChatDraft$newChat(),
     String? extra,
+    _itibyyxg.DraftWrite? write = const _UndefinedChatDraft$write(),
   });
   @override
   Map<String, dynamic> toJson() {
@@ -148,6 +162,7 @@ abstract class ChatDraft
       if (title != null) 'title': title,
       if (newChat != null) 'newChat': newChat?.toJson(),
       if (extra != null) 'extra': extra,
+      if (write != null) 'write': write?.toJson(),
     };
   }
 
@@ -167,6 +182,7 @@ abstract class ChatDraft
       if (title != null) 'title': title,
       if (newChat != null) 'newChat': newChat?.toJsonForProtocol(),
       if (extra != null) 'extra': extra,
+      if (write != null) 'write': write?.toJsonForProtocol(),
     };
   }
 
@@ -183,6 +199,11 @@ class _UndefinedChatDraft$newChat extends _isc.UndefinedSentinel
   const _UndefinedChatDraft$newChat();
 }
 
+class _UndefinedChatDraft$write extends _isc.UndefinedSentinel
+    implements _itibyyxg.DraftWrite {
+  const _UndefinedChatDraft$write();
+}
+
 class _ChatDraftImpl extends ChatDraft {
   _ChatDraftImpl({
     required String text,
@@ -194,6 +215,7 @@ class _ChatDraftImpl extends ChatDraft {
     String? title,
     _i2jrvjvs.NewChatDraft? newChat,
     String? extra,
+    _itibyyxg.DraftWrite? write,
   }) : super._(
          text: text,
          at: at,
@@ -204,6 +226,7 @@ class _ChatDraftImpl extends ChatDraft {
          title: title,
          newChat: newChat,
          extra: extra,
+         write: write,
        );
 
   /// Returns a shallow copy of this [ChatDraft]
@@ -223,6 +246,7 @@ class _ChatDraftImpl extends ChatDraft {
     Object? title = _Undefined,
     _i2jrvjvs.NewChatDraft? newChat = const _UndefinedChatDraft$newChat(),
     Object? extra = _Undefined,
+    _itibyyxg.DraftWrite? write = const _UndefinedChatDraft$write(),
   }) {
     return ChatDraft(
       text: text ?? this.text,
@@ -242,6 +266,7 @@ class _ChatDraftImpl extends ChatDraft {
           ? this.newChat?.copyWith()
           : newChat,
       extra: extra is String? ? extra : this.extra,
+      write: write is _isc.UndefinedSentinel ? this.write?.copyWith() : write,
     );
   }
 }

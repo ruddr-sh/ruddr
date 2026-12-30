@@ -92,9 +92,14 @@ void main() {
   });
 
   group(
-    'Given words this device held, typed 20 minutes ago over the draft numbered 4,',
+    'Given words the desktop held, typed 20 minutes ago over the draft numbered 4, its seventh write,',
     () {
-      const typed = (ago: Duration(minutes: 20), over: 4);
+      const typed = (
+        ago: Duration(minutes: 20),
+        over: 4,
+        write: DraftWrite('desktop', 7),
+      );
+      const told = (Duration(minutes: 20), 4, 'desktop 7');
       late FakeApi api;
 
       setUp(() {
@@ -103,19 +108,31 @@ void main() {
 
       test(
         "when they're written as Search's draft, "
-        'then the server is told when they were typed, and over which.',
+        'then the server is told when they were typed, over which, and which write they are.',
         () async {
           await backendOver(
             api,
           ).setDraft(ChatState.search.id, 'Both widths', typed: typed);
 
-          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+          expect(api.draftsTyped, [told]);
+        },
+      );
+
+      test(
+        "when they're written as Search's draft, and the server stores them, "
+        "then its answer says they're the desktop's seventh write.",
+        () async {
+          final stored = await backendOver(
+            api,
+          ).setDraft(ChatState.search.id, 'Both widths', typed: typed);
+
+          expect(stored.write, const DraftWrite('desktop', 7));
         },
       );
 
       test(
         "when they're written in a decision's note, "
-        'then the server is told when they were typed, and over which.',
+        'then the server is told when they were typed, over which, and which write they are.',
         () async {
           await backendOver(api).setBoxDraft(
             const DraftPlace(DraftPlaceKind.decision, 42),
@@ -123,19 +140,46 @@ void main() {
             typed: typed,
           );
 
-          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+          expect(api.draftsTyped, [told]);
         },
       );
 
       test(
         "when they're written in issue #5's box, "
-        'then the server is told when they were typed, and over which.',
+        'then the server is told when they were typed, over which, and which write they are.',
         () async {
           await backendOver(
             api,
           ).setIssueDraft(const ProjectId(1), 5, 'Both widths', typed: typed);
 
-          expect(api.draftsTyped, [(const Duration(minutes: 20), 4)]);
+          expect(api.draftsTyped, [told]);
+        },
+      );
+
+      test(
+        "when they're written as a note's title, "
+        'then the server is told when they were typed, over which, and which write they are.',
+        () async {
+          await backendOver(
+            api,
+          ).setNoteTitle('n1', const ProjectId(1), 'Both widths', typed: typed);
+
+          expect(api.draftsTyped, [told]);
+        },
+      );
+
+      test(
+        "when they're written as a note's words, "
+        'then the server is told when they were typed, over which, and which write they are.',
+        () async {
+          await backendOver(api).setNoteWords(
+            'n1',
+            const ProjectId(1),
+            const BoxDraft(text: 'Both widths'),
+            typed: typed,
+          );
+
+          expect(api.draftsTyped, [told]);
         },
       );
     },

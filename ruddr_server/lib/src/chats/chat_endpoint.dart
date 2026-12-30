@@ -175,7 +175,8 @@ class ChatEndpoint extends Endpoint {
   /// cleared: the last write wins, from any device. An app from before gives
   /// none of the three, and what the draft held of them stays. Words a device
   /// held say how long ago you typed them, [typedAgo], and over which draft,
-  /// [typedOver], as `drafts.set` takes them. Answers with
+  /// [typedOver], and any say which of the device's writes it is, [write], as
+  /// `drafts.set` takes them. Answers with
   /// the draft stored and its number, which the chat's watchers get as a
   /// `draft` event, or with the one that stands, typed or cleared after them;
   /// `notFound` for a picture the server keeps no more.
@@ -188,13 +189,14 @@ class ChatEndpoint extends Endpoint {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    DraftWrite? write,
   }) => RuddrServices.agents.setDraft(
     chatId,
     text,
     images: images,
     chips: chips,
     extra: extra,
-    typed: draftTyped(typedAgo, typedOver),
+    typed: draftTyped(typedAgo, typedOver, write),
   );
 
   /// Stages [text], the words of chat [chatId]'s box, with its [images],

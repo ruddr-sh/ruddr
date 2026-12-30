@@ -42,6 +42,9 @@ fields:
   draftImages: List<DraftImage>?
   draftChips: List<MessageChip>?
   draftExtra: String?
+  ### Which write of which device's [draft] is ([ChatDraft.write]). Last, as a
+  ### migration adds its column.
+  draftWrite: DraftWrite?
 indexes:
   issue_yours_idx:
     fields: projectId, repository, number

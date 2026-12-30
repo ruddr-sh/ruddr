@@ -4,6 +4,7 @@ import 'dart:ui' show Color;
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/message_words.dart' show lineWordsOf;
 
+import 'box_draft.dart' show DraftWrite;
 import 'chat.dart';
 import 'shortcuts.dart' show MessageChip;
 import 'thread.dart';
@@ -410,6 +411,8 @@ class Note {
     this.updatedAt,
     this.rev,
     this.by,
+    this.titleWrite,
+    this.wordsWrite,
   });
 
   /// A new note on [project], with an id of its own, as the app makes one.
@@ -421,7 +424,9 @@ class Note {
       chips = const [],
       updatedAt = null,
       rev = null,
-      by = null;
+      by = null,
+      titleWrite = null,
+      wordsWrite = null;
 
   /// Its id: a UUID v4 the app made, never used again.
   final String id;
@@ -455,6 +460,10 @@ class Note {
   /// The chat that flagged it, with the unit it came from; null for yours.
   final NoteBy? by;
 
+  /// Which write of which device's its title and its words are, as the server
+  /// told it ([ChatDraft.write]).
+  final DraftWrite? titleWrite, wordsWrite;
+
   /// Whether it is a flag, a note an agent left.
   bool get isFlag => by != null;
 
@@ -470,6 +479,7 @@ class Note {
     List<MessageChip>? chips,
     DateTime? updatedAt,
     int? rev,
+    ({DraftWrite? title, DraftWrite? words})? writes,
   }) => Note(
     id: id,
     project: project ?? this.project,
@@ -480,6 +490,8 @@ class Note {
     updatedAt: updatedAt ?? this.updatedAt,
     rev: rev ?? this.rev,
     by: by,
+    titleWrite: writes == null ? titleWrite : writes.title,
+    wordsWrite: writes == null ? wordsWrite : writes.words,
   );
 
   @override

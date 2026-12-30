@@ -5,6 +5,7 @@ import 'package:ruddr_server/src/chats/place_drafts.dart';
 import 'package:ruddr_server/src/generated/protocol.dart';
 import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/threads/thread_service.dart';
+import 'package:serverpod/serverpod.dart' show Constant;
 import 'package:test/test.dart';
 
 import '../../decisions/support/decision_world.dart';
@@ -99,6 +100,15 @@ final class BoxWorld {
     return device;
   }
 }
+
+/// Takes out every box's words, those a test before left among them: the
+/// tests of a file share its rows, and another's question can have the number
+/// of one of theirs.
+Future<void> clearBoxes(TestSessionBuilder sessionBuilder) =>
+    BoxDraft.db.deleteWhere(
+      sessionBuilder.build(),
+      where: (_) => Constant.bool(true),
+    );
 
 /// What a device was [told] of your drafts, in order.
 final class BoxDevice {

@@ -1269,8 +1269,16 @@ class FakeApi implements ServerApi {
   /// numbers the next one after.
   final draftVersions = <int, int>{};
 
-  /// How long ago each draft written was typed, and over which, in order.
-  final draftsTyped = <(Duration?, int?)>[];
+  /// How long ago each draft written was typed, over which, and which write of
+  /// which device's it is, in order; a note's title and words among them.
+  final draftsTyped = <(Duration?, int?, String?)>[];
+
+  void _typed(Duration? ago, int? over, wire.DraftWrite? write) =>
+      draftsTyped.add((
+        ago,
+        over,
+        write == null ? null : '${write.device} ${write.count}',
+      ));
 
   @override
   Future<wire.ChatDraft> setDraft(
@@ -1281,9 +1289,10 @@ class FakeApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) async {
     calls.add(['setDraft', chatId, text]);
-    draftsTyped.add((typedAgo, typedOver));
+    _typed(typedAgo, typedOver, write);
     final version = draftVersions[chatId] = (draftVersions[chatId] ?? 0) + 1;
     return wire.ChatDraft(
       text: text,
@@ -1292,6 +1301,7 @@ class FakeApi implements ServerApi {
       images: images,
       chips: chips,
       extra: extra,
+      write: write,
     );
   }
 
@@ -1316,8 +1326,9 @@ class FakeApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) async {
-    draftsTyped.add((typedAgo, typedOver));
+    _typed(typedAgo, typedOver, write);
     final stored = wire.ChatDraft(
       text: text,
       at: DateTime.utc(2026, 11, 9, 14, 2),
@@ -1741,7 +1752,9 @@ class FakeApi implements ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) async {
+    _typed(typedAgo, typedOver, write);
     calls.add(['setNoteTitle', id, projectId, title]);
     _has('notes.setTitle');
     return _changeNote(id, projectId, (note) => note.copyWith(title: title));
@@ -1757,7 +1770,9 @@ class FakeApi implements ServerApi {
     wire.DraftPlace? box,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) async {
+    _typed(typedAgo, typedOver, write);
     calls.add([
       'setNoteWords',
       id,
@@ -2260,6 +2275,9 @@ class FakeApi implements ServerApi {
   /// was, in order.
   final keptDrafts = <String>[];
 
+  /// The draft each note on a whole issue took of the issue's box, in order.
+  final draftsTaken = <int>[];
+
   @override
   Future<wire.PageEntry> notePage(
     int pageId,
@@ -2274,8 +2292,10 @@ class FakeApi implements ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) async {
     if (keepsDraft ?? false) keptDrafts.add(text);
+    if (takes != null) draftsTaken.add(takes);
     calls.add([
       'notePage',
       pageId,
@@ -2784,6 +2804,7 @@ class FakeApi implements ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) async {
     calls.add([
       'startIssueCoordinator',
@@ -2831,6 +2852,7 @@ class FakeApi implements ServerApi {
     bool? draft,
     String? sendId,
     wire.DraftPlace? box,
+    int? takes,
   }) async {
     calls.add([
       'noteToIssue',
@@ -2868,8 +2890,10 @@ class FakeApi implements ServerApi {
     String? sendId,
     wire.DraftPlace? box,
     bool? keepsDraft,
+    int? takes,
   }) async {
     if (keepsDraft ?? false) keptDrafts.add(text);
+    if (takes != null) draftsTaken.add(takes);
     calls.add([
       'askIssueDraft',
       projectId,
@@ -2903,6 +2927,7 @@ class FakeApi implements ServerApi {
     String? extra,
     Duration? typedAgo,
     int? typedOver,
+    wire.DraftWrite? write,
   }) async {
     calls.add([
       'setIssueDraft',
@@ -2913,7 +2938,7 @@ class FakeApi implements ServerApi {
       ?repository,
       if (extra?.isNotEmpty ?? false) extra,
     ]);
-    draftsTyped.add((typedAgo, typedOver));
+    _typed(typedAgo, typedOver, write);
     if (issueRefusal case final refusal?) throw refusal;
     return wire.ChatDraft(
       text: text,

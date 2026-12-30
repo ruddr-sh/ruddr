@@ -47,6 +47,7 @@ void main() {
           late HarborPulls harbor;
           late Teammate coordinator;
           late PlaceDrafts drafts;
+          late ChatDraft wrote;
           final box = appBox('harbor #5');
 
           setUp(() async {
@@ -67,7 +68,7 @@ void main() {
               ..putRepoIssue(five, comments: const [])
               ..putIssue(five, comments: const [], modified: at);
             await harbor.watchIssues();
-            await drafts.set(box, 'Work on it before May.');
+            wrote = await drafts.set(box, 'Work on it before May.');
           });
 
           test(
@@ -86,6 +87,26 @@ void main() {
               final held = await wordsIn(drafts, box);
 
               expect(held, isNull);
+            },
+          );
+
+          test(
+            'when your phone writes "Not before June." there, and you give the issue to the coordinator with what stood before, '
+            'then the box holds "Not before June." (the coordinator on A622, round 2).',
+            () async {
+              await drafts.set(box, 'Not before June.');
+              await endpoints.issues.giveTo(
+                asOwner(builder),
+                harbor.projectId,
+                5,
+                coordinator.chatId,
+                'Work on it before May.',
+                box: box.copyWith(draft: wrote.version),
+                sendId: 'gives-an-issue-late',
+              );
+              final held = await wordsIn(drafts, box);
+
+              expect(held, 'Not before June.');
             },
           );
 

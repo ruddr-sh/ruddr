@@ -793,6 +793,7 @@ final class ServerBackend implements Backend {
       box: _boxOf(box),
       typedAgo: typed?.ago,
       typedOver: typed?.over,
+      write: wireDraftWriteOf(typed?.write),
     ),
   );
 
@@ -816,6 +817,7 @@ final class ServerBackend implements Backend {
       box: _boxOf(box),
       typedAgo: typed?.ago,
       typedOver: typed?.over,
+      write: wireDraftWriteOf(typed?.write),
     ),
   );
 
@@ -2051,6 +2053,7 @@ final class ServerBackend implements Backend {
         extra: extra,
         typedAgo: typed?.ago,
         typedOver: typed?.over,
+        write: wireDraftWriteOf(typed?.write),
       ),
     ),
   );
@@ -2080,6 +2083,7 @@ final class ServerBackend implements Backend {
           extra: draft.extra,
           typedAgo: typed?.ago,
           typedOver: typed?.over,
+          write: wireDraftWriteOf(typed?.write),
         ),
       ),
     ),
@@ -2117,6 +2121,11 @@ final class ServerBackend implements Backend {
   /// none waited for the server, and you may have written there since (A622).
   static bool? _keepsDraft(String path, DraftPlace? box) =>
       path == issueNotePath && box == null ? true : null;
+
+  /// Which draft of its issue's box, [box], a note takes (S832); null for any
+  /// other box, which names its own.
+  static int? _takes(DraftPlace? box) =>
+      box != null && box.isIssue ? box.draft : null;
 
   /// One search, never opened again after a drop, which would find it all
   /// twice: it ends without its last word then, and whoever asked asks again.
@@ -3158,6 +3167,7 @@ final class ServerBackend implements Backend {
         sendId: sendId,
         box: _boxOf(box),
         keepsDraft: _keepsDraft(path, box),
+        takes: _takes(box),
       ),
     ),
   );
@@ -4091,6 +4101,7 @@ final class ServerBackend implements Backend {
         draft: note?.drafts,
         sendId: sendId,
         box: _boxOf(box),
+        takes: _takes(box),
       ),
     ),
   );
@@ -4180,6 +4191,7 @@ final class ServerBackend implements Backend {
         draft: drafts,
         sendId: sendId,
         box: _boxOf(box),
+        takes: _takes(box),
       ),
     ),
   );
@@ -4208,6 +4220,7 @@ final class ServerBackend implements Backend {
         extra: extra,
         typedAgo: typed?.ago,
         typedOver: typed?.over,
+        write: wireDraftWriteOf(typed?.write),
       ),
     ),
   );
@@ -4231,6 +4244,7 @@ final class ServerBackend implements Backend {
       sendId: sendId,
       box: _boxOf(box),
       keepsDraft: note == null ? _keepsDraft(issueNotePath, box) : null,
+      takes: _takes(box),
     ),
   );
 

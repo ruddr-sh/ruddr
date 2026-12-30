@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/shell/kept_sends.dart';
+import 'package:ruddr_flutter/src/shell/write_count.dart';
 
 import 'cut_off.dart' show SendsOnDevice;
 
@@ -24,6 +25,7 @@ class Device {
       final holds? => KeptSendsFile.decode(holds),
       null => KeptSends.none,
     }),
+    writeCountProvider.overrideWithValue(file.startsCounting()),
   ];
 }
 
