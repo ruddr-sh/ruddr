@@ -204,19 +204,20 @@ class LivePages {
   );
 }
 
-/// A link Shift+clicked in a site, open in a Glance over its [chat]'s panel
-/// (live.md, *Round 2: the head beside the page*; web-nav/p3 A): its view,
-/// by the [id] its tab takes once it's opened as one; the tab it was asked
-/// from ([from]); where its page is now, its title, its site's icon and
-/// its history, as it tells them; where it was asked, where the pointer
-/// last went up over the view it was asked from, in the window ([at]); and
-/// how it [leaves], once it does.
+/// A link Shift+clicked in a site, or on a page of Ruddr's (A727), open in a
+/// Glance over its [chat]'s panel (live.md, *Round 2: the head beside the
+/// page*; web-nav/p3 A): its view, by the [id] its tab takes once it's opened
+/// as one; the tab it was asked from ([from]), or the page ([over]); where its
+/// page is now, its title, its site's icon and its history, as it tells them;
+/// where it was asked, where the pointer last went up over the view it was
+/// asked from, in the window ([at]); and how it [leaves], once it does.
 @immutable
 class LiveGlance {
   const LiveGlance({
     required this.id,
     required this.chat,
     required this.from,
+    this.over,
     required this.url,
     this.title = '',
     this.icon,
@@ -228,7 +229,14 @@ class LiveGlance {
 
   final int id;
   final ChatId? chat;
-  final int from;
+
+  /// The tab it was asked from; null for one a page of Ruddr's asked for.
+  final int? from;
+
+  /// The page of Ruddr's it was asked from, as the panel shows it; null for
+  /// one a tab asked for.
+  final Place? over;
+
   final Uri url;
   final String title;
   final Uri? icon;
@@ -255,6 +263,7 @@ class LiveGlance {
     id: id,
     chat: chat,
     from: from,
+    over: over,
     url: url ?? this.url,
     title: title ?? this.title,
     icon: icon ?? this.icon,
@@ -270,6 +279,7 @@ class LiveGlance {
       other.id == id &&
       other.chat == chat &&
       other.from == from &&
+      other.over == over &&
       other.url == url &&
       other.title == title &&
       other.icon == icon &&
@@ -283,6 +293,7 @@ class LiveGlance {
     id,
     chat,
     from,
+    over,
     url,
     title,
     icon,
@@ -626,8 +637,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
   /// screen, out of sight from the start ([_goneAway]); a window the page
   /// asked for, in a new tab in front, never in place; Shift+click, in a
   /// Glance over the panel, grown from where the pointer last went up on
-  /// the view ([SiteLife.pointerUp]), or, in the Glance itself, in its
+  /// the view ([PageLife.pointerUp]), or, in the Glance itself, in its
   /// view.
+  ///
+  /// A page of Ruddr's asks as a site does ([linked]).
   void _linked(int id, SiteLink link) {
     final glance = ref.read(liveGlanceProvider);
     final inGlance = glance != null && glance.id == id;
@@ -639,6 +652,34 @@ class LivePagesNotifier extends Notifier<LivePages> {
     } else {
       return;
     }
+    if (inGlance && link.way == LinkWay.glance) {
+      unawaited(_lives[id]?.load(link.url).catchError((Object _) {}));
+      return;
+    }
+    _opens(link, chat: chat, from: id, at: _lives[id]?.pointerUp);
+  }
+
+  /// Opens [link], which a page of Ruddr's asks for from [place], among
+  /// [chat]'s, each way as from a site ([_linked]; A727): its Glance grown
+  /// from [at], over the page. Where the app opens no web page, as in the
+  /// demo, its toast says so ([webShutProvider]).
+  void linked(SiteLink link, {ChatId? chat, required Place place, Offset? at}) {
+    if (ref.read(webShutProvider) case final words?) {
+      ref.read(menuToastProvider.notifier).show(words);
+      return;
+    }
+    _opens(link, chat: chat, place: place, at: at);
+  }
+
+  /// Opens [link] its way among [chat]'s, asked for by tab [from], or by a
+  /// page of Ruddr's at [place], a Glance grown from [at].
+  void _opens(
+    SiteLink link, {
+    required ChatId? chat,
+    int? from,
+    Place? place,
+    Offset? at,
+  }) {
     switch (link.way) {
       case LinkWay.behind:
         final (added, opened) = _added(
@@ -658,9 +699,9 @@ class LivePagesNotifier extends Notifier<LivePages> {
         );
         if (link.window case final window?) _windows[opened] = window;
         _put(added.copyWith(current: {...added.current, chat: opened}));
-        ref.read(sidePanelProvider.notifier).openWeb(link.url, from: chat);
-      case LinkWay.glance when inGlance:
-        unawaited(_lives[id]?.load(link.url).catchError((Object _) {}));
+        ref
+            .read(sidePanelProvider.notifier)
+            .openWeb(link.url, from: chat, place: place);
       case LinkWay.glance:
         _endGlance();
         final opened = _next++;
@@ -679,9 +720,10 @@ class LivePagesNotifier extends Notifier<LivePages> {
               LiveGlance(
                 id: opened,
                 chat: chat,
-                from: id,
+                from: from,
+                over: place,
                 url: link.url,
-                at: _lives[id]?.pointerUp,
+                at: at,
               ),
             );
     }
@@ -719,7 +761,9 @@ class LivePagesNotifier extends Notifier<LivePages> {
         ..insert(_nextPlace(chat) ?? state.pages.length, page),
     );
     _put(added.copyWith(current: {...added.current, chat: page.id}));
-    ref.read(sidePanelProvider.notifier).openWeb(page.url, from: chat);
+    ref
+        .read(sidePanelProvider.notifier)
+        .openWeb(page.url, from: chat, place: glance.over);
   }
 
   void _glanceLeaves(GlanceLeaves leaves) {
@@ -870,7 +914,8 @@ class LivePagesNotifier extends Notifier<LivePages> {
   }
 
   /// [pages] with the page the panel shows on screen, and the limits kept;
-  /// the Glance closing once the tab it was asked from leaves the screen.
+  /// the Glance closing once the tab, or the page of Ruddr's, it was asked
+  /// from leaves the screen.
   void _put(LivePages pages) {
     final next = _shown(pages, _onScreenOf(pages, _panel));
     if (next != state) {
@@ -878,7 +923,9 @@ class LivePagesNotifier extends Notifier<LivePages> {
       _keep();
     }
     if (ref.read(liveGlanceProvider) case final glance?
-        when glance.from != state.onScreen) {
+        when glance.over == null
+            ? glance.from != state.onScreen
+            : glance.over != _panel.thingShown) {
       closeGlance();
     }
   }

@@ -179,6 +179,55 @@ class WebViewChannels {
         'null';
   }
 
+  /// Has the page of the view made last move to [address] by itself, as
+  /// WebView2 asks the app before a page's move, by [method], told that a
+  /// press of yours began it or, not [byPress], that none did; and returns
+  /// whether the app lets it go on.
+  Future<bool> moves(
+    WidgetTester tester,
+    String address, {
+    required bool byPress,
+    String method = 'GET',
+  }) => _asksOfMove(
+    tester,
+    viewChannelOf(made.last['keepAliveId'] ?? id),
+    address,
+    method: method,
+    main: true,
+    byPress: byPress,
+  );
+
+  /// Has the page of the view made last hand the app a click on its link to
+  /// [address], as its script does once the page leaves it one (A727).
+  Future<void> clicksLink(WidgetTester tester, String address) => _handsClick(
+    tester,
+    viewChannelOf(made.last['keepAliveId'] ?? id),
+    handed(jsonEncode(['front', address])),
+  );
+
+  /// The addresses the views were asked to load, in turn.
+  List<String> get loadsAsked => [
+    for (final call in scripts)
+      if (call.method == 'loadUrl')
+        '${((call.arguments as Map)['urlRequest'] as Map)['url']}',
+  ];
+
+  /// Has the page of the view made last ask for a window at [address], which
+  /// WebView2 holds as [window], told that a press of yours began it or, not
+  /// [byPress], that none did; and returns whether the app takes it.
+  Future<bool> asksWindow(
+    WidgetTester tester,
+    String address, {
+    required int window,
+    required bool byPress,
+  }) => _asksForWindow(
+    tester,
+    viewChannelOf(made.last['keepAliveId'] ?? id),
+    address,
+    window: window,
+    byPress: byPress,
+  );
+
   /// The arguments of each function with the body [body] the view ran in
   /// the page, in turn.
   List<Map<String, dynamic>> pageRunsOf(String body) => [
@@ -199,6 +248,81 @@ class WebViewChannels {
   /// page, in turn.
   List<Map<String, dynamic>> pageCallsOf(String name) =>
       _pageCallsOf(scripts, name);
+}
+
+/// Hands the app, on [channel], a click on a page's link, as the page's script
+/// does: its way and address in what the plugin [handed] on.
+Future<void> _handsClick(
+  WidgetTester tester,
+  String channel,
+  Map<String, Object?> handed,
+) => _asks(
+  tester,
+  channel,
+  MethodCall('onCallJsHandler', {'handlerName': siteLinksHandler, ...handed}),
+);
+
+/// Asks the app, on [channel], whether a view's page moves to [address] by
+/// [method], a frame's of it where not [main], [byPress] saying whether a
+/// press began it, where the platform says, and returns its answer.
+Future<bool> _asksOfMove(
+  WidgetTester tester,
+  String channel,
+  String address, {
+  required String method,
+  required bool main,
+  bool? byPress,
+}) async {
+  final answer = await _asks(
+    tester,
+    channel,
+    MethodCall('shouldOverrideUrlLoading', {
+      'request': {'url': address, 'method': method},
+      'isForMainFrame': main,
+      'hasGesture': byPress,
+    }),
+  );
+  return answer == NavigationActionPolicy.ALLOW.toNativeValue();
+}
+
+/// Asks the app, on [channel], whether it takes the [window] a view's page
+/// asks for at [address], [byPress] saying whether a press began it, where
+/// the platform says, and returns its answer.
+Future<bool> _asksForWindow(
+  WidgetTester tester,
+  String channel,
+  String address, {
+  required int window,
+  bool? byPress,
+}) async {
+  final answer = await _asks(
+    tester,
+    channel,
+    MethodCall('onCreateWindow', {
+      'windowId': window,
+      'request': {'url': address, 'method': 'GET'},
+      'isForMainFrame': false,
+      'hasGesture': byPress,
+    }),
+  );
+  return answer == true;
+}
+
+/// Asks the app [call] on [channel], as a view does, and returns its answer.
+Future<Object?> _asks(
+  WidgetTester tester,
+  String channel,
+  MethodCall call,
+) async {
+  ByteData? reply;
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    channel,
+    const StandardMethodCodec().encodeMethodCall(call),
+    (answer) => reply = answer,
+  );
+  await tester.pump();
+  await tester.pump();
+  return const StandardMethodCodec().decodeEnvelope(reply!);
 }
 
 List<Map<String, dynamic>> _pageCallsOf(
@@ -468,6 +592,42 @@ abstract class PlatformViewCreation {
     };
   }
 
+  /// Has the page of the view made last move to [address] by itself, as the
+  /// platform asks the app before a page's move, by [method], a frame's of
+  /// the page where not [main]; and returns whether the app lets it go on.
+  /// Android says whether a press of yours began it, [byPress], and WebKit
+  /// says nothing of one.
+  Future<bool> moves(
+    WidgetTester tester,
+    String address, {
+    String method = 'GET',
+    bool main = true,
+    bool? byPress,
+  }) => _asksOfMove(
+    tester,
+    _channels.last,
+    address,
+    method: method,
+    main: main,
+    byPress: byPress,
+  );
+
+  /// Has the page of the view made last hand the app a click on its link to
+  /// [address], as its script does once the page leaves it one (A727).
+  Future<void> clicksLink(WidgetTester tester, String address) =>
+      _handsClick(tester, _channels.last, {
+        'args': jsonEncode(['front', address]),
+      });
+
+  /// Has the page of the view made last ask for a window at [address], as
+  /// `window.open` does, which the platform holds as [window]; and returns
+  /// whether the app takes it.
+  Future<bool> asksWindow(
+    WidgetTester tester,
+    String address, {
+    required int window,
+  }) => _asksForWindow(tester, _channels.last, address, window: window);
+
   Future<void> _tellsLast(WidgetTester tester, MethodCall call) =>
       tester.binding.defaultBinaryMessenger.handlePlatformMessage(
         _channels.last,
@@ -499,32 +659,6 @@ class AndroidWebViewCreation extends PlatformViewCreation {
 class IOSWebViewCreation extends PlatformViewCreation {
   @override
   void register() => IOSInAppWebViewPlatform.registerWith();
-
-  /// Has the page of the view made last move to [address] by itself, as
-  /// WebKit asks the app before a page's move, by [method], a frame's of the
-  /// page where not [main]; and returns whether the app lets it go on.
-  Future<bool> moves(
-    WidgetTester tester,
-    String address, {
-    String method = 'GET',
-    bool main = true,
-  }) async {
-    ByteData? reply;
-    await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-      _channels.last,
-      const StandardMethodCodec().encodeMethodCall(
-        MethodCall('shouldOverrideUrlLoading', {
-          'request': {'url': address, 'method': method},
-          'isForMainFrame': main,
-        }),
-      ),
-      (answer) => reply = answer,
-    );
-    await tester.pump();
-    await tester.pump();
-    return const StandardMethodCodec().decodeEnvelope(reply!) ==
-        NavigationActionPolicy.ALLOW.toNativeValue();
-  }
 
   /// Where the page of each window the app takes moves first, by the id
   /// WebKit holds it as, which the plugin asks the app about as it makes the
@@ -564,21 +698,6 @@ class IOSWebViewCreation extends PlatformViewCreation {
       }),
     );
   }
-
-  /// Has the page of the view made last ask for a window at [address], as
-  /// `window.open` does, which WebKit holds as [window].
-  Future<void> asksWindow(
-    WidgetTester tester,
-    String address, {
-    required int window,
-  }) => tells(
-    tester,
-    MethodCall('onCreateWindow', {
-      'windowId': window,
-      'request': {'url': address, 'method': 'GET'},
-      'isForMainFrame': false,
-    }),
-  );
 }
 
 /// The app's own runner on a Mac, answered as it answers, on the app's one

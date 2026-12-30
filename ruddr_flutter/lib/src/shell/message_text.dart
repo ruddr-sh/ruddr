@@ -41,6 +41,7 @@ import 'live_pages.dart';
 import 'mentions.dart';
 import 'named_files.dart' show NamedFileChip, SaidIn, namedFileProvider;
 import 'open_chat.dart';
+import 'page_web.dart' show LinkWay, SiteLink;
 import 'trail.dart';
 import 'written_by.dart';
 
@@ -319,6 +320,45 @@ final launchLinkProvider =
     Provider<Future<bool> Function(Uri link, {LaunchMode mode})>(
       (ref) => launchUrl,
     );
+
+/// Opens [link], one of an agent's words or of its page's, [from]'s, the chat
+/// open unless given, by the one door both have (live.md, *A link on a page*;
+/// A727): an issue of the chat's own project on its own screen on the phone
+/// ([openIssueLinked]), else a live page ([openWebPage]).
+void openLinked(BuildContext context, WidgetRef ref, Uri link, {ChatId? from}) {
+  if (openIssueLinked(context, ref, link, from: from)) return;
+  openWebPage(context, ref, link, from: from);
+}
+
+/// Opens what a page of Ruddr's asks for, [asked] in its view drawn at
+/// [context], beside it, the page staying where you left it (A727): a link
+/// clicked, as the same link in a message opens ([openLinked]); a middle
+/// click, a Shift+click and a window it asks for, as from a site
+/// ([LivePagesNotifier.linked]), a Glance grown from [at] where one can stand
+/// over the page, [glances], else as a click.
+void openPageLink(
+  BuildContext context,
+  WidgetRef ref,
+  SiteLink asked, {
+  ChatId? from,
+  Offset? at,
+  required bool glances,
+}) {
+  final clicked = switch (asked.way) {
+    LinkWay.front => asked.window == null,
+    LinkWay.glance => !glances,
+    LinkWay.behind => false,
+  };
+  if (clicked) return openLinked(context, ref, asked.url, from: from);
+  ref
+      .read(livePagesProvider.notifier)
+      .linked(
+        asked,
+        chat: from ?? ref.read(openChatIdProvider),
+        place: PlaceHere.of(context, ref),
+        at: at,
+      );
+}
 
 /// Opens the page at [url], a link's or an artifact's (decisions.md, *Any
 /// page by its address*), as a live page among the chat's ([openLivePage];
@@ -946,13 +986,6 @@ class _MessageTextState extends ConsumerState<MessageText>
   md.Element _copy(md.Element element, List<md.Node> children) =>
       md.Element(element.tag, children)..attributes.addAll(element.attributes);
 
-  /// Opens [link]: an issue of its chat's project on its own screen on the
-  /// phone ([openIssueLinked]), else a live page.
-  void _open(Uri link) {
-    if (openIssueLinked(context, ref, link)) return;
-    openWebPage(context, ref, link);
-  }
-
   void _forgetLinks() {
     for (final link in _links) {
       link.dispose();
@@ -962,7 +995,8 @@ class _MessageTextState extends ConsumerState<MessageText>
 
   @override
   GestureRecognizer createLink(String text, String? href, String title) {
-    final link = TapGestureRecognizer()..onTap = () => _open(Uri.parse(href!));
+    final link = TapGestureRecognizer()
+      ..onTap = () => openLinked(context, ref, Uri.parse(href!));
     _links.add(link);
     return link;
   }

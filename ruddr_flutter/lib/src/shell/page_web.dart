@@ -44,6 +44,7 @@ import '../model/project.dart' show ProjectId;
 import '../model/quoted_words.dart';
 import '../theme/tokens.dart' show FontSizes;
 import 'linux_web_kit.dart';
+import 'live_pages.dart' show webShutProvider;
 import 'mac_send_key.dart';
 import 'machine_state.dart' show machineProvider;
 import 'out_of_reach.dart' show onTailscale, serverAddressProvider;
@@ -65,12 +66,14 @@ sealed class PageEvent {
 }
 
 /// The page loaded and its script is ready, at [address], its state named
-/// [name] by its tab, when it has one.
+/// [name] by its tab, when it has one; or, [aside], another file its version
+/// keeps did, in the page's place ([PageAside]; A727).
 final class PageReady extends PageEvent {
-  const PageReady({required this.address, this.name});
+  const PageReady({required this.address, this.name, this.aside = false});
 
   final String address;
   final String? name;
+  final bool aside;
 }
 
 /// You clicked an element to note it, with note mode on or Ctrl held: its
@@ -168,6 +171,32 @@ final class PageKey extends PageEvent {
   const PageKey(this.key);
 
   final SiteKey key;
+}
+
+/// The page asks for [link], which the app opens beside it, never in its
+/// view (live.md, *A link on a page*; A727): a click on a link of its own, a
+/// middle click or Shift+click, a window it asks for, or a move of its own
+/// that a press of yours began.
+final class PageLink extends PageEvent {
+  const PageLink(this.link);
+
+  final SiteLink link;
+}
+
+/// A press of yours on the page takes its view to another file its version
+/// keeps, in the page's place, told as it starts, whether or not it loads
+/// (A727).
+final class PageAside extends PageEvent {
+  const PageAside();
+}
+
+/// A press of yours on the page would take its view to [file], one beside it
+/// that its version doesn't keep: the view stays where it is (A727).
+final class PageLacks extends PageEvent {
+  const PageLacks(this.file);
+
+  /// The file's own name, as `other.html`.
+  final String file;
 }
 
 /// Ctrl+Enter, ⌘+Enter on a Mac, was pressed inside the page's own view
@@ -991,22 +1020,25 @@ final class SiteAt {
   int get hashCode => Object.hash(url, canBack, canForward, title, icon);
 }
 
-/// How a site's page asks the app to open a link elsewhere than in its own
-/// view (live.md, *Round 2: the head beside the page*).
+/// How a site's page, or a page of Ruddr's, asks the app to open a link
+/// elsewhere than in its own view (live.md, *Round 2: the head beside the
+/// page*).
 enum LinkWay {
   /// A middle click on it: a new tab behind the one on screen.
   behind,
 
   /// A window the page asked for, as a link to `_blank` or `window.open`
-  /// ask: a new tab in front, never in place.
+  /// ask: a new tab in front, never in place; or, with no window, a click on
+  /// a link of a page of Ruddr's, whose view never leaves it (A727): the tab
+  /// at that address, else a new one, in front.
   front,
 
   /// Shift+click on it: a Glance over the panel.
   glance,
 }
 
-/// A link a site's page asks the app to open [way], at [url]: of a click
-/// on it, told by the head's keys' lines once the page left the click
+/// A link a page asks the app to open [way], at [url]: of a click on it,
+/// told by the keys' lines once the page left the click
 /// ([handedKeys]); of a window the page asked for, the [window] its view
 /// stands ready to become ([PageWeb.site]).
 @immutable
@@ -1278,6 +1310,7 @@ final pageWebProvider = Provider<PageWeb>((ref) {
   final web = WebPageWeb(
     ref.watch(backendProvider),
     linux: ref.watch(linuxWebKitProvider),
+    opensWindows: ref.watch(webShutProvider) == null,
   );
   ref.onDispose(web.dispose);
   return web;
@@ -1292,10 +1325,18 @@ const _proxyRealm = 'Ruddr';
 /// server's copy of each version, with WebView2's data in the app's own
 /// folder, its environment made once, as the app starts ([warm]).
 class WebPageWeb implements PageWeb {
-  WebPageWeb(this.backend, {bool? windows, this.linux})
-    : windows = windows ?? Platform.isWindows;
+  WebPageWeb(
+    this.backend, {
+    bool? windows,
+    this.linux,
+    this.opensWindows = true,
+  }) : windows = windows ?? Platform.isWindows;
 
   final Backend backend;
+
+  /// Whether a window a page asks for has a view to become: not where the app
+  /// opens no web page, as in the demo.
+  final bool opensWindows;
 
   /// Whether it runs on Windows, where its pages take WebView2's
   /// environment: as the app runs, unless a test says.
@@ -1535,7 +1576,32 @@ class WebPageWeb implements PageWeb {
   }
 
   @override
-  PageSurface surface() => _WebSurface(environment(), _keyFor, _routed);
+  PageSurface surface() =>
+      _WebSurface(environment(), _keyFor, _keeps, opensWindows: opensWindows);
+
+  /// Whether the file the app would serve at [url] is there to serve: one a
+  /// page's version keeps, as it keeps what its page loads and none it only
+  /// links to; false once the server says it isn't. A file beside one of
+  /// Files' is read as its view loads it.
+  Future<bool> _keeps(Uri url) async {
+    if (url.pathSegments case [
+      final page,
+      final version,
+      ...final path,
+    ] when page.startsWith('p') && version.startsWith('v')) {
+      final id = int.tryParse(page.substring(1));
+      final number = int.tryParse(version.substring(1));
+      if (id == null || number == null || path.isEmpty) return false;
+      try {
+        await backend.agentPageFile(PageId(id), number, path.join('/'));
+      } on Refused catch (refused) {
+        return refused.passes;
+      } on Object {
+        // Its view says why it couldn't, as of any load.
+      }
+    }
+    return true;
+  }
 
   /// On WebView2 too, with its data in the same folder, so that a site's
   /// sign-in stays for the next time.
@@ -1884,16 +1950,24 @@ class _ReadyWait {
 /// InAppWebViewKeepAlive, so that a pane that takes it after another shows
 /// the page as that one left it, and goes as the surface does (L192).
 class _WebSurface implements PageSurface {
-  _WebSurface(this._environment, this._proxyKey, this._routed);
+  _WebSurface(
+    this._environment,
+    this._proxyKey,
+    this._keeps, {
+    required this.opensWindows,
+  });
 
   final Future<PlatformWebViewEnvironment?> _environment;
 
   /// What its view answers the server's proxy with ([WebPageWeb._keyFor]).
   final ProxyKey _proxyKey;
 
-  /// Where a load goes, once it goes where it should, none for one that
-  /// can't ([WebPageWeb._routed]).
-  final Future<Uri?> Function(Uri url) _routed;
+  /// Whether a file beside its page is one to go to ([WebPageWeb._keeps]).
+  final Future<bool> Function(Uri url) _keeps;
+
+  /// Whether a window its page asks for has a view to become
+  /// ([WebPageWeb.opensWindows]).
+  final bool opensWindows;
 
   final _events = StreamController<PageEvent>.broadcast();
   final _gone = StreamController<void>.broadcast();
@@ -2039,6 +2113,7 @@ class _WebSurface implements PageSurface {
             onTextScale: _onPhone ? _textScaleChanged : null,
             proxyKey: _proxyKey,
             onMove: _moves,
+            onWindow: _windowAsked,
           );
         },
       );
@@ -2099,19 +2174,126 @@ class _WebSurface implements PageSurface {
     if (!_events.isClosed) _events.add(PageFailed(failed));
   }
 
-  /// Its page moves to [url] by itself, as a link in it does: whether it goes
-  /// on, or loads where it should instead ([_routed]).
-  Future<bool> _moves(Uri url) async {
-    final to = await _routed(url);
-    if (to == url) return true;
-    if (to == null) {
-      _failedNow(LoadFailed(url, reason: beforeIOS17, lasting: true));
-    } else if (_view case final view? when _built > 0) {
+  /// Where the app had it load last, by which it knows its page's own
+  /// addresses ([_isOwn]).
+  Uri? _loaded;
+
+  /// The file beside its page its view goes to now, as the app lets it
+  /// ([_beside]).
+  Uri? _going;
+
+  /// The window its page asked for last that the app didn't take, whose
+  /// address the plugin then has the view load in its place: it goes nowhere.
+  Uri? _refused;
+
+  /// Whether [url] is its page's own: a part of it, or another file of the
+  /// version it shows, beside it ([PageWeb.urlOf], [PageWeb.fileRoot]).
+  bool _isOwn(Uri url) {
+    final loaded = _loaded;
+    return loaded != null &&
+        url.scheme == loaded.scheme &&
+        url.authority == loaded.authority &&
+        listEquals(
+          url.pathSegments.take(2).toList(),
+          loaded.pathSegments.take(2).toList(),
+        );
+  }
+
+  /// Whether [path], as an address has it, is its page's own file, rather
+  /// than another beside it.
+  bool _isItsFile(String? path) =>
+      path == null ||
+      _loaded == null ||
+      listEquals(Uri.tryParse(path)?.pathSegments, _loaded!.pathSegments);
+
+  /// A link on its page, clicked: another file of the page's opens in its
+  /// place ([_beside]), and any other beside it, as the app hears.
+  void _linked(SiteLink link) {
+    if (!_isOwn(link.url)) return _tells(PageLink(link));
+    unawaited(_goes(link.url));
+  }
+
+  /// Has its view go to [url], a file of its page's, if it can ([_beside]).
+  Future<void> _goes(Uri url) async {
+    if (!await _beside(url)) return;
+    if (_view case final view? when _built > 0) {
       _WebSite._quietly(
-        () => view.loadUrl(urlRequest: URLRequest(url: WebUri.uri(to))),
+        () => view.loadUrl(urlRequest: URLRequest(url: WebUri.uri(url))),
       );
     }
+  }
+
+  /// Whether its view may go to [url], a file of its page's, as a press of
+  /// yours asks: not to one its version doesn't keep, which it tells
+  /// ([PageLacks]). Of another than the page, it tells before the view goes
+  /// ([PageAside]), so that you can come back however its load ends.
+  Future<bool> _beside(Uri url) async {
+    if (!_isItsFile(url.path)) {
+      if (!await _keeps(url)) {
+        _tells(PageLacks(url.pathSegments.last));
+        return false;
+      }
+      _going = url;
+      _tells(const PageAside());
+    }
+    return true;
+  }
+
+  /// Its page moves to [url], by a script, a form or a redirect, or as the
+  /// app has it load: whether its view goes there. It never leaves its page
+  /// (A727): the page itself goes on, and so does a file beside it once the
+  /// app lets it ([_beside]). One a press of yours began, [pressed] as the
+  /// platform names it, does as a click on a link does ([_linked]), unless it
+  /// [posts] what only the page has; and any other goes nowhere.
+  Future<bool> _moves(
+    Uri url, {
+    required bool posts,
+    required bool pressed,
+  }) async {
+    final (going, refused) = (_going, _refused);
+    _refused = null;
+    if (url == refused) return false;
+    if (_isOwn(url) && _isItsFile(url.path)) return true;
+    if (url == going) {
+      _going = null;
+      return true;
+    }
+    if (pressed && !posts && _onTheWeb(url)) {
+      _linked(SiteLink(url, LinkWay.front));
+    }
     return false;
+  }
+
+  /// Its page asks for a [window] at [url], [pressed] as a press of yours
+  /// began it: whether it takes it, to become a tab in front, as a site's
+  /// does. One no press began goes nowhere, and one of its page's own files
+  /// opens in its place ([_beside]), as the plugin loads one the app doesn't
+  /// take in the view itself.
+  Future<bool> _windowAsked(
+    Uri url,
+    int window, {
+    required bool pressed,
+  }) async {
+    if (pressed && _isOwn(url)) {
+      if (!await _beside(url)) _refused = url;
+      return false;
+    }
+    if (pressed) {
+      // Its tab is at the address its page loads at ([_WebSite._moves]).
+      final at = addressHere(url);
+      if (opensWindows) {
+        _tells(PageLink(SiteLink(at, LinkWay.front, window: window)));
+        return true;
+      }
+      _tells(PageLink(SiteLink(at, LinkWay.front)));
+    }
+    _refused = url;
+    return false;
+  }
+
+  /// Tells [event], unless it has gone.
+  void _tells(PageEvent event) {
+    if (!_events.isClosed) _events.add(event);
   }
 
   /// Its renderer went: a page loading waits no more, and it tells.
@@ -2155,6 +2337,7 @@ class _WebSurface implements PageSurface {
       return PageReady(
         address: json['address'] as String? ?? '',
         name: json['name'] as String?,
+        aside: !_isItsFile(json['path'] as String?),
       );
     });
     on('ruddrTitle', (json) {
@@ -2207,6 +2390,14 @@ class _WebSurface implements PageSurface {
             !_events.isClosed) {
           _events.add(PageKey(key));
         }
+        return null;
+      },
+    );
+    // Its links' clicks, which the script leaves to the app (A727).
+    controller.addJavaScriptHandler(
+      handlerName: siteLinksHandler,
+      callback: (args) {
+        if (_linkOf(args) case final link?) _linked(link);
         return null;
       },
     );
@@ -2280,6 +2471,7 @@ class _WebSurface implements PageSurface {
     // Its build may have gone meanwhile.
     final controller = await _controller;
     final ready = _ready = _ReadyWait();
+    _loaded = url;
     _document = _onPhone ? url.removeFragment() : null;
     // A failure of the load before holds no title back.
     _loads++;
@@ -2756,7 +2948,7 @@ class _WebSite implements SiteSurface {
             // A window the page asks for opens in a new tab, in front: the
             // plugin holds it for the view made with its id, rather than
             // loading it here (live.md, *Round 2*).
-            onWindow: (url, window) {
+            onWindow: (url, window, {required pressed}) {
               // Its tab is at the address its page loads at ([_moves]).
               _link(SiteLink(addressHere(url), LinkWay.front, window: window));
               return true;
@@ -2958,8 +3150,15 @@ class _WebSite implements SiteSurface {
   /// Its page moves to [url] by itself, as by a link, a redirect, or as a
   /// window it asked for loads first: whether it goes on. One that should go
   /// elsewhere loads there instead, as your own does ([load]).
-  Future<bool> _moves(Uri url) async {
-    if (await _routed(url) == url) return true;
+  ///
+  /// A form's POST goes on as it is: WebKit gives none of what it sends, and
+  /// [formsByName] sent it by its name.
+  Future<bool> _moves(
+    Uri url, {
+    required bool posts,
+    required bool pressed,
+  }) async {
+    if (posts || await _routed(url) == url) return true;
     unawaited(load(url).catchError((Object _) {}));
     return false;
   }
@@ -3052,22 +3251,26 @@ class _WebSite implements SiteSurface {
 /// The handler the head's keys come to, from [siteKeys].
 const siteKeysHandler = 'ruddrKey';
 
-/// The handler a site's page's links come to, from [siteKeys]: the way
-/// each asks to open, `behind` or `glance`, and its address.
+/// The handler a page's links come to, a site's from [siteKeys] and a page of
+/// Ruddr's from its script: the way each asks to open, `behind`, `glance` or,
+/// from a page of Ruddr's, `front`, and its address.
 const siteLinksHandler = 'ruddrLink';
 
-/// The link a site's page's lines handed the app as [arguments], its way
+/// Whether [url] is one on the web.
+bool _onTheWeb(Uri url) => url.isScheme('http') || url.isScheme('https');
+
+/// The link a page's lines handed the app as [arguments], its way
 /// and its address; null for what isn't one, or a link off the web.
 SiteLink? _linkOf(List<Object?> arguments) {
   if (arguments case [final String way, final String address]) {
     final url = Uri.tryParse(address);
     final kind = switch (way) {
       'behind' => LinkWay.behind,
+      'front' => LinkWay.front,
       'glance' => LinkWay.glance,
       _ => null,
     };
-    if (url == null || kind == null) return null;
-    if (!url.isScheme('http') && !url.isScheme('https')) return null;
+    if (url == null || kind == null || !_onTheWeb(url)) return null;
     return SiteLink(url, kind);
   }
   return null;
@@ -3200,7 +3403,20 @@ final plainHttpOnIPhone = [
 /// own default does, every way the page has of cancelling it honoured: on
 /// Windows as a window it asks for, a tab in front. They read nothing of
 /// the page but the link's address.
-String handedKeys({required bool head, bool links = false}) {
+///
+/// With [stays], a page of Ruddr's, whose view never leaves it (A727), a
+/// plain click on a link goes too, as `front`, but on one that asks for a
+/// window, the browser's to ask for where the app gives windows; and a link
+/// to a part of the page is the page's, whichever way it's clicked, as its
+/// script says (`__ruddr.part`). One a script clicks is no press of yours
+/// (`isTrusted`): it goes on as the page's own move, which the browser asks
+/// the app of, but on WebKit, which can't say whether a press began it, where
+/// it goes nowhere.
+String handedKeys({
+  required bool head,
+  bool links = false,
+  bool stays = false,
+}) {
   // The primary key as a key event names it held, and the other one.
   final (primary, other) = primaryIsCommand
       ? ('metaKey', 'ctrlKey')
@@ -3303,13 +3519,26 @@ ${head ? '''  addEventListener('keydown', (e) => {
       if (!e.defaultPrevented && !closed) hand('${SiteKey.escape.code}');
     });
   }, true);
-${links ? _handedLinks : ''}})();
+${links ? _handedLinks(stays: stays, windows: !phone, namesPress: _namesPress) : ''}})();
 ''';
 }
 
-/// The lines of [handedKeys] that hand the app a site's links' middle
-/// clicks and Shift+clicks.
-const _handedLinks =
+/// Whether the platform's view says, of a move it asks the app of, whether a
+/// press of yours began it: WebView2 and Android's do, and WebKit doesn't.
+bool get _namesPress => switch (defaultTargetPlatform) {
+  TargetPlatform.windows || TargetPlatform.android => true,
+  _ => false,
+};
+
+/// The lines of [handedKeys] that hand the app a page's links' middle
+/// clicks and Shift+clicks, and, where it [stays], its plain ones, but on a
+/// link to a window of its own where the app gives [windows], and on one a
+/// script clicks, stopped unless the browser [namesPress].
+String _handedLinks({
+  required bool stays,
+  required bool windows,
+  required bool namesPress,
+}) =>
     '''
   // The web address of the link clicked, if one was: in the page or in a
   // shadow root of it, and not a download.
@@ -3318,7 +3547,7 @@ const _handedLinks =
       if ((node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement)
           && node.hasAttribute('href') && !node.hasAttribute('download')
           && (node.protocol === 'http:' || node.protocol === 'https:')) {
-        return node.href;
+        return ${stays ? 'window.__ruddr?.part(node.href) ? null : node.href' : 'node.href'};
       }
     }
     return null;
@@ -3327,14 +3556,21 @@ const _handedLinks =
     const way = wayOf(e);
     const href = way === null ? null : linkIn(e);
     if (href === null) return;
-    ifLeft(e, () => {
+${stays ? '''    if (!e.isTrusted) ${namesPress ? 'return' : 'return ifLeft(e, () => {})'};
+''' : ''}    ifLeft(e, () => {
       try { window.flutter_inappwebview.callHandler('$siteLinksHandler', way, href); } catch (_) {}
     });
   }, true);
   handLinks('auxclick', (e) => e.button === 1 ? 'behind' : null);
   handLinks('click', (e) => e.button === 0 && e.shiftKey && !e.ctrlKey
       && !e.altKey && !e.metaKey ? 'glance' : null);
-''';
+${stays ? '''
+  // Whether the link clicked asks for a window, which the browser asks for.
+  const asksWindow = (e) => e.composedPath().some((node) =>
+      node.target && !/^_(self|top|parent)\$/i.test(node.target) && node.href);
+  handLinks('click', (e) => e.button === 0 && !e.shiftKey && !e.ctrlKey
+      && !e.altKey && !e.metaKey${windows ? ' && !asksWindow(e)' : ''} ? 'front' : null);
+''' : ''}''';
 
 /// Where the site's icon is: the one the page names, or the one sites keep
 /// at their root.
@@ -3515,17 +3751,29 @@ class _WebView extends StatefulWidget {
 
   /// A window its page asks for, at its address and by the id the plugin
   /// holds it under: whether the app takes it, for a view made with that
-  /// id ([window]), rather than have the plugin load it in place.
-  final bool Function(Uri url, int window)? onWindow;
+  /// id ([window]), rather than have the plugin load it in place; [pressed]
+  /// as its platform says that a press of yours began it. WebKit says of none
+  /// but asks for those alone, but on a link a script clicks, which the page's
+  /// lines stop ([handedKeys]).
+  final FutureOr<bool> Function(Uri url, int window, {required bool pressed})?
+  onWindow;
 
   /// What it answers the server's proxy with as it asks for a key, on the
   /// phone, whose localhost the proxy reaches (S375); null for none.
   final ProxyKey? proxyKey;
 
-  /// Its page moves to an address by itself, on an iPhone, whose proxy takes
-  /// names alone (S552): whether it goes on, or the app loads it elsewhere.
-  /// Android's proxy takes loopback's addresses too, and asks for none.
-  final Future<bool> Function(Uri url)? onMove;
+  /// Its page moves to an address by itself, [posts] as a form's POST does,
+  /// [pressed] where its platform says that a press of yours began it, which
+  /// WebKit never does: whether it goes on, or the app takes it from there. A
+  /// page of Ruddr's asks on every system, as it never leaves its view (A727);
+  /// a site on an iPhone alone, whose proxy takes names alone (S552), where
+  /// Android's takes loopback's addresses too, and asks for none.
+  final Future<bool> Function(
+    Uri url, {
+    required bool posts,
+    required bool pressed,
+  })?
+  onMove;
 
   final ValueChanged<double>? onTextScale;
 
@@ -3541,8 +3789,10 @@ typedef ProxyKey =
 class _WebViewState extends State<_WebView> {
   PlatformInAppWebViewController? _controller;
 
-  /// Where its page last moved that the app loads elsewhere ([_WebView.onMove]):
-  /// WebKit may tell that move, as it's stopped, as a load that failed.
+  /// Where its page last moved that the app took from there
+  /// ([_WebView.onMove]): WebKit may tell that move, as it's stopped, as a load
+  /// that failed, and WebView2 a page of Ruddr's as its own page's, until its
+  /// next load starts.
   Uri? _sentOn;
 
   /// Has a popup's view on an iPhone lose nothing it says before it's heard.
@@ -3563,14 +3813,16 @@ class _WebViewState extends State<_WebView> {
   /// it says as it's made.
   static const _wordsHeld = 100;
 
-  /// Whether the page's own [action] goes on. A form's POST does as it is:
-  /// WebKit gives none of what it sends, and [formsByName] sent it by its name.
+  /// Whether the page's own [action] goes on.
   Future<NavigationActionPolicy> _moves(NavigationAction action) async {
     final url = action.request.url?.uriValue;
     if (url == null ||
         !action.isForMainFrame ||
-        (action.request.method ?? 'GET').toUpperCase() != 'GET' ||
-        await widget.onMove!(url)) {
+        await widget.onMove!(
+          url,
+          posts: (action.request.method ?? 'GET').toUpperCase() != 'GET',
+          pressed: action.hasGesture ?? false,
+        )) {
       return NavigationActionPolicy.ALLOW;
     }
     _sentOn = url;
@@ -3649,9 +3901,10 @@ class _WebViewState extends State<_WebView> {
           ? null
           : (_, title) => widget.onTitle!(title ?? ''),
       onLoadStop: widget.onLoaded == null ? null : (_, _) => widget.onLoaded!(),
-      onLoadStart: widget.onStarted == null
-          ? null
-          : (_, _) => widget.onStarted!(),
+      onLoadStart: (_, _) {
+        if (widget.script) _sentOn = null;
+        widget.onStarted?.call();
+      },
       // Only the main frame's: one the view doesn't say a frame of, as a
       // Mac's failed navigation, is its page's (L256).
       onReceivedError: widget.onFailed == null
@@ -3659,7 +3912,8 @@ class _WebViewState extends State<_WebView> {
           : (_, request, error) {
               if (!(request.isForMainFrame ?? true) ||
                   error.type == WebResourceErrorType.CANCELLED ||
-                  request.url.uriValue == _sentOn) {
+                  _sentOn != null &&
+                      (widget.script || request.url.uriValue == _sentOn)) {
                 return;
               }
               widget.onFailed!(LoadFailed.unreached(request, error));
@@ -3678,7 +3932,8 @@ class _WebViewState extends State<_WebView> {
       onReceivedHttpAuthRequest: _onAndroid && widget.proxyKey != null
           ? (_, challenge) async => widget.proxyKey!(challenge)
           : null,
-      shouldOverrideUrlLoading: _onIOS && widget.onMove != null
+      shouldOverrideUrlLoading:
+          (_onIOS || widget.script) && widget.onMove != null
           ? (_, action) => _moves(action)
           : null,
       onRenderProcessGone: (_, _) => widget.onGone(),
@@ -3690,6 +3945,7 @@ class _WebViewState extends State<_WebView> {
           : (_, action) async => widget.onWindow!(
               action.request.url?.uriValue ?? Uri.parse('about:blank'),
               action.windowId,
+              pressed: action.hasGesture ?? true,
             ),
     ),
   );

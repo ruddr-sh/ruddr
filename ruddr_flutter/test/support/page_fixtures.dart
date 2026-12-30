@@ -10,6 +10,7 @@ import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
 import 'package:ruddr_flutter/src/model/page_changes.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show Project;
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
@@ -552,9 +553,11 @@ show();
   /// A backend with the card state's chats, or [chats], and decisions,
   /// [questions] on the page, the page's [row] and [view], its card in
   /// Design pages' chat with [lines] after it, its files, and the [images]
-  /// the server keeps by their chat and id, telling the time by [clock].
+  /// the server keeps by their chat and id, telling the time by [clock]; its
+  /// versions keep [filesToo] beside the page.
   static FakeBackend backend({
     List<Chat>? chats,
+    List<Project>? projects,
     AgentPage? row,
     AgentPageView? view,
     List<Decision> questions = const [],
@@ -562,10 +565,11 @@ show();
     Map<ChatId, List<ChatThread>> chatThreads = const {},
     Map<ChatThreadId, List<ThreadItem>> threadItems = const {},
     Map<(ChatId, String), Uint8List> images = const {},
+    Map<(PageId, int, String), Uint8List> filesToo = const {},
     Clock? clock,
   }) => FakeBackend(
     chats: chats ?? DecisionsPage.chats,
-    projects: Projects.all,
+    projects: projects ?? Projects.all,
     threads: {
       chat.id: [card, ...lines],
     },
@@ -576,7 +580,7 @@ show();
     decisionViews: {...DecisionsPage.views, p9.id: p9View, p10.id: p10View},
     pages: [row ?? page],
     pageViews: {id: view ?? v1Bare},
-    pageFiles: files,
+    pageFiles: {...files, ...filesToo},
     clock: clock,
   );
 }

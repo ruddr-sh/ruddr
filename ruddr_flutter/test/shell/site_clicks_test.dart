@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:ruddr_flutter/src/shell/decisions_state.dart';
 import 'package:ruddr_flutter/src/shell/live_glance.dart';
 import 'package:ruddr_flutter/src/shell/live_pages.dart';
 import 'package:ruddr_flutter/src/shell/page_life.dart' show SiteLife;
@@ -10,6 +11,7 @@ import 'package:ruddr_flutter/src/shell/page_web.dart';
 import 'package:ruddr_flutter/src/shell/web_page_pane.dart' show LiveSiteView;
 import 'package:ruddr_flutter/src/theme/motion.dart';
 
+import '../support/calls.dart' show containerOf;
 import '../support/motion.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
@@ -59,10 +61,16 @@ final glanceBox = find.byWidgetPredicate(
 Finder glanceButton(String label) =>
     find.descendant(of: glanceBox, matching: find.bySemanticsLabel(label));
 
+/// Where a site's Glance stands, over the panel's body: the site's own, never
+/// that of a page of Ruddr's beside it, empty while a site asks (A727).
+final siteGlanceOver = find.byWidgetPredicate(
+  (widget) => widget is LiveGlanceOver && !widget.overPage,
+);
+
 /// Where drift's page asks for a Glance from: a point in the panel's body,
 /// a link's, near its top left.
 Offset linkPoint(WidgetTester tester) =>
-    tester.getTopLeft(find.byType(LiveGlanceOver)) + const Offset(120, 90);
+    tester.getTopLeft(siteGlanceOver) + const Offset(120, 90);
 
 /// Clicks drift's page at [at], as on a link there: the app hears the
 /// pointer go up over the view.
@@ -90,7 +98,7 @@ SiteLife lifeOf(WidgetTester tester, FakeSiteSurface surface) => tester
 
 /// Whether the live page at [url] is asleep.
 bool asleepAt(WidgetTester tester, Uri url) => ProviderScope.containerOf(
-  tester.element(find.byType(LiveGlanceOver)),
+  tester.element(siteGlanceOver),
 ).read(livePagesProvider).pages.singleWhere((page) => page.url == url).asleep;
 
 /// Where [rect] stands once [from] is put back where the Glance grows from
@@ -439,7 +447,7 @@ void main() {
 
       // In the margin the Glance leaves at the body's top left.
       await tester.tapAt(
-        tester.getTopLeft(find.byType(LiveGlanceOver)) + const Offset(10, 10),
+        tester.getTopLeft(siteGlanceOver) + const Offset(10, 10),
       );
       await letPageSettle(tester);
 
@@ -625,6 +633,23 @@ void main() {
         );
       },
     );
+
+    testWidgets("when the chat's decisions are listed in drift's place, "
+        'then the Glance goes with drift, its view let go.', (tester) async {
+      final web = await openDriftBeforeTesting(tester);
+      await glanceAtTransactions(tester, web);
+      final glanced = web.sites.last;
+
+      containerOf(
+        tester,
+      ).read(sidePanelProvider.notifier).listDecisions(PagesPage.chat.id);
+      await letPageSettle(tester);
+
+      expect(
+        {'glance': glanceBox.evaluate().length, 'let go': glanced.disposed},
+        {'glance': 0, 'let go': true},
+      );
+    });
 
     testWidgets(
       'when it is closed with Escape, '

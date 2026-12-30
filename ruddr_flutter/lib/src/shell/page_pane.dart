@@ -63,6 +63,7 @@ import '../widgets/swiped_back.dart';
 import '../widgets/buttons.dart';
 import '../widgets/centred_column.dart';
 import '../widgets/chips.dart' show Tabs;
+import 'bar_panel.dart' show PanelBack;
 import 'card_in_code.dart' show CardInCode;
 import 'chat_area.dart' show viewRise;
 import 'chat_draws.dart' show drawnOf;
@@ -166,6 +167,7 @@ import 'thread_landing.dart';
 import 'thread_view.dart' show ThreadNote;
 import 'threads_open.dart' show useOpenThread;
 import 'time.dart';
+import 'trail.dart' show BackTip, PlaceKind, backToProvider;
 import 'warm_chat.dart';
 import 'window_keys.dart' show Keys, sendNotesOf, windowKey;
 import 'window_bar.dart';
@@ -920,6 +922,26 @@ class _PagePaneState extends ConsumerState<PagePane>
       // navigation.md, *Doors, menus and keys*, rule 5).
       case PageKey(:final key):
         windowKey(ref, key);
+      // A link of its own, or what it asks a window for, opens beside it,
+      // among the sites of the chat its panel's are; the page stays where
+      // you left it (live.md, *A link on a page*; A727).
+      case PageLink(:final link):
+        openPageLink(
+          context,
+          ref,
+          link,
+          from: sitesChatOf(
+            ref.read(sidePanelProvider),
+            widget.owner,
+            pageChat: ref.read(agentPageProvider(widget.page))?.chat,
+          ),
+          at: _life.pointerUp,
+          glances: !_phone,
+        );
+      case PageLacks(:final file):
+        ref
+            .read(menuToastProvider.notifier)
+            .show("$file isn't part of this page");
       // Ctrl+Enter in its own view, read from the key itself, sends its
       // notes as its Send notes does (L355).
       case PageSendKey():
@@ -945,8 +967,9 @@ class _PagePaneState extends ConsumerState<PagePane>
           PageSaveKey():
         editHeard(event);
       // Its life shows why, in its view's place (L256), and tells of its
-      // title, which its bar shows (L259).
-      case PageFailed() || PageTitled():
+      // title, which its bar shows (L259), and of another file in its place
+      // ([AgentPageLife.aside]; A727).
+      case PageFailed() || PageTitled() || PageAside():
         break;
       case PagePlaces(:final notes, :final questions, :final y, :final height):
         _scroll.value = PageScroll(
@@ -1021,14 +1044,15 @@ class _PagePaneState extends ConsumerState<PagePane>
   /// holds whenever one is, or on its list, a thread or a question.
   bool get _sheetUp => _sheeted && (_composing || _listOpen);
 
-  /// Joins [EscapeOrder], as the last to, while the phone's sheet is up,
-  /// and leaves it as the sheet goes: the page's other levels, the
-  /// margin's, are the side panel's ([SidePanelNotifier.up]). A note being
-  /// written beside the page takes Escape in its own box alone, while you
-  /// write in it (navigation/p7, A): once you click away, or something
-  /// covers it, Escape goes up a level, and the note keeps its words.
+  /// Joins [EscapeOrder], as the last to, while the phone's sheet is up, or
+  /// while its view shows another file in the page's place (A727), and leaves
+  /// it as neither is: the page's other levels, the margin's, are the side
+  /// panel's ([SidePanelNotifier.up]). A note being written beside the page
+  /// takes Escape in its own box alone, while you write in it (navigation/p7,
+  /// A): once you click away, or something covers it, Escape goes up a level,
+  /// and the note keeps its words.
   void _orderEscape() {
-    final takes = _sheetUp;
+    final takes = _sheetUp || _life.aside;
     if (takes == (_leaveEscapes != null)) return;
     if (takes) {
       _leaveEscapes = EscapeOrder.join(_escape);
@@ -1040,17 +1064,21 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   /// Escape, while the phone's sheet is up (navigation.md, *‹ goes up one
   /// level*; A79): the sheet goes back a level as Back does, a note being
-  /// written in it the first of them, wherever the focus is.
+  /// written in it the first of them, wherever the focus is; or while its view
+  /// shows another file, which gives its place back to the page.
   bool _escape() {
-    if (!mounted || !OnShow.now(context) || !_sheetUp) return false;
+    if (!mounted || !OnShow.now(context)) return false;
+    if (!_sheetUp && !_life.aside) return false;
     _sheetBack();
     return true;
   }
 
   /// Back on the phone, and Escape (A78, A79): the note being written
   /// closes; a thread or a question in the sheet goes back to the sheet's
-  /// list, and the list puts the sheet away, as a level of its own each.
+  /// list, and the list puts the sheet away, as a level of its own each; and
+  /// with no sheet up, another file in the page's place gives it back.
   void _sheetBack() {
+    if (!_sheetUp) return _life.comesBack();
     if (_composing) return _closeComposer();
     if (widget.shows is! PageList) {
       return ref.read(sidePanelProvider.notifier).focusOnPage(const PageList());
@@ -2269,9 +2297,10 @@ class _PagePaneState extends ConsumerState<PagePane>
     );
     if (!phone) return scoped;
     // On the phone, Back goes up the sheet's levels first ([_sheetBack]),
-    // as it closes what's over a screen, and the next Back leaves the page.
+    // as it closes what's over a screen, then back to the page from another
+    // file in its place, and the next Back leaves the page.
     return PopScope(
-      canPop: !_listOpen && !_composing,
+      canPop: !_listOpen && !_composing && !_life.aside,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _sheetBack();
       },

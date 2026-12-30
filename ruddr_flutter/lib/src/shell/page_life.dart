@@ -67,6 +67,12 @@ abstract class PageLife<S extends WebSurface> extends ChangeNotifier {
   /// Where its view was built last, for what the window draws of it.
   _LifeViewState? _shownIn;
 
+  /// Where the pointer last went up over its view, in the window, as the
+  /// app's own pointer saw it: a link Shift+clicked there grows its Glance
+  /// from there (live.md, *Round 2*). Null until it has.
+  Offset? get pointerUp => _pointerUp;
+  Offset? _pointerUp;
+
   /// What its view draws changed, as it alone hears it.
   final _look = ValueNotifier(0);
 
@@ -363,6 +369,8 @@ class AgentPageLife extends PageLife<PageSurface> {
   /// Opens its page again, as you try again where it couldn't.
   void again() {
     if (_disposed || _failure == null) return;
+    // Another file's, in its page's place, couldn't: the page opens (A727).
+    if (_aside) return _reopen();
     _failure = null;
     _failed = null;
     _told();
@@ -482,10 +490,24 @@ class AgentPageLife extends PageLife<PageSurface> {
     _redraw();
   }
 
+  /// Whether its view shows another file of its page's version, which a link
+  /// in the page took it to, in the page's place (A727), or went to one that
+  /// didn't load: what it tells meanwhile is that file's, and none of the
+  /// page's, until [comesBack].
+  bool get aside => _aside;
+  var _aside = false;
+
+  /// Brings its page back from the other file its view shows, where you left
+  /// it, as a view whose renderer went opens again ([_reopen]).
+  void comesBack() {
+    if (_aside) _reopen();
+  }
+
   /// Whether a newer version waits beside the one shown, painted or not,
   /// rather than take its place, as while you write a note on an element
-  /// of the one shown ([hold]); and what lets it go.
-  bool get _holds => _holdsNote || _holdsEdits;
+  /// of the one shown ([hold]), or read a file beside it ([aside]); and what
+  /// lets it go.
+  bool get _holds => _holdsNote || _holdsEdits || _aside;
   var _holdsNote = false;
   Completer<void>? _letGo;
 
@@ -512,6 +534,29 @@ class AgentPageLife extends PageLife<PageSurface> {
       ..clear()
       ..add(
         _surface.events.listen((event) {
+          // A file's page in Files goes on as it is: what a relative link does
+          // in one is A706's to bring.
+          if (event case PageAside() || PageReady(aside: true) when !onLines) {
+            _aside = true;
+            return _told();
+          }
+          if (_aside) {
+            switch (event) {
+              // The page came back by itself, as WebView2's own Back brings
+              // it, with nothing of the app's on it.
+              case PageReady():
+                return _reopen();
+              case PageKey() ||
+                  PageLink() ||
+                  PageLacks() ||
+                  PageTitled() ||
+                  PageFailed():
+                break;
+              // The other file's, not the page's.
+              default:
+                return;
+            }
+          }
           switch (event) {
             case PageReady(:final address) || PageAt(:final address):
               _address = address;
@@ -811,9 +856,9 @@ class AgentPageLife extends PageLife<PageSurface> {
   }
 
   /// Its view's renderer went, as Android ends it under memory pressure
-  /// (A93): its page opens again in a new view from the server's copy,
-  /// where it stood, at its state and as far down as it last told, under
-  /// the well until it stands there.
+  /// (A93), or shows another file ([comesBack]): its page opens again in a
+  /// new view from the server's copy, where it stood, at its state and as far
+  /// down as it last told, under the well until it stands there.
   void _reopen() {
     if (_disposed) return;
     final gone = _surface;
@@ -826,6 +871,7 @@ class AgentPageLife extends PageLife<PageSurface> {
     _surface = _fresh();
     if (_paused) _surface.pause();
     _hear();
+    _aside = false;
     _handed = PageSpot(
       address: _address,
       y: _y,
@@ -917,11 +963,6 @@ class SiteLife extends PageLife<SiteSurface> {
   }
 
   final _heard = <StreamSubscription<Object?>>[];
-
-  /// Where the pointer last went up over its view, in the window, as the
-  /// app's own pointer saw it: a link Shift+clicked there grows its Glance
-  /// from there (live.md, *Round 2*). Null until it has.
-  Offset? pointerUp;
 
   /// Why its page didn't load, as its view couldn't reach its address,
   /// until the next one starts (L256).
@@ -1101,7 +1142,11 @@ class _LifeViewState extends State<_LifeView> {
                   excluding: hidden,
                   child: IgnorePointer(
                     ignoring: hidden,
-                    child: view.build(context),
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerUp: (event) => life._pointerUp = event.position,
+                      child: view.build(context),
+                    ),
                   ),
                 ),
               ),

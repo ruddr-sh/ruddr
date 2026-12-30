@@ -100,12 +100,13 @@ class Chromium {
           'listened, saying:\n${said.join('\n')}',
         );
       }
-      final chromium = Chromium._(
-        process,
-        profile,
-        await _DevTools.connect(first),
-        pixelRatio,
+      final devTools = await _DevTools.connect(first);
+      // For [ChromiumPage.nextTab].
+      await devTools.send(
+        'Target.setDiscoverTargets',
+        params: {'discover': true},
       );
+      final chromium = Chromium._(process, profile, devTools, pixelRatio);
       addTearDown(chromium.close);
       return chromium;
     } on Object {
@@ -127,7 +128,10 @@ class Chromium {
   /// With [bridged], the app's bridge is ready at the document's start,
   /// before the page's own head is in, as WebView2's can be: what the
   /// script sends the app goes to [ChromiumPage.sent]. [at] is the state's
-  /// anchor the page opens at, as `#head-a`.
+  /// anchor the page opens at, as `#head-a`. With [served], the page has an
+  /// address, `/p1/v1/` on a free port of its own, as the app's server gives
+  /// each of an agent's: from a `data:` page, Chromium follows no link to a
+  /// part of it.
   Future<ChromiumPage> show(
     String html, {
     bool reducedMotion = false,
@@ -137,8 +141,17 @@ class Chromium {
     bool site = false,
     bool bridged = false,
     bool mobile = false,
+    bool served = false,
     String at = '',
   }) async {
+    final server = served
+        ? await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+        : null;
+    server?.listen((request) {
+      request.response.headers.contentType = ContentType.html;
+      request.response.write(html);
+      unawaited(request.response.close());
+    });
     final created = await _devTools.send(
       'Target.createTarget',
       params: {'url': 'about:blank'},
@@ -152,6 +165,7 @@ class Chromium {
       _devTools,
       target,
       attached['sessionId'] as String,
+      server,
       pixelRatio: _pixelRatio,
       theme: dark ? Brightness.dark : Brightness.light,
     );
@@ -199,11 +213,16 @@ class Chromium {
     await page._send(
       'Page.navigate',
       params: {
-        'url': Uri.dataFromBytes(
-          utf8.encode(html),
-          mimeType: 'text/html',
-          parameters: {'charset': 'utf-8'},
-        ).replace(fragment: at.isEmpty ? null : at.substring(1)).toString(),
+        'url':
+            (server == null
+                    ? Uri.dataFromBytes(
+                        utf8.encode(html),
+                        mimeType: 'text/html',
+                        parameters: {'charset': 'utf-8'},
+                      )
+                    : Uri.http('127.0.0.1:${server.port}', '/p1/v1/'))
+                .replace(fragment: at.isEmpty ? null : at.substring(1))
+                .toString(),
       },
     );
     await loaded.timeout(const Duration(seconds: 30));
@@ -287,7 +306,8 @@ class ChromiumPage {
   ChromiumPage._(
     this._devTools,
     this._target,
-    this._session, {
+    this._session,
+    this._server, {
     required this.pixelRatio,
     required this.theme,
   });
@@ -295,6 +315,9 @@ class ChromiumPage {
   final _DevTools _devTools;
   final String _target;
   final String _session;
+
+  /// What gives a `served` page its address, gone with the tab.
+  final HttpServer? _server;
 
   /// The device pixels it draws a CSS pixel with, its Chromium's.
   final double pixelRatio;
@@ -490,6 +513,15 @@ class ChromiumPage {
     final frame = (went['params'] as Map)['frame'] as Map;
     return (frame['unreachableUrl'] ?? frame['url']) as String;
   }
+
+  /// Completes as the browser opens another tab or window: asked for before
+  /// the click that opens it. It comes in front of this one, which then
+  /// draws no frame, so [nextFrame] never would.
+  Future<void> nextTab() => _devTools.events.firstWhere(
+    (event) =>
+        event['method'] == 'Target.targetCreated' &&
+        ((event['params'] as Map)['targetInfo'] as Map)['type'] == 'page',
+  );
 
   /// How many tabs the browser has open, this one among them, as a link
   /// opened in a tab or a window of its own adds one.
@@ -731,8 +763,10 @@ class ChromiumPage {
   }
 
   /// Closes the tab.
-  Future<void> close() =>
-      _devTools.send('Target.closeTarget', params: {'targetId': _target});
+  Future<void> close() async {
+    await _devTools.send('Target.closeTarget', params: {'targetId': _target});
+    await _server?.close(force: true);
+  }
 }
 
 /// Writes the page's pixels in [clip] as [writeCapture] does when the run

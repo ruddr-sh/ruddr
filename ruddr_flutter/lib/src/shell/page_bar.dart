@@ -772,6 +772,35 @@ class _OfShownLife extends ConsumerWidget {
   }
 }
 
+/// The panel's ‹ with the page on screen, at the head's start (L370): back to
+/// where the page was opened from, from any depth of it (L115); or first to
+/// the page itself, where you left it, while its view shows another file in
+/// its place ([AgentPageLife.aside]; A727).
+class PageHeadBack extends ConsumerWidget {
+  const PageHeadBack({super.key, required this.page, required this.owner});
+
+  final PageId page;
+
+  /// What the panel belongs to, whose pane of the page it reads.
+  final Object? owner;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final leaves = PanelBack(
+      label: ref.backTipOf(owner, (PlaceKind.page, page)),
+      onPressed: ref.read(sidePanelProvider.notifier).goBack,
+    );
+    final toPage = ref.watch(backToProvider((PlaceKind.page, page)));
+    return _OfShownLife(
+      owner: owner,
+      page: page,
+      builder: (context, life) => life != null && life.aside
+          ? PanelBack(label: toPage, onPressed: life.comesBack)
+          : leaves,
+    );
+  }
+}
+
 /// Runs [doing], reporting what fails as the page's pane does.
 void _reportedIn(Future<void> done, String doing) => unawaited(
   done.catchError(

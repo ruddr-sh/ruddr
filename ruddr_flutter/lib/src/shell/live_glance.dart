@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/scheduler.dart' show Ticker, TickerCallback;
 import 'package:flutter/widgets.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -14,7 +15,8 @@ import '../widgets/glance.dart';
 import '../widgets/glyph.dart';
 import '../widgets/hover_rest.dart';
 import 'live_pages.dart';
-import 'web_page_pane.dart' show LiveSiteView, SiteIcon;
+import 'page_web.dart' show SiteKey;
+import 'web_page_pane.dart' show LiveSiteView, SiteIcon, glanceKey;
 
 // A Glance (live.md, *Round 2: the head beside the page*; web-nav/p3 A;
 // design page 50's `.gl`, rule 11): a link Shift+clicked in a site opens
@@ -22,7 +24,8 @@ import 'web_page_pane.dart' show LiveSiteView, SiteIcon;
 // pointer rests on it.
 
 /// The Glance over [chat]'s panel's body, while one is open there
-/// ([liveGlanceProvider]): the page under it dimmed, and the link's page in
+/// ([liveGlanceProvider]), asked from a site or, [overPage], from the page of
+/// Ruddr's it shows (A727): the page under it dimmed, and the link's page in
 /// a box over it, grown from where it was asked and folding back there as
 /// ✕, Escape or a click outside close it, at Motion.medium. Its bar is a
 /// thin edge, its base following the box's corners, until the pointer rests
@@ -30,9 +33,13 @@ import 'web_page_pane.dart' show LiveSiteView, SiteIcon;
 /// at Motion.short. Open as a tab widens it to the panel, its page as it
 /// is, before its tab takes it.
 class LiveGlanceOver extends ConsumerStatefulWidget {
-  const LiveGlanceOver({super.key, required this.chat});
+  const LiveGlanceOver({super.key, required this.chat, this.overPage = false});
 
   final ChatId? chat;
+
+  /// Whether it's the one a page of Ruddr's asks for, which stands over the
+  /// site it opens as a tab too; else a site's, in the site's own pane.
+  final bool overPage;
 
   /// How far the box stands in from the panel's body's sides, and from its
   /// top and foot (page 50's `.gl`).
@@ -57,11 +64,11 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   late final LivePagesNotifier _live;
 
   /// How far it has grown from where it was asked.
-  late final _grows = AnimationController(vsync: this);
+  late final _grows = AnimationController(vsync: const _LeavesCovered());
   late final _grown = Motion.curved(_grows);
 
   /// How far it has widened to the panel, as it opens as a tab.
-  late final _widens = AnimationController(vsync: this);
+  late final _widens = AnimationController(vsync: const _LeavesCovered());
   late final _wide = Motion.curved(_widens);
 
   /// How far its bar has opened from its edge, which it does once the
@@ -83,12 +90,19 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   /// Its place in [EscapeOrder] while it's open; null for none.
   VoidCallback? _leaveEscapes;
 
+  /// The window's keys, pressed in its own view.
+  late final StreamSubscription<(int, SiteKey)> _keys;
+
   final _stage = GlobalKey();
 
   @override
   void initState() {
     super.initState();
     _live = ref.read(livePagesProvider.notifier);
+    _keys = _live.keys.listen((pressed) {
+      final (id, key) = pressed;
+      if (mounted && id == _glance?.id) glanceKey(ref, key);
+    });
     ref.listenManual(liveGlanceProvider, (_, next) => _follow(next));
   }
 
@@ -110,7 +124,12 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
   /// Follows the Glance open, [next]: it grows in as one opens here, folds
   /// away or widens as it leaves, and goes once it has.
   void _follow(LiveGlance? next, {bool building = false}) {
-    final glance = next != null && next.chat == widget.chat ? next : null;
+    final glance =
+        next != null &&
+            next.chat == widget.chat &&
+            (next.over != null) == widget.overPage
+        ? next
+        : null;
     final was = _glance;
     void put(void Function() change) =>
         building || !mounted ? change() : setState(change);
@@ -167,6 +186,7 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
 
   @override
   void dispose() {
+    unawaited(_keys.cancel());
     _leaveEscapes?.call();
     if (_glance case final glance?) {
       _live.glanceShows(shows: false);
@@ -265,6 +285,18 @@ class _LiveGlanceOverState extends ConsumerState<LiveGlanceOver>
       ),
     );
   }
+}
+
+/// Ticks a Glance's motion whatever covers the pane it stands in: another of
+/// the panel's kinds, taking the page's place, closes the Glance as it stills
+/// all the page's pane holds, and one stilled as it folds would never go, its
+/// view kept.
+class _LeavesCovered implements TickerProvider {
+  const _LeavesCovered();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) =>
+      Ticker(onTick, debugLabel: 'A Glance');
 }
 
 /// A Glance's bar (page 50's `.gl .edge` and `.glh`): a thin edge with its

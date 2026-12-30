@@ -11,7 +11,8 @@ import '../shell/page_failure_test.dart' show triesAgain;
 import '../shell/waits_for_test.dart' show faceSays;
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
-import '../support/phone.dart' show phoneDrawing;
+import '../support/phone.dart' show phoneDrawing, phoneStack;
+import '../support/phone_issues.dart' show goBack;
 import '../support/webview.dart';
 import 'live_page_test.dart' show flutterTesting, shownPage, syncDemo;
 import 'localhost_links_test.dart' show showDesignPagesAt;
@@ -327,24 +328,57 @@ void main() {
     },
   );
 
-  testWidgets(
-    "Given a page's view on an iPhone, its web views going through the server's proxy at pc.tailnet.ts.net:8743, "
-    'when a link in the page leads to http://127.0.0.1:8000/admin/, '
-    'then its view loads localhost:8000 instead, at the same path (L696).',
-    (tester) async {
-      final view = IOSWebViewCreation()..answer(tester);
-      answerIPhoneProxy(takes: true);
-      final web = WebPageWeb(PagesPage.backend())
-        ..localhost((host: 'pc.tailnet.ts.net', port: 8743));
-      addTearDown(web.dispose);
-      await showPageView(tester, size: phoneDrawing, zoom: 1, web: web);
+  group(
+    "Given an agent's page open on an iPhone from Design pages' chat, its web views going through its server's proxy,",
+    () {
+      Future<IOSWebViewCreation> openPage(WidgetTester tester) async {
+        final view = IOSWebViewCreation()..answer(tester);
+        answerIPhoneProxy(takes: true);
+        await showDesignPagesAt(
+          tester,
+          artifactBackend()..machine = const Machine(proxyPort: 8743),
+          server: Uri.parse('http://pc.tailnet.ts.net:8740/'),
+        );
+        await openPageIn(tester);
+        return view;
+      }
 
-      final goesOn = await view.moves(tester, 'http://127.0.0.1:8000/admin/');
+      testWidgets(
+        'when its link to http://127.0.0.1:8000/admin/ is tapped, '
+        "then the site's own screen opens over the page's, its view loading localhost:8000 at the same path (A727).",
+        (tester) async {
+          final view = await openPage(tester);
 
-      expect(goesOn, isFalse);
-      expect(view.loadsAsked, ['http://localhost:8000/admin/']);
+          await view.clicksLink(tester, 'http://127.0.0.1:8000/admin/');
+          await letPageSettle(tester);
+
+          expect(
+            {'screens': phoneStack(tester), 'loads': view.loadsAsked.last},
+            {
+              'screens': ['Home', 'ChatScreen', 'PageScreen', 'LivePageScreen'],
+              'loads': 'http://localhost:8000/admin/',
+            },
+          );
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
+
+      testWidgets(
+        'when its link to http://127.0.0.1:8000/admin/ is tapped and you go back, '
+        "then the page's screen is on top again (A727).",
+        (tester) async {
+          final view = await openPage(tester);
+
+          await view.clicksLink(tester, 'http://127.0.0.1:8000/admin/');
+          await letPageSettle(tester);
+          await goBack(tester);
+          await letPageSettle(tester);
+
+          expect(phoneStack(tester), ['Home', 'ChatScreen', 'PageScreen']);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      );
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   testWidgets(
@@ -359,7 +393,16 @@ void main() {
       final own = (await tester.runAsync(
         () => web.urlOf(PagesPage.id, 1, PagesPage.file),
       ))!;
-      await showPageView(tester, size: phoneDrawing, zoom: 1, web: web);
+      late final PageSurface surface;
+      await showPageView(
+        tester,
+        size: phoneDrawing,
+        zoom: 1,
+        web: web,
+        onSurface: (made) => surface = made as PageSurface,
+      );
+      unawaited(surface.load(own).catchError((Object _) {}));
+      await tester.pump();
 
       final goesOn = await view.moves(tester, '$own');
 
