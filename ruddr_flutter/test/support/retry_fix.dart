@@ -1,4 +1,5 @@
 import 'package:clock/clock.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
@@ -16,17 +17,19 @@ const retryFix = ChatId(1);
 
 /// Starts the app over [api], which lists Retry fix, as [row] when given,
 /// and Search, and opens Retry fix, the app and its backend telling the time
-/// by [clock] when given.
+/// by [clock] when given, with any [overrides].
 Future<void> openRetryFix(
   WidgetTester tester,
   FakeApi api, {
   Clock? clock,
   wire.ChatListRow? row,
+  List<Override> overrides = const [],
 }) async {
   await pumpApp(
     tester,
     backend: ServerBackend(api, clock: clock),
     clock: clock,
+    overrides: overrides,
   );
   api.lists.last.add(
     wire.ChatListEvent(

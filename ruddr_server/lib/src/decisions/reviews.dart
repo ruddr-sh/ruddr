@@ -3168,7 +3168,7 @@ final class ReviewService {
   /// lens is read first when it wasn't (S224; [_lensOf]).
   ///
   /// Throws [AgentException] as [mark] does, `invalid` for a commit it
-  /// doesn't have, or a file of it git can't read.
+  /// doesn't have, and `unavailable` for a file of it git can't read.
   Future<void> markCommit(
     int pageId,
     String sha, {
@@ -3180,7 +3180,7 @@ final class ReviewService {
       return await _lensOf(read, commit);
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         'the review can\'t be read: $error',
         says: 'This review\'s code couldn\'t be read. Try again.',
       );
@@ -6258,7 +6258,7 @@ final class ReviewService {
   /// folder moved as it read, asked again at its new head.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold, or one git can't read.
+  /// a file it doesn't hold; `unavailable` for one git can't read.
   Future<ReviewChanges?> changes(
     int pageId,
     String path, {
@@ -6290,8 +6290,8 @@ final class ReviewService {
   /// its new head.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold, one git can't read, or one git refuses to
-  /// blame, whose lines' commits no one can tell.
+  /// a file it doesn't hold, or one git refuses to blame, whose lines'
+  /// commits no one can tell; `unavailable` for one git can't read.
   Future<ReviewChangeCommits?> changeCommits(int pageId, String path) =>
       _readOfChanges(pageId, path, (read, source, file) async {
         final changes = await _changesRead(read, source, file);
@@ -6318,7 +6318,7 @@ final class ReviewService {
   /// as it read.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file it doesn't hold, or one git can't read.
+  /// a file it doesn't hold; `unavailable` for one git can't read.
   Future<T?> _readOfChanges<T>(
     int pageId,
     String path,
@@ -6346,7 +6346,7 @@ final class ReviewService {
       return made;
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         '$path can\'t be read: $error',
         says: '$path couldn\'t be read. Try again.',
       );
@@ -6364,8 +6364,8 @@ final class ReviewService {
   /// counted. Those it doesn't hold, and those whose folder moved as they
   /// were read, are left out.
   ///
-  /// Throws [AgentException]: `notFound` for no such review; `invalid` for
-  /// a file git can't read.
+  /// Throws [AgentException]: `notFound` for no such review; `unavailable`
+  /// for a file git can't read.
   Future<List<ReviewCommitChanges>> commitChanges(
     int pageId,
     List<String> commits,
@@ -6418,7 +6418,7 @@ final class ReviewService {
       }
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         'the review can\'t be read: $error',
         says: 'This review\'s code couldn\'t be read. Try again.',
       );
@@ -7366,7 +7366,7 @@ final class ReviewService {
   /// review's read alone.
   ///
   /// Throws [AgentException]: `notFound` for no such review; `invalid`
-  /// for a commit it doesn't have, or one git can't read.
+  /// for a commit it doesn't have; `unavailable` for one git can't read.
   Future<ReviewCommitDiff> commitDiff(
     int pageId,
     String commit, {
@@ -7466,7 +7466,7 @@ final class ReviewService {
       );
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         '$commit can\'t be read: $error',
         says: 'This commit couldn\'t be read. Try again.',
       );
@@ -8546,7 +8546,7 @@ final class ReviewService {
   /// (S605): a unit's change costs what it changed. Its same changes are
   /// told over all its parts, read now or kept.
   ///
-  /// Throws [AgentException] `invalid` when git can't read it.
+  /// Throws [AgentException] `unavailable` when git can't read it.
   Future<_ReadReview> _compute(
     int pageId, {
     Map<String, _Part> keep = const {},
@@ -8761,7 +8761,7 @@ final class ReviewService {
       );
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         'the review can\'t be read: $error',
         says: 'This review\'s code couldn\'t be read. Try again.',
       );
@@ -9583,7 +9583,7 @@ final class ReviewService {
   /// as it was last read; else from its diffs and your marks, never blamed,
   /// as blame stays for the review's own reading, and kept nowhere.
   ///
-  /// Throws [AgentException] `invalid` when git can't read it.
+  /// Throws [AgentException] `unavailable` when git can't read it.
   Future<_WorkCount> _workCountOf(int pageId) => _inReview(pageId, () async {
     final waits = await _waitsOf(_pages._rows[pageId]!);
     var files = 0;
@@ -9691,7 +9691,7 @@ final class ReviewService {
       }
     } on ReviewGitException catch (error) {
       throw refusal(
-        AgentErrorKind.invalid,
+        AgentErrorKind.unavailable,
         'the review can\'t be read: $error',
         says: 'This review\'s code couldn\'t be read. Try again.',
       );

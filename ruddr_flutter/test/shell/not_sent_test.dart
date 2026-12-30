@@ -4,6 +4,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:serverpod_client/serverpod_client.dart'
     show ServerpodClientNetworkException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
 
 import '../support/app.dart' show deliver;
 import '../support/fake_api.dart';
@@ -36,9 +37,11 @@ class StillStarting extends FakeApi {
       sendId: sendId,
       stopsLoop: stopsLoop,
     );
-    throw wire.AgentException(
-      kind: wire.AgentErrorKind.failed,
-      message: 'still starting… nothing was typed',
+    throw asRefused(
+      wire.AgentException(
+        kind: wire.AgentErrorKind.failed,
+        message: 'still starting… nothing was typed',
+      ),
     );
   }
 }

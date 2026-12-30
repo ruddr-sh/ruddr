@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
 
+import 'backend.dart' show Refused;
 import 'reach.dart';
 import 'server_api.dart' show ServerGone, ServerMoved, isTokenRefusal;
 
@@ -63,7 +63,7 @@ Stream<T> reconnecting<T>(
   Duration Function(int attempt) wait = backoff,
   T Function()? dropped,
   bool Function(T event)? last,
-  bool Function(wire.AgentException error)? transient,
+  bool Function(Refused refused)? transient,
   Reach? reach,
   Future<void> Function()? repaired,
   ValueListenable<bool>? rests,
@@ -85,7 +85,7 @@ Stream<T> reconnecting<T>(
   late final void Function() connect;
 
   bool ends(Object error) =>
-      error is wire.AgentException && !(transient?.call(error) ?? false);
+      error is Refused && !(transient?.call(error) ?? false);
 
   /// Whether [reach] began its waits anew since its last try, which then
   /// grow from the first.

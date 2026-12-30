@@ -8,6 +8,7 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/backend/server_api.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
 import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -33,6 +34,8 @@ wire.ChatModel wireModelOf(
 /// A server for the backend's own tests: each stream the backend opens is
 /// one the test drives, each page it reads is one the test set, and each
 /// call it makes stays on record.
+/// server's own [wire.AgentException], and the backend gets it as from the
+/// app's client, whatever was asked ([asRefused]; A684).
 class FakeApi implements ServerApi {
   /// The calls and streams it lacks, each by its endpoint and its method, as
   /// `notes.setTitle`: the server is older than the app, and answers for each
@@ -45,7 +48,14 @@ class FakeApi implements ServerApi {
 
   /// [call]'s stream of [events], or the end that a server without it gives.
   Stream<T> _streamOf<T>(String call, Stream<T> events) =>
-      lacks.contains(call) ? Stream.error(ServerLacks(call)) : events;
+      lacks.contains(call) ? Stream.error(ServerLacks(call)) : _heard(events);
+
+  /// [events], the server's, a refusal that ends them as the app's client
+  /// gives it.
+  Stream<T> _heard<T>(Stream<T> events) => events.handleError(
+    (Object error, StackTrace stack) =>
+        Error.throwWithStackTrace(asRefused(error), stack),
+  );
 
   /// Each opening of the rail's rows, in order.
   final lists = <StreamController<wire.ChatListEvent>>[];
@@ -94,7 +104,7 @@ class FakeApi implements ServerApi {
     final opened = _listOpened;
     _listOpened = null;
     opened?.complete();
-    if (!tellsAgents) return stream.stream;
+    if (!tellsAgents) return _heard(stream.stream);
     return Stream.multi((listener) {
       listener.add(
         wire.ChatListEvent(
@@ -126,7 +136,7 @@ class FakeApi implements ServerApi {
   Stream<wire.ChatEvent> watchChat(int chatId) {
     final stream = StreamController<wire.ChatEvent>();
     (chats[chatId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The chats' models' streams opened, in order (S154).
@@ -186,7 +196,7 @@ class FakeApi implements ServerApi {
     } else {
       answer();
     }
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// While set, the models' streams opened answer only once it completes.
@@ -606,7 +616,7 @@ class FakeApi implements ServerApi {
   Stream<wire.ShortcutsEvent> watchShortcuts(int chatId) {
     final controller = StreamController<wire.ShortcutsEvent>();
     (shortcutsStreams[chatId] ??= []).add(controller);
-    return controller.stream;
+    return _heard(controller.stream);
   }
 
   /// Each watch of a new chat's lists, by its agent, folder, role and
@@ -628,7 +638,7 @@ class FakeApi implements ServerApi {
     (shortcutsForStreams[(kind, folder, role, projectId)] ??= []).add(
       controller,
     );
-    return controller.stream;
+    return _heard(controller.stream);
   }
 
   /// What each folder on this machine holds, by the path asked; one with
@@ -639,9 +649,11 @@ class FakeApi implements ServerApi {
   Future<List<wire.FilesEntry>> machineFolder(String path) async {
     calls.add(['machineFolder', path]);
     return machineFolders[path] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.invalid,
-          message: '$path is no folder here',
+        (throw asRefused(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message: '$path is no folder here',
+          ),
         ));
   }
 
@@ -684,10 +696,12 @@ class FakeApi implements ServerApi {
 
   /// Refuses what the server hasn't, as [message] names it, as the server
   /// answers every call of yours: with its words for you beside it (S839).
-  static wire.AgentException _notThere(String message) => wire.AgentException(
-    kind: wire.AgentErrorKind.notFound,
-    message: message,
-    says: 'It\'s no longer there.',
+  static Object _notThere(String message) => asRefused(
+    wire.AgentException(
+      kind: wire.AgentErrorKind.notFound,
+      message: message,
+      says: 'It\'s no longer there.',
+    ),
   );
 
   ByteData _read(List<Object?> call, ByteData? bytes, String none) {
@@ -702,7 +716,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> cancel(int chatId, String messageId) async {
     calls.add(['cancel', chatId, messageId]);
-    if (cancelRefusal case final refusal?) throw refusal;
+    if (cancelRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What taking a message back that the server refuses throws; none while
@@ -716,14 +730,14 @@ class FakeApi implements ServerApi {
   @override
   Future<bool> sendAgain(int chatId, String messageId) async {
     calls.add(['sendAgain', chatId, messageId]);
-    if (sendAgainRefusal case final refusal?) throw refusal;
+    if (sendAgainRefusal case final refusal?) throw asRefused(refusal);
     return false;
   }
 
   @override
   Future<void> pause(int chatId) async {
     calls.add(['pause', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What a Pause, a Start fresh, its Undo, an Archive, a Reopen, a
@@ -738,7 +752,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.AgentView> startFresh(int chatId) async {
     calls.add(['startFresh', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
     return wire.AgentView(
       id: 't14',
       chatId: chatId,
@@ -753,25 +767,25 @@ class FakeApi implements ServerApi {
   @override
   Future<void> undoFresh(int chatId) async {
     calls.add(['undoFresh', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> archive(int chatId) async {
     calls.add(['archive', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> reopen(int chatId) async {
     calls.add(['reopen', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> deleteChat(int chatId) async {
     calls.add(['deleteChat', chatId]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What [watchFound]'s snapshot holds: Bring in's list.
@@ -801,7 +815,7 @@ class FakeApi implements ServerApi {
       stream.add(wire.FoundEvent(kind: wire.FoundEventKind.read));
     }
     foundStreams.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// What [bringInFound] answers.
@@ -817,7 +831,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.BringInStart> bringInFound(wire.LaunchRequest request) async {
     calls.add(['bringInFound', request]);
-    if (bringInRefusal case final refusal?) throw refusal;
+    if (bringInRefusal case final refusal?) throw asRefused(refusal);
     return broughtIn;
   }
 
@@ -845,9 +859,8 @@ class FakeApi implements ServerApi {
   Future<void> pauseAll({required bool now, required bool compactFirst}) async {
     calls.add(['pauseAll', now, compactFirst]);
     if (pauseAllBlocked case final words?) {
-      throw wire.AgentException(
-        kind: wire.AgentErrorKind.blocked,
-        message: words,
+      throw asRefused(
+        wire.AgentException(kind: wire.AgentErrorKind.blocked, message: words),
       );
     }
   }
@@ -865,7 +878,7 @@ class FakeApi implements ServerApi {
   Stream<wire.PauseAllTold?> watchPauseAll() {
     final stream = StreamController<wire.PauseAllTold?>();
     pauseAllWatches.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Sends [told] on Pause all's stream opened last, and lets it arrive:
@@ -881,7 +894,9 @@ class FakeApi implements ServerApi {
   @override
   Future<void> setResumesAfterRestart(bool on) async {
     calls.add(['setResumesAfterRestart', on]);
-    if (resumesAfterRestartFailure case final failure?) throw failure;
+    if (resumesAfterRestartFailure case final failure?) {
+      throw asRefused(failure);
+    }
   }
 
   @override
@@ -914,7 +929,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.PulledMessages?> pullQueue(int chatId) async {
     calls.add(['pullQueue', chatId]);
-    if (pullRefusal case final refusal?) throw refusal;
+    if (pullRefusal case final refusal?) throw asRefused(refusal);
     return pulls[chatId];
   }
 
@@ -928,7 +943,7 @@ class FakeApi implements ServerApi {
     required bool allow,
   }) async {
     calls.add(['answer', approvalId, allow]);
-    if (answerRefusal case final refusal?) throw refusal;
+    if (answerRefusal case final refusal?) throw asRefused(refusal);
     return wire.ApprovalAnswer(
       outcome: wire.ApprovalOutcome.done,
       allow: allow,
@@ -957,12 +972,14 @@ class FakeApi implements ServerApi {
     Stream<wire.TerminalView> view,
   ) {
     calls.add(['terminal', chatId]);
-    if (terminalRefusal case final refusal?) return Stream.error(refusal);
+    if (terminalRefusal case final refusal?) {
+      return Stream.error(asRefused(refusal));
+    }
     final events = StreamController<wire.TerminalEvent>();
     final told = <wire.TerminalView>[];
     view.listen(told.add);
     terminalWatches.add((events: events, told: told));
-    return events.stream;
+    return _heard(events.stream);
   }
 
   /// Each watch of a chat's terminals of yours, by its chat, in order: what
@@ -974,7 +991,7 @@ class FakeApi implements ServerApi {
     calls.add(['watchTerminals', chatId]);
     final events = StreamController<wire.TerminalsEvent>();
     terminalsWatches.putIfAbsent(chatId, () => []).add(events);
-    return events.stream;
+    return _heard(events.stream);
   }
 
   /// Each watch of a project's terminals of yours, by its project, in
@@ -987,7 +1004,7 @@ class FakeApi implements ServerApi {
     calls.add(['watchProjectTerminals', projectId]);
     final events = StreamController<wire.TerminalsEvent>();
     projectTerminalsWatches.putIfAbsent(projectId, () => []).add(events);
-    return events.stream;
+    return _heard(events.stream);
   }
 
   /// What `terminals.open` answers, as the server started it; it fails
@@ -997,7 +1014,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.ChatTerminal> openTerminal(int chatId) async {
     calls.add(['openTerminal', chatId]);
-    if (terminalRefusal case final refusal?) throw refusal;
+    if (terminalRefusal case final refusal?) throw asRefused(refusal);
     return opened!;
   }
 
@@ -1022,7 +1039,7 @@ class FakeApi implements ServerApi {
     final told = <wire.TerminalView>[];
     view.listen(told.add);
     yourTerminalWatches[address] = (events: events, told: told);
-    return events.stream;
+    return _heard(events.stream);
   }
 
   /// A tab's × as the server takes it; it fails with [terminalRefusal]
@@ -1030,7 +1047,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> endTerminal(String address) async {
     calls.add(['endTerminal', address]);
-    if (terminalRefusal case final refusal?) throw refusal;
+    if (terminalRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Each launch's request, whole, in order: its model and effort among the
@@ -1048,7 +1065,7 @@ class FakeApi implements ServerApi {
   }) async {
     sendIds.add(sendId);
     launchRequests.add(request);
-    if (launchRefusal case final refusal?) throw refusal;
+    if (launchRefusal case final refusal?) throw asRefused(refusal);
     calls.add([
       'launch',
       request.kind,
@@ -1086,7 +1103,7 @@ class FakeApi implements ServerApi {
     calls.add(['watchRoles', projectId]);
     final watch = StreamController<wire.RolesEvent?>();
     roleWatches.add(watch);
-    return watch.stream;
+    return _heard(watch.stream);
   }
 
   /// What [saveRole] and [saveTeam] fail with, while it's set.
@@ -1111,7 +1128,7 @@ class FakeApi implements ServerApi {
     int? projectId,
   }) async {
     calls.add(['saveRole', template, projectId]);
-    if (saveFailure case final failure?) throw failure;
+    if (saveFailure case final failure?) throw asRefused(failure);
     return roleTemplate ?? template;
   }
 
@@ -1141,7 +1158,7 @@ class FakeApi implements ServerApi {
     int? projectId,
   }) async {
     calls.add(['saveTeam', template, projectId]);
-    if (saveFailure case final failure?) throw failure;
+    if (saveFailure case final failure?) throw asRefused(failure);
     return template;
   }
 
@@ -1176,7 +1193,7 @@ class FakeApi implements ServerApi {
     String? name,
   }) async {
     calls.add(['startTeam', cwd, template, name]);
-    if (teamRefusal case final refusal?) throw refusal;
+    if (teamRefusal case final refusal?) throw asRefused(refusal);
     return wire.AgentView(
       id: 't12',
       chatId: 12,
@@ -1219,7 +1236,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> pick(int chatId, String model, String effort) async {
     calls.add(['pick', chatId, model, effort]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -1233,19 +1250,19 @@ class FakeApi implements ServerApi {
   @override
   Future<void> pickAgent(int chatId, wire.NextAgent next) async {
     calls.add(['pickAgent', chatId, next]);
-    if (agentPickRefusal case final refusal?) throw refusal;
+    if (agentPickRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> pinSubscription(int chatId, bool pinned) async {
     calls.add(['pinSubscription', chatId, pinned]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> rename(int chatId, String? name) async {
     calls.add(['rename', chatId, name]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What the server says to a role given, when it refuses it.
@@ -1254,7 +1271,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> setRole(int chatId, String? role) async {
     calls.add(['setRole', chatId, role]);
-    if (roleRefusal case final refusal?) throw refusal;
+    if (roleRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -1263,7 +1280,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> setAutoCompact(int chatId, bool on) async {
     calls.add(['setAutoCompact', chatId, on]);
-    if (chatMenuRefusal case final refusal?) throw refusal;
+    if (chatMenuRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// The number of each chat's last draft, by chat, which [setDraft]
@@ -1439,16 +1456,21 @@ class FakeApi implements ServerApi {
     calls.add(['findInMessages', words]);
     final finds = StreamController<wire.ChatsFound>();
     messagesFinds.add(finds);
-    return finds.stream;
+    return _heard(finds.stream);
   }
 
   /// Each chat's artifacts and links, by chat, which [chatLinks] gives; none
   /// where none is set.
   final chatLinksOf = <int, wire.ChatLinks>{};
 
+  /// Why the server refuses a chat's links, while it does.
+  wire.AgentException? chatLinksRefusal;
+
   @override
-  Future<wire.ChatLinks> chatLinks(int chatId) async =>
-      chatLinksOf[chatId] ?? wire.ChatLinks(artifacts: [], links: []);
+  Future<wire.ChatLinks> chatLinks(int chatId) async {
+    if (chatLinksRefusal case final refusal?) throw asRefused(refusal);
+    return chatLinksOf[chatId] ?? wire.ChatLinks(artifacts: [], links: []);
+  }
 
   @override
   Future<void> removeChatLink(int chatId, String url) async =>
@@ -1481,7 +1503,7 @@ class FakeApi implements ServerApi {
     (artifactsCards[projectId] ??= []).add(cards);
     final stream = StreamController<wire.ArtifactsEvent>();
     (artifactsStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Each watch of a project's numbers, by its project, in order: what the
@@ -1493,7 +1515,7 @@ class FakeApi implements ServerApi {
   Stream<wire.ProjectNumbersEvent?> watchProjectNumbers(int projectId) {
     final stream = StreamController<wire.ProjectNumbersEvent?>();
     (numbersStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The projects, in the order they were made, which [projects] lists.
@@ -1527,7 +1549,7 @@ class FakeApi implements ServerApi {
     _projectsAsked = null;
     asked?.complete();
     await holdProjects?.future;
-    if (projectsRefusal case final refusal?) throw refusal;
+    if (projectsRefusal case final refusal?) throw asRefused(refusal);
     return [...projectViews];
   }
 
@@ -1538,7 +1560,7 @@ class FakeApi implements ServerApi {
   Stream<wire.ProjectEvent> watchProjects() {
     final stream = StreamController<wire.ProjectEvent>();
     projectWatches.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Sends [event] on the projects' stream opened last, and lets it arrive.
@@ -1567,7 +1589,7 @@ class FakeApi implements ServerApi {
       color,
       if (makeFolder != null) 'makeFolder: $makeFolder',
     ]);
-    if (makeRefusal case final refusal?) throw refusal;
+    if (makeRefusal case final refusal?) throw asRefused(refusal);
     return madeViews[folder]!;
   }
 
@@ -1600,7 +1622,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.ProjectView> pickGitHub(int projectId, String repository) async {
     calls.add(['pickGitHub', projectId, repository]);
-    if (pickRefusal case final refusal?) throw refusal;
+    if (pickRefusal case final refusal?) throw asRefused(refusal);
     return pickedViews[projectId]!;
   }
 
@@ -1615,7 +1637,7 @@ class FakeApi implements ServerApi {
   Future<wire.ProjectView> renameProject(int projectId, String name) async {
     calls.add(['renameProject', projectId, name]);
     await holdRename?.future;
-    if (renameRefusal case final refusal?) throw refusal;
+    if (renameRefusal case final refusal?) throw asRefused(refusal);
     return renamedViews[projectId]!;
   }
 
@@ -1626,13 +1648,13 @@ class FakeApi implements ServerApi {
   @override
   Future<void> archiveProject(int projectId) async {
     calls.add(['archiveProject', projectId]);
-    if (projectActRefusal case final refusal?) throw refusal;
+    if (projectActRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> reopenProject(int projectId) async {
     calls.add(['reopenProject', projectId]);
-    if (projectActRefusal case final refusal?) throw refusal;
+    if (projectActRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What goes with each project deleted, by its id.
@@ -1647,7 +1669,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteProject(int projectId) async {
     calls.add(['deleteProject', projectId]);
-    if (projectActRefusal case final refusal?) throw refusal;
+    if (projectActRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// How each folder fits a project whose own is gone, by its path.
@@ -1669,7 +1691,7 @@ class FakeApi implements ServerApi {
     String? yes,
   }) async {
     calls.add(['pointProjectAt', projectId, folder, yes]);
-    if (projectActRefusal case final refusal?) throw refusal;
+    if (projectActRefusal case final refusal?) throw asRefused(refusal);
     return pointedViews[folder]!;
   }
 
@@ -1753,7 +1775,7 @@ class FakeApi implements ServerApi {
     final held = holdsNoteSave;
     holdsNoteSave = null;
     await held?.future;
-    if (noteRefusal case final refusal?) throw refusal;
+    if (noteRefusal case final refusal?) throw asRefused(refusal);
     var next = 0;
     return note.copyWith(
       images: note.images == null
@@ -1776,7 +1798,7 @@ class FakeApi implements ServerApi {
     int? projectId,
     wire.NoteView Function(wire.NoteView note) change,
   ) {
-    if (noteRefusal case final refusal?) throw refusal;
+    if (noteRefusal case final refusal?) throw asRefused(refusal);
     final (at, had) = noteViews.entries
         .expand((each) => each.value.map((note) => (each.key, note)))
         .firstWhere(
@@ -1971,9 +1993,8 @@ class FakeApi implements ServerApi {
       if (holdsPictures ?? false) 'holds pictures',
     ]);
     if (postRefusal case final words?) {
-      throw wire.AgentException(
-        kind: wire.AgentErrorKind.failed,
-        message: words,
+      throw asRefused(
+        wire.AgentException(kind: wire.AgentErrorKind.failed, message: words),
       );
     }
     return posted;
@@ -1996,7 +2017,7 @@ class FakeApi implements ServerApi {
     final opened = _decisionsOpened;
     _decisionsOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of the decisions' stream, as the backend opens it
@@ -2016,7 +2037,7 @@ class FakeApi implements ServerApi {
     final opened = _viewOpened;
     _viewOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of a decision's stream, as the backend opens it again
@@ -2079,7 +2100,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (decisionRefusal case final refusal?) throw refusal;
+    if (decisionRefusal case final refusal?) throw asRefused(refusal);
     return wire.DecisionEntry(
       id: 'n1',
       kind: wire.DecisionEntryKind.note,
@@ -2120,7 +2141,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (decisionRefusal case final refusal?) throw refusal;
+    if (decisionRefusal case final refusal?) throw asRefused(refusal);
     return wire.DecisionEntry(
       id: 'n2',
       kind: wire.DecisionEntryKind.answer,
@@ -2135,7 +2156,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deleteDecisionNote(int decisionId, String note) async {
     calls.add(['deleteDecisionNote', decisionId, note]);
-    if (decisionRefusal case final refusal?) throw refusal;
+    if (decisionRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -2157,7 +2178,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (decisionRefusal case final refusal?) throw refusal;
+    if (decisionRefusal case final refusal?) throw asRefused(refusal);
     return wire.DecisionEntry(
       kind: wire.DecisionEntryKind.edit,
       at: DateTime.utc(2026, 11, 6, 17, 48),
@@ -2196,7 +2217,7 @@ class FakeApi implements ServerApi {
     final opened = _pagesOpened;
     _pagesOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of the pages' stream, as the backend opens it again
@@ -2212,7 +2233,7 @@ class FakeApi implements ServerApi {
     final opened = _pageOpened;
     _pageOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of a page's stream, as the backend opens it again
@@ -2293,7 +2314,7 @@ class FakeApi implements ServerApi {
     List<wire.MarkdownChange> changes,
   ) async {
     calls.add(['savePage', pageId, version, changes]);
-    if (saveRefusal case final refusal?) throw refusal;
+    if (saveRefusal case final refusal?) throw asRefused(refusal);
     return saved;
   }
 
@@ -2364,7 +2385,7 @@ class FakeApi implements ServerApi {
       ...?wordsNamed(words),
       ?_sendIdNamed(sendId),
     ]);
-    if (pageRefusal case final refusal?) throw refusal;
+    if (pageRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       id: 'n3',
       kind: wire.PageEntryKind.note,
@@ -2398,7 +2419,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (pageRefusal case final refusal?) throw refusal;
+    if (pageRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       id: 'n4',
       kind: wire.PageEntryKind.write,
@@ -2416,7 +2437,7 @@ class FakeApi implements ServerApi {
     String? sendId,
   }) async {
     calls.add(['resolvePageNote', pageId, note, ?_sendIdNamed(sendId)]);
-    if (pageRefusal case final refusal?) throw refusal;
+    if (pageRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       kind: wire.PageEntryKind.resolve,
       at: DateTime.utc(2026, 11, 10, 15, 8),
@@ -2441,7 +2462,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> deletePageNote(int pageId, String note) async {
     calls.add(['deletePageNote', pageId, note]);
-    if (pageRefusal case final refusal?) throw refusal;
+    if (pageRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -2463,7 +2484,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (pageRefusal case final refusal?) throw refusal;
+    if (pageRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       kind: wire.PageEntryKind.edit,
       at: DateTime.utc(2026, 11, 6, 17, 48),
@@ -2503,10 +2524,12 @@ class FakeApi implements ServerApi {
     calls.add(['openReview', chatId]);
     return switch (reviewOpens) {
       final wire.Page row => row,
-      final Object refusal => throw refusal,
-      null => throw wire.AgentException(
-        kind: wire.AgentErrorKind.invalid,
-        message: 'no review opens',
+      final Object refusal => throw asRefused(refusal),
+      null => throw asRefused(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no review opens',
+        ),
       ),
     };
   }
@@ -2521,7 +2544,7 @@ class FakeApi implements ServerApi {
     final opened = _reviewOpened;
     _reviewOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of a review's stream, as the backend opens it again
@@ -2536,7 +2559,7 @@ class FakeApi implements ServerApi {
   Stream<wire.WorkEvent> watchWork(int projectId) {
     final stream = StreamController<wire.WorkEvent>();
     (workStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Each opening of each project's PRs' stream, by its id, in order
@@ -2548,7 +2571,7 @@ class FakeApi implements ServerApi {
   Stream<wire.PullRequestEvent> watchPullRequests(int projectId) {
     final stream = StreamController<wire.PullRequestEvent>();
     (pullRequestStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   @override
@@ -2571,9 +2594,11 @@ class FakeApi implements ServerApi {
 
   wire.Page _pullPageOr(String call) =>
       pullPage ??
-      (throw wire.AgentException(
-        kind: wire.AgentErrorKind.invalid,
-        message: 'no review for $call',
+      (throw asRefused(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.invalid,
+          message: 'no review for $call',
+        ),
       ));
 
   @override
@@ -2660,7 +2685,7 @@ class FakeApi implements ServerApi {
   Stream<wire.RoutinesEvent?> watchRoutinesWith(int chatId) {
     final stream = StreamController<wire.RoutinesEvent?>();
     (routinesWithStreams[chatId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// What the server throws at a call on a routine, when it refuses it.
@@ -2685,7 +2710,7 @@ class FakeApi implements ServerApi {
 
   Future<void> _routineCall(List<Object?> call) async {
     calls.add(call);
-    if (routineRefusal case final refusal?) throw refusal;
+    if (routineRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Each opening of each project's Collaborators list's stream, by its
@@ -2697,7 +2722,7 @@ class FakeApi implements ServerApi {
   Stream<wire.CollaboratorsEvent> watchCollaborators(int projectId) {
     final stream = StreamController<wire.CollaboratorsEvent>();
     (collaboratorStreams[projectId] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   @override
@@ -2718,7 +2743,7 @@ class FakeApi implements ServerApi {
   Stream<wire.IssueGlance> watchIssue(int projectId, int number) {
     final stream = StreamController<wire.IssueGlance>();
     (issueStreams[(projectId, number)] ??= []).add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// What the server throws at a reply's keep, discard or Post, or at an
@@ -2733,19 +2758,19 @@ class FakeApi implements ServerApi {
     required bool joins,
   }) async {
     calls.add(['replyToIssue', projectId, number, words, if (joins) 'joins']);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> discardIssueReply(int projectId, int number) async {
     calls.add(['discardIssueReply', projectId, number]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> replyFromBox(int projectId, int number) async {
     calls.add(['replyFromBox', projectId, number]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Each opening of what waits for Post in each project, by its id, in
@@ -2766,7 +2791,7 @@ class FakeApi implements ServerApi {
   @override
   Future<String> dropUnposted(String key) async {
     calls.add(['dropUnposted', key]);
-    if (unpostedRefusal case final refusal?) throw refusal;
+    if (unpostedRefusal case final refusal?) throw asRefused(refusal);
     return 'dropped $key';
   }
 
@@ -2774,7 +2799,7 @@ class FakeApi implements ServerApi {
   Future<String> dropDraft(int pageId, String note) async {
     _has('unposted.dropDraft');
     calls.add(['dropDraft', pageId, note]);
-    if (unpostedRefusal case final refusal?) throw refusal;
+    if (unpostedRefusal case final refusal?) throw asRefused(refusal);
     return 'dropped $pageId/$note';
   }
 
@@ -2782,21 +2807,21 @@ class FakeApi implements ServerApi {
   Future<String> dropIssueReply(int projectId, int number) async {
     _has('unposted.dropReply');
     calls.add(['dropIssueReply', projectId, number]);
-    if (unpostedRefusal case final refusal?) throw refusal;
+    if (unpostedRefusal case final refusal?) throw asRefused(refusal);
     return 'dropped $projectId#$number';
   }
 
   @override
   Future<void> restoreUnposted(String dropped) async {
     calls.add(['restoreUnposted', dropped]);
-    if (unpostedRefusal case final refusal?) throw refusal;
+    if (unpostedRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> seenIssue(int projectId, int number, int upTo) async {
     calls.add(['seenIssue', projectId, number, upTo]);
     _has('issues.seen');
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// The sheet the server reads for each issue's Post, by its project's id
@@ -2807,16 +2832,18 @@ class FakeApi implements ServerApi {
   Future<wire.IssuePostSheet> issuePostSheet(int projectId, int number) async {
     calls.add(['issuePostSheet', projectId, number]);
     return issuePostSheets[(projectId, number)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.invalid,
-          message: 'no reply waits for Post',
+        (throw asRefused(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message: 'no reply waits for Post',
+          ),
         ));
   }
 
   @override
   Future<void> postIssueReply(int projectId, int number, String words) async {
     calls.add(['postIssueReply', projectId, number, words]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Each opening of each project's open issues' stream, by its id, in
@@ -2872,7 +2899,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -2910,7 +2937,7 @@ class FakeApi implements ServerApi {
       if (draft case final draft?) {'draft': draft},
       ?_sendIdNamed(sendId),
     ]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// The page [openIssue] gives, as the server makes it.
@@ -2919,7 +2946,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.Page> openIssue(int projectId, int number) async {
     calls.add(['openIssue', projectId, number]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
     return issuePage!;
   }
 
@@ -2951,7 +2978,7 @@ class FakeApi implements ServerApi {
       if (draft case final draft?) {'draft': draft},
       ?_sendIdNamed(sendId),
     ]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       id: 'n1',
       kind: wire.PageEntryKind.note,
@@ -2987,7 +3014,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
     return wire.PageEntry(
       id: 'n2',
       kind: note == null ? wire.PageEntryKind.note : wire.PageEntryKind.write,
@@ -3023,7 +3050,7 @@ class FakeApi implements ServerApi {
       if (extra?.isNotEmpty ?? false) extra,
     ]);
     _typed(typedAgo, typedOver, write);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
     return wire.ChatDraft(
       text: text,
       at: DateTime.utc(2026, 12, 3, 9),
@@ -3034,7 +3061,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> takeIssueBack(int projectId, int number) async {
     calls.add(['takeIssueBack', projectId, number]);
-    if (issueRefusal case final refusal?) throw refusal;
+    if (issueRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// What the server throws at a mark, when it refuses it.
@@ -3043,19 +3070,19 @@ class FakeApi implements ServerApi {
   @override
   Future<void> markReview(int pageId, List<String> changes, bool marked) async {
     calls.add(['markReview', pageId, changes, marked]);
-    if (reviewRefusal case final refusal?) throw refusal;
+    if (reviewRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> markReviewFile(int pageId, String path, bool marked) async {
     calls.add(['markReviewFile', pageId, path, marked]);
-    if (reviewRefusal case final refusal?) throw refusal;
+    if (reviewRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
   Future<void> markReviewCommit(int pageId, String sha, bool marked) async {
     calls.add(['markReviewCommit', pageId, sha, marked]);
-    if (reviewRefusal case final refusal?) throw refusal;
+    if (reviewRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Each review's tests as `reviews.tests` reads them (S518), by its
@@ -3076,7 +3103,7 @@ class FakeApi implements ServerApi {
     bool marked,
   ) async {
     calls.add(['markReviewTests', pageId, path, marks, marked]);
-    if (reviewRefusal case final refusal?) throw refusal;
+    if (reviewRefusal case final refusal?) throw asRefused(refusal);
   }
 
   /// Noted with its folder after its page, when a unit's scope gives one
@@ -3091,7 +3118,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> reopenReview(int pageId) async {
     calls.add(['reopenReview', pageId]);
-    if (reviewRefusal case final refusal?) throw refusal;
+    if (reviewRefusal case final refusal?) throw asRefused(refusal);
   }
 
   @override
@@ -3490,9 +3517,11 @@ class FakeApi implements ServerApi {
   Future<wire.ReviewPostSheet> reviewPostSheet(int pageId) async {
     calls.add(['reviewPostSheet', pageId]);
     return reviewPostSheets[pageId] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.unavailable,
-          message: 'GitHub is off on this server',
+        (throw asRefused(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.unavailable,
+            message: 'GitHub is off on this server',
+          ),
         ));
   }
 
@@ -3505,7 +3534,7 @@ class FakeApi implements ServerApi {
     wire.DraftPlace? box,
   }) async {
     calls.add(['postReview', pageId, verdict, summary, stamp]);
-    if (reviewPostRefusal case final refusal?) throw refusal;
+    if (reviewPostRefusal case final refusal?) throw asRefused(refusal);
     return reviewPosted;
   }
 
@@ -3655,7 +3684,7 @@ class FakeApi implements ServerApi {
     final opened = _stateOpened;
     _stateOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of a chat's state's stream, as the backend opens it
@@ -3707,7 +3736,7 @@ class FakeApi implements ServerApi {
       ...?chipsNamed(chips),
       ?_sendIdNamed(sendId),
     ]);
-    if (askRefusal case final refusal?) throw refusal;
+    if (askRefusal case final refusal?) throw asRefused(refusal);
     return wire.StateEntry(
       id: 'q1',
       kind: wire.StateEntryKind.question,
@@ -3784,9 +3813,11 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['filesFile', projectId, worktree, path]);
     return filesFiles[(projectId, worktree, path)] ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.invalid,
-          message: 'no file $path',
+        (throw asRefused(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message: 'no file $path',
+          ),
         ));
   }
 
@@ -3794,7 +3825,7 @@ class FakeApi implements ServerApi {
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree) {
     final controller = StreamController<wire.FilesTreeEvent>();
     (filesTreeStreams[(projectId, worktree)] ??= []).add(controller);
-    return controller.stream;
+    return _heard(controller.stream);
   }
 
   @override
@@ -4003,11 +4034,13 @@ class FakeApi implements ServerApi {
       if (noted != null) 'noted: ${noted.lines.join(' / ')} in ${noted.marks}',
     ]);
     return filesNoted ??
-        (throw wire.AgentException(
-          kind: wire.AgentErrorKind.invalid,
-          message:
-              'no chat wrote in $worktree: name the chat that answers '
-              'your note',
+        (throw asRefused(
+          wire.AgentException(
+            kind: wire.AgentErrorKind.invalid,
+            message:
+                'no chat wrote in $worktree: name the chat that answers '
+                'your note',
+          ),
         ));
   }
 
@@ -4048,7 +4081,7 @@ class FakeApi implements ServerApi {
     List<wire.MarkdownChange> changes,
   ) async {
     calls.add(['filesSave', projectId, worktree, path, opened, changes]);
-    if (filesSaveRefusal case final refusal?) throw refusal;
+    if (filesSaveRefusal case final refusal?) throw asRefused(refusal);
     return filesSaved;
   }
 
@@ -4056,14 +4089,14 @@ class FakeApi implements ServerApi {
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree) {
     final controller = StreamController<wire.ThreadEvent>();
     (filesNoteStreams[(projectId, worktree)] ??= []).add(controller);
-    return controller.stream;
+    return _heard(controller.stream);
   }
 
   @override
   Stream<wire.ThreadEvent> watchThreads(int chatId) {
     final controller = StreamController<wire.ThreadEvent>();
     (threadStreams[chatId] ??= []).add(controller);
-    return controller.stream;
+    return _heard(controller.stream);
   }
 
   /// The page each thread's [threadPage] reads, by where it ends.
@@ -4082,7 +4115,7 @@ class FakeApi implements ServerApi {
   late wire.ChatThread thread;
 
   Future<wire.ChatThread> _thread() async {
-    if (threadRefusal case final refusal?) throw refusal;
+    if (threadRefusal case final refusal?) throw asRefused(refusal);
     return thread;
   }
 
@@ -4158,7 +4191,7 @@ class FakeApi implements ServerApi {
   Stream<wire.RuddrAccount> watchAccount() {
     final stream = StreamController<wire.RuddrAccount>();
     accounts.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Sends [account] on the account's stream opened last, and lets it
@@ -4180,7 +4213,7 @@ class FakeApi implements ServerApi {
     wire.MachinePlanCycle? cycle,
   }) async {
     calls.add(['signIn', ?plan, ?cycle]);
-    if (signInFailure case final failure?) throw failure;
+    if (signInFailure case final failure?) throw asRefused(failure);
     return signInLink;
   }
 
@@ -4223,7 +4256,7 @@ class FakeApi implements ServerApi {
   Stream<wire.StarAsk?> watchStarAsk() {
     final stream = StreamController<wire.StarAsk?>();
     starAsks.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Sends [ask] on the star's stream opened last, and lets it arrive: null
@@ -4241,7 +4274,7 @@ class FakeApi implements ServerApi {
   @override
   Future<wire.StarOutcome> star() async {
     calls.add(['star']);
-    if (starFailure case final failure?) throw failure;
+    if (starFailure case final failure?) throw asRefused(failure);
     return starOutcome;
   }
 
@@ -4258,7 +4291,7 @@ class FakeApi implements ServerApi {
     final opened = _machineOpened;
     _machineOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Each opening of the disk's stream, in order.
@@ -4268,7 +4301,7 @@ class FakeApi implements ServerApi {
   Stream<wire.DiskEvent> watchDisk() {
     final stream = StreamController<wire.DiskEvent>();
     disks.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   @override
@@ -4280,7 +4313,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> startCore() async {
     calls.add(['startCore']);
-    if (coreStartFailure case final failure?) throw failure;
+    if (coreStartFailure case final failure?) throw asRefused(failure);
   }
 
   /// What `machine.setAwakePick(pick)` throws, while it's set.
@@ -4322,7 +4355,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> addToMachine(String what) async {
     calls.add(['addToMachine', what]);
-    if (addFailure case final failure?) throw failure;
+    if (addFailure case final failure?) throw asRefused(failure);
   }
 
   /// The address `machine.signInAgent` answers with, none while unset; and
@@ -4333,7 +4366,7 @@ class FakeApi implements ServerApi {
   @override
   Future<String?> signInAgent(wire.AgentKind agent, {String? way}) async {
     calls.add(['signInAgent', agent, way]);
-    if (agentSignInFailure case final failure?) throw failure;
+    if (agentSignInFailure case final failure?) throw asRefused(failure);
     return agentSignInPage;
   }
 
@@ -4378,7 +4411,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> resetUsage(wire.AgentKind agent) async {
     calls.add(['resetUsage', agent]);
-    if (resetFailure case final failure?) throw failure;
+    if (resetFailure case final failure?) throw asRefused(failure);
   }
 
   /// What `machine.keepSubscription()` throws, while it's set, and what it
@@ -4394,7 +4427,7 @@ class FakeApi implements ServerApi {
   ) async {
     calls.add(['keepSubscription', name, token, plan]);
     _has('machine.keepSubscription');
-    if (subscriptionFailure case final failure?) throw failure;
+    if (subscriptionFailure case final failure?) throw asRefused(failure);
     return subscriptionKept ?? wire.ProviderSubscription(id: 2, name: name);
   }
 
@@ -4413,7 +4446,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> setSubscriptionPlan(int id, wire.SubscriptionPlan plan) async {
     calls.add(['setSubscriptionPlan', id, plan]);
-    if (planFailure case final failure?) throw failure;
+    if (planFailure case final failure?) throw asRefused(failure);
   }
 
   /// Each `machine.signInSubscription` opened, by its agent: its events, which a test
@@ -4437,7 +4470,7 @@ class FakeApi implements ServerApi {
     final told = <wire.TerminalView>[];
     view.listen(told.add);
     signInWatches.add((agent: agent, events: events, told: told));
-    return events.stream;
+    return _heard(events.stream);
   }
 
   /// What `machine.removeSubscription()` throws, while it's set.
@@ -4446,7 +4479,7 @@ class FakeApi implements ServerApi {
   @override
   Future<void> removeSubscription(int id) async {
     calls.add(['removeSubscription', id]);
-    if (removeFailure case final failure?) throw failure;
+    if (removeFailure case final failure?) throw asRefused(failure);
   }
 
   /// Sends [event] on the disk's stream opened last, and lets it arrive.
@@ -4485,7 +4518,7 @@ class FakeApi implements ServerApi {
     final opened = _callsOpened;
     _callsOpened = null;
     opened?.complete();
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// The next opening of the calls' stream, as the backend opens it again
@@ -4594,7 +4627,7 @@ class FakeApi implements ServerApi {
   Future<wire.PairingToken> _claimAnswer() async {
     final answer = claimAnswers.removeAt(0);
     return switch (answer) {
-      Exception() => throw answer,
+      Exception() => throw asRefused(answer),
       // One the test answers later, as a server slow to.
       Future<String>() => wire.PairingToken(token: await answer),
       String() => wire.PairingToken(token: answer),
@@ -4609,7 +4642,7 @@ class FakeApi implements ServerApi {
   Stream<wire.PhonePairingEvent?> pairPhone() {
     final stream = StreamController<wire.PhonePairingEvent?>();
     phonePairings.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   /// Sends [event] on the pairing opened last, and lets it arrive.
@@ -4642,7 +4675,7 @@ class FakeApi implements ServerApi {
       token: pairedToken,
       states: states,
     ));
-    return states.stream;
+    return _heard(states.stream);
   }
 
   /// Each opening of `pairing.phones()`, in order.
@@ -4652,7 +4685,7 @@ class FakeApi implements ServerApi {
   Stream<wire.PairedPhonesEvent?> pairedPhones() {
     final stream = StreamController<wire.PairedPhonesEvent?>();
     phoneLists.add(stream);
-    return stream.stream;
+    return _heard(stream.stream);
   }
 
   @override
@@ -4675,7 +4708,7 @@ class FakeApi implements ServerApi {
       case final Future<void> later:
         await later;
       case final fails:
-        throw fails;
+        throw asRefused(fails);
     }
   }
 

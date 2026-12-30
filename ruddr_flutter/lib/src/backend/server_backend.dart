@@ -7,7 +7,6 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:ruddr_client/page_files.dart' show ByteRange, PagePart;
 import 'package:ruddr_client/push_note.dart' show NoteKeyPair;
-import 'package:ruddr_client/refusal_words.dart' show sentenceOf;
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
 
@@ -709,11 +708,9 @@ final class ServerBackend implements Backend {
         ),
         asked: asked,
       );
-    } on wire.AgentException catch (error) {
-      if (!makeFolder && error.kind == wire.AgentErrorKind.notFound) {
-        throw NoFolder(error.says ?? sentenceOf(error.message));
-      }
-      throw refusedOf(error);
+    } on RefusedByServer catch (refused) {
+      if (makeFolder || refused.kind != wire.AgentErrorKind.notFound) rethrow;
+      throw NoFolder(refused.reason);
     }
   }
 
@@ -733,12 +730,7 @@ final class ServerBackend implements Backend {
   @override
   Future<Project> renameProject(ProjectId project, String name) async {
     final asked = _tellings;
-    final wire.ProjectView moved;
-    try {
-      moved = await _api.renameProject(project.value, name);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final moved = await _api.renameProject(project.value, name);
     return _answered(moved, asked: asked, moved: true);
   }
 
@@ -747,39 +739,37 @@ final class ServerBackend implements Backend {
   /// project, and the chats' its chats.
   @override
   Future<void> archiveProject(ProjectId project) =>
-      _refusedIn(() => _api.archiveProject(project.value));
+      _api.archiveProject(project.value);
 
   @override
   Future<void> reopenProject(ProjectId project) =>
-      _refusedIn(() => _api.reopenProject(project.value));
+      _api.reopenProject(project.value);
 
   @override
-  Future<ProjectDeletion> projectDeletion(ProjectId project) =>
-      _refusedIn(() async {
-        final counted = await _api.projectDeletion(project.value);
-        return ProjectDeletion(
-          chats: counted.chats,
-          decisions: counted.decisions,
-          pages: counted.pages,
-          notes: counted.notes,
-        );
-      });
+  Future<ProjectDeletion> projectDeletion(ProjectId project) async {
+    final counted = await _api.projectDeletion(project.value);
+    return ProjectDeletion(
+      chats: counted.chats,
+      decisions: counted.decisions,
+      pages: counted.pages,
+      notes: counted.notes,
+    );
+  }
 
   @override
   Future<void> deleteProject(ProjectId project) =>
-      _refusedIn(() => _api.deleteProject(project.value));
+      _api.deleteProject(project.value);
 
   @override
-  Future<FolderFit> folderFits(ProjectId project, String folder) =>
-      _refusedIn(() async {
-        final fit = await _api.folderFits(project.value, folder);
-        return FolderFit(
-          there: fit.there,
-          asks: fit.asks,
-          holds: fit.holds,
-          refusal: fit.refusal,
-        );
-      });
+  Future<FolderFit> folderFits(ProjectId project, String folder) async {
+    final fit = await _api.folderFits(project.value, folder);
+    return FolderFit(
+      there: fit.there,
+      asks: fit.asks,
+      holds: fit.holds,
+      refusal: fit.refusal,
+    );
+  }
 
   /// Its answer is the project as it ends, there.
   @override
@@ -790,9 +780,7 @@ final class ServerBackend implements Backend {
   }) async {
     final asked = _tellings;
     return _answered(
-      await _refusedIn(
-        () => _api.pointProjectAt(project.value, folder, yes: yes),
-      ),
+      await _api.pointProjectAt(project.value, folder, yes: yes),
       asked: asked,
     );
   }
@@ -938,25 +926,27 @@ final class ServerBackend implements Backend {
       _noteChanged(() => _api.takeNotePicture(id, placement));
 
   /// A note as [change] leaves it, which the projects' stream tells the counts
-  /// of; the server's refusal, as [Refused], in its words.
+  /// of; the server's refusal as a note's ([_noteRefusal]).
   static Future<Note> _noteChanged(
     Future<wire.NoteView> Function() change,
   ) async {
     try {
       return noteOfView(await change());
-    } on wire.AgentException catch (error) {
-      throw _noteRefusal(error);
+    } on RefusedByServer catch (refused) {
+      throw _noteRefusal(refused);
     }
   }
 
-  static Refused _noteRefusal(wire.AgentException error) =>
-      switch (error.kind) {
+  /// [refused], a note's: that it's gone, or one that goes again but where
+  /// what it holds is what the server doesn't take.
+  static Refused _noteRefusal(RefusedByServer refused) =>
+      switch (refused.kind) {
         wire.AgentErrorKind.gone => NoteGone(
-          saidOf(error),
-          issue: error.issue != null,
+          refused.reason,
+          issue: refused.answer.issue != null,
         ),
         final kind => Refused(
-          saidOf(error),
+          refused.reason,
           passes: kind != wire.AgentErrorKind.invalid,
         ),
       };
@@ -975,8 +965,8 @@ final class ServerBackend implements Backend {
               _api.saveNote(viewOfNote(note), images: images, box: _boxOf(box)),
         ),
       );
-    } on wire.AgentException catch (error) {
-      throw _noteRefusal(error);
+    } on RefusedByServer catch (refused) {
+      throw _noteRefusal(refused);
     }
     _listProjects();
     return saved.copyWith(images: keptImagesOf(note, saved.images));
@@ -993,11 +983,7 @@ final class ServerBackend implements Backend {
   /// their counts (S501); the server's refusal, as [Refused], in its words.
   @override
   Future<Note> moveNote(String id, ProjectId project) async {
-    try {
-      return noteOfView(await _api.moveNote(id, project.value));
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    return noteOfView(await _api.moveNote(id, project.value));
   }
 
   /// The projects tell its flags seen once the server has (S150).
@@ -1018,18 +1004,13 @@ final class ServerBackend implements Backend {
     String? sendId,
     bool holdsPictures = false,
   }) async {
-    final wire.PostedIssue posted;
-    try {
-      posted = await _api.postIssue(
-        note,
-        title,
-        body,
-        sendId: sendId,
-        holdsPictures: holdsPictures,
-      );
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final posted = await _api.postIssue(
+      note,
+      title,
+      body,
+      sendId: sendId,
+      holdsPictures: holdsPictures,
+    );
     _listProjects();
     return PostedIssue(
       number: posted.number,
@@ -1380,12 +1361,7 @@ final class ServerBackend implements Backend {
   /// One the server refuses comes as [Refused], in its words.
   @override
   Future<ChatModel> model(ChatId chat) async {
-    final wire.ChatModel model;
-    try {
-      model = await _api.model(chat.value);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final model = await _api.model(chat.value);
     final mapped = chatModelOf(model);
     _screen(model.chatId, model.screenText, follows: mapped.follows);
     return mapped;
@@ -1404,11 +1380,7 @@ final class ServerBackend implements Backend {
   /// One the server refuses comes as [Refused], in its words.
   @override
   Future<ChatHistory> fill(ChatId chat, String key) async {
-    try {
-      return chatHistoryOf(await _api.fill(chat.value, key));
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    return chatHistoryOf(await _api.fill(chat.value, key));
   }
 
   /// One the server refuses comes as [Refused], in its words; one it can't
@@ -1427,12 +1399,7 @@ final class ServerBackend implements Backend {
     Future<wire.ChatItem> Function() ask,
     String named,
   ) async {
-    final wire.ChatItem whole;
-    try {
-      whole = await ask();
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final whole = await ask();
     return itemOf(whole) ?? (throw StateError('$named draws nothing'));
   }
 
@@ -1465,7 +1432,7 @@ final class ServerBackend implements Backend {
     ).transform(
       StreamTransformer.fromHandlers(
         handleError: (error, stack, sink) {
-          if (error is wire.AgentException) {
+          if (error is RefusedByServer) {
             sink.add(ThreadChange(ended: refusalOf(error)));
           }
           sink.addError(error, stack);
@@ -1660,16 +1627,15 @@ final class ServerBackend implements Backend {
     ),
   );
 
-  /// What [call], a send of yours, gives: the server's refusal as
-  /// [Refused], in its words; but hc's answer lost on its way, typed or not
-  /// (`unavailable`, which the server answers as it keeps the send's id),
-  /// as it came, no refusal, as an answer the connection lost is (S301).
+  /// What [call], a send of yours, gives: hc's answer lost on its way, typed
+  /// or not (`unavailable`, which the server answers as it keeps the send's
+  /// id), is no refusal, as an answer the connection lost isn't (S301).
   static Future<T> _sent<T>(Future<T> Function() call) async {
     try {
       return await call();
-    } on wire.AgentException catch (error) {
-      if (error.kind == wire.AgentErrorKind.unavailable) rethrow;
-      throw refusedOf(error);
+    } on RefusedByServer catch (refused, stack) {
+      if (refused.kind != wire.AgentErrorKind.unavailable) rethrow;
+      Error.throwWithStackTrace(refused.answer, stack);
     }
   }
 
@@ -1684,12 +1650,9 @@ final class ServerBackend implements Backend {
     if (sendId == null) return _sent(call);
     try {
       return await call();
-    } on wire.AgentException catch (error) {
-      final refused = refusedOf(error);
-      if (error.kind == wire.AgentErrorKind.unavailable) {
-        throw Unconfirmed(refused);
-      }
-      throw refused;
+    } on RefusedByServer catch (refused) {
+      if (refused.kind != wire.AgentErrorKind.unavailable) rethrow;
+      throw Unconfirmed(refused);
     }
   }
 
@@ -1720,22 +1683,17 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> interrupt(ChatId chat) =>
-      _refusedIn(() async => _api.interrupt(_agentOf(chat)));
+  Future<void> interrupt(ChatId chat) async => _api.interrupt(_agentOf(chat));
 
   /// The server's refusal comes as [Refused], in its words: for a Codex
   /// chat, with no live agent, while a dialog is open, or when Claude's box
   /// holds text typed in its terminal (S57).
   @override
   Future<PulledMessages?> pullQueue(ChatId chat) async {
-    try {
-      return switch (await _api.pullQueue(chat.value)) {
-        final pulled? => pulledMessagesOf(pulled),
-        null => null,
-      };
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    return switch (await _api.pullQueue(chat.value)) {
+      final pulled? => pulledMessagesOf(pulled),
+      null => null,
+    };
   }
 
   /// The first answer counts, from any device: one that comes too late, or
@@ -1748,7 +1706,7 @@ final class ServerBackend implements Backend {
     Approval approval, {
     required bool allow,
   }) async {
-    await _refusedIn(() => _api.answer(approval.id, allow: allow));
+    await _api.answer(approval.id, allow: allow);
   }
 
   /// The server's `agents.sizedTerminal`, opened again after each drop as
@@ -1802,15 +1760,12 @@ final class ServerBackend implements Backend {
                     repaired: _repaired,
                     dropped: TerminalDropped.new,
                     last: (event) => event is TerminalEnded,
-                    transient: (error) =>
-                        error.kind == wire.AgentErrorKind.unavailable,
+                    // hc can't be reached now.
+                    transient: (refused) => refused.passes,
                   ))
             .listen(
               listener.add,
-              onError: (Object error, StackTrace stack) => listener.addError(
-                error is wire.AgentException ? refusedOf(error) : error,
-                stack,
-              ),
+              onError: listener.addError,
               onDone: listener.close,
             );
     listener.onCancel = () async {
@@ -1838,34 +1793,27 @@ final class ServerBackend implements Backend {
   Stream<List<ChatTerminal>> _terminalsOf(
     Stream<wire.TerminalsEvent> Function() watch,
   ) => Stream.multi((listener) {
-    final changes = _watched(watch).listen(
-      (event) {
-        switch (event) {
-          case wire.TerminalsEvent(
-            kind: wire.TerminalsEventKind.snapshot ||
-                wire.TerminalsEventKind.changed,
-            :final terminals?,
-          ):
-            listener.add(List.unmodifiable(terminals.map(chatTerminalOf)));
-          default:
-            return;
-        }
-      },
-      onError: (Object error, StackTrace stack) => listener.addError(
-        error is wire.AgentException ? refusedOf(error) : error,
-        stack,
-      ),
-    );
+    final changes = _watched(watch).listen((event) {
+      switch (event) {
+        case wire.TerminalsEvent(
+          kind: wire.TerminalsEventKind.snapshot ||
+              wire.TerminalsEventKind.changed,
+          :final terminals?,
+        ):
+          listener.add(List.unmodifiable(terminals.map(chatTerminalOf)));
+        default:
+          return;
+      }
+    }, onError: listener.addError);
     listener.onCancel = changes.cancel;
   });
 
   @override
   Future<ChatTerminal> startChatTerminal(ChatId chat) async =>
-      chatTerminalOf(await _refusedIn(() => _api.openTerminal(chat.value)));
+      chatTerminalOf(await _api.openTerminal(chat.value));
 
   @override
-  Future<void> endChatTerminal(String address) =>
-      _refusedIn(() => _api.endTerminal(address));
+  Future<void> endChatTerminal(String address) => _api.endTerminal(address);
 
   @override
   Future<ChatId> launch({
@@ -1949,79 +1897,66 @@ final class ServerBackend implements Backend {
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<List<FilesEntry>> machineFolder(String path) async {
-    try {
-      return [
-        for (final entry in await _api.machineFolder(path)) filesEntryOf(entry),
-      ];
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    return [
+      for (final entry in await _api.machineFolder(path)) filesEntryOf(entry),
+    ];
   }
 
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> rename(ChatId chat, String? name) =>
-      _refusedIn(() => _api.rename(chat.value, name));
+      _api.rename(chat.value, name);
 
   /// Answered once the role waits on its row; the rows name it once its
   /// agent took it.
   @override
   Future<void> setRole(ChatId chat, String? role) async {
-    try {
-      await _api.setRole(chat.value, role);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    await _api.setRole(chat.value, role);
   }
 
   @override
-  Future<void> compact(ChatId chat) =>
-      _refusedIn(() => _api.compact(chat.value));
+  Future<void> compact(ChatId chat) => _api.compact(chat.value);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> setAutoCompact(ChatId chat, {required bool on}) =>
-      _refusedIn(() => _api.setAutoCompact(chat.value, on));
+      _api.setAutoCompact(chat.value, on);
 
   /// Answered once the pause is under way: the rows say the rest (SPEC §21).
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> pause(ChatId chat) => _refusedIn(() => _api.pause(chat.value));
+  Future<void> pause(ChatId chat) => _api.pause(chat.value);
 
   /// Its agent comes with the rows, which name its terminal once it joins.
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> resume(ChatId chat) => _refusedIn(() => _api.resume(chat.value));
+  Future<void> resume(ChatId chat) => _api.resume(chat.value);
 
   /// Answered once the new agent is in, its line coming with the thread;
   /// at once for one that starts fresh at its next rest, its agent's own
   /// work running on, as the agent it returns says (L445). The server's
   /// refusal comes as [Refused], in its words.
   @override
-  Future<bool> startFresh(ChatId chat) => _refusedIn(
-    () async => (await _api.startFresh(chat.value)).freshAtRest ?? false,
-  );
+  Future<bool> startFresh(ChatId chat) async =>
+      (await _api.startFresh(chat.value)).freshAtRest ?? false;
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> undoFresh(ChatId chat) =>
-      _refusedIn(() => _api.undoFresh(chat.value));
+  Future<void> undoFresh(ChatId chat) => _api.undoFresh(chat.value);
 
   /// Answered once its pauses are under way: the rows say the rest. The
   /// server's refusal comes as [Refused], in its words.
   @override
-  Future<void> archive(ChatId chat) =>
-      _refusedIn(() => _api.archive(chat.value));
+  Future<void> archive(ChatId chat) => _api.archive(chat.value);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> reopen(ChatId chat) => _refusedIn(() => _api.reopen(chat.value));
+  Future<void> reopen(ChatId chat) => _api.reopen(chat.value);
 
   /// Answered once it's forgotten: its row goes from the list. The server's
   /// refusal comes as [Refused], in its words.
   @override
-  Future<void> deleteChat(ChatId chat) =>
-      _refusedIn(() => _api.deleteChat(chat.value));
+  Future<void> deleteChat(ChatId chat) => _api.deleteChat(chat.value);
 
   /// Each list the server tells, its snapshot's and each change's alike,
   /// all of it each time, and the last again once the read the watch
@@ -2066,10 +2001,8 @@ final class ServerBackend implements Backend {
     String? name,
     ChatId? coordinator,
   }) async {
-    final start = await _refusedIn(
-      () => _api.bringInFound(
-        bringInRequestOf(agent, name: name, coordinator: coordinator),
-      ),
+    final start = await _api.bringInFound(
+      bringInRequestOf(agent, name: name, coordinator: coordinator),
     );
     return BringInStart(
       chat: ChatId(start.chatId),
@@ -2082,7 +2015,7 @@ final class ServerBackend implements Backend {
   /// [Refused], in its words.
   @override
   Future<void> pauseAll({bool now = false, bool compactFirst = false}) =>
-      _refusedIn(() => _api.pauseAll(now: now, compactFirst: compactFirst));
+      _api.pauseAll(now: now, compactFirst: compactFirst);
 
   @override
   Future<List<ChatId>> resumeAll() async => [
@@ -2101,7 +2034,7 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> setResumesAfterRestart(bool on) =>
-      _refusedIn(() => _api.setResumesAfterRestart(on));
+      _api.setResumesAfterRestart(on);
 
   /// Answered once its row says when: the rows say the rest (S146).
   @override
@@ -2123,10 +2056,9 @@ final class ServerBackend implements Backend {
   Future<void> cancel(ChatId chat, String message) async {
     try {
       await _api.cancel(chat.value, message);
-    } on wire.AgentException catch (error) {
-      throw error.kind == wire.AgentErrorKind.notFound
-          ? NoMessage(saidOf(error))
-          : refusedOf(error);
+    } on RefusedByServer catch (refused) {
+      if (refused.kind != wire.AgentErrorKind.notFound) rethrow;
+      throw NoMessage(refused.reason);
     }
   }
 
@@ -2134,7 +2066,7 @@ final class ServerBackend implements Backend {
   /// them, as the server says on its item too (S766).
   @override
   Future<void> sendAgain(ChatId chat, String message) =>
-      _refusedIn(() => _api.sendAgain(chat.value, message));
+      _api.sendAgain(chat.value, message);
 
   @override
   Future<ChatDraft> setDraft(
@@ -2168,24 +2100,22 @@ final class ServerBackend implements Backend {
     DraftPlace place,
     BoxDraft draft, {
     DraftTyped? typed,
-  }) => _refusedIn(
-    () async => draftOf(
-      await _pictures.naming(
-        () => _api.setBoxDraft(
-          wireDraftPlaceOf(place),
-          draft.text,
-          images: wireDraftImagesOf(draft.images),
-          chips: wireChipsOf(draft.chips) ?? const [],
-          title: draft.title.isEmpty ? null : draft.title,
-          newChat: switch (draft.newChat) {
-            final newChat? => wireNewChatDraftOf(newChat),
-            null => null,
-          },
-          extra: draft.extra,
-          typedAgo: typed?.ago,
-          typedOver: typed?.over,
-          write: wireDraftWriteOf(typed?.write),
-        ),
+  }) async => draftOf(
+    await _pictures.naming(
+      () => _api.setBoxDraft(
+        wireDraftPlaceOf(place),
+        draft.text,
+        images: wireDraftImagesOf(draft.images),
+        chips: wireChipsOf(draft.chips) ?? const [],
+        title: draft.title.isEmpty ? null : draft.title,
+        newChat: switch (draft.newChat) {
+          final newChat? => wireNewChatDraftOf(newChat),
+          null => null,
+        },
+        extra: draft.extra,
+        typedAgo: typed?.ago,
+        typedOver: typed?.over,
+        write: wireDraftWriteOf(typed?.write),
       ),
     ),
   );
@@ -2194,10 +2124,10 @@ final class ServerBackend implements Backend {
   Future<String?> putUpImage(YourImage image) async {
     try {
       return await _pictures.putUp(image);
-    } on wire.AgentException catch (error) {
+    } on RefusedByServer catch (refused) {
       throw Refused(
-        saidOf(error),
-        passes: error.kind != wire.AgentErrorKind.invalid,
+        refused.reason,
+        passes: refused.kind != wire.AgentErrorKind.invalid,
       );
     }
   }
@@ -2232,21 +2162,21 @@ final class ServerBackend implements Backend {
   /// twice: it ends without its last word then, and whoever asked asks again.
   @override
   Stream<ChatFound> findInChat(ChatId chat, String words) =>
-      _refusedOn(_api.findInChat(chat.value, words)).map(chatFoundOf);
+      _api.findInChat(chat.value, words).map(chatFoundOf);
 
   /// A server from before S836, as a phone newer than its PC meets, looks in
   /// none: Find goes on by the chats' rows alone.
   @override
-  Stream<MessagesFound> findInMessages(String words) =>
-      _refusedOn(_api.findInMessages(words))
-          .map(messagesFoundOf)
-          .transform(
-            StreamTransformer.fromHandlers(
-              handleError: (error, stack, sink) => error is ServerLacks
-                  ? sink.add(const MessagesFound(done: true))
-                  : sink.addError(error, stack),
-            ),
-          );
+  Stream<MessagesFound> findInMessages(String words) => _api
+      .findInMessages(words)
+      .map(messagesFoundOf)
+      .transform(
+        StreamTransformer.fromHandlers(
+          handleError: (error, stack, sink) => error is ServerLacks
+              ? sink.add(const MessagesFound(done: true))
+              : sink.addError(error, stack),
+        ),
+      );
 
   @override
   Future<ChatMap> chatMap(ChatId chat) async =>
@@ -2577,9 +2507,8 @@ final class ServerBackend implements Backend {
   /// it at another model; else by its name. The server's refusal comes as
   /// [Refused], in its words.
   @override
-  Future<void> pick(ChatId chat, RunsOn runsOn) => _refusedIn(
-    () => _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort),
-  );
+  Future<void> pick(ChatId chat, RunsOn runsOn) =>
+      _api.pick(chat.value, runsOn.id ?? runsOn.model, runsOn.effort);
 
   /// Asked only of a server whose agents take a chat over
   /// ([AgentCan.takesOver]; S656): agents.pickAgent. What [next] leaves
@@ -2588,24 +2517,20 @@ final class ServerBackend implements Backend {
   /// words.
   @override
   Future<void> pickAgent(ChatId chat, NextAgent next) =>
-      _refusedIn(() => _api.pickAgent(chat.value, wireNextAgentOf(next)));
+      _api.pickAgent(chat.value, wireNextAgentOf(next));
 
   /// By its id in the server's store, Main's none (S221); answered once
   /// the chat's row carries the pick. A refusal, as for a subscription with
   /// no week left, is in the server's words.
   @override
   Future<void> pickSubscription(ChatId chat, Subscription subscription) async {
-    try {
-      await _api.pickSubscription(chat.value, subscription.id);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    await _api.pickSubscription(chat.value, subscription.id);
   }
 
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> pinSubscription(ChatId chat, {required bool pinned}) =>
-      _refusedIn(() => _api.pinSubscription(chat.value, pinned));
+      _api.pinSubscription(chat.value, pinned);
 
   @override
   Future<List<Role>> roles({ProjectId? project}) async => [
@@ -2626,9 +2551,9 @@ final class ServerBackend implements Backend {
   static Future<T> _overWhatWasRead<T>(Future<T> Function() save) async {
     try {
       return await save();
-    } on wire.AgentException catch (error) {
-      if (error.kind != wire.AgentErrorKind.changed) rethrow;
-      throw FileChanged(saidOf(error));
+    } on RefusedByServer catch (refused) {
+      if (refused.kind != wire.AgentErrorKind.changed) rethrow;
+      throw FileChanged(refused.reason);
     }
   }
 
@@ -2702,17 +2627,16 @@ final class ServerBackend implements Backend {
     String name,
     TemplatePlace place,
   ) async => teamTemplateOf(
-    await _refusedIn(
-      () => _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
-    ),
+    await _api.saveTeamFrom(coordinator.value, name, wirePlaceOf(place)),
   );
 
   @override
   Future<ChatId> startTeam(String folder, TeamTemplate team) async {
     // Its coordinator's chat named as the sheet named it (S108).
-    final coordinator = await _refusedIn(
-      () =>
-          _api.startTeam(folder, wireTeamOf(team), name: team.coordinator.name),
+    final coordinator = await _api.startTeam(
+      folder,
+      wireTeamOf(team),
+      name: team.coordinator.name,
     );
     // As a launch's, until the rows list it.
     if (!_rows.containsKey(coordinator.chatId)) {
@@ -2922,8 +2846,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _taken(
-    () => _pictures.sent(
+  }) async => _madeInDecision(
+    await _pictures.sent(
       images,
       (images) => _api.note(
         id.value,
@@ -2955,8 +2879,8 @@ final class ServerBackend implements Backend {
     bool withNotes = false,
     String? sendId,
     DraftPlace? box,
-  }) => _taken(
-    () => _pictures.sent(
+  }) async => _madeInDecision(
+    await _pictures.sent(
       images,
       (images) => _api.answerDecision(
         id.value,
@@ -2975,7 +2899,7 @@ final class ServerBackend implements Backend {
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> deleteDecisionNote(DecisionId id, String note) =>
-      _refusedIn(() => _api.deleteDecisionNote(id.value, note));
+      _api.deleteDecisionNote(id.value, note);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -2987,8 +2911,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _taken(
-    () => _pictures.sent(
+  }) async => _madeInDecision(
+    await _pictures.sent(
       images,
       (images) => _api.editDecisionNote(
         id.value,
@@ -3128,12 +3052,7 @@ final class ServerBackend implements Backend {
   /// words.
   @override
   Future<Uint8List> agentPageFile(PageId id, int version, String path) async {
-    final ByteData bytes;
-    try {
-      bytes = await _api.pageFile(id.value, version, path);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final bytes = await _api.pageFile(id.value, version, path);
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
@@ -3155,7 +3074,7 @@ final class ServerBackend implements Backend {
   ) async {
     final wire.PageFilePart? part;
     try {
-      part = await _refusedIn(call);
+      part = await call();
     } on ServerLacks {
       return null;
     }
@@ -3174,7 +3093,7 @@ final class ServerBackend implements Backend {
     required int from,
     required int to,
     required bool item,
-  }) => _refusedIn(() => _api.pageBlock(markdown, from, to, item));
+  }) => _api.pageBlock(markdown, from, to, item);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -3183,9 +3102,7 @@ final class ServerBackend implements Backend {
     required int version,
     required List<MarkdownEdit> changes,
   }) async => _markdownSavedOf(
-    await _refusedIn(
-      () => _api.savePage(id.value, version, _wireChangesOf(changes)),
-    ),
+    await _api.savePage(id.value, version, _wireChangesOf(changes)),
   );
 
   /// [changes] as the server takes them.
@@ -3253,8 +3170,8 @@ final class ServerBackend implements Backend {
     QuotedWords? quoted,
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.notePage(
         id.value,
@@ -3284,8 +3201,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.writePage(
         id.value,
@@ -3306,29 +3223,31 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> resolvePageNote(PageId id, String note, {String? sendId}) =>
-      _takenOnPage(() => _api.resolvePageNote(id.value, note, sendId: sendId));
+  Future<PageEntry> resolvePageNote(
+    PageId id,
+    String note, {
+    String? sendId,
+  }) async =>
+      _madeOnPage(await _api.resolvePageNote(id.value, note, sendId: sendId));
 
   @override
-  Future<void> setPageNotes(PageId id, PageNotes notes) => _refusedIn(
-    () => _api.setPageNotes(id.value, switch (notes) {
-      PageNotes.together => wire.PageNotes.together,
-      PageNotes.atOnce => wire.PageNotes.atOnce,
-    }),
-  );
+  Future<void> setPageNotes(PageId id, PageNotes notes) =>
+      _api.setPageNotes(id.value, switch (notes) {
+        PageNotes.together => wire.PageNotes.together,
+        PageNotes.atOnce => wire.PageNotes.atOnce,
+      });
 
   @override
   Future<void> setNotesLine(PageId id, String line) =>
-      _refusedIn(() => _api.setNotesLine(id.value, line));
+      _api.setNotesLine(id.value, line);
 
   @override
-  Future<void> sendPageNotes(PageId id) =>
-      _refusedIn(() => _api.sendPageNotes(id.value));
+  Future<void> sendPageNotes(PageId id) => _api.sendPageNotes(id.value);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<void> deletePageNote(PageId id, String note) =>
-      _refusedIn(() => _api.deletePageNote(id.value, note));
+      _api.deletePageNote(id.value, note);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -3340,8 +3259,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.editPageNote(
         id.value,
@@ -3366,12 +3285,7 @@ final class ServerBackend implements Backend {
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<PageId> openReview(ChatId chat) async {
-    final wire.Page row;
-    try {
-      row = await _api.openReview(chat.value);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final row = await _api.openReview(chat.value);
     return PageId(
       row.id ?? (throw StateError('the server opened a review with no id')),
     );
@@ -3935,43 +3849,36 @@ final class ServerBackend implements Backend {
   });
 
   @override
-  Future<List<RepositoryPulls>> openPulls(ProjectId project) => _refusedIn(
-    () async => [
-      for (final each in await _api.openPulls(project.value))
-        RepositoryPulls(each.repository, open: each.open),
-    ],
-  );
+  Future<List<RepositoryPulls>> openPulls(ProjectId project) async => [
+    for (final each in await _api.openPulls(project.value))
+      RepositoryPulls(each.repository, open: each.open),
+  ];
 
   @override
-  Future<Project> pickGitHub(ProjectId project, String repository) =>
-      _refusedIn(
-        () async =>
-            projectOfView(await _api.pickGitHub(project.value, repository)),
-      );
+  Future<Project> pickGitHub(ProjectId project, String repository) async =>
+      projectOfView(await _api.pickGitHub(project.value, repository));
 
   @override
   Future<void> pinPullRequest(
     ProjectId project,
     int number, {
     required bool pinned,
-  }) => _refusedIn(() => _api.pinPullRequest(project.value, number, pinned));
+  }) => _api.pinPullRequest(project.value, number, pinned);
 
   @override
   Future<void> ignorePullRequest(
     ProjectId project,
     int number, {
     required bool ignored,
-  }) =>
-      _refusedIn(() => _api.ignorePullRequest(project.value, number, ignored));
+  }) => _api.ignorePullRequest(project.value, number, ignored);
 
   @override
-  Future<AgentPage> openPull(ProjectId project, int number) => _refusedIn(
-    () async => _givenPageOf(await _api.openPull(project.value, number)),
-  );
+  Future<AgentPage> openPull(ProjectId project, int number) async =>
+      _givenPageOf(await _api.openPull(project.value, number));
 
   @override
   Future<void> setReviewAsk(PageId page, String ask) =>
-      _refusedIn(() => _api.setReviewAsk(page.value, ask));
+      _api.setReviewAsk(page.value, ask);
 
   @override
   Future<AgentPage> giveReview(
@@ -3982,17 +3889,15 @@ final class ServerBackend implements Backend {
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
-  }) => _refusedIn(
-    () async => _givenPageOf(
-      await _api.giveReview(
-        page.value,
-        chat.value,
-        ask,
-        chips: wireChipsOf(chips),
-        keepAsk: keepAsk,
-        sendId: sendId,
-        box: _boxOf(box),
-      ),
+  }) async => _givenPageOf(
+    await _api.giveReview(
+      page.value,
+      chat.value,
+      ask,
+      chips: wireChipsOf(chips),
+      keepAsk: keepAsk,
+      sendId: sendId,
+      box: _boxOf(box),
     ),
   );
 
@@ -4009,7 +3914,7 @@ final class ServerBackend implements Backend {
     bool keepAsk = true,
     String? sendId,
     DraftPlace? box,
-  }) => _refusedIn(() async {
+  }) async {
     // The server sets its folder, its name and its message, from the ask
     // as the box has it (S567).
     final agent = await _api.startReviewer(
@@ -4030,12 +3935,11 @@ final class ServerBackend implements Backend {
     );
     if (!_rows.containsKey(agent.chatId)) _launched[agent.chatId] = agent.id;
     return ChatId(agent.chatId);
-  });
+  }
 
   @override
-  Future<AgentPage> takeReviewBack(PageId page) => _refusedIn(
-    () async => _givenPageOf(await _api.takeReviewBack(page.value)),
-  );
+  Future<AgentPage> takeReviewBack(PageId page) async =>
+      _givenPageOf(await _api.takeReviewBack(page.value));
 
   /// The page a review's call answers with, as the app lists it.
   static AgentPage _givenPageOf(wire.Page row) =>
@@ -4064,23 +3968,19 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> addCollaborator(ProjectId project, String login) =>
-      _refusedIn(() => _api.addCollaborator(project.value, login));
+      _api.addCollaborator(project.value, login);
 
   @override
   Future<void> removeCollaborator(ProjectId project, String login) =>
-      _refusedIn(() => _api.removeCollaborator(project.value, login));
+      _api.removeCollaborator(project.value, login);
 
   @override
-  Stream<List<Routine>> watchRoutines(ProjectId? project) =>
-      _keyedRows(
-        _watched(() => _api.watchRoutines(project?.value)),
-        keyOf: (Routine routine) => routine.id,
-        moveOf: _routineMoveOf,
-        told: (rows, {required read, repository}) => rows,
-      ).handleError(
-        (Object error) => throw refusedOf(error as wire.AgentException),
-        test: (error) => error is wire.AgentException,
-      );
+  Stream<List<Routine>> watchRoutines(ProjectId? project) => _keyedRows(
+    _watched(() => _api.watchRoutines(project?.value)),
+    keyOf: (Routine routine) => routine.id,
+    moveOf: _routineMoveOf,
+    told: (rows, {required read, repository}) => rows,
+  );
 
   /// The server's `routines.watchWith` (S745), opened again as it drops;
   /// null once from a server from before it.
@@ -4122,15 +4022,15 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> setRoutineActive(RoutineId routine, {required bool active}) =>
-      _refusedIn(() => _api.setRoutineActive(routine.value, active));
+      _api.setRoutineActive(routine.value, active);
 
   @override
   Future<void> deleteRoutine(RoutineId routine) =>
-      _refusedIn(() => _api.deleteRoutine(routine.value));
+      _api.deleteRoutine(routine.value);
 
   @override
   Future<void> undeleteRoutine(RoutineId routine) =>
-      _refusedIn(() => _api.undeleteRoutine(routine.value));
+      _api.undeleteRoutine(routine.value);
 
   /// By their numbers, as [_keyedRows] holds them (S579), with each tab's
   /// look and the copy's reach of GitHub ([_CopyReach]) beside them, as the
@@ -4201,9 +4101,7 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> lookedAtIssues(ProjectId project, IssueTab tab, DateTime upTo) =>
-      _refusedIn(
-        () => _api.lookedAtIssues(project.value, wireIssueTabOf(tab), upTo),
-      );
+      _api.lookedAtIssues(project.value, wireIssueTabOf(tab), upTo);
 
   /// Each where the server told, the latest first; one of a place the app
   /// doesn't know is passed by.
@@ -4212,14 +4110,14 @@ final class ServerBackend implements Backend {
     ProjectId project,
     IssueTab tab,
     String words,
-  ) => _refusedIn(() async {
+  ) async {
     final found = await _api.findIssues(
       project.value,
       wireIssueTabOf(tab),
       words,
     );
     return List.unmodifiable([for (final one in found) ?issueFoundOf(one)]);
-  });
+  }
 
   @override
   Future<void> giveIssue(
@@ -4230,16 +4128,14 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _refusedIn(
-    () => _api.giveIssue(
-      project.value,
-      number,
-      chat.value,
-      ask,
-      chips: wireChipsOf(chips),
-      sendId: sendId,
-      box: _boxOf(box),
-    ),
+  }) => _api.giveIssue(
+    project.value,
+    number,
+    chat.value,
+    ask,
+    chips: wireChipsOf(chips),
+    sendId: sendId,
+    box: _boxOf(box),
   );
 
   /// The new chat comes on the chats' watch, and the issue's link to it on
@@ -4258,40 +4154,38 @@ final class ServerBackend implements Backend {
     IssueFirstNote? note,
     String? sendId,
     DraftPlace? box,
-  }) => _refusedIn(
-    // The server sets its folder, its name and its message, from the ask
-    // as the box has it (S579).
-    () => _pictures.sent(
-      note?.images ?? const [],
-      (images) => _api.startIssueCoordinator(
-        project.value,
-        number,
-        wire.LaunchRequest(
-          kind: wireKindOf(kind),
-          cwd: '',
-          task: ask,
-          chips: wireChipsOf(chips),
-          avatarSeed: seed,
-          role: role,
-          model: model,
-          effort: effort,
-        ),
-        element: note?.path,
-        text: note?.words,
-        words: wireQuotedOf(note?.quoted),
-        images: _noneOf(images),
-        chips: wireChipsOf(note?.chips ?? const []),
-        draft: note?.drafts,
-        sendId: sendId,
-        box: _boxOf(box),
-        takes: _takes(box),
+  }) => _pictures.sent(
+    note?.images ?? const [],
+    (images) => _api.startIssueCoordinator(
+      project.value,
+      number,
+      // The server sets its folder, its name and its message, from the ask as
+      // the box has it (S579).
+      wire.LaunchRequest(
+        kind: wireKindOf(kind),
+        cwd: '',
+        task: ask,
+        chips: wireChipsOf(chips),
+        avatarSeed: seed,
+        role: role,
+        model: model,
+        effort: effort,
       ),
+      element: note?.path,
+      text: note?.words,
+      words: wireQuotedOf(note?.quoted),
+      images: _noneOf(images),
+      chips: wireChipsOf(note?.chips ?? const []),
+      draft: note?.drafts,
+      sendId: sendId,
+      box: _boxOf(box),
+      takes: _takes(box),
     ),
   );
 
   @override
   Future<void> takeIssueBack(ProjectId project, int number) =>
-      _refusedIn(() => _api.takeIssueBack(project.value, number));
+      _api.takeIssueBack(project.value, number);
 
   /// The issue's glance as the server reads it from GitHub, then again as
   /// it or your reply moves (S569). After a drop, the server's watch gives
@@ -4306,15 +4200,11 @@ final class ServerBackend implements Backend {
     int number,
     String words, {
     bool joins = false,
-  }) => _refusedIn(
-    () => _api.replyToIssue(project.value, number, words, joins: joins),
-  );
+  }) => _api.replyToIssue(project.value, number, words, joins: joins);
 
   @override
   Future<IssuePostSheet> issuePostSheet(ProjectId project, int number) async =>
-      issuePostSheetOf(
-        await _refusedIn(() => _api.issuePostSheet(project.value, number)),
-      );
+      issuePostSheetOf(await _api.issuePostSheet(project.value, number));
 
   /// Answered once GitHub took it, or refused it in GitHub's words or the
   /// server's (S569).
@@ -4323,13 +4213,13 @@ final class ServerBackend implements Backend {
     ProjectId project,
     int number, {
     required String words,
-  }) => _refusedIn(() => _api.postIssueReply(project.value, number, words));
+  }) => _api.postIssueReply(project.value, number, words);
 
   /// A server from before S591 keeps no place in an issue.
   @override
   Future<void> seenIssue(ProjectId project, int number, int upTo) async {
     try {
-      await _refusedIn(() => _api.seenIssue(project.value, number, upTo));
+      await _api.seenIssue(project.value, number, upTo);
     } on ServerLacks {
       return;
     }
@@ -4337,9 +4227,7 @@ final class ServerBackend implements Backend {
 
   @override
   Future<AgentPage> openIssue(ProjectId project, int number) async =>
-      agentPageOf(
-        await _refusedIn(() => _api.openIssue(project.value, number)),
-      ) ??
+      agentPageOf(await _api.openIssue(project.value, number)) ??
       (throw StateError("the server gave an issue's page with no id"));
 
   @override
@@ -4355,8 +4243,8 @@ final class ServerBackend implements Backend {
     bool drafts = false,
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.noteToIssue(
         project.value,
@@ -4387,20 +4275,18 @@ final class ServerBackend implements Backend {
     String? extra,
     DraftTyped? typed,
   }) async => draftOf(
-    await _refusedIn(
-      () => _api.setIssueDraft(
-        project.value,
-        number,
-        text,
-        note: note,
-        repository: repository,
-        images: wireDraftImagesOf(images),
-        chips: wireChipsOf(chips) ?? const [],
-        extra: extra,
-        typedAgo: typed?.ago,
-        typedOver: typed?.over,
-        write: wireDraftWriteOf(typed?.write),
-      ),
+    await _api.setIssueDraft(
+      project.value,
+      number,
+      text,
+      note: note,
+      repository: repository,
+      images: wireDraftImagesOf(images),
+      chips: wireChipsOf(chips) ?? const [],
+      extra: extra,
+      typedAgo: typed?.ago,
+      typedOver: typed?.over,
+      write: wireDraftWriteOf(typed?.write),
     ),
   );
 
@@ -4413,8 +4299,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.askIssueDraft(
+  }) async => _madeOnPage(
+    await _api.askIssueDraft(
       project.value,
       number,
       note,
@@ -4452,16 +4338,15 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<String> dropUnposted(String key) =>
-      _refusedIn(() => _api.dropUnposted(key));
+  Future<String> dropUnposted(String key) => _api.dropUnposted(key);
 
   /// A server from before A670 discards it, with nothing to bring it back by.
   @override
   Future<String?> dropDraft(PageId page, String note) async {
     try {
-      return await _refusedIn(() => _api.dropDraft(page.value, note));
+      return await _api.dropDraft(page.value, note);
     } on ServerLacks {
-      await _refusedIn(() => _api.discardDraft(page.value, note));
+      await _api.discardDraft(page.value, note);
       return null;
     }
   }
@@ -4470,20 +4355,19 @@ final class ServerBackend implements Backend {
   @override
   Future<String?> dropIssueReply(ProjectId project, int number) async {
     try {
-      return await _refusedIn(() => _api.dropIssueReply(project.value, number));
+      return await _api.dropIssueReply(project.value, number);
     } on ServerLacks {
-      await _refusedIn(() => _api.discardIssueReply(project.value, number));
+      await _api.discardIssueReply(project.value, number);
       return null;
     }
   }
 
   @override
-  Future<void> restoreUnposted(String dropped) =>
-      _refusedIn(() => _api.restoreUnposted(dropped));
+  Future<void> restoreUnposted(String dropped) => _api.restoreUnposted(dropped);
 
   @override
   Future<void> keepIssueBox(ProjectId project, int number) =>
-      _refusedIn(() => _api.replyFromBox(project.value, number));
+      _api.replyFromBox(project.value, number);
 
   /// By their keys, as [_keyedRows] holds them (S159); a row of a kind the
   /// server adds later changes nothing.
@@ -4566,15 +4450,15 @@ final class ServerBackend implements Backend {
 
   @override
   Future<void> markReview(PageId page, List<String> changes, bool marked) =>
-      _refusedIn(() => _api.markReview(page.value, changes, marked));
+      _api.markReview(page.value, changes, marked);
 
   @override
   Future<void> markReviewFile(PageId page, String path, bool marked) =>
-      _refusedIn(() => _api.markReviewFile(page.value, path, marked));
+      _api.markReviewFile(page.value, path, marked);
 
   @override
   Future<void> markReviewCommit(PageId page, String sha, bool marked) =>
-      _refusedIn(() => _api.markReviewCommit(page.value, sha, marked));
+      _api.markReviewCommit(page.value, sha, marked);
 
   @override
   Future<ReviewTests> reviewTests(PageId page) async =>
@@ -4586,7 +4470,7 @@ final class ServerBackend implements Backend {
     String path,
     List<String> calls,
     bool marked,
-  ) => _refusedIn(() => _api.markReviewTests(page.value, path, calls, marked));
+  ) => _api.markReviewTests(page.value, path, calls, marked);
 
   @override
   Future<void> seeReview(
@@ -4739,8 +4623,8 @@ final class ServerBackend implements Backend {
     String words, {
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.askReviewSummary(
+  }) async => _madeOnPage(
+    await _api.askReviewSummary(
       page.value,
       words,
       sendId: sendId,
@@ -4759,8 +4643,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.noteOnGitHub(
         page.value,
@@ -4784,8 +4668,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.askDraft(
+  }) async => _madeOnPage(
+    await _api.askDraft(
       page.value,
       note,
       words,
@@ -4803,8 +4687,8 @@ final class ServerBackend implements Backend {
     String words, {
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.editDraft(
+  }) async => _madeOnPage(
+    await _api.editDraft(
       page.value,
       note,
       words,
@@ -4815,13 +4699,17 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> makeItTheDraft(PageId page, String answer) =>
-      _takenOnPage(() => _api.makeDraft(page.value, answer));
+  Future<PageEntry> makeItTheDraft(PageId page, String answer) async =>
+      _madeOnPage(await _api.makeDraft(page.value, answer));
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<PageEntry> resolveHere(PageId page, int thread, {String? sendId}) =>
-      _takenOnPage(() => _api.resolveHere(page.value, thread, sendId: sendId));
+  Future<PageEntry> resolveHere(
+    PageId page,
+    int thread, {
+    String? sendId,
+  }) async =>
+      _madeOnPage(await _api.resolveHere(page.value, thread, sendId: sendId));
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -4831,8 +4719,8 @@ final class ServerBackend implements Backend {
     String words, {
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.commentOnGitHub(
+  }) async => _madeOnPage(
+    await _api.commentOnGitHub(
       page.value,
       thread,
       words,
@@ -4850,8 +4738,8 @@ final class ServerBackend implements Backend {
     String words, {
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.commentOnLines(
+  }) async => _madeOnPage(
+    await _api.commentOnLines(
       page.value,
       path,
       address,
@@ -4871,8 +4759,8 @@ final class ServerBackend implements Backend {
     String words, {
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _api.commentOnLinesNow(
+  }) async => _madeOnPage(
+    await _api.commentOnLinesNow(
       page.value,
       path,
       address,
@@ -4893,8 +4781,8 @@ final class ServerBackend implements Backend {
     List<MessageChip> chips = const [],
     String? sendId,
     DraftPlace? box,
-  }) => _takenOnPage(
-    () => _pictures.sent(
+  }) async => _madeOnPage(
+    await _pictures.sent(
       images,
       (images) => _api.draftOnLines(
         page.value,
@@ -4911,24 +4799,21 @@ final class ServerBackend implements Backend {
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<void> setReviewBox(PageId page, ReviewBox box) => _refusedIn(
-    () => _api.setReviewBox(page.value, switch (box) {
-      ReviewBox.note => wire.ReviewBox.note,
-      ReviewBox.comment => wire.ReviewBox.comment,
-    }),
-  );
+  Future<void> setReviewBox(PageId page, ReviewBox box) =>
+      _api.setReviewBox(page.value, switch (box) {
+        ReviewBox.note => wire.ReviewBox.note,
+        ReviewBox.comment => wire.ReviewBox.comment,
+      });
 
   @override
   Future<void> preparePackagesAgain(PageId page) =>
-      _refusedIn(() => _api.prepareAgain(page.value));
+      _api.prepareAgain(page.value);
 
   /// The server's refusal, as GitHub off or unread, comes as [Refused], in
   /// its words.
   @override
   Future<ReviewPostSheet> reviewPostSheet(PageId page) async =>
-      reviewPostSheetOf(
-        await _refusedIn(() => _api.reviewPostSheet(page.value)),
-      );
+      reviewPostSheetOf(await _api.reviewPostSheet(page.value));
 
   /// The server's refusal, as a sheet that moved since [stamp] or a part
   /// GitHub didn't take, comes as [Refused], in its words.
@@ -4940,14 +4825,12 @@ final class ServerBackend implements Backend {
     required String stamp,
     DraftPlace? box,
   }) async => reviewPostedOf(
-    await _refusedIn(
-      () => _api.postReview(
-        page.value,
-        wireVerdictOf(verdict),
-        summary,
-        stamp,
-        box: _boxOf(box),
-      ),
+    await _api.postReview(
+      page.value,
+      wireVerdictOf(verdict),
+      summary,
+      stamp,
+      box: _boxOf(box),
     ),
   );
 
@@ -5041,23 +4924,18 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
   }) async {
-    final wire.StateEntry entry;
-    try {
-      entry = await _pictures.sent(
-        images,
-        (images) => _api.askState(
-          chat.value,
-          block,
-          text,
-          images: _noneOf(images),
-          chips: wireChipsOf(chips),
-          sendId: sendId,
-          box: _boxOf(box),
-        ),
-      );
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
+    final entry = await _pictures.sent(
+      images,
+      (images) => _api.askState(
+        chat.value,
+        block,
+        text,
+        images: _noneOf(images),
+        chips: wireChipsOf(chips),
+        sendId: sendId,
+        box: _boxOf(box),
+      ),
+    );
     return stateEntryOf(entry) ??
         (throw StateError('the server made an entry the app has no kind for'));
   }
@@ -5135,7 +5013,7 @@ final class ServerBackend implements Backend {
     );
     // Under an id, one that can go again ([_sentUnder]); an answer the
     // connection lost goes again as it is.
-    if (sendId == null) return _thread(start);
+    if (sendId == null) return chatThreadOf(await start());
     return chatThreadOf(await _sentUnder(sendId, start));
   }
 
@@ -5167,49 +5045,29 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<ChatThread> resolveThread(ChatThreadId thread, {String? sendId}) =>
-      sendId == null
-      ? _thread(() => _api.resolveThread(thread.value))
-      : _sent(
-          () => _api.resolveThread(thread.value, sendId: sendId),
-        ).then(chatThreadOf);
+  Future<ChatThread> resolveThread(
+    ChatThreadId thread, {
+    String? sendId,
+  }) async => chatThreadOf(
+    sendId == null
+        ? await _api.resolveThread(thread.value)
+        : await _sent(() => _api.resolveThread(thread.value, sendId: sendId)),
+  );
 
   @override
-  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo}) =>
-      _thread(() => _api.readThread(thread.value, upTo: upTo?.toUtc()));
+  Future<ChatThread> readThread(ChatThreadId thread, {DateTime? upTo}) async =>
+      chatThreadOf(await _api.readThread(thread.value, upTo: upTo?.toUtc()));
 
   /// The server's refusal comes as [Refused], in its words.
   @override
-  Future<ChatThread> retitleThread(ChatThreadId thread, String? title) =>
-      _thread(() => _api.retitleThread(thread.value, title ?? ''));
-
-  /// The thread [call] gives back, its refusal as [Refused].
-  static Future<ChatThread> _thread(
-    Future<wire.ChatThread> Function() call,
-  ) async {
-    try {
-      return chatThreadOf(await call());
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
-  }
-
-  /// Each call the server refuses comes as [Refused], in its words.
-  static Future<T> _files<T>(Future<T> Function() call) async {
-    try {
-      return await call();
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
-  }
+  Future<ChatThread> retitleThread(ChatThreadId thread, String? title) async =>
+      chatThreadOf(await _api.retitleThread(thread.value, title ?? ''));
 
   @override
-  Future<List<FilesWorktree>> filesWorktrees(ProjectId project) => _files(
-    () async => [
-      for (final worktree in await _api.filesWorktrees(project.value))
-        filesWorktreeOf(worktree),
-    ],
-  );
+  Future<List<FilesWorktree>> filesWorktrees(ProjectId project) async => [
+    for (final worktree in await _api.filesWorktrees(project.value))
+      filesWorktreeOf(worktree),
+  ];
 
   /// Null from a server before S792, which can't tell.
   @override
@@ -5217,7 +5075,7 @@ final class ServerBackend implements Backend {
     ProjectId project,
     String worktree,
     String path,
-  ) => _files(() async {
+  ) async {
     try {
       return switch (await _api.filesWriter(project.value, worktree, path)) {
         final chat? => (chat: ChatId(chat)),
@@ -5226,7 +5084,7 @@ final class ServerBackend implements Backend {
     } on ServerLacks {
       return null;
     }
-  });
+  }
 
   /// Each whole tree the server sends, after a drop its next first; a kind
   /// of event the app doesn't know yet changes nothing.
@@ -5269,7 +5127,7 @@ final class ServerBackend implements Backend {
   Future<List<Map<String, NamedFile>>?> filesNamed(
     ChatId chat,
     List<TextNaming> texts,
-  ) => _files(() async {
+  ) async {
     final List<wire.NamedFile> told;
     try {
       told = await _api.filesNamed(chat.value, [
@@ -5283,17 +5141,14 @@ final class ServerBackend implements Backend {
       named[each.text][each.words] = namedFileOf(each);
     }
     return named;
-  });
+  }
 
   @override
   Future<FilesFile> filesFile(
     ProjectId project,
     String worktree,
     String path,
-  ) => _files(
-    () async =>
-        filesFileOf(await _api.filesFile(project.value, worktree, path)),
-  );
+  ) async => filesFileOf(await _api.filesFile(project.value, worktree, path));
 
   @override
   Future<FilesCodeRead> filesCode(
@@ -5301,7 +5156,7 @@ final class ServerBackend implements Backend {
     String worktree,
     String path,
     String hash,
-  ) => _files(() async {
+  ) async {
     final code = await _api.filesCode(project.value, worktree, path, hash);
     if (code == null) return noFilesCode;
     return (
@@ -5309,7 +5164,7 @@ final class ServerBackend implements Backend {
       symbols: codeSymbolsOf(code.symbols),
       lacks: codePartsOf(code.lacks),
     );
-  });
+  }
 
   @override
   Future<List<CodePlace>> filesPlaces(
@@ -5318,18 +5173,16 @@ final class ServerBackend implements Backend {
     String path,
     int line,
     int start,
-  ) => _files(
-    () async => [
-      for (final place in await _api.filesPlaces(
-        project.value,
-        worktree,
-        path,
-        line,
-        start,
-      ))
-        codePlaceOf(place),
-    ],
-  );
+  ) async => [
+    for (final place in await _api.filesPlaces(
+      project.value,
+      worktree,
+      path,
+      line,
+      start,
+    ))
+      codePlaceOf(place),
+  ];
 
   @override
   Future<CodeBlame?> filesBlame(
@@ -5337,13 +5190,11 @@ final class ServerBackend implements Backend {
     String worktree,
     String path,
     String hash,
-  ) => _files(
-    () async =>
-        switch (await _api.filesBlame(project.value, worktree, path, hash)) {
-          final blame? => codeBlameOf(blame),
-          null => null,
-        },
-  );
+  ) async =>
+      switch (await _api.filesBlame(project.value, worktree, path, hash)) {
+        final blame? => codeBlameOf(blame),
+        null => null,
+      };
 
   @override
   Future<String?> filesHover(
@@ -5352,8 +5203,7 @@ final class ServerBackend implements Backend {
     String path,
     int line,
     int start,
-  ) =>
-      _files(() => _api.filesHover(project.value, worktree, path, line, start));
+  ) => _api.filesHover(project.value, worktree, path, line, start);
 
   @override
   Future<List<ReviewDefinition>> filesDefinition(
@@ -5362,18 +5212,16 @@ final class ServerBackend implements Backend {
     String path,
     int line,
     int start,
-  ) => _files(
-    () async => [
-      for (final place in await _api.filesDefinition(
-        project.value,
-        worktree,
-        path,
-        line,
-        start,
-      ))
-        reviewPlaceOf(place),
-    ],
-  );
+  ) async => [
+    for (final place in await _api.filesDefinition(
+      project.value,
+      worktree,
+      path,
+      line,
+      start,
+    ))
+      reviewPlaceOf(place),
+  ];
 
   @override
   Future<List<CodeUse>> filesUses(
@@ -5383,15 +5231,13 @@ final class ServerBackend implements Backend {
     String path,
     int line,
     int start,
-  ) => _files(
-    () async => [
-      for (final place in await switch (uses) {
-        CodeUses.usages => _api.filesUsages,
-        CodeUses.implementations => _api.filesImplementations,
-      }(project.value, worktree, path, line, start))
-        codeUseOf(place),
-    ],
-  );
+  ) async => [
+    for (final place in await switch (uses) {
+      CodeUses.usages => _api.filesUsages,
+      CodeUses.implementations => _api.filesImplementations,
+    }(project.value, worktree, path, line, start))
+      codeUseOf(place),
+  ];
 
   /// By name and by words at once.
   @override
@@ -5399,7 +5245,7 @@ final class ServerBackend implements Backend {
     ProjectId project,
     String worktree,
     String words,
-  ) => _files(() async {
+  ) async {
     final (names, lines) = await (
       _api.filesFindByName(project.value, worktree, words),
       _api.filesFindWords(project.value, worktree, words),
@@ -5412,27 +5258,23 @@ final class ServerBackend implements Backend {
       lines: found,
       moreLines: moreLines,
     );
-  });
+  }
 
   @override
   Future<FilesNamesFound> reviewFindNames(
     PageId page,
     String folder,
     String words,
-  ) => _files(
-    () async =>
-        _namesOf(await _api.filesFindByNameInReview(page.value, folder, words)),
-  );
+  ) async =>
+      _namesOf(await _api.filesFindByNameInReview(page.value, folder, words));
 
   @override
   Future<FilesLinesFound> reviewFindLines(
     PageId page,
     String folder,
     String words,
-  ) => _files(
-    () async =>
-        _linesOf(await _api.filesFindWordsInReview(page.value, folder, words)),
-  );
+  ) async =>
+      _linesOf(await _api.filesFindWordsInReview(page.value, folder, words));
 
   /// The files Find found by name, as the app reads them.
   static FilesNamesFound _namesOf(wire.FilesNames names) =>
@@ -5462,8 +5304,8 @@ final class ServerBackend implements Backend {
     String? sendId,
     DraftPlace? box,
     FilesNoted? noted,
-  }) => _thread(
-    () => _pictures.sent(
+  }) async => chatThreadOf(
+    await _pictures.sent(
       images,
       (images) => _api.filesNote(
         project.value,
@@ -5488,7 +5330,7 @@ final class ServerBackend implements Backend {
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<String> filesPage(ProjectId project, String worktree, String path) =>
-      _refusedIn(() => _api.filesPage(project.value, worktree, path));
+      _api.filesPage(project.value, worktree, path);
 
   /// The server's refusal comes as [Refused], in its words.
   @override
@@ -5497,9 +5339,7 @@ final class ServerBackend implements Backend {
     String worktree,
     String path,
   ) async {
-    final bytes = await _refusedIn(
-      () => _api.filesPageFile(project.value, worktree, path),
-    );
+    final bytes = await _api.filesPageFile(project.value, worktree, path);
     return bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
   }
 
@@ -5528,14 +5368,12 @@ final class ServerBackend implements Backend {
     required String opened,
     required List<MarkdownEdit> changes,
   }) async => _markdownSavedOf(
-    await _refusedIn(
-      () => _api.filesSave(
-        project.value,
-        worktree,
-        path,
-        opened,
-        _wireChangesOf(changes),
-      ),
+    await _api.filesSave(
+      project.value,
+      worktree,
+      path,
+      opened,
+      _wireChangesOf(changes),
     ),
   );
 
@@ -5562,25 +5400,23 @@ final class ServerBackend implements Backend {
   ).map((ask) => ask == null ? null : starAskOf(ask));
 
   @override
-  Future<StarOutcome> star() async =>
-      starOutcomeOf(await _refusedIn(_api.star));
+  Future<StarOutcome> star() async => starOutcomeOf(await _api.star());
 
   @override
-  Future<void> closeStar() => _refusedIn(_api.closeStar);
+  Future<void> closeStar() => _api.closeStar();
 
   @override
-  Future<void> cancelSignIn() => _refusedIn(_api.cancelSignIn);
+  Future<void> cancelSignIn() => _api.cancelSignIn();
 
   @override
-  Future<void> signOut() => _refusedIn(_api.signOut);
+  Future<void> signOut() => _api.signOut();
 
   @override
   Future<void> readPlan({bool atFront = false}) =>
-      _refusedIn(() => _api.readPlan(atFront: atFront));
+      _api.readPlan(atFront: atFront);
 
   @override
-  Future<String> planPageLink() =>
-      _refusedIn(() => _api.siteLink(wire.SiteLinkPage.account));
+  Future<String> planPageLink() => _api.siteLink(wire.SiteLinkPage.account);
 
   /// After a drop, the server's first reading gives the machine again,
   /// whole, and the last one stands until it comes. The server's word that
@@ -5631,11 +5467,11 @@ final class ServerBackend implements Backend {
   Future<void> measureDisk() => _api.measureDisk();
 
   @override
-  Future<void> startCore() => _refusedIn(_api.startCore);
+  Future<void> startCore() => _api.startCore();
 
   @override
   Future<void> setAwakePick(AwakePick pick) =>
-      _refusedIn(() => _api.setAwakePick(wireAwakePickOf(pick)));
+      _api.setAwakePick(wireAwakePickOf(pick));
 
   /// Each opening of `machine.awakeHeld` says the newest of [says] at once,
   /// then each after it, as [watchCalls] does the app's place.
@@ -5667,35 +5503,34 @@ final class ServerBackend implements Backend {
   Future<void> wokeUp() => _api.wokeUp();
 
   @override
-  Future<bool> restartServer() => _refusedIn(_api.restart);
+  Future<bool> restartServer() => _api.restart();
 
   @override
-  Future<void> addToMachine(String what) =>
-      _refusedIn(() => _api.addToMachine(what));
+  Future<void> addToMachine(String what) => _api.addToMachine(what);
 
   @override
   Future<String?> signInAgent(AgentKind agent, {String? way}) =>
-      _refusedIn(() => _api.signInAgent(wireKindOf(agent), way: way));
+      _api.signInAgent(wireKindOf(agent), way: way);
 
   @override
-  Future<void> cancelAgentSignIn() => _refusedIn(_api.cancelAgentSignIn);
+  Future<void> cancelAgentSignIn() => _api.cancelAgentSignIn();
 
   @override
-  Future<void> lookForAgents() => _refusedIn(_api.lookForAgents);
+  Future<void> lookForAgents() => _api.lookForAgents();
 
   @override
   Future<void> readAgentSignIn(AgentKind agent) =>
-      _refusedIn(() => _api.readAgentSignIn(wireKindOf(agent)));
+      _api.readAgentSignIn(wireKindOf(agent));
 
   @override
   Future<void> startLoop() => _api.startLoop();
 
   @override
-  Future<void> readProviders() => _refusedIn(_api.readProviders);
+  Future<void> readProviders() => _api.readProviders();
 
   @override
   Future<void> resetUsage(AgentKind agent) =>
-      _refusedIn(() => _api.resetUsage(wireKindOf(agent)));
+      _api.resetUsage(wireKindOf(agent));
 
   /// A server from before S779, as a phone newer than its PC meets, keeps
   /// one without telling what it kept.
@@ -5704,7 +5539,7 @@ final class ServerBackend implements Backend {
     required String name,
     required String token,
     required SubscriptionPlan plan,
-  }) => _refusedIn(() async {
+  }) async {
     final on = wirePlanOf(plan);
     try {
       return subscriptionOf(
@@ -5715,11 +5550,11 @@ final class ServerBackend implements Backend {
       await _api.addSubscription(name, token, on);
       return null;
     }
-  });
+  }
 
   @override
   Future<void> setSubscriptionPlan(int id, SubscriptionPlan plan) =>
-      _refusedIn(() => _api.setSubscriptionPlan(id, wirePlanOf(plan)));
+      _api.setSubscriptionPlan(id, wirePlanOf(plan));
 
   /// The server's `machine.signInSubscription`, as [terminal] watches an agent's, but
   /// opened once: a drop ends it, as the server ends the sign-in its
@@ -5736,8 +5571,7 @@ final class ServerBackend implements Backend {
   );
 
   @override
-  Future<void> removeSubscription(int id) =>
-      _refusedIn(() => _api.removeSubscription(id));
+  Future<void> removeSubscription(int id) => _api.removeSubscription(id);
 
   /// Each opening of `calls.watch` sends the newest of [places] at once,
   /// since the server routes each call by where the app is, then each place
@@ -6349,7 +6183,7 @@ final class ServerBackend implements Backend {
       await _claimHere(
         (secret) => _api.claimPairing(_platform, null, secret: secret),
       );
-    } on wire.AgentException {
+    } on RefusedByServer {
       // Another holds it: the watch says so.
     }
   }
@@ -6361,9 +6195,9 @@ final class ServerBackend implements Backend {
       await _claimHere(
         (secret) => _api.claimPairingInstead(_platform, secret: secret),
       );
-    } on wire.AgentException catch (error) {
+    } on RefusedByServer {
       _pressEnds();
-      throw refusedOf(error);
+      rethrow;
     }
     // With its token in hand, or its answer lost and asked for again, it's
     // the watch that says how it ends.
@@ -6375,7 +6209,7 @@ final class ServerBackend implements Backend {
   /// as from a server that went or that's slow, the watch says where the app
   /// stands, and the claim is asked again with its secret from there.
   ///
-  /// Throws the server's [wire.AgentException] when it refuses it.
+  /// Throws the server's [RefusedByServer] when it refuses it.
   Future<void> _claimHere(
     Future<wire.PairingToken> Function(String secret) claim,
   ) async {
@@ -6387,7 +6221,7 @@ final class ServerBackend implements Backend {
       if (_ended) return;
       _useToken(token);
       unawaited(_keeps(token));
-    } on wire.AgentException {
+    } on RefusedByServer {
       _secrets.remove(null);
       rethrow;
     } catch (_) {
@@ -6423,7 +6257,7 @@ final class ServerBackend implements Backend {
     wire.PairingToken claimed;
     try {
       claimed = await claim(secret);
-    } on wire.AgentException {
+    } on RefusedByServer {
       rethrow;
     } catch (_) {
       if (_ended) rethrow;
@@ -6492,8 +6326,6 @@ final class ServerBackend implements Backend {
       if (_ended) return;
       // Its calls carry the token at once; the keychain keeps it after.
       _useToken(token);
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
     } finally {
       _claiming = false;
       // Opened again, with the token it got, or, refused, to say where it
@@ -6610,8 +6442,8 @@ final class ServerBackend implements Backend {
   ) async {
     try {
       return await claim();
-    } on wire.AgentException catch (error) {
-      throw switch (error.kind) {
+    } on RefusedByServer catch (refused) {
+      throw switch (refused.kind) {
         wire.AgentErrorKind.unauthorized => CodeRefused(pc),
         wire.AgentErrorKind.heldOff => HeldOff(pc),
         _ => ClaimBroke(pc),
@@ -6727,8 +6559,7 @@ final class ServerBackend implements Backend {
   ).expand((event) => [if (event != null) ?pairedPhonesOf(event)]);
 
   @override
-  Future<void> unpairPhone(int phone) =>
-      _refusedIn(() => _api.unpairPhone(phone));
+  Future<void> unpairPhone(int phone) => _api.unpairPhone(phone);
 
   /// The server's `pairing.leave` (S574). Its answer stands this phone
   /// unpaired: its watch says so too, but for one whose stream ended first,
@@ -6751,7 +6582,7 @@ final class ServerBackend implements Backend {
         lost.future,
         if (!lost.isCompleted) _api.leavePairing(),
       ]);
-    } on wire.AgentException {
+    } on RefusedByServer {
       // It's unpaired already, as from the desktop a moment ago.
     } on wire.ServerpodClientUnauthorized {
       // As such.
@@ -6768,31 +6599,26 @@ final class ServerBackend implements Backend {
   }
 
   @override
-  Future<String> signIn({PlanCycle? checkout}) => _refusedIn(
-    () => switch (checkout) {
-      final cycle? => _api.signIn(
-        plan: wire.MachinePlanName.anywhere,
-        cycle: _wireCycleOf(cycle),
-      ),
-      null => _api.signIn(),
-    },
-  );
-
-  @override
-  Future<String> checkoutLink(PlanCycle cycle) => _refusedIn(
-    () => _api.siteLink(
-      wire.SiteLinkPage.checkout,
+  Future<String> signIn({PlanCycle? checkout}) => switch (checkout) {
+    final cycle? => _api.signIn(
       plan: wire.MachinePlanName.anywhere,
       cycle: _wireCycleOf(cycle),
     ),
+    null => _api.signIn(),
+  };
+
+  @override
+  Future<String> checkoutLink(PlanCycle cycle) => _api.siteLink(
+    wire.SiteLinkPage.checkout,
+    plan: wire.MachinePlanName.anywhere,
+    cycle: _wireCycleOf(cycle),
   );
 
   @override
-  Future<AnywherePrice?> anywherePrice() async =>
-      switch (await _refusedIn(_api.price)) {
-        final price? => (amount: price.amount, currency: price.currency),
-        null => null,
-      };
+  Future<AnywherePrice?> anywherePrice() async => switch (await _api.price()) {
+    final price? => (amount: price.amount, currency: price.currency),
+    null => null,
+  };
 
   /// [cycle] as the server's account takes it.
   static wire.MachinePlanCycle _wireCycleOf(PlanCycle cycle) => switch (cycle) {
@@ -6804,7 +6630,7 @@ final class ServerBackend implements Backend {
   /// name it gave.
   @override
   Future<void> renameMachine(String name) async {
-    await _refusedIn(() => _api.renameMachine(name));
+    await _api.renameMachine(name);
   }
 
   @override
@@ -6830,16 +6656,14 @@ final class ServerBackend implements Backend {
     AnswerReport report, {
     String? sendId,
   }) async {
-    final outcome = await _refusedIn(
-      () => _api.reportAnswer(
-        wire.AnsweredWrong(
-          quote: report.quote,
-          words: report.words,
-          agent: wireKindOf(report.agent),
-          model: report.model,
-        ),
-        sendId: sendId,
+    final outcome = await _api.reportAnswer(
+      wire.AnsweredWrong(
+        quote: report.quote,
+        words: report.words,
+        agent: wireKindOf(report.agent),
+        model: report.model,
       ),
+      sendId: sendId,
     );
     return switch (outcome) {
       wire.AnswerReportOutcome.sent => AnswerReported.sent,
@@ -6850,77 +6674,35 @@ final class ServerBackend implements Backend {
     };
   }
 
-  /// The entry [call] made, as the decision's thread keeps it; what the
-  /// server refused, as [Refused].
-  static Future<DecisionEntry> _taken(
-    Future<wire.DecisionEntry> Function() call,
-  ) async {
-    final wire.DecisionEntry entry;
-    try {
-      entry = await call();
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
-    return decisionEntryOf(entry) ??
-        (throw StateError('the server made an entry the app has no kind for'));
-  }
+  /// [entry], one of yours the server made, as the decision's thread keeps it.
+  static DecisionEntry _madeInDecision(wire.DecisionEntry entry) =>
+      decisionEntryOf(entry) ?? (throw _noKind);
+
+  /// [entry], one of yours the server made, as the page's threads keep it.
+  static PageEntry _madeOnPage(wire.PageEntry entry) =>
+      pageEntryOf(entry) ?? (throw _noKind);
+
+  static Error get _noKind =>
+      StateError('the server made an entry the app has no kind for');
 
   /// What [open] opens, opened again as it drops ([reconnecting]), with
-  /// this backend's waits and reach, and none while [rests] is true: the
-  /// server's refusal that ends it told
-  /// as [Refused], in its words, as every call's is ([refusedOf]), so that
-  /// a view that waits on it says why, and offers to read again only where
-  /// that can help (A132).
+  /// this backend's waits and reach, and none while [rests] is true. The
+  /// server's refusal ends it, so that a view that waits on it says why, and
+  /// offers to read again only where that can help (A132).
   Stream<T> _watched<T>(
     Stream<T> Function() open, {
     T Function()? dropped,
     bool Function(T event)? last,
     ValueListenable<bool>? rests,
-  }) => _refusedOn(
-    reconnecting(
-      open,
-      wait: wait,
-      reach: reach,
-      repaired: _repaired,
-      dropped: dropped,
-      last: last,
-      rests: rests,
-    ),
+  }) => reconnecting(
+    open,
+    wait: wait,
+    reach: reach,
+    repaired: _repaired,
+    dropped: dropped,
+    last: last,
+    rests: rests,
   );
-
-  /// [events], the server's refusal as [Refused], in its words, as
-  /// [_refusedIn] gives a call's.
-  static Stream<T> _refusedOn<T>(Stream<T> events) => events.transform(
-    StreamTransformer.fromHandlers(
-      handleError: (error, stack, sink) => sink.addError(
-        error is wire.AgentException ? refusedOf(error) : error,
-        stack,
-      ),
-    ),
-  );
-
-  /// What [call] does, and gives, the server's refusal as [Refused], in its
-  /// words.
-  static Future<T> _refusedIn<T>(Future<T> Function() call) async {
-    try {
-      return await call();
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
-  }
-
-  static Future<PageEntry> _takenOnPage(
-    Future<wire.PageEntry> Function() call,
-  ) async {
-    final wire.PageEntry entry;
-    try {
-      entry = await call();
-    } on wire.AgentException catch (error) {
-      throw refusedOf(error);
-    }
-    return pageEntryOf(entry) ??
-        (throw StateError('the server made an entry the app has no kind for'));
-  }
 }
 
 /// The pages' rows as the server's one watch of them tells them, for the

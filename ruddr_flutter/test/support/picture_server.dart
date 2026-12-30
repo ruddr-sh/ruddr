@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ruddr_client/pictures.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_client/server_lacks.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
 import 'package:ruddr_flutter/src/model/picture.dart';
 import 'package:ruddr_flutter/src/model/picture_size.dart';
 
@@ -76,9 +77,8 @@ class PictureServer extends FakeApi {
       up += bytes.length - from;
       _began.remove(key);
       if (never case (name: final refused, :final why) when refused == name) {
-        throw wire.AgentException(
-          kind: wire.AgentErrorKind.invalid,
-          message: why,
+        throw asRefused(
+          wire.AgentException(kind: wire.AgentErrorKind.invalid, message: why),
         );
       }
       kept[key] = bytes;
@@ -90,9 +90,11 @@ class PictureServer extends FakeApi {
   /// where it keeps it no more.
   Uint8List _named(String id) =>
       kept[pictureKeyOf(id)] ??
-      (throw wire.AgentException(
-        kind: wire.AgentErrorKind.notFound,
-        message: pictureGone(id),
+      (throw asRefused(
+        wire.AgentException(
+          kind: wire.AgentErrorKind.notFound,
+          message: pictureGone(id),
+        ),
       ));
 
   @override

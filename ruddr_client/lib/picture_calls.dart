@@ -51,14 +51,21 @@ final class PictureCalls {
   /// and one where none did for [silence] ends as one the connection cut. On
   /// the app's own connections (A638), one on its way up whose connection may be
   /// gone, the server heard again on another, ends sooner, where none of it
-  /// gets there any more ([_Quiet.doubts]).
+  /// gets there any more ([_Quiet.doubts]). [refuses] tells the server's
+  /// refusal by what [client]'s calls throw for one: its [AgentException],
+  /// unless that client gives another, as the app's does.
   PictureCalls(
     this.client, {
     http.Client Function() connect = http.Client.new,
     this.silence = const Duration(seconds: 20),
-  }) : _connect = connect;
+    bool Function(Object error) refuses = _isRefusal,
+  }) : _connect = connect,
+       _refuses = refuses;
+
+  static bool _isRefusal(Object error) => error is AgentException;
 
   final Client Function() client;
+  final bool Function(Object error) _refuses;
   final Duration silence;
   final http.Client Function() _connect;
 
@@ -128,8 +135,9 @@ final class PictureCalls {
     if (!_olderKeeps) {
       try {
         await send(ByteData(0));
-      } on AgentException {
+      } on Exception catch (error) {
         // No picture: it has the call.
+        if (!_refuses(error)) rethrow;
       }
       _olderKeeps = true;
     }

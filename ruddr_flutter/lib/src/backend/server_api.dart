@@ -16,9 +16,10 @@ import 'package:web_socket_channel/web_socket_channel.dart'
     show WebSocketChannelException;
 
 import '../model/picture.dart';
-import 'backend.dart' show OutOfReach;
+import 'backend.dart' show OutOfReach, Refused;
 import 'phone_ways.dart' show PhoneWays, PinnedHttps;
 import 'server_address.dart';
+import 'wire.dart' show RefusedByServer, asRefused;
 
 /// The server's endpoints the app calls (SPEC §12.3), as one interface, so
 /// that a test can stand in for the server.
@@ -1849,9 +1850,10 @@ const callsAskedAgain = {
 /// through it, each call and each stream, so that it can close once the
 /// last of it has ended ([closeOnceDone]); whose streams' connection
 /// can stand before any of them opens ([opensStreams]); and which knows a
-/// server that lacks a call or a stream, as [ServerLacks] (A642). Its calls go
-/// on the app's own [CallConnections], every client's alike, and those that
-/// change nothing ask again there ([callsAskedAgain]).
+/// server that lacks a call or a stream, as [ServerLacks] (A642), and one that
+/// refuses it, as [RefusedByServer] (A684). Its calls go on the app's own
+/// [CallConnections], every client's alike, and those that change nothing ask
+/// again there ([callsAskedAgain]).
 final class _CountingClient extends wire.Client {
   _CountingClient(
     super.host,
@@ -1874,11 +1876,12 @@ final class _CountingClient extends wire.Client {
   final Set<String> _lacked;
 
   /// [error], what [call] failed with, as the app takes it, what the server
-  /// lacks kept.
+  /// lacks kept. Every call and every stream fails by here, so that the
+  /// server's refusal of any of them is the app's own ([RefusedByServer]).
   Object _told(Object error, String call) {
     final told = ServerLacks.asTold(error, call);
     if (told is ServerLacks) _lacked.add(call);
-    return told;
+    return asRefused(told);
   }
 
   /// Told as one of the app's streams opens on it with no other there, which
@@ -2406,7 +2409,7 @@ class ClientApi implements ServerApi {
   /// the server isn't [LocalServer.trusted], after a stream was lost and
   /// none has read from it since, so that a stream opened again after its
   /// wait goes where the server is by then, not where it was lost (SPEC
-  /// §12.4). The server's own refusal, a [wire.AgentException], says the
+  /// §12.4). The server's own refusal ([RefusedByServer]) says the
   /// server is there, and starts no look; so does its refusal of the token
   /// ([isTokenRefusal]), and the end after it (S446); and so does a stream
   /// it closes with an error, as a pairing reset closes yours: Serverpod's
@@ -2465,7 +2468,7 @@ class ClientApi implements ServerApi {
                 error is ServerMoved ||
                 error is ServerLacks) {
               answered = true;
-            } else if (error is! wire.AgentException) {
+            } else if (error is! Refused) {
               local
                 ..lost()
                 ..lookAgain().ignore();
@@ -2968,7 +2971,18 @@ class ClientApi implements ServerApi {
   late final _pictures = PictureCalls(
     () => client,
     connect: () => _connections,
+    refuses: (error) => error is Refused,
   );
+
+  /// What [call], one of [_pictures], gives: its bytes go by a way of their
+  /// own, past the client's, so its refusal is made the app's here.
+  static Future<T> _ofBytes<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on wire.AgentException catch (error, stack) {
+      Error.throwWithStackTrace(asRefused(error), stack);
+    }
+  }
 
   @override
   Future<String> putUpPicture(
@@ -2976,7 +2990,7 @@ class ClientApi implements ServerApi {
     Uint8List bytes, {
     required String key,
     void Function(int there)? onSent,
-  }) => _pictures.putUp(name, bytes, key: key, onSent: onSent);
+  }) => _ofBytes(() => _pictures.putUp(name, bytes, key: key, onSent: onSent));
 
   @override
   Future<Picture> readPicture(
@@ -2984,17 +2998,19 @@ class ClientApi implements ServerApi {
     PictureAt at, {
     PictureRoom? room,
   }) async {
-    final read = await _connections.reads(
-      () => _pictures.read(
-        id,
-        place: switch (at) {
-          InChat(:final chat) => PicturePlace.chat(chat.value),
-          OnPage(:final page) => PicturePlace.page(page.value),
-          InNote(:final note) => PicturePlace.note(note),
-          InBoxes() => const PicturePlace.boxes(),
-        },
-        width: room?.width,
-        height: room?.height,
+    final read = await _ofBytes(
+      () => _connections.reads(
+        () => _pictures.read(
+          id,
+          place: switch (at) {
+            InChat(:final chat) => PicturePlace.chat(chat.value),
+            OnPage(:final page) => PicturePlace.page(page.value),
+            InNote(:final note) => PicturePlace.note(note),
+            InBoxes() => const PicturePlace.boxes(),
+          },
+          width: room?.width,
+          height: room?.height,
+        ),
       ),
     );
     return (

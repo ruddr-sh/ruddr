@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_client/server_lacks.dart';
 import 'package:ruddr_flutter/src/backend/reach.dart';
 import 'package:ruddr_flutter/src/backend/reconnecting.dart';
@@ -208,16 +209,11 @@ void main() {
 
     test('when the server says the chat isn\'t there, '
         'then the listener hears it and the stream opens no more.', () async {
-      openings.opened.last.addError(
-        wire.AgentException(
-          kind: wire.AgentErrorKind.notFound,
-          message: 'no chat 9',
-        ),
-      );
+      openings.opened.last.addError(const Refused('No chat 9.'));
       await openings.opened.last.close();
       await pumpEventQueue();
 
-      expect(errors.single, isA<wire.AgentException>());
+      expect(errors.single, isA<Refused>());
       expect(openings.opened, hasLength(1));
     });
   });
@@ -233,7 +229,7 @@ void main() {
       listening = reconnecting(
         openings.open,
         wait: openings.wait,
-        transient: (error) => error.kind == wire.AgentErrorKind.unavailable,
+        transient: (refused) => refused.passes,
       ).listen((_) {}, onError: errors.add);
       await pumpEventQueue();
     });
@@ -245,10 +241,7 @@ void main() {
       'then it opens the stream again, and the listener hears no error.',
       () async {
         openings.opened.last.addError(
-          wire.AgentException(
-            kind: wire.AgentErrorKind.unavailable,
-            message: 'hc connection lost',
-          ),
+          const Refused('hc connection lost', passes: true),
         );
         await openings.opened.last.close();
         await pumpEventQueue();

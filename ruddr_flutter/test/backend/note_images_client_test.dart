@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_api.dart';
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
+import 'package:ruddr_flutter/src/backend/wire.dart' show asRefused;
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -70,9 +71,11 @@ final class RecordingClient extends wire.Client {
       case ('drafts', 'putUp'):
         final image = args['image'] as wire.ChatImage;
         if (image.bytes.lengthInBytes == 0) {
-          throw wire.AgentException(
-            kind: wire.AgentErrorKind.invalid,
-            message: "It isn't an image",
+          throw asRefused(
+            wire.AgentException(
+              kind: wire.AgentErrorKind.invalid,
+              message: "It isn't an image",
+            ),
           );
         }
         putUps.add(image);
