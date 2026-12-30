@@ -58,11 +58,9 @@ class ThumbHeld extends InheritedWidget {
 /// (L104); the read of what it opens with that failed and waits for you to
 /// ask again (A182); and its newest page on its way, its archived chat's
 /// model read again as you asked after its read failed (A182), or the part
-/// of the chat it opens at far from what it holds (A106); none once it
-/// ended.
+/// of the chat it opens at far from what it holds (A106).
 HistoryWait? historyWaitOf(Thread thread, {required bool readsOlder}) =>
     switch (thread) {
-      Thread(ended: _?) => null,
       Thread(retryAt: _?) => HistoryWait.server,
       _ when readsOlder => HistoryWait.reading,
       Thread(failed: _?) => HistoryWait.failed,

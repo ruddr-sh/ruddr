@@ -9,18 +9,13 @@ import '../support/fixtures.dart';
 Future<Chat> rowOf(FakeBackend backend, ChatId chat) async =>
     (await backend.watchChats().first).singleWhere((each) => each.id == chat);
 
-/// What [backend] keeps for [chat]'s agent until it is up, as the live tail
-/// a window opening its thread now would start with: nothing at all when
-/// nothing is queued.
+/// What [backend] keeps for [chat]'s agent until it is up, as the turn its
+/// model comes with would hold it now: nothing at all when nothing is queued.
 Future<List<YourMessage>> keptIn(FakeBackend backend, ChatId chat) async {
-  final changes = <ThreadChange>[];
-  final tail = backend.watchThread(chat).listen(changes.add);
-  await pumpEventQueue();
-  await tail.cancel();
+  final model = await backend.model(chat);
   return [
-    for (final change in changes)
-      for (final item in change.items)
-        if (item case final YourMessage message when message.held) message,
+    for (final item in model.turn.items)
+      if (item case final YourMessage message when message.held) message,
   ];
 }
 

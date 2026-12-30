@@ -24,7 +24,6 @@ const fromItsWorld = {
   'item',
   'message',
   'page',
-  'watchThread',
   'send',
   'interrupt',
   'answer',
@@ -38,12 +37,10 @@ const fromItsWorld = {
   'setRole',
   'undoFresh',
   // Its side threads, and its States.
-  'watchThreads',
   'threadPage',
   'startThread',
   'writeInThread',
   'readThread',
-  'watchState',
   'stateBlock',
   'askState',
   // Its terminals.
@@ -210,7 +207,6 @@ const asTheFakeDoes = {
   'homeFolders',
   'gitHubWords',
   'fill',
-  'chatMap',
   'watchChatTerminals',
   'watchProjectTerminals',
   'reviewDefinition',

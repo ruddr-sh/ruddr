@@ -1,6 +1,7 @@
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/backend.dart' show Refused;
 import 'package:ruddr_flutter/src/backend/wire.dart'
@@ -161,24 +162,26 @@ void main() {
     },
   );
 
-  test('Given a thread stream for a chat the server does not have, '
-      'when its refusal terminates its source, '
+  test("Given the chats' models' stream, "
+      "when the server's refusal terminates its source, "
       'then the backend forwards it and ends the stream.', () async {
     final api = FakeApi();
     final backend = ServerBackend(api, wait: (_) => Duration.zero);
     final errors = <Object>[];
     var done = false;
-    final watching = backend
-        .watchThread(const ChatId(2))
-        .listen((_) {}, onError: errors.add, onDone: () => done = true);
+    final watching = backend.watchModels().listen(
+      (_) {},
+      onError: errors.add,
+      onDone: () => done = true,
+    );
     addTearDown(watching.cancel);
     await pumpEventQueue();
     final failure = wire.AgentException(
-      kind: wire.AgentErrorKind.notFound,
-      message: 'Chat gone.',
+      kind: wire.AgentErrorKind.unauthorized,
+      message: 'Not paired.',
     );
 
-    api.chats[2]!.single.addError(failure);
+    api.modelStreams.single.addError(failure);
     await pumpEventQueue();
 
     expect(errors, [
@@ -189,7 +192,7 @@ void main() {
       ),
     ]);
     expect(done, isTrue);
-    expect(api.chats[2], hasLength(1));
+    expect(api.modelStreams, hasLength(1));
   });
 
   test('Given a launch returned its agent before the rail event arrived, '
@@ -224,22 +227,28 @@ void main() {
     expect(api.calls.last, ['sendToChat', 9, 'Both widths, please.']);
   });
 
-  test('Given a chat stream receiving an event from a later server, '
-      'when its JSON kind is unknown to the generated client, '
-      'then the backend ignores it and accepts the next resync.', () async {
-    final api = FakeApi();
-    final backend = ServerBackend(api);
-    final changes = <Object>[];
-    final listening = backend.watchThread(const ChatId(2)).listen(changes.add);
-    addTearDown(listening.cancel);
-    await pumpEventQueue();
+  test(
+    "Given the chats' models' stream receiving an event from a later server, "
+    'when its JSON kind is unknown to the generated client, '
+    "then the backend ignores it and accepts the next chat's model.",
+    () async {
+      final api = FakeApi();
+      final backend = ServerBackend(api);
+      final changes = <ChatModelChange>[];
+      final listening = backend.watchModels().listen(changes.add);
+      addTearDown(listening.cancel);
+      await pumpEventQueue();
 
-    await api.tell(
-      2,
-      wire.ChatEvent.fromJson({'kind': 'futureEvent', 'futureField': 'unused'}),
-    );
-    await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+      await api.tellModels(
+        wire.ChatModelEvent.fromJson({
+          'kind': 'futureEvent',
+          'chatId': 2,
+          'futureField': 'unused',
+        }),
+      );
+      await api.tellModel(wireModelOf(2, turn: wire.ChatTurn(items: [])));
 
-    expect(changes, hasLength(1));
-  });
+      expect(changes, [isA<ChatModelWhole>()]);
+    },
+  );
 }

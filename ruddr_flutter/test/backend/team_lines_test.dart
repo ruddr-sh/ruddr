@@ -304,18 +304,18 @@ void main() {
   );
 
   test(
-    "Given Search's stream with Claude's message to the reviewer and the CLI's refusal after it, "
-    'when the stream brings the message again, '
+    "Given Search's model followed, Claude's message to the reviewer told in it and the CLI's refusal after it, "
+    'when the message comes again, '
     'then it reads as not sent, with what the CLI printed.',
     () async {
       final api = FakeApi();
-      final changes = heard(backendOver(api).watchThread(ChatState.search.id));
+      final changes = heard(backendOver(api).watchModels());
       await pumpEventQueue();
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.items,
+      await api.tellModel(wireModelOf(2, turn: wire.ChatTurn(items: [])));
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
           items: [
             sendReviewer,
             resultOf(
@@ -327,14 +327,21 @@ void main() {
         ),
       );
 
-      await api.tell(
-        2,
-        wire.ChatEvent(kind: wire.ChatEventKind.items, items: [sendReviewer]),
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
+          items: [sendReviewer],
+        ),
       );
 
-      expect(changes.last.items.map((item) => (item as TeamCall).refusal), [
-        'not sent: reviewer is blocked',
-      ]);
+      expect(
+        [
+          for (final item in threadChangesIn(changes).last.items)
+            (item as TeamCall).refusal,
+        ],
+        ['not sent: reviewer is blocked'],
+      );
     },
   );
 

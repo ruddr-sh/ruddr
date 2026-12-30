@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
@@ -104,55 +105,57 @@ void main() {
     );
   });
 
-  group("Given Search's thread followed, with your message queued,", () {
+  group("Given Search's model followed, with your message queued,", () {
     late FakeApi api;
-    late List<ThreadChange> changes;
+    late List<ChatModelChange> changes;
 
     setUp(() async {
       api = FakeApi();
-      changes = heard(backendOver(api).watchThread(ChatState.search.id));
+      changes = heard(backendOver(api).watchModels());
       await pumpEventQueue();
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
-          items: [
-            itemOfKind(
-              wire.ChatItemKind.userText,
-              text: 'And the same in dark theme.',
-              queued: true,
-            ),
-          ],
+      await api.tellModel(
+        wireModelOf(
+          2,
+          turn: wire.ChatTurn(
+            items: [
+              itemOfKind(
+                wire.ChatItemKind.userText,
+                text: 'And the same in dark theme.',
+                queued: true,
+              ),
+            ],
+          ),
         ),
       );
     });
 
-    test('when the stream says Up pulled it back, '
+    test('when the server says Up pulled it back, '
         'then the thread hears it was pulled back.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.items,
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
           removedIds: ['i-1'],
           pulledIds: ['i-1'],
         ),
       );
 
-      expect(changes.last.pulled, ['i-1']);
+      expect(threadChangesIn(changes).single.pulled, ['i-1']);
     });
 
-    test('when the stream says the agent took it, '
+    test('when the server says the agent took it, '
         'then the thread hears nothing was pulled back.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.items,
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.items,
+          chatId: 2,
           removedIds: ['i-1'],
           pulledIds: [],
         ),
       );
 
-      expect(changes.last.pulled, isEmpty);
+      final change = threadChangesIn(changes).single;
+      expect((change.gone.join(', '), change.pulled.join(', ')), ('i-1', ''));
     });
   });
 }

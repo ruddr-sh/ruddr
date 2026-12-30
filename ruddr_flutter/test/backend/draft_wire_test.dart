@@ -1,30 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/model/box_draft.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
-import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/fake_api.dart';
 import '../support/fixtures.dart';
 import 'server_backend_test.dart' show backendOver, heard;
 
 void main() {
-  group("Given Search's thread followed,", () {
+  group("Given the chats' models followed,", () {
     late FakeApi api;
-    late List<ThreadChange> changes;
+    late List<ChatModelChange> changes;
 
     setUp(() async {
       api = FakeApi();
-      changes = heard(backendOver(api).watchThread(ChatState.search.id));
+      changes = heard(backendOver(api).watchModels());
       await pumpEventQueue();
     });
 
-    test("when its stream starts with the chat's draft, "
-        'then the thread hears it, with its number.', () async {
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.resync,
+    test("when Search's model comes with its draft, "
+        'then the app hears it, with its number.', () async {
+      await api.tellModel(
+        wireModelOf(2, turn: wire.ChatTurn(items: [])).copyWith(
           draft: wire.ChatDraft(
             text: 'From the phone.',
             at: DateTime.utc(2026, 11, 9, 14, 2),
@@ -33,20 +31,18 @@ void main() {
         ),
       );
 
-      expect(
-        (changes.single.draft?.text, changes.single.draft?.version),
-        ('From the phone.', 4),
-      );
+      final draft = (changes.single as ChatModelWhole).model.draft;
+      expect((draft?.text, draft?.version), ('From the phone.', 4));
     });
 
     test('when another device writes its draft, '
-        'then the thread hears the new one, with its number.', () async {
-      await api.tell(2, wire.ChatEvent(kind: wire.ChatEventKind.resync));
+        'then the app hears the new one, with its number.', () async {
+      await api.tellModel(wireModelOf(2, turn: wire.ChatTurn(items: [])));
 
-      await api.tell(
-        2,
-        wire.ChatEvent(
-          kind: wire.ChatEventKind.draft,
+      await api.tellModels(
+        wire.ChatModelEvent(
+          kind: wire.ChatModelEventKind.draft,
+          chatId: 2,
           draft: wire.ChatDraft(
             text: 'From the phone.',
             at: DateTime.utc(2026, 11, 9, 14, 2),
@@ -55,10 +51,8 @@ void main() {
         ),
       );
 
-      expect(
-        (changes.last.draft?.text, changes.last.draft?.version),
-        ('From the phone.', 5),
-      );
+      final draft = threadChangesIn(changes).single.draft;
+      expect((draft?.text, draft?.version), ('From the phone.', 5));
     });
   });
 

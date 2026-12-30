@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart' show ModelPart;
 import 'package:ruddr_flutter/src/model/state.dart';
 import 'package:ruddr_flutter/src/shell/state_panel.dart';
 import 'package:ruddr_flutter/src/shell/state_today.dart';
@@ -26,6 +27,15 @@ Future<void> openTeam(WidgetTester tester, FakeBackend backend) async {
   await showStatePage(tester, backend, StatePage.syncV2.id);
   await openTeamStrip(tester);
 }
+
+/// A server that told Sync v2's model but its state, which follows it.
+FakeBackend stateToCome() =>
+    StatePage.backend()..modelFollows[StatePage.syncV2.id] = {ModelPart.state};
+
+/// Sync v2's state, on its way until now ([stateToCome]), comes as [state].
+void stateComes(FakeBackend backend, StateView state) => backend
+  ..writeState(StatePage.syncV2.id, state)
+  ..partsCome(StatePage.syncV2.id, {ModelPart.state});
 
 /// The palette the dot of the unit titled [title] is drawn in.
 Palette paletteOf(WidgetTester tester, String title) =>
@@ -760,7 +770,7 @@ void main() {
     () {
       late FakeBackend backend;
 
-      setUp(() => backend = StatePage.backend()..statesWait = true);
+      setUp(() => backend = stateToCome());
 
       testWidgets(
         'when it comes with Schema export queued and half a short motion passes, '
@@ -768,10 +778,7 @@ void main() {
         (tester) async {
           await openTeam(tester, backend);
 
-          backend.tellState(
-            StatePage.syncV2.id,
-            schemaOnly(UnitStatus.queued, const []),
-          );
+          stateComes(backend, schemaOnly(UnitStatus.queued, const []));
           await deliver(tester);
           await tester.pump(midMotion);
 
@@ -788,10 +795,7 @@ void main() {
         (tester) async {
           await openTeam(tester, backend);
 
-          backend.tellState(
-            StatePage.syncV2.id,
-            schemaOnly(UnitStatus.queued, const []),
-          );
+          stateComes(backend, schemaOnly(UnitStatus.queued, const []));
           await deliver(tester);
           await tester.pump(motionLimit);
 
@@ -807,13 +811,10 @@ void main() {
     'then its dot stands whole at once.',
     (tester) async {
       setReducedMotion(tester);
-      final backend = StatePage.backend()..statesWait = true;
+      final backend = stateToCome();
       await openTeam(tester, backend);
 
-      backend.tellState(
-        StatePage.syncV2.id,
-        schemaOnly(UnitStatus.queued, const []),
-      );
+      stateComes(backend, schemaOnly(UnitStatus.queued, const []));
       await deliver(tester);
       await tester.pump();
 

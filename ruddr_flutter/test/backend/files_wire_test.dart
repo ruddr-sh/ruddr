@@ -748,5 +748,54 @@ void main() {
         '$kestrel lib/socket_path.dart 7–13',
       );
     });
+
+    test(
+      'when its snapshot comes with two threads, the first gains a reply, and a third starts, '
+      'then the app has the first in its place with its reply, and the third last.',
+      () async {
+        wire.ChatThread on(int id, String topic, {int replies = 0}) =>
+            wire.ChatThread(
+              id: id,
+              chatId: 5,
+              number: id,
+              topic: topic,
+              byAgent: false,
+              openedAt: DateTime.utc(2026, 11, 19, 14, 41),
+              replies: replies,
+              folder: kestrel,
+              path: 'lib/socket_path.dart',
+              firstLine: 7,
+              lastLine: 13,
+            );
+        api.filesNoteStreams[(3, kestrel)]!.last
+          ..add(
+            wire.ThreadEvent(
+              kind: wire.ThreadEventKind.snapshot,
+              threads: [on(51, 'On a Mac'), on(52, 'On Windows')],
+            ),
+          )
+          ..add(
+            wire.ThreadEvent(
+              kind: wire.ThreadEventKind.changed,
+              thread: on(51, 'On a Mac', replies: 1),
+            ),
+          )
+          ..add(
+            wire.ThreadEvent(
+              kind: wire.ThreadEventKind.changed,
+              thread: on(53, 'In a container'),
+            ),
+          );
+        await pumpEventQueue();
+
+        expect(
+          [
+            for (final thread in lists.last)
+              '${thread.topic} ${thread.replies}',
+          ],
+          ['On a Mac 1', 'On Windows 0', 'In a container 0'],
+        );
+      },
+    );
   });
 }

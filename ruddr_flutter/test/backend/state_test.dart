@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/backend.dart';
@@ -271,20 +273,43 @@ void main() {
     expect(item, isNull);
   });
 
-  group("Given Round 2's state's stream,", () {
+  group("Given Round 2's model followed,", () {
     late FakeApi api;
     late Heard<StateView> states;
 
-    setUp(() {
+    // What its state's changes go in by, each told as the server tells it.
+    late StreamController<wire.StateEvent> told;
+
+    setUp(() async {
       api = FakeApi();
-      states = Heard(backendOver(api).watchState(const ChatId(80)));
+      states = Heard(
+        backendOver(api).watchModels().expand(
+          (change) => switch (change) {
+            ChatModelWhole(:final model) => [?model.state],
+            ChatStateChanged(:final state) => [state],
+            _ => const [],
+          },
+        ),
+      );
+      told = StreamController(sync: true);
+      addTearDown(told.close);
+      told.stream.listen(
+        (change) => api.modelStreams.last.add(
+          wire.ChatModelEvent(
+            kind: wire.ChatModelEventKind.state,
+            chatId: 80,
+            stateChange: change,
+          ),
+        ),
+      );
+      await pumpEventQueue();
     });
 
     test(
       'when its snapshot comes, '
       'then the state has its headline, S24 with its title, its member, its lines and its thread, and the mark it was seen up to.',
       () async {
-        api.states[80]!.last.add(snapshot());
+        told.add(snapshot());
         final state = await states.next;
 
         final block = state.blockOf('s24')!;
@@ -310,9 +335,9 @@ void main() {
 
     test('when S24 changes after its snapshot, '
         'then S24 has its new line, in its place.', () async {
-      api.states[80]!.last.add(snapshot());
+      told.add(snapshot());
       await states.next;
-      api.states[80]!.last.add(
+      told.add(
         wire.StateEvent(
           kind: wire.StateEventKind.changed,
           block: s24(line: 'Approved · lands with A24'),
@@ -330,9 +355,9 @@ void main() {
       "when S24 changes after its snapshot, its new line its unit's step, "
       'then that line names S24, and the line before it, its own words, names none (S331).',
       () async {
-        api.states[80]!.last.add(snapshot());
+        told.add(snapshot());
         await states.next;
-        api.states[80]!.last.add(
+        told.add(
           wire.StateEvent(
             kind: wire.StateEventKind.changed,
             block: s24(line: 'S24 · passed, round 3', unit: 'S24'),
@@ -351,9 +376,9 @@ void main() {
       'when S25 comes after its snapshot, up next, waiting on decision 7, at version 2, new to you since version 1, '
       'then S25 carries where it stands, its wait, its version and its news.',
       () async {
-        api.states[80]!.last.add(snapshot());
+        told.add(snapshot());
         await states.next;
-        api.states[80]!.last.add(
+        told.add(
           wire.StateEvent(
             kind: wire.StateEventKind.changed,
             block: wire.StateBlockView(
@@ -429,9 +454,9 @@ void main() {
 
     test('when a new block comes after its snapshot, '
         'then it comes last.', () async {
-      api.states[80]!.last.add(snapshot());
+      told.add(snapshot());
       await states.next;
-      api.states[80]!.last.add(
+      told.add(
         wire.StateEvent(
           kind: wire.StateEventKind.changed,
           block: wire.StateBlockView(
@@ -460,9 +485,9 @@ void main() {
 
     test('when S24 is done and its CI flag dropped after its snapshot, '
         'then Done lists S24 alone.', () async {
-      api.states[80]!.last.add(snapshot());
+      told.add(snapshot());
       await states.next;
-      api.states[80]!.last
+      told
         ..add(
           wire.StateEvent(
             kind: wire.StateEventKind.changed,
@@ -513,11 +538,9 @@ void main() {
 
     test('when S24 goes the morning after its drop, '
         'then the state has the headline alone.', () async {
-      api.states[80]!.last.add(snapshot());
+      told.add(snapshot());
       await states.next;
-      api.states[80]!.last.add(
-        wire.StateEvent(kind: wire.StateEventKind.gone, gone: 's24'),
-      );
+      told.add(wire.StateEvent(kind: wire.StateEventKind.gone, gone: 's24'));
       final state = await states.next;
 
       expect([for (final block in state.blocks) block.id], ['now']);
@@ -525,9 +548,9 @@ void main() {
 
     test('when the mark moves after its snapshot, '
         'then the state is seen up to the new mark.', () async {
-      api.states[80]!.last.add(snapshot());
+      told.add(snapshot());
       await states.next;
-      api.states[80]!.last.add(
+      told.add(
         wire.StateEvent(
           kind: wire.StateEventKind.seen,
           seenAt: DateTime.utc(2026, 11, 6, 20, 2),
@@ -540,9 +563,7 @@ void main() {
 
     test('when its snapshot says its panel was last closed at 19:40, '
         'then the state says its panel was last closed at 19:40.', () async {
-      api.states[80]!.last.add(
-        snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)),
-      );
+      told.add(snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)));
       final state = await states.next;
 
       expect(state.closedAt, DateTime.utc(2026, 11, 6, 19, 40));
@@ -552,11 +573,9 @@ void main() {
       'when its panel is closed at 20:02 on the other device after its snapshot, '
       'then the state says its panel was last closed at 20:02.',
       () async {
-        api.states[80]!.last.add(
-          snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)),
-        );
+        told.add(snapshot(closedAt: DateTime.utc(2026, 11, 6, 19, 40)));
         await states.next;
-        api.states[80]!.last.add(
+        told.add(
           wire.StateEvent(
             kind: wire.StateEventKind.closed,
             closedAt: DateTime.utc(2026, 11, 6, 20, 2),
@@ -573,7 +592,7 @@ void main() {
       'then the state has S24 with its title, its kind, its member and reviewer, where it stands, its place, its item and its step.',
       () async {
         final at = DateTime.utc(2026, 11, 6, 20, 2);
-        api.states[80]!.last.add(
+        told.add(
           snapshot(
             units: [
               s24Unit(
@@ -620,7 +639,7 @@ void main() {
       "when its snapshot comes with S24's unit queued after S23's land and S25's held until S23 lands, "
       'then the state has S24 after S23\'s land and S25 held until S23 lands (S407).',
       () async {
-        api.states[80]!.last.add(
+        told.add(
           snapshot(
             units: [
               s24Unit(wire.UnitStatus.queued).copyWith(afterLand: 'S23'),
@@ -652,9 +671,7 @@ void main() {
         final json = s24Unit(wire.UnitStatus.held).toJson()
           ..remove('afterLand')
           ..remove('heldUntil');
-        api.states[80]!.last.add(
-          snapshot(units: [wire.StateUnit.fromJson(json)]),
-        );
+        told.add(snapshot(units: [wire.StateUnit.fromJson(json)]));
         final unit = (await states.next).units.single;
 
         expect(
@@ -671,7 +688,7 @@ void main() {
         final before = s24Unit(
           wire.UnitStatus.landed,
         ).copyWith(name: 'S25').toJson()..remove('reports');
-        api.states[80]!.last.add(
+        told.add(
           snapshot(
             units: [
               s24Unit(wire.UnitStatus.landed).copyWith(reports: true),
@@ -693,11 +710,9 @@ void main() {
 
     test("when S24's unit starts after a snapshot that had it queued, "
         'then the state has S24 under way, its start its step.', () async {
-      api.states[80]!.last.add(
-        snapshot(units: [s24Unit(wire.UnitStatus.queued)]),
-      );
+      told.add(snapshot(units: [s24Unit(wire.UnitStatus.queued)]));
       await states.next;
-      api.states[80]!.last.add(
+      told.add(
         wire.StateEvent(
           kind: wire.StateEventKind.unit,
           unit: s24Unit(
@@ -727,11 +742,9 @@ void main() {
 
     test("when a unit the snapshot hadn't comes after it, "
         "then it comes after S24's.", () async {
-      api.states[80]!.last.add(
-        snapshot(units: [s24Unit(wire.UnitStatus.queued)]),
-      );
+      told.add(snapshot(units: [s24Unit(wire.UnitStatus.queued)]));
       await states.next;
-      api.states[80]!.last.add(
+      told.add(
         wire.StateEvent(
           kind: wire.StateEventKind.unit,
           unit: s24Unit(
@@ -749,7 +762,7 @@ void main() {
       'then the state has S24 under way still, seen up to the new mark.',
       () async {
         final at = DateTime.utc(2026, 11, 6, 20, 2);
-        api.states[80]!.last
+        told
           ..add(snapshot(units: [s24Unit(wire.UnitStatus.queued)]))
           ..add(
             wire.StateEvent(
@@ -782,7 +795,7 @@ void main() {
 
     test('when an event of a kind the app does not know comes before S24 goes, '
         'then the next state is the one S24 left.', () async {
-      api.states[80]!.last
+      told
         ..add(snapshot())
         ..add(wire.StateEvent(kind: wire.StateEventKind.unknown))
         ..add(wire.StateEvent(kind: wire.StateEventKind.gone, gone: 's24'));
@@ -797,7 +810,7 @@ void main() {
       "then the state's land queue has S24's land, checked since 20:00, then S25's (S367).",
       () async {
         final at = DateTime.utc(2026, 11, 6, 20);
-        api.states[80]!.last.add(
+        told.add(
           snapshot(
             lands: [
               landOf('S24', 'Pause one agent', checking: at),
@@ -828,7 +841,7 @@ void main() {
       'when its snapshot comes with S24 landing, its check saying nothing new since 20:05, '
       "then the state's land queue has S24's land saying so (S905).",
       () async {
-        api.states[80]!.last.add(
+        told.add(
           snapshot(
             lands: [
               landOf(
@@ -851,7 +864,7 @@ void main() {
       "then the state's land queue has S25's land alone, checked (S367).",
       () async {
         final at = DateTime.utc(2026, 11, 6, 20);
-        api.states[80]!.last
+        told
           ..add(
             snapshot(
               lands: [
@@ -888,27 +901,24 @@ void main() {
       },
     );
 
-    test(
-      'when the connection drops after its snapshot, '
-      "then the server's next snapshot gives the state whole again.",
-      () async {
-        api.states[80]!.last.add(snapshot());
-        await states.next;
-        final opened = api.stateOpened;
-        await api.close();
-        await opened;
-        api.states[80]!.last.add(
-          wire.StateEvent(
-            kind: wire.StateEventKind.snapshot,
+    test('when the connection drops after its snapshot, '
+        'then its model, whole again, gives the state whole.', () async {
+      told.add(snapshot());
+      await states.next;
+      await api.drop();
+      await api.tellModel(
+        wireModelOf(80, turn: wire.ChatTurn(items: [])).copyWith(
+          state: wire.ChatState(
             blocks: [now()],
+            units: [],
             seenAt: DateTime.utc(2026, 11, 6, 20, 2),
           ),
-        );
-        final state = await states.next;
+        ),
+      );
+      final state = states.said.last;
 
-        expect([for (final block in state.blocks) block.id], ['now']);
-      },
-    );
+      expect([for (final block in state.blocks) block.id], ['now']);
+    });
   });
 
   group(

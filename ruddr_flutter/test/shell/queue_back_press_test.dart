@@ -38,10 +38,10 @@ class StartsOver extends FakeBackend {
   final _over = StreamController<ThreadChange>.broadcast();
 
   @override
-  Stream<ThreadChange> watchThread(ChatId chat) {
+  Stream<ThreadChange> tailOf(ChatId chat) {
     final told = StreamController<ThreadChange>();
     final from = [
-      super.watchThread(chat).listen(told.add),
+      super.tailOf(chat).listen(told.add),
       if (chat == ChatState.designPages.id) _over.stream.listen(told.add),
     ];
     told.onCancel = () async {

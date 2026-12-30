@@ -298,8 +298,8 @@ class FakeBackend implements Backend {
   final Map<ChatId, List<ThreadItem>> _threads;
   final _writes = StreamController<(ChatId, ThreadChange)>.broadcast();
 
-  /// Each chat's threads, in the order they were started (S94), which
-  /// [watchThreads] lists.
+  /// Each chat's threads, in the order they were started (S94), which its
+  /// model tells ([watchModels]).
   final Map<ChatId, List<ChatThread>> _chatThreads;
   final _threadsChanged = StreamController<ChatId>.broadcast();
 
@@ -1690,7 +1690,7 @@ class FakeBackend implements Backend {
     late void Function(ChatId chat) tellHeld;
     void follow(ChatId chat) {
       tails.remove(chat)?.cancel();
-      tails[chat] = watchThread(chat).listen(
+      tails[chat] = tailOf(chat).listen(
         (change) {
           // Its start the model whole told already.
           if (change.start && !change.resync) return;
@@ -2096,8 +2096,10 @@ class FakeBackend implements Backend {
     return held;
   }
 
-  @override
-  Stream<ThreadChange> watchThread(ChatId chat) {
+  /// What [chat]'s thread gains and loses from now on, after the messages
+  /// queued now, which its model takes and tells ([watchModels]); a test's own
+  /// says what it tells instead.
+  Stream<ThreadChange> tailOf(ChatId chat) {
     return Stream.multi((listener) {
       final queued = [
         for (final item in _threads[chat] ?? const <ThreadItem>[])
@@ -2267,16 +2269,6 @@ class FakeBackend implements Backend {
   /// [thread]'s messages as the server holds them now, the oldest first.
   List<ThreadItem> threadItemsOf(ChatThreadId thread) =>
       List.unmodifiable(_threadItems[thread] ?? const <ThreadItem>[]);
-
-  @override
-  Stream<List<ChatThread>> watchThreads(ChatId chat) =>
-      Stream.multi((listener) {
-        listener.add(threadsOf(chat));
-        final changes = _threadsChanged.stream
-            .where((each) => each == chat)
-            .listen((_) => listener.add(threadsOf(chat)));
-        listener.onCancel = changes.cancel;
-      });
 
   /// As [page] reads a chat's: what you queued is live only.
   @override
@@ -2781,25 +2773,9 @@ class FakeBackend implements Backend {
     final extra => extra,
   };
 
-  /// Each chat's map, as the server keeps it now, which [chatMap] gives: an
+  /// Each chat's map, as the server keeps it now, which its model tells: an
   /// empty one where none is set, as from a server before S119.
   final chatMaps = <ChatId, ChatMap>{};
-
-  /// How many times each chat's map was asked for.
-  final chatMapsRead = <ChatId, int>{};
-
-  /// What the next read of a chat's map waits for before it answers, with
-  /// the map as it stood when asked: what its stream told meanwhile is
-  /// newer than the answer.
-  final chatMapWaits = <ChatId, Future<void>>{};
-
-  @override
-  Future<ChatMap> chatMap(ChatId chat) async {
-    chatMapsRead[chat] = (chatMapsRead[chat] ?? 0) + 1;
-    final map = chatMaps[chat] ?? const ChatMap();
-    if (chatMapWaits.remove(chat) case final wait?) await wait;
-    return map;
-  }
 
   /// The searches of a chat's words asked for and not ended, the latest
   /// last, each told what it finds by the test.
@@ -14157,23 +14133,6 @@ class FakeBackend implements Backend {
   /// blocks.
   final Map<ChatId, StateView> _states;
   final _stateChanges = StreamController<(ChatId, StateView)>.broadcast();
-
-  /// Each chat whose state was watched, in order, as often as it was.
-  final watchedStates = <ChatId>[];
-
-  @override
-  Stream<StateView> watchState(ChatId chat) => Stream.multi((listener) {
-    watchedStates.add(chat);
-    if (!statesWait) listener.add(stateOf(chat));
-    final changes = _stateChanges.stream
-        .where((change) => change.$1 == chat)
-        .listen((change) => listener.add(change.$2));
-    listener.onCancel = changes.cancel;
-  });
-
-  /// Whether a watch of a chat's state starts with nothing, its first state
-  /// coming with the next [tellState], as from a server slow to read it.
-  bool statesWait = false;
 
   /// [chat]'s state as the server has it now.
   StateView stateOf(ChatId chat) => _states[chat] ?? const StateView();

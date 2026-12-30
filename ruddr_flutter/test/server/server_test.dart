@@ -351,7 +351,6 @@ void main() {
     () {
       late ChatId chat;
       late Chat back;
-      late ThreadChange startedOver;
 
       setUpAll(() async {
         chat = await startReady(
@@ -359,17 +358,6 @@ void main() {
           'Hello.',
           seed: 'as56',
         );
-        final changes = backend
-            .watchThread(chat)
-            .asBroadcastStream(
-              onCancel: (subscription) => subscription.cancel(),
-            );
-        final listening = changes.listen((_) {});
-        addTearDown(listening.cancel);
-        await changes.first.timeout(patience);
-        final again = changes
-            .firstWhere((change) => change.resync)
-            .timeout(patience);
         final openings = api.listOpenings;
         final relisted = lists
             .firstWhere(
@@ -381,16 +369,11 @@ void main() {
 
         await server.restart();
 
-        startedOver = await again;
         back = (await relisted).firstWhere((each) => each.id == chat);
       });
 
       test('then the rail lists the chat again, its agent still in it.', () {
         expect(back.agentId, isNotNull);
-      });
-
-      test('then its thread starts over and reads its newest page again.', () {
-        expect(startedOver.reread, isTrue);
       });
     },
   );

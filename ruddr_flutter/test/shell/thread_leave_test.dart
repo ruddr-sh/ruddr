@@ -73,7 +73,7 @@ class Restarting extends FakeBackend {
   final _streams = <ChatId, StreamController<ThreadChange>>{};
 
   @override
-  Stream<ThreadChange> watchThread(ChatId chat) =>
+  Stream<ThreadChange> tailOf(ChatId chat) =>
       (_streams[chat] = StreamController<ThreadChange>()).stream;
 
   /// Sends [change] on [chat]'s stream.

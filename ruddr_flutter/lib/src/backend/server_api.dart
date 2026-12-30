@@ -28,9 +28,6 @@ abstract interface class ServerApi {
   /// server from before A621 leaves out, then every chat, then each change.
   Stream<wire.ChatListEvent> watchList();
 
-  /// `chat.watch(chatId)`: `resync` first, then what the chat gains.
-  Stream<wire.ChatEvent> watchChat(int chatId);
-
   /// `chat.page(chatId, before)`.
   Future<wire.ChatPage> page(int chatId, {String? before});
 
@@ -361,9 +358,6 @@ abstract interface class ServerApi {
 
   /// `chat.discardStaged(chatId, stagedId)` (S118).
   Future<wire.ChatDraft> discardStaged(int chatId, int stagedId);
-
-  /// `chat.map(chatId)`: its stretches and its days (S119).
-  Future<wire.ChatMap> chatMap(int chatId);
 
   /// `chat.find(chatId, words)`: what was said in it that holds them, as the
   /// server reads it back (S758).
@@ -1210,13 +1204,6 @@ abstract interface class ServerApi {
   /// `files.writer(projectId, worktree, path)` (S792).
   Future<int?> filesWriter(int projectId, String worktree, String path);
 
-  /// `files.tree(projectId, worktree, folder)`.
-  Future<List<wire.FilesEntry>> filesTree(
-    int projectId,
-    String worktree,
-    String folder,
-  );
-
   /// `files.watchFilesTree(projectId, worktree)` (S148): the worktree's
   /// whole tree, then whole again after each change.
   Stream<wire.FilesTreeEvent> watchFilesTree(int projectId, String worktree);
@@ -1365,10 +1352,6 @@ abstract interface class ServerApi {
   /// then each change of one.
   Stream<wire.ThreadEvent> watchFilesNotes(int projectId, String worktree);
 
-  /// `state.watch(chatId)`: a snapshot of the chat's blocks and the mark,
-  /// then each change.
-  Stream<wire.StateEvent> watchState(int chatId);
-
   /// `state.block(chatId, block)`: a block whole, its lines and its thread
   /// (S154).
   Future<wire.StateBlockView> stateBlock(int chatId, String block);
@@ -1396,10 +1379,6 @@ abstract interface class ServerApi {
     String? sendId,
     wire.DraftPlace? box,
   });
-
-  /// `threads.watch(chatId)`: the chat's threads, then each change of one
-  /// (S94).
-  Stream<wire.ThreadEvent> watchThreads(int chatId);
 
   /// `threads.page(threadId, before)`.
   Future<wire.ChatPage> threadPage(int threadId, String? before);
@@ -1798,7 +1777,6 @@ const callsAskedAgain = {
   'chat.image',
   'chat.item',
   'chat.links',
-  'chat.map',
   'chat.message',
   'chat.model',
   'chat.page',
@@ -1821,7 +1799,6 @@ const callsAskedAgain = {
   'files.pageFile',
   'files.pageFilePart',
   'files.places',
-  'files.tree',
   'files.usages',
   'files.worktrees',
   'files.writer',
@@ -2651,10 +2628,6 @@ class ClientApi implements ServerApi {
       _watched(() => streams.chats.watchList(agents: true));
 
   @override
-  Stream<wire.ChatEvent> watchChat(int chatId) =>
-      _watched(() => streams.chat.watch(chatId));
-
-  @override
   Future<wire.ChatPage> page(int chatId, {String? before}) =>
       client.chat.page(chatId, before: before);
 
@@ -3092,9 +3065,6 @@ class ClientApi implements ServerApi {
   @override
   Future<wire.ChatDraft> discardStaged(int chatId, int stagedId) =>
       client.chat.discardStaged(chatId, stagedId);
-
-  @override
-  Future<wire.ChatMap> chatMap(int chatId) => client.chat.map(chatId);
 
   @override
   Stream<wire.ChatFound> findInChat(int chatId, String words) =>
@@ -4205,13 +4175,6 @@ class ClientApi implements ServerApi {
       client.files.writer(projectId, worktree, path);
 
   @override
-  Future<List<wire.FilesEntry>> filesTree(
-    int projectId,
-    String worktree,
-    String folder,
-  ) => client.files.tree(projectId, worktree, folder);
-
-  @override
   Future<wire.FilesFile> filesFile(
     int projectId,
     String worktree,
@@ -4378,10 +4341,6 @@ class ClientApi implements ServerApi {
       _yours(() => streams.files.notes(projectId, worktree));
 
   @override
-  Stream<wire.StateEvent> watchState(int chatId) =>
-      _watched(() => streams.state.watch(chatId));
-
-  @override
   Future<wire.StateBlockView> stateBlock(int chatId, String block) =>
       client.state.block(chatId, block);
 
@@ -4418,10 +4377,6 @@ class ClientApi implements ServerApi {
     sendId: sendId,
     box: box,
   );
-
-  @override
-  Stream<wire.ThreadEvent> watchThreads(int chatId) =>
-      _watched(() => streams.threads.watch(chatId));
 
   @override
   Future<wire.ChatPage> threadPage(int threadId, String? before) =>

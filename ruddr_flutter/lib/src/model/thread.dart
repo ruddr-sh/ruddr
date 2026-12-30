@@ -1539,7 +1539,6 @@ class ThreadChange {
     this.reread = false,
     this.start = false,
     this.lines = const [],
-    this.ended,
     this.expiry,
     this.draft,
     this.map,
@@ -1594,10 +1593,6 @@ class ThreadChange {
   /// place at once, whether it comes before the newest page or after it
   /// (A63); what comes after it opens in.
   final bool start;
-
-  /// What the server said when it ended the chat's stream, such as that it
-  /// has no such chat: nothing comes after it until the chat opens again.
-  final String? ended;
 
   /// When Claude starts deleting the chat's history, as the stream's start
   /// says it, and again each time it moves; null when this change doesn't

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
+import 'package:ruddr_flutter/src/model/chat_model.dart';
 import 'package:ruddr_flutter/src/model/live_terminal.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/focus.dart';
 import '../support/app.dart';
 import '../support/fixtures.dart';
+
+/// Search's model as [backend] first tells it.
+Future<ChatModel> searchModelOf(FakeBackend backend) async {
+  final changes = <ChatModelChange>[];
+  final watching = backend.watchModels().listen(changes.add);
+  addTearDown(watching.cancel);
+  await pumpEventQueue();
+  return changes.whereType<ChatModelWhole>().single.model;
+}
 
 void main() {
   testWidgets('Given a fake backend set from a list of chats, '
@@ -238,32 +248,40 @@ void main() {
   );
 
   test('Given Search, whose history Claude deletes from Nov 18, '
-      'when its thread is watched, '
-      'then its stream starts with that day.', () async {
+      'when its model is followed, '
+      'then it comes with that day.', () async {
     final backend = FakeBackend(
       chats: [ChatState.search],
       expiries: {ChatState.search.id: DateTime(2026, 11, 18, 9, 40)},
     );
 
-    final first = await backend.watchThread(ChatState.search.id).first;
+    final model = await searchModelOf(backend);
 
-    expect(first.expiry?.at, DateTime(2026, 11, 18, 9, 40));
+    expect(model.expiry?.at, DateTime(2026, 11, 18, 9, 40));
   });
 
-  test('Given Search\'s thread watched, '
+  test("Given Search's model followed, "
       'when the day Claude deletes its history moves, '
-      'then its stream says the new day.', () async {
+      'then its thread hears the new day.', () async {
     final backend = FakeBackend(chats: [ChatState.search]);
-    final changes = <ThreadChange>[];
-    final watching = backend
-        .watchThread(ChatState.search.id)
-        .listen(changes.add);
+    final changes = <ChatModelChange>[];
+    final watching = backend.watchModels().listen(changes.add);
     addTearDown(watching.cancel);
+    await pumpEventQueue();
 
     backend.expire(ChatState.search.id, DateTime(2026, 12, 18, 9, 40));
-    await Future<void>.delayed(Duration.zero);
+    await pumpEventQueue();
 
-    expect(changes.single.expiry?.at, DateTime(2026, 12, 18, 9, 40));
+    expect(
+      [
+        for (final change in changes)
+          if (change case ChatThreadChanged(
+            change: ThreadChange(:final expiry?),
+          ))
+            expiry.at,
+      ],
+      [DateTime(2026, 12, 18, 9, 40)],
+    );
   });
 
   test('Given Search compacted, its idle rule on, '
@@ -329,8 +347,8 @@ void main() {
   });
 
   test("Given Search's draft, written on another device, "
-      'when its thread is watched, '
-      'then its stream starts with that draft.', () async {
+      'when its model is followed, '
+      'then it comes with that draft.', () async {
     final backend = FakeBackend(
       chats: [ChatState.search],
       drafts: {
@@ -341,23 +359,33 @@ void main() {
       },
     );
 
-    final first = await backend.watchThread(ChatState.search.id).first;
+    final model = await searchModelOf(backend);
 
-    expect((first.draft?.text, first.draft?.version), ('From the phone.', 4));
+    expect((model.draft?.text, model.draft?.version), ('From the phone.', 4));
   });
 
-  test("Given Search's thread watched, "
+  test("Given Search's model followed, "
       'when you write its draft, '
-      'then its stream brings the draft stored.', () async {
+      'then its thread hears the draft stored.', () async {
     final backend = FakeBackend(chats: [ChatState.search]);
-    final brought = backend
-        .watchThread(ChatState.search.id)
-        .firstWhere((change) => change.draft != null);
+    final changes = <ChatModelChange>[];
+    final watching = backend.watchModels().listen(changes.add);
+    addTearDown(watching.cancel);
+    await pumpEventQueue();
 
     await backend.setDraft(ChatState.search.id, 'Both widths');
-    final change = await brought;
+    await pumpEventQueue();
 
-    expect((change.draft?.text, change.draft?.version), ('Both widths', 1));
+    expect(
+      [
+        for (final change in changes)
+          if (change case ChatThreadChanged(
+            change: ThreadChange(:final draft?),
+          ))
+            (draft.text, draft.version),
+      ],
+      [('Both widths', 1)],
+    );
   });
 
   test("Given Search's draft, numbered 4, "
