@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../model/chat.dart';
 import '../model/page.dart' show AgentPage, PageId;
+import '../model/project.dart' show ProjectId;
 import '../theme/form_factor.dart';
 import '../widgets/escape_order.dart';
 import '../widgets/primary_key.dart';
@@ -20,6 +21,7 @@ import 'rail_find.dart' show findChatHere, findInRail;
 import 'rail_state.dart' show ProjectPage, openPageProvider;
 import 'decisions_state.dart';
 import 'find_field.dart';
+import 'issue_view.dart' show IssueOpened, issueOpenedProvider;
 import 'keys_sheet.dart' show KeysDoor, keysAsksProvider;
 import 'last_acted.dart' show ActedIn, actedInProvider;
 import 'live_pages.dart';
@@ -31,7 +33,8 @@ import 'page_acts.dart' show pageActionsProvider;
 import 'phone_line.dart' show phoneFrameProvider, phoneTopProvider;
 import 'page_pane.dart' show askAgentKeyProvider;
 import 'page_web.dart';
-import 'pages_state.dart' show agentPageProvider, pageNotesToSendProvider;
+import 'pages_state.dart'
+    show agentPageProvider, issuePageProvider, pageNotesToSendProvider;
 import 'quick_note.dart';
 import 'theme_choice.dart';
 import 'trail.dart' show PlaceKind;
@@ -95,10 +98,10 @@ abstract final class Keys {
   /// dialog (chat.md).
   static SingleActivator get sendNow => primaryKey(LogicalKeyboardKey.enter);
 
-  /// Send notes, on a page or a review whose notes wait for it, wherever
-  /// the focus is in the window but in a box, whose own the key stays, as
-  /// the composer's [sendNow], or in a page's own view, which keeps it: no
-  /// page hands it on, as no page's script may send your notes
+  /// Send notes, on a page, a review or an issue whose notes wait for it,
+  /// wherever the focus is in the window but in a box, whose own the key
+  /// stays, as the composer's [sendNow], or in a page's own view, which keeps
+  /// it: no page hands it on, as no page's script may send your notes
   /// (decisions.md, *Ctrl+Enter sends them*; A205).
   static SingleActivator get sendNotes => primaryKey(LogicalKeyboardKey.enter);
 
@@ -467,17 +470,51 @@ void renameWhatsOpen(WidgetRef ref) {
   }
 }
 
-/// Sends the notes that wait on the page or the review the panel shows, as
-/// its Send notes does (decisions.md, *Ctrl+Enter sends them*; A205):
-/// nothing while a box has the cursor, whose own the key is, nor while the
-/// panel shows neither, or none of its notes waits.
+/// Sends the notes that wait on the page, the review or the issue the window
+/// shows, as its Send notes does (decisions.md, *Ctrl+Enter sends them*;
+/// A205, A754): nothing while a box has the cursor, whose own the key is, nor
+/// while the window shows none, or none of its notes waits. With an issue in
+/// its list's place and something beside it in the panel, those of the one
+/// you last acted in ([actedInProvider]), a review still on its way there
+/// included, which has none yet; a panel over the issue goes first.
 void sendNotesHere(WidgetRef ref) {
   if (boxHasCursor()) return;
   final panel = ref.read(sidePanelProvider);
-  if (panel.pageShown ?? panel.reviewPageShown case final page?) {
-    sendNotesOf(ref, page);
-  }
+  PageId? ofIssue((ProjectId, int)? issue) =>
+      issue == null ? null : ref.read(issuePageProvider(issue))?.id;
+  final beside =
+      panel.pageShown ??
+      panel.reviewPageShown ??
+      ofIssue(switch (panel.issueShown) {
+        final issue? => (issue.project, issue.number),
+        null => null,
+      });
+  final covered =
+      panel.fillsWindow || panel.open && ref.read(phoneFrameProvider).stands;
+  final inArea = covered ? null : ofIssue(_issueInPlace(ref));
+  final page = switch (ref.read(actedInProvider)) {
+    ActedIn.chat => inArea ?? beside,
+    _ when panel.reviewAsked != null => null,
+    _ => beside ?? inArea,
+  };
+  if (page != null) sendNotesOf(ref, page);
 }
+
+/// The issue that stands in its list's place in the project's view the window
+/// shows ([issueOpenedProvider]); null for none.
+(ProjectId, int)? _issueInPlace(WidgetRef ref) =>
+    switch (ref.read(panelOwnerProvider)) {
+      (final ProjectId project, final ProjectPage view) => switch (ref.read(
+        issueOpenedProvider(project),
+      )) {
+        IssueOpened(:final number, :final from) when from == view => (
+          project,
+          number,
+        ),
+        _ => null,
+      },
+      _ => null,
+    };
 
 /// Sends the notes that wait on [page], as its Send notes does: Ctrl+Enter's
 /// in the window ([sendNotesHere]), and in the page's own view, as its view
@@ -486,7 +523,10 @@ void sendNotesHere(WidgetRef ref) {
 /// it opens Ask an agent, which stands in Send notes' place there, whether
 /// notes wait or not, as its button does ([askAgentKeyProvider]).
 void sendNotesOf(WidgetRef ref, PageId page) {
-  if (ref.read(agentPageProvider(page)) case AgentPage(chat: null)) {
+  if (ref.read(agentPageProvider(page)) case AgentPage(
+    chat: null,
+    review: true,
+  )) {
     ref.read(askAgentKeyProvider(page).notifier).ask();
     return;
   }

@@ -748,13 +748,18 @@ List<ToSend> toSendInOrder(
   return [for (final (:each, place: _, at: _) in placed) each];
 }
 
-/// The page of project [ProjectId]'s issue [int], once it was opened in Ruddr
-/// (S591); null for none.
+/// The page of project [ProjectId]'s issue [int], of the repository it reads
+/// now, once it was opened in Ruddr (S591); null for none. An issue of that
+/// number of a repository it read before has a page of its own, which is never
+/// this one's (A754).
 final issuePageProvider = Provider.autoDispose
     .family<AgentPage?, (ProjectId, int)>((ref, key) {
       final (project, number) = key;
+      final reads = ref.watch(projectGitHubProvider(project))?.toLowerCase();
       bool its(AgentPage page) =>
-          page.project == project && page.issue == number;
+          page.project == project &&
+          page.issue == number &&
+          (page.repository ?? reads) == reads;
       return ref.watch(
             issuePagesProvider.select(
               (pages) => pages.value?.where(its).firstOrNull,

@@ -11342,7 +11342,7 @@ class FakeBackend implements Backend {
     if (note != null) {
       issueStartNotes.add((project, number, note));
       await _takeFirstNote(
-        number,
+        _issuePageId(project, number),
         path: note.path,
         words: note.words,
         quoted: note.quoted,
@@ -11365,7 +11365,7 @@ class FakeBackend implements Backend {
     _linkIssue(project, number, null);
     // A Start that carried your first note takes it back too, its thread
     // with it (S591).
-    final page = issuePageOf(number);
+    final page = _issuePageId(project, number);
     if (issueStartNotes.any(
           (each) => each.$1 == project && each.$2 == number,
         ) &&
@@ -11450,7 +11450,7 @@ class FakeBackend implements Backend {
     if (_issues[(project, number)] case final glance?) {
       tellIssue(project, glance.answeredBy(chat));
     }
-    final page = issuePageOf(number);
+    final page = _issuePageId(project, number);
     if (_issuePages.containsKey(page)) {
       _changePage(page, (opened) => opened.heldBy(chat));
     }
@@ -11489,7 +11489,7 @@ class FakeBackend implements Backend {
       ask,
       '#$number: ${row.title}',
       if (repository != null) 'https://github.com/$repository/issues/$number',
-      if (_issuePages[issuePageOf(number)] case final page?)
+      if (_issuePages[_issuePageId(project, number)] case final page?)
         ..._notesGiving(page),
     ].join('\n\n');
   }
@@ -12024,6 +12024,32 @@ class FakeBackend implements Backend {
   /// own, out of the way of the pages it's given.
   static PageId issuePageOf(int number) => PageId(900000 + number);
 
+  /// The page of [project]'s issue [number], of the repository it reads now: one
+  /// that reads another from then on has another page for that one's issue of
+  /// the same number, as on the server (S591), the first of them
+  /// [issuePageOf].
+  PageId _issuePageId(ProjectId project, int number) {
+    final repository = _projects
+        .where((each) => each.id == project)
+        .firstOrNull
+        ?.gitHub
+        ?.toLowerCase();
+    for (
+      var id = issuePageOf(number);
+      ;
+      id = PageId(id.value + _issuePagesApart)
+    ) {
+      final page = _issuePages[id];
+      if (page == null ||
+          page.project == project && page.repository == repository) {
+        return id;
+      }
+    }
+  }
+
+  /// How far apart the pages of two issues of one number are, by their ids.
+  static const _issuePagesApart = 100000;
+
   /// The issues' pages opened, by their ids: no list of pages holds them,
   /// and each is held by the chat its issue is linked to ([_linkIssue]).
   final _issuePages = <PageId, AgentPage>{};
@@ -12054,7 +12080,7 @@ class FakeBackend implements Backend {
     if (glance == null && row == null) {
       throw Refused('no issue #$number in project ${project.value}');
     }
-    final id = issuePageOf(number);
+    final id = _issuePageId(project, number);
     if (_issuePages[id] case final opened?) return opened;
     _pageViews[id] ??= AgentPageView(page: id, version: 1, file: '');
     final of = _projects.firstWhere((each) => each.id == project);
@@ -12104,7 +12130,7 @@ class FakeBackend implements Backend {
     }
     _linkIssue(project, number, chat);
     return _takeFirstNote(
-      number,
+      _issuePageId(project, number),
       path: path,
       words: words,
       quoted: quoted,
@@ -12116,10 +12142,10 @@ class FakeBackend implements Backend {
     );
   });
 
-  /// Takes your first note on issue [number]'s page, as a page's note, its
-  /// element its [path], with the draft it took of its [box].
+  /// Takes your first note on issue's page [id], as a page's note, its element
+  /// its [path], with the draft it took of its [box].
   Future<PageEntry> _takeFirstNote(
-    int number, {
+    PageId id, {
     required String path,
     required String words,
     QuotedWords? quoted,
@@ -12129,7 +12155,6 @@ class FakeBackend implements Backend {
     String? sendId,
     required DraftPlace box,
   }) {
-    final id = issuePageOf(number);
     if (chips.isNotEmpty) chipsSent.add((id, chips));
     final kept = trimmedWithChips(words, chips);
     return _takeOnPage(
