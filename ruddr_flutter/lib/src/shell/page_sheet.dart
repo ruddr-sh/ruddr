@@ -1218,7 +1218,7 @@ class _NoteField extends ConsumerWidget {
     required this.page,
     required this.box,
     required this.note,
-    required this.open,
+    required this.reopens,
     this.github,
     this.drafts = false,
     this.draft,
@@ -1233,7 +1233,10 @@ class _NoteField extends ConsumerWidget {
   /// Its note, as `n3`; none for GitHub's thread with no words of yours in
   /// it yet.
   final String? note;
-  final bool open;
+
+  /// Whether your words open its thread again: your note's once resolved, and
+  /// GitHub's once you resolved it here. One resolved on GitHub stays so.
+  final bool reopens;
 
   /// GitHub's thread it's in, by its first comment's id.
   final int? github;
@@ -1385,13 +1388,12 @@ class _NoteField extends ConsumerWidget {
         typeIn: ask,
         hint: switch (comments) {
           true => 'Write a reply for GitHub',
+          _ when reopens => 'Write to reopen it',
           // In a review, whose threads GitHub's stand among, it says whom
-          // its words are for (L729), but in a note resolved, where what
-          // they do matters more.
-          _ when github != null || composes && open =>
+          // its words are for (L729).
+          _ when github != null || composes =>
             'Write a note for ${agent ?? 'its agent'}',
-          _ when open => 'Reply…',
-          _ => 'Write to reopen it',
+          _ => 'Reply…',
         },
         onSend: send,
         preview: composes && previewing ? BoxPreview(box: key) : null,

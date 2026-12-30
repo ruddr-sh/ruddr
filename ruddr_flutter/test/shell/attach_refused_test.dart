@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/thread.dart';
-import 'package:ruddr_flutter/src/shell/page_pane.dart' show CardFoot;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
 
 import '../support/app.dart';
@@ -371,7 +370,7 @@ void main() {
 
       await pressClip(
         tester,
-        inNewNote(find.bySemanticsLabel(CardFoot.picturesLabel)),
+        inNewNote(find.bySemanticsLabel('Attach an image')),
       );
 
       expect(words, findsOneWidget);

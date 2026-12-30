@@ -333,6 +333,25 @@ class RenderWholeOrElse extends RenderBox
   }
 
   @override
+  double? computeDryBaseline(
+    BoxConstraints constraints,
+    TextBaseline baseline,
+  ) {
+    final whole = firstChild!.getDryLayout(_roomOf(constraints));
+    final instead = lastChild!.getDryLayout(constraints.loosen());
+    final share =
+        _shows ?? _wholeIn(constraints.maxWidth, whole.width, instead.width);
+    final (shown, size, room) = share >= .5
+        ? (firstChild!, whole, _roomOf(constraints))
+        : (lastChild!, instead, constraints.loosen());
+    final height = constraints.constrain(_sizeOf(whole, instead, share)).height;
+    return switch (shown.getDryBaseline(room, baseline)) {
+      final at? => at + (height - size.height) / 2,
+      null => null,
+    };
+  }
+
+  @override
   void performLayout() {
     final whole = firstChild!;
     final instead = lastChild!;

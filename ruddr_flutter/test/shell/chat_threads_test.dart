@@ -757,6 +757,27 @@ void main() {
 
     testWidgets(
       "when A context with no window's line is clicked and its agent resolves it, "
+      'then its box says that writing there reopens it (L732).',
+      (tester) async {
+        await startThreaded(tester, backend);
+        await tapThenSettle(tester, lineOf(Threaded.context));
+
+        backend.tellThread(Threaded.contextResolved);
+        await deliver(tester);
+        await settle(tester);
+
+        expect(
+          find.descendant(
+            of: cardOf(Threaded.context),
+            matching: find.text('Write to reopen it'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      "when A context with no window's line is clicked and its agent resolves it, "
       'then its card stays whole in the panel, the latest under Answered, as a card that moved last.',
       (tester) async {
         await startThreaded(tester, backend);

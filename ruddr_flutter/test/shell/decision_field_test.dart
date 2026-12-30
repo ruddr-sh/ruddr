@@ -38,11 +38,29 @@ void main() {
     setUp(() => backend = DecisionsPage.backend());
 
     testWidgets('when it shows, '
-        'then its field asks for a note or a pick.', (tester) async {
+        'then its field asks for a note, for Design pages (L732).', (
+      tester,
+    ) async {
       await showDecision(tester, backend, DecisionsPage.p8.id);
 
       expect(
-        inFoot(find.text('Write a note, or pick an option to answer')),
+        inFoot(find.text('Write a note for Design pages')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('when it is given the window, '
+        'then its field asks for a note, for Design pages, or a pick (L732).', (
+      tester,
+    ) async {
+      await showDecision(tester, backend, DecisionsPage.p8.id, expanded: true);
+
+      expect(
+        inFoot(
+          find.text(
+            'Write a note for Design pages, or pick an option to answer',
+          ),
+        ),
         findsOneWidget,
       );
     });

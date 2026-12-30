@@ -504,7 +504,10 @@ void main() {
           await clickFoot(tester, 'Done');
           await openP9(tester);
 
-          expect(inFoot(find.text('Write a note')), findsOneWidget);
+          expect(
+            inFoot(find.text('Write a note for Design pages')),
+            findsOneWidget,
+          );
         },
       );
     },
@@ -624,7 +627,7 @@ void main() {
                 find.text('Add a note to your answer, or pick again'),
               ).evaluate().length,
               unanswered: inFoot(
-                find.text('Write a note, or pick an option to answer'),
+                find.text('Write a note for Design pages'),
               ).evaluate().length,
             ),
             (waiting: 1, unanswered: 0),

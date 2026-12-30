@@ -1241,7 +1241,7 @@ class _NoteBody extends HookConsumerWidget {
               page: page,
               box: noteBoxOf(page, note),
               note: note.id,
-              open: note.open,
+              reopens: !note.open,
               drafts: drafting,
               draft: draft?.id,
             )

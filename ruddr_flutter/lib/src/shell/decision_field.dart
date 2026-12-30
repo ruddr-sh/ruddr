@@ -191,6 +191,27 @@ class DecisionFoot extends HookConsumerWidget {
       _ => null,
     };
 
+    // What its empty box says, and what in a room too short for that: whom
+    // a note is for stays, and the pick goes (L732).
+    final noteFor = 'Write a note for $agent';
+    final (String hint, String? shortHint) = switch (decision.kind) {
+      _ when closed => ('Write to reopen it', null),
+      _ when decision.locked || going => ('Add a note for $agent', null),
+      _ when picked => ('Add a note to your answer', null),
+      DecisionKind.one || DecisionKind.several
+          when !phone && repliedTo(decision, view) == 'answer' =>
+        ('Answer $agent, or pick again', null),
+      // Your answer that waits for Send notes, its picks standing until
+      // you pick again (L218), which the line under the box says waits;
+      // a check's Done that waits takes only a note.
+      DecisionKind.one || DecisionKind.several
+          when !phone && decision.answerWaits && !repicked =>
+        ('Add a note to your answer, or pick again', null),
+      DecisionKind.one => ('$noteFor, or pick an option to answer', noteFor),
+      DecisionKind.several => ('$noteFor, or pick options to answer', noteFor),
+      DecisionKind.check => (noteFor, null),
+    };
+
     // The decision's message box (A70), its words kept in its field. Given
     // less room than its lines and what's under it take, as over the
     // keyboard on a phone turned sideways, it takes what they leave (L122).
@@ -200,25 +221,8 @@ class DecisionFoot extends HookConsumerWidget {
         look: phone ? BoxLook.phone : BoxLook.decision,
         focus: focus,
         send: picked ? BoxSend.none : BoxSend.always,
-        hint: switch (decision.kind) {
-          _ when closed => 'Write to reopen it',
-          _ when decision.locked || going => 'Add a note for $agent',
-          _ when picked => 'Add a note to your answer',
-          // The phone's box has no room for more.
-          _ when phone => 'Write a note',
-          DecisionKind.one || DecisionKind.several
-              when repliedTo(decision, view) == 'answer' =>
-            'Answer $agent, or pick again',
-          // Your answer that waits for Send notes, its picks standing until
-          // you pick again (L218), which the line under the box says waits;
-          // a check's Done that waits takes only a note.
-          DecisionKind.one || DecisionKind.several
-              when decision.answerWaits && !repicked =>
-            'Add a note to your answer, or pick again',
-          DecisionKind.one => 'Write a note, or pick an option to answer',
-          DecisionKind.several => 'Write a note, or pick options to answer',
-          DecisionKind.check => 'Write a note',
-        },
+        hint: hint,
+        shortHint: shortHint,
         onEnter: picked
             ? onAnswer
             : worded

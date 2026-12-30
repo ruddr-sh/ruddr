@@ -16,6 +16,7 @@ import 'package:ruddr_flutter/src/shell/page_pane.dart'
         BoxSwitch,
         DraftCommentChip,
         GitHubThreadCard,
+        GitHubThreadFold,
         NoteCard,
         OnGitHubMark,
         PendingReply,
@@ -863,6 +864,24 @@ void main() {
         },
       );
 
+      testWidgets(
+        'when Resolve is clicked on its head, and then the line it folds to, '
+        'then its box says that writing there reopens it (L732).',
+        (tester) async {
+          await startWithReview(tester, backend);
+          await openReviewOnFile(tester, 'picker.dart');
+          await openGitHubThread(tester);
+          await restOn(tester, inGitHubCard(find.text('Lines 42–43')));
+
+          await tester.tap(inGitHubCard(find.bySemanticsLabel('Resolve')));
+          await letPageSettle(tester);
+          await tester.tap(find.byType(GitHubThreadFold));
+          await letPageSettle(tester);
+
+          expect(inGitHubCard(find.text('Write to reopen it')), findsOneWidget);
+        },
+      );
+
       testWidgets('when Resolve is clicked on its head, '
           "then its row stands under Resolved in the list's Threads.", (
         tester,
@@ -884,6 +903,43 @@ void main() {
           (resolved: true, waiting: false),
         );
       });
+    },
+  );
+
+  testWidgets(
+    "Given PR #212's review given the window, tvaldez's thread resolved on GitHub, "
+    'when the line it folds to is clicked, '
+    'then its box asks for a note for Design pages, as writing there leaves it resolved (L732).',
+    (tester) async {
+      final thread = PullReview.thread;
+      await startWithReview(
+        tester,
+        PullReview.backend(
+          github: PullReview.githubOf(
+            threads: [
+              ReviewGitHubThread(
+                id: thread.id,
+                path: thread.path,
+                line: thread.line,
+                startLine: thread.startLine,
+                side: thread.side,
+                commit: thread.commit,
+                resolved: true,
+                comments: thread.comments,
+              ),
+            ],
+          ),
+        ),
+      );
+      await openReviewOnFile(tester, 'picker.dart');
+
+      await tester.tap(find.byType(GitHubThreadFold));
+      await letPageSettle(tester);
+
+      expect(
+        inGitHubCard(find.text('Write a note for Design pages')),
+        findsOneWidget,
+      );
     },
   );
 

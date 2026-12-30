@@ -119,7 +119,10 @@ void main() {
       await sendNote(tester, 'Tabs after all?');
       await settle(tester);
 
-      expect(onDecision(find.text('Write a note')), findsOneWidget);
+      expect(
+        onDecision(find.text('Write a note for Design pages')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('when you write "Tabs after all?" and tap Send, '
