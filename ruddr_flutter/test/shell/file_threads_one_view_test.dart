@@ -19,7 +19,8 @@ import 'files_test.dart' show showKestrelFiles, socketPathRows;
 // A file's threads stand as a page's do (AGENTS.md, Code, one core; A498):
 // from the same threads, Files' margin says what a page's margin says, and
 // the phone's sheet over a file what it says over a page, in the same order
-// and with the same count.
+// and with the same count; but for words of yours that didn't go, which a
+// page keeps for Send notes and a file's thread has back from the server.
 
 /// Five threads down a page, or down a file: one its agent answered, one it
 /// hasn't yet, one you resolve as its last act, one whose last words didn't
@@ -34,24 +35,25 @@ const five = <Same>[
 
 /// What the phone's sheet says over [five] then, the third's Resolve on its
 /// way past its wait: its title and its count, its rows under Open, then
-/// under Resolved.
-const onThePhone =
+/// under Resolved; the [fourth]'s words standing so.
+String onThePhone({required String fourth}) =>
     'Threads  3 / '
     'Open Resolved All / '
     'Which chats wait on you? 1 reply / '
     'Keep the dates short. / '
-    'Say who is typing. Not sent / '
+    'Say who is typing. $fourth / '
     'Resolved: / '
     'The bar jumps as it opens. On its way / '
     'Round the corners. 1 reply';
 
-/// What a margin says beside [five] then, under Open and under Resolved.
-const onTheDesktop =
+/// What a margin says beside [five] then, under Open and under Resolved, the
+/// fourth's words standing so.
+String onTheDesktop({required String fourth}) =>
     'Threads 3 / '
     'Open Resolved All / '
     'Which chats wait on you? / '
     'Keep the dates short. / '
-    'Say who is typing. Not sent / '
+    'Say who is typing. $fourth / '
     'Resolved: / '
     'The bar jumps as it opens. On its way / '
     'Round the corners.';
@@ -117,7 +119,7 @@ void main() {
   testWidgets(
     'Given five threads on a page and the same five on a file, one answered, two not yet, one with words not sent and one resolved, '
     "when each one's Threads is opened in the phone's sheet and the third is resolved there, the server silent past its wait, "
-    'then both say the same words, in the same order, with the same count.',
+    "then both say the same words, in the same order, with the same count, but that the fourth's wait for Send notes on the page and are Not sent on the file.",
     (tester) async {
       final page = pageWith(five);
       await startPhoneWithPage(tester, page, pageWebWith(five));
@@ -137,7 +139,10 @@ void main() {
 
       expect(
         (page: overPage, file: overFile),
-        (page: onThePhone, file: onThePhone),
+        (
+          page: onThePhone(fourth: 'Waits for Send notes'),
+          file: onThePhone(fourth: 'Not sent'),
+        ),
       );
     },
   );
@@ -145,7 +150,7 @@ void main() {
   testWidgets(
     'Given five threads on a page and the same five on a file, one answered, two not yet, one with words not sent and one resolved, '
     "when each one's margin stands on the desktop and the third is resolved there, the server silent past its wait, "
-    'then both say the same words, in the same order, with the same count.',
+    "then both say the same words, in the same order, with the same count, but that the fourth's wait for Send notes on the page and are Not sent on the file.",
     (tester) async {
       final page = pageWith(five);
       await startWithPage(tester, page, pageWebWith(five));
@@ -161,7 +166,10 @@ void main() {
 
       expect(
         (page: besidePage, file: besideFile),
-        (page: onTheDesktop, file: onTheDesktop),
+        (
+          page: onTheDesktop(fourth: 'Waits for Send notes'),
+          file: onTheDesktop(fourth: 'Not sent'),
+        ),
       );
     },
   );

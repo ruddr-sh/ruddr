@@ -33,7 +33,6 @@ import 'needs_you.dart';
 import 'chat_draws.dart';
 import 'out_of_reach.dart' show SheetUnreached;
 import 'chat_menu.dart' show chatActionsProvider;
-import 'pause.dart';
 import 'pause_steps.dart';
 import 'pc_press.dart';
 import 'project_view.dart';

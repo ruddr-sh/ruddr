@@ -69,7 +69,7 @@ const said = (
     'Align the second row.',
     'Keep the dates short. / Queued',
     'P10 · What does the built list show? / Waits on you',
-    'Say who is typing. / Not sent',
+    'Say who is typing. / Waits for Send notes',
     'Which chats wait on you? / 1 reply',
   ],
   resolved: [
@@ -328,30 +328,27 @@ void main() {
         expect(inAccent(tester, anySheet), [PagesPage.p10Question]);
       });
 
-      testWidgets(
-        "when its threads show in the phone's sheet, "
-        'then each row tells a screen reader its words, where it stands and what it is on.',
-        (tester) async {
-          await openList(tester, backend);
+      testWidgets("when its threads show in the phone's sheet, "
+          'then each row tells a screen reader its words, where it stands and what it is on.', (
+        tester,
+      ) async {
+        await openList(tester, backend);
 
-          expect(
-            [
-              for (final row in find.byType(ThreadRow).evaluate())
-                tester
-                    .getSemantics(
-                      find.byElementPredicate((each) => each == row),
-                    )
-                    .label,
-            ],
-            [
-              'P9 · Where does Try it open?\nAnswered A\nFrom the card · waits on Design pages',
-              'P10 · What does the built list show?\nWaits on you\nTry it',
-              'Which chats wait on you?\n1 reply\nOn “Rule 1” · its start',
-              'Say who is typing.\nNot sent\nOn “Rule 2” · its start',
-            ],
-          );
-        },
-      );
+        expect(
+          [
+            for (final row in find.byType(ThreadRow).evaluate())
+              tester
+                  .getSemantics(find.byElementPredicate((each) => each == row))
+                  .label,
+          ],
+          [
+            'P9 · Where does Try it open?\nAnswered A\nFrom the card · waits on Design pages',
+            'P10 · What does the built list show?\nWaits on you\nTry it',
+            'Which chats wait on you?\n1 reply\nOn “Rule 1” · its start',
+            'Say who is typing.\nWaits for Send notes\nOn “Rule 2” · its start',
+          ],
+        );
+      });
     },
   );
 

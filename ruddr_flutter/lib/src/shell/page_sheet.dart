@@ -769,8 +769,9 @@ class ThreadOnSheet<K> extends StatelessWidget {
   /// Which it is; null until it's read.
   final K? thread;
 
-  /// What resolved it, as `Resolved in v2`; null while it's open.
-  final String? resolved;
+  /// What says how it was resolved, in one line, as `Resolved in v2`; null
+  /// while it's open.
+  final Widget? resolved;
 
   /// Shows another of the [open] ones.
   final ValueChanged<K> onThread;
@@ -841,10 +842,11 @@ class SheetThread extends ConsumerWidget {
       resolved: switch (thread) {
         null => null,
         _ when reviewThreadOpen(thread) => null,
-        ReviewThread(github: null, note: PageNote(resolvedIn: final version?))
-            when version > 0 =>
-          'Resolved in v$version',
-        _ => 'Resolved',
+        ReviewThread(:final note?) when !note.open => ResolvedBy.ofNote(
+          note,
+          chat: ref.watch(agentPageProvider(page).select((row) => row?.chat)),
+        ),
+        _ => const Text(resolvedLabel),
       },
       onThread: (key) => panel.showOnPage(PageNoteShows(key)),
       onBack: onBack ?? () => panel.showOnPage(const PageList()),
@@ -949,8 +951,9 @@ class SheetNav extends StatelessWidget {
   /// Which it is, from 0, and of how many; null for one that isn't open.
   final (int, int)? at;
 
-  /// What resolved it, as `Resolved in v2`; null while it is open.
-  final String? resolved;
+  /// What says how it was resolved, in one line, as `Resolved in v2`; null
+  /// while it is open.
+  final Widget? resolved;
 
   /// Steps by one, back or on.
   final ValueChanged<int> onStep;
@@ -968,9 +971,21 @@ class SheetNav extends StatelessWidget {
           spacing: 10,
           children: [
             BackToThreads(onTap: onBack),
-            const Spacer(),
-            if (resolved case final resolved? when at == null)
-              Text(resolved, style: small),
+            Expanded(
+              child: switch (resolved) {
+                final resolved? when at == null => Align(
+                  alignment: Alignment.centerRight,
+                  child: DefaultTextStyle.merge(
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: small,
+                    child: WholeLine(child: resolved),
+                  ),
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
             if (at case (final index, final count)) ...[
               Text('${index + 1} of $count', style: small),
               _StepButton(

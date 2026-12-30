@@ -33,6 +33,7 @@ import 'on_its_way.dart' show OnItsWayLine, ViewFailed;
 import 'pages_state.dart' show pageViewProvider;
 import 'review_state.dart' show reviewScopedProvider;
 import 'review_threads.dart';
+import 'thread_says.dart' show resolvedLabel;
 import 'window_keys.dart' show Keys, KeysPlace;
 
 // Go to (A155; review.md, *Round 4*: Go to; round 4's `goto`, pin 11):
@@ -742,7 +743,7 @@ List<GoToEntry> _threadsFound(
         what: '',
         said: said,
         whatMarks: inWords,
-        where: reviewThreadOpen(thread) ? '' : 'Resolved',
+        where: reviewThreadOpen(thread) ? '' : resolvedLabel,
         pick: GoToThread(thread.key),
       ),
     );

@@ -34,15 +34,6 @@ import 'time.dart';
 // Resume in its chat's header, the lines a pause leaves, the step that says
 // since when, and a message that waits for its agent to be up.
 
-/// Whether [at] and [now] fall on one day, where the clock is.
-bool _sameDay(DateTime at, DateTime now) {
-  final day = at.toLocal();
-  final today = now.toLocal();
-  return day.year == today.year &&
-      day.month == today.month &&
-      day.day == today.day;
-}
-
 /// What [pause]'s line says (the shell page, pauseone): Paused or Resumed
 /// and when, at its time today, then yesterday, then on its date.
 String pauseLabel(Pause pause, DateTime now) =>
@@ -61,15 +52,6 @@ const startingLabel = 'Starting';
 String freshLabel(Pause fresh, DateTime now) => fresh.starting
     ? 'Starting fresh…'
     : '${whenLabelOf('Started fresh', fresh.at, now)} · a new session';
-
-/// [what] and when it was, at [at], as a pause's line says it: at its time
-/// today, then yesterday, then on its date, as `Paused at 18:42`; Pause
-/// all's bar says when it paused so too.
-String whenLabelOf(String what, DateTime at, DateTime now) {
-  final when = stampLabel(at, now);
-  if (_sameDay(at, now)) return '$what at $when';
-  return '$what ${when == 'Yesterday' ? 'yesterday' : 'on $when'}';
-}
 
 /// What [pause]'s line says after its words: after a restart's, what
 /// stopped it (S233; design page 41, section 4): `Paused at 14:33 · WSL

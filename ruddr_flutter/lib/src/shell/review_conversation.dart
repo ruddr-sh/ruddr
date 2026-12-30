@@ -45,6 +45,7 @@ import 'review_left.dart' show cardLandsAt;
 import 'review_post.dart';
 import 'review_state.dart';
 import 'review_threads.dart' show ReviewThread, suggestedLinesOf;
+import 'thread_says.dart' show resolvedLabel;
 import 'kept_sends.dart' show keptSendsProvider;
 import 'send_to.dart' show ToReviewSummary;
 import 'thread_landing.dart' show CardRing;
@@ -1011,7 +1012,7 @@ class ThreadLink extends StatelessWidget {
           if (thread.resolved) ...[
             Glyph(Glyphs.check, size: 12, color: palette.positive),
             Text(
-              'Resolved',
+              resolvedLabel,
               style: TextStyle(fontSize: 12, color: palette.ink3),
             ),
           ],

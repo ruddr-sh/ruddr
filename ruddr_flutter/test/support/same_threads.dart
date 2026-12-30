@@ -35,7 +35,8 @@ enum Stands {
   /// Your words are its last, and its agent has them.
   answered,
 
-  /// Your last words didn't go to its agent.
+  /// Your last words didn't go to its agent: on a page they wait for Send
+  /// notes, on a file's lines the server refused them.
   notSent,
 
   /// Your last words went, and wait for its agent to take them: a page's
@@ -277,7 +278,7 @@ List<String> rowsSaid(WidgetTester tester) => [
 ];
 
 /// What [margin]'s cards say, from its top down, each its first words, and
-/// whether it says Not sent or On its way.
+/// whether it says Not sent, Waits for Send notes or On its way.
 List<String> cardsSaid(WidgetTester tester, Finder margin) {
   final cards = find.descendant(
     of: margin,
@@ -292,7 +293,11 @@ List<String> cardsSaid(WidgetTester tester, Finder margin) {
           top: tester.getTopLeft(card).dy,
           words: [
             wordsIn(tester, card).first,
-            for (final state in ['Not sent', 'On its way'])
+            for (final state in [
+              'Not sent',
+              'Waits for Send notes',
+              'On its way',
+            ])
               if (find
                   .descendant(
                     of: card,

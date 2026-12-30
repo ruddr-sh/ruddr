@@ -89,6 +89,7 @@ import 'chat_name.dart' show NameInPlace, foldedName;
 import 'kept_boxes.dart';
 import 'warm_chat.dart' show WarmScope;
 import 'thread_acts.dart';
+import 'thread_says.dart';
 import 'threads_open.dart' show useOpenThread;
 import 'time.dart';
 import 'read_selection.dart';
@@ -213,10 +214,6 @@ class HeldPlaces extends Notifier<Map<ChatThreadId, ListPlace>> {
 /// Where [thread] stands in its list by itself.
 ListPlace _placeOf(ChatThread thread) =>
     (standing: threadStanding(thread), movedAt: thread.movedAt);
-
-/// How many replies [thread] has, as its line and its card say it.
-String repliesLabel(ChatThread thread) =>
-    thread.replies == 1 ? '1 reply' : '${thread.replies} replies';
 
 /// The titles you gave chat [ChatId]'s threads, by thread, which their
 /// cards show in place of their topics (threads.md, *A title that holds its
@@ -531,6 +528,9 @@ class _LinePill extends ConsumerWidget {
     final motion = Motion.of(context);
     final done = !thread.open;
     final muted = done ? palette.ink4 : palette.ink3;
+    final replies = repliesLabel(thread.replies);
+    final ends =
+        replies.isNotEmpty || !done && (thread.unread || thread.lastAt != null);
     final words = Row(
       key: ValueKey(done),
       mainAxisSize: MainAxisSize.min,
@@ -560,32 +560,33 @@ class _LinePill extends ConsumerWidget {
             ),
           ),
         ),
-        ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: endsWithin),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (thread.unread && !done) ...[
-                const UnreadDot(),
-                const SizedBox(width: UnreadDot.gap),
-              ],
-              Text(repliesLabel(thread)),
-              if (!done && thread.lastAt != null)
-                Flexible(
-                  child: WholeOrNone(
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: Text(
-                        ref.watch(threadLateProvider(thread.id))
-                            ? 'On its way'
-                            : stampLabel(thread.lastAt!, now),
+        if (ends)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: endsWithin),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (thread.unread && !done) ...[
+                  const UnreadDot(),
+                  const SizedBox(width: UnreadDot.gap),
+                ],
+                if (replies.isNotEmpty) Text(replies),
+                if (!done && thread.lastAt != null)
+                  Flexible(
+                    child: WholeOrNone(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: replies.isEmpty ? 0 : 8),
+                        child: Text(
+                          ref.watch(threadLateProvider(thread.id))
+                              ? 'On its way'
+                              : stampLabel(thread.lastAt!, now),
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
     final height = TextSize.box(context, 28, height: 1);
@@ -594,9 +595,10 @@ class _LinePill extends ConsumerWidget {
       on: selected,
       says: ControlSays.label,
       selected: selected,
-      label: done
-          ? 'Resolved thread ${thread.topic}, ${repliesLabel(thread)}'
-          : 'Thread ${thread.topic}, ${repliesLabel(thread)}',
+      label: [
+        '${done ? 'Resolved thread' : 'Thread'} ${thread.topic}',
+        if (replies.isNotEmpty) replies,
+      ].join(', '),
       words: ControlWords.apart,
       builder: (context, look, child) => Container(
         height: height,
@@ -1736,7 +1738,7 @@ class ThreadCard extends HookConsumerWidget {
 /// (design page 108, `threads`; small-r3/p1 A): its last words, their
 /// writer's face before them, cut at one line, as a chat's row has its
 /// latest ([MessageLine]); who resolved it and when in their place, once
-/// resolved, as its band says it open ([resolvedLabel]). With no reply yet,
+/// resolved, as its band says it open ([ResolvedBy]). With no reply yet,
 /// they're the words it started with; where its title holds those whole,
 /// which it never says twice, it says [_unanswered], with no face (threads.md,
 /// *A title that holds its first message whole stands alone*). Words that
@@ -1792,7 +1794,15 @@ class _LastWords extends ConsumerWidget {
     final (by, line) = switch (words) {
       _ when !thread.open => (
         thread.resolvedByAgent ?? false,
-        plain(resolvedLabel(ref, chat, thread)),
+        WholeLine(
+          child: ResolvedBy(
+            chat: chat,
+            byAgent: thread.resolvedByAgent ?? false,
+            at: thread.resolvedAt,
+            maxLines: 1,
+            style: style,
+          ),
+        ),
       ),
       '' => (null, const SizedBox.shrink()),
       _ when titled => (null, plain(_unanswered)),
@@ -1867,23 +1877,6 @@ class _LastWords extends ConsumerWidget {
   static String _wordsOf(ThreadItem item) => switch (item) {
     YourMessage(:final text) || AgentMessage(:final text) => text.trim(),
     _ => '',
-  };
-}
-
-/// Who resolved [thread], chat [chat]'s, and when, as its card's band says
-/// it open and its line at rest.
-String resolvedLabel(WidgetRef ref, ChatId chat, ChatThread thread) {
-  final now = ref.watch(clockProvider).now();
-  final agent = ref.watch(
-    chatsProvider.select(
-      (chats) =>
-          chats.value?.where((each) => each.id == chat).firstOrNull?.agentName,
-    ),
-  );
-  final who = thread.resolvedByAgent ?? false ? agent ?? 'its agent' : 'you';
-  return switch (thread.resolvedAt) {
-    final at? => 'Resolved by $who at ${stampLabel(at, now)}',
-    null => 'Resolved by $who',
   };
 }
 
@@ -1972,16 +1965,11 @@ class _CardHead extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
-    final now = ref.watch(clockProvider).now();
-    final at = thread.lastAt ?? thread.openedAt;
-    // An act of yours on it past its wait says it's on its way in its
-    // time's place (A425's answer 2).
-    final when = ref.watch(threadLateProvider(thread.id))
-        ? 'On its way'
-        : stampLabel(at, now);
-    final count = look == ThreadCardLook.open
-        ? when
-        : '${repliesLabel(thread)} · $when';
+    final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
+    final replies = look == ThreadCardLook.open
+        ? ''
+        : repliesLabel(thread.replies);
+    final before = replies.isEmpty ? '' : '$replies · ';
     final panel = ref.read(sidePanelProvider.notifier);
     final renames = !inPanel || look == ThreadCardLook.whole;
     final title = ThreadTitle(
@@ -2011,10 +1999,16 @@ class _CardHead extends ConsumerWidget {
             const UnreadDot(),
             const SizedBox(width: UnreadDot.gap),
           ],
-          Text(
-            count,
-            style: TextStyle(fontSize: FontSizes.xs, color: palette.ink3),
-          ),
+          // An act of yours on it past its wait says it's on its way in its
+          // time's place (A425's answer 2).
+          if (ref.watch(threadLateProvider(thread.id)))
+            Text('${before}On its way', style: small)
+          else
+            Stamp(
+              thread.lastAt ?? thread.openedAt,
+              says: (at, now) => '$before${stampLabel(at, now)}',
+              style: small,
+            ),
         ],
       ),
       actions: [
@@ -2445,14 +2439,14 @@ List<AgentMessage> _sinceYours(ChatThread thread, Thread items) {
 
 /// Who resolved [thread] and when (`.band`): Writing opens it again, as a
 /// page's note does.
-class ResolvedBand extends ConsumerWidget {
+class ResolvedBand extends StatelessWidget {
   const ResolvedBand({super.key, required this.chat, required this.thread});
 
   final ChatId chat;
   final ChatThread thread;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final palette = Palette.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -2466,8 +2460,11 @@ class ResolvedBand extends ConsumerWidget {
             child: Glyph(Glyphs.check, size: 13, color: palette.ink3),
           ),
           Expanded(
-            child: Text(
-              '${resolvedLabel(ref, chat, thread)}. Write to reopen it.',
+            child: ResolvedBy(
+              chat: chat,
+              byAgent: thread.resolvedByAgent ?? false,
+              at: thread.resolvedAt,
+              after: '. Write to reopen it.',
               style: TextStyle(
                 fontSize: FontSizes.xs,
                 height: 1.4,
@@ -3360,7 +3357,7 @@ class ThreadResolve extends StatelessWidget {
     final phone = FormFactor.of(context) == FormFactor.phone;
     if (!thread.open) {
       return Text(
-        'Resolved',
+        resolvedLabel,
         style: TextStyle(
           fontSize: phone ? FontSizes.s : FontSizes.xs,
           color: palette.ink3,
@@ -3433,7 +3430,6 @@ class ThreadWhole extends HookConsumerWidget {
     final toRead = thread.unread && seesLatest;
     final read = useSeen(listens: toRead) && toRead;
     useReadThread(ref, thread, reads: read, open: true, drawn: seesLatest);
-    final now = ref.watch(clockProvider).now();
     final yours = ref.watch(
       chatThreadItemsProvider((chat, thread.id)).select(
         (shown) => shown.atStart && shown.items.firstOrNull is YourMessage,
@@ -3442,8 +3438,9 @@ class ThreadWhole extends HookConsumerWidget {
     final small = TextStyle(fontSize: FontSizes.xs, color: palette.ink3);
     final from = thread.fromItem == null
         ? null
-        : '${yours ? 'From your message' : 'From its message'} · '
-              '${stampLabel(thread.fromAt ?? thread.openedAt, now)}';
+        : yours
+        ? 'From your message'
+        : 'From its message';
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -3483,7 +3480,8 @@ class ThreadWhole extends HookConsumerWidget {
                         ),
                       ),
                     ),
-                    Text(repliesLabel(thread), style: small),
+                    if (thread.replies > 0)
+                      Text(repliesLabel(thread.replies), style: small),
                     ThreadResolve(thread: thread),
                   ],
                 ),
@@ -3540,9 +3538,12 @@ class ThreadWhole extends HookConsumerWidget {
                                       still: true,
                                       children: [
                                         if (from != null)
-                                          Text(
-                                            from,
+                                          Stamp(
+                                            thread.fromAt ?? thread.openedAt,
                                             key: const ValueKey('from'),
+                                            says: (at, now) =>
+                                                '$from · '
+                                                '${stampLabel(at, now)}',
                                             style: small,
                                           ),
                                         ...risenIn(notes, face),

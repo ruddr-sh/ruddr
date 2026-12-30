@@ -45,6 +45,7 @@ import 'page_pane.dart'
         ThreadOnSheet;
 import 'review_code.dart' show CodeLines;
 import 'thread_row.dart';
+import 'thread_says.dart';
 import 'thread_state.dart';
 
 // The threads on a file's lines, your notes of Files' (S132; A118), as a
@@ -173,17 +174,16 @@ String fileElementOf(String path, FileNote note) => switch (note) {
 };
 
 /// Where [thread] stands, as its row in a list says it after its title, by
-/// its last word among [items], as a page's note's does ([standsOf]):
-/// `Not sent` while it's words of yours that didn't go, `Queued` until its
-/// agent takes them, else its replies, none for none.
+/// its last word among [items], as a page's note's does ([standsOf]): your
+/// words' place while they didn't go or its agent hasn't them yet, else its
+/// replies ([threadStandsLabel]).
 String threadStandsOf(ChatThread thread, Thread items) =>
-    switch (items.items.lastOrNull) {
+    threadStandsLabel(switch (items.items.lastOrNull) {
       YourMessage(sending: Sending(notSent: true)) ||
-      YourMessage(notSent: _?) => 'Not sent',
-      YourMessage(queued: true) => 'Queued',
-      _ when thread.replies == 0 => '',
-      _ => repliesLabel(thread),
-    };
+      YourMessage(notSent: _?) => YourWords.notSent,
+      YourMessage(queued: true) => YourWords.queued,
+      _ => null,
+    }, replies: thread.replies);
 
 /// [note]'s card on the file at [path] of [worktree], in Files' margin,
 /// or, not [boxed], whole on the phone's sheet: a chat's thread's
@@ -372,7 +372,13 @@ class FileThreadInSheet extends StatelessWidget {
           if (each.thread.open) each.thread.id,
       ],
       thread: thread.id,
-      resolved: thread.open ? null : 'Resolved',
+      resolved: thread.open
+          ? null
+          : ResolvedBy(
+              chat: thread.chat,
+              byAgent: thread.resolvedByAgent ?? false,
+              at: thread.resolvedAt,
+            ),
       onThread: (id) =>
           onShow(notes.firstWhere((each) => each.thread.id == id).thread),
       onBack: () => onShow(null),

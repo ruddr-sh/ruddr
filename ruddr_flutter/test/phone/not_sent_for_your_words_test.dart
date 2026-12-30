@@ -7,8 +7,8 @@ import '../support/reviews.dart';
 import '../support/semantics.dart';
 import 'review_phone_test.dart' show phoneThreads;
 
-// A thread says Not sent for words of yours that wait to go to an agent, and
-// for nothing else, on the phone as on the desktop (A715;
+// A thread says what your words to its agent wait for, and nothing else does,
+// on the phone as on the desktop (A715;
 // test/shell/not_sent_for_your_words_test.dart).
 
 void main() {
@@ -17,7 +17,7 @@ void main() {
   testWidgets(
     "Given your comment for GitHub on the picker's line 44 waiting for Post review, the review open on the phone, "
     'when Threads is tapped, '
-    'then its row says Draft, never Not sent.',
+    'then its row says Draft, never that it waits.',
     (tester) async {
       await openReviewOnPhone(tester, PullReview.backend(thread: commentWaits));
 
@@ -28,9 +28,9 @@ void main() {
         (
           row: reviewListed(tester).contains('Line 44  picker.dart'),
           draft: reviewListed(tester).contains('DRAFT'),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (row: true, draft: true, notSent: false),
+        (row: true, draft: true, waits: false),
       );
     },
   );
@@ -38,7 +38,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, the review open on the phone, "
     'when Threads is tapped, '
-    'then it stands under Resolved, and nothing says Not sent.',
+    'then it stands under Resolved, and nothing says it waits for Send notes.',
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -51,9 +51,9 @@ void main() {
       expect(
         (
           resolved: listedUnder(tester, 'RESOLVED').take(2).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (resolved: 'RESOLVED / 1', notSent: false),
+        (resolved: 'RESOLVED / 1', waits: false),
       );
     },
   );
@@ -61,7 +61,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, then opened again by a comment of theirs, the review open on the phone, "
     'when Threads is tapped, '
-    'then it stands under Waiting on you, and nothing says Not sent.',
+    'then it stands under Waiting on you, and nothing says it waits for Send notes.',
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -74,11 +74,11 @@ void main() {
       expect(
         (
           waiting: listedUnder(tester, 'WAITING ON YOU').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
         (
           waiting: 'WAITING ON YOU / 1 / Lines 42–43  picker.dart',
-          notSent: false,
+          waits: false,
         ),
       );
     },
@@ -87,7 +87,7 @@ void main() {
   testWidgets(
     "Given tvaldez's thread on GitHub resolved in Ruddr with no words of yours in it, then opened again by what you wrote to its agent, waiting for Send notes, the review open on the phone, "
     'when Threads is tapped, '
-    'then it stands under Answered, and says Not sent.',
+    'then it stands under Answered, and says it waits for Send notes.',
     (tester) async {
       await openReviewOnPhone(
         tester,
@@ -100,9 +100,9 @@ void main() {
       expect(
         (
           answered: listedUnder(tester, 'ANSWERED').take(3).join(' / '),
-          notSent: reviewListed(tester).contains('Not sent'),
+          waits: reviewListed(tester).contains('Waits for Send notes'),
         ),
-        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', notSent: true),
+        (answered: 'ANSWERED / 1 / Lines 42–43  picker.dart', waits: true),
       );
     },
   );
