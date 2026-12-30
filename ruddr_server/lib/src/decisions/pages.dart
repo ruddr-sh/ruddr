@@ -2180,7 +2180,8 @@ final class PageService {
   /// the commit [address] names, the review's head when null, as
   /// `lib/src/sync_streams.dart:58-60`; [version] and [element] count for
   /// nothing, the entry keeping the commit in full and those lines' text
-  /// as the server read them there ([ReviewService._linesOf]). Or it's on
+  /// as the server read them there ([ReviewService._linesOf]), with the [words]
+  /// you selected in its page, a Markdown file's (S949). Or it's on
   /// the review itself (S206), for what belongs to no line: [path] is
   /// [reviewItselfPath], which its entry keeps, with no lines, commit or
   /// element.
@@ -2301,11 +2302,14 @@ final class PageService {
             )
           : path.trim() == reviewItselfPath && !draft
           ? const {'path': reviewItselfPath}
-          : await _decisions.reviews._linesOf(
-              _undropped(page, unsent: 'note'),
-              path: path,
-              address: address,
-            );
+          : {
+              ...await _decisions.reviews._linesOf(
+                _undropped(page, unsent: 'note'),
+                path: path,
+                address: address,
+              ),
+              'words': ?wordsKept(words),
+            };
     }
     return _decisions._write(() async {
       final page = await _pageById(pageId);
@@ -3513,7 +3517,8 @@ final class PageService {
   /// opens…” in #d-card · “…”`; or `decisions page note n5 in n3 · “…”`. One of images alone
   /// has no words (S84). A review's note (S115) names its file and lines
   /// and its commit, `review-picker page note n3 on lib/picker.dart:58-60
-  /// at 74271bd · “…”`, then those lines' text there, a line each; one on
+  /// at 74271bd · “…”`, then those lines' text there, a line each, the words
+  /// you selected first here too (S949); one on
   /// the review itself (S206), the review, `review-picker page note n4 on
   /// the review · “…”`.
   static String _watchedLineOf(Page row, Map<String, Object?> entry) {
@@ -3554,7 +3559,8 @@ final class PageService {
           '${quoted.isEmpty ? '' : '\n${quoted.split('\n').map((line) => '  $line').join('\n')}'}';
     }
     if (row.kind == PageKind.review) {
-      return '${row.topic} page note ${entry['id']} on ${entry['path']} at '
+      return '${row.topic} page note ${entry['id']} on '
+          '${_onWordsOf(entry)}${entry['path']} at '
           '${ReviewService._short('${entry['address']}')}$said'
           '${ReviewService._linesShown(entry)}';
     }
@@ -3582,12 +3588,15 @@ final class PageService {
       final String address when address.isNotEmpty => ' in $address',
       _ => '',
     };
-    final words = switch (wordsIn(entry)) {
-      final words? => '${wordsQuoted(words)} in ',
-      null => '',
-    };
-    return '$words${entry['path']}$quoted$address';
+    return '${_onWordsOf(entry)}${entry['path']}$quoted$address';
   }
+
+  /// The words a note in [entry] is on, before what holds them; nothing for none.
+  static String _onWordsOf(Map<String, Object?> entry) =>
+      switch (wordsIn(entry)) {
+        final words? => '${wordsQuoted(words)} in ',
+        null => '',
+      };
 
   /// The lines chat [chatId] takes from the pages it holds, or held when
   /// its agent dropped them (S83): each one's card, at the time the chat

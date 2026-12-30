@@ -445,10 +445,7 @@ final class _IssuePages {
     final on = entry['element'] == post
         ? 'its post, by ${entry['author']}'
         : '${entry['author']}\'s comment';
-    return switch (wordsIn(entry)) {
-      final words? => '${wordsQuoted(words)} in $on',
-      null => on,
-    };
+    return '${PageService._onWordsOf(entry)}$on';
   }
 
   /// The call that answers [entry], your Draft reply on [row] in the thread
