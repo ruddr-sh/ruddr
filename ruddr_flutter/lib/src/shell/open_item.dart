@@ -69,6 +69,19 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
   },
 );
 
+/// Whether an issue stands over the chat, as [pageOverChatProvider] says of
+/// a page (A752): on the phone its screen goes with the line's others
+/// ([openItem]).
+final issueOverChatProvider = Provider.family<bool, DecisionShows>(
+  (ref, shows) => ref.watch(
+    sidePanelProvider.select(
+      (panel) =>
+          panel.issueShown != null &&
+          (panel.expanded || shows == DecisionShows.inChatsPlace),
+    ),
+  ),
+);
+
 /// Opens what a Needs you row or a call names, in a window that shows
 /// decisions as [shows] says: [chat], where its card answers it, and its
 /// [decision] when it has one, in the side panel (decisions-app.md, A36's
@@ -79,12 +92,13 @@ final pageOverChatProvider = Provider.family<PageId?, DecisionShows>(
 /// Whatever it names shows (calls.md, A42's corrections): a chat's item
 /// closes the decision over the chat, on its own screen on the phone, and
 /// in the side panel on the desktop, expanded or docked in the chat's place,
-/// and so the page over it, its panel's (A60). A page's question opens its
-/// page, the question beside it, on the desktop ([SidePanelNotifier.open]),
-/// and on the phone the page full screen ([openOnPhone]), each in [chat]'s
-/// panel. An answer in its side [thread] opens that thread beside it, on the
-/// phone over it (S834). One [called] stands for its page's other questions
-/// too, and opens the page at the first that waits for you (S874).
+/// and so the page or the issue over it, its panel's (A60). A page's question
+/// opens its page, the question beside it, on the desktop
+/// ([SidePanelNotifier.open]), and on the phone the page full screen
+/// ([openOnPhone]), each in [chat]'s panel. An answer in its side [thread]
+/// opens that thread beside it, on the phone over it (S834). One [called]
+/// stands for its page's other questions too, and opens the page at the first
+/// that waits for you (S874).
 void openItem(
   WidgetRef ref,
   ChatId chat, {
@@ -108,7 +122,8 @@ void openItem(
   if (decision != null) {
     panel.open(decision, called: called);
   } else if (ref.read(decisionOverChatProvider(shows)) != null ||
-      ref.read(pageOverChatProvider(shows)) != null) {
+      ref.read(pageOverChatProvider(shows)) != null ||
+      ref.read(issueOverChatProvider(shows))) {
     panel.close();
   }
   if (thread != null) panel.openThread(chat, thread);

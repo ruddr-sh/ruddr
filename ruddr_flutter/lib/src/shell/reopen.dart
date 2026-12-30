@@ -619,6 +619,16 @@ List<String> _panelArgs(
       flag('routines-of', of.value),
       if (name != null) flag('routine', name),
     ],
+    // The issue it holds, its repository, and which of its threads (A752).
+    if (panel.issue case final issue?) ...[
+      flag('issue', '${issue.project.value}/${issue.number}'),
+      if (issue.repository case final repository?) flag('issue-of', repository),
+      ...switch (issue.shows) {
+        PageNoteShows(:final note) => [flag('issue-note', note)],
+        _ => const <String>[],
+      },
+      if (issue.threads) flag('issue-threads'),
+    ],
     // What Code holds (A156): the chat's code, its files, and its review,
     // with what shows beside it; not one on its way, which the window
     // that asked for it answers.
@@ -974,14 +984,9 @@ Place? _placeNamed(String key) {
       final (ProjectId, ProjectPage) view => (PlaceKind.view, view),
       _ => null,
     },
-    PlaceKind.issue => switch ([
-      for (final part in which.split('/')) int.tryParse(part),
-    ]) {
-      [final project?, final number?] => (
-        PlaceKind.issue,
-        (ProjectId(project), number),
-      ),
-      _ => null,
+    PlaceKind.issue => switch (_issueNamed(which)) {
+      final issue? => (PlaceKind.issue, issue),
+      null => null,
     },
     PlaceKind.routine => (PlaceKind.routine, which),
     PlaceKind.site when which.isEmpty => (PlaceKind.site, null),
@@ -999,6 +1004,14 @@ Place? _placeNamed(String key) {
     _ => null,
   };
 }
+
+/// The issue [named] names, by its project and its number, as `3/6021`;
+/// null for none, or one this build can't read.
+(ProjectId, int)? _issueNamed(String? named) =>
+    switch ([for (final part in (named ?? '').split('/')) int.tryParse(part)]) {
+      [final project?, final number?] => (ProjectId(project), number),
+      _ => null,
+    };
 
 /// Where you stand in [review], the one a panel holds, as the flags
 /// [named] hand it over, by its page; none without a review, or with
@@ -1063,6 +1076,7 @@ SidePanel? _panelOf(
   final namedIn = number('named-project');
   final review = number('review');
   final reviewNote = named['review-note'];
+  final issueNote = named['issue-note'];
   final y = double.tryParse(named['page-y'] ?? '');
   final panel = SidePanel(
     decision: decision == null ? null : DecisionId(decision),
@@ -1143,6 +1157,18 @@ SidePanel? _panelOf(
     routines: routinesOf == null
         ? null
         : (of: ChatId(routinesOf), name: named['routine']),
+    issue: switch (_issueNamed(named['issue'])) {
+      (final project, final number) => IssueHeld.at(
+        project,
+        number,
+        repository: named['issue-of'],
+        shows: issueNote != null && issueNote.isNotEmpty
+            ? PageNoteShows(issueNote)
+            : const PageList(),
+        threads: named.containsKey('issue-threads'),
+      ),
+      null => null,
+    },
   );
   return panel.stands ? panel : null;
 }

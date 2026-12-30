@@ -71,7 +71,7 @@ void main() {
 
       testWidgets(
         "when the answer's chip is clicked, "
-        "then #6150 opens in its project's Issues, no page beside it (A751).",
+        'then #6150 stands beside the chat on your note, no page there (A752).',
         (tester) async {
           await start(tester);
 
@@ -84,7 +84,11 @@ void main() {
               issue: issueView.evaluate().length,
               panes: find.byType(PagePane).evaluate().length,
             ),
-            (shows: "#6150 in harbor's Issues", issue: 1, panes: 0),
+            (
+              shows: 'a thread on #6150 beside Release notes',
+              issue: 1,
+              panes: 0,
+            ),
           );
         },
       );
@@ -144,7 +148,7 @@ void main() {
 
       testWidgets(
         "when your note's line in the chat is clicked on what it names, "
-        'then #6150 opens on your note (A751).',
+        'then #6150 stands beside the chat on your note (A752).',
         (tester) async {
           await start(tester);
 
@@ -161,7 +165,7 @@ void main() {
                 ),
               ).evaluate().length,
             ),
-            (shows: "#6150 in harbor's Issues", thread: 1),
+            (shows: 'a thread on #6150 beside Release notes', thread: 1),
           );
         },
       );
@@ -298,7 +302,7 @@ void main() {
 
           expect(
             (shows: desktopShows(tester), comments: noted().evaluate().length),
-            (shows: "#6150 in harbor's Issues", comments: 0),
+            (shows: "#6150's threads beside Release notes", comments: 0),
           );
         },
       );
@@ -374,7 +378,7 @@ void main() {
 
       testWidgets(
         "when the answer's chip is clicked, and the list comes, "
-        'then #6150 opens on your note, the answer in sight, by that one click (A751).',
+        'then #6150 stands beside the chat on your note, the answer in sight, by that one click (A752).',
         (tester) async {
           await clickChipEarly(tester);
 
@@ -395,7 +399,11 @@ void main() {
                 ),
               ),
             ),
-            (shows: "#6150 in harbor's Issues", panes: 0, answer: 1),
+            (
+              shows: 'a thread on #6150 beside Release notes',
+              panes: 0,
+              answer: 1,
+            ),
           );
         },
       );
@@ -439,7 +447,7 @@ void main() {
 
       testWidgets(
         "when the answer's chip is clicked, a second passes and the list read since comes, "
-        'then the waiting face stood meanwhile, nothing of a page, and #6150 opens (A751).',
+        'then the waiting face stood meanwhile, nothing of a page, and #6150 stands beside the chat on your note (A752).',
         (tester) async {
           await startOnIssues(
             tester,
@@ -463,7 +471,7 @@ void main() {
             (meanwhile: meanwhile, shows: desktopShows(tester)),
             (
               meanwhile: (panes: 0, faces: 1, reads: 1),
-              shows: "#6150 in harbor's Issues",
+              shows: 'a thread on #6150 beside Release notes',
             ),
           );
         },
@@ -525,7 +533,7 @@ void main() {
 
       testWidgets(
         "when the answer's chip is clicked, the server lists them again, and Try again is clicked, "
-        'then #6150 opens (A751).',
+        'then #6150 stands beside the chat on your note (A752).',
         (tester) async {
           await clickChipRefused(tester);
 
@@ -533,7 +541,10 @@ void main() {
           await tester.tap(find.text("Couldn't read the page"));
           await settle(tester);
 
-          expect(desktopShows(tester), "#6150 in harbor's Issues");
+          expect(
+            desktopShows(tester),
+            'a thread on #6150 beside Release notes',
+          );
         },
       );
     },
@@ -563,7 +574,7 @@ void main() {
 
       testWidgets(
         'when Ruddr starts again, '
-        "then #6150 opens on your note, its ‹ to the chat, no page's pane there (A751).",
+        "then #6150 stands beside the chat on your note, its ‹ to the chat, no page's pane there (A752).",
         (tester) async {
           setDesktopDrawingSize(tester);
 
@@ -587,7 +598,7 @@ void main() {
               panes: find.byType(PagePane).evaluate().length,
             ),
             (
-              shows: "#6150 in harbor's Issues",
+              shows: 'a thread on #6150 beside Release notes',
               back: 'Back to Release notes',
               panes: 0,
             ),

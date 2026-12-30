@@ -166,7 +166,7 @@ final chatDoorProvider = Provider.autoDispose.family<int?, (ChatId, PanelKind)>(
             )
             ? 0
             : null;
-      case PanelKind.find:
+      case PanelKind.issue || PanelKind.find:
         return null;
     }
   },
@@ -320,7 +320,10 @@ class ChatDoor extends HookConsumerWidget {
           PanelKind.decisions => Keys.decisions,
           PanelKind.threads => Keys.threads,
           PanelKind.code => Keys.code,
-          PanelKind.terminals || PanelKind.routines || PanelKind.find => null,
+          PanelKind.terminals ||
+          PanelKind.routines ||
+          PanelKind.issue ||
+          PanelKind.find => null,
         },
         // On the phone too, where it is its icon alone (L270; L436).
         onPhone: true,
@@ -470,6 +473,7 @@ class DoorFace extends StatelessWidget {
       PanelKind.code => Glyphs.code,
       PanelKind.terminals => Glyphs.terminal,
       PanelKind.routines => Glyphs.clock,
+      PanelKind.issue => Glyphs.issue,
       PanelKind.find => Glyphs.search,
     };
     // Terminals' says with a dot that one printed while hidden (A257).

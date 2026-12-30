@@ -1087,7 +1087,7 @@ class _PhoneShellState extends ConsumerState<PhoneShell>
         project: id,
         builder: (project) => IssueScreen(
           project: project,
-          opened: step().issue!,
+          opened: step().issue,
           onBack: ref.read(phoneLineProvider.notifier).back,
         ),
       ),

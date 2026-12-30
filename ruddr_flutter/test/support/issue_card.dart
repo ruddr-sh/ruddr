@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart' show Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
 import 'package:ruddr_flutter/src/model/chat.dart' show ChatId;
+import 'package:ruddr_flutter/src/model/issues.dart' show ProjectIssue;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:ruddr_flutter/src/shell/attention.dart' show KindTag;
 import 'package:ruddr_flutter/src/shell/card_frame.dart';
@@ -16,13 +17,17 @@ import 'pull_asks.dart' show HarborAsk;
 
 /// The card of harbor's #6021 in a chat, from Start pressed [ago] before the
 /// drawing's time, as the server's records hold it.
-IssueCard cliFlagCard({required Duration ago}) => IssueCard(
+IssueCard cliFlagCard({required Duration ago}) =>
+    issueCardOf(HarborIssues.cliFlag, ago: ago);
+
+/// The card of harbor's [issue] in a chat, as [cliFlagCard] is.
+IssueCard issueCardOf(ProjectIssue issue, {required Duration ago}) => IssueCard(
   id: 'issue:21',
   at: HarborIssues.ago(ago),
   project: MadeUp.harbor.id,
   repository: 'harbor-dev/harbor',
-  number: HarborIssues.cliFlag.number,
-  title: HarborIssues.cliFlag.title,
+  number: issue.number,
+  title: issue.title,
 );
 
 /// harbor's issues, Release notes holding [talk], and a review's card in it

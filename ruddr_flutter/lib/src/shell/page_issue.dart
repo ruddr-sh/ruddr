@@ -98,6 +98,7 @@ class IssueThreads extends HookConsumerWidget {
     this.goTo,
     required this.foot,
     this.takesAll,
+    this.escapes = true,
   });
 
   final ProjectId project;
@@ -149,6 +150,11 @@ class IssueThreads extends HookConsumerWidget {
   /// Where the phone's sheet says whether it takes all the room the keyboard
   /// leaves ([PageSheet.takesAll]).
   final ValueNotifier<bool>? takesAll;
+
+  /// Whether Escape goes up its levels here; in the side panel, that's the
+  /// panel's to do ([SidePanelNotifier.up]), but for Note, which it turns off
+  /// here.
+  final bool escapes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -492,10 +498,10 @@ class IssueThreads extends HookConsumerWidget {
     // the cards to the issue, which goes back after them.
     final escape = useRef<bool Function()>(() => false);
     escape.value = () {
-      if (!PhoneRoute.showsIn(context)) return false;
+      if (!PhoneRoute.showsIn(context) || !OnShow.now(context)) return false;
       if (noting) {
         onNoted();
-      } else if (!open) {
+      } else if (!open || !escapes) {
         return false;
       } else if (shows is! PageList) {
         onShows(const PageList());

@@ -51,7 +51,7 @@ import 'files_state.dart'
         filesPlaceProvider,
         FilesOf,
         FilesPlace;
-import 'issue_view.dart' show issueOpenedProvider;
+import 'issue_view.dart' show IssueOpened, issueOpenedProvider;
 import 'kept_boxes.dart';
 import 'keys_place.dart' show keysPlaceProvider;
 import 'kept_follow.dart';
@@ -269,6 +269,10 @@ enum PanelKind {
   /// its door, the clock, stands after the others.
   routines('Routines', PanelSize.narrow),
 
+  /// An issue of a project's on GitHub (A752; github.md, *An issue, opened*):
+  /// with no door, its head its own.
+  issue('Issue'),
+
   /// What was said in a chat (A550; design page 129): from Ctrl+F or the
   /// chat's menu, over what the panel holds, with no door.
   find('Find', PanelSize.narrow);
@@ -408,6 +412,80 @@ final class ReviewAsked {
 
 /// What a copy given nothing in a field's place keeps as it was.
 const _kept = Object();
+
+/// The issue a side panel holds (A752; github.md, *An issue, opened*):
+/// [project]'s, as it [opened], of the [repository] the project read then, in
+/// lower case, its threads standing in its margin while [threads], with what
+/// [shows] names beside it, as a page's do. Where it goes back to is the
+/// trail's ([trailProvider]).
+@immutable
+class IssueHeld {
+  const IssueHeld._(
+    this.project, {
+    required this.opened,
+    required this.repository,
+    required this.shows,
+    required this.threads,
+  });
+
+  /// Issue [number] opening at what [shows] names: at a note, its thread open
+  /// beside it.
+  IssueHeld.at(
+    ProjectId project,
+    int number, {
+    required String? repository,
+    required PageShows shows,
+    bool threads = false,
+  }) : this._(
+         project,
+         opened: IssueOpened(
+           number: number,
+           from: ProjectPage.issues,
+           note: switch (shows) {
+             PageNoteShows(:final note) => note,
+             _ => null,
+           },
+         ),
+         repository: repository,
+         shows: shows,
+         threads: threads || shows is! PageList,
+       );
+
+  final ProjectId project;
+
+  /// Its number and the note it opened on, by this opening: opened again on
+  /// that note, the talk goes to its words again (A751).
+  final IssueOpened opened;
+  final String? repository;
+  final PageShows shows;
+  final bool threads;
+
+  int get number => opened.number;
+
+  /// The place it is, which the trail knows it by.
+  Place get place => (PlaceKind.issue, (project, number));
+
+  /// It showing [shows] beside it, its threads in its margin while [threads].
+  IssueHeld showing(PageShows shows, {required bool threads}) => IssueHeld._(
+    project,
+    opened: opened,
+    repository: repository,
+    shows: shows,
+    threads: threads,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is IssueHeld &&
+      other.project == project &&
+      other.opened == opened &&
+      other.repository == repository &&
+      other.shows == shows &&
+      other.threads == threads;
+
+  @override
+  int get hashCode => Object.hash(project, opened, repository, shows, threads);
+}
 
 /// What Code holds in a side panel (A156; review.md, *Round 4*, Where a
 /// review opens): the chat whose code its door opens, [of], which it
@@ -672,6 +750,7 @@ class SidePanel {
     this.code = const CodeHeld(),
     this.terminalsOf,
     this.routines,
+    this.issue,
     this.find,
   });
 
@@ -782,6 +861,9 @@ class SidePanel {
   /// its name, which is its own there; none for what its door opens on, its
   /// list, or its only one (routines.md, *In its chat*). Null for no chat.
   final ({ChatId of, String? name})? routines;
+
+  /// The issue it holds (A752); null for none.
+  final IssueHeld? issue;
 
   /// The chat's Find, over all else it holds, which it leaves as it is
   /// (A550); null while it's closed. What else the panel goes to show closes
@@ -929,6 +1011,9 @@ class SidePanel {
   /// Whether Routines has something: a chat's routines.
   bool get hasRoutines => routines != null;
 
+  /// Whether it holds an issue.
+  bool get hasIssue => issue != null;
+
   /// The kinds it has something for.
   Set<PanelKind> get held => {
     if (hasPages) PanelKind.pages,
@@ -937,12 +1022,13 @@ class SidePanel {
     if (hasCode) PanelKind.code,
     if (hasTerminals) PanelKind.terminals,
     if (hasRoutines) PanelKind.routines,
+    if (hasIssue) PanelKind.issue,
     if (find != null) PanelKind.find,
   };
 
   /// Whether it is open: it holds a decision, a chat's decisions, a page, a
   /// web page, a chat's pages, a chat's threads, what Code holds, a chat's
-  /// terminals or routines, or its Find.
+  /// terminals or routines, an issue, or its Find.
   bool get open => held.isNotEmpty;
 
   /// The PR whose review it shows, or is reading, by its number
@@ -951,7 +1037,7 @@ class SidePanel {
 
   /// The kind that shows: Find while it holds it; else the one gone to,
   /// while it has something, else another that has: Pages, Decisions,
-  /// Threads, Code, Terminals, then Routines.
+  /// Threads, Code, Terminals, Routines, then an issue.
   PanelKind get shows => switch (kind) {
     _ when find != null => PanelKind.find,
     PanelKind.pages when hasPages => PanelKind.pages,
@@ -960,11 +1046,13 @@ class SidePanel {
     PanelKind.code when hasCode => PanelKind.code,
     PanelKind.terminals when hasTerminals => PanelKind.terminals,
     PanelKind.routines when hasRoutines => PanelKind.routines,
+    PanelKind.issue when hasIssue => PanelKind.issue,
     _ when hasPages => PanelKind.pages,
     _ when hasThreads && !hasDecisions => PanelKind.threads,
     _ when hasCode && !hasDecisions => PanelKind.code,
     _ when hasTerminals && !hasDecisions => PanelKind.terminals,
     _ when hasRoutines && !hasDecisions => PanelKind.routines,
+    _ when hasIssue && !hasDecisions => PanelKind.issue,
     _ => PanelKind.decisions,
   };
 
@@ -983,6 +1071,9 @@ class SidePanel {
   /// The chat whose routines show, while Routines does.
   ChatId? get routinesShown =>
       shows == PanelKind.routines ? routines?.of : null;
+
+  /// The issue that shows, while no other kind does (A752).
+  IssueHeld? get issueShown => shows == PanelKind.issue ? issue : null;
 
   /// The chat whose Find shows.
   ChatId? get findShown => find?.of;
@@ -1029,6 +1120,7 @@ class SidePanel {
     if (code.reviewing != null) (PlaceKind.reviewAsked, null),
     for (final files in code.named) (PlaceKind.file, files),
     if (routines?.name case final name?) (PlaceKind.routine, name),
+    ?issue?.place,
   };
 
   /// The one of its [things] that shows; null while a list, a chat's threads
@@ -1054,6 +1146,7 @@ class SidePanel {
       final name? => (PlaceKind.routine, name),
       null => null,
     },
+    PanelKind.issue => issue?.place,
     PanelKind.threads || PanelKind.terminals || PanelKind.find => null,
   };
 
@@ -1069,6 +1162,7 @@ class SidePanel {
               PanelKind.code => (PlaceKind.code, code.of),
               PanelKind.terminals => (PlaceKind.terminals, terminalsOf),
               PanelKind.routines => (PlaceKind.routines, routines?.of),
+              PanelKind.issue => null,
               PanelKind.find => (PlaceKind.find, findShown),
             };
 
@@ -1118,6 +1212,9 @@ class SidePanel {
         left._showing(kind: PanelKind.pages),
       (PlaceKind.routine, final String name) when left.routines?.name == name =>
         left._showing(kind: PanelKind.routines),
+      (PlaceKind.issue, _) when left.issue?.place == from => left._showing(
+        kind: PanelKind.issue,
+      ),
       _ => closed,
     };
   }
@@ -1155,6 +1252,7 @@ class SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
     find: find,
   );
 
@@ -1185,6 +1283,7 @@ class SidePanel {
       other.code == code &&
       other.terminalsOf == terminalsOf &&
       other.routines == routines &&
+      other.issue == issue &&
       other.find == find;
 
   @override
@@ -1214,6 +1313,7 @@ class SidePanel {
       code,
       terminalsOf,
       routines,
+      issue,
       find,
     ),
   );
@@ -1369,10 +1469,12 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     ref.listen(heldPagesProvider, (_, _) => heldAnew());
     // Threads takes its lane, or shares the panel, as the window has room.
     ref.listen(laneFitsProvider, (_, _) => heldAnew());
-    // Nor is an issue (A751): one held as a page goes, once its row comes, the
-    // one in front of you on to its issue.
+    // Nor is an issue (A751): one held as a page is held as its issue beside
+    // its chat, once its row comes, else it goes, the one in front of you on to
+    // its issue. An issue goes as its project reads another repository
+    // ([_itsIssue]).
     ref.listen(issuePagesProvider, (_, _) => heldAnew());
-    ref.listen(projectsProvider, (_, _) => _goOn());
+    ref.listen(projectsProvider, (_, _) => heldAnew());
     // Nor is a page's question a decision alone (L56): one opened before the
     // lists had it, as a notification that starts Ruddr opens it, goes to its
     // page once they do ([_onItsPage]).
@@ -1455,12 +1557,12 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   }
 
   /// Keeps [panel] as [owner]'s, a question it shows alone on its page
-  /// ([_onItsPage]), a review it holds as a page under Code ([_asCode]), and no
-  /// issue ([_withoutIssue]); one that holds nothing goes.
+  /// ([_onItsPage]), a review it holds as a page under Code ([_asCode]), an
+  /// issue's page as its issue ([_asIssue]), and an issue only while it's its
+  /// project's ([_itsIssue]); one that holds nothing goes.
   void _put(Object? owner, SidePanel given) {
-    final panel = _withoutIssue(
-      owner,
-      _asCode(_onItsPage(owner, given)),
+    final panel = _itsIssue(
+      _asIssue(owner, _asCode(_onItsPage(owner, given))),
     )._laidIn(fits: ref.read(laneFitsProvider));
     if (state[owner] == panel) return;
     ref.read(trailProvider.notifier).holds(owner, panel.things);
@@ -1499,7 +1601,8 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
   /// The page in front of you goes on to its issue, at the note it was at, once
   /// its row says it's one's (A751): opened before its row came, or brought back
   /// as Ruddr started, its place has shown the app's waiting face meanwhile
-  /// ([pageNamedProvider]). It goes once what told of it has been heard.
+  /// ([pageNamedProvider]). It goes once what told of it has been heard. Beside
+  /// its chat, it's the panel that holds the issue then ([_asIssue]).
   void _goOn() {
     final owner = ref.read(panelOwnerProvider);
     final panel = state[owner];
@@ -1511,33 +1614,53 @@ class SidePanels extends Notifier<Map<Object?, SidePanel>> {
     scheduleMicrotask(() {
       if (!ref.mounted || ref.read(panelOwnerProvider) != owner) return;
       if (state[owner] case final held?) _put(owner, held);
-      if (panel.pageShown == page) {
+      if (panel.pageShown == page && state[owner]?.issueShown == null) {
         _openIssueOver(ref, owner, issue, shows: panel.pageShows);
       }
     });
   }
 
   /// Whether [owner]'s panel keeps its issue's page for now, to go on to the
-  /// issue ([_goOn]) once its chat, which Ruddr opens on, came in, and the
-  /// projects did.
+  /// issue ([_goOn], [_asIssue]) once its chat, which Ruddr opens on, came in,
+  /// and the projects did.
   bool _goesOnLater(Object? owner) =>
       owner is ChatId && ref.read(comingChatProvider) == owner ||
-      owner == ref.read(panelOwnerProvider) &&
-          !ref.read(projectsProvider).hasValue;
+      !ref.read(projectsProvider).hasValue;
 
-  /// [panel] without the page it holds once its row, as it's told
-  /// ([pageRowTold]), says it's an issue's, which no page's pane shows (A751):
-  /// it goes back to where it was opened from, what's in front of you going on
-  /// ([_goOn], [_goesOnLater]). Else as it is.
-  SidePanel _withoutIssue(Object? owner, SidePanel panel) {
+  /// [panel] with the page it holds as its issue, at the note it was at, once
+  /// its row, as it's told ([pageRowTold]), says it's one's, which no page's
+  /// pane shows (A751): beside its chat, opened from where the page was
+  /// ([_besideChat]; A752); anywhere else without it, back to where that was
+  /// opened from, what's in front of you going on ([_goOn], [_goesOnLater]).
+  /// Else as it is.
+  SidePanel _asIssue(Object? owner, SidePanel panel) {
     final page = panel.agentPage;
-    if (page == null || pageRowTold(ref.read, page)?.issue == null) {
-      return panel;
-    }
-    if (_goesOnLater(owner)) return panel;
-    return panel._withoutPage(
-      ref.read(trailProvider.notifier).of(owner, (PlaceKind.page, page)).from,
-    );
+    final row = page == null ? null : pageRowTold(ref.read, page);
+    final issue = row == null ? null : _issueOf(row);
+    if (issue == null || _goesOnLater(owner)) return panel;
+    final trail = ref.read(trailProvider.notifier);
+    final Place was = (PlaceKind.page, page);
+    final from = trail.of(owner, was).from;
+    final beside = _besideChat(ref, owner, issue, shows: panel.pageShows);
+    if (beside == null) return panel._withoutPage(from);
+    trail.took(owner, was, next: beside.place);
+    return panel._pageToIssue(beside);
+  }
+
+  /// [panel] without the issue it holds once its project reads another
+  /// repository than it did, whose issue of that number is another (A493);
+  /// else as it is.
+  SidePanel _itsIssue(SidePanel panel) {
+    final issue = panel.issue;
+    if (issue == null) return panel;
+    final project = ref
+        .read(projectsProvider)
+        .value
+        ?.where((each) => each.id == issue.project)
+        .firstOrNull;
+    return project == null || project.gitHub?.toLowerCase() == issue.repository
+        ? panel
+        : panel._withoutIssue();
   }
 
   /// What stood in the field of each question drawn alone, as it first was
@@ -1789,9 +1912,38 @@ _Issue? _issueOf(AgentPage page) => switch (page.issue) {
   null => null,
 };
 
-/// Opens [of] in its project's Issues, whoever asks for it (A751; github.md,
-/// *An issue, opened*): at the thread of the note [shows] names, or at your
-/// place. Opened over a chat, by [owner]'s panel ([panelOwnerProvider]), ‹ goes
+/// Issue [of] as [owner]'s panel ([panelOwnerProvider]) holds it, beside its
+/// chat, at the thread of the note [shows] names (A752; github.md, *An issue,
+/// opened*). Null where none holds it: with no chat to stand beside, in the
+/// phone's frame, whose issue is a screen, for a project not read yet, and for
+/// an issue of another repository than its project reads now
+/// ([_openIssueOver]).
+IssueHeld? _besideChat(
+  Ref ref,
+  Object? owner,
+  _Issue of, {
+  required PageShows shows,
+}) {
+  if (owner is! ChatId || ref.read(phoneFrameProvider).stands) return null;
+  final project = ref
+      .read(projectsProvider)
+      .value
+      ?.where((each) => each.id == of.project)
+      .firstOrNull;
+  final reads = project?.gitHub?.toLowerCase();
+  if (project == null || (of.repository ?? reads) != reads) return null;
+  return IssueHeld.at(
+    of.project,
+    of.issue,
+    repository: reads,
+    shows: shows is PageNoteShows ? shows : const PageList(),
+  );
+}
+
+/// Opens [of] in its project's Issues, where no panel holds it beside a chat
+/// ([_besideChat]), whoever asks for it (A751; github.md, *An issue, opened*):
+/// at the thread of the note [shows] names, or at your place. Opened over a
+/// chat, by [owner]'s panel ([panelOwnerProvider]), ‹ goes
 /// back to the chat, the rail as it was; on the phone it's a screen right over
 /// what showed, which Back goes back to.
 ///
@@ -1984,6 +2136,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       code: state.code,
       terminalsOf: state.terminalsOf,
       routines: state.routines,
+      issue: state.issue,
     );
   }
 
@@ -2146,6 +2299,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
             code: state.code,
             terminalsOf: state.terminalsOf,
             routines: state.routines,
+            issue: state.issue,
           );
   }
 
@@ -2174,7 +2328,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     PageShows shows = const PageList(),
     Place? from,
   }) {
-    if (_opensIssue(page, shows: shows)) return;
+    if (_opensIssue(page, shows: shows, from: from)) return;
     ref.opening(() => _clicked(page, shows: shows, from: from));
   }
 
@@ -2186,30 +2340,44 @@ class SidePanelNotifier extends Notifier<SidePanel> {
     PageShows shows = const PageList(),
     Place? from,
   }) {
-    if (_opensIssue(page, shows: shows)) return;
+    if (_opensIssue(page, shows: shows, from: from)) return;
     _openPage(page, shows: shows, from: from);
   }
 
-  /// Opens project [project]'s issue [number] over what shows ([_openIssueOver]),
-  /// at the thread of the note [shows] names, or at your place.
+  /// Opens project [project]'s issue [number], one way in for its card, your
+  /// note's line, an answer's chip and a link (A751): beside the chat, docked
+  /// unless the panel has the window already ([_besideChat]; A752), at the
+  /// thread of the note [shows] names, or at your place. It goes back to where
+  /// it was opened [from], as a page does ([openPage]). On the phone, and with
+  /// no chat to stand beside, it opens over what shows ([_openIssueOver]).
   void openIssue(
     ProjectId project,
     int number, {
     String? repository,
     PageShows shows = const PageList(),
-  }) => _openIssueOver(ref, _owner, (
-    project: project,
-    issue: number,
-    repository: repository,
-  ), shows: shows);
+    Place? from,
+  }) => _goesToIssue(
+    (project: project, issue: number, repository: repository),
+    shows: shows,
+    from: from,
+  );
+
+  void _goesToIssue(_Issue of, {required PageShows shows, Place? from}) {
+    final beside = _besideChat(ref, _owner, of, shows: shows);
+    if (beside == null) return _openIssueOver(ref, _owner, of, shows: shows);
+    ref.opening(() {
+      _opens(beside.place, from);
+      _panel = _inFront()._showing(kind: PanelKind.issue, issue: beside);
+    });
+  }
 
   /// Opens the issue page [page] is of, and says whether it's one's: its row
   /// says so, wherever it was opened from.
-  bool _opensIssue(PageId page, {required PageShows shows}) {
+  bool _opensIssue(PageId page, {required PageShows shows, Place? from}) {
     final row = ref.read(agentPageProvider(page));
     final issue = row == null ? null : _issueOf(row);
     if (issue == null) return false;
-    _openIssueOver(ref, _owner, issue, shows: shows);
+    _goesToIssue(issue, shows: shows, from: from);
     return true;
   }
 
@@ -2252,7 +2420,7 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           PanelKind.code => shown.hasCode,
           PanelKind.terminals => shown.terminalsOf == chat,
           PanelKind.routines => shown.routines?.of == chat,
-          PanelKind.find => false,
+          PanelKind.issue || PanelKind.find => false,
         };
     if (kept) return choose(kind);
     switch (kind) {
@@ -2268,6 +2436,9 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         showTerminals(chat);
       case PanelKind.routines:
         showRoutines(chat);
+      // It has no door.
+      case PanelKind.issue:
+        break;
       case PanelKind.find:
         openFind(chat);
     }
@@ -2500,6 +2671,15 @@ class SidePanelNotifier extends Notifier<SidePanel> {
           .read(reviewCardProvider(review).notifier)
           .open(ReviewThreadCard(note, alone: alone));
     }
+  }
+
+  /// Shows [shows] beside the issue the panel holds, [issue], its threads in
+  /// its margin while [threads], as its view asks; nothing once it holds
+  /// another.
+  void showOnIssue(IssueHeld issue, PageShows shows, {required bool threads}) {
+    final held = state.issue;
+    if (held?.place != issue.place) return;
+    _panel = state._showing(issue: held!.showing(shows, threads: threads));
   }
 
   /// Closes the card open in the review the panel holds, as the review
@@ -2826,6 +3006,8 @@ class SidePanelNotifier extends Notifier<SidePanel> {
         _upFrom(shown.code.reviewShows, threads: shown.code.reviewThreads);
       case PanelKind.pages when shown.pageShown != null:
         _upFrom(shown.pageShows, threads: shown.pageThreads);
+      case PanelKind.issue:
+        _upFromIssue(shown.issue!);
       // ‹ Threads and Escape go up one level: a thread given the whole
       // panel back into its card, a card back among the others
       // (threads.md).
@@ -2892,6 +3074,14 @@ class SidePanelNotifier extends Notifier<SidePanel> {
       switch (pageUpOf(shows, threads: threads)) {
         PageUp.toThreads => focusOnPage(const PageList()),
         PageUp.toPage => closePageThreads(),
+        PageUp.leaves => _out(_back),
+      };
+
+  /// [up] from [issue], as from a page.
+  void _upFromIssue(IssueHeld issue) =>
+      switch (pageUpOf(issue.shows, threads: issue.threads)) {
+        PageUp.toThreads => showOnIssue(issue, const PageList(), threads: true),
+        PageUp.toPage => showOnIssue(issue, const PageList(), threads: false),
         PageUp.leaves => _out(_back),
       };
 
@@ -3261,6 +3451,7 @@ extension _Changes on SidePanel {
     ),
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It without what shows, one of its [things], which leaves nothing in its
@@ -3294,6 +3485,7 @@ extension _Changes on SidePanel {
       kind: kind,
       expanded: expanded,
     ),
+    PanelKind.issue => _showing(issue: null),
     PanelKind.threads || PanelKind.terminals || PanelKind.find => this,
   };
 
@@ -3322,6 +3514,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It under Pages showing the site at [url] from [from], its tab beside
@@ -3350,6 +3543,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It without the page of Ruddr's it held, the site at [url] from
@@ -3374,6 +3568,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It showing chat [chat]'s threads as [shows] says, the one you were in
@@ -3419,6 +3614,7 @@ extension _Changes on SidePanel {
           code: code,
           terminalsOf: terminalsOf,
           routines: routines,
+          issue: issue,
         );
 
   /// It with [chat]'s threads as given in place of its own, none for null,
@@ -3457,6 +3653,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
     find: find,
   );
 
@@ -3596,6 +3793,7 @@ extension _Changes on SidePanel {
     bool? pageThreads,
     Set<ChatThreadId>? threadsOpen,
     CodeHeld? code,
+    Object? issue = _kept,
   }) {
     T kept<T>(Object? given, T held) =>
         identical(given, _kept) ? held : given as T;
@@ -3628,6 +3826,7 @@ extension _Changes on SidePanel {
       code: code ?? this.code,
       terminalsOf: terminalsOf,
       routines: routines,
+      issue: kept(issue, this.issue),
       find: kind == null ? find : null,
     );
   }
@@ -3658,6 +3857,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
     find: find,
   );
 
@@ -3686,6 +3886,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: chat,
     routines: routines,
+    issue: issue,
   );
 
   /// It showing chat [chat]'s routines under Routines, the one named [name]
@@ -3732,6 +3933,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
     find: find,
   );
 
@@ -3760,6 +3962,7 @@ extension _Changes on SidePanel {
     over: over,
     code: code,
     routines: routines,
+    issue: issue,
     find: find,
   );
 
@@ -3788,6 +3991,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It listing [chat]'s decisions under Decisions, in place of the
@@ -3814,6 +4018,7 @@ extension _Changes on SidePanel {
     code: code,
     terminalsOf: terminalsOf,
     routines: routines,
+    issue: issue,
   );
 
   /// It without its page, which has gone and was opened [from]: the site on
@@ -3856,6 +4061,19 @@ extension _Changes on SidePanel {
       thread: false,
     )._orClosed(),
   };
+
+  /// It with the page it holds, an issue's, held as that issue, [held], which
+  /// shows where the page did (A752), the rest as it was.
+  SidePanel _pageToIssue(IssueHeld held) => _showing(
+    agentPage: null,
+    pageShows: const PageList(),
+    pageThreads: false,
+    issue: held,
+    kind: pageShown == null ? null : PanelKind.issue,
+  );
+
+  /// It without its issue, the rest as it was.
+  SidePanel _withoutIssue() => _showing(issue: null)._orClosed();
 
   /// It at the kind that shows of what it still holds, or closed with
   /// nothing.
