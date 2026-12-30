@@ -9,6 +9,7 @@ import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/glyph.dart';
+import '../widgets/key_stops.dart' show KeysWithin, TapShows;
 import 'copy_button.dart';
 
 /// What a message in the thread draws past the edges of its piece, whose fold
@@ -73,7 +74,8 @@ class MessageFrame extends StatefulWidget {
 }
 
 class MessageFrameState extends State<MessageFrame>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin
+    implements KeysWithin {
   /// What the message draws its time in, which its Copy stands beside,
   /// found from its key as [marks] is.
   final time = GlobalKey();
@@ -87,6 +89,9 @@ class MessageFrameState extends State<MessageFrame>
   /// Whether the pointer is over the message, and over its Copy.
   var _over = false;
   var _overCopy = false;
+
+  /// Whether the keyboard is on the message, or on what it holds.
+  var _keyed = false;
 
   var _marked = false;
 
@@ -113,6 +118,11 @@ class MessageFrameState extends State<MessageFrame>
   /// Tells it whether the pointer is [over] the message.
   void hover(bool over) {
     if (over != _over) setState(() => _over = over);
+  }
+
+  @override
+  void keysWithin({required bool within}) {
+    if (mounted && within != _keyed) setState(() => _keyed = within);
   }
 
   /// Marks it, on the phone, for a tap on the message.
@@ -143,7 +153,7 @@ class MessageFrameState extends State<MessageFrame>
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
     final phone = FormFactor.of(context) == FormFactor.phone;
-    final copying = phone ? _marked : _over || _overCopy;
+    final copying = _keyed || (phone ? _marked : _over || _overCopy);
     final yours = widget.ring != null;
     final after = widget.copyAfter;
     return _Scope(
@@ -272,7 +282,7 @@ class FramedMessage extends StatelessWidget {
         enabled: frame.marked,
         onTapOutside: frame.downOutside,
         onTapUpOutside: frame.upOutside,
-        child: Semantics(
+        child: TapShows(
           button: phone ? true : null,
           onTap: phone ? taps : null,
           child: GestureDetector(

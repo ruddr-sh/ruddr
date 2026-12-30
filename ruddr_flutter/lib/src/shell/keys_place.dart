@@ -9,7 +9,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../model/chat.dart' show ChatId;
 import '../model/live_terminal.dart' show TerminalOf;
 import '../theme/form_factor.dart' show onPhoneProvider;
-import '../widgets/key_stops.dart' show KeysTaken;
+import '../widgets/key_stops.dart' show KeyStopNode, KeysTaken;
 import '../widgets/lent_keys.dart';
 import '../widgets/popover.dart' show Popover;
 import 'bring_in.dart' show bringInProvider;
@@ -263,8 +263,10 @@ class KeysPlace {
   /// Whether [node] is text you read, a chat's or a page's, which you select
   /// in and never type to: what Flutter gives the keys back to by itself, as
   /// what had them goes, where you had clicked before it. A terminal and a
-  /// list have them only as something gives them.
+  /// list have them only as something gives them, and a message the keyboard
+  /// is on only by your key ([KeyStopNode]).
   bool _onlyReads(FocusNode node) =>
+      node is! KeyStopNode &&
       !_stands.any((each) => identical(each.focus, node)) &&
       !boxHasCursor() &&
       node.context?.findAncestorStateOfType<SelectableRegionState>() != null;

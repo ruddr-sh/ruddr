@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import 'key_stops.dart' show KeyPlace;
 import 'leaving.dart';
 import 'lent_keys.dart';
 import 'popover.dart' show Popover, SheetFade;
@@ -20,7 +21,8 @@ import 'wheel_glide.dart' show KeptInSight;
 ///   what can't be picked, and round at the ends; Home and End go to the first
 ///   and the last, and a letter to the next item that begins with it.
 /// - Enter and Space press the item. → opens the menu it has of its own, and ←
-///   closes that one.
+///   closes that one, as one that → opened from a list's row. In an item with
+///   no menu, → goes through its own buttons, and ← back to it (A690).
 /// - Escape closes the menu alone. Tab closes it too, and goes on from what
 ///   has the focus.
 /// - What you write in while it's open, a field in it or the search it drops
@@ -34,8 +36,12 @@ class MenuKeys {
   /// Those open, the last to open last.
   static final _open = <MenuKeys>[];
 
+  /// The key you pressed last in the window; null once you pressed in it by the
+  /// pointer since.
+  static LogicalKeyboardKey? _last;
+
   /// Whether what you did last in the window was a key, not a press.
-  static var _byKey = false;
+  static bool get byKey => _last != null;
 
   /// The key that pressed an item, until you let go of it: held, it's nothing
   /// to what the item opened.
@@ -60,8 +66,14 @@ class MenuKeys {
   /// Whether it's still to start on its first item.
   var _starts = false;
 
+  /// Whether → opened it, from what has it, which ← goes back to.
+  var _byRight = false;
+
   /// The item the keyboard is on, its last if that has gone.
   _MenuEntryState? _keyed;
+
+  /// The button of [_keyed]'s own that it's on; null for the item itself.
+  KeyPlace? _own;
 
   /// Its items as the keyboard came to [_keyed].
   var _stood = const <_MenuEntryState>[];
@@ -70,6 +82,7 @@ class MenuKeys {
   _MenuEntryState? _pointed;
 
   var _settling = false;
+  var _following = false;
 
   /// It opens, over all that is open. It hears its keys while [takes] says so,
   /// and [close] closes it. With [dropsFromField], it drops from a field that
@@ -83,7 +96,8 @@ class MenuKeys {
     _close = close;
     _dropsFromField = dropsFromField;
     _over = LentKeys.last;
-    _has = _starts = _byKey;
+    _has = _starts = byKey;
+    _byRight = _last == LogicalKeyboardKey.arrowRight;
     _pointed = null;
     _keyOn(null);
     _open
@@ -145,9 +159,19 @@ class MenuKeys {
       // Those that open or close a menu, by their first press alone: held,
       // Escape would close the one under it too.
       case LogicalKeyboardKey.arrowRight:
-        if (event is KeyDownEvent && at >= 0) items[at]._opensOwn?.call();
+        if (event is! KeyDownEvent || at < 0) break;
+        if (items[at]._opensOwn case final opens?) {
+          opens();
+        } else {
+          _stepIn(items[at], by: 1, among: items);
+        }
       case LogicalKeyboardKey.arrowLeft:
-        if (event is KeyDownEvent && _overMenu) _close!();
+        if (event is! KeyDownEvent) break;
+        if (at >= 0 && _own != null) {
+          _stepIn(items[at], by: -1, among: items);
+        } else if (_overMenu || _byRight) {
+          _close!();
+        }
       case LogicalKeyboardKey.escape:
         if (event is KeyDownEvent) _close!();
       case LogicalKeyboardKey.backspace ||
@@ -173,9 +197,51 @@ class MenuKeys {
   KeyEventResult _press(_MenuEntryState item, KeyEvent event) {
     if (event is KeyDownEvent) {
       _held = event.logicalKey;
-      item.widget.onPress!();
+      switch (identical(item, _keyed) ? _own : null) {
+        case final own?:
+          own.press?.call();
+        case null:
+          item.widget.onPress!();
+      }
     }
     return KeyEventResult.handled;
+  }
+
+  /// Goes [by] one on, or back, through the buttons that [item], one of those
+  /// [among] which it stands, has of its own, and from the first back to it.
+  void _stepIn(
+    _MenuEntryState item, {
+    required int by,
+    required List<_MenuEntryState> among,
+  }) {
+    final own = KeyPlace.ownOf(item.context, press: item.widget.onPress);
+    final on = _own;
+    final to = on == null ? by - 1 : own.indexWhere(on.isSameAs) + by;
+    if (to >= own.length) return;
+    if (!identical(item, _keyed)) _keyOn(item, among: among);
+    _ownOn(to < 0 ? null : own[to]);
+    item._draws();
+  }
+
+  void _ownOn(KeyPlace? place) {
+    _own?.light(on: false);
+    _own = place?..light(on: true);
+    if (place != null) _followOwn();
+  }
+
+  /// Once the button it's on has gone and its item stays, the keyboard is on
+  /// the item again: looked at after each frame there is.
+  void _followOwn() {
+    if (_following) return;
+    _following = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      _following = false;
+      final own = _own;
+      if (own == null || !_open.contains(this)) return;
+      if (own.press != null) return _followOwn();
+      _ownOn(null);
+      _keyed?._draws();
+    });
   }
 
   /// Tab closes it, and the menus it opened from, and goes on from what has
@@ -241,6 +307,7 @@ class MenuKeys {
       _has = true;
       _starts = false;
     }
+    _ownOn(null);
     _keyed = item;
     _stood = among;
     for (final each in {was, item, _pointed}) {
@@ -315,18 +382,21 @@ class _HearsMenuKeysState extends State<HearsMenuKeys> {
     HardwareKeyboard.instance.removeHandler(_keyed);
     _focus.removeEarlyKeyEventHandler(MenuKeys._heard);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_pressed);
-    MenuKeys._byKey = false;
+    MenuKeys._last = null;
     MenuKeys._held = null;
     super.dispose();
   }
 
-  static bool _keyed(KeyEvent event) {
-    if (event is KeyDownEvent) MenuKeys._byKey = true;
+  // Its own, not one for every window: another takes this one's place before
+  // this one goes, as the demo's does, and would lose what it listens by as this
+  // one stops.
+  bool _keyed(KeyEvent event) {
+    if (event is KeyDownEvent) MenuKeys._last = event.logicalKey;
     return false;
   }
 
-  static void _pressed(PointerEvent event) {
-    if (event is PointerDownEvent) MenuKeys._byKey = false;
+  void _pressed(PointerEvent event) {
+    if (event is PointerDownEvent) MenuKeys._last = null;
   }
 
   @override
@@ -389,7 +459,7 @@ class MenuEntry extends StatefulWidget {
   /// another.
   static bool litOf(BuildContext context, {required bool hovered}) =>
       switch (_Light.of(context)) {
-        _Lit.keyed => true,
+        _Lit.keyed || _Lit.within => true,
         _Lit.elsewhere => false,
         null => hovered,
       };
@@ -467,7 +537,8 @@ class _MenuEntryState extends State<MenuEntry> {
 
   _Lit? get _lit => switch (_menu?._keyed) {
     null => null,
-    final keyed when identical(keyed, this) => _Lit.keyed,
+    final keyed when identical(keyed, this) =>
+      _menu?._own == null ? _Lit.keyed : _Lit.within,
     _ => _Lit.elsewhere,
   };
 
@@ -499,7 +570,7 @@ class _MenuEntryState extends State<MenuEntry> {
         if (identical(menu._pointed, this)) menu._pointed = null;
       },
       child: KeptInSight(
-        kept: lit == _Lit.keyed,
+        kept: lit == _Lit.keyed || lit == _Lit.within,
         under: Popover.inSheet(context) ? SheetFade.fade : 0,
         child: _Light(lit: lit, child: widget.child),
       ),
@@ -507,9 +578,9 @@ class _MenuEntryState extends State<MenuEntry> {
   }
 }
 
-/// Where a menu's light is while the keyboard has it: on the item, or on
-/// another.
-enum _Lit { keyed, elsewhere }
+/// Where a menu's light is while the keyboard has it: on the item, on a button
+/// of the item's own, which stays lit under it, or on another.
+enum _Lit { keyed, within, elsewhere }
 
 /// What of a menu's light an item draws itself by; null while the pointer has
 /// it.
@@ -525,8 +596,9 @@ class _Light extends InheritedWidget {
   bool updateShouldNotify(_Light oldWidget) => lit != oldWidget.lit;
 }
 
-/// Over [child], an item [within] a menu that has a menu of its own, as a live
-/// page's row in the phone's sheet: → opens it by [onOpen] ([MenuKeys]).
+/// Over [child], which has a menu of its own that → opens by [onOpen]: an item
+/// [within] a menu, as a live page's row in the phone's sheet ([MenuKeys]); a
+/// list's row, or what a hover lists something over, as Staged ([KeyStops]).
 class OwnMenu extends InheritedWidget {
   OwnMenu.at(
     BuildContext context, {

@@ -130,6 +130,19 @@ void main() {
       },
     );
 
+    testWidgets('when Shift+Tab goes back to its thread and Home is pressed, '
+        'then the keyboard is on its first message, in sight.', (tester) async {
+      await show(tester);
+      await backToThread(tester);
+
+      await pressOn(tester, LogicalKeyboardKey.home);
+
+      final thread = tester.getRect(find.byType(ThreadView));
+      expect(isInThread(tester), isTrue);
+      expect(isAt(tester, find.text('Message 1', findRichText: true)), isTrue);
+      expect(thread.contains(placeOfKeys(tester).center), isTrue);
+    });
+
     testWidgets(
       'when its thread is scrolled up out of sight of its newest message and Shift+Tab goes back to it, '
       'then the keyboard is on that newest message, in sight.',

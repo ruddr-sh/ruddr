@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ruddr_flutter/src/widgets/buttons.dart' show Button;
 import 'package:ruddr_flutter/src/widgets/glyph.dart';
+import 'package:ruddr_flutter/src/widgets/menu_keys.dart' show MenuEntry;
 import 'package:ruddr_flutter/src/widgets/popover.dart';
 
 import '../support/menu_keys.dart';
@@ -342,6 +344,82 @@ void main() {
   });
 
   group(
+    'Given a menu whose first item has a button of its own at its end, open on that item,',
+    () {
+      late List<String> pressed;
+      late ValueNotifier<bool> discards;
+
+      setUp(() {
+        pressed = [];
+        discards = ValueNotifier(true);
+      });
+
+      tearDown(() => discards.dispose());
+
+      Future<void> open(WidgetTester tester) async {
+        await pumpBoxAndMenu(
+          tester,
+          items: (_) => [
+            _ItemWithButton(onPress: pressed.add, discards: discards),
+            MenuItem(label: 'Rename', onTap: () {}),
+          ],
+        );
+        await clickMenu(tester);
+        await downBy(tester, 1);
+      }
+
+      testWidgets('when you press →, then Enter, '
+          'then its button alone is pressed.', (tester) async {
+        await open(tester);
+
+        await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+        final on = keyboardOn();
+        await pressInMenu(tester, LogicalKeyboardKey.enter);
+
+        expect((on, pressed.join(', ')), ('Discard', 'Discard'));
+      });
+
+      testWidgets('when you press →, then ←, '
+          'then the keyboard is on the item again, the menu open.', (
+        tester,
+      ) async {
+        await open(tester);
+        await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+
+        await pressInMenu(tester, LogicalKeyboardKey.arrowLeft);
+
+        expect(find.byType(MenuPanel), findsOneWidget);
+        expect(keyboardOn(), 'Draft');
+      });
+
+      testWidgets('when you press →, its button goes and you press Enter, '
+          'then the keyboard was on the item again, which is pressed.', (
+        tester,
+      ) async {
+        await open(tester);
+        await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+
+        discards.value = false;
+        await settle(tester);
+        final on = keyboardOn();
+        await pressInMenu(tester, LogicalKeyboardKey.enter);
+
+        expect((on, pressed.join(', ')), ('Draft', 'Draft'));
+      });
+
+      testWidgets('when you press →, then ↓, '
+          'then the keyboard is on the next item.', (tester) async {
+        await open(tester);
+        await pressInMenu(tester, LogicalKeyboardKey.arrowRight);
+
+        await pressInMenu(tester, LogicalKeyboardKey.arrowDown);
+
+        expect(keyboardOn(), 'Rename');
+      });
+    },
+  );
+
+  group(
     'Given a menu whose second item has a menu of its own, open on that item,',
     () {
       Future<void> open(WidgetTester tester) async {
@@ -477,6 +555,45 @@ void main() {
     expect(litItems(tester), isEmpty);
     expect(heard, [LogicalKeyboardKey.arrowDown]);
   });
+}
+
+/// An item, Draft, with a button of its own, Discard, at its end, as a staged
+/// message's: it tells which is pressed.
+class _ItemWithButton extends StatelessWidget {
+  const _ItemWithButton({required this.onPress, required this.discards});
+
+  final ValueChanged<String> onPress;
+
+  /// Whether Discard is there.
+  final ValueNotifier<bool> discards;
+
+  @override
+  Widget build(BuildContext context) => MenuEntry(
+    label: 'Draft',
+    onPress: () => onPress('Draft'),
+    child: ValueListenableBuilder(
+      valueListenable: discards,
+      builder: (context, discards, _) => Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              focused: MenuEntry.focusedOf(context),
+              child: const Text('Draft'),
+            ),
+          ),
+          if (discards)
+            MenuEntry.apart(
+              context,
+              Button(
+                label: 'Discard',
+                small: true,
+                onPressed: () => onPress('Discard'),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One item, Run on a loop, which gives way to the intervals it offers, as a

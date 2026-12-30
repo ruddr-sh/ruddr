@@ -14,7 +14,7 @@ import '../widgets/among_words.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
-import '../widgets/menu_keys.dart' show MenuEntry;
+import '../widgets/menu_keys.dart' show MenuEntry, OwnMenu;
 import '../widgets/popover.dart';
 import '../widgets/section_label.dart';
 import '../widgets/state_fade.dart';
@@ -31,8 +31,8 @@ import 'window_keys.dart' show Keys;
 /// the box, showing the stack and how many from two. It rises from behind
 /// the box's edge with the first, and sinks back with the last (motion.md).
 /// A click or a tap brings the newest back. Resting on it on the desktop
-/// lists them over it (`.stg`); on the phone, a long press lists them as
-/// the phone's sheet. Drawn its [heightOf] tall over the box's top edge,
+/// lists them over it (`.stg`), as → does with the keyboard on it (A690); on
+/// the phone, a long press lists them as the phone's sheet. Drawn its [heightOf] tall over the box's top edge,
 /// across the composer's column, and [under] into the box, in the box's
 /// ground, so that no seam shows between them where the desktop's zoom
 /// puts the box's edge between two pixels.
@@ -73,53 +73,57 @@ class StagedTab extends HookConsumerWidget {
     final height = heightOf(context);
     final notifier = ref.read(stagedProvider.notifier);
 
-    Widget tab(VoidCallback toggle) => Semantics(
-      button: true,
-      label: 'Staged: $count',
-      onTap: () => notifier.bringBack(chat),
-      excludeSemantics: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () => notifier.bringBack(chat),
-          onLongPress: phone ? toggle : null,
-          child: CustomPaint(
-            // A tab: its top corners, and those flowing into the box, its
-            // height's (look.md, *Corners*).
-            painter: _TabGround(
-              color: palette.well,
-              round: Radii.control(height),
-            ),
-            child: Container(
-              height: height + under,
-              padding: EdgeInsets.fromLTRB(
-                phone ? 11 : 9,
-                0,
-                phone ? 11 : 9,
-                under,
+    Widget tab(VoidCallback toggle) => OwnMenu.at(
+      context,
+      onOpen: toggle,
+      child: Semantics(
+        button: true,
+        label: 'Staged: $count',
+        onTap: () => notifier.bringBack(chat),
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: () => notifier.bringBack(chat),
+            onLongPress: phone ? toggle : null,
+            child: CustomPaint(
+              // A tab: its top corners, and those flowing into the box, its
+              // height's (look.md, *Corners*).
+              painter: _TabGround(
+                color: palette.well,
+                round: Radii.control(height),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Glyph(
-                    Glyphs.stack,
-                    size: 14,
-                    color: count > 1 ? palette.ink : palette.ink2,
-                  ),
-                  if (count > 1) ...[
-                    const SizedBox(width: 5),
-                    Text(
-                      '$count',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        height: 1,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: palette.ink,
-                      ),
+              child: Container(
+                height: height + under,
+                padding: EdgeInsets.fromLTRB(
+                  phone ? 11 : 9,
+                  0,
+                  phone ? 11 : 9,
+                  under,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Glyph(
+                      Glyphs.stack,
+                      size: 14,
+                      color: count > 1 ? palette.ink : palette.ink2,
                     ),
+                    if (count > 1) ...[
+                      const SizedBox(width: 5),
+                      Text(
+                        '$count',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: palette.ink,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -230,9 +234,24 @@ class StagedList extends HookConsumerWidget {
     }, [staged.isEmpty]);
     final phone = Popover.inSheet(context);
     final notifier = ref.read(stagedProvider.notifier);
-    void bringBack(Staged staged) {
-      notifier.bringBack(chat, staged);
-      close();
+    Widget rowOf(Staged staged, {required bool newest}) {
+      // One press for the row and its first icon, which → passes.
+      void back() {
+        notifier.bringBack(chat, staged);
+        close();
+      }
+
+      return MenuEntry(
+        key: ValueKey(notifier.shownKey(staged)),
+        label: staged.box.text,
+        onPress: back,
+        child: _StagedRow(
+          chat: chat,
+          staged: staged,
+          newest: newest,
+          onBringBack: back,
+        ),
+      );
     }
 
     return MenuPanel(
@@ -249,17 +268,7 @@ class StagedList extends HookConsumerWidget {
         GlideColumn(
           children: [
             for (final (index, each) in staged.indexed)
-              MenuEntry(
-                key: ValueKey(notifier.shownKey(each)),
-                label: each.box.text,
-                onPress: () => bringBack(each),
-                child: _StagedRow(
-                  chat: chat,
-                  staged: each,
-                  newest: index == 0,
-                  onBringBack: () => bringBack(each),
-                ),
-              ),
+              rowOf(each, newest: index == 0),
           ],
         ),
       ],
