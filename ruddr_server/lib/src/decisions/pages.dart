@@ -113,9 +113,6 @@ final class PageService {
     log: _decisions._log,
   );
 
-  /// A note's, a write's or a reply's id in its page: `n` and its number.
-  static final _entryId = RegExp(r'^n([1-9][0-9]*)$');
-
   /// A note's full id: its page's topic, then its id.
   static final _noteId = RegExp(r'^([a-z0-9-]+)/(n[1-9][0-9]*)$');
 
@@ -165,7 +162,8 @@ final class PageService {
               (session) => Page.db.updateRow(
                 session,
                 row.copyWith(
-                  notesReadUpTo: row.notesReadUpTo ?? _nextNumber(thread) - 1,
+                  notesReadUpTo:
+                      row.notesReadUpTo ?? nextEntryNumber(thread) - 1,
                   sentUpTo: sent > row.sentUpTo ? sent : row.sentUpTo,
                   droppedAt: dropped == null ? null : row.droppedAt ?? dropped,
                 ),
@@ -173,7 +171,7 @@ final class PageService {
               ),
             );
       _rows[row.id!] = kept;
-      _lastYours[row.id!] = _lastYoursIn(thread);
+      _lastYours[row.id!] = latestOfYours(thread, givesNothing: _givesNothing);
       _decisions._answers.pageRead(kept, thread);
     }
     // Summed once every row is held: whether a review waits on you reads
@@ -730,7 +728,10 @@ final class PageService {
     named();
     _picture(folder, version.version, path);
     _holdLatest(folder, version);
-    _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
+    _lastYours[inserted.id!] = latestOfYours(
+      await _threadOf(inserted),
+      givesNothing: _givesNothing,
+    );
     final row = await _told(inserted);
     _tellChat(row, _cardOf(row));
     // A page opened on a chat is an event for you (S89, S211).
@@ -793,7 +794,10 @@ final class PageService {
       ),
     );
     await beside?.call(inserted);
-    _lastYours[inserted.id!] = _lastYoursIn(await _threadOf(inserted));
+    _lastYours[inserted.id!] = latestOfYours(
+      await _threadOf(inserted),
+      givesNothing: _givesNothing,
+    );
     final row = await _told(inserted);
     if (row.holder case final holder? when row.hasCard) {
       _tellChat(row, _cardOf(row));
@@ -1458,7 +1462,7 @@ final class PageService {
   /// with no words of yours, as Resolve and Comment begin one in GitHub's
   /// thread (S304; S492; [_givesNothing]).
   static bool _holdsYours(List<Map<String, Object?>> thread) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final written = thread.any(
       (entry) =>
           (entry['kind'] == 'note' || entry['kind'] == 'write') &&
@@ -1677,7 +1681,7 @@ final class PageService {
   ) async {
     final added = await _addToThread(row, {
       'kind': entry['kind'],
-      'id': 'n${_nextNumber(thread)}',
+      'id': 'n${nextEntryNumber(thread)}',
       ...entry,
     });
     if (!row.replyUnseen) {
@@ -1744,7 +1748,7 @@ final class PageService {
       _decisions._write(() async {
         final page = await _pageById(pageId);
         final thread = await _threadOf(page);
-        if (DecisionService._sentIn(thread, sendId) case final sent?) {
+        if (entrySentAs(thread, sendId) case final sent?) {
           return _entryOf(sent);
         }
         final row = _undropped(page);
@@ -2026,13 +2030,13 @@ final class PageService {
         if (_isQuestionOf(question, row)) question,
     ];
     final thread = await _threadOf(row);
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     var toSend = 0;
     for (final entry in thread) {
       if (entry case {
         'kind': 'note' || 'write',
         'id': final String id,
-      } when !gone.contains(id) && _waits(row, _numberOf(id))) {
+      } when !gone.contains(id) && _waits(row, entryNumberOf(id))) {
         toSend++;
       }
     }
@@ -2192,7 +2196,7 @@ final class PageService {
   ///
   /// With [sendId], the app's id for it, it's taken once (S491): a note of
   /// an id taken before writes nothing, and is answered with the entry
-  /// that one took ([DecisionService._sentIn]).
+  /// that one took ([entrySentAs]).
   ///
   /// With [draft], it's Draft comment on a PR's review's lines, from a new
   /// note's card (S516; [_PullGitHub.draftOnLines]): marked `draft`, it
@@ -2292,7 +2296,7 @@ final class PageService {
     Map<String, Object?>? lines;
     if (_rows[pageId] case final page? when !page.hasFile) {
       final thread = await _threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return before(sent);
       }
       // A review's lines, which git reads, or an issue's words, which
@@ -2315,7 +2319,7 @@ final class PageService {
     return _decisions._write(() async {
       final page = await _pageById(pageId);
       final thread = await _threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return before(sent);
       }
       final row = _undropped(page, unsent: 'note');
@@ -2325,7 +2329,7 @@ final class PageService {
       }
       final entry = await _addWithImages(row, images, {
         'kind': 'note',
-        'id': 'n${_nextNumber(thread)}',
+        'id': 'n${nextEntryNumber(thread)}',
         if (row.hasFile) ...{
           'version': version,
           'path': path,
@@ -2369,7 +2373,7 @@ final class PageService {
     return _decisions._write(() async {
       final page = await _pageById(pageId);
       final thread = await _threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return _entryOf(sent);
       }
       final row = _undropped(page, unsent: 'reply');
@@ -2389,7 +2393,7 @@ final class PageService {
       }
       return _addWithImages(row, images, {
         'kind': 'write',
-        'id': 'n${_nextNumber(thread)}',
+        'id': 'n${nextEntryNumber(thread)}',
         'note': starter,
         ...yours,
         'sendId': ?sendId,
@@ -2457,7 +2461,7 @@ final class PageService {
         (await _threadOf(row)).any(
           (entry) =>
               (entry['kind'] == 'agentNote' || _agentSaid(entry)) &&
-              _numberOf(entry['id']) > upTo,
+              entryNumberOf(entry['id']) > upTo,
         );
     if (row.replyUnseen != replyUnseen || seenVersion != row.seenVersion) {
       await _update(
@@ -2573,7 +2577,7 @@ final class PageService {
   Future<void> delete(int pageId, String note) => _decisions._write(() async {
     final row = await _pageById(pageId);
     final thread = await _threadOf(row);
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final yours = thread
         .where(
           (entry) =>
@@ -2585,7 +2589,7 @@ final class PageService {
     if (yours == null) {
       throw DecisionService._notFound('${row.topic} has no note $note');
     }
-    if (!_waits(row, _numberOf(note))) {
+    if (!_waits(row, entryNumberOf(note))) {
       throw refusal(
         AgentErrorKind.invalid,
         '${row.topic}/$note went to its agent: only one that waits is deleted',
@@ -2603,15 +2607,15 @@ final class PageService {
   /// from [row]'s thread, with what hangs on it: its writes and its images
   /// (S84).
   Future<void> _deleteFrom(Page row, String note, {required String of}) async {
-    final gone = _deletedIn(await _threadOf(row));
+    final gone = deletedIn(await _threadOf(row));
     await _addToThread(row, {'kind': 'delete', 'note': of, 'deletes': note});
     final after = await _threadOf(row);
-    final goneNow = _deletedIn(after).difference(gone);
+    final goneNow = deletedIn(after).difference(gone);
     _decisions._dropPageImages(row, [
       for (final entry in after)
         if (goneNow.contains(entry['id'])) ...DecisionService._imagesIn(entry),
     ]);
-    _lastYours[row.id!] = _lastYoursIn(after);
+    _lastYours[row.id!] = latestOfYours(after, givesNothing: _givesNothing);
   }
 
   /// Edits [note], a note or a write of yours on page [pageId], as `n3`,
@@ -2625,7 +2629,7 @@ final class PageService {
   /// With [sendId], the app's id for it, it's taken once (S497): an edit
   /// of an id taken before changes nothing, and is answered with the edit
   /// that one made, though its note went or was edited again since
-  /// ([DecisionService._sentIn]).
+  /// ([entrySentAs]).
   ///
   /// Throws [AgentException]: `notFound` for no such page, or no such note
   /// or write of yours on it; `invalid` for blank [text] with no image, an
@@ -2646,10 +2650,10 @@ final class PageService {
     return _decisions._write(() async {
       final row = await _pageById(pageId);
       final thread = await _threadOf(row);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return _entryOf(sent);
       }
-      final gone = _deletedIn(thread);
+      final gone = deletedIn(thread);
       final yours = thread
           .where(
             (entry) =>
@@ -2661,7 +2665,7 @@ final class PageService {
       if (yours == null) {
         throw DecisionService._notFound('${row.topic} has no note $note');
       }
-      if (!_waits(row, _numberOf(note))) {
+      if (!_waits(row, entryNumberOf(note))) {
         throw refusal(
           AgentErrorKind.invalid,
           '${row.topic}/$note went to its agent: only one that waits is '
@@ -3023,7 +3027,7 @@ final class PageService {
   /// note's own, its agent's own note's (S333), a write's or a reply's;
   /// null for none, or one you deleted or whose note you deleted (S81).
   static String? _noteOf(List<Map<String, Object?>> thread, String id) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     for (final entry in thread) {
       if (entry['id'] != id) continue;
       final note = switch (entry['kind']) {
@@ -3036,25 +3040,6 @@ final class PageService {
     return null;
   }
 
-  /// The ids of your notes and writes in [thread] you deleted while they
-  /// waited (S81), with the writes in each note deleted.
-  static Set<String> _deletedIn(List<Map<String, Object?>> thread) {
-    final deleted = {
-      for (final entry in thread)
-        if (entry case {'kind': 'delete', 'deletes': final String id}) id,
-    };
-    return {
-      ...deleted,
-      for (final entry in thread)
-        if (entry case {
-          'kind': 'write',
-          'id': final String id,
-          'note': final String note,
-        } when deleted.contains(note))
-          id,
-    };
-  }
-
   /// Where each thread of [thread] stands, by the note that starts it,
   /// yours or its agent's own (S333), as the app's lists read them
   /// ([ThreadStanding]; S621). A note or a write you deleted counts for
@@ -3062,7 +3047,7 @@ final class PageService {
   static Map<String, ThreadStanding> _standsIn(
     List<Map<String, Object?>> thread,
   ) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final stands = <String, ThreadStanding>{};
     for (final entry in thread) {
       if (gone.contains(entry['id'])) continue;
@@ -3070,23 +3055,23 @@ final class PageService {
       switch (entry) {
         case {'kind': 'note' || 'agentNote', 'id': final String note}:
           stands[note] ??= ThreadStanding(
-            _numberOf(note),
+            entryNumberOf(note),
             agents: entry['kind'] == 'agentNote',
           );
         case {'kind': 'write', 'note': final String note}:
-          stands[note]?.wrote(_numberOf(entry['id']));
+          stands[note]?.wrote(entryNumberOf(entry['id']));
         case {'kind': 'reply', 'note': final String note}:
           stands[note]?.replied();
         case {'kind': 'draft', 'note': final String note}:
           stands[note]?.drafted(
-            _numberOf(entry['id']),
+            entryNumberOf(entry['id']),
             byYou: (entry['yourWord'] ?? entry['yours']) == true,
           );
         case {'kind': 'discard', 'note': final String note}:
           stands[note]?.discarded();
         case {'kind': 'posted', 'note': final String note}:
           stands[note]?.posted(switch (entry['sent']) {
-            final String sent => _numberOf(sent),
+            final String sent => entryNumberOf(sent),
             _ => null,
           });
         case {'kind': 'resolve', 'note': final String note}:
@@ -3115,12 +3100,12 @@ final class PageService {
     String note, {
     bool Function(Map<String, Object?> entry)? counts,
   }) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     var yours = 0;
     for (final entry in thread) {
       if (gone.contains(entry['id'])) continue;
       final kind = entry['kind'];
-      final number = _numberOf(entry['id']);
+      final number = entryNumberOf(entry['id']);
       if (counts != null && !counts(entry)) continue;
       if (((kind == 'note' && entry['id'] == note) ||
               (kind == 'write' && entry['note'] == note)) &&
@@ -3139,7 +3124,7 @@ final class PageService {
         'kind': 'agentNote',
         'id': final String id,
       } when id == note) {
-        return _numberOf(id);
+        return entryNumberOf(id);
       }
     }
     return 0;
@@ -3161,7 +3146,7 @@ final class PageService {
                     thread,
                     note,
                     counts: (entry) =>
-                        !_waits(row, _numberOf(entry['id'])) &&
+                        !_waits(row, entryNumberOf(entry['id'])) &&
                         !_givesNothing(entry),
                   ) >
                   _lastReplyIn(thread, note))
@@ -3200,7 +3185,7 @@ final class PageService {
     Page row,
     List<Map<String, Object?>> thread,
   ) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     return [
       for (final entry in thread)
         if (entry
@@ -3213,7 +3198,7 @@ final class PageService {
                       thread,
                       note,
                       counts: (entry) =>
-                          _waits(row, _numberOf(entry['id'])) &&
+                          _waits(row, entryNumberOf(entry['id'])) &&
                           !_givesNothing(entry),
                     ) >
                     0)
@@ -3229,7 +3214,7 @@ final class PageService {
   /// its own note, as opening its card would have (L338): it waits on you
   /// again only for a reply after it.
   static List<String> _unreadIn(List<Map<String, Object?>> thread, Page row) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final notes = <String>[];
     final lastReply = <String, int>{};
     final readUpTo = <String, int>{};
@@ -3242,10 +3227,10 @@ final class PageService {
         // reply is.
         case {'kind': 'agentNote', 'id': final String note}:
           notes.add(note);
-          lastReply[note] = _numberOf(note);
+          lastReply[note] = entryNumberOf(note);
         case {'kind': 'reply' || 'draft', 'note': final String note}
             when _agentSaid(entry):
-          final number = _numberOf(entry['id']);
+          final number = entryNumberOf(entry['id']);
           if (number > (lastReply[note] ?? 0)) lastReply[note] = number;
         case {'kind': 'read', 'note': final String note}:
           final upTo = entry['upTo'] as int? ?? 0;
@@ -3292,7 +3277,8 @@ final class PageService {
                   thread,
                   note,
                   counts: (entry) =>
-                      _numberOf(entry['id']) < last && !_givesNothing(entry),
+                      entryNumberOf(entry['id']) < last &&
+                      !_givesNothing(entry),
                 ) >
                 0)
           (note: note, at: at, path: paths[note]),
@@ -3308,7 +3294,7 @@ final class PageService {
             (entry['kind'] == 'agentNote' && entry['id'] == note) ||
             (_agentSaid(entry) && entry['note'] == note);
         if (!said) return last;
-        final number = _numberOf(entry['id']);
+        final number = entryNumberOf(entry['id']);
         return number > last ? number : last;
       });
 
@@ -3374,33 +3360,6 @@ final class PageService {
     return entry;
   }
 
-  /// The number of a note's, a write's or a reply's [id], as 3 for n3; 0
-  /// for no such id.
-  static int _numberOf(Object? id) =>
-      int.tryParse(_entryId.firstMatch('${id ?? ''}')?.group(1) ?? '') ?? 0;
-
-  /// The number the next note, write or reply in [thread] takes.
-  static int _nextNumber(List<Map<String, Object?>> thread) =>
-      thread.fold(0, (last, entry) {
-        final number = _numberOf(entry['id']);
-        return number > last ? number : last;
-      }) +
-      ThreadView.lostAfter(thread) +
-      1;
-
-  /// The number of the latest of your notes and writes in [thread], those
-  /// you deleted and those that give its agent nothing ([_givesNothing])
-  /// aside; 0 for none.
-  static int _lastYoursIn(List<Map<String, Object?>> thread) {
-    final gone = _deletedIn(thread);
-    return thread.fold(0, (last, entry) {
-      if (entry['kind'] != 'note' && entry['kind'] != 'write') return last;
-      if (gone.contains(entry['id']) || _givesNothing(entry)) return last;
-      final number = _numberOf(entry['id']);
-      return number > last ? number : last;
-    });
-  }
-
   /// Whether chat [chatId]'s agent is owed one of your notes or writes on
   /// the pages it holds: one that doesn't wait to be sent (S81).
   bool _owes(int chatId) => _rows.values.any((row) {
@@ -3448,7 +3407,7 @@ final class PageService {
           paths: _decisions._pagePathsOf(row, yours.entry),
           then: null,
         ));
-        final number = _numberOf(yours.entry['id']);
+        final number = entryNumberOf(yours.entry['id']);
         if (number > last) last = number;
       }
       if (last > row.watchedUpTo) upTo[row.id!] = last;
@@ -3480,7 +3439,7 @@ final class PageService {
         ),
       );
       first += paths.length;
-      final number = _numberOf(yours.entry['id']);
+      final number = entryNumberOf(yours.entry['id']);
       if (number > upTo) upTo = number;
     }
     return (lines: lines, upTo: upTo);
@@ -3497,12 +3456,12 @@ final class PageService {
     List<Map<String, Object?>> thread,
     bool Function(int number) owes,
   ) {
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final yours = <_Yours>[];
     final itself = <int>{};
     for (final entry in thread) {
       if ((entry['kind'] != 'note' && entry['kind'] != 'write') ||
-          !owes(_numberOf(entry['id'])) ||
+          !owes(entryNumberOf(entry['id'])) ||
           gone.contains(entry['id']) ||
           _givesNothing(entry)) {
         continue;
@@ -3694,7 +3653,7 @@ final class PageService {
     final lines = <_Placed>[];
     final holds = row.holder == chatId;
     if (holds && row.hasCard) lines.add((line: _cardOf(row), place: null));
-    final gone = _deletedIn(thread);
+    final gone = deletedIn(thread);
     final sends = DecisionService._sendsIn(thread);
     final told = <PageEntryKind, int>{};
     for (final line in thread) {
@@ -3711,7 +3670,7 @@ final class PageService {
       _Send? send;
       if (entry.kind == PageEntryKind.note ||
           entry.kind == PageEntryKind.write) {
-        final number = _numberOf(entry.id);
+        final number = entryNumberOf(entry.id);
         send = DecisionService._sendOf(sends, number);
         if (send == null && _waits(row, number)) continue;
       }
@@ -3886,7 +3845,7 @@ final class PageService {
           (added.kind == PageEntryKind.note ||
               added.kind == PageEntryKind.write) &&
           !givesNothing;
-      final waits = yours && _waits(row, _numberOf(added.id));
+      final waits = yours && _waits(row, entryNumberOf(added.id));
       if (!waits && !givesNothing) {
         // A drop's, a coming back's, a move's, a commit's, a folder's or a
         // close's line is the nth of its kind.
@@ -3909,7 +3868,7 @@ final class PageService {
       }
       if (yours) {
         _decisions._took('page:${row.id}:${added.id}');
-        _lastYours[row.id!] = _numberOf(added.id);
+        _lastYours[row.id!] = entryNumberOf(added.id);
         if (!waits) _yoursCameFor(row);
       }
     }

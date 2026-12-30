@@ -5016,7 +5016,7 @@ final class ReviewService {
             if (_closed || page == null || page.droppedAt != null) return;
             await _pages._addToThread(page, {
               'kind': 'finding',
-              'id': 'n${PageService._nextNumber(await _pages._threadOf(page))}',
+              'id': 'n${nextEntryNumber(await _pages._threadOf(page))}',
               'path':
                   '${unit.name}/$path:'
                   '${first == last ? '$first' : '$first-$last'}',
@@ -5046,7 +5046,7 @@ final class ReviewService {
       await _decisions._write(() async {
         final page = _pages._rows[pageId];
         if (_closed || page == null || page.droppedAt != null) return;
-        await _pages._resolveIn(page, id, upTo: PageService._numberOf(id));
+        await _pages._resolveIn(page, id, upTo: entryNumberOf(id));
       });
     }
   }
@@ -10339,7 +10339,7 @@ final class ReviewService {
     List<Map<String, Object?>> thread,
     String note,
   ) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     DateTime? at;
     for (final entry in thread) {
       final said =
@@ -10354,7 +10354,7 @@ final class ReviewService {
   /// The ids of the notes on the review itself of a review's [thread]
   /// (S206), on no lines, those you deleted aside, in its order.
   static List<String> _notesOnItselfIn(List<Map<String, Object?>> thread) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     return [
       for (final entry in thread)
         if (entry case {
@@ -10370,7 +10370,7 @@ final class ReviewService {
   static List<({String id, String file})> _notesOnGitHubIn(
     List<Map<String, Object?>> thread,
   ) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     return [
       for (final entry in thread)
         if (entry case {
@@ -10390,7 +10390,7 @@ final class ReviewService {
     List<Map<String, Object?>> thread, {
     Set<String> kinds = const {'note', 'agentNote'},
   }) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     return [
       for (final entry in thread)
         if (entry case {

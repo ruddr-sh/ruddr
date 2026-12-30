@@ -449,7 +449,7 @@ final class _Unposted {
     final page = PageService._undropped(await _pages._pageById(pageId));
     final thread = await _pages._threadOf(page);
     final standing = _PullGitHub.draftsIn(thread);
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     final sent = {
       for (final entry in thread)
         if (entry['kind'] == 'posted') entry['sent'],
@@ -464,7 +464,7 @@ final class _Unposted {
       back.add({
         for (final MapEntry(:key, :value) in draft.entries)
           if (key != 'sendId') key: value,
-        'id': 'n${PageService._nextNumber(thread) + back.length}',
+        'id': 'n${nextEntryNumber(thread) + back.length}',
         'restores': draft['id'],
       });
     }

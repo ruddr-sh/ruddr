@@ -206,7 +206,7 @@ final class _IssuePages {
   ) async {
     final page = await _opened(projectId, number);
     if (page.holder case final holder?) {
-      final sent = DecisionService._sentIn(
+      final sent = entrySentAs(
         await _pages._threadOf(page),
         sendId,
       );
@@ -336,12 +336,12 @@ final class _IssuePages {
     return _decisions._write(() async {
       final row = await _pages._pageById(page.id!);
       final thread = await _pages._threadOf(row);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
       return _pages._addToThread(row, {
         'kind': 'write',
-        'id': 'n${PageService._nextNumber(thread)}',
+        'id': 'n${nextEntryNumber(thread)}',
         'note': PageService._starterOf(row, thread, note),
         'draft': true,
         'again': ?waiting,
@@ -574,7 +574,7 @@ final class _IssuePages {
       if (row == null) return;
       if (_titleOf(row) != row.title) await _pages._told(row);
       final thread = await _pages._threadOf(row);
-      final gone = PageService._deletedIn(thread);
+      final gone = deletedIn(thread);
       for (final entry in thread) {
         final id = entry['id'];
         if (entry['kind'] != 'note' ||
@@ -767,7 +767,7 @@ final class _IssueBoxes {
     final page = _reviews._issuePages._pageOf(key);
     if (page?.holder == null) return false;
     final thread = await _decisions.pages._threadOf(page!);
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     return thread.any(
       (entry) => entry['box'] == draft && !gone.contains(entry['id']),
     );

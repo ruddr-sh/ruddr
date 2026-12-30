@@ -789,14 +789,14 @@ query($ids: [ID!]!) {
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final threadNow = await _pages._threadOf(page);
-      if (DecisionService._sentIn(threadNow, sendId) case final sent?) {
+      if (entrySentAs(threadNow, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
       final row = PageService._undropped(page, unsent: 'note');
       final on = _threadRead(pageId, thread);
       final standing = _standingIn(threadNow, thread);
       final yours = _pages._yours(row, text, chips);
-      final id = 'n${PageService._nextNumber(threadNow)}';
+      final id = 'n${nextEntryNumber(threadNow)}';
       if (standing != null) {
         return _pages._addWithImages(row, images, {
           'kind': 'write',
@@ -839,7 +839,7 @@ query($ids: [ID!]!) {
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final threadNow = await _pages._threadOf(page);
-      if (DecisionService._sentIn(threadNow, sendId) case final sent?) {
+      if (entrySentAs(threadNow, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
       final row = PageService._undropped(page);
@@ -850,7 +850,7 @@ query($ids: [ID!]!) {
           'sendId': ?sendId,
         });
       }
-      final id = 'n${PageService._nextNumber(threadNow)}';
+      final id = 'n${nextEntryNumber(threadNow)}';
       final begun = {..._begun(on, id), 'text': ''};
       final resolve = {
         ...PageService._yourResolveOf(row, [...threadNow, begun], id),
@@ -874,7 +874,7 @@ query($ids: [ID!]!) {
   /// A724), else the one your first words there began; null for none, or one
   /// you deleted.
   static String? _standingIn(List<Map<String, Object?>> thread, int github) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     String? begun;
     for (final entry in thread) {
       if (entry case {
@@ -926,14 +926,14 @@ query($ids: [ID!]!) {
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
       final row = PageService._undropped(page, unsent: 'note');
       final starter = _draftThreadOf(row, thread, note);
       return _pages._addToThread(row, {
         'kind': 'write',
-        'id': 'n${PageService._nextNumber(thread)}',
+        'id': 'n${nextEntryNumber(thread)}',
         'note': starter,
         'draft': true,
         ..._pages._yours(row, text, chips),
@@ -964,13 +964,13 @@ query($ids: [ID!]!) {
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return PageService._entryOf(sent);
       }
       final row = PageService._undropped(page, unsent: 'note');
       final standing = _summaryNoteIn(thread);
       final yours = _pages._yours(row, text, chips);
-      final id = 'n${PageService._nextNumber(thread)}';
+      final id = 'n${nextEntryNumber(thread)}';
       return _pages._addToThread(row, {
         'kind': standing == null ? 'note' : 'write',
         'id': id,
@@ -1333,8 +1333,7 @@ query($ids: [ID!]!) {
     await _decisions._read.future;
     _pullReviewOf(pageId);
     final drafted = await _pages._pageById(pageId);
-    if (DecisionService._sentIn(await _pages._threadOf(drafted), sendId)
-        case final sent?) {
+    if (entrySentAs(await _pages._threadOf(drafted), sendId) case final sent?) {
       return (draft: PageService._entryOf(sent), taken: true);
     }
     // Before the write, as it may read git (S600).
@@ -1342,7 +1341,7 @@ query($ids: [ID!]!) {
     return _decisions._write(() async {
       final page = await _pages._pageById(pageId);
       final thread = await _pages._threadOf(page);
-      if (DecisionService._sentIn(thread, sendId) case final sent?) {
+      if (entrySentAs(thread, sendId) case final sent?) {
         return (draft: PageService._entryOf(sent), taken: true);
       }
       final row = PageService._undropped(page);
@@ -1361,7 +1360,7 @@ query($ids: [ID!]!) {
         );
         return (draft: draft, taken: false);
       }
-      final id = 'n${PageService._nextNumber(thread)}';
+      final id = 'n${nextEntryNumber(thread)}';
       final begun = begin!(id);
       final draft = _yourDraft([...thread, begun], id, words, sendId: sendId);
       final written = await _pages._addAllToThread(row, [begun, draft]);
@@ -1392,7 +1391,7 @@ query($ids: [ID!]!) {
     String? sendId,
   }) => {
     'kind': 'draft',
-    'id': 'n${PageService._nextNumber(thread)}',
+    'id': 'n${nextEntryNumber(thread)}',
     'note': note,
     'text': words,
     'yours': true,
@@ -1427,7 +1426,7 @@ query($ids: [ID!]!) {
       }
       return _pages._addToThread(row, {
         'kind': 'draft',
-        'id': 'n${PageService._nextNumber(thread)}',
+        'id': 'n${nextEntryNumber(thread)}',
         'note': starter,
         'text': reply['text'],
         'answer': answer,
@@ -1589,7 +1588,7 @@ query($ids: [ID!]!) {
           if (sent == null || drafts[note]?['id'] == sent) drafts.remove(note);
       }
     }
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     drafts.removeWhere((note, _) => gone.contains(note));
     return drafts;
   }
@@ -1597,7 +1596,7 @@ query($ids: [ID!]!) {
   /// The note of your review's summary in a review's [thread], by id; null
   /// for none, or one you deleted.
   static String? _summaryNoteIn(List<Map<String, Object?>> thread) {
-    final gone = PageService._deletedIn(thread);
+    final gone = deletedIn(thread);
     for (final entry in thread) {
       if (entry case {
         'kind': 'note',
