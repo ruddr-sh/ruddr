@@ -11,19 +11,14 @@ import '../model/review.dart';
 import '../model/thread.dart';
 import '../theme/form_factor.dart';
 import '../theme/palette.dart';
-import '../theme/sizes.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
-import '../widgets/found_words.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
-import '../widgets/whole_line.dart';
-import '../widgets/whole_pixels.dart';
-import 'attention.dart';
 import 'card_comes.dart';
+import 'card_frame.dart';
 import 'chat_models.dart';
-import 'decision_card.dart';
 import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
@@ -33,7 +28,6 @@ import 'page_pane.dart' show questionTextOf;
 import 'pages_state.dart';
 import 'review_state.dart';
 import 'thread_landing.dart';
-import 'time.dart';
 
 /// [page]'s kind's sign, and what opens it, wherever a page stands as a line
 /// or a card (L719): a review's own, or a page's.
@@ -84,7 +78,6 @@ class PageCardView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final hours = Hours.of(context);
     final held = ref.watch(chatPageProvider((chat, card.page)));
     if (held == null) {
       return CardComes(
@@ -113,11 +106,6 @@ class PageCardView extends ConsumerWidget {
     // Where its questions stand on the page, for their order alone.
     final placed = ref.watch(
       pageReadingProvider(page.id).select((reading) => reading.questions),
-    );
-    final meta = TextStyle(
-      fontSize: FontSizes.xs,
-      height: 1,
-      color: palette.ink3,
     );
     void open() => openPageAt(ref, page, waiting);
 
@@ -194,147 +182,57 @@ class PageCardView extends ConsumerWidget {
     );
     return CardComes(
       coming: false,
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: Sizes.of(context).cardWidth),
-          // Ringed while its page's title went back to it.
-          child: CardRing(
-            on: ringed,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: palette.surface,
-                borderRadius: BorderRadius.circular(Radii.card),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 9,
-                    ),
-                    decoration: BoxDecoration(
-                      border: PixelBorder.of(
-                        context,
-                        bottom: BorderSide(color: palette.line),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        KindTag(
-                          label: page.review ? 'Review' : 'Page',
-                          dot: palette.kind3,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: WholeLine(
-                            child: FoundWords(
-                              item: card.id,
-                              skips: page.review ? 0 : _topicIs.length,
-                              child: Text(
-                                // A review's head and commits (A101), as its bar
-                                // says them given the window.
-                                switch (review) {
-                                  final review? => reviewHeadOf(review),
-                                  null when page.review => '',
-                                  null =>
-                                    '$_topicIs${page.topicLabel} · '
-                                        'v${page.latestVersion}',
-                                },
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: meta,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(stampLabel(card.at, now, hours), style: meta),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Glyph(
-                          page.review ? Glyphs.branch : Glyphs.web,
-                          size: 14,
-                          color: palette.ink3,
-                        ),
-                        Expanded(
-                          child: FoundWords(
-                            item: card.id,
-                            child: Text.rich(
-                              // A review's PR title, or its branch against its
-                              // base.
-                              TextSpan(
-                                children: switch (review) {
-                                  Review(:final title?) => gitHubTitleSpans(
-                                    title,
-                                    palette: palette,
-                                    fontSize: FontSizes.s,
-                                  ),
-                                  final review? => [
-                                    TextSpan(
-                                      text:
-                                          '${review.branch} against '
-                                          '${review.baseBranch}',
-                                    ),
-                                  ],
-                                  null when page.review => [
-                                    TextSpan(text: page.topicLabel),
-                                  ],
-                                  null => [TextSpan(text: page.file)],
-                                },
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontFamily: Fonts.mono,
-                                fontSize: FontSizes.s,
-                                height: 1.35,
-                                color: palette.ink,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  CardFoot(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                    child: foot,
-                  ),
-                  // Under today's pill, each question waiting on you, as long
-                  // as it waits: one that settles folds away as the card
-                  // closes up under it (motion.md, *Cards*).
-                  GlideColumn(
-                    children: [
-                      for (final question in questionsInPageOrder(
-                        waiting,
-                        PageReading(questions: placed),
-                      ))
-                        PageCardQuestion(
-                          key: ValueKey(question.id),
-                          code: question.codeLabel,
-                          text: questionTextOf(ref, question),
-                          letters: [
-                            for (final option
-                                in views[question.id]?.options ??
-                                    const <DecisionBlock>[])
-                              option.id,
-                          ],
-                        ),
-                    ],
-                  ),
+      child: CardFrame(
+        item: card.id,
+        kind: page.review ? 'Review' : 'Page',
+        // A review's head and commits (A101), as its bar says them given the
+        // window.
+        head: switch (review) {
+          final review? => reviewHeadOf(review),
+          null when page.review => '',
+          null => '$_topicIs${page.topicLabel} · v${page.latestVersion}',
+        },
+        headSkips: page.review ? 0 : _topicIs.length,
+        at: card.at,
+        now: now,
+        glyph: page.review ? Glyphs.branch : Glyphs.web,
+        // A review's PR title, or its branch against its base.
+        title: switch (review) {
+          Review(:final title?) => gitHubTitleSpans(
+            title,
+            palette: palette,
+            fontSize: FontSizes.s,
+          ),
+          final review? => [
+            TextSpan(text: '${review.branch} against ${review.baseBranch}'),
+          ],
+          null when page.review => [TextSpan(text: page.topicLabel)],
+          null => [TextSpan(text: page.file)],
+        },
+        foot: foot,
+        // Under today's pill, each question waiting on you, as long as it
+        // waits: one that settles folds away as the card closes up under it
+        // (motion.md, *Cards*).
+        under: GlideColumn(
+          children: [
+            for (final question in questionsInPageOrder(
+              waiting,
+              PageReading(questions: placed),
+            ))
+              PageCardQuestion(
+                key: ValueKey(question.id),
+                code: question.codeLabel,
+                text: questionTextOf(ref, question),
+                letters: [
+                  for (final option
+                      in views[question.id]?.options ?? const <DecisionBlock>[])
+                    option.id,
                 ],
               ),
-            ),
-          ),
+          ],
         ),
+        // Ringed while its page's title went back to it.
+        ringed: ringed,
       ),
     );
   }

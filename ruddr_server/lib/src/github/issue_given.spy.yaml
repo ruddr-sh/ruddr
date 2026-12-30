@@ -1,0 +1,12 @@
+### An issue Start gave a chat, as its card there shows it (A688;
+### [ChatItem.issue]).
+class: IssueGiven
+immutable: true
+fields:
+  ### The project whose issue it is, which opens it.
+  projectId: int
+  ### The repository it's an issue of, as `owner/name` in lower case.
+  repository: String
+  number: int
+  ### Its title as you pressed Start.
+  title: String

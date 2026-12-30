@@ -10,10 +10,10 @@ import 'thread.dart';
 // copy of a chat's turn and the thread you read both place a line by this.
 
 /// Whether [item] is one of Ruddr's own lines, from the server's records of a
-/// decision, a page, a thread, a routine, an Allow? that went, a stop that's
-/// over, or what else became of the agent, and none of the transcript's. One
-/// that stands for a line of the transcript, as a usage limit's does, has that
-/// line's place in its run, and is as the transcript's.
+/// decision, a page, an issue, a thread, a routine, an Allow? that went, a stop
+/// that's over, or what else became of the agent, and none of the transcript's.
+/// One that stands for a line of the transcript, as a usage limit's does, has
+/// that line's place in its run, and is as the transcript's.
 bool isRuddrs(ThreadItem item) =>
     item.runAt == null &&
     switch (item) {
@@ -21,6 +21,7 @@ bool isRuddrs(ThreadItem item) =>
       DecisionLine() ||
       PageCard() ||
       PageLine() ||
+      IssueCard() ||
       ThreadLine() ||
       ApprovalLine() ||
       Stopped(kept: true) ||

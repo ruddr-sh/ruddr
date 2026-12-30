@@ -206,6 +206,9 @@ fields:
   ### A page's line: the entry of its thread it stands for, your note, your
   ### write or a version.
   pageEntry: PageEntry?
+  ### An issue's card ([ChatItemKind.issueCard]; A688): which it is, and its
+  ### title as Start gave it. Null for any other item.
+  issue: IssueGiven?
   ### An Allow? that went ([ChatItemKind.approval], S31): the request as
   ### its card showed it, what became of it, and when it went.
   approval: ApprovalRequest?

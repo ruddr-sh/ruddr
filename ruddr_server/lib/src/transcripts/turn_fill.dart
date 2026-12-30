@@ -83,7 +83,9 @@ final class FillView {
               ].fold(0, (sum, lines) => sum + lines),
     _PieceKind.run => rowHeight,
     _PieceKind.alone => switch (items[piece.first].kind) {
-      ChatItemKind.decisionCard || ChatItemKind.pageCard => cardHeight,
+      ChatItemKind.decisionCard ||
+      ChatItemKind.pageCard ||
+      ChatItemKind.issueCard => cardHeight,
       _ => rowHeight,
     },
   };

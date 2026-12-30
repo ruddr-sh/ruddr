@@ -23,6 +23,11 @@ fields:
   ### The note New coordinator started with (S591), by its id on the
   ### issue's page, which its Undo takes back too; null for none.
   firstNote: String?
+  ### Its title as Start gave it (A688), which its card in the chat shows,
+  ### as the copy holds an issue only while it's open. Null for one given
+  ### before this server's version, whose chat gets no card. Last, as a
+  ### migration adds its column.
+  title: String?
 indexes:
   issue_chat_idx:
     fields: projectId, repository, number

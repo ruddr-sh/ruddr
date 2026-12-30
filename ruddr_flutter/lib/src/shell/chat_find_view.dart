@@ -395,6 +395,10 @@ class _FoundRow extends HookConsumerWidget {
         name == null ? 'Decision' : 'Decision $name',
       ),
       FoundKind.page => (_glyph(Glyphs.pages, palette), 'Page'),
+      FoundKind.issue => (
+        _glyph(Glyphs.issue, palette),
+        name == null ? 'Issue' : 'Issue $name',
+      ),
       FoundKind.thread => (_glyph(Glyphs.thread, palette), 'Thread'),
     };
     return ListButton(

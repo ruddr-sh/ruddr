@@ -278,6 +278,7 @@ _Step _stepOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.decisionCard ||
   ChatItemKind.approval ||
   ChatItemKind.pageCard ||
+  ChatItemKind.issueCard ||
   ChatItemKind.runsOn ||
   ChatItemKind.limitReached ||
   ChatItemKind.switchedSubscription ||
@@ -691,6 +692,7 @@ _Drawn _drawnOf(ChatItem item) => switch (item.kind) {
   ChatItemKind.decisionCard =>
     item.decisionId == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.pageCard => item.pageId == null ? _Drawn.none : _Drawn.alone,
+  ChatItemKind.issueCard => item.issue == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.approval => item.approval == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.stopped => item.stop == null ? _Drawn.none : _Drawn.alone,
   ChatItemKind.threadLine => item.threadId == null ? _Drawn.none : _Drawn.alone,

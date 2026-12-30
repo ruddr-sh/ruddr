@@ -3838,6 +3838,20 @@ ThreadItem? itemOf(wire.ChatItem item) {
       ),
       null => null,
     },
+    // An issue Start gave the chat, by what the server kept of it (A688).
+    wire.ChatItemKind.issueCard => switch (item.issue) {
+      final issue? => IssueCard(
+        id: id,
+        at: at,
+        runId: item.runId,
+        runAt: item.runAt,
+        project: ProjectId(issue.projectId),
+        repository: issue.repository,
+        number: issue.number,
+        title: issue.title,
+      ),
+      null => null,
+    },
     wire.ChatItemKind.pageLine => switch ((
       item.pageId,
       switch (item.pageEntry) {
@@ -4604,6 +4618,7 @@ FoundKind? _foundKindOf(wire.ChatFoundKind kind) => switch (kind) {
   wire.ChatFoundKind.mailOut => FoundKind.mailOut,
   wire.ChatFoundKind.decision => FoundKind.decision,
   wire.ChatFoundKind.page => FoundKind.page,
+  wire.ChatFoundKind.issue => FoundKind.issue,
   wire.ChatFoundKind.thread => FoundKind.thread,
   wire.ChatFoundKind.attached => FoundKind.attached,
   wire.ChatFoundKind.unknown => null,

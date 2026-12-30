@@ -182,6 +182,11 @@ mixin DemoFinds on FakeBackend {
         final title? => said(FoundKind.page, title),
         null => null,
       },
+      IssueCard(:final title, :final number) => said(
+        FoundKind.issue,
+        title,
+        code: '#$number',
+      ),
       ThreadLine(:final thread) => switch (threadsOf(
         chat,
       ).where((each) => each.id == thread).firstOrNull) {

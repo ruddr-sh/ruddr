@@ -3,6 +3,7 @@ import 'package:ruddr_flutter/src/model/chat_thread.dart';
 import 'package:ruddr_flutter/src/model/decision.dart';
 import 'package:ruddr_flutter/src/model/machine.dart' show UsageWindowKind;
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/thread.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,8 +12,8 @@ import '../support/fixtures.dart';
 /// What [entry] draws, by the ids of its items: a bubble, yours or the
 /// agent's, a run of information lines, a compaction, pause or pick's line,
 /// a move to another agent's line, a disk's outage, a routine's, an Allow? or a stop, a
-/// decision's card, a page's, or where the line of what the agent does now
-/// stands.
+/// decision's card, a page's, an issue's, or where the line of what the agent
+/// does now stands.
 String shapeOf(ThreadEntry entry) => switch (entry) {
   Bubble(yours: true, :final blocks) => 'yours: ${idsOf(blocks)}',
   Bubble(:final blocks) => 'agent: ${idsOf(blocks)}',
@@ -29,6 +30,7 @@ String shapeOf(ThreadEntry entry) => switch (entry) {
   Attention(:final item) => 'attention: ${item.id}',
   DecisionCardPiece(:final item) => 'card: ${item.id}',
   PageCardPiece(:final item) => 'page card: ${item.id}',
+  IssueCardPiece(:final item) => 'issue card: ${item.id}',
   ThreadLinePiece(:final item) => 'thread line: ${item.id}',
   NowLine() => 'now',
 };
@@ -1406,6 +1408,43 @@ void main() {
       final entries = entriesOf(items, fromStart: true);
 
       expect(entries.map(shapeOf), ['run: mail a page:1:n1:0 b']);
+    },
+  );
+
+  test(
+    'Given a member\'s mail that starts a turn and the agent\'s words, then the card of the issue you started there, your ask as its box came, and the agent\'s plan, '
+    'when the thread is drawn from the chat\'s start, '
+    'then the card stands on its own after the run, and the plan is a bubble under it (A688).',
+    () {
+      final at = DateTime(2026, 11, 6, 14, 2);
+
+      final items = [
+        FromAgent(
+          id: 'mail',
+          at: at,
+          text: 'The rules are drawn.',
+          terminal: 't5',
+        ),
+        AgentMessage(id: 'a', at: at, text: 'Both are in.'),
+        IssueCard(
+          id: 'issue:21',
+          at: at,
+          project: const ProjectId(4),
+          repository: 'harbor-dev/harbor',
+          number: 6021,
+          title: 'The CLI forgets --berth on restart',
+        ),
+        YourAsk(id: 'ask', at: at),
+        AgentMessage(id: 'plan', at: at, text: 'Here is my plan.'),
+      ];
+
+      final entries = entriesOf(items, fromStart: true);
+
+      expect(entries.map(shapeOf), [
+        'run: mail a',
+        'issue card: issue:21',
+        'agent: plan',
+      ]);
     },
   );
 

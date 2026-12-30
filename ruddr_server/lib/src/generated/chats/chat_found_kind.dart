@@ -33,6 +33,9 @@ enum ChatFoundKind implements _is.SerializableModel {
 
   /// An image a message of yours carried, by its name.
   attached,
+
+  /// An issue you gave the chat, by its title (A688).
+  issue,
   unknown;
 
   static ChatFoundKind fromJson(String name) {
@@ -53,6 +56,8 @@ enum ChatFoundKind implements _is.SerializableModel {
         return ChatFoundKind.thread;
       case 'attached':
         return ChatFoundKind.attached;
+      case 'issue':
+        return ChatFoundKind.issue;
       case 'unknown':
         return ChatFoundKind.unknown;
       default:

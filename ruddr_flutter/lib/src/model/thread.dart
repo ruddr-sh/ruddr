@@ -10,6 +10,7 @@ import 'goals.dart' show GoalLine, GoalStep;
 import 'machine.dart' show UsageWindowKind;
 import 'page.dart';
 import 'picture.dart';
+import 'project.dart' show ProjectId;
 import 'routine.dart' show RoutineStep, RoutineTimes;
 import 'shortcuts.dart' show MessageChip;
 
@@ -1340,6 +1341,32 @@ final class PageCard extends ThreadItem {
   final PageId page;
 }
 
+/// An issue of its project's you gave this chat by Start, at the time you
+/// pressed it, from the server's records (A688): its card, for as long as the
+/// chat has the issue.
+final class IssueCard extends ThreadItem {
+  const IssueCard({
+    required super.id,
+    required super.at,
+    super.runId,
+    super.runAt,
+    required this.project,
+    required this.repository,
+    required this.number,
+    required this.title,
+  });
+
+  final ProjectId project;
+
+  /// The repository it's an issue of, as `owner/name` in lower case.
+  final String repository;
+
+  final int number;
+
+  /// Its title as you pressed Start.
+  final String title;
+}
+
 /// A line for one of your notes on this chat's page, for your words in one
 /// of them, or for a version its agent published, at its time, from the
 /// page's thread (pages.md, *S52's rule* 8): never a copy of the talk, which
@@ -1899,6 +1926,16 @@ final class PageCardPiece extends ThreadEntry {
   List<ThreadItem> get items => [item];
 }
 
+/// An issue's card, which stands alone, as a page's does.
+final class IssueCardPiece extends ThreadEntry {
+  const IssueCardPiece(this.item);
+
+  final IssueCard item;
+
+  @override
+  List<ThreadItem> get items => [item];
+}
+
 /// An Allow? or a stop of the agent: a card, then a line of its own, which
 /// for an Allow? is its [ApprovalLine].
 final class Attention extends ThreadEntry {
@@ -2407,6 +2444,8 @@ List<ThreadEntry> entriesOf(
         entries.add(DecisionCardPiece(item));
       case PageCard():
         entries.add(PageCardPiece(item));
+      case IssueCard():
+        entries.add(IssueCardPiece(item));
       case ThreadLine():
         entries.add(ThreadLinePiece(item));
       case Thinking():

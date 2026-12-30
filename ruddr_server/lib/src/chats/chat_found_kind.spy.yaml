@@ -17,4 +17,6 @@ values:
   - thread
   ### An image a message of yours carried, by its name.
   - attached
+  ### An issue you gave the chat, by its title (A688).
+  - issue
   - unknown

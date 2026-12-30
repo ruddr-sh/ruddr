@@ -3,12 +3,13 @@ import 'package:ruddr_client/ruddr_client.dart' as wire;
 import 'package:ruddr_flutter/src/backend/wire.dart';
 import 'package:ruddr_flutter/src/model/chat.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
+import 'package:ruddr_flutter/src/model/project.dart' show ProjectId;
 import 'package:ruddr_flutter/src/model/thread.dart';
 
 import '../support/wire_fixtures.dart';
 
-/// A page's card and lines (S52; decisions.md, A page in the app) in a
-/// chat's items, and a page's question among the decisions.
+/// A page's card and lines (S52; decisions.md, A page in the app) and an
+/// issue's card (A688) in a chat's items, and a page's question among the decisions.
 void main() {
   group("Given Design pages' thread from the server,", () {
     test("when it holds the decisions page's card, "
@@ -30,6 +31,49 @@ void main() {
     test('when it holds a page card with no page, '
         'then it draws nothing for it.', () {
       final item = itemOf(itemOfKind(wire.ChatItemKind.pageCard));
+
+      expect(item, isNull);
+    });
+
+    test("when it holds the card of harbor's issue #6021, "
+        'then the card is that issue, by its title, at its time (A688).', () {
+      final item = itemOf(
+        itemOfKind(wire.ChatItemKind.issueCard).copyWith(
+          id: 'issue:21',
+          issue: wire.IssueGiven(
+            projectId: 4,
+            repository: 'harbor-dev/harbor',
+            number: 6021,
+            title: 'The CLI forgets `--berth` on restart',
+          ),
+        ),
+      );
+
+      expect(item, isA<IssueCard>());
+      item as IssueCard;
+      expect(
+        (
+          item.id,
+          item.project,
+          item.repository,
+          item.number,
+          item.title,
+          item.at,
+        ),
+        (
+          'issue:21',
+          const ProjectId(4),
+          'harbor-dev/harbor',
+          6021,
+          'The CLI forgets `--berth` on restart',
+          DateTime.utc(2026, 11, 6, 14, 29),
+        ),
+      );
+    });
+
+    test("when it holds an issue's card with no issue, "
+        'then it draws nothing for it (A688).', () {
+      final item = itemOf(itemOfKind(wire.ChatItemKind.issueCard));
 
       expect(item, isNull);
     });

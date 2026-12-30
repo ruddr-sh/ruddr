@@ -13,6 +13,7 @@ import 'package:ruddr_flutter/src/shell/list_groups.dart' show ListSection;
 import 'package:ruddr_flutter/src/shell/ask_agent.dart'
     show StartIssueSheet, issueAskOf;
 import 'package:ruddr_flutter/src/shell/chat_area.dart' show ChatArea;
+import 'package:ruddr_flutter/src/shell/chat_name.dart' show ChatNameWithIssues;
 import 'package:ruddr_flutter/src/shell/open_chat.dart' show openChatIdProvider;
 import 'package:ruddr_flutter/src/shell/github_reach.dart';
 import 'package:ruddr_flutter/src/shell/project_issues.dart';
@@ -1329,7 +1330,10 @@ void main() {
 
           expect(
             find.descendant(
-              of: find.byType(ChatArea),
+              of: find.descendant(
+                of: find.byType(ChatArea),
+                matching: find.byType(ChatNameWithIssues),
+              ),
               matching: find.text('#6021'),
             ),
             findsOneWidget,

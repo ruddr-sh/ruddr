@@ -481,7 +481,7 @@ void main() {
       );
 
       group(
-        'Given a Claude chat that said "context" at 15:02 and 15:06, with a thread on it opened at 15:01, a decision P4 asking "Where does the context count stand?" at 15:04 and a page "The context\'s ring" at 15:08,',
+        'Given a Claude chat that said "context" at 15:02 and 15:06, with a thread on it opened at 15:01, a decision P4 asking "Where does the context count stand?" at 15:04, a page "The context\'s ring" at 15:08 and the issue #7 "Count the context twice" given to it at 15:09,',
         () {
           late AgentMoves moves;
           const names = {
@@ -491,6 +491,7 @@ void main() {
               code: 'p4',
             ),
             'page:9': (name: "The context's ring", code: null),
+            'issue:3': (name: 'Count the context twice', code: '#7'),
           };
 
           setUp(() async {
@@ -505,6 +506,7 @@ void main() {
                 card('thread:1', ChatItemKind.threadLine, at(1)),
                 card('decision:4', ChatItemKind.decisionCard, at(4)),
                 card('page:9', ChatItemKind.pageCard, at(8)),
+                card('issue:3', ChatItemKind.issueCard, at(9)),
               ],
             );
           });
@@ -516,6 +518,7 @@ void main() {
               final items = await found(moves, 'context', names: names);
 
               expect(items.map((item) => item.itemId), [
+                'issue:3',
                 'page:9',
                 'r1',
                 'decision:4',
@@ -552,6 +555,19 @@ void main() {
               expect(
                 (items.single.itemId, items.single.kind, items.single.code),
                 ('thread:1', ChatFoundKind.thread, 't1'),
+              );
+            },
+          );
+
+          test(
+            'when "#7" is looked for, '
+            'then the issue is found by its number, its title shown (A688).',
+            () async {
+              final items = await found(moves, '#7', names: names);
+
+              expect(
+                (items.single.kind, items.single.code, items.single.text),
+                (ChatFoundKind.issue, '#7', 'Count the context twice'),
               );
             },
           );

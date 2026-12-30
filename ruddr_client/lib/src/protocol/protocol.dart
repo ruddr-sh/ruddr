@@ -227,6 +227,7 @@ import 'github/collaborators_event_kind.dart' as _i3fcdrj6;
 import 'github/issue_comment.dart' as _i4hil7kp;
 import 'github/issue_found.dart' as _i8w51v2d;
 import 'github/issue_found_in.dart' as _idumqfu9;
+import 'github/issue_given.dart' as _ixcvq8ny;
 import 'github/issue_glance.dart' as _idvieb44;
 import 'github/issue_group.dart' as _iftmie1b;
 import 'github/issue_looks.dart' as _impy0val;
@@ -643,6 +644,7 @@ export 'github/collaborators_event_kind.dart';
 export 'github/issue_comment.dart';
 export 'github/issue_found.dart';
 export 'github/issue_found_in.dart';
+export 'github/issue_given.dart';
 export 'github/issue_glance.dart';
 export 'github/issue_group.dart';
 export 'github/issue_looks.dart';
@@ -1074,6 +1076,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i4hil7kp.IssueComment>,
           _isc.getType<_i8w51v2d.IssueFound>,
           _isc.getType<_idumqfu9.IssueFoundIn>,
+          _isc.getType<_ixcvq8ny.IssueGiven>,
           _isc.getType<_idvieb44.IssueGlance>,
           _isc.getType<_iftmie1b.IssueGroup>,
           _isc.getType<_impy0val.IssueLooks>,
@@ -1490,6 +1493,7 @@ class Protocol extends _isc.SerializationManager
           _isc.getType<_i4hil7kp.IssueComment?>,
           _isc.getType<_i8w51v2d.IssueFound?>,
           _isc.getType<_idumqfu9.IssueFoundIn?>,
+          _isc.getType<_ixcvq8ny.IssueGiven?>,
           _isc.getType<_idvieb44.IssueGlance?>,
           _isc.getType<_iftmie1b.IssueGroup?>,
           _isc.getType<_impy0val.IssueLooks?>,
@@ -2136,6 +2140,7 @@ class Protocol extends _isc.SerializationManager
           'IssueComment',
           'IssueFound',
           'IssueFoundIn',
+          'IssueGiven',
           'IssueGlance',
           'IssueGroup',
           'IssueLooks',
@@ -2918,6 +2923,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _idumqfu9.IssueFoundIn) {
       return _idumqfu9.IssueFoundIn.fromJson(data) as T;
+    }
+    if (t == _ixcvq8ny.IssueGiven) {
+      return _ixcvq8ny.IssueGiven.fromJson(data) as T;
     }
     if (t == _idvieb44.IssueGlance) {
       return _idvieb44.IssueGlance.fromJson(data) as T;
@@ -4241,6 +4249,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (t == _isc.getType<_idumqfu9.IssueFoundIn?>()) {
       return (data != null ? _idumqfu9.IssueFoundIn.fromJson(data) : null) as T;
+    }
+    if (t == _isc.getType<_ixcvq8ny.IssueGiven?>()) {
+      return (data != null ? _ixcvq8ny.IssueGiven.fromJson(data) : null) as T;
     }
     if (t == _isc.getType<_idvieb44.IssueGlance?>()) {
       return (data != null ? _idvieb44.IssueGlance.fromJson(data) : null) as T;
@@ -6746,6 +6757,7 @@ class Protocol extends _isc.SerializationManager
       _i4hil7kp.IssueComment => 'IssueComment',
       _i8w51v2d.IssueFound => 'IssueFound',
       _idumqfu9.IssueFoundIn => 'IssueFoundIn',
+      _ixcvq8ny.IssueGiven => 'IssueGiven',
       _idvieb44.IssueGlance => 'IssueGlance',
       _iftmie1b.IssueGroup => 'IssueGroup',
       _impy0val.IssueLooks => 'IssueLooks',
@@ -7354,6 +7366,8 @@ class Protocol extends _isc.SerializationManager
         return 'IssueFound';
       case _idumqfu9.IssueFoundIn():
         return 'IssueFoundIn';
+      case _ixcvq8ny.IssueGiven():
+        return 'IssueGiven';
       case _idvieb44.IssueGlance():
         return 'IssueGlance';
       case _iftmie1b.IssueGroup():
@@ -8377,6 +8391,9 @@ class Protocol extends _isc.SerializationManager
     }
     if (dataClassName == 'IssueFoundIn') {
       return deserialize<_idumqfu9.IssueFoundIn>(data['data']);
+    }
+    if (dataClassName == 'IssueGiven') {
+      return deserialize<_ixcvq8ny.IssueGiven>(data['data']);
     }
     if (dataClassName == 'IssueGlance') {
       return deserialize<_idvieb44.IssueGlance>(data['data']);
