@@ -58,10 +58,10 @@ abstract class AnsweredThread
   final _idj7mpz9.AnsweredThreadKind kind;
 
   /// What your note is on, as your note's line in the chat names it: a
-  /// page's title, else its topic; a review's note's file and lines, as
-  /// the note keeps them, as `lib/src/sync_streams.dart:58-60`, or the
-  /// review's topic for one on the review itself; a decision's id, as
-  /// `shell/p8`.
+  /// page's title, else its topic; an issue's number, as `#6150`; a
+  /// review's note's file and lines, as the note keeps them, as
+  /// `lib/src/sync_streams.dart:58-60`, or the review's topic for one on
+  /// the review itself; a decision's id, as `shell/p8`.
   final String title;
 
   /// When its agent's latest answer there came, in UTC.

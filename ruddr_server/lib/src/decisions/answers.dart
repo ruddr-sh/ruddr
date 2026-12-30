@@ -87,7 +87,11 @@ final class _Answers {
                     final path? when fileLinesOf(path) != null => path,
                     _ => row.topic,
                   }
-                : row.title ?? row.topic,
+                : switch (row.issue) {
+                    // Its number, as the app calls it (A755).
+                    final issue? => '#$issue',
+                    null => row.title ?? row.topic,
+                  },
             at: answer.at,
             pageId: pageId,
             note: answer.note,

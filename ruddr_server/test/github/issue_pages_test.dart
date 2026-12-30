@@ -1244,6 +1244,27 @@ void main() {
           },
         );
 
+        test(
+          'when its agent replies "In May." to n1, '
+          "then the coordinator's chat names the answer's place #5 (A755).",
+          () async {
+            await harbor.world.pages.reply(
+              coordinator.token,
+              'issue-harbor-5/n1',
+              'In May.',
+            );
+
+            final named = [
+              for (final thread in harbor.world.decisions.answeredIn(
+                coordinator.chatId,
+              ))
+                (thread.title, thread.pageId, thread.note),
+            ];
+
+            expect(named, [('#5', page.id, 'n1')]);
+          },
+        );
+
         group('when its agent drafts over words of yours (A620),', () {
           /// Its agent's draft [words] on n1, and what it's refused with, if it
           /// is.

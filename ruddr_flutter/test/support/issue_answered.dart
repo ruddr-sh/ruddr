@@ -15,7 +15,7 @@ import 'pull_asks.dart' show HarborAsk;
 /// #6150's page, whose notes are yours on it, by what Release notes calls it:
 /// on its chip and in your note's line.
 final PageId issuePage = FakeBackend.issuePageOf(number);
-const issueCalled = 'Issue harbor 6150';
+const issueCalled = '#6150';
 
 /// harbor's issues, #6150, as [issue] has it when given, given to Release
 /// notes, your [note] on quayside's comment there, or on the comment at [path],

@@ -161,10 +161,7 @@ void main() {
             expect(inDecisions(find.text('WAITING ON YOU')), findsOneWidget);
             expect(inDecisions(find.text('P8')), findsOneWidget);
             expect(inDecisions(find.text('P9')), findsOneWidget);
-            expect(
-              inDecisions(find.text(KestrelPages.decisions.topicLabel)),
-              findsOneWidget,
-            );
+            expect(inDecisions(find.text('Decisions page')), findsOneWidget);
           },
         );
 

@@ -1020,7 +1020,7 @@ class _CardAsk extends StatelessWidget {
 /// `.pgrow`; n17): its kind's glyph, its name, how many of its questions wait,
 /// and Open page, or Open review, at its end, which opens it at its first open
 /// question.
-class _CardPage extends StatelessWidget {
+class _CardPage extends ConsumerWidget {
   const _CardPage({
     required this.page,
     required this.count,
@@ -1032,7 +1032,7 @@ class _CardPage extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Palette.of(context);
     return RestCardRow(
       onOpen: onOpen,
@@ -1048,7 +1048,7 @@ class _CardPage extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    page.nameLabel,
+                    pageCalled(ref.watch, page),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),

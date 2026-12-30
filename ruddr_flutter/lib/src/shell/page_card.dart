@@ -5,7 +5,7 @@ import '../backend/backend.dart' show chatsProvider;
 import '../model/chat.dart';
 import '../model/chat_model.dart';
 import '../model/count_label.dart';
-import '../model/decision.dart' show Decision, DecisionBlock;
+import '../model/decision.dart' show Decision, DecisionBlock, topicLabelOf;
 import '../model/page.dart';
 import '../model/review.dart';
 import '../model/thread.dart';
@@ -194,7 +194,8 @@ class PageCardView extends ConsumerWidget {
         head: switch (review) {
           final review? => reviewHeadOf(review),
           null when page.review => '',
-          null => '$_topicIs${page.topicLabel} · v${page.latestVersion}',
+          null =>
+            '$_topicIs${pageCalled(ref.watch, page)} · v${page.latestVersion}',
         },
         headSkips: page.review ? 0 : _topicIs.length,
         at: card.at,
@@ -211,7 +212,7 @@ class PageCardView extends ConsumerWidget {
           final review? => [
             TextSpan(text: '${review.branch} against ${review.baseBranch}'),
           ],
-          null when page.review => [TextSpan(text: page.topicLabel)],
+          null when page.review => [TextSpan(text: topicLabelOf(page.topic))],
           null => [TextSpan(text: page.file)],
         },
         titleInWords: review?.title != null,
@@ -370,7 +371,7 @@ class PageLineView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final page = ref.watch(agentPageProvider(line.page));
-    final label = page?.nameLabel ?? 'the page';
+    final label = page == null ? 'the page' : pageCalled(ref.watch, page);
     final entry = line.entry;
     final words = (entry.words ?? '').trim();
     final review = page?.review ?? false;

@@ -2,10 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
-import '../backend/backend.dart' show decisionsProvider;
 import '../model/answered_thread.dart';
 import '../model/chat.dart';
-import '../model/page.dart' show PageId;
 import '../model/review.dart' show reviewLinesLabel, reviewLinesOf;
 import '../theme/motion.dart';
 import '../theme/palette.dart';
@@ -24,7 +22,8 @@ import 'chat_models.dart';
 import 'composer.dart' show ComposerColumn;
 import 'decisions_state.dart';
 import 'open_item.dart' show openDecisionHere;
-import 'pages_state.dart' show agentPageProvider;
+import 'pages_state.dart'
+    show agentPageProvider, decisionCalledProvider, pageCalledProvider;
 
 /// What [thread] is on, as your note's line in the chat names it (S356;
 /// threads.md, *A reply to your note says where it is*): a review's lines
@@ -32,26 +31,29 @@ import 'pages_state.dart' show agentPageProvider;
 /// number (L752); a page by its topic; a
 /// decision by its topic and code; and by the server's title where the
 /// window holds no row of it.
-String answeredNameOf(WidgetRef ref, AnsweredThread thread) {
-  String? pageName(PageId page) =>
-      ref.watch(agentPageProvider(page).select((page) => page?.nameLabel));
-  return switch (thread) {
-    AnsweredThread(kind: AnsweredKind.review, :final title)
-        when reviewLinesOf(title) != null =>
-      reviewLinesLabel(title),
-    AnsweredThread(page: final page?) => pageName(page) ?? thread.title,
-    AnsweredThread(decision: final id?) =>
-      ref.watch(
-            decisionsProvider.select(
-              (decisions) => decisions.value
-                  ?.where((each) => each.id == id)
-                  .firstOrNull
-                  ?.name,
-            ),
-          ) ??
-          thread.title,
-    _ => thread.title,
+String answeredNameOf(WidgetRef ref, AnsweredThread thread) => switch (thread) {
+  AnsweredThread(kind: AnsweredKind.review, :final title)
+      when reviewLinesOf(title) != null =>
+    reviewLinesLabel(title),
+  AnsweredThread(page: final page?) =>
+    ref.watch(pageCalledProvider(page)) ?? thread.title,
+  AnsweredThread(decision: final id?) =>
+    ref.watch(decisionCalledProvider(id)) ?? thread.title,
+  _ => thread.title,
+};
+
+/// What [thread] is on, as its chat's row says it before who replied: its
+/// kind, then its name ([answeredNameOf]), as `Page · Decisions page`; an
+/// issue's, which the server tells as a page's, `Issue · #6150` (A755).
+String answeredOnOf(WidgetRef ref, AnsweredThread thread) {
+  final onIssue = switch (thread.page) {
+    final page? => ref.watch(
+      agentPageProvider(page).select((row) => row?.issue != null),
+    ),
+    null => false,
   };
+  return '${onIssue ? PanelKind.issue.label : thread.kind.label} · '
+      '${answeredNameOf(ref, thread)}';
 }
 
 /// Opens [thread]'s answer where it stands, its reply brought into sight

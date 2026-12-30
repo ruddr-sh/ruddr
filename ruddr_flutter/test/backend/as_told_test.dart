@@ -57,7 +57,7 @@ String _drawn(ChatModel model) => [
   for (final item in model.turn.items)
     '${item.id} ${item is AgentMessage ? item.text : item.runtimeType}',
   for (final held in model.decisions.values)
-    '${held.decision.name} ${held.decision.state.name}',
+    '${held.decision.path} ${held.decision.state.name}',
   for (final held in model.pages.values)
     '${held.page.topic} ${held.page.droppedAt}',
   'map ${[for (final each in model.map!.stretches) each.lines]}',

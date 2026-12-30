@@ -35,6 +35,7 @@ import 'decision_view.dart';
 import 'decisions_state.dart';
 import 'info_run.dart';
 import 'open_item.dart';
+import 'pages_state.dart' show decisionCalled, topicCalled;
 import 'thread_landing.dart';
 import 'time.dart';
 
@@ -239,7 +240,7 @@ class DecisionCardView extends ConsumerWidget {
               container: !check && decision.onYou,
               liveRegion: !check && decision.onYou,
               child: Text(
-                'topic: ${decision.topicLabel} · '
+                'topic: ${topicCalled(ref.watch, decision)} · '
                 '${decision.codeLabel}'
                 '${decision.kind == DecisionKind.several ? ' · several' : ''}',
                 maxLines: 1,
@@ -596,7 +597,9 @@ class DecisionLineView extends ConsumerWidget {
                 decisions.value?.where((each) => each.id == id).firstOrNull,
           ),
         );
-    final name = decision?.name ?? 'the decision';
+    final name = decision == null
+        ? 'the decision'
+        : decisionCalled(ref.watch, decision);
     final entry = line.entry;
     // Its name opens it, as its card's Open decision does. Resting, a
     // patch's line opens its run, while your note's and your answer's keep

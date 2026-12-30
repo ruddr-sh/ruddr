@@ -21,7 +21,8 @@ extension type const DecisionId(int value) {}
 
 /// [topic] as a decision's header, a topic's chip and its group say it:
 /// with spaces for its `-`, and capitalized, as `Design pages` for
-/// `design-pages`.
+/// `design-pages`. Lines say it through `topicCalled` and `pageCalled`, which
+/// call an issue's by its number (A755).
 String topicLabelOf(String topic) {
   final words = topic.replaceAll('-', ' ');
   return words.isEmpty
@@ -331,13 +332,6 @@ class Decision {
 
   /// Its code as its header shows it: `P8`.
   String get codeLabel => code.toUpperCase();
-
-  /// Its topic as its header shows it, [topicLabelOf] it: `Design pages`.
-  String get topicLabel => topicLabelOf(topic);
-
-  /// Its name where its topic isn't said beside it, as a line in its chat:
-  /// `Shell P8`, since a chat with two topics can have two P8s.
-  String get name => '$topicLabel $codeLabel';
 
   Decision copyWith({
     DecisionState? state,

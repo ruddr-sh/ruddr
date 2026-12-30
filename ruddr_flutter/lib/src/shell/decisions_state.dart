@@ -227,7 +227,9 @@ final listedDecisionsProvider = Provider<List<ListedDecision>>((ref) {
       if (decision.open)
         ListedDecision(
           decision,
-          decision.question.isEmpty ? decision.name : decision.question,
+          decision.question.isEmpty
+              ? decisionCalled(ref.watch, decision)
+              : decision.question,
         ),
   ];
 });

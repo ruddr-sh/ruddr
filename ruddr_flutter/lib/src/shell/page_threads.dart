@@ -566,7 +566,7 @@ String questionTextOf(WidgetRef ref, Decision question) =>
     question.question.isNotEmpty
     ? question.question
     : ref.watch(decisionViewProvider(question.id)).value?.question ??
-          question.topicLabel;
+          topicCalled(ref.watch, question);
 
 /// Where [note] stands, as a list's row and a folded card say it after its
 /// first line, by its last word ([PageNote.lastWord]; A205's ruling):

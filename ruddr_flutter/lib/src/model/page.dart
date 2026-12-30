@@ -154,9 +154,9 @@ class AgentPage {
   };
 
   /// What a line of words calls it: a PR's review by its [reviewName], any
-  /// other page by its [topicLabel], as a repository alone names no page.
+  /// other page by its topic, as a repository alone names no page.
   String get nameLabel =>
-      reviewPull == null ? topicLabel : reviewName ?? topicLabel;
+      (reviewPull == null ? null : reviewName) ?? topicLabelOf(topic);
 
   /// The line that goes after your notes on it as they go to an agent with an
   /// ask, a review's or an issue's (A675; github.md, *The box holds the ask*):
@@ -257,14 +257,11 @@ class AgentPage {
     watchedUpTo: watchedUpTo,
   );
 
-  /// Its topic as its bar and its card say it, as `Decisions page`.
-  String get topicLabel => topicLabelOf(topic);
-
   /// What a list of pages calls it: its title, else its topic as its bar
   /// says it.
   String get titleLabel => switch (title?.trim()) {
     final title? when title.isNotEmpty => title,
-    _ => topicLabel,
+    _ => topicLabelOf(topic),
   };
 
   /// [titleLabel] as it's drawn: a review's as GitHub reads its PR's title,

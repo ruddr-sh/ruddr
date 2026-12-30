@@ -507,6 +507,102 @@ AgentPage? pageOfQuestion(List<AgentPage> pages, Decision decision) =>
           .firstOrNull
     : null;
 
+/// What every line calls [page] by its topic, as [reads] has its project: its
+/// topic's words, as `Decisions page`, or, for a PR's review, its repository
+/// and number (L752; [AgentPage.nameLabel]); for an issue's, as [_issueCalled]
+/// says it (A755).
+String pageCalled(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  AgentPage page,
+) => switch (_issueNamedBy(page)) {
+  final issue? => _issueCalled(reads, issue),
+  null => page.nameLabel,
+};
+
+/// What names an issue in a line: its project, its number and the repository
+/// it's of, in lower case, null where nothing says.
+typedef _IssueNamed = ({ProjectId project, int number, String? repository});
+
+_IssueNamed? _issueNamedBy(AgentPage page) => switch (page.issue) {
+  final number? => (
+    project: page.project,
+    number: number,
+    repository: page.repository,
+  ),
+  null => null,
+};
+
+/// [issue]'s number, as `#6150`, with its repository before it, as
+/// `harbor-dev/harbor#6150`, where its project reads another now, or none.
+String _issueCalled(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  _IssueNamed issue,
+) {
+  final (:project, :number, :repository) = issue;
+  final its = reads(
+    projectsProvider.select(
+      (all) =>
+          switch (all.value?.where((each) => each.id == project).firstOrNull) {
+            final read? => read.gitHub?.toLowerCase() == repository,
+            // Not read yet: nothing says it reads another.
+            null => true,
+          },
+    ),
+  );
+  return its || repository == null ? '#$number' : '$repository#$number';
+}
+
+/// Page [PageId]'s [pageCalled]; null while the window holds no row of it.
+final pageCalledProvider = Provider.autoDispose.family<String?, PageId>((
+  ref,
+  id,
+) {
+  final page = ref.watch(agentPageProvider(id));
+  return page == null ? null : pageCalled(ref.watch, page);
+});
+
+/// What every line calls [decision]'s topic, as [reads] has the issues: its
+/// words, or, for an issue's, whose page lists no questions ([pageOfTopic]),
+/// as that page is called ([pageCalled]; A755). Nothing else of that page, as
+/// a reply on it, draws the line anew.
+String topicCalled(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  Decision decision,
+) {
+  final issue = reads(
+    issuePagesProvider.select(
+      (pages) => switch (pageOfTopic(pages.value ?? const [], decision)) {
+        final page? => _issueNamedBy(page),
+        null => null,
+      },
+    ),
+  );
+  return issue == null
+      ? topicLabelOf(decision.topic)
+      : _issueCalled(reads, issue);
+}
+
+/// [decision]'s name where its topic isn't said beside it, as a line in its
+/// chat: `Shell P8`, since a chat with two topics can have two P8s; its topic
+/// as [topicCalled] says it.
+String decisionCalled(
+  T Function<T>(ProviderListenable<T> provider) reads,
+  Decision decision,
+) => '${topicCalled(reads, decision)} ${decision.codeLabel}';
+
+/// Decision [DecisionId]'s [decisionCalled]; null while the window lists none.
+final decisionCalledProvider = Provider.autoDispose.family<String?, DecisionId>(
+  (ref, id) {
+    final decision = ref.watch(
+      decisionsProvider.select(
+        (decisions) =>
+            decisions.value?.where((each) => each.id == id).firstOrNull,
+      ),
+    );
+    return decision == null ? null : decisionCalled(ref.watch, decision);
+  },
+);
+
 /// The page [decision] counts with on its chat's row (shell.md, *What
 /// waits rides on its chat's row*; needs-you/p2 E, n17): of [pages], its
 /// project's page of its topic, whether or not it is pinned on it, as a

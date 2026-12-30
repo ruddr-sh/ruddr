@@ -49,6 +49,7 @@ import 'decision_thread.dart';
 import 'decisions_state.dart';
 import 'open_item.dart';
 import 'option_picture.dart';
+import 'pages_state.dart' show topicCalled;
 import 'side_panel.dart';
 import 'margin.dart' show useUnreadMarks;
 import 'thread_landing.dart';
@@ -687,7 +688,7 @@ class _Decision extends HookConsumerWidget {
         ? const SizedBox.shrink()
         : readOnly
         ? DecisionHeader(
-            head: DecisionHead.older(decision, version),
+            head: DecisionHead.older(ref, decision, version),
             expanded: expanded,
             back: trailBackOf(ref, owner, (PlaceKind.decision, id)),
           )
@@ -1239,7 +1240,7 @@ class DecisionHead {
     final commits = view?.commits ?? const <DecisionCommit>[];
     return DecisionHead._(
       code: decision.codeLabel,
-      topic: decision.topicLabel,
+      topic: topicCalled(ref.watch, decision),
       version: 'v${decision.latestVersion}',
       stands: _standsNow(ref, decision),
       builtIn: decision.state == DecisionState.built && commits.isNotEmpty
@@ -1275,12 +1276,13 @@ class DecisionHead {
 
   /// [decision]'s as its older [version] has it, which stands nowhere: nothing
   /// in it is a link either.
-  factory DecisionHead.older(Decision decision, int version) => DecisionHead._(
-    code: decision.codeLabel,
-    topic: decision.topicLabel,
-    version: 'v$version',
-    stands: null,
-  );
+  factory DecisionHead.older(WidgetRef ref, Decision decision, int version) =>
+      DecisionHead._(
+        code: decision.codeLabel,
+        topic: topicCalled(ref.watch, decision),
+        version: 'v$version',
+        stands: null,
+      );
 
   static (String, DecisionStands) _standsNow(
     WidgetRef ref,
