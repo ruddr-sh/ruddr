@@ -6,7 +6,8 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:hc_client/testing.dart' show FakeHcCore;
 import 'package:ruddr_server/src/agents/agent_machine.dart'
     show AgentMachine, CancelPause, Paused;
-import 'package:ruddr_server/src/agents/agent_service.dart' show WithSession;
+import 'package:ruddr_server/src/agents/agent_service.dart'
+    show AgentService, WithSession;
 import 'package:ruddr_server/src/agents/outside_sessions.dart';
 import 'package:ruddr_server/src/chats/chat_deletes.dart';
 import 'package:ruddr_server/src/chats/chat_models.dart';
@@ -806,9 +807,10 @@ final class UnitWorld {
   }
 
   /// Files over the world's chats, its threads with it, as `run` wires
-  /// them, a file's blame naming the lands of the world's units (S199);
-  /// closed after the test or group that made it.
-  Future<FilesService> files() async {
+  /// them, a file's blame naming the lands of the world's units (S199), its
+  /// chats [agents]', as of a server that starts, unless none are given; closed
+  /// after the test or group that made it.
+  Future<FilesService> files({AgentService? agents}) async {
     final threads = ThreadService(
       directory: directory,
       withSession: chats.withSession,
@@ -821,7 +823,7 @@ final class UnitWorld {
     addTearDown(threads.close);
     final files = FilesService(
       projects: chats.projects!,
-      agents: chats.agents,
+      agents: agents ?? chats.agents,
       threads: threads,
       teamUnits: units,
       git: ReviewGit(environment: scratchGit),

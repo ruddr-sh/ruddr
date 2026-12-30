@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:serverpod/serverpod.dart';
 
+import '../agents/agent_service.dart' show AgentService;
 import '../generated/protocol.dart' show AgentErrorKind, AgentException;
 import '../machine/disk_writes.dart';
 import '../refusals.dart' show noLongerThere;
@@ -134,11 +135,15 @@ void sayRefusals(
 }
 
 /// Has each call and each stream of [endpoints]' that writes wait for what
-/// [until] gives, asked as it comes, null for nothing (S871): the update that
-/// put this server in, which can still be taken back, and with it all that was
-/// written since (WayBack.settled). The one place for all of them, whichever
-/// listener they came through. Those of [reads], by name, go on at once; any
-/// other is taken for one that writes.
+/// [until] gives, asked as it comes, null for nothing, its time counted as
+/// [part]'s. The one place for all of them, whichever listener they came
+/// through. Those of [reads], by name, go on at once; any other is taken for
+/// one that writes. It holds them for two things:
+///
+/// - the update that put this server in, which can still be taken back, and
+///   with it all that was written since (S871; WayBack.settled);
+/// - the server's start, until it has read what they look in ([chatsRead]),
+///   but those of the endpoints [but], which look in none of it.
 ///
 /// They go on in the order they came. Where [until] fails, as the server stops
 /// first, so do they, none of them begun: whoever called has no answer, and
@@ -147,13 +152,17 @@ void holdWrites(
   EndpointDispatch endpoints,
   Future<void>? Function() until, {
   Set<String> reads = callsThatRead,
+  Set<String> but = const {},
+  CallPart part = CallPart.update,
 }) {
+  bool goesOn(String endpoint, String name) =>
+      but.contains(endpoint) || reads.contains('$endpoint.$name');
   _wrapCalls(endpoints, (endpoint, name, method) {
-    if (reads.contains('$endpoint.$name')) return method.call;
+    if (goesOn(endpoint, name)) return method.call;
     return (session, params) async {
       if (until() case final settled?) {
         await CallTiming.timed(
-          CallPart.update,
+          part,
           () => CallTiming.waiting(() => settled),
         );
       }
@@ -161,7 +170,7 @@ void holdWrites(
     };
   });
   _wrapStreams(endpoints, (endpoint, name, method) {
-    if (reads.contains('$endpoint.$name')) return method.call;
+    if (goesOn(endpoint, name)) return method.call;
     return (session, params, streams) => switch (until()) {
       null => method.call(session, params, streams),
       final settled
@@ -174,6 +183,37 @@ void holdWrites(
       ),
     };
   });
+}
+
+/// What each call that writes waits for as the server starts ([holdWrites];
+/// S901): the chats' read of [agents], which comes after the rows of each
+/// service that `run` starts before it. The server answers before it, and an
+/// app opens on what it kept, so you may act on what's there and isn't read
+/// yet: a routine turned off then was "no routine", and a note went to another
+/// chat than its own. Null once they're read. It fails with [StartUndone] once
+/// the server stops first.
+///
+/// What `run` starts after the chats isn't read by then: the threads and your
+/// drafts, for which what's asked of them waits by itself, as it has to of any
+/// other that starts there, and the calls, asked for nothing they read there.
+///
+/// One that reads waits for its own read by itself, as each knows what that
+/// is: a list goes on as soon as it's there.
+Future<void>? chatsRead(AgentService agents) => agents.isLoaded
+    ? null
+    : agents.loaded.onError<AgentException>(
+        (_, _) => throw const StartUndone(),
+      );
+
+/// What a call that writes ends with where its server stops before it has read
+/// its chats ([chatsRead]): nothing of it was begun.
+final class StartUndone implements Exception {
+  const StartUndone();
+
+  @override
+  String toString() =>
+      'the server stops before it has read its chats: nothing of this call '
+      'was begun';
 }
 
 /// [refused], with words for you where it's for what isn't there and has none.

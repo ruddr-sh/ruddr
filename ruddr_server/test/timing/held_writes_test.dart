@@ -1,14 +1,25 @@
 import 'dart:async';
 
+import 'package:ruddr_server/src/agents/agent_service.dart';
 import 'package:ruddr_server/src/chats/pictures_endpoint.dart';
 import 'package:ruddr_server/src/generated/endpoints.dart';
+import 'package:ruddr_server/src/generated/protocol.dart'
+    show AgentKind, AgentSubscription, Routine;
+import 'package:ruddr_server/src/machine/subscriptions.dart';
+import 'package:ruddr_server/src/routines/routines.dart';
+import 'package:ruddr_server/src/services.dart';
 import 'package:ruddr_server/src/timing/call_timing.dart';
 import 'package:ruddr_server/src/timing/calls_that_read.dart';
 import 'package:ruddr_server/src/timing/timed_endpoints.dart';
 import 'package:serverpod/serverpod.dart';
 import 'package:test/test.dart';
 
+import '../agents/support/starting_agents.dart';
+import '../chats/support/chat_world.dart';
 import '../hc/support/waits.dart' show untilDone;
+import '../integration/test_tools/serverpod_test_tools.dart';
+import '../machine/support/subscriptions.dart' show keptSubscriptions;
+import '../routines/support/routine_world.dart';
 
 /// A call that writes waits for the update that put its server in to be done,
 /// as that server can still be taken back with all it wrote, and one that
@@ -247,9 +258,297 @@ void main() {
     },
   );
 
+  group(
+    'Given a server that starts, and hasn\'t read its chats yet,',
+    () {
+      late Completer<void> chats;
+      late List<String> begun;
+
+      setUp(() {
+        chats = Completer<void>();
+        begun = [];
+      });
+
+      /// Calls [endpoint]'s [name] of that server, which holds each call that
+      /// it has under its own name.
+      Future<Object?> call(String endpoint, String name) async {
+        final endpoints = _Endpoints(
+          endpoint: endpoint,
+          calls: {name: (session, params) async => begun.add(name)},
+        );
+        holdWrites(
+          endpoints,
+          () => chats.future,
+          but: endpointsWithNoChats,
+          part: CallPart.start,
+        );
+        return (endpoints.methods[name]! as MethodConnector).call(
+          _Session(),
+          {},
+        );
+      }
+
+      test(
+        'when you turn a routine off, delete one and bring one back, and the chats are read, '
+        'then each is begun only then, in the order they came (S901).',
+        () async {
+          final calls = [
+            call('routines', 'setActive'),
+            call('routines', 'delete'),
+            call('routines', 'undelete'),
+          ];
+          await pumpEventQueue();
+          final early = [...begun];
+          chats.complete();
+          await untilDone(Future.wait(calls), 'the calls');
+
+          expect(early, isEmpty);
+          expect(begun, ['setActive', 'delete', 'undelete']);
+        },
+      );
+
+      test(
+        'when you add a subscription, set one\'s plan and remove one, and the chats are read, '
+        'then each is begun only then, in the order they came (S901).',
+        () async {
+          final calls = [
+            call('machine', 'addSubscription'),
+            call('machine', 'setSubscriptionPlan'),
+            call('machine', 'removeSubscription'),
+          ];
+          await pumpEventQueue();
+          final early = [...begun];
+          chats.complete();
+          await untilDone(Future.wait(calls), 'the calls');
+
+          expect(early, isEmpty);
+          expect(begun, [
+            'addSubscription',
+            'setSubscriptionPlan',
+            'removeSubscription',
+          ]);
+        },
+      );
+
+      test(
+        'when you answer a check and note on it, and the chats are read, '
+        'then each is begun only then, in the order they came (S901).',
+        () async {
+          final calls = [
+            call('decisions', 'answer'),
+            call('decisions', 'note'),
+          ];
+          await pumpEventQueue();
+          final early = [...begun];
+          chats.complete();
+          await untilDone(Future.wait(calls), 'the calls');
+
+          expect(early, isEmpty);
+          expect(begun, ['answer', 'note']);
+        },
+      );
+
+      test(
+        'when you save a Markdown page, open a coordinator\'s review and read a finished item, and the chats are read, '
+        'then each is begun only then, in the order they came (S901).',
+        () async {
+          final calls = [
+            call('pages', 'save'),
+            call('reviews', 'open'),
+            call('state', 'read'),
+          ];
+          await pumpEventQueue();
+          final early = [...begun];
+          chats.complete();
+          await untilDone(Future.wait(calls), 'the calls');
+
+          expect(early, isEmpty);
+          expect(begun, ['save', 'open', 'read']);
+        },
+      );
+
+      test(
+        'when the app asks who the server is, '
+        'then it says so at once, as an app that looks for it waits for that (S901).',
+        () async {
+          await untilDone(call('ruddr', 'identify'), 'who it is');
+
+          expect(begun, ['identify']);
+        },
+      );
+
+      test(
+        'when a phone pairs, '
+        'then it does at once, as it looks in no chat (S901).',
+        () async {
+          await untilDone(call('pairing', 'claim'), 'the pairing');
+
+          expect(begun, ['claim']);
+        },
+      );
+    },
+  );
+
+  withServerpod(
+    'A server that starts',
+    rollbackDatabase: RollbackDatabase.disabled,
+    (builder, _) {
+      group(
+        'Given a chat whose agent set "The week\'s posts" for Sundays at 10:00, its server started again, which has read neither its routines nor its chats,',
+        () {
+          final thursday = DateTime.utc(2026, 12, 24, 9);
+          late Completer<void> reading;
+          late Future<void> starting;
+          late AgentService agents;
+          late Routines routines;
+          late int routine;
+
+          setUp(() async {
+            final before = await RoutineWorld.start(builder, now: thursday);
+            final chat = await before.chat('s901-posts');
+            await before.routines.set(
+              chat.token,
+              'The week\'s posts',
+              '0 10 * * 0',
+              'Write the week\'s posts.',
+            );
+            routine = (await _kept(builder)).id!;
+            await before.chats.close();
+            final read = reading = Completer<void>();
+            final made = Completer<ChatWorld>();
+            starting = ChatWorld.start(
+              builder,
+              agentSessions: <T>(action) async {
+                await untilDone(read.future, 'the chats to be read');
+                return action(builder.build());
+              },
+              beforeHc: made.complete,
+            );
+            final world = await untilDone(made.future, 'its services');
+            agents = world.agents;
+            routines = Routines(
+              withSession: world.withSession,
+              team: world.team,
+              times: ClockTimes(),
+              now: () => thursday,
+            );
+            addTearDown(routines.close);
+            RuddrServices.routines = routines;
+            addTearDown(() => RuddrServices.routines = null);
+          });
+
+          test(
+            'when you turn it off, and then both are read, '
+            'then it is off (S901).',
+            () async {
+              final endpoints = Endpoints()..initializeEndpoints(_Server());
+              holdWrites(
+                endpoints,
+                () => chatsRead(agents),
+                part: CallPart.start,
+              );
+              final setActive =
+                  endpoints
+                          .connectors['routines']!
+                          .methodConnectors['setActive']!
+                      as MethodConnector;
+
+              final off = setActive.call(builder.build(), {
+                'id': routine,
+                'active': false,
+              });
+              await routines.start();
+              reading.complete();
+              await starting;
+              await untilDone(Future.value(off), 'the routine to be off');
+
+              expect((await _kept(builder)).active, isFalse);
+            },
+          );
+        },
+      );
+
+      group(
+        'Given a subscription Second, and its server started again, which has read neither its subscriptions nor its chats,',
+        () {
+          late Completer<void> chats;
+          late Subscriptions again;
+          late int second;
+
+          setUp(() async {
+            await keptSubscriptions(builder);
+            final added = DateTime.utc(2026, 12, 24, 9);
+            final row = await AgentSubscription.db.insertRow(
+              builder.build(),
+              AgentSubscription(
+                agentKind: AgentKind.claude,
+                name: 'Second',
+                token: 'token-second',
+                addedAt: added,
+                tokenEndsAt: added.add(const Duration(days: 365)),
+              ),
+            );
+            second = row.id!;
+            chats = Completer<void>();
+            again = Subscriptions(
+              withSession: <T>(action) => action(builder.build()),
+            );
+            addTearDown(again.close);
+            RuddrServices.subscriptions = again;
+            addTearDown(() => RuddrServices.subscriptions = null);
+          });
+
+          test(
+            'when you remove it, and then both are read, '
+            'then it is gone (S901).',
+            () async {
+              final endpoints = Endpoints()..initializeEndpoints(_Server());
+              holdWrites(endpoints, () => chats.future, part: CallPart.start);
+              final remove =
+                  endpoints
+                          .connectors['machine']!
+                          .methodConnectors['removeSubscription']!
+                      as MethodConnector;
+
+              final removed = remove.call(builder.build(), {'id': second});
+              await again.start();
+              chats.complete();
+              await untilDone(Future.value(removed), 'the subscription to go');
+
+              expect(again.taken(AgentKind.claude, 'Second'), isFalse);
+            },
+          );
+        },
+      );
+
+      test(
+        'Given a server that starts, and hasn\'t read its chats yet, '
+        'when it begins to stop, '
+        'then a call that writes ends with no answer, its words saying that nothing of it was begun (S901).',
+        () async {
+          final agents = startingAgents(await ChatWorld.start(builder));
+          final waiting = expectLater(
+            chatsRead(agents),
+            throwsA(
+              isA<StartUndone>().having(
+                (it) => '$it',
+                'words',
+                'the server stops before it has read its chats: nothing of this call was begun',
+              ),
+            ),
+          );
+
+          agents.stopLoading();
+
+          await untilDone(waiting, 'the call to end');
+        },
+      );
+    },
+  );
+
   test(
     'Given every call and stream the server has, '
-    'when those said to read are looked up, '
+    'when those said to read, and the endpoints said to look in no chat, are looked up, '
     'then each is one of them.',
     () {
       final server = _Server();
@@ -262,9 +561,19 @@ void main() {
       };
 
       expect(callsThatRead.difference(known), isEmpty);
+      expect(
+        endpointsWithNoChats.difference({
+          for (final connector in endpoints.connectors.values) connector.name,
+        }),
+        isEmpty,
+      );
     },
   );
 }
+
+/// The one routine there is, as its row is kept.
+Future<Routine> _kept(TestSessionBuilder builder) async =>
+    (await Routine.db.find(builder.build())).single;
 
 /// The calls and streams of one [endpoint], by their names (mechanics only).
 final class _Endpoints extends EndpointDispatch {

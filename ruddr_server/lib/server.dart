@@ -168,6 +168,8 @@ import 'src/units/review_worktrees.dart';
 import 'src/units/team_settings.dart';
 import 'src/timing/call_chat.dart';
 import 'src/timing/call_times.dart';
+import 'src/timing/call_timing.dart' show CallPart;
+import 'src/timing/calls_that_read.dart' show endpointsWithNoChats;
 import 'src/timing/loop_watch.dart';
 import 'src/timing/own_writes.dart';
 import 'src/timing/timed_database.dart';
@@ -390,6 +392,7 @@ Future<Serverpod> _start(
       loop,
       diskWrites,
       settled: () => wayBack?.settled,
+      read: () => chatsRead(RuddrServices.agents),
     ),
     serverDirectory: Directory(thisMachine.dataFolder),
     databaseInterceptor: (session, database) => TimedDatabase(
@@ -2034,12 +2037,14 @@ Future<Serverpod> _start(
   // the server is restarting before the stop closes the streams.
   // Then nothing more is read (S828): what waits for a read is told so at once,
   // before Serverpod waits for the calls under way, some of them such reads;
-  // and so is a call that waits for the update to be done (S871).
+  // and so is a call that waits for the update to be done (S871), or for the
+  // chats to be read (S901).
   pod.beforeShutdown = () async {
     try {
       await machine.restarting();
     } finally {
       wayBack?.close();
+      agents.stopLoading();
       transcripts.stopReading();
       stopReadsApart();
       await Future.wait([warming.close(), readsAside.close()]);
@@ -2514,11 +2519,18 @@ final class _RuddrPod extends Serverpod {
 
 /// The generated endpoints, each call timed (S155; [timeCalls]), those that
 /// write held until the update that put the server in is done (S871;
-/// [holdWrites]), each refused in words where your PC's disk takes no writes
-/// (S749; [refuseOnDisk]), and each refusal said in words for you, its cause
-/// logged where they leave it out (S839; [sayRefusals]).
+/// [holdWrites]), and until its start has read the chats (S901; [chatsRead]),
+/// each refused in words where your PC's disk takes no writes (S749;
+/// [refuseOnDisk]), and each refusal said in words for you, its cause logged
+/// where they leave it out (S839; [sayRefusals]).
 final class _TimedEndpoints extends Endpoints {
-  _TimedEndpoints(this.times, this.loop, this.disk, {required this.settled});
+  _TimedEndpoints(
+    this.times,
+    this.loop,
+    this.disk, {
+    required this.settled,
+    required this.read,
+  });
 
   final CallTimes times;
   final LoopWatch loop;
@@ -2527,6 +2539,9 @@ final class _TimedEndpoints extends Endpoints {
   /// What each call that writes waits for ([WayBack.settled]).
   final Future<void>? Function() settled;
 
+  /// What each waits for as the server starts ([chatsRead]).
+  final Future<void>? Function() read;
+
   @override
   void initializeEndpoints(Server server) {
     super.initializeEndpoints(server);
@@ -2534,6 +2549,7 @@ final class _TimedEndpoints extends Endpoints {
     sayRefusals(this, log: (line) => stderr.writeln('calls: $line'));
     refuseOnDisk(this, disk, chatOf: chatOfCall);
     holdWrites(this, settled);
+    holdWrites(this, read, but: endpointsWithNoChats, part: CallPart.start);
     timeCalls(this, times, loop: loop);
   }
 }

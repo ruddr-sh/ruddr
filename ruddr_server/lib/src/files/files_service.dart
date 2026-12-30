@@ -1931,10 +1931,15 @@ final class FilesService {
 
   /// Project [projectId], its repository as its folder holds it now: a
   /// folder that became one's top is adopted as it's read
-  /// ([ProjectService.project]; S106, S212).
+  /// ([ProjectService.project]; S106, S212). As the server starts, it waits
+  /// for the chats too (S901), which say whose work its worktrees hold, and
+  /// whose reports are its own.
   ///
   /// Throws [AgentException] `notFound` for none.
-  Future<Project> _projectOf(int projectId) => projects.project(projectId);
+  Future<Project> _projectOf(int projectId) async {
+    if (!agents.isLoaded) await agents.loaded;
+    return projects.project(projectId);
+  }
 
   /// Project [projectId]'s worktrees, listed now ([_listed]): kept as its
   /// last listing ([_listedBy]) only while it's the newest begun, so an
