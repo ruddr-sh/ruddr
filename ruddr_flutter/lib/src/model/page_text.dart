@@ -6,6 +6,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:ruddr_client/markdown_file.dart';
 import 'package:ruddr_client/message_words.dart' show LineMarks, LineRun;
 
+import 'code_grammar.dart' show TypedColours;
 import 'page_change.dart';
 
 // A Markdown file's text as the page you type in reads it (docs.md, *You type
@@ -162,11 +163,36 @@ final class TypedWords {
 }
 
 final class _Letters {
-  _Letters(this.words, this.from, this.to);
+  _Letters(this.words, List<int> from, List<int> to)
+    : _place = (() => (from: from, to: to));
+
+  /// Those of [words] by their [places], and the [room] letters after them, which
+  /// stand from [end] on: worked out once one is asked for, as few of a page's are.
+  _Letters.placed(
+    this.words,
+    MarkdownPlaces places, {
+    int room = 0,
+    int end = 0,
+  }) : _place = (() {
+         final from = <int>[];
+         final to = <int>[];
+         for (var at = 0; at < words.text.length - room; at++) {
+           final its = places.rangeOf(at, at + 1);
+           from.add(its.from);
+           to.add(its.to);
+         }
+         for (var at = end; at < end + room; at++) {
+           from.add(at);
+           to.add(at + 1);
+         }
+         return (from: from, to: to);
+       });
 
   final PageWords words;
-  final List<int> from;
-  final List<int> to;
+  final ({List<int> from, List<int> to}) Function() _place;
+  late final _placed = _place();
+  List<int> get from => _placed.from;
+  List<int> get to => _placed.to;
 
   /// Each letter's marks.
   late final marks = [
@@ -192,6 +218,10 @@ enum TypedKind {
   shut,
 }
 
+/// What the ground of a code block you type in holds by: how many letters its
+/// longest line [was] as you came into it, and the [most] one has had since.
+typedef CodeHeld = ({int was, int most});
+
 /// A row of the page you type in: a block's, or a blank line's that you made.
 final class TypedRow {
   const TypedRow._(
@@ -201,13 +231,26 @@ final class TypedRow {
     this.lineBy = 0,
     this.isMade = false,
     this.isShut = false,
+    this.stands = false,
+    this.held,
+    this.colours,
   });
 
   /// It as the page draws it, its lines counted from its section's first
   /// ([first] has the file's); and all the parts of the code block or the table
-  /// it's one of.
+  /// it's one of: of a table that [stands], those it had as you came into it.
   final PagePart part;
   final List<PagePart> cardParts;
+
+  /// Whether it's a row of a table or a line of a code block that changed as you
+  /// typed in it, whose columns or whose ground stand as they were until you leave
+  /// it ([PageText.settled]); and what that ground holds by.
+  final bool stands;
+  final CodeHeld? held;
+
+  /// The colours of the code block it's a line of, the same for each of its lines
+  /// and for as long as the block stands; null for any other.
+  final TypedColours? colours;
 
   /// What of it you type in: a table's row's cells, one for any other; none for
   /// a picture.
@@ -231,6 +274,9 @@ final class TypedRow {
           lineBy: lineBy + lines,
           isMade: isMade,
           isShut: isShut,
+          stands: stands,
+          held: held,
+          colours: colours,
         );
 
   MarkdownBlock get block => part.block.block;
@@ -311,27 +357,38 @@ base class TextLines {
 }
 
 /// A Markdown file's text as you type in it, its lines ending in `\n` alone: read
-/// by its sections, each from a heading to the next, so that a letter has its own
-/// section alone read again. [before] is the text as it was, whose sections still
-/// in it are the same ones.
+/// by its sections, each from a heading or a list's item to the next, so that a
+/// letter has its own section alone read again. [before] is the text as it was,
+/// whose sections still in it are the same ones.
 final class PageText extends TextLines {
   PageText(super.text, {this.mdx = false, PageText? before}) {
+    final (:head, :foot) = _divide(before);
+    _places.addAll([
+      for (final (:line, inList: _) in _firsts)
+        (line: line - 1, at: starts[line - 1]),
+    ]);
+    final olds = before?._sections ?? const <_Section>[];
+    _sections.addAll(olds.take(head));
+    _read(olds.sublist(head, olds.length - foot), _firsts.length - foot);
+    _sections.addAll(olds.skip(olds.length - foot));
+  }
+
+  /// The sections up to the [end]th, after those it has, in the place of [olds].
+  void _read(List<_Section> olds, int end) {
+    final first = _sections.length;
     // Each stands in one place alone, though two read the same, so that what's
     // in one is never taken for the other's.
     final kept = <String, List<_Section>>{};
-    for (final section in before?._sections ?? const <_Section>[]) {
+    for (final section in olds) {
       (kept[section.text] ??= []).add(section);
     }
-    final firsts = _firsts();
-    final owns = <String>[];
-    for (final (at, first) in firsts.indexed) {
-      final from = starts[first - 1];
-      final end = at + 1 < firsts.length
-          ? starts[firsts[at + 1] - 1]
-          : text.length;
-      owns.add(text.substring(from, end));
-      _places.add((line: first - 1, at: from));
-    }
+    final owns = [
+      for (var at = first; at < end; at++)
+        text.substring(
+          _places[at].at,
+          at + 1 < _places.length ? _places[at + 1].at : text.length,
+        ),
+    ];
     final same = [
       for (final own in owns)
         switch (kept[own]) {
@@ -341,19 +398,64 @@ final class PageText extends TextLines {
     ];
     // Those that changed, each after the one whose place it takes.
     final gone = [
-      for (final section in before?._sections ?? const <_Section>[])
+      for (final section in olds)
         if (kept[section.text]!.contains(section)) section,
     ].iterator;
+    final blocks = [
+      for (final (at, own) in owns.indexed)
+        same[at]?._blocks ?? pageBlocksOf(own, mdx: mdx),
+    ];
+    // Whether the one [at] goes on the list of the one before it: neither the
+    // first nor what's after the last does, each at a heading.
+    bool joins(int at) =>
+        at > 0 &&
+        at < owns.length &&
+        _firsts[first + at].inList &&
+        _isItsWords(blocks[at - 1].lastOrNull) &&
+        _isItsWords(blocks[at].firstOrNull);
     for (final (at, own) in owns.indexed) {
+      final old = same[at];
+      final (its, next) = (joins(at), joins(at + 1));
       _sections.add(
-        same[at] ??
-            _Section(
-              own,
-              mdx: mdx,
-              before: gone.moveNext() ? gone.current : null,
-            ),
+        old != null && old._joins == its && old._joined == next
+            ? old
+            : _Section(
+                own,
+                blocks[at],
+                joins: its,
+                joined: next,
+                before: old ?? (gone.moveNext() ? gone.current : null),
+              ),
       );
     }
+  }
+
+  /// Whether [block] is words of an item, which go on the item before it, and not
+  /// the ground of a code block or a table there, which stands apart.
+  static bool _isItsWords(PageBlock? block) => switch (block?.block) {
+    MarkdownParagraph() || MarkdownHeading() || MarkdownBreak() => true,
+    _ => false,
+  };
+
+  /// The same text, its tables' columns and its code blocks' grounds as wide as
+  /// what's in them now, but for those of [but], the one you're in; itself where
+  /// all are.
+  PageText settled({Object? but}) {
+    if (!rows.any((row) => row.stands && !identical(row.card, but))) {
+      return this;
+    }
+    return PageText._settled(this, but);
+  }
+
+  PageText._settled(PageText was, Object? but)
+    : mdx = was.mdx,
+      super(was.text) {
+    _isWhole = was._isWhole;
+    _firsts = was._firsts;
+    _places.addAll(was._places);
+    _sections.addAll([
+      for (final section in was._sections) section._settled(but),
+    ]);
   }
 
   /// Whether it's an `.mdx`'s.
@@ -366,7 +468,7 @@ final class PageText extends TextLines {
   /// an item too, its name on one line or ending there, or what may hold a blank
   /// line and a `#` after it: such a file is read whole.
   static final _ties = RegExp(
-    r'^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t])*\[[^\]\n]+\]:|'
+    r'^(?:[ \t>]|[-*+][ \t]|\d{1,9}[.)][ \t]|\[[ xX]\][ \t])*\[[^\]\n]+\]:|'
     r'^[^\[\]\n]*\]:|'
     r'<!|<\?|<(?:pre|script|style|textarea)\b',
     multiLine: true,
@@ -379,36 +481,165 @@ final class PageText extends TextLines {
   /// How far in [line]'s words start.
   static int _roomOf(String line) => line.length - line.trimLeft().length;
 
-  /// The line each section starts on.
-  List<int> _firsts() {
-    if (mdx || _start.hasMatch(text) || _ties.hasMatch(text)) return const [1];
-    final firsts = [1];
+  /// An item of a list at the page's own depth, by its mark: a list's first, and
+  /// any after it, which may have no words; and one with a number.
+  static final _item = RegExp(r'^([-*+])[ \t]+\S');
+  static final _nextItem = RegExp(r'^([-*+])(?:[ \t]|$)');
+  static final _numbered = RegExp(r'^\d{1,9}[.)](?:[ \t]|$)');
+  static final _html = const md.HtmlBlockSyntax().pattern;
+  static final _across = RegExp(r'^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,})$');
+
+  /// The line each section starts on: a heading; or an item, where it goes on a
+  /// list with no blank line in it, whose items read the same each alone.
+  late final List<_First> _firsts;
+
+  /// Whether it's read whole, as one section ([_ties]).
+  late final bool _isWhole;
+
+  /// Finds [_firsts]: of a text that was [before], those between the headings
+  /// around what changed alone. Returns how many at its head and at its foot are
+  /// that one's own sections.
+  ({int head, int foot}) _divide(PageText? before) {
+    if (mdx || _start.matchAsPrefix(text) != null) return _whole();
+    if (before != null && !before._isWhole && !before.mdx) {
+      final (:start, :end) = changedIn(before.text, text);
+      final first = lineOf(start);
+      final last = lineOf(text.length - end);
+      if (_ties.hasMatch(text.substring(starts[first - 1], endOf(last)))) {
+        return _whole();
+      }
+      final olds = before._firsts;
+      final by = starts.length - before.starts.length;
+      final head = math.max(
+        0,
+        olds.lastIndexWhere((its) => !its.inList && its.line < first),
+      );
+      // The heading under it that stood there, with the same line over it.
+      var under = head + 1;
+      bool isKnown(int line) {
+        while (under < olds.length &&
+            (olds[under].inList || olds[under].line + by < line)) {
+          under++;
+        }
+        return line > last + 1 &&
+            under < olds.length &&
+            olds[under].line + by == line;
+      }
+
+      final found = _firstsFrom(olds[head].line, isKnown);
+      if (found == null) return _whole();
+      final (:firsts, :isMet) = found;
+      if (!isMet) under = olds.length;
+      _isWhole = false;
+      _firsts = [
+        ...olds.take(head),
+        ...firsts,
+        for (final (:line, :inList) in olds.skip(under))
+          (line: line + by, inList: inList),
+      ];
+      return (head: head, foot: olds.length - under);
+    }
+    final found = _ties.hasMatch(text) ? null : _firstsFrom(1, (_) => false);
+    if (found == null) return _whole();
+    _isWhole = false;
+    _firsts = found.firsts;
+    return (head: 0, foot: 0);
+  }
+
+  ({int head, int foot}) _whole() {
+    _isWhole = true;
+    _firsts = const [(line: 1, inList: false)];
+    return (head: 0, foot: 0);
+  }
+
+  /// The first lines from the section at the line [from] on, up to a heading that
+  /// [isKnown], and whether one was met; null for a text to read whole.
+  ({List<_First> firsts, bool isMet})? _firstsFrom(
+    int from,
+    bool Function(int line) isKnown,
+  ) {
+    final firsts = <_First>[(line: from, inList: false)];
     String? open;
     var room = 0;
     var isBlankOver = false;
-    for (var line = 1; line <= starts.length; line++) {
+    // HTML goes on to the next blank line, unless a paragraph or an item it's in
+    // has it as words of its own: only the whole file says which.
+    var isHtml = false;
+    // The list that's open, by its items' mark, those after its first, and
+    // whether it may still be read by its items.
+    String? mark;
+    final items = <int>[];
+    var isTight = true;
+    void close() {
+      if (isTight) {
+        firsts.addAll([for (final line in items) (line: line, inList: true)]);
+      }
+      items.clear();
+      mark = null;
+      isTight = true;
+    }
+
+    for (var line = from; line <= starts.length; line++) {
       final whole = lineAt(line);
+      final isBlank = _isRoom.hasMatch(whole);
       final fence = _fence.firstMatch(whole);
       if (open != null) {
         // An item's code ends with its item, at a line further left, where the
         // page's own goes on: only the whole file says which it is.
-        if (whole.trim().isNotEmpty && _roomOf(whole) < room) return const [1];
+        if (!isBlank && _roomOf(whole) < room) return null;
+        if (isBlank) isTight = false;
         if (fence != null &&
             fence[1]![0] == open[0] &&
             fence[1]!.length >= open.length &&
             fence[2]!.trim().isEmpty) {
           open = null;
         }
-      } else if (fence != null &&
-          !(fence[1]![0] == '`' && fence[2]!.contains('`'))) {
+        isBlankOver = false;
+        continue;
+      }
+      if (isBlank) {
+        isBlankOver = true;
+        isHtml = false;
+        continue;
+      }
+      final item = _across.hasMatch(whole)
+          ? null
+          : (mark == null ? _item : _nextItem).firstMatch(whole)?[1];
+      if (item != null) {
+        if (mark == null || mark != item) {
+          close();
+          mark = item;
+          if (isHtml) isTight = false;
+        } else if (isHtml) {
+          isTight = false;
+        } else if (isBlankOver) {
+          isTight = false;
+        } else {
+          items.add(line);
+        }
+      } else if (mark != null) {
+        if (whole[0] == ' ' || whole[0] == '\t') {
+          if (isBlankOver) isTight = false;
+        } else if (isBlankOver || _numbered.hasMatch(whole)) {
+          close();
+        } else {
+          // Words that go on an item's, or what ends the list.
+          isTight = false;
+        }
+      }
+      if (fence != null && !(fence[1]![0] == '`' && fence[2]!.contains('`'))) {
+        if (isHtml) return null;
         open = fence[1];
         room = _roomOf(whole);
-      } else if (line > 1 && isBlankOver && _heading.hasMatch(whole)) {
-        firsts.add(line);
+      } else if (line > from && isBlankOver && _heading.hasMatch(whole)) {
+        if (isKnown(line)) return (firsts: firsts, isMet: true);
+        firsts.add((line: line, inList: false));
       }
-      isBlankOver = whole.trim().isEmpty;
+      if (_html.hasMatch(whole)) isHtml = true;
+      isBlankOver = false;
     }
-    return firsts;
+    close();
+    return (firsts: firsts, isMet: false);
   }
 
   /// Its rows, down the page.
@@ -480,6 +711,10 @@ final class PageText extends TextLines {
   /// A line with no words: a quote's too.
   static final _isBlank = RegExp(r'^[ \t>]*$');
 
+  /// A line with nothing on it, as the reader has it: any other room, as one no line
+  /// breaks at, is a letter to it.
+  static final _isRoom = RegExp(r'^[ \t\r]*$');
+
   static bool isBlankLine(String line) => _isBlank.hasMatch(line);
   bool isBlank(int line) => isBlankLine(lineAt(line));
 
@@ -535,15 +770,59 @@ final class PageText extends TextLines {
   }
 }
 
-/// A section of a file, read once: its lines and its letters count from its own
-/// start.
+/// The line a section starts on, and whether it's an item that may go on the list
+/// of the one before it.
+typedef _First = ({int line, bool inList});
+
+/// How much of [was] and [now] is the same, at their start and then at their end.
+({int start, int end}) changedIn(String was, String now) {
+  final least = math.min(was.length, now.length);
+  var start = 0;
+  while (start < least && was.codeUnitAt(start) == now.codeUnitAt(start)) {
+    start++;
+  }
+  var end = 0;
+  while (end < least - start &&
+      was.codeUnitAt(was.length - 1 - end) ==
+          now.codeUnitAt(now.length - 1 - end)) {
+    end++;
+  }
+  return (start: start, end: end);
+}
+
+/// A section of a file, a heading's or an item's, read once: its lines and its
+/// letters count from its own start.
 final class _Section extends TextLines {
-  _Section(super.text, {required bool mdx, _Section? before})
-    : _blocks = pageBlocksOf(text, mdx: mdx) {
+  _Section(
+    super.text,
+    this._blocks, {
+    this._joins = false,
+    this._joined = false,
+    _Section? before,
+  }) {
     rows = _likeThose(_read(), before?.rows ?? const []);
   }
 
+  /// [was], its tables and code blocks settled, but for [but].
+  _Section._settledFrom(_Section was, Object? but)
+    : _blocks = was._blocks,
+      _joins = was._joins,
+      _joined = was._joined,
+      super(was.text) {
+    rows = _likeThose(_read(), was.rows, settles: true, but: but);
+  }
+
+  _Section _settled(Object? but) =>
+      rows.any((row) => row.stands && !identical(row.card, but))
+      ? _Section._settledFrom(this, but)
+      : this;
+
   final List<PageBlock> _blocks;
+
+  /// Whether its first item goes on the list of the section before it, and its
+  /// last in the one after.
+  final bool _joins;
+  final bool _joined;
   late final List<TypedRow> rows;
 
   /// Those of its blocks that are shut to typing.
@@ -552,19 +831,23 @@ final class _Section extends TextLines {
   List<TypedRow> _read() {
     final drawn = [for (final block in _blocks) ..._typed(block)];
     final cards = Map<Object, int>.identity();
-    final parts = joinedParts([
-      for (final (block, _) in drawn)
-        PagePart(
-          stands: PageStands.same,
-          now: block,
-          nowLines: block.reach,
-          card: switch (block.block) {
-            MarkdownCodeLine(:final code) => cards[code] ??= cards.length,
-            MarkdownRow(:final table) => cards[table] ??= cards.length,
-            _ => null,
-          },
-        ),
-    ]);
+    final parts = joinedParts(
+      [
+        for (final (block, _) in drawn)
+          PagePart(
+            stands: PageStands.same,
+            now: block,
+            nowLines: block.reach,
+            card: switch (block.block) {
+              MarkdownCodeLine(:final code) => cards[code] ??= cards.length,
+              MarkdownRow(:final table) => cards[table] ??= cards.length,
+              _ => null,
+            },
+          ),
+      ],
+      joins: _joins,
+      joined: _joined,
+    );
     final held = <int, List<PagePart>>{};
     for (final part in parts) {
       if (part.card case final card?) (held[card] ??= []).add(part);
@@ -582,59 +865,115 @@ final class _Section extends TextLines {
 
   /// [rows], each that's drawn as one of [olds] told so, at the head of both and
   /// at their foot: it stands as tall, wherever its lines went
-  /// ([PagePart.like]).
-  static List<TypedRow> _likeThose(List<TypedRow> rows, List<TypedRow> olds) {
-    final like = List<PagePart?>.filled(rows.length, null);
+  /// ([PagePart.like]). A table keeps the columns it had and a code block its
+  /// ground, whatever changed in them; those that [settles] lets go of have their
+  /// own again, all but [but].
+  static List<TypedRow> _likeThose(
+    List<TypedRow> rows,
+    List<TypedRow> olds, {
+    bool settles = false,
+    Object? but,
+  }) {
     final least = math.min(rows.length, olds.length);
     var head = 0;
     while (head < least && rows[head].part.drawnAs(olds[head].part)) {
-      like[head] = olds[head].part;
       head++;
     }
-    for (var foot = 1; foot <= least - head; foot++) {
-      final old = olds[olds.length - foot].part;
-      if (!rows[rows.length - foot].part.drawnAs(old)) break;
-      like[rows.length - foot] = old;
+    var foot = 0;
+    while (foot < least - head &&
+        rows[rows.length - 1 - foot].part.drawnAs(
+          olds[olds.length - 1 - foot].part,
+        )) {
+      foot++;
     }
-    if (like.nonNulls.isEmpty) return rows;
-    // A code block's ground is as wide as its longest line, and a table's columns
-    // as all its cells have them.
-    final oldOf = Map<PagePart, TypedRow>.identity();
-    for (final old in olds) {
-      oldOf[old.part] = old;
-    }
-    final whole = <int?, bool>{};
+    bool isAlike(int at) => at < head || at >= rows.length - foot;
+    TypedRow? oldOf(int at) => at >= rows.length - foot
+        ? olds[at - rows.length + olds.length]
+        : at < head || rows.length == olds.length
+        ? olds[at]
+        // The first of those that changed, as a line that Enter broke in two.
+        : at == head && at < olds.length - foot
+        ? olds[at]
+        : null;
+    bool isLeft(TypedRow old) =>
+        settles && old.stands && !identical(old.card, but);
+    // What each code block and table was, where a table's columns stand as they
+    // did.
+    final was = <int, TypedRow?>{};
+    final changed = <int>{};
     for (final (at, row) in rows.indexed) {
       final card = row.part.card;
-      if (card == null || like[at] == null && row.kind == TypedKind.code) {
+      if (card == null) continue;
+      if (!isAlike(at)) changed.add(card);
+      final old = was[card] ?? oldOf(at);
+      if (old == null || old.kind != row.kind || was.containsKey(card)) {
         continue;
       }
-      final old = oldOf[like[at]]?.cardParts;
-      whole[card] = row.kind == TypedKind.code
-          ? whole[card] ?? _longestOf(row.cardParts) == _longestOf(old!)
-          : (whole[card] ?? true) && old?.length == row.cardParts.length;
+      if (old.cardParts.length != row.cardParts.length) changed.add(card);
+      final stays = switch (row.kind) {
+        TypedKind.code => true,
+        _ =>
+          row.part.block.words.length == old.part.block.words.length &&
+              !isLeft(old),
+      };
+      was[card] = stays ? old : null;
     }
+    bool stays(TypedRow row) => switch (row.part.card) {
+      final card? => was[card] != null,
+      null => true,
+    };
     final parts = [
       for (final (at, row) in rows.indexed)
-        switch (like[at]) {
-          final its? when whole[row.part.card] ?? true => row.part.like(its),
-          _ => row.part,
-        },
+        isAlike(at) && stays(row) ? row.part.like(oldOf(at)!.part) : row.part,
     ];
     final cards = <int, List<PagePart>>{};
     for (final part in parts) {
       if (part.card case final card?) (cards[card] ??= []).add(part);
     }
+    final held = {
+      for (final MapEntry(key: card, value: old) in was.entries)
+        if (old != null && old.kind == TypedKind.code && !isLeft(old))
+          if (old.stands || changed.contains(card))
+            card: _heldFrom(old, cards[card]!),
+    };
+    // A block that a fence broke in two goes on with its colours in the first.
+    final colours = <int, TypedColours>{};
+    for (final MapEntry(key: card, value: lines) in cards.entries) {
+      if (lines.first.block.block is! MarkdownCodeLine) continue;
+      final its = was[card]?.colours;
+      colours[card] = its == null || colours.containsValue(its)
+          ? TypedColours()
+          : its;
+    }
     return [
       for (final (at, row) in rows.indexed)
-        TypedRow._(
-          parts[at],
-          cards[parts[at].card] ?? [parts[at]],
-          row.fields,
-          isShut: row.isShut,
-        ),
+        switch (was[row.part.card]) {
+          final old? when row.kind == TypedKind.cells => TypedRow._(
+            parts[at],
+            old.cardParts,
+            row.fields,
+            stands: old.stands || changed.contains(row.part.card),
+          ),
+          _ => TypedRow._(
+            parts[at],
+            cards[parts[at].card] ?? [parts[at]],
+            row.fields,
+            isShut: row.isShut,
+            stands: held.containsKey(row.part.card),
+            held: held[row.part.card],
+            colours: colours[row.part.card],
+          ),
+        },
     ];
   }
+
+  /// What the ground of the code block of [old] holds by, now that it's [lines].
+  static CodeHeld _heldFrom(TypedRow old, List<PagePart> lines) {
+    final (:was, :most) = old.held ?? _heldAt(_longestOf(old.cardParts));
+    return (was: was, most: math.max(most, _longestOf(lines)));
+  }
+
+  static CodeHeld _heldAt(int longest) => (was: longest, most: longest);
 
   static int _longestOf(List<PagePart> lines) => lines.fold(
     0,
@@ -729,16 +1068,12 @@ final class _Section extends TextLines {
     bool isCell = false,
     bool isCode = false,
   }) {
-    final from = <int>[];
-    final to = <int>[];
-    for (var at = 0; at < words.text.length; at++) {
-      final its = places.rangeOf(at, at + 1);
-      from.add(its.from);
-      to.add(its.to);
-    }
     final start = places.start;
-    if (isCode) return TypedWords._(_Letters(words, from, to), start, 0);
-    final done = to.lastOrNull ?? start;
+    if (isCode) {
+      return TypedWords._(_Letters.placed(words, places), start, 0);
+    }
+    final count = words.text.length;
+    final done = count == 0 ? start : places.rangeOf(count - 1, count).to;
     var whole = endOf(lineOf(done));
     if (isCell) {
       for (var at = done; at < whole; at++) {
@@ -754,32 +1089,28 @@ final class _Section extends TextLines {
       end--;
     }
     var room = 0;
-    if (from.isNotEmpty &&
-        PageText._closes.hasMatch(text.substring(done, end))) {
+    if (count > 0 && PageText._closes.hasMatch(text.substring(done, end))) {
       // A cell keeps a space of its own before its bar.
       room = (isCell && whole > end ? whole - 1 : whole) - end;
-      for (var at = end; at < end + room; at++) {
-        from.add(at);
-        to.add(at + 1);
-      }
     }
     // An empty cell's room is a space each side of what's typed.
     final isRoom =
         isCell &&
-        from.isEmpty &&
+        count == 0 &&
         start >= 2 &&
         text[start - 1] == ' ' &&
         text[start - 2] == ' ';
     return TypedWords._(
-      _Letters(
+      _Letters.placed(
         room == 0
             ? words
             : PageWords([
                 ...words.runs,
                 LineRun(' ' * room),
               ], places: words.places),
-        from,
-        to,
+        places,
+        room: room,
+        end: end,
       ),
       isRoom ? start - 1 : start,
       0,

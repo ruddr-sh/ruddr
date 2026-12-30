@@ -159,7 +159,11 @@ Iterable<Made> _writings(
   while (high < length && (gap(high).isNotEmpty || runsAt(high))) {
     high++;
   }
-  final from = low == 0 || length == 0 ? field.start : field.fromOf(low);
+  final from = low == 0 || length == 0
+      ? field.start
+      : low == length
+      ? field.fileAt(length)
+      : field.fromOf(low);
   final to = high == length ? page.endOfField(field) : field.fromOf(high);
   final own = wants.sublist(low, wants.length - (length - high));
 

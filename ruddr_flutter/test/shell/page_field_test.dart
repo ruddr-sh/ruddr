@@ -5,8 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page_edits.dart';
 import 'package:ruddr_flutter/src/model/page_typing.dart';
+import 'package:ruddr_flutter/src/shell/code_language.dart';
 
 import '../support/images.dart';
+import '../support/motion.dart';
 import '../support/page_field.dart';
 import '../support/page_typing.dart';
 
@@ -636,6 +638,172 @@ void main() {
     },
   );
 
+  group('Given the caret in the first cell of a table of two columns,', () {
+    const table = '| Day¦ | High |\n| --- | --- |\n| One | nine |\n\nagain';
+
+    testWidgets('when a long word is typed there, '
+        'then the second column stands where it did.', (tester) async {
+      await showPageField(tester, typingIn(table));
+      final before = letterDrawn(tester, 'nine', 0).left;
+
+      await SystemKeyboard(tester).type('lightandnight');
+
+      expect(letterDrawn(tester, 'nine', 0).left, before);
+    });
+
+    testWidgets(
+      'when a long word is typed there, and the caret leaves the table, '
+      'then the second column makes room for it.',
+      (tester) async {
+        await showPageField(tester, typingIn(table));
+        final before = letterDrawn(tester, 'nine', 0).left;
+        await SystemKeyboard(tester).type('lightandnight');
+
+        await clickOn(tester, beforeLetter(tester, 'again', 2));
+
+        expect(letterDrawn(tester, 'nine', 0).left, greaterThan(before));
+      },
+    );
+  });
+
+  testWidgets('Given a long word typed in a table, and a line of Dart under it, '
+      'when the caret leaves the table, '
+      'then that line keeps its colours.', (tester) async {
+    await showPageField(
+      tester,
+      typingIn(
+        '| Day¦ | High |\n| --- | --- |\n\n```dart\nfinal day = 1;\n```\n\nagain',
+      ),
+    );
+    await SystemKeyboard(tester).type('lightandnight');
+
+    await clickOn(tester, beforeLetter(tester, 'again', 2));
+
+    final word = inkDrawn(tester, 'final day = 1;', 0);
+    expect(word, isNot(inkDrawn(tester, 'final day = 1;', 6)));
+  });
+
+  testWidgets(
+    'Given the caret in words, and a block of Dart far under them, never on the screen, '
+    'when a letter is typed in the words, '
+    'then that block is still to be read.',
+    (tester) async {
+      final typing = typingIn(
+        'High¦\n\n${'water\n\n' * 200}```dart\nfinal day = 1;\n```',
+      );
+      await showPageField(tester, typing);
+
+      await SystemKeyboard(tester).type('s');
+
+      expect(typing.rows.last.colours!.isRead, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Given words over a block of Dart far under them, its lines too long for the page, never on the screen, '
+    'when a heading is pasted between the two, '
+    'then that block is still to be read.',
+    (tester) async {
+      final typing = typingIn(
+        'High¦\n\n${'water\n\n' * 200}```dart\n${'final day = 1; ' * 12}\n```',
+      );
+      await showPageField(tester, typing);
+      setClipboardText(tester, '\n\n# Low\n\n');
+
+      await pressCtrl(tester, LogicalKeyboardKey.keyV);
+      await tester.pump();
+
+      expect(find.text('Low', findRichText: true), findsOne);
+      expect(typing.rows.last.colours!.isRead, isFalse);
+    },
+  );
+
+  testWidgets("Given the caret in a table's last row, "
+      'when Enter is pressed and a long word typed in the row it adds, '
+      'then the columns stand where they did.', (tester) async {
+    final typing = typingIn('| Day | High |\n| --- | --- |\n| One¦ | nine |');
+    await showPageField(tester, typing);
+    final before = letterDrawn(tester, 'nine', 0).left;
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await SystemKeyboard(tester).type('lightandnight');
+
+    expect(letterDrawn(tester, 'nine', 0).left, before);
+  });
+
+  group('Given the caret at the end of the longest line of a block of Dart, '
+      'and a block of YAML with a line wider than the page,', () {
+    const file =
+        '```dart\n// The tides\nfinal minutes = days.map((day) => day.minutes).toList();¦\n```\n\n'
+        '```yaml\ntides:\n  - high water at the outer wall, then at the inner wall, then at the slipway, then at the market, then at the bar\n```\n\n'
+        'again';
+
+    testWidgets('when thirty letters are typed there, '
+        "then the block's ground widens once, to as wide as the page.", (
+      tester,
+    ) async {
+      await showPageField(tester, typingIn(file));
+      final keyboard = SystemKeyboard(tester);
+      final edges = [groundEdge(tester, 'dart')];
+
+      for (final letter in '// then sorted by their hours.'.split('')) {
+        await keyboard.type(letter);
+        edges.add(groundEdge(tester, 'dart'));
+      }
+
+      final page = groundEdge(tester, 'yaml');
+      expect(edges.first, lessThan(page));
+      expect(edges.skip(1), everyElement(page));
+    });
+
+    testWidgets('when its last words are deleted, '
+        "then the block's ground stands as it did.", (tester) async {
+      await showPageField(tester, typingIn(file));
+      final before = groundEdge(tester, 'dart');
+
+      await pressCtrl(tester, LogicalKeyboardKey.backspace);
+
+      expect(groundEdge(tester, 'dart'), before);
+    });
+
+    testWidgets(
+      'when a letter is typed there and taken back, and the caret leaves the block, '
+      "then the block's ground is as wide as it was.",
+      (tester) async {
+        await showPageField(tester, typingIn(file));
+        final before = groundEdge(tester, 'dart');
+        await SystemKeyboard(tester).type('x');
+        await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+        await tester.pump();
+
+        await clickOn(tester, beforeLetter(tester, 'again', 2));
+
+        expect(groundEdge(tester, 'dart'), before);
+      },
+    );
+  });
+
+  testWidgets(
+    "Given the caret after the first words of a code block's only line, and a block of YAML with a line as long, "
+    'when Enter is pressed, '
+    "then the block's ground stands as wide as that line was.",
+    (tester) async {
+      await showPageField(
+        tester,
+        typingIn(
+          '```dart\nfinal day¦ = days.map((day) => day.minutes).toList();\n```\n\n'
+          '```yaml\ntides:\n  - high water at the outer wall, then at the gauge.\n```',
+        ),
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+
+      expect(groundEdge(tester, 'dart'), groundEdge(tester, 'yaml'));
+    },
+  );
+
   testWidgets('Given a word selected, '
       'when Ctrl+B is pressed, '
       'then it is bold in the file, and still selected.', (tester) async {
@@ -777,6 +945,27 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Given a letter spelled in the first of two paragraphs and taken back, then one typed in the second and a pause, '
+    'when Ctrl+Z is pressed, '
+    'then the letter goes, the caret where it was typed.',
+    (tester) async {
+      final typing = typingIn('High¦\n\nLow');
+      await showPageField(tester, typing);
+      await tester.pump(const Duration(seconds: 1));
+      final keyboard = SystemKeyboard(tester);
+      await keyboard.spell('n');
+      await keyboard.spell('', done: true);
+      await clickOn(tester, letterDrawn(tester, 'Low', 2).centerRight);
+      await keyboard.type('s');
+      await tester.pump(const Duration(seconds: 1));
+
+      await pressCtrl(tester, LogicalKeyboardKey.keyZ);
+
+      expect(written(typing), 'High\n\nLow¦');
+    },
+  );
+
   testWidgets('Given two lines on the clipboard, copied on Windows, '
       'when Ctrl+V is pressed in a code block, '
       "then they're two of its lines, each ended as the page's are.", (
@@ -834,4 +1023,94 @@ void main() {
 
     expect((typing.value.text, keyboard.value.text), (file, file));
   });
+
+  group('Given a code block of Dart, the caret in the words over it,', () {
+    const file = 'on¦e\n\n```dart\nfinal day = 1;\n```';
+
+    testWidgets(
+      'when its language is clicked in its corner and YAML picked, '
+      'then its fence names it, and the next letter goes where the caret was.',
+      (tester) async {
+        final typing = typingIn(file);
+        await showPageField(tester, typing);
+
+        await clickOn(tester, tester.getCenter(find.text('dart')));
+        await settle(tester);
+        await tester.ensureVisible(find.text('YAML'));
+        await tester.pump();
+        await clickOn(tester, tester.getCenter(find.text('YAML')));
+        await settle(tester);
+        await SystemKeyboard(tester).type('x');
+
+        expect(written(typing), 'onx¦e\n\n```yaml\nfinal day = 1;\n```');
+      },
+    );
+
+    testWidgets(
+      'when its language is clicked, a language with no colours typed and Enter pressed, '
+      'then its fence names what was typed.',
+      (tester) async {
+        final typing = typingIn(file);
+        await showPageField(tester, typing);
+
+        await clickOn(tester, tester.getCenter(find.text('dart')));
+        await settle(tester);
+        await tester.enterText(find.byType(EditableText), 'brainwave');
+        await settle(tester);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settle(tester);
+
+        expect(written(typing), 'on¦e\n\n```brainwave\nfinal day = 1;\n```');
+      },
+    );
+
+    testWidgets(
+      'when its language is clicked, some of a name typed and Escape pressed, '
+      'then the page is as it was, and the next letter goes where the caret was.',
+      (tester) async {
+        final typing = typingIn(file);
+        await showPageField(tester, typing);
+
+        await clickOn(tester, tester.getCenter(find.text('dart')));
+        await settle(tester);
+        await tester.enterText(find.byType(EditableText), 'ya');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+        await SystemKeyboard(tester).type('x');
+
+        expect(written(typing), 'onx¦e\n\n```dart\nfinal day = 1;\n```');
+      },
+    );
+  });
+
+  testWidgets('Given a code block between lines of three tildes, '
+      'when its language is clicked, a word that begins with a tilde typed and Enter pressed, '
+      'then its fence is as it was.', (tester) async {
+    const file = 'on¦e\n\n~~~dart\nfinal day = 1;\n~~~';
+    final typing = typingIn(file);
+    await showPageField(tester, typing);
+
+    await clickOn(tester, tester.getCenter(find.text('dart')));
+    await settle(tester);
+    await tester.enterText(find.byType(EditableText), '~tide');
+    await settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+
+    expect(written(typing), file);
+  });
+
+  testWidgets(
+    'Given a page with a line of two backquotes, '
+    'when a third is typed after them, '
+    "then the block it starts says Language in its corner, for one to be picked.",
+    (tester) async {
+      await showPageField(tester, typingIn('``¦'));
+
+      await SystemKeyboard(tester).type('`');
+      await settle(tester);
+
+      expect(find.text(CodeLanguage.none).hitTestable(), findsOneWidget);
+    },
+  );
 }

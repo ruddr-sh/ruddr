@@ -9,12 +9,13 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart';
 import 'package:ruddr_client/message_words.dart' show LineMarks, LineRun;
 
-import '../model/code_grammar.dart' show CodeGrammar, grammarOfFence;
+import '../model/code_grammar.dart'
+    show CodeGrammar, TypedColours, grammarOfFence;
 import '../model/highlight.dart' show CodeToken;
 import '../model/page_change.dart';
 import '../model/page_quote.dart' show DrawnBlock;
 import '../model/quoted_words.dart' show Stretch;
-import '../model/review.dart' show CodeSide, CodeTokens, ReviewLineKind;
+import '../model/review.dart' show CodeSide, ReviewLineKind;
 import '../theme/highlight.dart' show codeSpan;
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
@@ -245,16 +246,19 @@ class PageLook {
   static const itemsApart = 2.0;
   static const ruleTall = 21.0;
 
-  final _stood = Expando<Map<(double, PageForm, Object?), PageStood>>(
+  final _stood = Expando<Map<(double, PageForm, double?, Object?), PageStood>>(
     'where a block stands',
   );
   final _columns = Expando<(double, List<double>)>("a table's columns");
   final _wide = Expando<List<double>>("how wide a table's cells stand");
+  final _longest = Expando<int>("a code block's longest line");
 
   /// In how many widths and forms a block's places are kept: past them, as its
   /// pane is dragged through many, the older go.
   static const _kept = 12;
-  final _tokens = Expando<Map<PagePart, List<CodeToken>>>("a code's colours");
+  final _tokens = Expando<Map<MarkdownCodeLine, List<CodeToken>>>(
+    "a code's colours",
+  );
 
   /// The room for a block's words in a pane [across] wide, in the page's own
   /// pixels.
@@ -278,7 +282,7 @@ class PageLook {
   PageStood stoodOf(PageRowDrawn row, double across, PageForm form) {
     final room = roomIn(across);
     final stood = _stood[row.part.measured] ??= {};
-    final at = (room, form, pictures?.drawnFrom(row));
+    final at = (room, form, _groundOf(row), pictures?.drawnFrom(row));
     if (stood[at] case final kept?) return kept;
     if (stood.length >= _kept) stood.clear();
     return stood[at] = _measure(row, room, form);
@@ -412,12 +416,20 @@ class PageLook {
     final List<double> lefts;
     final List<double> widths;
     ({double left, double width})? card;
+    var isOneLine = false;
     switch (block) {
       case MarkdownCodeLine():
-        final width = _codeWidth(row, whole);
+        final width = math.min(whole, _groundOf(row)!);
         card = (left: inset, width: width);
         lefts = [inset + codeBeside];
-        widths = [math.max(0, width - 2 * codeBeside)];
+        // One that can't wrap has the page's room, however wide its block stands:
+        // as the ground widens or settles, no such line is set again.
+        final letters = _lettersIn(row.part);
+        isOneLine =
+            _groundFor(letters.length) <= whole &&
+            _isEven(letters) &&
+            _endRoom(form) == 0;
+        widths = [math.max(0, (isOneLine ? whole : width) - 2 * codeBeside)];
       case MarkdownRow():
         final columns = _columnsOf(row, whole);
         lefts = [];
@@ -434,8 +446,11 @@ class PageLook {
         lefts = [inset];
         widths = [whole];
     }
-    var words = line;
-    final texts = _textsOf(row, form);
+    var words = isOneLine ? _codeLine : line;
+    // However it's coloured: how tall a line stands has no block read for it.
+    final texts = isOneLine
+        ? const <TextSpan>[]
+        : _textsOf(row, form, isColoured: false);
     for (final (at, text) in texts.indexed) {
       if (at >= widths.length) break;
       final end = at == texts.length - 1 ? _endRoom(form) : 0.0;
@@ -641,25 +656,56 @@ class PageLook {
   bool changesWhole(PageRowDrawn row) =>
       row.cardParts.every((part) => part.stands == row.part.stands);
 
-  /// How wide the code block [row] is a line of stands, as wide as its longest
-  /// line, up to [room], past which its lines wrap.
-  double _codeWidth(PageRowDrawn row, double room) {
-    final longest = row.cardParts.fold(
-      0,
-      (most, part) => math.max(
-        most,
-        part.stands == PageStands.edited
-            ? part.pieces.first.fold(
-                0,
-                (sum, piece) => sum + piece.run.words.length,
-              )
-            : part.block.words.first.text.length,
+  /// How tall one line of code stands, whatever its letters.
+  late final double _codeLine = _tall(
+    const TextSpan(text: ' '),
+    _Set._code,
+    double.infinity,
+    0,
+  );
+
+  /// How wide the ground of the code block [row] is a line of stands, with the room
+  /// for it, past which its lines wrap: as wide as its longest line. One you type in
+  /// holds still, until a line passes it: it has all the room there is from then on,
+  /// so that it moves once, not at each letter. Null for a row of no code.
+  double? _groundOf(PageRowDrawn row) {
+    if (row.part.block.block is! MarkdownCodeLine) return null;
+    if (row.held case (:final was, :final most)) {
+      final ground = _groundFor(was);
+      return _groundFor(most) > ground ? double.infinity : ground;
+    }
+    return _groundFor(
+      _longest[row.cardParts] ??= row.cardParts.fold<int>(
+        0,
+        (most, part) => math.max(most, _lettersIn(part).length),
       ),
     );
-    final advance = codeAdvanceOf(_Set._code.style(palette.ink), scaler);
-    // A little over, so that a rounding doesn't wrap the longest.
-    final wide = longest * advance + 2 * codeBeside + 1;
-    return math.min(room, math.max(codeLeast, wide));
+  }
+
+  /// How wide a code block whose longest line has so many [letters] stands: a
+  /// little over, so that a rounding doesn't wrap that line.
+  double _groundFor(int letters) =>
+      math.max(codeLeast, letters * _codeAdvance + 2 * codeBeside + 1);
+
+  late final double _codeAdvance = codeAdvanceOf(
+    _Set._code.style(palette.ink),
+    scaler,
+  );
+
+  /// The letters of [part], a line of code, as its diff draws them where it's
+  /// changed.
+  static String _lettersIn(PagePart part) => part.stands == PageStands.edited
+      ? part.pieces.first.map((piece) => piece.run.words).join()
+      : part.block.words.first.text;
+
+  /// Whether each letter of [code] is as wide as any other, as [_groundFor] takes
+  /// them to be.
+  static bool _isEven(String code) {
+    for (var at = 0; at < code.length; at++) {
+      final unit = code.codeUnitAt(at);
+      if (unit < 0x20 || unit > 0x7e) return false;
+    }
+    return true;
   }
 
   /// How wide each column of the table [row] is of stands, the room after it
@@ -727,6 +773,7 @@ class PageLook {
   List<TextSpan> _textsOf(
     PageRowDrawn row,
     PageForm form, {
+    bool isColoured = true,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
   }) => _spansOf(
     row.part,
@@ -734,6 +781,7 @@ class PageLook {
     diff: form.diff,
     faint: row.stands == PageStands.gone,
     row: row,
+    isColoured: isColoured,
     linkTo: linkTo,
   );
 
@@ -743,6 +791,7 @@ class PageLook {
     required bool diff,
     bool faint = false,
     PageRowDrawn? row,
+    bool isColoured = true,
     GestureRecognizer? Function(CodeSide side, String address)? linkTo,
   }) {
     final block = part.block;
@@ -764,7 +813,7 @@ class PageLook {
     return [
       for (final pieces in _piecesOf(part, diff: diff))
         if (set.code && row != null)
-          _codeOf(row, pieces, style)
+          _codeOf(row, pieces, style, isColoured: isColoured)
         else
           TextSpan(
             style: style,
@@ -840,14 +889,19 @@ class PageLook {
       palette.positive.withValues(alpha: .32);
 
   /// A code block's line in the colours of the language its fence names, as a
-  /// message draws one, its [pieces] in order.
-  TextSpan _codeOf(PageRowDrawn row, List<PagePiece> pieces, TextStyle style) {
+  /// message draws one, its [pieces] in order; or in ink alone, not [isColoured].
+  TextSpan _codeOf(
+    PageRowDrawn row,
+    List<PagePiece> pieces,
+    TextStyle style, {
+    required bool isColoured,
+  }) {
     final part = row.part;
     TextSpan whole(PageBlock? block, {required bool now}) {
       final text = block?.words.first.text ?? '';
       return codeSpan(
         text,
-        _tokensOf(row, now: now),
+        isColoured ? _tokensOf(row, now: now) : const [],
         const TextStyle(),
         palette,
       );
@@ -886,6 +940,42 @@ class PageLook {
     );
   }
 
+  /// Whether [row], which takes [was]'s place as you type, is drawn as that one is,
+  /// so that it need not be drawn again: a line of code by its colours too, and a
+  /// table's row by its columns.
+  bool isDrawnAs(PageRowDrawn row, PageRowDrawn was) {
+    if (!row.part.isStill(was.part)) return false;
+    return switch (row.part.block.block) {
+      MarkdownCodeLine() =>
+        _groundOf(row) == _groundOf(was) && _isColouredAs(row, was),
+      MarkdownRow() => identical(row.cardParts, was.cardParts),
+      _ => true,
+    };
+  }
+
+  /// Whether the line of code [row] has the colours [was] has. A block that hasn't
+  /// come on the screen yet isn't read for it: it's coloured as it does.
+  bool _isColouredAs(PageRowDrawn row, PageRowDrawn was) {
+    if (identical(row.part, was.part) &&
+        identical(row.cardParts, was.cardParts)) {
+      return true;
+    }
+    if (was.colours case TypedColours(isRead: false)) return false;
+    final tokens = _tokensOf(row, now: true);
+    final others = _tokensOf(was, now: true);
+    if (identical(tokens, others)) return true;
+    if (tokens.length != others.length) return false;
+    for (final (at, token) in tokens.indexed) {
+      final other = others[at];
+      if (token.start != other.start ||
+          token.length != other.length ||
+          token.kind != other.kind) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /// The colours of [row]'s line of its code block as it reads [now], the block
   /// read whole; none for one too long to read in a frame, or of no language.
   List<CodeToken> _tokensOf(PageRowDrawn row, {required bool now}) {
@@ -893,32 +983,26 @@ class PageLook {
     if (!now || block is! MarkdownCodeLine) return const [];
     final code = block.code;
     final read = _tokens[code] ??= () {
-      final parts = [
+      final lines = [
         for (final part in row.cardParts)
-          if (part.now?.block case MarkdownCodeLine(
-            code: final its,
-          ) when identical(its, code))
-            part,
+          if (part.now?.block case final MarkdownCodeLine line
+              when identical(line.code, code))
+            line,
       ];
       final language = switch (code.language) {
         final fence? => grammarOfFence(fence),
         null => null,
       };
-      final CodeTokens? tokens = language == null
-          ? null
-          : CodeGrammar.shared.readNow(
-              [
-                for (final part in parts)
-                  (part.now!.block as MarkdownCodeLine).text,
-              ].join('\n'),
-              language,
-            );
-      return {
-        for (final (at, part) in parts.indexed)
-          part: tokens?[at + 1] ?? const <CodeToken>[],
+      final text = [for (final line in lines) line.text].join('\n');
+      final tokens = switch (row.colours) {
+        final colours? => colours.read(text, language),
+        null => CodeGrammar.shared.readNow(text, language),
       };
+      return Map<MarkdownCodeLine, List<CodeToken>>.identity()..addAll({
+        for (final (at, line) in lines.indexed) line: ?tokens?[at + 1],
+      });
     }();
-    return read[row.part] ?? const [];
+    return read[block] ?? const [];
   }
 
   @override

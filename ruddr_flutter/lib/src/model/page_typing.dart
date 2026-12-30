@@ -77,7 +77,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
     final text = value.text;
     if (text != _page.text) {
       final was = this.value;
-      final (:start, :end) = _changed(was.text, text);
+      final (:start, :end) = changedIn(was.text, text);
       final by = text.length - was.text.length;
       PagePlace moved(PagePlace at) => at.offset <= start
           ? at
@@ -114,10 +114,15 @@ class PageTyping extends ValueNotifier<PageTyped> {
   @override
   set value(PageTyped now) {
     final text = now.text;
-    if (text != _page.text) {
-      _page = PageText(text, mdx: mdx, before: _page);
+    final was = _page;
+    if (text != was.text) {
+      _page = PageText(text, mdx: mdx, before: was);
       _edits = _edits.typed(text);
-    } else if (setEquals(now.made, value.made)) {
+    }
+    // The columns of a table and the ground of a code block you typed in settle as
+    // you leave it.
+    _page = _page.settled(but: _page.placeOf(now.extent.offset)?.$1.card);
+    if (identical(_page, was) && setEquals(now.made, value.made)) {
       super.value = now;
       return;
     }
@@ -179,7 +184,12 @@ class PageTyping extends ValueNotifier<PageTyped> {
     (int, int)? near;
     for (final (at, row) in _rows.indexed) {
       if (near != null && row.first > line) break;
-      final isOn = row.first <= line && line <= row.last;
+      // One over it is asked for none of its letters' places.
+      if (row.last < line) {
+        if (row.fields.isNotEmpty) near = (at, row.fields.length - 1);
+        continue;
+      }
+      final isOn = row.first <= line;
       final isOwn = row.fields.any((field) => field.has(place));
       for (final (each, field) in row.fields.indexed) {
         if (isOn && (isOwn ? field.has(place) : field.holds(offset))) {
@@ -407,6 +417,28 @@ class PageTyping extends ValueNotifier<PageTyped> {
     return made.did;
   }
 
+  /// [language] said by [row]'s code block's fence, in the place of its own: it
+  /// moves neither the caret nor the page.
+  void colourAs(TypedRow row, String language) {
+    final at = languageAt(_page, row);
+    if (at == null) return;
+    final (:from, :to) = at;
+    final text = _page.text.replaceRange(from, to, language);
+    final by = text.length - _page.text.length;
+    PagePlace moved(PagePlace at) => at.offset >= to
+        ? PagePlace(at.offset + by, cell: at.cell)
+        : at.offset > from
+        ? PagePlace.written(from)
+        : at;
+    value = PageTyped(
+      text,
+      moved(value.base),
+      moved(value.extent),
+      ends: value.ends,
+      made: _madeIn(value, text),
+    );
+  }
+
   /// [left] is a line that all its words left, whose row stays.
   PageDid? _make(Typed made, {int? left}) {
     _next = null;
@@ -429,7 +461,7 @@ class PageTyping extends ValueNotifier<PageTyped> {
     };
     if (text == was.text || was.made.isEmpty) return {...was.made, ...own};
     final old = TextLines(was.text);
-    final (:start, :end) = _changed(was.text, text);
+    final (:start, :end) = changedIn(was.text, text);
     final by = now.starts.length - old.starts.length;
     return {
       for (final line in was.made)
@@ -439,21 +471,5 @@ class PageTyping extends ValueNotifier<PageTyped> {
           line + by,
       ...own,
     };
-  }
-
-  /// How much of [was] and [now] is the same at their start and at their end.
-  static ({int start, int end}) _changed(String was, String now) {
-    final least = math.min(was.length, now.length);
-    var start = 0;
-    while (start < least && was.codeUnitAt(start) == now.codeUnitAt(start)) {
-      start++;
-    }
-    var end = 0;
-    while (end < least - start &&
-        was.codeUnitAt(was.length - 1 - end) ==
-            now.codeUnitAt(now.length - 1 - end)) {
-      end++;
-    }
-    return (start: start, end: end);
   }
 }

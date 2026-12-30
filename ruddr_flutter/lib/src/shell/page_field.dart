@@ -9,16 +9,19 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
 
 import '../model/page_change.dart' show PagePart;
-import '../model/page_edits.dart' show PageDid, TypedCaret;
+import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_text.dart' show PagePlace, TypedRow;
 import '../model/page_typing.dart';
 import '../theme/palette.dart';
 import '../widgets/glide_list.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
+import '../widgets/shown_fade.dart';
 import '../widgets/wheel_glide.dart';
+import 'code_language.dart';
 import 'page_blocks.dart';
 import 'page_letters.dart';
 import 'page_row.dart';
@@ -172,7 +175,13 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   }
 
   static PageRowRead _rowOf(TypedRow row, [Object id = const Object()]) =>
-      PageRowRead(row.part, id: id, cardParts: row.cardParts);
+      PageRowRead(
+        row.part,
+        id: id,
+        cardParts: row.cardParts,
+        colours: row.colours,
+        held: row.held,
+      );
 
   /// Lets go of what stands by the look or the width it had.
   void _forget() {
@@ -205,8 +214,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   late ValueNotifier<_Step> _steps;
   late PageTyped _last;
 
+  /// The last of them with no letter being spelled, which a spelling taken back
+  /// comes back to.
+  late _Step _settled;
+
   void _beginSteps() =>
-      _steps = ValueNotifier(_Step(_last = _typing.value, at: 0));
+      _steps = ValueNotifier(_settled = _Step(_last = _typing.value, at: 0));
 
   /// Takes a step where the page's text isn't what [was] had, or a letter that was
   /// being spelled is there to stay.
@@ -215,7 +228,13 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     final now = _typing.value;
     if (now.text == step.typed.text && spells == step.spells) return;
     if (was.text == step.typed.text) step.left = was;
-    _steps.value = _Step(now, at: step.at + 1, spells: spells);
+    if (spells) {
+      _steps.value = _Step(now, at: step.at + 1, spells: true);
+    } else if (now.text == _settled.typed.text) {
+      _steps.value = _settled;
+    } else {
+      _steps.value = _settled = _Step(now, at: step.at + 1);
+    }
   }
 
   bool get _spells => _composing.isValid && !_composing.isCollapsed;
@@ -884,11 +903,16 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     return null;
   }
 
+  /// Whether the press under way is on a code block's language, which is no place
+  /// in the page.
+  var _isOnLanguage = false;
+
   void _down(TapDragDownDetails details) {
     ContextMenuController.removeAny();
     _goal = null;
     _clicks = 1;
     _taken = null;
+    if (_isOnLanguage) return;
     if (_tickedAt(details.globalPosition) case final row?) {
       widget.focus.requestFocus();
       _do(() => _typing.tick(row), follows: false);
@@ -1051,15 +1075,43 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     ];
   }
 
-  /// Where the caret stands in the row [name]; none while it's elsewhere, or
-  /// while something is selected.
+  /// Where the caret stands in the row [name]; none while it's elsewhere, as in the
+  /// box that finds a language, or while something is selected.
   Rect? _caretIn(Object name) =>
-      widget.focus.hasFocus &&
+      widget.focus.hasPrimaryFocus &&
           !_typing.selects &&
           _places[name] == _caret.at &&
           _caret.each < _lettersOf(_caret.row).texts.length
       ? _caretRect
       : null;
+
+  /// The code block that begins with the row [name], where its fence can say its
+  /// language: that one, and whether the caret is in it; none for any other row.
+  ({String? language, bool isIn})? _codeFrom(Object name) {
+    final at = _places[name];
+    if (at == null) return null;
+    final row = _typing.rows[at];
+    if (row.part.joins) return null;
+    if (row.card case final MarkdownCode code) {
+      if (languageAt(_typing.page, row) == null) return null;
+      return (
+        language: code.language?.split(RegExp(r'\s')).first,
+        isIn: widget.focus.hasFocus && identical(_caret.row.card, code),
+      );
+    }
+    return null;
+  }
+
+  PageLetters? _lettersAt(Object name) => switch (_places[name]) {
+    final at? => _lettersOf(_typing.rows[at]),
+    null => null,
+  };
+
+  void _colourAs(Object name, String language) {
+    if (_places[name] case final at?) {
+      _typing.colourAs(_typing.rows[at], language);
+    }
+  }
 
   /// Where the lines under what the keyboard is still spelling in the row [name]
   /// stand.
@@ -1067,16 +1119,17 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       ? _words.boxesOf(_composing.start, _composing.end)
       : const [];
 
+  /// The same widget for as long as the row is drawn as it was, whatever else of
+  /// its code block or its table changed.
   _Row _row(Object name, TypedRow row) {
+    final drawn = _rowOf(row, name);
     final kept = _drawn[name];
-    return kept != null &&
-            identical(kept.row.part, row.part) &&
-            identical(kept.row.cardParts, row.cardParts)
+    return kept != null && _look.isDrawnAs(drawn, kept.row)
         ? kept
         : _Row(
             key: ValueKey(name),
             field: this,
-            row: _rowOf(row, name),
+            row: drawn,
             look: _look,
             across: _across,
           );
@@ -1091,7 +1144,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
         !now.spells && was?.typed.text != now.typed.text,
     onTriggered: (step) {
       final isBack = step.at < _steps.value.at;
-      _steps.value = step;
+      _steps.value = _settled = step;
       _typing.value = isBack ? step.left : step.typed;
       _follow();
     },
@@ -1252,7 +1305,18 @@ class _Row extends HookWidget {
     final form = look.formOf(row, diff: true);
     final box = look.boxOf(row, across, form);
     final spelled = caret == null ? const <Rect>[] : field._spelledIn(name);
-    return SizedBox(
+    final code = useListenableSelector(seen, () => field._codeFrom(name));
+    final isOver = useState(false);
+    final isOpen = useState(false);
+    final corner = code == null ? null : _cornerOf(form);
+    // Beside the first line where it has the room, and over its end only while
+    // the pointer is on it.
+    final showsLanguage =
+        code != null &&
+        corner != null &&
+        (isOver.value ||
+            corner.fits(code.language) && (code.language != null || code.isIn));
+    final drawn = SizedBox(
       height: look.heightOf(row, across),
       child: Padding(
         padding: EdgeInsets.only(left: look.gutter.textStart),
@@ -1303,6 +1367,16 @@ class _Row extends HookWidget {
                           ], palette.ink2),
                         ),
                       ),
+                    if (code != null && corner != null)
+                      Positioned(
+                        right: corner.right,
+                        top: corner.top,
+                        height: corner.tall,
+                        child: ShownFade(
+                          shown: showsLanguage || isOpen.value,
+                          child: _language(code.language, isOpen),
+                        ),
+                      ),
                     if (caret != null)
                       Positioned.fromRect(
                         key: PageField.caret,
@@ -1317,10 +1391,78 @@ class _Row extends HookWidget {
         ),
       ),
     );
+    if (code == null) return drawn;
+    return MouseRegion(
+      opaque: false,
+      onEnter: (_) => isOver.value = true,
+      onExit: (_) => isOver.value = false,
+      child: drawn,
+    );
   }
 
   /// As a field's of the app's.
   static const _wide = 1.5;
+
+  /// The corner of the ground of the code block it begins, level with its first
+  /// line, and whether a language has the room there past that line's words.
+  ({
+    double right,
+    double top,
+    double tall,
+    bool Function(String? language) fits,
+  })?
+  _cornerOf(PageForm form) {
+    final PageStood(:card, :top, :line) = look.stoodOf(row, across, form);
+    if (card == null) return null;
+    final edge = card.left + card.width - PageLook.codeBeside;
+    return (
+      right: look.roomIn(across) - edge,
+      top: top,
+      tall: line,
+      fits: (language) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: language ?? CodeLanguage.none,
+            style: CodeLanguage.style,
+          ),
+          textDirection: TextDirection.ltr,
+          textScaler: look.scaler,
+        )..layout();
+        final wide = painter.width;
+        painter.dispose();
+        final words = field._lettersAt(row.id)?.texts.firstOrNull;
+        if (words == null || words.text.isEmpty) return true;
+        final first = words.lineAt((letter: 0, ends: false));
+        final end = words.caretAt((
+          letter: first.end,
+          ends: words.goesOnAt(first.end),
+        )).left;
+        return end + PageLook.codeBeside + wide <= edge;
+      },
+    );
+  }
+
+  /// Its code block's language, on the block's ground, as it may stand over the
+  /// end of a long line.
+  Widget _language(String? language, ValueNotifier<bool> isOpen) => Listener(
+    onPointerDown: (_) => field._isOnLanguage = true,
+    onPointerUp: (_) => field._isOnLanguage = false,
+    onPointerCancel: (_) => field._isOnLanguage = false,
+    child: Align(
+      alignment: Alignment.centerRight,
+      child: ColoredBox(
+        color: look.palette.surface,
+        child: CodeLanguage(
+          language: language,
+          onOpen: (open) {
+            isOpen.value = open;
+            if (!open) field.widget.focus.requestFocus();
+          },
+          onPicked: (picked) => field._colourAs(row.id, picked),
+        ),
+      ),
+    ),
+  );
 }
 
 class _Caret extends HookWidget {

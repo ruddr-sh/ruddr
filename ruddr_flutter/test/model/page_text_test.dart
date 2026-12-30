@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/markdown_file.dart' show FileLines;
+import 'package:ruddr_flutter/src/model/markdown_edits.dart';
 import 'package:ruddr_flutter/src/model/page_change.dart';
 import 'package:ruddr_flutter/src/model/page_text.dart';
 
@@ -100,6 +101,14 @@ void main() {
     expect(page.rows[1].fields.single.text, 'Read the guide.');
   });
 
+  test("Given a link whose address is a task's words in another item, "
+      'when the file is read to type in, '
+      'then it shows the words, not their brackets.', () {
+    final page = PageText('- [ ] [guide]: ./guide.md\n- Read [this][guide].');
+
+    expect(page.rows.last.fields.single.text, 'Read this.');
+  });
+
   test(
     "Given a link whose address stands in another section's quote, its name broken across two lines, "
     'when the file is read to type in, '
@@ -138,6 +147,95 @@ void main() {
     },
   );
 
+  test('Given a page of two numbered items, '
+      'when an item is added over them, '
+      'then neither stands as it was drawn, its number another.', () {
+    final typing = typingIn('¦1. one\n1. two');
+    final before = [for (final row in typing.rows) row.part];
+
+    typing.edits = MarkdownEdits.of(2, '1. none\n1. one\n1. two');
+
+    final after = [for (final row in typing.rows) row.part];
+    expect(
+      [after[1].isStill(before[0]), after[2].isStill(before[1])],
+      [false, false],
+    );
+  });
+
+  test('Given a page of a picture under words, '
+      'when another version has another picture of the same words there, '
+      'then the words stand as they were drawn, and the picture does not.', () {
+    final typing = typingIn('¦one\n\n![two](two.png)');
+    final before = [for (final row in typing.rows) row.part];
+
+    typing.edits = MarkdownEdits.of(2, 'one\n\n![two](three.png)');
+
+    final after = [for (final row in typing.rows) row.part];
+    expect(
+      [after[0].isStill(before[0]), after[1].isStill(before[1])],
+      [true, false],
+    );
+  });
+
+  group('Given a list of three items, the second with one of its own,', () {
+    const file = '- one\n- two\n  - three\n- four';
+
+    test(
+      'when it is read to type in, '
+      'then its rows are those of the page you read, each as it goes on the others.',
+      () {
+        final page = PageText(file);
+
+        final read = PageChange.read(was: file, now: file, changes: const [])!;
+        expect(
+          [
+            for (final row in page.rows)
+              (
+                row.first,
+                row.fields.single.text,
+                row.part.joins,
+                row.part.joined,
+              ),
+          ],
+          [
+            for (final part in read.parts)
+              (
+                part.block.lines.first,
+                part.block.words.single.text,
+                part.joins,
+                part.joined,
+              ),
+          ],
+        );
+      },
+    );
+
+    test('when a letter is typed in the last, '
+        'then the others are the same rows, read no more.', () {
+      final typing = typingIn('$file¦');
+      final before = [for (final row in typing.rows) row.part];
+
+      typing.type('s');
+
+      expect(
+        [for (final row in typing.rows.take(3)) row.part],
+        [same(before[0]), same(before[1]), same(before[2])],
+      );
+    });
+
+    test('when Enter is pressed at the end of the last and a word typed, '
+        'then the one that comes stands in the same list.', () {
+      final typing = typingIn('$file¦');
+
+      typing.enter();
+      typeIn(typing, 'five');
+
+      final rows = typing.rows;
+      expect(rows.last.fields.single.text, 'five');
+      expect((rows[3].part.joined, rows.last.part.joins), (true, true));
+    });
+  });
+
   test('Given a file with HTML, '
       'when it is read to type in, '
       'then each of its lines is a row, as the file writes it.', () {
@@ -149,6 +247,65 @@ void main() {
           if (row.kind == TypedKind.written) row.fields.single.text,
       ],
       ['<details>', '<summary>More</summary>', '</details>'],
+    );
+  });
+
+  test('Given HTML that begins two spaces in, with lines of dashes in it, '
+      'when the file is read to type in, '
+      'then each of its lines is a row, as the file writes it.', () {
+    final page = PageText('  <div>\n- one\n- two\n  </div>');
+
+    expect(
+      [for (final row in page.rows) (row.kind, row.fields.single.text)],
+      [
+        (TypedKind.written, '  <div>'),
+        (TypedKind.written, '- one'),
+        (TypedKind.written, '- two'),
+        (TypedKind.written, '  </div>'),
+      ],
+    );
+  });
+
+  test(
+    'Given HTML over lines of dashes, and between them a line of a room that no line breaks at alone, '
+    'when it is read as you type in it, '
+    'then each line stands as the file has it.',
+    () {
+      final page = PageText('  <div>\n\u00A0\n- one\n- two\n  </div>');
+
+      expect(
+        [for (final row in page.rows) (row.kind, row.fields.single.text)],
+        [
+          (TypedKind.written, '  <div>'),
+          (TypedKind.written, '\u00A0'),
+          (TypedKind.written, '- one'),
+          (TypedKind.written, '- two'),
+          (TypedKind.written, '  </div>'),
+        ],
+      );
+    },
+  );
+
+  test("Given a fence's line in HTML, and another under the heading after it, "
+      'when the file is read to type in, '
+      'then what is under the second is code.', () {
+    final page = PageText('<div>\n```\n\n## High\n\n```\none\n\n## Low');
+
+    final last = page.rows.last;
+    expect((last.kind, last.fields.single.text), (TypedKind.code, '## Low'));
+  });
+
+  test('Given a block of Dart and one of YAML with the same words, '
+      'when a letter is typed in the second, '
+      'then each goes on with the colours it had.', () {
+    const dart = '```dart\ntide: high\n```\n\n';
+    final was = PageText('$dart```yaml\ntide: high\n```');
+
+    final now = PageText('$dart```yaml\ntide: highs\n```', before: was);
+
+    expect(
+      [for (final row in now.rows) row.colours],
+      [same(was.rows.first.colours), same(was.rows.last.colours)],
     );
   });
 
@@ -251,16 +408,20 @@ void main() {
     );
   });
 
-  test('Given a code block of two lines, the last the longest, '
-      'when a letter is typed in that one, '
-      'then the other is measured again, as their ground stands wider.', () {
-    final typing = typingIn('```\none\nthree and four¦\n```');
-    final before = typing.rows.first.part.measured;
+  test(
+    'Given a code block of two lines, the last the longest, '
+    'when a letter is typed in that one, '
+    'then the other is told to stand as it did, and that their ground, wide enough for 14 letters, has 15 to hold.',
+    () {
+      final typing = typingIn('```\none\nthree and four¦\n```');
+      final before = typing.rows.first.part.measured;
 
-    typing.type('s');
+      typing.type('s');
 
-    expect(typing.rows.first.part.measured, isNot(same(before)));
-  });
+      expect(typing.rows.first.part.measured, same(before));
+      expect(typing.rows.first.held, (was: 14, most: 15));
+    },
+  );
 
   test('Given a paragraph begun by Enter over a list, '
       'when the list is typed in, '

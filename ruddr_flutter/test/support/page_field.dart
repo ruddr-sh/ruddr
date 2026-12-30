@@ -24,8 +24,13 @@ final pageLook = PageLook(
 );
 
 /// [row] as its page draws it.
-PageRowRead drawnRow(TypedRow row) =>
-    PageRowRead(row.part, id: row, cardParts: row.cardParts);
+PageRowRead drawnRow(TypedRow row) => PageRowRead(
+  row.part,
+  id: row,
+  cardParts: row.cardParts,
+  colours: row.colours,
+  held: row.held,
+);
 
 /// Shows [typing]'s page with its caret in it, in a window [width] by [height];
 /// [said] gets what each key says it did. Returns its scroll.
@@ -85,6 +90,17 @@ Offset beforeLetter(WidgetTester tester, String text, int at) {
   final letter = letterDrawn(tester, text, at);
   return letter.centerLeft + Offset(letter.width / 4, 0);
 }
+
+/// The ink of the letter [at] of the words that read [text].
+Color? inkDrawn(WidgetTester tester, String text, int at) => wordsDrawn(
+  tester,
+  text,
+).text.getSpanForPosition(TextPosition(offset: at))?.style?.color;
+
+/// How far across the ground goes of the code block whose corner says [language],
+/// which stands at one place in it.
+double groundEdge(WidgetTester tester, String language) =>
+    tester.getRect(find.text(language)).right;
 
 /// Where the caret is drawn.
 Rect caretDrawn(WidgetTester tester) =>
