@@ -6,6 +6,7 @@ import 'package:ruddr_flutter/src/shell/draft_in_place.dart';
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show NoteCard, ThreadDraft;
 
+import '../support/code_read.dart' show bringToMiddle;
 import '../support/drafts_in_place.dart';
 import '../support/handed_view.dart' show closeRuddr;
 import '../support/keys.dart';
@@ -365,9 +366,9 @@ void main() {
   );
 
   testWidgets(
-    "Given PR #212's review, tvaldez's thread taller than its card, open on the reply its agent drafted there, "
+    "Given PR #212's review, tvaldez's thread taller than the code's view, open on the reply its agent drafted there, "
     'when its Edit is clicked and twelve lines are written after its words, '
-    "then the cursor's line shows in the thread, which holds one box (L727).",
+    "then the cursor's line shows in the code's view, over the pill, the thread holding one box (L727).",
     (tester) async {
       await startWithReview(
         tester,
@@ -380,8 +381,7 @@ void main() {
       await openReviewOnFile(tester, 'picker.dart');
       await openWhole(tester, gitHubCard);
       final edit = inGitHubCard(find.bySemanticsLabel('Edit'));
-      await tester.ensureVisible(edit);
-      await letPageSettle(tester);
+      await bringToMiddle(tester, edit);
       await tester.tap(edit);
       await letPageSettle(tester);
 
@@ -407,14 +407,15 @@ void main() {
       final caret = render
           .getLocalRectForCaret(field.textEditingValue.selection.extent)
           .shift(render.localToGlobal(Offset.zero));
-      final card = tester.getRect(gitHubCard);
       expect(
         (
           boxes: _boxesIn(gitHubCard),
-          inCard: caret.top >= card.top && caret.bottom <= card.bottom,
+          inSight:
+              caret.top >= tester.getRect(reviewCodeView).top &&
+              caret.bottom <= tester.getRect(reviewPill).top,
           scrolls: render.maxScrollExtent,
         ),
-        (boxes: 1, inCard: true, scrolls: 0),
+        (boxes: 1, inSight: true, scrolls: 0),
       );
     },
   );

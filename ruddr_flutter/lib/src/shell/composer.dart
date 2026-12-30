@@ -640,8 +640,9 @@ class BoxLook {
 
   /// How many lines it grows to as you write, at rest, past which what you
   /// write scrolls inside it; none where it grows as long as you write, as
-  /// a note's text in Notes. With the caret it grows further, to half its
-  /// place ([linesWithCaretIn]).
+  /// a note's text in Notes, or a box its place's scroll carries
+  /// ([carriedIn]). With the caret it grows further, to half its place
+  /// ([linesWithCaretIn]).
   final int? lines;
 
   /// Whether its words stand over a row of their own, the chat's, rather
@@ -710,6 +711,15 @@ class BoxLook {
   /// This look with its words at [fontSize], as a place's type asks.
   BoxLook at(double fontSize) => _with(fontSize: fontSize);
 
+  /// This look as it stands in [context]: where the scroll round it carries
+  /// its box ([BoxesWhole]), as tall as its words, at rest too, [foot], what
+  /// stands under them, coming into sight with the caret's line; itself
+  /// anywhere else.
+  BoxLook carriedIn(BuildContext context, {required double foot}) =>
+      BoxesWhole.of(context)
+      ? _with(whole: true, foot: foot + padding.bottom)
+      : this;
+
   /// This look growing to [lines] at the most, as a place with room for
   /// fewer than its own asks.
   BoxLook upTo(int lines) => _with(lines: lines);
@@ -741,11 +751,17 @@ class BoxLook {
     return math.max(most, fit);
   }
 
-  BoxLook _with({double? fontSize, int? lines, bool? muted}) => BoxLook(
+  BoxLook _with({
+    double? fontSize,
+    int? lines,
+    bool whole = false,
+    bool? muted,
+    double? foot,
+  }) => BoxLook(
     padding: padding,
     radius: radius,
     fontSize: fontSize ?? this.fontSize,
-    lines: lines ?? this.lines,
+    lines: whole ? null : lines ?? this.lines,
     least: least,
     rows: rows,
     line: line,
@@ -759,8 +775,23 @@ class BoxLook {
     muted: muted ?? this.muted,
     wordsAtTop: wordsAtTop,
     wordsWhole: wordsWhole,
-    foot: foot,
+    foot: foot ?? this.foot,
   );
+}
+
+/// The message boxes [child] stands in its scroll are carried by it: each
+/// that asks its look here ([BoxLook.carriedIn]) is as tall as its words, with
+/// no scroll of its own (A708; the owner, 2026-12-29: "It does not need to be
+/// bounded, as the page can scroll"), as those under a review's lines and in
+/// a pull request's Conversation.
+class BoxesWhole extends InheritedWidget {
+  const BoxesWhole({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<BoxesWhole>() != null;
+
+  @override
+  bool updateShouldNotify(BoxesWhole oldWidget) => false;
 }
 
 /// When a box's edge is drawn: never, as the chat's, while it holds words,
@@ -772,7 +803,8 @@ enum BoxLine { none, written, always }
 /// *4*; [BoxLook.linesWithCaretIn]): the chat under its header for the
 /// chat's box, a page's margin or its sheet on the phone for its threads'
 /// boxes, and a decision's screen on the phone for its own. A box in no place,
-/// or in one with no end, keeps its look's lines with the caret too.
+/// or in one with no end, keeps its look's lines with the caret too, but one
+/// its scroll carries, which has no most ([BoxesWhole]).
 ///
 /// It's read as it's laid out, in the same frame as the boxes in it, so a
 /// box takes a new size of its place, a new text size, or the images that

@@ -563,9 +563,9 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// up into it).
   final _threadsMoving = <String?>{};
 
-  /// The thread you're in that *N more* opened whole, by its key, while
-  /// you're in it (review-threads/p1 A): leaving it, it stands folded under
-  /// N more again.
+  /// The thread you're in that *N more* opened whole, or your pick of it, with
+  /// a reply you haven't read under that (A708), by its key, while you're in it
+  /// (review-threads/p1 A): leaving it, it stands folded under N more again.
   String? _wholeThread;
 
   /// The thread on a PR's review itself that its row in Threads opened, by
@@ -3603,26 +3603,32 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// rest of the way (motion.md, *The review*: landing far down the page
   /// jumps, then glides over the last 120 px); at once under reduced
   /// motion; once the code's view is there.
-  void _goToRow(CodeRowKey key, {double? Function(int index)? under}) {
+  void _goToRow(
+    CodeRowKey key, {
+    double? Function(int index)? under,
+    double? Function(int index)? lands,
+  }) {
     // The phone's cursor marks the line gone to last alone ([_standOn]).
     if (_phone) _cursor.clear();
-    unawaited(_landOn(key, under: under));
+    unawaited(_landOn(key, under: under, lands: lands));
   }
 
   /// [_goToRow]'s landing, a third down; with [under], its row's leading
   /// edge as far down the view as [under] says for it, by its index, as ↑
   /// and ↓ land a change under the bar ([_underTheBar]), however near the
-  /// file's end it stands, in the room past it ([CodeRoomPast]). It lets
+  /// file's end it stands, in the room past it ([CodeRoomPast]); with [lands],
+  /// as far down as that says on each frame of the way ([goToCodeRow]). It lets
   /// go of the row the view held ([_held]).
   Future<void> _landOn(
     CodeRowKey key, {
     double? Function(int index)? under,
+    double? Function(int index)? lands,
   }) async {
     if (!mounted) return;
     if (!_scroll.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _scroll.hasClients) {
-          unawaited(_landOn(key, under: under));
+          unawaited(_landOn(key, under: under, lands: lands));
         }
       });
       return;
@@ -3636,6 +3642,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       key,
       alignment: down == null ? 1 / 3 : 0,
       offset: down ?? 0,
+      lands: lands,
       glide: Motion.of(context).medium,
     );
   }
@@ -6746,14 +6753,70 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     // pile open (A196); on the phone, it opens in the sheet alone.
     if (_pileFileOf(note) case final file?) {
       _movePile(file.path, open: true);
-      return _goToPile(file, again: again);
+      if (found != null) _wholeForNews(found);
+      return _goToPile(file, again: again, lands: _threadLands(note));
     }
     // One whose file left the review stands alone in the code's place.
     if (!_phone && _opensAlone(note)) return;
     final lines = found == null ? null : reviewThreadLinesOf(found, review);
     if (lines == null || review == null) return;
+    _wholeForNews(found!);
     _foldOverCode();
-    _goToLines(lines, again: again, toFile: true, toThread: true);
+    _goToLines(
+      lines,
+      again: again,
+      toFile: true,
+      toThread: true,
+      lands: _threadLands(note),
+    );
+  }
+
+  /// Opens [thread] whole as the code goes to it, where N more folds a reply
+  /// you haven't read, for it to stand in sight (A708; [foldsNewsIn]).
+  void _wholeForNews(ReviewThread thread) {
+    if (_phone || _wholeThread == thread.key || !foldsNewsIn(thread)) return;
+    setState(() => _wholeThread = thread.key);
+  }
+
+  /// How far down the code's view a row over [note]'s thread stands as the
+  /// code goes to that thread, by the row's index (A708; [threadLandsAt]): its
+  /// card whole, or at what's new in it, else at its foot. What's new is what
+  /// was as the go first read it, as its card reads it once it shows. Null
+  /// while its card was never laid out, which lands as any row does; and none
+  /// on the phone, whose threads stand in its sheet.
+  double? Function(int index)? _threadLands(String note) {
+    if (_phone) return null;
+    final id = ('thread', note);
+    Object? news;
+    return (index) {
+      final at = _layout.indexOf(id);
+      final measured = _layout.wholeOf(id);
+      final card = _layout.cardIn(id);
+      if (at == null ||
+          measured == null ||
+          card == null ||
+          !_scroll.hasClients) {
+        return null;
+      }
+      // As tall as it comes to stand, while it glides there from another look.
+      final whole = math.max(
+        measured,
+        card.tall + ReviewThreadInline.cardTop + ReviewThreadInline.cardBottom,
+      );
+      final stands = card.stands;
+      news ??= card.news;
+      final over = _layout.offsetOf(at) - _layout.offsetOf(index);
+      return threadLandsAt(
+            whole,
+            tall: _scroll.position.viewportDimension,
+            under: _layout.metrics.top + _cursor.keptOver,
+            metrics: _layout.metrics,
+            over: over,
+            head: card.headTall,
+            news: stands.where((each) => each.id == news).firstOrNull?.top,
+          ) -
+          over;
+    };
   }
 
   /// Takes the code to the pile of outdated threads at [file]'s foot
@@ -6761,7 +6824,11 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
   /// way, to where they'll stand, and on once they come; else, the code
   /// not showing the file, it shows the file, and [again] goes on once it
   /// does.
-  void _goToPile(ReviewFile file, {required VoidCallback again}) {
+  void _goToPile(
+    ReviewFile file, {
+    required VoidCallback again,
+    double? Function(int index)? lands,
+  }) {
     _onceShown = null;
     _onceRead = null;
     _onceWritten = null;
@@ -6778,7 +6845,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     }
     final pile = pileIdOf(file.path);
     if (_rows.any((row) => row.id == pile)) {
-      return _goToRow(CodeRowOf(pile));
+      return _goToRow(CodeRowOf(pile), lands: lands);
     }
     ref.read(reviewPlaceProvider(widget.page).notifier).showFile(file.path);
     _onceShown = (again: again, read: _reads.begin(#onceShown), file: true);
@@ -6802,6 +6869,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
     required VoidCallback again,
     bool toFile = false,
     bool toThread = false,
+    double? Function(int index)? lands,
   }) {
     _onceShown = null;
     _onceRead = null;
@@ -6824,7 +6892,7 @@ class _ReviewPaneState extends ConsumerState<ReviewPane>
       final to = toThread && !_phone
           ? _rows.lastWhere(shows, orElse: () => row)
           : _rows.firstWhere(shows, orElse: () => row);
-      return _goToRow(CodeRowOf(to.id));
+      return _goToRow(CodeRowOf(to.id), lands: lands);
     }
     final file = review.files
         .where((file) => pathAt(file, lines.side) == lines.file)

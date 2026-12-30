@@ -341,6 +341,13 @@ Future<void> scrollPast(
   await settle(tester);
 }
 
+/// Scrolls the code until [what], in a thread under its lines, stands in the
+/// middle of its view, clear of the card's head that's kept over it.
+Future<void> bringToMiddle(WidgetTester tester, Finder what) async {
+  await Scrollable.ensureVisible(tester.element(what), alignment: .5);
+  await settle(tester);
+}
+
 /// Turns the wheel over the code [code] finds until it went [by] px down,
 /// and lets it settle.
 Future<void> wheelBy(WidgetTester tester, Finder code, double by) async {

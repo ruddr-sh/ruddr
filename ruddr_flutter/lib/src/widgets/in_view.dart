@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// Where a child stands in the view of the lists that scroll it, as
@@ -48,19 +50,23 @@ class ViewShare {
 /// after each frame that's drawn, asks for none, and tells what changed
 /// (L572): [reads] is for as long as something in it is left to see. With
 /// [everyView], its view is where every list that scrolls it up and down
-/// shows at once, as a thread's card's own scroll inside the review's
-/// code's; else the view of the list nearest it.
+/// shows at once, as a page's in another that scrolls it; else the view of the
+/// list nearest it. The outermost of them shows only what's under what stays
+/// over its top, [covered] down it, as a thread's card's head over the review's
+/// code (A708).
 class InView extends StatefulWidget {
   const InView({
     super.key,
     this.reads = true,
     this.everyView = false,
+    this.covered,
     required this.onRead,
     required this.child,
   });
 
   final bool reads;
   final bool everyView;
+  final double Function()? covered;
   final ValueChanged<ViewShare> onRead;
   final Widget child;
 
@@ -160,7 +166,8 @@ class _InViewState extends State<InView> {
     for (final scroll in _scrolls) {
       final list = scroll.context.findRenderObject();
       if (list is! RenderBox || !list.attached || !list.hasSize) continue;
-      final shown = _rectOf(list);
+      final over = scroll == _scrolls.last ? widget.covered?.call() ?? 0 : 0.0;
+      final shown = _rectOf(list, from: math.min(over, list.size.height));
       view = view == null ? shown : view.intersect(shown);
     }
     final stands = ViewShare(child: _rectOf(box), view: view);
@@ -169,10 +176,11 @@ class _InViewState extends State<InView> {
     widget.onRead(stands);
   }
 
-  static Rect _rectOf(RenderBox box) => MatrixUtils.transformRect(
-    box.getTransformTo(null),
-    Offset.zero & box.size,
-  );
+  static Rect _rectOf(RenderBox box, {double from = 0}) =>
+      MatrixUtils.transformRect(
+        box.getTransformTo(null),
+        Rect.fromLTRB(0, from, box.size.width, box.size.height),
+      );
 
   @override
   Widget build(BuildContext context) {

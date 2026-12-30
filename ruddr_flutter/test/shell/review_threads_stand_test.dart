@@ -1,6 +1,5 @@
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:flutter/widgets.dart'
-    show EditableText, ScrollPosition, Scrollable, ScrollableState;
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -91,23 +90,29 @@ String textsIn(WidgetTester tester, Finder card, List<String> texts) {
   return [for (final each in shown) each.text].join('\n');
 }
 
-/// The scroll of the thread's card [card], which holds its entries.
-ScrollPosition cardScrollOf(WidgetTester tester, Finder card) => tester
-    .state<ScrollableState>(
-      find.descendant(of: card, matching: find.byType(Scrollable)).first,
-    )
-    .position;
+/// Takes the review's code to the start of [card], which stands taller than its
+/// view, its head at the view's top, and waits out what that moves.
+Future<void> takeCodeToStart(WidgetTester tester, Finder card) => _takeCodeBy(
+  tester,
+  () => tester.getRect(card).top - tester.getRect(reviewCodeView).top,
+);
 
-/// Takes the scroll of [card] to [at], and waits out what that moves.
-Future<void> scrollCardTo(
-  WidgetTester tester,
-  Finder card,
-  double Function(ScrollPosition scroll) at,
-) async {
-  final scroll = cardScrollOf(tester, card);
-  scroll.jumpTo(at(scroll));
-  await tester.pump();
-  await letPageSettle(tester);
+/// Takes the review's code to the foot of [card], over the pill, and waits out
+/// what that moves.
+Future<void> takeCodeToCardFoot(WidgetTester tester, Finder card) =>
+    _takeCodeBy(
+      tester,
+      () => tester.getRect(card).bottom - tester.getRect(reviewPill).top,
+    );
+
+/// Scrolls the code by as much as [off] says it stands off, again once what
+/// came into its view is laid out.
+Future<void> _takeCodeBy(WidgetTester tester, double Function() off) async {
+  for (var pass = 0; pass < 3; pass++) {
+    final scroll = codeScrollOf(tester);
+    scroll.jumpTo(scroll.pixels + off());
+    await letPageSettle(tester);
+  }
 }
 
 /// The words of each of [entries], one line each.
@@ -927,7 +932,7 @@ void main() {
   );
 
   group(
-    "Given the review given the window, your note on lines 42 to 43 in words longer than its card holds, and its agent's reply, read, its thread opened from its row in Threads, then left with Escape,",
+    "Given the review given the window, your note on lines 42 to 43 in words longer than the code's view holds, and its agent's reply, read, its thread opened from its row in Threads, then left with Escape,",
     () {
       late FakeBackend backend;
 
@@ -939,7 +944,7 @@ void main() {
             id: 'n1',
             note: 'n1',
             words: List.filled(
-              80,
+              160,
               'The picker keeps the model you pick until you pick another.',
             ).join(' '),
             path: ReviewPage.note.path,
@@ -965,20 +970,16 @@ void main() {
       }
 
       testWidgets(
-        "when its card is scrolled to its start, and its agent's next reply comes, "
-        'then none of its thread is read, the reply under what its card shows.',
+        "when the code is scrolled to its card's start, and its agent's next reply comes, "
+        "then none of its thread is read, the reply under the code's view.",
         (tester) async {
           await standOutOfIt(tester);
 
-          await scrollCardTo(tester, card42, (scroll) => 0);
+          await takeCodeToStart(tester, card42);
           backend.replyInPageNote(ReviewPage.id, 'n1', 'Kept once, in v2.');
           await letPageSettle(tester);
 
-          final shows = tester.getRect(
-            find
-                .descendant(of: card42, matching: find.byType(Scrollable))
-                .first,
-          );
+          final shows = tester.getRect(reviewCodeView);
           expect(
             (
               reads: readsOf(backend),
@@ -996,19 +997,15 @@ void main() {
       );
 
       testWidgets(
-        "when its card is scrolled to its start, its agent's next reply comes, and its card is scrolled back to its foot, "
+        "when the code is scrolled to its card's start, its agent's next reply comes, and the code is scrolled on to the card's foot, "
         "then your note's thread is read.",
         (tester) async {
           await standOutOfIt(tester);
-          await scrollCardTo(tester, card42, (scroll) => 0);
+          await takeCodeToStart(tester, card42);
           backend.replyInPageNote(ReviewPage.id, 'n1', 'Kept once, in v2.');
           await letPageSettle(tester);
 
-          await scrollCardTo(
-            tester,
-            card42,
-            (scroll) => scroll.maxScrollExtent,
-          );
+          await takeCodeToCardFoot(tester, card42);
 
           expect(readsOf(backend), ReviewPage.note.id!);
         },
@@ -1052,7 +1049,7 @@ void main() {
   );
 
   group(
-    "Given PR #212's review given the window, and your question in tvaldez's thread on GitHub on the picker's lines 42 to 43, in words longer than its card holds,",
+    "Given PR #212's review given the window, and your question in tvaldez's thread on GitHub on the picker's lines 42 to 43, in words longer than the code's view holds,",
     () {
       late FakeBackend backend;
 
@@ -1065,7 +1062,7 @@ void main() {
               id: 'n4',
               note: 'n4',
               words: List.filled(
-                80,
+                160,
                 'Why return before keeping the model you picked?',
               ).join(' '),
               path: '${ReviewPage.picker}:42-43',
@@ -1076,14 +1073,14 @@ void main() {
       );
 
       testWidgets(
-        "when its card is scrolled to its foot, and its agent drafts a comment there, which the server marks as words you haven't read, "
-        "then none of its thread is read, the draft above what its card shows, under tvaldez's comment (gh-reply/p1 A).",
+        "when the code is scrolled to its card's foot, and its agent drafts a comment there, which the server marks as words you haven't read, "
+        "then none of its thread is read, the draft above the code's view, under tvaldez's comment (gh-reply/p1 A).",
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
 
-          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+          await takeCodeToCardFoot(tester, card);
           agentDrafts(
             backend,
             'n4',
@@ -1091,9 +1088,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          final shows = tester.getRect(
-            find.descendant(of: card, matching: find.byType(Scrollable)).first,
-          );
+          final shows = tester.getRect(reviewCodeView);
           expect(
             (
               reads: readsOf(backend),
@@ -1109,13 +1104,13 @@ void main() {
       );
 
       testWidgets(
-        "when its card is scrolled to its foot, its agent drafts a comment there, which the server marks as words you haven't read, and its card is scrolled back to its start, "
+        "when the code is scrolled to its card's foot, its agent drafts a comment there, which the server marks as words you haven't read, and the code is scrolled back to the card's start, "
         'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
-          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+          await takeCodeToCardFoot(tester, card);
           agentDrafts(
             backend,
             'n4',
@@ -1123,20 +1118,20 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await scrollCardTo(tester, card, (scroll) => 0);
+          await takeCodeToStart(tester, card);
 
           expect(readsOf(backend), 'n4');
         },
       );
 
       testWidgets(
-        "when its card is scrolled to its foot, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and its card is scrolled back to its start, "
+        "when the code is scrolled to its card's foot, its agent drafts a comment there and then another in its place, each marked as words you haven't read, and the code is scrolled back to the card's start, "
         'then its thread is read (gh-reply/p1 A).',
         (tester) async {
           await startWithReview(tester, backend);
           await openReviewOnFile(tester, 'picker.dart');
           final card = inReviewCode(find.byType(GitHubThreadCard));
-          await scrollCardTo(tester, card, (scroll) => scroll.maxScrollExtent);
+          await takeCodeToCardFoot(tester, card);
           agentDrafts(
             backend,
             'n4',
@@ -1150,7 +1145,7 @@ void main() {
           );
           await letPageSettle(tester);
 
-          await scrollCardTo(tester, card, (scroll) => 0);
+          await takeCodeToStart(tester, card);
 
           expect(readsOf(backend), 'n4');
         },

@@ -404,6 +404,7 @@ class GitHubThreadCard extends HookConsumerWidget {
           onMore: onMore,
           // Open, it stands under a review's lines alone (review-threads/p1 A).
           openRoom: 1,
+          news: note == null ? const {} : _newsIn(note, draft: draft),
           before: [?quote],
           entries: [
             ..._gitHubCommentsOf(ref, page, thread),

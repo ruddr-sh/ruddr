@@ -1360,7 +1360,10 @@ class _NoteField extends ConsumerWidget {
       project: comments ? project : null,
       child: MessageBox(
         draft: key,
-        look: BoxLook.card,
+        look: BoxLook.card.carriedIn(
+          context,
+          foot: composes ? DraftInPlace.footHeight : 0,
+        ),
         send: composes ? BoxSend.none : BoxSend.whileWritten,
         growsUp: false,
         typeIn: ask,

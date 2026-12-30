@@ -102,6 +102,24 @@ void main() {
     });
 
     testWidgets(
+      'and the lines over it read, all of it in sight, the code back at mooring 52 in one go from mooring 78, '
+      'when its agent replies in three paragraphs, '
+      'then mooring 53 stands where it stood in every frame.',
+      (tester) async {
+        await openMoorings(tester, backend, tall: 900);
+        await readLineAt(tester, reviewCode, mooring(52), under: -5);
+        await readLineAt(tester, reviewCode, mooring(78), under: -5);
+        await readLineAt(tester, reviewCode, mooring(52), under: -5);
+        final stood = topOf(tester, codeLine(mooring(53)));
+
+        await agentReplies(tester, backend, 'n1', long: 3);
+        final tops = await topsOf(tester, codeLine(mooring(53)));
+
+        expect(tops, allAt(stood));
+      },
+    );
+
+    testWidgets(
       'and the pointer at rest on mooring 62 under it, all of it in sight, '
       'when its agent replies in three paragraphs, '
       'then mooring 62 stands where it stood in every frame.',
@@ -118,9 +136,12 @@ void main() {
       },
     );
 
+    Finder inNote(Finder finder) =>
+        find.descendant(of: noteCardOf('n1'), matching: finder).first;
+
     testWidgets('and the pointer at rest on its card, over the lines in sight, '
         'when its agent replies in three paragraphs, '
-        "then its card's head stands where it stood in every frame.", (
+        "then the reply's first line stands in the code's view (A708).", (
       tester,
     ) async {
       await openMoorings(tester, backend);
@@ -129,12 +150,14 @@ void main() {
         tester,
         tester.getTopLeft(reviewCodeView) + const Offset(200, 40),
       );
-      final stood = topOf(tester, noteCardOf('n1'));
 
       await agentReplies(tester, backend, 'n1', long: 3);
-      final tops = await topsOf(tester, noteCardOf('n1'));
+      await settle(tester);
 
-      expect(tops, allAt(stood));
+      expect(
+        topOf(tester, inNote(find.textContaining('Reply, 1:'))),
+        greaterThanOrEqualTo(tester.getRect(reviewCodeView).top),
+      );
     });
   });
 

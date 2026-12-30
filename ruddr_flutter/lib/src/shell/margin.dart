@@ -34,6 +34,7 @@ import '../widgets/unread_dot.dart';
 import '../widgets/wheel_glide.dart';
 import '../widgets/whole_pixels.dart';
 import '../widgets/width_builder.dart';
+import 'card_in_code.dart';
 import 'chat_draws.dart' show drawnOf, useDrawn;
 import 'composer.dart' show BoxInRoom;
 import 'decision_view.dart' show BackButtonGhost;
@@ -1819,9 +1820,12 @@ class MarginThreadCard extends HookWidget {
 /// draft for GitHub (review-threads/p1 A); and takes at most
 /// [openRoom] of the room the margin gives it, half, so that it stands under
 /// its group's head rather than in a pile, its head and box in sight
-/// (L171); all of it under a review's lines, where it stands alone
-/// (review-threads/p1 A); on the phone's screen, which scrolls, it is as
-/// tall as it is. What stands [live] while
+/// (L171); all of it where it stands alone; on the phone's screen, which scrolls, it
+/// is as tall as it is. Under a review's lines ([CardInCode]; A708), where the
+/// code scrolls, it's as tall as what it shows too, with no scroll, bar or To
+/// the latest of its own: its head stays in sight as one taller than the
+/// code's room passes ([HeadInSight]), and the code goes to what's new in it,
+/// each block of it that [news] names. What stands [live] while
 /// its agent works on a turn run in its thread stands under its last
 /// entry, never folded or counted among them (the coordinator, A227); its
 /// view tells [onAway] whether it stands away from its foot, where that
@@ -1856,6 +1860,7 @@ class ThreadCardBody extends StatelessWidget {
     this.toFoot,
     this.onToFoot,
     this.openRoom = .5,
+    this.news = const {},
   });
 
   final Widget head;
@@ -1900,6 +1905,10 @@ class ThreadCardBody extends StatelessWidget {
   final int? toFoot;
   final ValueChanged<int>? onToFoot;
   final double openRoom;
+
+  /// The blocks of it you haven't read, by their keys, which the code goes to
+  /// as it opens under a review's lines.
+  final Set<Key> news;
 
   /// A chat's thread's card's (page 11's `.tc`).
   static const threadPadding = EdgeInsets.fromLTRB(12, 10, 12, 12);
@@ -1974,6 +1983,109 @@ class ThreadCardBody extends StatelessWidget {
         child: head,
       ),
     );
+    // It rests on its newest entry as the chat does, so that what comes at
+    // its foot opens there (motion.md, *The thread*).
+    final thread = RestsOnFoot(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Where it stands, and goes, at once, as the face where a chat's
+          // older history will come does: [over] draws it leaving (design
+          // page 57, 3).
+          if (above case final above?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: gap),
+              child: above,
+            ),
+          GlideColumn(
+            gap: gap,
+            still: true,
+            children: [...shown, ...live, ?band],
+          ),
+        ],
+      ),
+    );
+    final around = EdgeInsets.fromLTRB(left, gap, right, gap);
+    final code = CardInCode.maybeOf(context);
+    final under = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // A peek's box waits for a click into its card, then opens in under
+        // its thread (patches/c6, rule 2; L127). It takes the lines that
+        // what stands round it leaves (L647).
+        Flexible(
+          child: Fold(
+            fades: true,
+            child: box == null
+                ? null
+                : Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      left,
+                      0,
+                      right,
+                      foot == null ? last : gap,
+                    ),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: Palette.of(context).ink),
+                      child: BoxInRoom(child: box),
+                    ),
+                  ),
+          ),
+        ),
+        if (foot != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(left, 0, right, last),
+            child: foot,
+          ),
+        // Its foot's room, what the gap after its last part leaves of it.
+        SizedBox(height: math.max(0, bottom - gap)),
+      ],
+    );
+    if (code != null) {
+      return _FootAsked(
+        asked: toFoot,
+        onServed: onToFoot,
+        child: HeadInSight(
+          code: code,
+          line: Palette.of(context).line,
+          said: {for (final entry in entries) ?entry.key},
+          news: news,
+          head: RepaintBoundary(
+            child: ColoredBox(
+              color: Palette.of(context).page,
+              child: HeadClicks(
+                onHead: switch (onHead) {
+                  final onHead? => () {
+                    code.onFold();
+                    onHead();
+                  },
+                  null => null,
+                },
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(left, top, right, 0),
+                  child: head,
+                ),
+              ),
+            ),
+          ),
+          rest: RepaintBoundary(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _Over(
+                  over: over,
+                  child: Padding(padding: around, child: thread),
+                ),
+                under,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final body = GiveWay(
       fills: false,
       top: box == null ? heading : ThreadKeyboard(child: heading),
@@ -1987,67 +2099,11 @@ class ThreadCardBody extends StatelessWidget {
           toFoot: toFoot,
           onToFoot: onToFoot,
           onAway: onAway,
-          padding: EdgeInsets.fromLTRB(left, gap, right, gap),
-          // It rests on its newest entry as the chat does, so that what
-          // comes at its foot opens there (motion.md, *The thread*).
-          child: RestsOnFoot(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Where it stands, and goes, at once, as the face
-                // where a chat's older history will come does: [over]
-                // draws it leaving (design page 57, 3).
-                if (above case final above?)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: gap),
-                    child: above,
-                  ),
-                GlideColumn(
-                  gap: gap,
-                  still: true,
-                  children: [...shown, ...live, ?band],
-                ),
-              ],
-            ),
-          ),
+          padding: around,
+          child: thread,
         ),
       ),
-      foot: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // A peek's box waits for a click into its card, then opens in under
-          // its thread (patches/c6, rule 2; L127). It takes the lines that
-          // what stands round it leaves (L647).
-          Flexible(
-            child: Fold(
-              fades: true,
-              child: box == null
-                  ? null
-                  : Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        left,
-                        0,
-                        right,
-                        foot == null ? last : gap,
-                      ),
-                      child: DefaultTextStyle.merge(
-                        style: TextStyle(color: Palette.of(context).ink),
-                        child: BoxInRoom(child: box),
-                      ),
-                    ),
-            ),
-          ),
-          if (foot != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(left, 0, right, last),
-              child: foot,
-            ),
-          // Its foot's room, what the gap after its last part leaves of it.
-          SizedBox(height: math.max(0, bottom - gap)),
-        ],
-      ),
+      foot: under,
     );
     if (whole) return body;
     return LayoutBuilder(
@@ -2056,6 +2112,34 @@ class ThreadCardBody extends StatelessWidget {
         child: body,
       ),
     );
+  }
+}
+
+/// [child], a card under a review's lines, whose place the code goes to: an
+/// ask that it bring its newest reply into sight, [asked], comes with that go
+/// ([ThreadCardBody.toFoot]), so it's served as the card shows.
+class _FootAsked extends HookWidget {
+  const _FootAsked({
+    required this.asked,
+    required this.onServed,
+    required this.child,
+  });
+
+  final int? asked;
+  final ValueChanged<int>? onServed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final asked = this.asked;
+    useEffect(() {
+      if (asked == null) return null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) onServed?.call(asked);
+      });
+      return null;
+    }, [asked]);
+    return child;
   }
 }
 

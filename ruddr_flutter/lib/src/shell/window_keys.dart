@@ -500,6 +500,19 @@ bool boxHasCursor() =>
         ?.findAncestorWidgetOfExactType<EditableText>() !=
     null;
 
+/// The line your caret is on, in the field that has it; null while you write
+/// in none, or before it has a caret.
+({RenderBox field, Rect line})? caretLine() {
+  final field = FocusManager.instance.primaryFocus?.context
+      ?.findAncestorStateOfType<EditableTextState>()
+      ?.renderEditable;
+  final selection = field?.selection;
+  if (field == null || !field.hasSize || selection == null) return null;
+  return selection.isValid
+      ? (field: field, line: field.getLocalRectForCaret(selection.extent))
+      : null;
+}
+
 /// Does what Ctrl+` does in the window ([Keys.terminal]): from the chat it
 /// shows, opens its agent's live terminal, as Agent's terminal in its menu
 /// does (A124); from that terminal's view, with the keys anywhere but in

@@ -338,6 +338,31 @@ int? codeRowShowing(List<CodeRow> rows, CodeLines line) {
   return over;
 }
 
+/// How far down a view [tall] a thread's card under its lines stands as the
+/// code goes to it, its row [whole] tall (A708), never under what covers the
+/// view's top, [under], nor its [foot]: whole, with its lines over it, the
+/// last of them a third down as every landing, or higher for its foot to show,
+/// as many of the [over] between that line and it as fit. One taller than the
+/// room [threadRoomIn] gives, at the first new words it holds, [news] down it,
+/// under its head, [head] tall, kept over them; with none, at its foot.
+double threadLandsAt(
+  double whole, {
+  required double tall,
+  required double under,
+  required CodeMetrics metrics,
+  required double over,
+  required double head,
+  required double? news,
+}) {
+  final foot = metrics.foot;
+  if (whole <= threadRoomIn(tall, metrics)) {
+    final lines = over + whole + foot <= tall - under ? over : metrics.line;
+    return lines + cardLandsAt(lines + whole + foot, tall: tall, under: under);
+  }
+  if (news != null) return math.min(under, under + head - news);
+  return tall - foot - whole;
+}
+
 /// How far down a view [tall] a card [height] tall is brought to stand
 /// whole: a third down, as every landing, or higher, for its foot to show,
 /// never under what covers the view's top, [under].

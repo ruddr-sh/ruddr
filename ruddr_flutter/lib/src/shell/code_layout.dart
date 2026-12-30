@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import '../model/review.dart' show ReviewChange, ReviewFile, ReviewLineKind;
 import '../theme/motion.dart';
 import '../widgets/opens_in_sight.dart';
+import '../widgets/still_list.dart' show StillStood;
 import '../widgets/still_read.dart';
 import '../widgets/wheel_glide.dart' show WheelGlidePosition;
 import 'code_wrap.dart';
@@ -33,7 +34,9 @@ import 'review_code.dart';
 // from here ([CodeLayout.inView]), its tip's, its clicks', its jumps' and
 // what keeps a row still, so that what's drawn is what it places; but for
 // a thread's card, which is measured as it's laid out, the rows under it
-// standing again once the frame is drawn.
+// standing again once the frame is drawn. A card taller than the view has no
+// scroll of its own (A708): its blocks stand still under what you read as rows
+// do.
 
 /// The rows a pane of code shows and where they stand: those laid out with
 /// [lay], their places worked out once, each line as many rows tall as its
@@ -57,16 +60,54 @@ typedef CodeLanding = ({Object row, double share, int wrapped});
 /// ([CodeLayout.offsetOf]), and how [tall]; where the code started down its
 /// scroll, [start] ([CodeLayout.startsAt]), where the scroll stood,
 /// [pixels], and its view, [view] tall; how many rows of lines on their way
-/// stood then, [coming]; and whether some of them were moving, [moves].
+/// stood then, [coming]; and whether some of them were moving, [moves]. Of the
+/// threads among them that stood open, each card by its row's index, [cards],
+/// with its blocks as they stood.
 typedef CodeStood = ({
   List<CodeRow> rows,
   List<({int at, double top, double tall})> laid,
+  Map<int, ({CodeCard card, List<StillStood> blocks})> cards,
   double start,
   double pixels,
   double view,
   int coming,
   bool moves,
 });
+
+/// A thread's card open under its lines, as its row holds it (A708): what the
+/// code's rows read of it, to keep what you read in it still and to go to
+/// what's new in it.
+abstract interface class CodeCard {
+  /// What its box at its foot is known by among its blocks: all that stands
+  /// under its thread.
+  static const Object box = ('box', null);
+
+  /// Its blocks, each where it stands down its row, from the first down, its
+  /// [box] last, as they were last laid out.
+  List<StillStood> get stands;
+
+  /// The block your cursor is in, its [box] or a draft you edit in its place;
+  /// null for none of it.
+  Object? get written;
+
+  /// How tall it stands with all it shows.
+  double get tall;
+
+  /// How tall its head is; and how far down its row that reaches while it's
+  /// kept in sight over what the card shows, 0 while it stands at its top.
+  double get headTall;
+  double get headFoot;
+
+  /// The first of its blocks you haven't read; null for none.
+  Object? get news;
+
+  /// Whether its block [id] is a message of its thread.
+  bool says(Object id);
+
+  /// How far down its row what you write in, where [field] is, ends: the block
+  /// it's in, as a draft you edit in its place; null for its box at its foot.
+  double? footOf(RenderObject field);
+}
 
 /// The room what a line says at its end takes past its text, in a line's
 /// own pixels (A150, S201): show diff's or hide diff's, [diff], and the
@@ -329,13 +370,34 @@ class CodeLayout extends ChangeNotifier {
   /// were last laid out ([stood]): its index among those rows. As a new
   /// note's box opens, the line it's on, whatever the pointer rests on: it's
   /// what you're about to write about. Null for none.
-  int? staysAt(double pixels) {
+  int? staysAt(double pixels) => _staying(pixels)?.at;
+
+  /// The row that stays ([staysAt]), and of a thread open under its lines,
+  /// which can stand taller than the view, the block of its card that does, by
+  /// its id: null for the row itself (A708).
+  ({int at, Object? block})? _staying(double pixels) {
     final stood = this.stood;
     if (stood == null) return null;
-    final (:rows, :laid, :start, pixels: was, :view, coming: _, :moves) = stood;
-    if ((pixels - was).abs() > precisionErrorTolerance) reading.scrolled();
+    final (
+      :rows,
+      :laid,
+      :cards,
+      :start,
+      pixels: was,
+      :view,
+      coming: _,
+      :moves,
+    ) = stood;
+    final scrolled = (pixels - was).abs() > precisionErrorTolerance;
+    if (scrolled) {
+      reading.scrolled();
+      _came = null;
+    }
     final down = pixels - start;
-    if (_notedAs(stood, down) case final noted?) return noted;
+    if (_notedAs(stood, down) case final noted?) {
+      return (at: noted, block: null);
+    }
+    if (_writtenAt(stood, down) case final written?) return written;
     final atTop = down <= _metrics.top;
     // Where still bars fill the view's top and their lines come, the line in
     // the place of the top one stays, however many rows it wraps into.
@@ -343,18 +405,35 @@ class CodeLayout extends ChangeNotifier {
     final top = laid.where((each) => each.top + each.tall > first).firstOrNull;
     final cameAtTop =
         top != null && rows[top.at] is CodeComing && _coming != stood.coming;
+    // Once you jumped up past the rows laid out until then, those still in
+    // sight are the ones down the view: what you read is over them, and known
+    // once it's laid out. Only what the pointer rests on is among them.
+    final reaches =
+        !scrolled ||
+        laid.isEmpty ||
+        laid.first.at == 0 ||
+        laid.first.top <= first;
     final stays = reading.stays(
       [
         // One growing open from nothing among them, as the first line of the
         // fold you click does, which stays as it grows.
         for (final (:at, :top, :tall) in laid)
-          if (tall > 0 || moves)
+          if (reaches && (tall > 0 || moves)) ...[
             (
               what: rows[at].id,
               top: top - down,
               foot: top + tall - down,
               leaves: cameAtTop || _leaves(rows, at),
             ),
+            if (cards[at] case (card: _, :final blocks) when !_folds(rows, at))
+              for (final block in blocks)
+                (
+                  what: (row: rows[at].id, block: block.id),
+                  top: top + block.top - down,
+                  foot: top + block.foot - down,
+                  leaves: block.leaves,
+                ),
+          ],
       ],
       from: keptOver,
       to: view,
@@ -364,9 +443,16 @@ class CodeLayout extends ChangeNotifier {
     );
     if (stays == null) {
       // With no row in sight to read, what takes the top one's place.
-      return atTop || top == null || top.top >= down + view ? null : top.at;
+      return !reaches || atTop || top == null || top.top >= down + view
+          ? null
+          : (at: top.at, block: null);
     }
-    return laid.where((each) => rows[each.at].id == stays).firstOrNull?.at;
+    final (row, block) = switch (stays) {
+      (:final Object row, :final Object block) => (row, block),
+      _ => (stays, null),
+    };
+    final at = laid.where((each) => rows[each.at].id == row).firstOrNull?.at;
+    return at == null ? null : (at: at, block: block);
   }
 
   /// The line a new note's box opens under ([CodeThread]), its index among
@@ -391,19 +477,63 @@ class CodeLayout extends ChangeNotifier {
     return line;
   }
 
+  /// What you write in, in sight as the rows [stood], the view [down] them: a
+  /// thread's index among them, and its card's box, or the draft of it you
+  /// edit. It stays where it stands, whatever comes over it and wherever the
+  /// pointer rests (A708). Null for none.
+  ({int at, Object block})? _writtenAt(CodeStood stood, double down) {
+    for (final (:at, :top, tall: _) in stood.laid) {
+      final (:card, :blocks) = stood.cards[at] ?? (card: null, blocks: null);
+      final written = card?.written;
+      if (written == null || _folds(stood.rows, at)) continue;
+      final block = blocks!.where((each) => each.id == written).firstOrNull;
+      final inSight =
+          block != null &&
+          top + block.foot - down > keptOver &&
+          top + block.top - down < stood.view;
+      return inSight ? (at: at, block: written) : null;
+    }
+    return null;
+  }
+
+  /// Whether row [at] of [was], the rows as they stood, shows a thread that
+  /// folds into its line now, what its card holds going with it.
+  bool _folds(List<CodeRow> was, int at) {
+    final now = indexOf(was[at].id);
+    return switch (now == null ? null : _rows[now]) {
+      CodeThread(:final growth) =>
+        growth.isDismissed || growth is CodeMotion && growth.falls,
+      _ => false,
+    };
+  }
+
   /// The row you read ([staysAt]) among its rows as they stand; null for
   /// none, as at the code's top, or once they were laid out anew.
   int? readAt(double pixels) =>
       identical(stood?.rows, _rows) ? staysAt(pixels) : null;
 
-  /// The row that stood at [on], down the view [pixels] down its scroll;
-  /// null under what's kept over the rows, and past them.
+  /// The row that stood at [on], down the view [pixels] down its scroll, or
+  /// the block of a thread's card there ([_staying]); null under what's kept
+  /// over the rows, and past them.
   Object? _stoodUnder(Offset on, double pixels) {
     final stood = this.stood;
     if (stood == null || on.dy < keptOver || on.dy >= stood.view) return null;
     final down = pixels - stood.start + on.dy;
     for (final (:at, :top, :tall) in stood.laid) {
-      if (down >= top && down < top + tall) return stood.rows[at].id;
+      if (down < top || down >= top + tall) continue;
+      final row = stood.rows[at].id;
+      final within = down - top;
+      if (stood.cards[at] case (
+        :final card,
+        :final blocks,
+      ) when within >= card.headFoot && !_folds(stood.rows, at)) {
+        for (final block in blocks) {
+          if (within >= block.top && within < block.foot) {
+            return (row: row, block: block.id);
+          }
+        }
+      }
+      return row;
     }
     return null;
   }
@@ -620,11 +750,54 @@ class CodeLayout extends ChangeNotifier {
   final _cards = <Object, double>{};
   bool _measuring = false;
 
+  /// The cards its threads show, by their rows' ids, the one that came last
+  /// last, as one going from a look to another draws both for a while (A708).
+  final _standing = <Object, List<CodeCard>>{};
+
+  void cardStands(Object id, CodeCard card) => (_standing[id] ??= []).add(card);
+
+  void cardGone(Object id, CodeCard card) {
+    final cards = _standing[id]?..remove(card);
+    if (cards?.isEmpty ?? false) _standing.remove(id);
+  }
+
+  /// The card of the thread its row [id] names shows; null while it shows
+  /// none, folded or never laid out.
+  CodeCard? cardIn(Object id) => _standing[id]?.lastOrNull;
+
+  /// How tall the thread its row [id] names stands open, as last measured
+  /// ([measured]); null before.
+  double? wholeOf(Object id) => _cards[id];
+
+  /// The card row [index] shows while its thread stands open, neither opening
+  /// nor folding.
+  CodeCard? _openAt(int index) => switch (_rows[index]) {
+    CodeThread(:final id, :final growth, :final shown)
+        when growth.isCompleted && shown.isCompleted =>
+      cardIn(id),
+    _ => null,
+  };
+
+  /// The block that stays of the card the row [id] names shows, as its rows
+  /// are laid out ([_staying]); null for none of it.
+  Object? staysIn(Object id) => _readIn?.row == id ? _readIn?.block : null;
+  ({Object row, Object? block})? _readIn;
+
+  /// The first of what came in a card whose foot the view follows
+  /// ([_footBy]), until you scroll.
+  ({Object row, Object block})? _came;
+
   /// How many times a thread's card was laid out taller or shorter than it
   /// stood ([measured]): what the code's rows read to lay themselves out
   /// again in the same frame ([CodeRowsSliver]).
   int get cardsMeasured => _cardsMeasured;
   int _cardsMeasured = 0;
+
+  /// What a card shows came to stand taller or shorter, which moves its blocks
+  /// though the card itself may glide there a frame behind them: the rows are
+  /// laid out again in the same frame for the block that stays ([staysBy]), as
+  /// for a card [measured] anew.
+  void blocksMoved() => _cardsMeasured++;
 
   /// The thread inline named [id] stands [whole] tall open, as its card was
   /// laid out ([CodeThreadBox]): it stands so at once, and the rows under it
@@ -1306,36 +1479,52 @@ class CodeLayout extends ChangeNotifier {
 
   /// How far the view goes, [pixels] down its scroll, for the row that
   /// stays ([staysAt]) to stand where it stood, whatever the rows over it
-  /// became; null for none. A row that starts over the view and shrinks
+  /// became, or the block of a thread's card that does, whatever came or went
+  /// round it (A708), and then on, for the foot of the card you read in, that
+  /// stood in sight, to do so still as a reply grows it ([_footBy]); null for
+  /// none. A row that starts over the view and shrinks
   /// keeps its last line in sight, as a thread folding into its own.
   /// Never over the scroll's start, [least], but as lines on their way
   /// come, which stand where they'll stand from the start (review.md,
   /// *Round 5*'s *Loading*).
   double? staysBy(double pixels, {required double least}) {
     final stood = this.stood;
-    final at = staysAt(pixels);
-    if (stood == null || at == null) return null;
-    final was = stood.laid.firstWhere((each) => each.at == at);
-    final now = _nowAt(stood.rows, at);
-    _stayed = true;
-    var by = now.top - was.top;
-    if ((by != 0 || _moves) && now.at < _rows.length) {
-      reading.keeps(_rows[now.at].id);
-    }
-    final over = keptOver + pixels - stood.start - was.top;
-    if (over > 0 && now.tall < was.tall) {
-      final shown = math.min(was.tall - over, math.min(now.tall, _lastShown));
-      by -= math.max(0, over + shown - now.tall);
-    }
+    if (stood == null) return null;
+    final staying = _staying(pixels);
+    _readIn = staying == null
+        ? null
+        : (row: stood.rows[staying.at].id, block: staying.block);
+    final read = staying == null
+        ? null
+        : _blockBy(stood, staying.at, staying.block) ??
+              _rowBy(stood, staying.at, pixels);
+    var by = read?.by ?? 0;
     if (by < 0 && _coming == stood.coming) {
       by = math.max(by, math.min(0, least - pixels));
+    }
+    if (read == null) return null;
+    final (:at, :block) = staying!;
+    if (block == null || block != stood.cards[at]?.card.written) {
+      by = block == CodeCard.box
+          ? math.max(
+              _boxBy(stood, at, pixels, by),
+              math.min(by, math.min(0, least - pixels)),
+            )
+          : by + _footBy(stood, at, pixels + by);
     }
     if (by != 0) {
       // Where it stands once the view has gone as far, for the layout that
       // comes after.
+      final at = read.at;
+      final there = at < _rows.length;
       this.stood = (
         rows: _rows,
-        laid: [if (now.at < _rows.length) now],
+        laid: [if (there) (at: at, top: offsetOf(at), tall: heightAt(at))],
+        cards: {
+          if (there)
+            if (_openAt(at) case final card?)
+              at: (card: card, blocks: card.stands),
+        },
         start: startsAt,
         pixels: pixels + by,
         view: stood.view,
@@ -1344,6 +1533,148 @@ class CodeLayout extends ChangeNotifier {
       );
     }
     return by;
+  }
+
+  /// How far row [at] of the rows as they [stood] moved since, the view
+  /// [pixels] down its scroll, and its index now ([staysBy]).
+  ({double by, int at}) _rowBy(CodeStood stood, int at, double pixels) {
+    final was = stood.laid.firstWhere((each) => each.at == at);
+    final now = _nowAt(stood.rows, at);
+    _stayed = true;
+    var by = now.top - was.top;
+    // Until you scroll, though nothing moved it yet: what comes grows a tick at
+    // a time, and can stand whole in sight before it.
+    if (now.at < _rows.length) reading.keeps(_rows[now.at].id);
+    final over = keptOver + pixels - stood.start - was.top;
+    if (over > 0 && now.tall < was.tall) {
+      final shown = math.min(was.tall - over, math.min(now.tall, _lastShown));
+      by -= math.max(0, over + shown - now.tall);
+    }
+    return (by: by, at: now.at);
+  }
+
+  /// How far [block] of the card row [at] showed as the rows [stood] moved
+  /// since, or what took its place, under the last block over it that still
+  /// stands; and the row's index now. Null for no block of it, or once its
+  /// thread folds, whose row stays then ([_rowBy]).
+  ({double by, int at})? _blockBy(CodeStood stood, int at, Object? block) {
+    final before = stood.cards[at]?.blocks;
+    final index = indexOf(stood.rows[at].id);
+    if (block == null || before == null || index == null) return null;
+    final now = _openAt(index)?.stands;
+    final was = before.indexWhere((each) => each.id == block);
+    if (now == null || was < 0) return null;
+    ({Object id, double top})? stands;
+    if (now.where((each) => each.id == block).firstOrNull case final still?) {
+      stands = (id: block, top: still.top);
+    } else {
+      for (var over = was - 1; over >= 0 && stands == null; over--) {
+        final last = now.indexWhere((each) => each.id == before[over].id);
+        if (last < 0) continue;
+        stands = last + 1 < now.length
+            ? (id: now[last + 1].id, top: now[last + 1].top)
+            : (id: now[last].id, top: now[last].foot);
+      }
+    }
+    if (stands == null) return null;
+    _stayed = true;
+    final row = stood.laid.firstWhere((each) => each.at == at);
+    final by = offsetOf(index) + stands.top - row.top - before[was].top;
+    reading.keeps((row: _rows[index].id, block: stands.id));
+    return (by: by, at: index);
+  }
+
+  /// How much further the view goes, [pixels] down its scroll, for the foot of
+  /// the card row [at] showed, which stood in sight as the rows [stood], to do
+  /// so still as what comes at its thread's end grows it (A708), but never so
+  /// far that the first line of what came leaves the view, under the card's
+  /// head. None for a row that shows no card, as a line you read, which stays
+  /// (A575). What you open in it, as N more, shows another of its looks, whose
+  /// foot it leaves; and what you write in its box, which grows that alone, is
+  /// followed by the box itself ([BoxesCarried]), as in a draft you edit.
+  double _footBy(CodeStood stood, int at, double pixels) {
+    final was = stood.cards[at];
+    final index = was == null ? null : indexOf(stood.rows[at].id);
+    final card = index == null ? null : _openAt(index);
+    if (was == null || index == null || !identical(card, was.card)) return 0;
+    final tall = stood.laid.firstWhere((each) => each.at == at).tall;
+    if (heightAt(index) <= tall ||
+        card!.stands.last.top <= was.blocks.last.top ||
+        !_footStood(stood, at)) {
+      return 0;
+    }
+    final starts = offsetOf(index) - (pixels - startsAt);
+    final over =
+        starts +
+        heightAt(index) -
+        math.max(_footAt(stood, at), stood.view - _metrics.foot);
+    if (over <= 0) return 0;
+    final held = card.stands.where((each) => each.id != CodeCard.box);
+    final came = _cameTo(stood, at, card) ?? held.lastOrNull;
+    if (came == null) return over;
+    return math.min(over, math.max(0, _underHead(card, starts + came.top)));
+  }
+
+  /// How far the view goes, [pixels] down its scroll, of the [by] that holds
+  /// the box of the card row [at] showed where it stood, with your cursor not
+  /// in it: its foot in sight, with some of its thread over it, a reply that
+  /// came there is followed no further than its first line, under the card's
+  /// head ([_footBy]), and back up to it where what was over it folds away
+  /// meanwhile, under N more.
+  double _boxBy(CodeStood stood, int at, double pixels, double by) {
+    final was = stood.cards[at];
+    final index = indexOf(stood.rows[at].id);
+    final card = index == null ? null : _openAt(index);
+    if (was == null ||
+        index == null ||
+        card == null ||
+        !identical(card, was.card) ||
+        !_footStood(stood, at) && _came?.row != stood.rows[at].id) {
+      return by;
+    }
+    // With none of its thread in sight over it, the box isn't what you read:
+    // the lines under it are, and stay (A575).
+    final row = stood.laid.firstWhere((each) => each.at == at);
+    final box = was.blocks.firstWhere((each) => each.id == CodeCard.box);
+    final over = row.top + box.top - (stood.pixels - stood.start) - keptOver;
+    if (over < _metrics.line) return by;
+    final came = _cameTo(stood, at, card);
+    if (came == null) return by;
+    final starts = offsetOf(index) - (pixels - startsAt);
+    return math.min(by, _underHead(card, starts + came.top));
+  }
+
+  /// Where the foot of row [at] stood down the view, and whether that was in
+  /// sight, as the rows [stood].
+  double _footAt(CodeStood stood, int at) {
+    final (at: _, :top, :tall) = stood.laid.firstWhere((each) => each.at == at);
+    return top + tall - (stood.pixels - stood.start);
+  }
+
+  bool _footStood(CodeStood stood, int at) {
+    final foot = _footAt(stood, at);
+    return foot > keptOver && foot <= stood.view + .5;
+  }
+
+  /// How far what stands [top] down the view is from the foot of [card]'s head,
+  /// kept in sight over it.
+  double _underHead(CodeCard card, double top) =>
+      top - keptOver - card.headTall;
+
+  /// The first message that came at the end of [card]'s thread, row [at]'s,
+  /// since the rows [stood], or that came before and opens in still ([_came]);
+  /// null for none, as for a draft that comes over what's there, or N more.
+  StillStood? _cameTo(CodeStood stood, int at, CodeCard card) {
+    final id = stood.rows[at].id;
+    final known = {for (final each in stood.cards[at]!.blocks) each.id};
+    final said = card.stands.where((each) => card.says(each.id)).toList();
+    final end = said.lastIndexWhere((each) => known.contains(each.id)) + 1;
+    if (said.skip(end).firstOrNull case final first?) {
+      _came = (row: id, block: first.id);
+    }
+    return card.stands
+        .where((each) => _came == (row: id, block: each.id))
+        .firstOrNull;
   }
 
   /// How much of a row that shrinks over the view's top stays in sight: a
@@ -2101,12 +2432,14 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
   /// in [wraps]: its rows laid out again, the card's with them, through
   /// what wraps it, so that it's measured as they're laid out
   /// ([CodeLayout.measured]); unless it's laying them out now, which
-  /// measures the card, or another is, which a layout can't change.
+  /// measures the card, or another is, which a layout can't change, but for
+  /// one these rows stand in, which builds them as it lays itself out, as the
+  /// pane's does.
   void _cardChanged(List<RenderObject> wraps) {
     if (_layingOut) return;
     var elsewhere = false;
     assert(() {
-      elsewhere = owner?.debugDoingLayout ?? false;
+      elsewhere = (owner?.debugDoingLayout ?? false) && !_debugBuiltInLayout();
       return true;
     }());
     if (elsewhere) return;
@@ -2114,6 +2447,19 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
       wrap.markNeedsLayout();
     }
     markNeedsLayout();
+  }
+
+  /// Whether what lays itself out now holds these rows and builds what's in it
+  /// meanwhile, which lets them ask for a layout.
+  bool _debugBuiltInLayout() {
+    final laying = RenderObject.debugActiveLayout;
+    if (laying == null || !laying.debugDoingThisLayoutWithCallback) {
+      return false;
+    }
+    for (var up = parent; up != null; up = up.parent) {
+      if (up == laying) return true;
+    }
+    return false;
   }
 
   @override
@@ -2183,6 +2529,12 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
               tall: paintExtentOf(child),
             ),
       ],
+      cards: {
+        for (var child = firstChild; child != null; child = childAfter(child))
+          if (indexOf(child) < rows.length)
+            if (layout._openAt(indexOf(child)) case final card?)
+              indexOf(child): (card: card, blocks: card.stands),
+      },
       start: layout.startsAt,
       pixels: _pixels ?? 0,
       view: constraints.viewportMainAxisExtent,
@@ -2212,6 +2564,7 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
     layout._stayed = false;
     if (layout.held case final held?) {
       layout.reading.scrolled();
+      layout._readIn = null;
       final index = held.key.indexIn(layout);
       if (index == null) return null;
       return math.max(layout.scrollFor(index, held.at), least) - offset.pixels;
@@ -2222,8 +2575,8 @@ class RenderCodeRowsSliver extends RenderSliverFixedExtentBoxAdaptor
 
 /// A thread inline in a pane of code, named [id] in [layout] ([CodeThread]):
 /// its [child], what it shows folded or open, laid out at the row's width
-/// as tall as it takes, up
-/// to [room], and measured there ([CodeLayout.measured]); itself as tall as
+/// as tall as it takes, the code's scroll carrying it (A708), and measured
+/// there ([CodeLayout.measured]); itself as tall as
 /// the row has grown, its child cut at its foot. Laid out again for each
 /// tick of the layout's motions, as its row's are.
 class CodeThreadBox extends SingleChildRenderObjectWidget {
@@ -2231,17 +2584,15 @@ class CodeThreadBox extends SingleChildRenderObjectWidget {
     super.key,
     required this.layout,
     required this.id,
-    required this.room,
     required super.child,
   });
 
   final CodeLayout layout;
   final Object id;
-  final double room;
 
   @override
   RenderCodeThreadBox createRenderObject(BuildContext context) =>
-      RenderCodeThreadBox(layout, id, room);
+      RenderCodeThreadBox(layout, id);
 
   @override
   void updateRenderObject(
@@ -2250,21 +2601,12 @@ class CodeThreadBox extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..codeLayout = layout
-      ..id = id
-      ..room = room;
+      ..id = id;
   }
 }
 
 class RenderCodeThreadBox extends RenderCodeRowBox {
-  RenderCodeThreadBox(CodeLayout layout, Object id, this._room)
-    : super(layout, id, 0);
-
-  double _room;
-  set room(double value) {
-    if (value == _room) return;
-    _room = value;
-    markNeedsLayout();
-  }
+  RenderCodeThreadBox(CodeLayout layout, Object id) : super(layout, id, 0);
 
   /// Its card changed, a motion of its own, a reply coming in or a box
   /// growing a line: the code's rows laid out again with it, in the same
@@ -2292,10 +2634,7 @@ class RenderCodeThreadBox extends RenderCodeRowBox {
     final width = constraints.maxWidth;
     final child = this.child;
     if (child != null) {
-      child.layout(
-        BoxConstraints(minWidth: width, maxWidth: width, maxHeight: _room),
-        parentUsesSize: true,
-      );
+      child.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
       _layout.measured(_id, child.size.height);
     }
     final at = _layout.indexOf(_id);
