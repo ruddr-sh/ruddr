@@ -14,6 +14,7 @@ import 'package:positioned_sliver_list/positioned_sliver_list.dart'
 import '../theme/motion.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
+import 'field_drag.dart';
 import 'leaving.dart';
 import 'lent_keys.dart';
 import 'menu_keys.dart';
@@ -385,6 +386,9 @@ abstract final class _Reading {
         );
         into.add(area);
         return _within(element, area, null);
+      // Before the scroll a FieldDrag stands its field in, which is no view.
+      case FieldDrag() || TextField _ || EditableText():
+        return _field(element, into);
       case Scrollable():
         final box = _boxOf(element);
         if (box == null) return;
@@ -396,8 +400,6 @@ abstract final class _Reading {
         );
         into.add(view);
         return _within(element, view, over);
-      case TextField() || EditableText():
-        return _field(element, into);
       case TakesKeys(:final focus?):
         final stop = _stopOf(element);
         if (stop != null && focus.canRequestFocus) {

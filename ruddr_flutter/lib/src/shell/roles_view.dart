@@ -25,6 +25,7 @@ import '../widgets/chips.dart';
 import '../widgets/among_words.dart';
 import '../widgets/cut_line.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_column.dart';
 import '../widgets/glyph.dart';
@@ -2777,29 +2778,31 @@ class RoleInstructions extends HookWidget {
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): focus.unfocus,
             },
-            child: TextField(
-              textCapitalization: sentenceCapitalization,
-              controller: field,
-              focusNode: focus,
-              selectionWidthStyle: BoxWidthStyle.tight,
-              contextMenuBuilder: fieldMenu,
-              autofocus: phone,
-              maxLines: null,
-              expands: true,
-              textAlignVertical: TextAlignVertical.top,
-              keyboardType: TextInputType.multiline,
-              onChanged: onWrite,
-              cursorColor: phone ? palette.accent : palette.ink,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: phone ? 14 : 12.5,
-                height: 1.65,
-                color: phone ? palette.ink : palette.ink2,
-              ),
-              decoration: const InputDecoration(
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
+            child: FieldDrag(
+              child: TextField(
+                textCapitalization: sentenceCapitalization,
+                controller: field,
+                focusNode: focus,
+                selectionWidthStyle: BoxWidthStyle.tight,
+                contextMenuBuilder: fieldMenu,
+                autofocus: phone,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                keyboardType: TextInputType.multiline,
+                onChanged: onWrite,
+                cursorColor: phone ? palette.accent : palette.ink,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: phone ? 14 : 12.5,
+                  height: 1.65,
+                  color: phone ? palette.ink : palette.ink2,
+                ),
+                decoration: const InputDecoration(
+                  isCollapsed: true,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                ),
               ),
             ),
           ),

@@ -13,6 +13,7 @@ import '../theme/form_factor.dart';
 import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/labeled_field.dart';
 import '../widgets/own_menu.dart';
@@ -959,26 +960,28 @@ class _NameField extends HookConsumerWidget {
       ),
       child: Material(
         type: MaterialType.transparency,
-        child: TextField(
-          controller: field,
-          selectionWidthStyle: BoxWidthStyle.tight,
-          contextMenuBuilder: fieldMenu,
-          maxLines: 1,
-          onChanged: ref.read(newProjectProvider.notifier).rename,
-          cursorColor: palette.ink,
-          style: TextStyle(
-            fontSize: FontSizes.s,
-            letterSpacing: 0,
-            height: 1.2,
-            color: palette.ink,
-          ),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            contentPadding: EdgeInsets.zero,
-            border: InputBorder.none,
-            hintText: shown.folderName,
-            hintStyle: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
-            hintFadeDuration: Duration.zero,
+        child: FieldDrag(
+          child: TextField(
+            controller: field,
+            selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
+            maxLines: 1,
+            onChanged: ref.read(newProjectProvider.notifier).rename,
+            cursorColor: palette.ink,
+            style: TextStyle(
+              fontSize: FontSizes.s,
+              letterSpacing: 0,
+              height: 1.2,
+              color: palette.ink,
+            ),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              hintText: shown.folderName,
+              hintStyle: TextStyle(fontSize: FontSizes.s, color: palette.ink3),
+              hintFadeDuration: Duration.zero,
+            ),
           ),
         ),
       ),

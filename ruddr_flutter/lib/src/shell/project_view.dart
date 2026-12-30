@@ -20,6 +20,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../theme/form_factor.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart';
 import '../widgets/folding_row.dart';
 import '../widgets/glide_column.dart';
@@ -2374,32 +2375,36 @@ class NoteCard extends HookConsumerWidget {
       VoidCallback? onDone,
     }) => Material(
       type: MaterialType.transparency,
-      child: TextField(
-        textCapitalization: sentenceCapitalization,
-        controller: controller,
-        focusNode: focusNode,
-        selectionWidthStyle: BoxWidthStyle.tight,
-        contextMenuBuilder: fieldMenu,
-        maxLines: null,
-        // The title takes Enter as its way to the text, which wraps as it
-        // does.
-        keyboardType: action == null
-            ? TextInputType.multiline
-            : TextInputType.text,
-        textInputAction: action,
-        onEditingComplete: onDone,
-        onChanged: onChanged,
-        cursorColor: palette.ink,
-        style: style,
-        mouseCursor: open ? SystemMouseCursors.text : SystemMouseCursors.click,
-        decoration: InputDecoration(
-          isCollapsed: true,
-          contentPadding: EdgeInsets.zero,
-          border: InputBorder.none,
-          // Its hint shows while it is open and empty, as a new note's do.
-          hintText: open ? hint : null,
-          hintStyle: style.copyWith(color: palette.ink4),
-          hintFadeDuration: Duration.zero,
+      child: FieldDrag(
+        child: TextField(
+          textCapitalization: sentenceCapitalization,
+          controller: controller,
+          focusNode: focusNode,
+          selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
+          maxLines: null,
+          // The title takes Enter as its way to the text, which wraps as it
+          // does.
+          keyboardType: action == null
+              ? TextInputType.multiline
+              : TextInputType.text,
+          textInputAction: action,
+          onEditingComplete: onDone,
+          onChanged: onChanged,
+          cursorColor: palette.ink,
+          style: style,
+          mouseCursor: open
+              ? SystemMouseCursors.text
+              : SystemMouseCursors.click,
+          decoration: InputDecoration(
+            isCollapsed: true,
+            contentPadding: EdgeInsets.zero,
+            border: InputBorder.none,
+            // Its hint shows while it is open and empty, as a new note's do.
+            hintText: open ? hint : null,
+            hintStyle: style.copyWith(color: palette.ink4),
+            hintFadeDuration: Duration.zero,
+          ),
         ),
       ),
     );

@@ -18,6 +18,7 @@ import '../theme/sizes.dart';
 import '../widgets/buttons.dart';
 import '../widgets/chips.dart';
 import '../widgets/escape_order.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/floating.dart';
 import '../widgets/glyph.dart';
 import '../widgets/keys_ask.dart';
@@ -772,42 +773,44 @@ class _NoteDialog extends HookConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Material(
         type: MaterialType.transparency,
-        child: TextField(
-          textCapitalization: sentenceCapitalization,
-          controller: titled,
-          focusNode: title,
-          selectionWidthStyle: BoxWidthStyle.tight,
-          contextMenuBuilder: fieldMenu,
-          maxLines: 1,
-          // Enter takes you to its text, as a note's title does.
-          textInputAction: TextInputAction.next,
-          onEditingComplete: box.requestFocus,
-          onChanged: notes.write,
-          cursorColor: palette.ink,
-          // Material's field starts from its own type, so it is set in full.
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0,
-            height: 1.3,
-            color: palette.ink,
-          ),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            contentPadding: EdgeInsets.zero,
-            border: InputBorder.none,
-            floatingLabelBehavior: FloatingLabelBehavior.never,
-            hint: ExcludeSemantics(
-              child: Text(
-                titleLabel,
-                style: TextStyle(
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w400,
-                  color: palette.ink4,
+        child: FieldDrag(
+          child: TextField(
+            textCapitalization: sentenceCapitalization,
+            controller: titled,
+            focusNode: title,
+            selectionWidthStyle: BoxWidthStyle.tight,
+            contextMenuBuilder: fieldMenu,
+            maxLines: 1,
+            // Enter takes you to its text, as a note's title does.
+            textInputAction: TextInputAction.next,
+            onEditingComplete: box.requestFocus,
+            onChanged: notes.write,
+            cursorColor: palette.ink,
+            // Material's field starts from its own type, so it is set in full.
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0,
+              height: 1.3,
+              color: palette.ink,
+            ),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              contentPadding: EdgeInsets.zero,
+              border: InputBorder.none,
+              floatingLabelBehavior: FloatingLabelBehavior.never,
+              hint: ExcludeSemantics(
+                child: Text(
+                  titleLabel,
+                  style: TextStyle(
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w400,
+                    color: palette.ink4,
+                  ),
                 ),
               ),
+              hintFadeDuration: Duration.zero,
             ),
-            hintFadeDuration: Duration.zero,
           ),
         ),
       ),

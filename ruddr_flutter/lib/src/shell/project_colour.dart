@@ -14,6 +14,7 @@ import '../model/project.dart';
 import '../theme/palette.dart';
 import '../theme/tokens.dart';
 import '../widgets/beam.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/floating.dart' show RouteTitle;
 import '../widgets/own_menu.dart';
 import '../widgets/popover.dart';
@@ -443,35 +444,37 @@ class AnyColourPanel extends HookWidget {
           ),
           child: Material(
             type: MaterialType.transparency,
-            child: TextField(
-              controller: field,
-              selectionWidthStyle: BoxWidthStyle.tight,
-              contextMenuBuilder: fieldMenu,
-              maxLines: 1,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
-                LengthLimitingTextInputFormatter(7),
-              ],
-              onChanged: (typed) {
-                final colour = colourOfHex(
-                  typed.startsWith('#') ? typed : '#$typed',
-                );
-                if (colour == null) return;
-                shown.value = HSVColor.fromColor(colour);
-                onPick(colour);
-              },
-              cursorColor: palette.ink,
-              style: TextStyle(
-                fontFamily: Fonts.mono,
-                fontSize: FontSizes.s,
-                letterSpacing: 0,
-                height: 1.2,
-                color: palette.ink,
-              ),
-              decoration: const InputDecoration(
-                isCollapsed: true,
-                contentPadding: EdgeInsets.zero,
-                border: InputBorder.none,
+            child: FieldDrag(
+              child: TextField(
+                controller: field,
+                selectionWidthStyle: BoxWidthStyle.tight,
+                contextMenuBuilder: fieldMenu,
+                maxLines: 1,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[#0-9a-fA-F]')),
+                  LengthLimitingTextInputFormatter(7),
+                ],
+                onChanged: (typed) {
+                  final colour = colourOfHex(
+                    typed.startsWith('#') ? typed : '#$typed',
+                  );
+                  if (colour == null) return;
+                  shown.value = HSVColor.fromColor(colour);
+                  onPick(colour);
+                },
+                cursorColor: palette.ink,
+                style: TextStyle(
+                  fontFamily: Fonts.mono,
+                  fontSize: FontSizes.s,
+                  letterSpacing: 0,
+                  height: 1.2,
+                  color: palette.ink,
+                ),
+                decoration: const InputDecoration(
+                  isCollapsed: true,
+                  contentPadding: EdgeInsets.zero,
+                  border: InputBorder.none,
+                ),
               ),
             ),
           ),

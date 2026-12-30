@@ -12,6 +12,7 @@ import '../theme/palette.dart';
 import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/glyph.dart';
 import '../widgets/key_cap.dart';
 import '../widgets/labeled_field.dart';
@@ -536,34 +537,36 @@ class FindField extends HookWidget {
     // the field's ground.
     final field = Material(
       type: MaterialType.transparency,
-      child: TextField(
-        controller: controller,
-        focusNode: focus,
-        selectionWidthStyle: BoxWidthStyle.tight,
-        contextMenuBuilder: fieldMenu,
-        onChanged: onChanged,
-        autofocus: sheet || autofocus,
-        maxLines: 1,
-        cursorColor: sheet ? palette.accent : palette.ink,
-        cursorWidth: 1.5,
-        // Material's field starts from its own type, so the window's is
-        // set again in full.
-        style: TextStyle(
-          fontFamily: sheet ? Fonts.code : null,
-          fontSize: sheet ? 14 : FontSizes.s,
-          fontWeight: FontWeight.w400,
-          letterSpacing: 0,
-          height: Fonts.height,
-          leadingDistribution: TextLeadingDistribution.even,
-          color: palette.ink,
-        ),
-        decoration: InputDecoration(
-          isCollapsed: true,
-          border: InputBorder.none,
-          floatingLabelBehavior: FloatingLabelBehavior.never,
-          hintText: hint,
-          hintStyle: TextStyle(color: palette.ink3, fontSize: hintSize),
-          hintFadeDuration: Duration.zero,
+      child: FieldDrag(
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          selectionWidthStyle: BoxWidthStyle.tight,
+          contextMenuBuilder: fieldMenu,
+          onChanged: onChanged,
+          autofocus: sheet || autofocus,
+          maxLines: 1,
+          cursorColor: sheet ? palette.accent : palette.ink,
+          cursorWidth: 1.5,
+          // Material's field starts from its own type, so the window's is
+          // set again in full.
+          style: TextStyle(
+            fontFamily: sheet ? Fonts.code : null,
+            fontSize: sheet ? 14 : FontSizes.s,
+            fontWeight: FontWeight.w400,
+            letterSpacing: 0,
+            height: Fonts.height,
+            leadingDistribution: TextLeadingDistribution.even,
+            color: palette.ink,
+          ),
+          decoration: InputDecoration(
+            isCollapsed: true,
+            border: InputBorder.none,
+            floatingLabelBehavior: FloatingLabelBehavior.never,
+            hintText: hint,
+            hintStyle: TextStyle(color: palette.ink3, fontSize: hintSize),
+            hintFadeDuration: Duration.zero,
+          ),
         ),
       ),
     );

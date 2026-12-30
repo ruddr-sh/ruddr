@@ -21,6 +21,7 @@ import '../theme/text_size.dart';
 import '../theme/tokens.dart';
 import '../widgets/buttons.dart';
 import '../widgets/cross_fade.dart';
+import '../widgets/field_drag.dart';
 import '../widgets/fold.dart';
 import '../widgets/glide_size.dart';
 import '../widgets/glyph.dart';
@@ -1243,33 +1244,35 @@ class _TypedField extends HookWidget {
                   label: label,
                   child: Material(
                     type: MaterialType.transparency,
-                    child: TextField(
-                      controller: field,
-                      focusNode: keys,
-                      maxLines: 1,
-                      selectionWidthStyle: BoxWidthStyle.tight,
-                      contextMenuBuilder: fieldMenu,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: keyboard,
-                      textCapitalization: capitals
-                          ? TextCapitalization.characters
-                          : TextCapitalization.none,
-                      onChanged: onChanged,
-                      onTapOutside: (tap) => _tappedOutside(context, tap),
-                      cursorColor: palette.ink,
-                      style: TextStyle(
-                        fontFamily: Fonts.mono,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: spacing * 16,
-                        height: 1.2,
-                        color: palette.ink,
-                      ),
-                      decoration: const InputDecoration(
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
-                        border: InputBorder.none,
+                    child: FieldDrag(
+                      child: TextField(
+                        controller: field,
+                        focusNode: keys,
+                        maxLines: 1,
+                        selectionWidthStyle: BoxWidthStyle.tight,
+                        contextMenuBuilder: fieldMenu,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        keyboardType: keyboard,
+                        textCapitalization: capitals
+                            ? TextCapitalization.characters
+                            : TextCapitalization.none,
+                        onChanged: onChanged,
+                        onTapOutside: (tap) => _tappedOutside(context, tap),
+                        cursorColor: palette.ink,
+                        style: TextStyle(
+                          fontFamily: Fonts.mono,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                          letterSpacing: spacing * 16,
+                          height: 1.2,
+                          color: palette.ink,
+                        ),
+                        decoration: const InputDecoration(
+                          isCollapsed: true,
+                          contentPadding: EdgeInsets.zero,
+                          border: InputBorder.none,
+                        ),
                       ),
                     ),
                   ),
