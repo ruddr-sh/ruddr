@@ -10487,9 +10487,32 @@ class FakeBackend implements Backend {
   }
 
   /// Each project's open pull requests as the server reads them now, by
-  /// its id, their pins kept in memory as [pinPullRequest] moves them.
+  /// its id, their pins kept in memory as [pinPullRequest] moves them, and
+  /// what you ignored as [ignorePullRequest] does.
   final Map<ProjectId, List<PullRequest>> _pullRequests;
-  final _pullRequestChanges = StreamController<ProjectId>.broadcast();
+  final _pullRequestChanges =
+      StreamController<({ProjectId project, bool relisted})>.broadcast();
+
+  /// Tells each watch of [project]'s pull requests them as they are now, as
+  /// one changed, or, [relisted], as the server lists them all again.
+  void _pullsChanged(ProjectId project, {bool relisted = false}) =>
+      _pullRequestChanges.add((project: project, relisted: relisted));
+
+  /// The projects whose pull requests' watches hear nothing, as
+  /// [dropPullRequests] leaves them.
+  final _pullRequestsDropped = <ProjectId>{};
+
+  /// The connection each watch of [project]'s pull requests came on drops:
+  /// it hears nothing of them until [pullRequestsHeardAgain], while the calls
+  /// the server has already reach it.
+  void dropPullRequests(ProjectId project) => _pullRequestsDropped.add(project);
+
+  /// Each watch of [project]'s pull requests is heard again: the server
+  /// lists it them all, as they are by then.
+  void pullRequestsHeardAgain(ProjectId project) {
+    _pullRequestsDropped.remove(project);
+    _pullsChanged(project, relisted: true);
+  }
 
   /// Each watch of a project's pull requests opened, in order, as often as
   /// it was.
@@ -10498,6 +10521,28 @@ class FakeBackend implements Backend {
   /// Each pin asked for, in order: the project, the pull request's number,
   /// and whether it was pinned or unpinned.
   final pinsAsked = <(ProjectId, int, bool)>[];
+
+  /// Each Ignore and Bring back asked for, in order: the project, the pull
+  /// request's number, and whether it was ignored or brought back.
+  final ignoresAsked = <(ProjectId, int, bool)>[];
+
+  /// What each next [ignorePullRequest] waits for before the server takes
+  /// it, in order, as one on its way takes its time.
+  final ignoresWait = <Future<void>>[];
+
+  /// What [ignorePullRequest] is refused with while set, as of a pull request
+  /// closed meanwhile; null for none.
+  Refused? ignoreRefusal;
+
+  /// [rows] as this server tells them: whether you ignored each, on every
+  /// row, or, one that [lacks] `pullRequests.ignore`, on none (S876).
+  List<PullRequest> _toldPulls(List<PullRequest> rows) =>
+      lacks.contains('pullRequests.ignore')
+      ? rows
+      : [
+          for (final row in rows)
+            row.ignored == null ? row.ignoring(false) : row,
+        ];
 
   /// The projects whose pull requests' reading goes on, as [tellPullRequests]
   /// leaves them.
@@ -10516,17 +10561,22 @@ class FakeBackend implements Backend {
   Stream<PullRequests> watchPullRequests(ProjectId project) =>
       Stream.multi((listener) {
         watchedPullRequests.add(project);
-        PullRequests now() => PullRequests(
-          _pullRequests[project] ?? const [],
+        PullRequests now({required bool relisted}) => PullRequests(
+          _toldPulls(_pullRequests[project] ?? const []),
           read: !_pullRequestsUnread.contains(project),
           repository: _pullRequestsFrom[project],
           readAt: _pullRequestsReadAt[project],
           reached: !_pullRequestsUnreached.contains(project),
+          relisted: relisted,
         );
-        listener.add(now());
+        listener.add(now(relisted: true));
         final changes = _pullRequestChanges.stream
-            .where((changed) => changed == project)
-            .listen((_) => listener.add(now()));
+            .where(
+              (changed) =>
+                  changed.project == project &&
+                  !_pullRequestsDropped.contains(project),
+            )
+            .listen((changed) => listener.add(now(relisted: changed.relisted)));
         final failures = _pullRequestFailures.stream
             .where((failed) => failed.$1 == project)
             .listen((failed) {
@@ -10554,12 +10604,14 @@ class FakeBackend implements Backend {
   /// now, as the server tells each that changes, comes or goes; with [read]
   /// false, as its reading goes on. They are the project's repository's, or
   /// [from]'s, as where the project's own change to it comes after them
-  /// (S673). Read, GitHub was reached.
+  /// (S673). With [relisted], the server lists them all again. Read, GitHub
+  /// was reached.
   void tellPullRequests(
     ProjectId project,
     List<PullRequest> rows, {
     bool read = true,
     String? from,
+    bool relisted = false,
   }) {
     _pullRequests[project] = List.unmodifiable(rows);
     _pullRequestsFrom[project] = from ?? _gitHubOf(project);
@@ -10569,7 +10621,7 @@ class FakeBackend implements Backend {
     } else {
       _pullRequestsUnread.add(project);
     }
-    _pullRequestChanges.add(project);
+    _pullsChanged(project, relisted: relisted);
   }
 
   /// When each project's copy of its pull requests last matched GitHub, and
@@ -10589,7 +10641,7 @@ class FakeBackend implements Backend {
     }
     _pullRequestsUnread.remove(project);
     _pullRequestsUnreached.add(project);
-    _pullRequestChanges.add(project);
+    _pullsChanged(project);
   }
 
   /// Each repository's open pull requests by its `owner/name`, as a pick
@@ -10675,7 +10727,7 @@ class FakeBackend implements Backend {
     projects = [
       for (final each in _projects) each.id == project ? picked : each,
     ];
-    tellPullRequests(project, const [], read: false);
+    tellPullRequests(project, const [], read: false, relisted: true);
     void read() =>
         tellPullRequests(project, _repositoryPulls[repository] ?? const []);
     if (pickReadsWait.isEmpty) {
@@ -10715,7 +10767,27 @@ class FakeBackend implements Backend {
             ? row
             : row.pinned(pinned ? next : null),
     ]);
-    _pullRequestChanges.add(project);
+    _pullsChanged(project);
+  }
+
+  /// Puts project [project]'s pull request [number] aside, its pin with it,
+  /// or brings it back, and tells each watch of its pull requests, as the
+  /// server would (S876), once the next of [ignoresWait] lets it. Refused
+  /// while [ignoreRefusal] says so.
+  @override
+  Future<void> ignorePullRequest(
+    ProjectId project,
+    int number, {
+    required bool ignored,
+  }) async {
+    ignoresAsked.add((project, number, ignored));
+    if (ignoresWait.isNotEmpty) await ignoresWait.removeAt(0);
+    if (ignoreRefusal case final refusal?) throw refusal;
+    _pullRequests[project] = List.unmodifiable([
+      for (final row in _pullRequests[project] ?? const <PullRequest>[])
+        row.number == number ? row.ignoring(ignored) : row,
+    ]);
+    _pullsChanged(project);
   }
 
   /// Each project's open issues as the server's copy holds them now, by its
@@ -11867,7 +11939,7 @@ class FakeBackend implements Backend {
     _pullRequests[project] = List.unmodifiable([
       for (final row in rows) row.author == login ? row.inLane(lane) : row,
     ]);
-    _pullRequestChanges.add(project);
+    _pullsChanged(project);
   }
 
   /// Tells each watch of [review] as it is now, as the server tells a new

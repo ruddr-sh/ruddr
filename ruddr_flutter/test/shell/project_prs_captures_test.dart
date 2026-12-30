@@ -10,11 +10,12 @@ import '../support/system.dart';
 
 // A project's PRs view captured (A381; design page 98, its lane in
 // today's window), harbor's Collaborators in page 98's shapes, its
-// Collaborators list's sheet (A385) and an issue at a glance (A397), at
-// the page's 1280 × 800, light and dark, for the coordinator to draw its
-// As built from; and its head in
-// two narrow windows (A385): at 860, the Collaborators list its glyph
-// alone, and at 720, the lanes' switch in its band over the lane.
+// Collaborators list's sheet (A385), an issue at a glance (A397), and what
+// you ignored as it goes and in its fold (A663; design page 138), at the
+// page's 1280 × 800, light and dark, for the coordinator to draw its As
+// built from; and its head in two narrow windows (A385): at 860, the
+// Collaborators list its glyph alone, and at 720, the lanes' switch in its
+// band over the lane.
 
 void main() {
   testWidgets("Given harbor's PRs in page 98's shapes and the light theme, "
@@ -315,6 +316,88 @@ void main() {
         tester,
         'project-prs-none-unreached.dark',
       );
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets("Given harbor's PRs in page 98's shapes and the light theme, "
+      'when you ignore #5603 and the window is captured, '
+      'then the capture is the size of a desktop drawing (prs-open/p2 A).', (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.light);
+    await startOnHarbor(tester, HarborPulls.backend(HarborPulls.all));
+    await clickPrAct(tester, 5603, 'Ignore');
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'project-prs-ignored');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    "Given harbor's PRs in page 98's shapes, #5603, #4882 and #5812 ignored, and the light theme, "
+    'when you open their fold, rest on #4882 and the window is captured, '
+    'then the capture is the size of a desktop drawing (prs-open/p2 A).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.light);
+      final backend = HarborPulls.backend([
+        for (final row in HarborPulls.all)
+          [5603, 4882, 5812].contains(row.number) ? row.ignoring(true) : row,
+      ]);
+      await startOnHarbor(tester, backend);
+      await tester.drag(prsLane, const Offset(0, -300));
+      await waitOutMotion(tester);
+      await tester.tap(prFold('3 ignored'));
+      await waitOutMotion(tester);
+      await tester.drag(prsLane, const Offset(0, -300));
+      await waitOutMotion(tester);
+      await restOnPr(tester, 4882);
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'project-prs-ignored-fold');
+
+      expect(size, desktopDrawing);
+    },
+  );
+
+  testWidgets("Given harbor's PRs in page 98's shapes and the dark theme, "
+      'when you ignore #5603 and the window is captured, '
+      'then the capture is the size of a desktop drawing (prs-open/p2 A).', (
+    tester,
+  ) async {
+    setSystemBrightness(tester, Brightness.dark);
+    await startOnHarbor(tester, HarborPulls.backend(HarborPulls.all));
+    await clickPrAct(tester, 5603, 'Ignore');
+    await waitOutMotion(tester);
+
+    final size = await captureWindow(tester, 'project-prs-ignored.dark');
+
+    expect(size, desktopDrawing);
+  });
+
+  testWidgets(
+    "Given harbor's PRs in page 98's shapes, #5603, #4882 and #5812 ignored, and the dark theme, "
+    'when you open their fold, rest on #4882 and the window is captured, '
+    'then the capture is the size of a desktop drawing (prs-open/p2 A).',
+    (tester) async {
+      setSystemBrightness(tester, Brightness.dark);
+      final backend = HarborPulls.backend([
+        for (final row in HarborPulls.all)
+          [5603, 4882, 5812].contains(row.number) ? row.ignoring(true) : row,
+      ]);
+      await startOnHarbor(tester, backend);
+      await tester.drag(prsLane, const Offset(0, -300));
+      await waitOutMotion(tester);
+      await tester.tap(prFold('3 ignored'));
+      await waitOutMotion(tester);
+      await tester.drag(prsLane, const Offset(0, -300));
+      await waitOutMotion(tester);
+      await restOnPr(tester, 4882);
+      await waitOutMotion(tester);
+
+      final size = await captureWindow(tester, 'project-prs-ignored-fold.dark');
 
       expect(size, desktopDrawing);
     },

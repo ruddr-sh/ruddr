@@ -9,6 +9,8 @@ import '../backend/backend.dart';
 import '../model/chat_model.dart';
 import '../model/decision.dart';
 import '../model/page.dart';
+import '../model/project.dart' show Project;
+import '../model/pull_request.dart';
 import '../model/review.dart';
 import '../model/review_tests.dart';
 import 'chat_models.dart';
@@ -23,9 +25,10 @@ import 'time.dart';
 // What you press on a page or in a review shows in the frame you press it
 // (A519; motion.md: "Motion never delays an action"): what you mark
 // reviewed, Send notes, its notes turned to At once or back, a waiting note
-// deleted, and an answer made the draft. Each is an act of yours ([Acts]):
-// drawn as done until the server tells it so, taken back with the server's
-// words where it refuses.
+// deleted, and an answer made the draft; and Ignore on a pull request's row,
+// or Bring back (A663). Each is an act of yours ([Acts]): drawn as done until
+// the server tells it so, taken back with the server's words where it
+// refuses.
 
 /// [page]'s review as your mark on [changes] makes it, by their ids, or with
 /// [marked] false taken back ([Review.marking]). The review brings it once
@@ -79,6 +82,20 @@ Touch<Review> markingTests(
         null => held,
       },
   shows: (held) => file.marksStand(calls, held.state, marked: marked),
+);
+
+/// Pull request [number] of the repository whose acts [on] holds
+/// ([pullActsProvider]) as Ignore makes it, its pin gone, or, with [ignored]
+/// false, as Bring back does ([PullRequest.ignoring]).
+Touch<PullRequest> ignoringPull(
+  ActsOn<PullRequest> on,
+  int number, {
+  required bool ignored,
+}) => Touch(
+  on,
+  number,
+  makes: (row) => row.ignoring(ignored),
+  shows: (row) => row.ignored == ignored,
 );
 
 /// [row], a page's, as its notes up to number [upTo] sent make it, as the
@@ -263,24 +280,35 @@ const sendNotesLabel = 'Send notes';
 /// refuses it.
 const makeDraftLabel = 'Make it the draft';
 
-/// What you press on a page or in a review ([PageActions]).
+/// What a pull request's row's Ignore says, and its Bring back once it's
+/// ignored, in its hover, in the phone's menu and where the server refuses
+/// it (A663).
+const ignoreLabel = 'Ignore';
+const bringBackLabel = 'Bring back';
+
+/// What you press on a page, in a review or on a pull request's row
+/// ([PageActions]).
 final pageActionsProvider = Provider<PageActions>(PageActions.new);
 
-/// What you press on a page or in a review, each an act of yours, shown
-/// from the frame you press it (A519). What one makes is the same however
-/// often it goes, so an answer lost on the way goes again once the server
-/// is reached ([sendOnce]); and one page's go one after another, in the
-/// order you pressed them, so that the last one stands. One the server
-/// refuses is taken back, and the toast says what you pressed, over the
-/// server's own words.
+/// What you press on a page, in a review or on a pull request's row, each
+/// an act of yours, shown from the frame you press it (A519). What one makes
+/// is the same however often it goes, so an answer lost on the way goes
+/// again once the server is reached ([sendOnce]); and one page's go one
+/// after another, in the order you pressed them, so that the last one
+/// stands. One the server refuses is taken back, and the toast says what you
+/// pressed, over the server's own words.
 class PageActions {
   PageActions(this._ref);
 
   final Ref _ref;
 
-  /// The last act on each page on its way, or on a question of none, which
-  /// the next one waits for.
+  /// The last act on each page on its way, on a question of none or on a
+  /// pull request, which the next one waits for.
   final _going = <Object?, Future<void>>{};
+
+  /// The pull request Ignore's toast names, by its repository's acts and its
+  /// number, and which toast it is ([MenuToastSaid.shown]).
+  ({(ActsOn<PullRequest>, int) pull, int shown})? _ignoredSaid;
 
   /// Marks [changes] of review [page] reviewed, by their ids, or takes
   /// their marks back: one change, a unit's or a folder's.
@@ -491,6 +519,58 @@ class PageActions {
     what: note,
   );
 
+  /// Ignore on pull request [number] of the repository [project] reads (A663;
+  /// github.md, *Ignore puts aside a PR you don't follow*): its row goes to
+  /// the fold at its lane's foot from the frame you press it, its pin with it,
+  /// and the toast says so, with Bring back.
+  void ignorePull(Project project, int number) {
+    final toast = _ref.read(menuToastProvider.notifier)
+      ..show(
+        'Ignored #$number',
+        line: "It's at the foot of the list.",
+        action: (
+          label: bringBackLabel,
+          onTap: () => bringPullBack(project, number),
+        ),
+      );
+    _ignoredSaid = (pull: (_pullActsOf(project), number), shown: toast.showing);
+    _ignore(project, number, ignored: true, pressed: ignoreLabel);
+  }
+
+  /// Bring back on pull request [number] of the repository [project] reads,
+  /// ignored: it takes its place in its lane from the frame you press it, and
+  /// Ignore's toast goes, if it still names it.
+  void bringPullBack(Project project, int number) {
+    if (_ignoredSaid case (
+      :final pull,
+      :final shown,
+    ) when pull == (_pullActsOf(project), number)) {
+      _ref.read(menuToastProvider.notifier).gone(shown);
+      _ignoredSaid = null;
+    }
+    _ignore(project, number, ignored: false, pressed: bringBackLabel);
+  }
+
+  void _ignore(
+    Project project,
+    int number, {
+    required bool ignored,
+    required String pressed,
+  }) {
+    final on = _pullActsOf(project);
+    _act(
+      (on, number),
+      [ignoringPull(on, number, ignored: ignored)],
+      (backend) =>
+          backend.ignorePullRequest(project.id, number, ignored: ignored),
+      pressed: '$pressed #$number',
+      doing: 'while ignoring a pull request',
+    );
+  }
+
+  ActsOn<PullRequest> _pullActsOf(Project project) =>
+      _ref.read(pullActsProvider((project.id, project.gitHub)));
+
   /// What Send notes on [page], or a turn of its notes [notes]' way, makes
   /// of its row and of its questions, wherever the window holds them: each
   /// of your notes, writes and answers that waits, sent. None for a review
@@ -538,13 +618,13 @@ class PageActions {
     ];
   }
 
-  /// Your act on [on], a page or a question of none, as [touches] make it,
-  /// in the frame you press it, given to the server with [call] once the
-  /// one before it there was answered. One the server refuses is taken
-  /// back, and the toast says [pressed], over the server's words, while
-  /// what you pressed [stands] undone, as nothing does whose first answer
-  /// was lost. It says it's on its way once it waits for the server. Every
-  /// failure goes to the error log, as [doing].
+  /// Your act on [on], a page, a question of none or a pull request, as
+  /// [touches] make it, in the frame you press it, given to the server with
+  /// [call] once the one before it there was answered. One the server
+  /// refuses is taken back, and the toast says [pressed], over the server's
+  /// words, while what you pressed [stands] undone, as nothing does whose
+  /// first answer was lost. It says it's on its way once it waits for the
+  /// server. Every failure goes to the error log, as [doing].
   void _act(
     Object? on,
     List<Touch<Object>> touches,

@@ -1293,8 +1293,8 @@ abstract interface class Backend {
   /// Project [project]'s open pull requests, as its PRs view lists them in
   /// their lanes (github.md, *PR lanes and a project's PRs*): each with
   /// what its row draws, in no order, read as the view opens, then again
-  /// as one changes, comes, goes or is pinned, and once its reading ended,
-  /// read.
+  /// as one changes, comes, goes, is pinned or is ignored, and once its
+  /// reading ended, read.
   Stream<PullRequests> watchPullRequests(ProjectId project);
 
   /// Project [project]'s two repositories as the door in its PRs' head
@@ -1319,6 +1319,17 @@ abstract interface class Backend {
     ProjectId project,
     int number, {
     required bool pinned,
+  });
+
+  /// Puts project [project]'s pull request [number] aside, its pin taken
+  /// away, or, with [ignored] false, brings it back, for every device
+  /// (S876; github.md, *Ignore puts aside a PR you don't follow*). Asked
+  /// again, it changes nothing. A server that lacks it tells no row's
+  /// [PullRequest.ignored].
+  Future<void> ignorePullRequest(
+    ProjectId project,
+    int number, {
+    required bool ignored,
   });
 
   /// Opens project [project]'s review of its pull request [number], from
@@ -3164,6 +3175,16 @@ const chatTerminalActs = ActsOn<ChatTerminal>('chat terminals');
 /// The reviews your acts change on their way, by their pages' ids (A519):
 /// what you mark reviewed, or take back.
 const reviewActs = ActsOn<Review>('reviews');
+
+/// The pull requests of a project's repository your acts change on their way,
+/// by their numbers (A663): one you ignore, or bring back. Each repository a
+/// project reads has its own, as a number is its repository's, and as the
+/// server lists one's alone when it lists them all again; and an Ignore goes
+/// again after a drop, the list coming before the server takes it.
+final pullActsProvider =
+    Provider.family<ActsOn<PullRequest>, (ProjectId, String?)>(
+      (_, of) => ActsOn('pull requests of ${of.$2}', goesAgain: true),
+    );
 
 /// Every decision, in the order their agents opened them, as your acts on
 /// their way make them ([decisionActs]). Until the first list arrives there

@@ -20,7 +20,6 @@ import '../support/motion.dart';
 import '../support/project_terminals.dart' show waitOutMotion;
 import '../support/pull_requests.dart';
 import '../support/repository_door.dart' show harborForked, tellHarbor;
-import 'project_prs_test.dart' show pr;
 
 // An issue a PR closes, at a glance (A397; github-prs/p4 A; design page
 // 98's lane, its glance state): a click on its badge or on its card opens
