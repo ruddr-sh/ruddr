@@ -52,7 +52,7 @@ void main() {
 
       testWidgets(
         'when the link is clicked, '
-        'then models.md is in its place, read as its page from that heading, with nothing ringed, its folder open in the tree.',
+        'then models.md is in its place, read as its page at that heading, with nothing ringed, its folder open in the tree.',
         (tester) async {
           await readGuide(tester);
 
@@ -61,14 +61,14 @@ void main() {
           expect(
             (
               doc: docOnScreen(tester),
-              from: firstRead(tester),
+              atSizes: isReadInSight(tester, 'Sizes'),
               ringed: ringedOnRead(tester),
               inTree: find
                   .widgetWithText(FilesRow, 'models.md')
                   .evaluate()
                   .length,
             ),
-            (doc: 'models.md', from: 'Sizes', ringed: '', inTree: 1),
+            (doc: 'models.md', atSizes: true, ringed: '', inTree: 1),
           );
         },
       );

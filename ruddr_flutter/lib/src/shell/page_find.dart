@@ -63,7 +63,7 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
   void didUpdateWidget(PageFindOver oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.page, _page)) return;
-    oldWidget.page.removeListener(_looks);
+    oldWidget.page.moves.removeListener(_looks);
     _readFrom = null;
     _hears();
   }
@@ -72,19 +72,23 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
   void dispose() {
     _leaveFinds();
     _leaveEscapes();
-    _page.removeListener(_looks);
+    _page.moves.removeListener(_looks);
     super.dispose();
   }
 
-  /// It looks in what its page says, once that's read.
+  /// It looks in what its page says, once that's read, and as you type in it.
   void _hears() {
-    _page.addListener(_looks);
+    _page.moves.addListener(_looks);
     _looks();
   }
 
-  void _looks() => _finds
-    ..readsFrom = (() => _page.firstInSight)
-    ..looksIn(_page.says);
+  /// Shut, it looks in nothing: as it opens, in what the page says then.
+  void _looks() {
+    if (!ref.read(_provider).open) return;
+    _finds
+      ..readsFrom = (() => _page.firstInSight)
+      ..looksIn(_page.says);
+  }
 
   /// Ctrl+F, the keys in its page: open, with the cursor in it.
   bool _open() {
@@ -105,10 +109,11 @@ class _PageFindOverState extends ConsumerState<PageFindOver> {
     if (now.open != (was?.open ?? false)) {
       if (now.open) {
         _readFrom = _page.y;
+        _looks();
       } else {
         final from = _readFrom;
         _readFrom = null;
-        _page.keys.requestFocus();
+        _page.takesKeys();
         if (from != null && !_finds.stayed) _page.goBack(from);
       }
     }

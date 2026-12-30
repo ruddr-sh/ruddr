@@ -100,6 +100,31 @@ void main() {
 
       expect(changed.changes, [const MarkdownEdit(from: 2, to: 2, lines: [])]);
     });
+
+    test(
+      'when all of its text goes, '
+      'then it is one change taking its six lines out, with none in their place.',
+      () {
+        final changed = edits.typed('');
+
+        expect(changed.changes, [
+          const MarkdownEdit(from: 1, to: 6, lines: []),
+        ]);
+      },
+    );
+
+    test(
+      'when all of its text goes, and a word is typed, '
+      'then it is one change with that word in the place of its six lines.',
+      () {
+        final changed = edits.typed('').typed('Anew');
+
+        expect(changed.changes, [
+          const MarkdownEdit(from: 1, to: 6, lines: ['Anew']),
+        ]);
+        expect(changed.text, 'Anew');
+      },
+    );
   });
 
   group('Given v1 with its paragraph, line 3, made two lines, the second new,', () {

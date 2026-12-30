@@ -10,6 +10,7 @@ import 'kept_sends.dart';
 import 'live_pages.dart';
 import 'notifications_off.dart';
 import 'page_edit.dart' show PageMode;
+import 'page_edits_kept.dart';
 import 'page_reads.dart';
 import 'plan.dart'
     show PlanToldFile, planToldAtStartProvider, planToldFileProvider;
@@ -58,6 +59,7 @@ final class KeptAtStart {
     this.sends,
     this.dialogFolders,
     this.notificationsOff,
+    this.pageEdits,
     this.counts,
     this.changes,
     this.before,
@@ -84,6 +86,9 @@ final class KeptAtStart {
   /// What this device says of its notifications being off (A599).
   final OffKeptFile? notificationsOff;
 
+  /// Your changes to Markdown pages that wait for Save, on a computer (A758).
+  final PageEditsFile? pageEdits;
+
   /// This device's count of its writes of your boxes, as each launch goes on
   /// from the last's; the launch's alone where the device keeps none.
   final WriteCountFile? counts;
@@ -95,7 +100,7 @@ final class KeptAtStart {
   /// values start at their defaults.
   static final keepsNothing = _files();
 
-  /// The providers of [livePages] to [notificationsOff], each the file given, or
+  /// The providers of [livePages] to [pageEdits], each the file given, or
   /// none.
   static List<Override> _files({
     LivePagesFile? livePages,
@@ -110,6 +115,7 @@ final class KeptAtStart {
     KeptSendsFile? sends,
     DialogFoldersFile? dialogFolders,
     OffKeptFile? notificationsOff,
+    PageEditsFile? pageEdits,
   }) => [
     livePagesFileProvider.overrideWithValue(livePages),
     searchEngineFileProvider.overrideWithValue(searchEngine),
@@ -123,6 +129,7 @@ final class KeptAtStart {
     keptSendsFileProvider.overrideWithValue(sends),
     dialogFoldersFileProvider.overrideWithValue(dialogFolders),
     offKeptFileProvider.overrideWithValue(notificationsOff),
+    pageEditsFileProvider.overrideWithValue(pageEdits),
   ];
 
   /// What the build brought that the device hadn't shown, as What's new
@@ -155,6 +162,7 @@ final class KeptAtStart {
       null => keptSendsAtStartProvider.overrideWithValue(await waits()),
     };
     final off = await now(notificationsOff);
+    final edits = await now(pageEdits);
     final count = await (_count ??= switch (counts) {
       final file? => file.read().then(
         (kept) => WriteCount.after(kept, file.write),
@@ -178,6 +186,7 @@ final class KeptAtStart {
         sends: sends,
         dialogFolders: dialogFolders,
         notificationsOff: notificationsOff,
+        pageEdits: pageEdits,
       ),
       changesAtStartProvider.overrideWithValue(known),
       changesHeldProvider.overrideWithValue(held),
@@ -194,6 +203,7 @@ final class KeptAtStart {
       barWindowsHiddenAtStartProvider.overrideWithValue(hidden ?? const {}),
       unsent,
       offKeptAtStartProvider.overrideWithValue(off ?? const OffKept()),
+      pageEditsAtStartProvider.overrideWithValue(edits ?? const {}),
       writeCountProvider.overrideWithValue(count),
     ];
   }

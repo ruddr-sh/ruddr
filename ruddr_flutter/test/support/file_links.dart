@@ -40,13 +40,14 @@ const toSteps = '#steps';
 String _forty(String each) =>
     [for (var n = 1; n <= 40; n++) '$each $n.\n'].join('\n');
 
-/// docs/concepts/models.md, its heading Sizes on line 5, over forty of them, which
-/// links the guide.
+/// docs/concepts/models.md, its heading Sizes under forty models and over forty
+/// sizes, which links the guide just over that heading.
 const models = 'docs/concepts/models.md';
 final modelsDoc = CodeFiles.markdown(
   models,
   '# Models\n'
   '\n'
+  '${_forty('Model')}\n'
   'Each has a size. See [the guide](../guide.md).\n'
   '\n'
   '## Sizes\n'

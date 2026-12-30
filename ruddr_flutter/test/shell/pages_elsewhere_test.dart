@@ -26,9 +26,9 @@ import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/read_page.dart';
 import '../support/side_lines.dart' show dragMouse, panelLineOf;
+import '../support/type_in_page.dart' show typeInRead;
 import '../support/webview.dart';
-import 'files_markdown_test.dart'
-    show filesBackend, firstDrawn, paragraph, threadsDoc;
+import 'files_markdown_test.dart' show filesBackend, paragraph, threadsDoc;
 import 'head_beside_page_test.dart' show clickPageTitle;
 import 'waits_for_test.dart' show faceSays;
 
@@ -591,17 +591,17 @@ void main() {
     });
 
     testWidgets(
-      'when you open a Markdown file, choose Edit and click its place, '
-      'then its page opens in your browser.',
+      'when you open a Markdown file, choose Edit and type in its paragraph, '
+      'then its page takes your words, and nothing opens in your browser.',
       (tester) async {
         await start(tester);
 
         await openFileInFiles(tester, CodeFiles.threadsDoc);
         await chooseMode(tester, 'Edit');
-        await tester.tap(faceSays('Open in your browser'));
-        await letPageSettle(tester);
+        await typeInRead(tester, paragraph, ' Or none.');
 
-        expect(links.opened, [(firstDrawn, LaunchMode.externalApplication)]);
+        expect(readBlock('$paragraph Or none.'), findsOneWidget);
+        expect(links.opened, isEmpty);
       },
     );
   });

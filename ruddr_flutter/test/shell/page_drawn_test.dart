@@ -350,8 +350,8 @@ void main() {
       await surface.layer(
         const PageLayer(
           changes: [
-            '$_main > p:nth-child(2)',
-            '$_main > ul:nth-child(3) > li:nth-child(2)',
+            'html>body:nth-child(2)>main:nth-child(1)>p:nth-child(2)',
+            'html>body:nth-child(2)>main:nth-child(1)>ul:nth-child(3)>li:nth-child(2)',
           ],
         ),
       );

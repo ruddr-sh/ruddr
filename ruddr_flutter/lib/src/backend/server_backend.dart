@@ -2966,14 +2966,6 @@ final class ServerBackend implements Backend {
     return (bytes: _listOf(bytes), size: size, mark: mark);
   }
 
-  @override
-  Future<String?> markdownBlock(
-    String markdown, {
-    required int from,
-    required int to,
-    required bool item,
-  }) => _api.pageBlock(markdown, from, to, item);
-
   /// The server's refusal comes as [Refused], in its words.
   @override
   Future<MarkdownSaved> saveMarkdownPage(

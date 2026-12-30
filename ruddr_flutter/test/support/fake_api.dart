@@ -2330,21 +2330,6 @@ class FakeApi implements ServerApi {
     int? last,
   ) => _filePart(path, first, last);
 
-  /// What [pageBlock] answers, by the lines asked, as `3-4`: none for
-  /// none there.
-  final pageBlocks = <String, String>{};
-
-  @override
-  Future<String?> pageBlock(
-    String markdown,
-    int from,
-    int to,
-    bool item,
-  ) async {
-    calls.add(['pageBlock', markdown, from, to, item]);
-    return pageBlocks['$from-$to'];
-  }
-
   /// What [savePage] answers, unless it throws [saveRefusal].
   wire.MarkdownSaved saved = wire.MarkdownSaved(saved: [], refused: []);
   wire.AgentException? saveRefusal;

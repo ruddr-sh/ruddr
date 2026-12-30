@@ -103,11 +103,22 @@ typedef PageNoted = ({PageElement element, List<List<List<Stretch>>>? words});
 
 /// The elements of the page that [parts] make, each a note can be on.
 final class PageElements {
-  PageElements(this._parts) {
+  /// Those of [_parts], whose lines each stand as many further down the file as
+  /// [_lineBy] has for it, as parts read apart do; none where they say the file's.
+  PageElements(this._parts, [this._lineBy]) {
     _read();
   }
 
   final List<PagePart> _parts;
+  final List<int>? _lineBy;
+
+  FileLines? _inFile(FileLines? lines, int place) => switch (_lineBy?[place]) {
+    final by? when by != 0 && lines != null => (
+      first: lines.first + by,
+      last: lines.last + by,
+    ),
+    _ => lines,
+  };
 
   /// Down the page, each before those it holds.
   final _all = <PageElement>[];
@@ -539,7 +550,9 @@ final class PageElements {
           tag,
           path,
           around: holder,
-          lines: tag == 'li' || identical(holder, main) ? lines : null,
+          lines: tag == 'li' || identical(holder, main)
+              ? _inFile(lines, place)
+              : null,
           says: says,
           written: written,
         );

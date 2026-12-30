@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:convert' show jsonEncode, utf8;
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart'
     show
@@ -118,11 +118,11 @@ import '../widgets/whole_or_none.dart';
 import '../widgets/marked_words.dart';
 import '../widgets/selection_lines.dart';
 import '../widgets/width_builder.dart';
+import '../widgets/written_field.dart' show writtenField;
 import '../widgets/zoom.dart';
 import 'box_lists.dart';
 import 'composer_images.dart'
     show AttachButton, composerImagesProvider, keptImagesOf, noImagesOnGitHub;
-import 'composer_text.dart' show ComposerMarks, composerStylesOf;
 import 'github_row.dart' show commentWho;
 import 'on_its_way.dart'
     show ViewFailed, ViewReading, ViewWait, WaitsFor, readingOf, waitOf, whyOf;
@@ -545,10 +545,8 @@ class _PagePaneState extends ConsumerState<PagePane>
       fireImmediately: true,
     );
     // Your edit of a Markdown page is the life's, what it does this pane's
-    // while it shows the page (A268), read again should a version have
-    // come while it was away.
+    // while it shows the page (A268).
     _life.editing.actions = this;
-    versionMoved();
     ref.listenManual(boxesToldProvider, (_, told) {
       if (told > 0) _composeAgainSoon();
     }, fireImmediately: true);
@@ -823,7 +821,6 @@ class _PagePaneState extends ConsumerState<PagePane>
     if (shown != _lastShown) {
       final first = _lastShown == null;
       _lastShown = shown;
-      versionMoved();
       if (shown == null) {
         _handed = _life.handed;
       } else if (first) {
@@ -1007,11 +1004,8 @@ class _PagePaneState extends ConsumerState<PagePane>
       case PageFound(:final found):
         _placed(found);
       // Your edit of a Markdown page (A268).
-      case PageBlockClick() ||
-          PageBlockTyped() ||
-          PageBlockClosed() ||
-          PageSaveKey():
-        editHeard(event);
+      case PageSaveKey():
+        save();
       // Its life shows why, in its view's place (L256), and tells of its
       // title, which its bar shows (L259), and of another file in its place
       // ([AgentPageLife.aside]; A727).
@@ -1664,24 +1658,11 @@ class _PagePaneState extends ConsumerState<PagePane>
 
   // ----
 
-  // Your edit of a Markdown page (A268): of the version its view shows,
-  // its file's text read from the server's copy, and Save writing the
-  // page's next version (S408's pages.save).
+  // Your edit of a Markdown page (A268): of the version its view shows, and Save
+  // writing the page's next version (S408's pages.save).
 
   @override
   AgentPageLife get editedLife => _life;
-
-  @override
-  int? get editedVersion => _life.shown;
-
-  @override
-  Future<String?> textOf(int version) async {
-    final row = ref.read(agentPageProvider(widget.page));
-    if (row == null || !row.markdown) return null;
-    final backend = ref.read(backendProvider);
-    final bytes = await backend.agentPageFile(widget.page, version, row.file);
-    return utf8.decode(bytes, allowMalformed: true);
-  }
 
   @override
   MarkdownSend get sendOf {
@@ -2182,16 +2163,6 @@ class _PagePaneState extends ConsumerState<PagePane>
                             'Saved as v$version',
                             "· the chat's agent is told what changed",
                           ),
-                        ),
-                      ),
-                      // What an open block's styling is read under (A268).
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        width: 0,
-                        height: 0,
-                        child: ComposerMarks(
-                          child: SizedBox.shrink(key: marks),
                         ),
                       ),
                       // On the phone, the sheet over the page's lower half

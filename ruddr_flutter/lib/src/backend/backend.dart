@@ -1139,18 +1139,6 @@ abstract interface class Backend {
   /// the desktop, through a restart (S93's pages.setStyle).
   Future<void> keepPagesStyle(PagesStyle style, {required bool phone});
 
-  /// A block of a Markdown page drawn again as its page draws it (S408's
-  /// pages.block; docs.md, *Read, Edit, Markdown*): of [markdown], the
-  /// page's whole text with your changes, what its lines [from] to [to],
-  /// from 1, became, each block naming its lines; with [item], a list's
-  /// items standing as items. Null for none there.
-  Future<String?> markdownBlock(
-    String markdown, {
-    required int from,
-    required int to,
-    required bool item,
-  });
-
   /// Saves your [changes] to page [id]'s Markdown file, made on its version
   /// [version], as Save does where you read it (S408's pages.save): its
   /// file written once as the page's next version, a change whose lines its

@@ -1,6 +1,6 @@
-import 'dart:ui' show Offset, Rect, Size;
+import 'dart:ui' show Rect, Size;
 
-import 'package:flutter/rendering.dart' show RenderBox, RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_flutter/src/backend/fake_backend.dart';
@@ -15,6 +15,7 @@ import 'package:ruddr_flutter/src/shell/decisions_state.dart'
 import 'package:ruddr_flutter/src/shell/files_state.dart'
     show FilesOf, FilesPlaces, filesPlaceProvider;
 import 'package:ruddr_flutter/src/shell/page_edit.dart';
+import 'package:ruddr_flutter/src/shell/page_field.dart' show PageField;
 import 'package:ruddr_flutter/src/shell/page_pane.dart'
     show ThreadsToggle, marginHead;
 import 'package:ruddr_flutter/src/shell/rail_state.dart'
@@ -33,6 +34,7 @@ import '../support/descendant.dart';
 import '../support/files_fixtures.dart';
 import '../support/fixtures.dart' show Projects;
 import '../support/noted_lines.dart' show notToldYet;
+import '../support/page_field.dart' show SystemKeyboard;
 import '../support/pages.dart';
 import '../support/read_page.dart';
 import '../support/phone.dart' show setWindowSize;
@@ -40,6 +42,7 @@ import '../support/selection.dart' show inBar;
 import '../support/semantics.dart';
 import '../support/thread_on_file.dart' show onFileOf;
 import '../support/threads.dart' show iconNamed;
+import '../support/type_in_page.dart';
 import '../support/work_fixtures.dart';
 import 'code_door_test.dart' show openCodeDoor, showDoorsFiles;
 import 'margin_rules_test.dart' show clickAt;
@@ -48,17 +51,8 @@ import 'page_one_margin_test.dart' show turnWheelOver;
 // A Markdown file in Files (docs.md, *A Markdown file in Files*; design
 // page 73's #files-b to #files-d; A269): it opens as its page draws it, its
 // lines in Markdown, edited and saved as a page is, written in the folder
-// picked; and code shows no switch (BRIEF §3). The app draws it as it reads
-// (A756); the page it's edited in is the stand-in's, as A268's tests have it.
-
-/// Where Files shows threads.md's first and second texts, as the server
-/// draws them.
-final firstDrawn = Uri.parse(
-  'http://page.test/f0/v1/docs/features/threads.md.html',
-);
-final secondDrawn = Uri.parse(
-  'http://page.test/f0/v2/docs/features/threads.md.html',
-);
+// picked; and code shows no switch (BRIEF §3). The app draws it, as it reads and as
+// you type in it (A756, A758).
 
 /// threads.md's title, line 1, and its paragraph, line 3, as they stand,
 /// and the paragraph as you write it.
@@ -96,11 +90,6 @@ final writtenDraftDoc = CodeFiles.markdown(
   CodeFiles.threadsDoc,
   '# Draft\n\nNew paragraph.\n\nFirst paragraph.\n\nSecond paragraph.\n',
 );
-
-/// The server's drawing of [file] as its page, as the stand-in draws it.
-Future<String> drawingOf(FilesFile file) => FakeBackend(
-  files: [file],
-).filesPage(Projects.kestrel.id, file.worktree, file.path);
 
 /// Your note on threads.md's line 3, a thread of Design pages', which
 /// works in kestrel.
@@ -155,7 +144,7 @@ final docAnswer = AgentMessage(
 
 /// threads.md's words under a name so long that a docked panel, at its drawn
 /// width, holds it beside ⋯ alone, and at its least cuts it; your note on
-/// its line 3; and its second drawing.
+/// its line 3.
 const longName = 'how-a-thread-starts-and-where-its-answers-land.md';
 final longNamedDoc = CodeFiles.markdown(
   'docs/features/$longName',
@@ -175,9 +164,6 @@ final longNamedNote = ChatThread(
     first: 3,
     last: 3,
   ),
-);
-final longNamedSecondDrawn = Uri.parse(
-  'http://page.test/f0/v2/${longNamedDoc.path}.html',
 );
 
 /// Its list's two items, as its page reads them.
@@ -208,18 +194,6 @@ ChatThread berthNote(int n) => ChatThread(
     last: 2 * n - 1,
   ),
 );
-
-/// Where threads.md's list's second item stands in the window of the page it's
-/// edited in, as that page tells it.
-const itemBlock = Rect.fromLTWH(48, 214, 684, 23);
-
-/// Where the page Files' file is edited in stands in the window, under its file's
-/// head: its top, in the window's points, whatever the app's zoom, as the page
-/// draws at 100% outside it.
-double pageTopIn(WidgetTester tester) => tester
-    .renderObject<RenderBox>(inFilesCode(find.bySemanticsLabel('The page')))
-    .localToGlobal(Offset.zero)
-    .dy;
 
 /// Threads in Files' head, over a Markdown file and its margin.
 Finder get threadsToggle => inFilesCode(find.byType(ThreadsToggle));
@@ -270,26 +244,18 @@ Finder get headMore => inFilesCode(iconNamed('More'));
 /// wait in it.
 const changesWaitInMore = 'Your changes wait in More';
 
-/// Chooses Edit from the file's head's ⋯, where its switch folded, clicks
-/// the block of lines [first] to [last], types [words] in it and presses
-/// Esc, and waits out what each moves.
+/// Chooses Edit from the file's head's ⋯, where its switch folded, and types [words]
+/// in the place of what the block reading [block] says.
 Future<void> changeBlockFromMore(
   WidgetTester tester,
-  FakePageWeb web,
-  int first,
-  int last,
+  String block,
   String words,
 ) async {
   await tester.tap(headMore);
   await letPageSettle(tester);
   await tester.tap(find.text('Edit'));
   await letPageSettle(tester);
-  web.shown.clickBlock(first, last);
-  await letPageSettle(tester);
-  web.shown
-    ..typeInBlock(words)
-    ..escapeBlock();
-  await letPageSettle(tester);
+  await retypeRead(tester, block, words);
 }
 
 /// Writes [words] in the new note's box and sends them, and lets it
@@ -318,22 +284,14 @@ PageMode raisedMode(WidgetTester tester) => tester
     .widget<Tabs<PageMode>>(inFilesCode(find.byType(Tabs<PageMode>)))
     .chosen;
 
-/// In Edit, the block at lines [first] to [last] clicked open on [web]'s
-/// page, [words] typed in it and Esc pressed.
+/// In Edit, [words] typed in the place of what the block reading [block] says.
 Future<void> changeBlock(
   WidgetTester tester,
-  FakePageWeb web,
-  int first,
-  int last,
+  String block,
   String words,
 ) async {
   await chooseMode(tester, 'Edit');
-  web.shown.clickBlock(first, last);
-  await letPageSettle(tester);
-  web.shown
-    ..typeInBlock(words)
-    ..escapeBlock();
-  await letPageSettle(tester);
+  await retypeRead(tester, block, words);
 }
 
 /// Shows [chat]'s Threads and clicks the file link [link] on [note]'s card
@@ -436,13 +394,13 @@ void main() {
     });
 
     testWidgets(
-      'when its paragraph, line 3, is clicked in Edit, your words typed in it and Esc pressed, '
+      'when your words are typed in its paragraph, line 3, in Edit, '
       'then its head counts 1 change, with Discard and Save (A269; #files-d).',
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-        await changeBlock(tester, web, 3, 3, yourParagraph);
+        await changeBlock(tester, paragraph, yourParagraph);
 
         expect(
           [
@@ -461,7 +419,7 @@ void main() {
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await changeBlock(tester, web, 3, 3, yourParagraph);
+        await changeBlock(tester, paragraph, yourParagraph);
 
         await saveUntilToast(tester);
 
@@ -474,21 +432,25 @@ void main() {
 
     testWidgets(
       'when its paragraph is changed in Edit and Save pressed, '
-      'then Files reads it again, and its view loads the text written as its next version, the head counting no change (A269; #files-d).',
+      'then its page reads the text written, the head counting no change (A269; #files-d).',
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await changeBlock(tester, web, 3, 3, yourParagraph);
+        await changeBlock(tester, paragraph, yourParagraph);
 
         await saveUntilToast(tester);
         await letPageSettle(tester);
 
         expect(
-          [web.shown.loads, inHead('1 change').evaluate().length],
           [
-            [secondDrawn],
-            0,
+            for (final found in [
+              readBlock(yourParagraph),
+              inHead('1 change'),
+              find.byKey(PageField.caret),
+            ])
+              found.evaluate().length,
           ],
+          [1, 0, 0],
         );
       },
     );
@@ -499,7 +461,7 @@ void main() {
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await changeBlock(tester, web, 3, 3, yourParagraph);
+        await changeBlock(tester, paragraph, yourParagraph);
 
         await openFileInFiles(tester, CodeFiles.gateway);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
@@ -514,7 +476,7 @@ void main() {
       (tester) async {
         await showFilesOn(tester, backend, web);
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await changeBlock(tester, web, 3, 3, yourParagraph);
+        await changeBlock(tester, paragraph, yourParagraph);
 
         await chooseMode(tester, 'Markdown');
 
@@ -539,7 +501,7 @@ void main() {
 
       setUp(() {
         backend = filesBackend([threadsDoc])..refusesSaves = {(from: 3, to: 3)};
-        web = FakePageWeb()..blocks[3] = (first: 3, last: 3);
+        web = FakePageWeb();
       });
 
       testWidgets(
@@ -548,7 +510,7 @@ void main() {
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           await tester.tap(inHead('Save'));
           await letPageSettle(tester);
@@ -559,34 +521,34 @@ void main() {
 
       testWidgets(
         'when its paragraph, line 3, is changed in Edit and Save pressed, '
-        "then line 3 opens again with your words (A269's answer 2; docs.md, Build notes).",
+        "then the paragraph keeps your words, the caret in it (A269's answer 2; docs.md, Build notes).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           await tester.tap(inHead('Save'));
           await letPageSettle(tester);
 
-          expect(web.shown.open?.text, yourParagraph);
+          expect(isCaretInRead(tester, yourParagraph), isTrue);
         },
       );
 
       testWidgets(
         'when its paragraph, line 3, is changed in Edit, then Markdown chosen and Save pressed, '
-        "then Edit is raised again, line 3 open with your words (A269's answers 2 and 3; round 1's finding 2).",
+        "then Edit is raised again, the caret in the paragraph with your words (A269's answers 2 and 3; round 1's finding 2).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
           await chooseMode(tester, 'Markdown');
 
           await tester.tap(inHead('Save'));
           await letPageSettle(tester);
 
           expect(
-            (raisedMode(tester), web.shown.open?.text),
-            (PageMode.edit, yourParagraph),
+            (raisedMode(tester), isCaretInRead(tester, yourParagraph)),
+            (PageMode.edit, true),
           );
         },
       );
@@ -607,7 +569,7 @@ void main() {
       await tester.tap(find.text('kestrel-optimizer'));
       await letPageSettle(tester);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await changeBlock(tester, web, 3, 3, yourParagraph);
+      await changeBlock(tester, paragraph, yourParagraph);
       await saveUntilToast(tester);
 
       expect(
@@ -653,7 +615,7 @@ void main() {
                 )
               : worktree,
       ]);
-      await changeBlock(tester, web, 3, 3, yourParagraph);
+      await changeBlock(tester, paragraph, yourParagraph);
       await saveUntilToast(tester);
       await tester.pump();
 
@@ -672,7 +634,7 @@ void main() {
             CodeWork.optimizer.id;
       await showFilesOn(tester, backend, web);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await changeBlock(tester, web, 3, 3, yourParagraph);
+      await changeBlock(tester, paragraph, yourParagraph);
 
       await saveUntilToast(tester);
 
@@ -706,7 +668,7 @@ void main() {
       );
       await showFilesOn(tester, backend, web);
       await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await changeBlock(tester, web, 3, 3, yourParagraph);
+      await changeBlock(tester, paragraph, yourParagraph);
 
       await saveUntilToast(tester);
 
@@ -764,11 +726,11 @@ void main() {
 
       testWidgets(
         "when its paragraph is changed in Edit, then the note's link in Design pages' Threads is clicked, "
-        "then it reads, its page taken to the block of lines 3 to 3, the margin standing, its head counting 1 change (A301's answer 2; round 4's ruling).",
+        "then it reads your words, the paragraph ringed, the margin standing, its head counting 1 change (A301's answer 2; round 4's ruling).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           await followFromThreads(
             tester,
@@ -780,27 +742,22 @@ void main() {
           expect(
             (
               mode: raisedMode(tester),
-              went: web.shown.wentToLines.lastOrNull,
+              ringed: ringedOnRead(tester),
               margin: filesMargin.evaluate().length,
               changes: inHead('1 change').evaluate().length,
             ),
-            (
-              mode: PageMode.read,
-              went: (first: 3, last: 3),
-              margin: 1,
-              changes: 1,
-            ),
+            (mode: PageMode.read, ringed: yourParagraph, margin: 1, changes: 1),
           );
         },
       );
 
       testWidgets(
-        "when its paragraph is changed in Edit, the note's link in Design pages' Threads clicked, then Edit chosen again and its paragraph clicked, "
-        "then the paragraph opens with your words, still waiting (A301's answer 2; round 4's ruling).",
+        "when its paragraph is changed in Edit, the note's link in Design pages' Threads clicked, then Edit chosen again, "
+        "then the page takes what you type over your words, still waiting (A301's answer 2; round 4's ruling).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
           await followFromThreads(
             tester,
             chat: CodeWork.designPages.id,
@@ -809,15 +766,14 @@ void main() {
           );
 
           await chooseMode(tester, 'Edit');
-          web.shown.clickBlock(3, 3);
-          await letPageSettle(tester);
+          await typeInRead(tester, yourParagraph, ' Or none.');
 
           expect(
             (
-              opens: web.shown.open?.text,
+              reads: readBlock('$yourParagraph Or none.').evaluate().length,
               changes: inHead('1 change').evaluate().length,
             ),
-            (opens: yourParagraph, changes: 1),
+            (reads: 1, changes: 1),
           );
         },
       );
@@ -849,7 +805,7 @@ void main() {
           setWindowSize(tester, const Size(1163.6, 727.3));
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           final tools = [
             threadsToggle,
@@ -879,7 +835,7 @@ void main() {
           setWindowSize(tester, const Size(1163.6, 727.3));
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           final head = fileHeadIn(tester);
           bool wholeIn(Finder finder) {
@@ -907,7 +863,7 @@ void main() {
           setWindowSize(tester, const Size(1163.6, 727.3));
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          await changeBlock(tester, web, 3, 3, yourParagraph);
+          await changeBlock(tester, paragraph, yourParagraph);
 
           expect(
             (
@@ -1063,7 +1019,7 @@ void main() {
             panel: SideWidths.panelLeast,
           );
 
-          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+          await changeBlockFromMore(tester, paragraph, yourParagraph);
 
           final head = fileHeadIn(tester);
           final more = tester.getRect(headMore);
@@ -1080,7 +1036,7 @@ void main() {
 
       testWidgets(
         "when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and ⋯ is clicked again, "
-        "then ⋯ holds 1 change, Discard and Save on the gold first, then Threads, checked as the margin stands, then Read, Edit and Markdown, Edit checked (A301's round 2 answer).",
+        "then ⋯ holds 1 change, Show your changes, Discard and Save on the gold first, then Threads, checked as the margin stands, then Read, Edit and Markdown, Edit checked (A301's round 2 answer).",
         (tester) async {
           await openInDocked(
             tester,
@@ -1089,7 +1045,7 @@ void main() {
             window: const Size(1440, 840),
             panel: SideWidths.panelLeast,
           );
-          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+          await changeBlockFromMore(tester, paragraph, yourParagraph);
 
           await tester.tap(headMore);
           await letPageSettle(tester);
@@ -1103,6 +1059,7 @@ void main() {
             ],
             [
               ('1 change', chosen: false, gold: false),
+              ('Show your changes', chosen: false, gold: false),
               ('Discard', chosen: false, gold: false),
               ('Save', chosen: false, gold: true),
               ('Threads', chosen: true, gold: false),
@@ -1116,7 +1073,7 @@ void main() {
 
       testWidgets(
         "when it opens, the door dragged to its least, its paragraph is changed in Edit, chosen from ⋯, and Save is clicked in ⋯, "
-        "then Files reads it again, its view loading the text written as its next version, and ⋯ carries no dot (A301's round 2 answer).",
+        "then its page reads the text written, and ⋯ carries no dot (A301's round 2 answer).",
         (tester) async {
           await openInDocked(
             tester,
@@ -1125,7 +1082,7 @@ void main() {
             window: const Size(1440, 840),
             panel: SideWidths.panelLeast,
           );
-          await changeBlockFromMore(tester, web, 3, 3, yourParagraph);
+          await changeBlockFromMore(tester, paragraph, yourParagraph);
 
           await tester.tap(headMore);
           await letPageSettle(tester);
@@ -1135,13 +1092,10 @@ void main() {
 
           expect(
             [
-              web.shown.loads,
+              readBlock(yourParagraph).evaluate().length,
               find.bySemanticsLabel(changesWaitInMore).evaluate().length,
             ],
-            [
-              [longNamedSecondDrawn],
-              0,
-            ],
+            [1, 0],
           );
         },
       );
@@ -1202,19 +1156,26 @@ void main() {
     );
 
     testWidgets(
-      "when Edit is chosen, Ctrl held and the panel taken to Brief's Find, "
-      'then its page is told that Ctrl was let go as it hides, as a page is (A672).',
+      "when Edit is chosen, Ctrl held as the mouse rests on its paragraph, the panel taken to Brief's Find, Ctrl let go there and the door opened again, "
+      'then nothing of its page is outlined, as on a page (A672).',
       (tester) async {
         await openThreadsDoc(tester);
         await chooseMode(tester, 'Edit');
-
+        final mouse = await mouseIn(tester);
+        await mouse.moveTo(tester.getCenter(textOfRead(paragraph)));
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await letPageSettle(tester);
+
         containerOf(
           tester,
         ).read(sidePanelProvider.notifier).openFind(CodeWork.brief.id);
         await letPageSettle(tester);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await openCodeDoor(tester, CodeWork.brief.id);
+        await letPageSettle(tester);
 
-        expect(web.shown.ctrls, [true, false]);
+        expect(readBlock(paragraph), findsOneWidget);
+        expect(notableOnRead(tester), '');
       },
     );
   });
@@ -1399,14 +1360,14 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files, its paragraph, line 3, made two lines in Edit and not saved, its list's first item, line 5 of the file, standing at line 6 of its page,",
+    "Given threads.md in kestrel's Files, a paragraph typed under its line 3 in Edit and not saved, its list's first item, line 5 of the file, standing at line 7 of its page,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
 
       setUp(() {
         backend = filesBackend([threadsDoc]);
-        web = FakePageWeb()..linePlaces[(first: 6, last: 6)] = itemBlock;
+        web = FakePageWeb();
       });
 
       testWidgets(
@@ -1415,16 +1376,18 @@ void main() {
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(
-            tester,
-            web,
-            3,
-            3,
-            '$paragraph\nIts title optional.',
-          );
-
-          web.shown.noteOnLines(6, 6, at: itemBlock);
+          await chooseMode(tester, 'Edit');
+          await caretInRead(tester, paragraph);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await SystemKeyboard(tester).type('Its title is optional.');
           await letPageSettle(tester);
+
+          await clickRead(
+            tester,
+            firstItemReads,
+            'line',
+            held: LogicalKeyboardKey.controlLeft,
+          );
           await sendNote(tester, 'Say what the chat shows.');
 
           expect(
@@ -1439,37 +1402,30 @@ void main() {
   );
 
   group(
-    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item, which its page names line 7 once its paragraph, line 3, is two lines,",
+    "Given threads.md in kestrel's Files with your note on its line 6, its list's second item,",
     () {
       late FakeBackend backend;
       late FakePageWeb web;
 
       setUp(() {
         backend = filesBackend([threadsDoc], notes: [itemNote]);
-        web = FakePageWeb()..linePlaces[(first: 7, last: 7)] = itemBlock;
+        web = FakePageWeb();
       });
 
       testWidgets(
-        'when its paragraph is made two lines in Edit and not saved, '
+        'when a paragraph is typed over the list in Edit and not saved, '
         "then the thread's card stands level with that item (A301's round 1).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
 
-          await changeBlock(
-            tester,
-            web,
-            3,
-            3,
-            '$paragraph\nIts title optional.',
-          );
+          await chooseMode(tester, 'Edit');
+          await caretInRead(tester, paragraph);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          await SystemKeyboard(tester).type('Its title is optional.');
+          await letPageSettle(tester);
 
-          expect(
-            (tester.getTopLeft(noteCard).dy - pageTopIn(tester) - itemBlock.top)
-                .abs()
-                .round(),
-            0,
-          );
+          expect(underRead(tester, noteCard, secondItemReads), 0);
         },
       );
     },
@@ -1497,7 +1453,7 @@ void main() {
           await findInFiles(tester, 'lands in the thread');
 
           await tester.tap(
-            find.textContaining("The agent's answer", findRichText: true),
+            find.textContaining("- The agent's answer", findRichText: true),
           );
           await letPageSettle(tester);
 
@@ -1677,87 +1633,32 @@ void main() {
     () {
       late FakeBackend backend;
       late FakePageWeb web;
-      late String drawnFirst;
-      late String drawnWritten;
 
-      setUp(() async {
+      setUp(() {
         backend = filesBackend([draftDoc]);
         web = FakePageWeb();
-        drawnFirst = await drawingOf(draftDoc);
-        drawnWritten = await drawingOf(writtenDraftDoc);
       });
 
       testWidgets(
         'when it opens and its First paragraph is changed in Edit, its agent then writes a New paragraph before it, '
-        'and Discard is pressed and line 3 clicked in Edit, '
-        "then its view shows its drawing as it opened, and line 3 opens its First paragraph (round 1's finding 1).",
+        'and Discard is pressed and its First paragraph typed in, '
+        "then your words go in its First paragraph, on the text as it opened (round 1's finding 1).",
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, 'Temporary edit.');
+          await changeBlock(tester, 'First paragraph.', 'Temporary edit.');
 
           backend
             ..filesToldAfter = notToldYet
             ..tellFile(writtenDraftDoc);
           await tester.tap(inHead('Discard'));
           await letPageSettle(tester);
-          web.shown.clickBlock(3, 3);
-          await letPageSettle(tester);
+          await typeInRead(tester, 'First paragraph.', ' It stays.');
 
-          expect(
-            (
-              drawn: web.fileDrawnAt(web.shown.loads.last),
-              opens: web.shown.open?.text,
-            ),
-            (drawn: drawnFirst, opens: 'First paragraph.'),
-          );
+          expect(readBlock('First paragraph. It stays.'), findsOneWidget);
+          expect(readBlock('New paragraph.'), findsNothing);
         },
       );
-
-      testWidgets(
-        'when its agent writes a New paragraph before its First as the server draws it, then it opens and line 5 is clicked in Edit, '
-        "then its view shows the drawing of the text written, and line 5 opens its First paragraph (round 1's finding 1).",
-        (tester) async {
-          await showFilesOn(tester, backend, web);
-
-          backend.filesWrittenAsDrawn[(
-                CodeFiles.kestrel,
-                CodeFiles.threadsDoc,
-              )] =
-              writtenDraftDoc;
-          await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await chooseMode(tester, 'Edit');
-          web.shown.clickBlock(5, 5);
-          await letPageSettle(tester);
-
-          expect(
-            (
-              drawn: web.fileDrawnAt(web.shown.loads.last),
-              opens: web.shown.open?.text,
-            ),
-            (drawn: drawnWritten, opens: 'First paragraph.'),
-          );
-        },
-      );
-    },
-  );
-
-  testWidgets(
-    "Given threads.md in kestrel's Files, its First and Second paragraphs at lines 3 and 5, its agent writing a New paragraph before its First as the server draws it, "
-    'when it opens, Edit is chosen, and then Markdown, '
-    "then the code view shows the New paragraph, the text its page draws (round 2's flag).",
-    (tester) async {
-      final web = FakePageWeb();
-      final backend = filesBackend([draftDoc]);
-      backend.filesWrittenAsDrawn[(CodeFiles.kestrel, CodeFiles.threadsDoc)] =
-          writtenDraftDoc;
-      await showFilesOn(tester, backend, web);
-
-      await openFileInFiles(tester, CodeFiles.threadsDoc);
-      await chooseMode(tester, 'Edit');
-      await chooseMode(tester, 'Markdown');
-
-      expect(filesLineText('New paragraph.'), findsOneWidget);
     },
   );
 
@@ -1769,7 +1670,7 @@ void main() {
 
       setUp(() {
         backend = filesBackend([draftDoc])..refusesSaves = {(from: 3, to: 3)};
-        web = FakePageWeb()..blocks[3] = (first: 3, last: 3);
+        web = FakePageWeb();
       });
 
       testWidgets(
@@ -1778,7 +1679,7 @@ void main() {
         (tester) async {
           await showFilesOn(tester, backend, web);
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await changeBlock(tester, web, 3, 3, 'Your rewrite.');
+          await changeBlock(tester, 'First paragraph.', 'Your rewrite.');
 
           backend.tellFile(
             CodeFiles.markdown(

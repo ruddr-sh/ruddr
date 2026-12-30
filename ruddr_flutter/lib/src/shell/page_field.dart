@@ -11,20 +11,21 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:ruddr_client/markdown_file.dart' show MarkdownCode;
 
-import '../model/page_change.dart' show PagePart;
+import '../model/page_change.dart' show PageChange, PagePart;
 import '../model/page_edits.dart' show PageDid, TypedCaret, languageAt;
 import '../model/page_text.dart' show PagePlace, TypedRow;
 import '../model/page_typing.dart';
 import '../theme/palette.dart';
-import '../widgets/glide_list.dart';
 import '../widgets/primary_key.dart';
 import '../widgets/scrolled_selection.dart' show ScrolledSelection;
 import '../widgets/shown_fade.dart';
-import '../widgets/wheel_glide.dart';
 import 'code_language.dart';
 import 'page_blocks.dart';
 import 'page_letters.dart';
+import 'page_reads.dart';
 import 'page_row.dart';
+import 'page_rows.dart';
+import 'review_code.dart' show PageRead;
 
 // The Markdown page you type in (docs.md, *You type into the page*; A757): the
 // rows of the page you read, drawn by the same piece ([PageBody]), with a caret
@@ -36,27 +37,76 @@ import 'page_row.dart';
 // it out at each letter. The system's keyboard is told the words the caret is in,
 // as they're shown, and what it changes there is typed.
 
-/// [typing]'s page as you type in it, its rows set by [look], in [scroll].
+/// [typing]'s page as you type in it, in [scroll].
 class PageField extends StatefulWidget {
-  PageField({
+  const PageField({
     super.key,
     required this.typing,
-    required this.look,
+    this.drawn,
+    required this.places,
     required this.scroll,
     required this.focus,
+    required this.list,
+    this.bodyOf = _wordsOf,
+    this.changes,
+    this.waits = false,
+    this.ignores,
     this.autofocus = false,
-    this.padding = EdgeInsets.zero,
     this.onDid,
-  }) : assert(look.zoom == 1, 'Its rows stand at their real size.');
+  });
 
   final PageTyping typing;
 
-  /// How its rows are set, at their real size: the page's own list zooms it.
-  final PageLook look;
+  /// Its rows as they're drawn, where its page has them for more than typing.
+  final TypedRowsDrawn? drawn;
+
+  /// Told where its rows stand, for what stands beside them too.
+  final PageRowPlaces places;
   final ScrollController scroll;
   final FocusNode focus;
+
+  /// The page's list with the rows it's given ([PageRows]), each drawn by what comes
+  /// with them, in [scroll] and telling [places].
+  final Widget Function(
+    List<PageRowDrawn> rows,
+    PageRowBody bodyOf, {
+    bool glides,
+  })
+  list;
+
+  /// Draws a row's words, with what's selected of them under them.
+  final Widget Function(
+    PageRowDrawn row,
+    PageLook look,
+    double across, {
+    Widget? under,
+  })
+  bodyOf;
+  static Widget _wordsOf(
+    PageRowDrawn row,
+    PageLook look,
+    double across, {
+    Widget? under,
+  }) => PageBody(
+    row: row,
+    look: look,
+    across: across,
+    form: look.formOf(row, diff: true),
+    under: under,
+  );
+
+  /// Whether it shows your changes that wait for Save, as a review draws a
+  /// document's, what went struck and what came marked, in place of the caret:
+  /// till your next key, which types as ever, or your next click.
+  final ValueNotifier<bool>? changes;
+
+  /// Whether it takes nothing you type for now, as while a save is on its way: the
+  /// caret goes where you take it.
+  final bool waits;
+
+  /// Whether the press under way is another's, as one that begins a note.
+  final bool Function()? ignores;
   final bool autofocus;
-  final EdgeInsets padding;
 
   /// Told what a key or a click did, where that's more than its letters.
   final ValueChanged<PageDid>? onDid;
@@ -68,9 +118,48 @@ class PageField extends StatefulWidget {
   State<PageField> createState() => _PageFieldState();
 }
 
+/// The rows of a page you type in as they're drawn, each the same one for as long as
+/// it's drawn as it was, whatever else of its code block or its table changed: its
+/// list draws it no more.
+final class TypedRowsDrawn {
+  List<TypedRow>? _of;
+  PageLook? _by;
+  var _rows = const <PageRowRead>[];
+  var _named = const <Object, PageRowRead>{};
+
+  /// [typing]'s, as [look] draws them; none before its list is laid out.
+  List<PageRowRead> of(PageTyping typing, PageLook? look) {
+    if (identical(typing.rows, _of) && identical(look, _by)) return _rows;
+    _of = typing.rows;
+    _by = look;
+    final names = typing.names;
+    _rows = [
+      for (final (at, row) in typing.rows.indexed)
+        _drawnAs(rowOf(row, names[at]), _named[names[at]], look),
+    ];
+    _named = {for (final row in _rows) row.id: row};
+    return _rows;
+  }
+
+  static PageRowRead _drawnAs(
+    PageRowRead row,
+    PageRowRead? was,
+    PageLook? look,
+  ) => was != null && look != null && look.isDrawnAs(row, was) ? was : row;
+
+  static PageRowRead rowOf(TypedRow row, [Object id = const Object()]) =>
+      PageRowRead(
+        row.part,
+        id: id,
+        cardParts: row.cardParts,
+        colours: row.colours,
+        held: row.held,
+      );
+}
+
 class _PageFieldState extends State<PageField> with TextInputClient {
   PageTyping get _typing => widget.typing;
-  PageLook get _look => widget.look;
+  PageRowPlaces get _where => widget.places;
 
   @override
   void initState() {
@@ -80,6 +169,8 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _typing.addListener(_changed);
     widget.focus.addListener(_focused);
     widget.scroll.addListener(_place);
+    widget.changes?.addListener(_asked);
+    if (widget.changes?.value ?? false) _asked();
   }
 
   @override
@@ -93,7 +184,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       old.scroll.removeListener(_place);
       widget.scroll.addListener(_place);
     }
-    if (widget.look != old.look) _forget();
+    if (widget.changes != old.changes) {
+      old.changes?.removeListener(_asked);
+      widget.changes?.addListener(_asked);
+      _asked();
+    }
+    if (widget.places != old.places) _forget();
     if (widget.typing != old.typing) {
       old.typing.removeListener(_changed);
       _typing.addListener(_changed);
@@ -112,6 +208,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _typing.removeListener(_changed);
     widget.focus.removeListener(_focused);
     widget.scroll.removeListener(_place);
+    widget.changes?.removeListener(_asked);
     _input?.close();
     _blink?.cancel();
     _scroller?.stopAutoScroll();
@@ -124,14 +221,14 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   // The rows, and where their letters stand.
 
-  /// How wide the pane stands, and the rows as the list last had them.
-  double _across = 0;
+  /// The rows as the list last had them, and as they're drawn.
   late List<TypedRow> _listed;
+  late final _ownDrawn = TypedRowsDrawn();
+  TypedRowsDrawn get _drawn => widget.drawn ?? _ownDrawn;
 
-  /// Each row as it's drawn, by its name; and those on the screen.
-  final _drawn = <Object, _Row>{};
-  final _built = <Object, BuildContext>{};
-  final _where = GlideRows();
+  /// How they're set and how wide they stand, once they are.
+  PageLook get _look => _where.look!;
+  double get _across => _where.across;
 
   /// Where each name's row stands among them.
   Map<Object, int> get _places {
@@ -156,17 +253,24 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   LetterPlace get _spot => (letter: _caret.letter, ends: _typing.value.ends);
 
-  /// Where the letters of the rows asked last stand.
+  /// Where the letters of the rows asked last stand, by the look and the width
+  /// they had.
   final _letters = <(PagePart, List<PagePart>), PageLetters>{};
+  (PageLook, double)? _lettersBy;
   static const _kept = 80;
 
   PageLetters _lettersOf(TypedRow row) {
+    final by = (_look, _across);
+    if (by != _lettersBy) {
+      _forget();
+      _lettersBy = by;
+    }
     final at = (row.part, row.cardParts);
     if (_letters.remove(at) case final kept?) return _letters[at] = kept;
     while (_letters.length >= _kept) {
       _letters.remove(_letters.keys.first)!.dispose();
     }
-    final drawn = _rowOf(row);
+    final drawn = TypedRowsDrawn.rowOf(row);
     return _letters[at] = _look.lettersOf(
       drawn,
       _across,
@@ -174,34 +278,111 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     );
   }
 
-  static PageRowRead _rowOf(TypedRow row, [Object id = const Object()]) =>
-      PageRowRead(
-        row.part,
-        id: id,
-        cardParts: row.cardParts,
-        colours: row.colours,
-        held: row.held,
-      );
-
-  /// Lets go of what stands by the look or the width it had.
   void _forget() {
     for (final letters in _letters.values) {
       letters.dispose();
     }
     _letters.clear();
-    _drawn.clear();
   }
 
   /// Where the caret stands in its row, and the words it's in.
   LettersLaid get _words => _lettersOf(_caret.row).texts[_caret.each];
   Rect get _caretRect => _words.caretAt(_spot);
 
-  RenderBox? _boxOf(Object name) => switch (_built[name]) {
-    final context? when context.mounted => switch (context.findRenderObject()) {
-      final RenderBox box when box.hasSize => box,
-      _ => null,
-    },
-    _ => null,
+  /// Where the caret stands in the list's view; null before it's laid out.
+  Rect? get _caretInView => switch (_where.placeOf(_typing.names[_caret.at])) {
+    final row? => _caretRect.shift(row.topLeft),
+    null => null,
+  };
+
+  // Your changes, shown in the page.
+
+  /// The page with them in it; none while you type.
+  List<PageRowRead>? _shown;
+  Object? _asks;
+
+  void _asked() {
+    if (!(widget.changes?.value ?? false)) {
+      _asks = null;
+      if (_shown != null) setState(() => _shown = null);
+      return;
+    }
+    final ask = _asks = Object();
+    void show(PageRead? read) {
+      if (!mounted || !identical(ask, _asks)) return;
+      if (read?.page case final page?) {
+        setState(() => _shown = _rowsOf(page));
+      } else {
+        widget.changes!.value = false;
+      }
+    }
+
+    switch (PagesRead.ofEdits(_typing.edits, mdx: _typing.mdx)) {
+      case final Future<PageRead?> read:
+        unawaited(read.then(show));
+      case final PageRead? read:
+        show(read);
+    }
+  }
+
+  /// [page]'s rows, those that stand in your text named as they are where you type,
+  /// so that each stays the same row as you go from one to the other.
+  List<PageRowRead> _rowsOf(PageChange page) {
+    final names = [
+      for (final (at, row) in _typing.rows.indexed)
+        if (!row.isMade) _typing.names[at],
+    ].iterator;
+    return [
+      for (final (at, part) in page.parts.indexed)
+        PageRowRead(
+          part,
+          id: part.now != null && names.moveNext()
+              ? names.current
+              : ('gone', at),
+          cardParts: page.cards[part.card] ?? [part],
+        ),
+    ];
+  }
+
+  /// Back to typing, from your changes; whether they were shown.
+  bool _leaveChanges() {
+    if (_asks == null) return false;
+    widget.changes!.value = false;
+    return true;
+  }
+
+  /// While your changes are shown, a key goes back to typing and does what it does
+  /// there: any but one that's only held, and Page Up and Down, which read on.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_asks == null || event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (_held.contains(key.synonyms.firstOrNull ?? key)) {
+      return KeyEventResult.ignored;
+    }
+    final down = key == LogicalKeyboardKey.pageDown;
+    if (down || key == LogicalKeyboardKey.pageUp) {
+      final position = widget.scroll.position;
+      final by = position.viewportDimension - 2 * _inSight;
+      position.jumpTo(
+        (position.pixels + (down ? by : -by)).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        ),
+      );
+      return KeyEventResult.handled;
+    }
+    _leaveChanges();
+    return key == LogicalKeyboardKey.escape
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
+
+  static final _held = {
+    LogicalKeyboardKey.shift,
+    LogicalKeyboardKey.control,
+    LogicalKeyboardKey.alt,
+    LogicalKeyboardKey.meta,
+    LogicalKeyboardKey.capsLock,
   };
 
   // What changes.
@@ -252,23 +433,29 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     if (!identical(_listed, _typing.rows)) {
       setState(() => _listed = _typing.rows);
     }
+    // Another version came under them.
+    if (_asks != null) _asked();
   }
 
   /// Does [edit], says what it did, and brings the caret into sight.
   void _do(PageDid? Function() edit, {bool follows = true}) {
+    if (widget.waits) return;
     final rows = _typing.rows;
     final did = edit();
     if (did != null) widget.onDid?.call(did);
-    if (!follows) return;
-    // With no row to lay out again, in this very frame.
-    identical(rows, _typing.rows) ? _bring() : _follow();
+    if (follows) _comesTo(rows);
   }
 
-  void _moveTo(PagePlace to, {required bool extend, bool ends = false}) =>
-      _do(() {
-        _typing.moveTo(to, extend: extend, ends: ends);
-        return null;
-      });
+  /// Brings the caret into sight: in this very frame, with no row of [rows], as they
+  /// were, to lay out again.
+  void _comesTo(List<TypedRow> rows) =>
+      identical(rows, _typing.rows) ? _bring() : _follow();
+
+  void _moveTo(PagePlace to, {required bool extend, bool ends = false}) {
+    final rows = _typing.rows;
+    _typing.moveTo(to, extend: extend, ends: ends);
+    _comesTo(rows);
+  }
 
   /// Brings the caret into sight once its row is laid out.
   void _follow() {
@@ -286,41 +473,21 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   /// The room kept between the caret and the view's edge.
   static const _inSight = 24.0;
 
-  /// Scrolls the page as little as shows the caret, and says to the keyboard
-  /// where it stands.
-  void _bring({bool again = true}) {
-    if (!widget.scroll.hasClients) return;
+  /// Scrolls the page as little as shows the caret, or, from far, to where it
+  /// stands midway, and says to the keyboard where it stands.
+  void _bring() {
+    final caret = _caretInView;
+    if (caret == null) return;
     final position = widget.scroll.position;
-    final name = _typing.names[_caret.at];
-    final row = _boxOf(name);
-    final view = _view?.context.findRenderObject();
-    if (row == null) {
-      // Past what the list builds: to about where it stands, then to it.
-      final top = _where.offsetOf(ValueKey(name));
-      if (top == null || !again) return;
-      position.jumpTo(
-        (top - position.viewportDimension / 2).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        ),
-      );
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _bring(again: false);
-      }, debugLabel: 'PageField.bring');
-      return;
-    }
-    if (view is! RenderBox) return;
-    final caret = MatrixUtils.transformRect(
-      row.getTransformTo(view),
-      _caretRect,
-    );
-    final room = math.min(
-      _inSight,
-      math.max(0.0, (view.size.height - caret.height) / 2),
-    );
-    final by = caret.top < room
-        ? caret.top - room
-        : math.max(0.0, caret.bottom + room - view.size.height);
+    final tall = position.viewportDimension;
+    final room = math.min(_inSight, math.max(0.0, (tall - caret.height) / 2));
+    final over = room - caret.top;
+    final under = caret.bottom + room - tall;
+    final by = switch (math.max(over, under)) {
+      <= 0 => 0.0,
+      final past when past > tall => caret.center.dy - tall / 2,
+      _ => over > 0 ? -over : under,
+    };
     if (by != 0) {
       position.jumpTo(
         (position.pixels + by).clamp(
@@ -338,6 +505,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
         final ScrollableState view => view,
         _ => null,
       },
+    _ => null,
+  };
+
+  /// The view's own box, in the page's pixels, as [PageRowPlaces] tells them.
+  RenderBox? get _viewBox => switch (_view?.context.findRenderObject()) {
+    final RenderBox box when box.attached && box.hasSize => box,
     _ => null,
   };
 
@@ -412,15 +585,16 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   void _place() {
     final input = _input;
     if (input == null || !input.attached) return;
-    final row = _boxOf(_typing.names[_caret.at]);
-    if (row == null || !row.attached) return;
+    final view = _viewBox;
+    final row = _where.placeOf(_typing.names[_caret.at]);
+    if (view == null || row == null) return;
     final words = _words;
     final Rect(:topLeft, :size) = words.rect;
+    final at = row.topLeft + topLeft;
     input
       ..setEditableSizeAndTransform(
         size,
-        row.getTransformTo(null)
-          ..translateByDouble(topLeft.dx, topLeft.dy, 0, 1),
+        view.getTransformTo(null)..translateByDouble(at.dx, at.dy, 0, 1),
       )
       ..setCaretRect(_caretRect.shift(-topLeft));
     if (_spells) {
@@ -451,6 +625,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   @override
   void updateEditingValue(TextEditingValue value) {
+    if (widget.waits) {
+      // The keyboard has its words again as they were.
+      _told = value;
+      return _tell();
+    }
+    _leaveChanges();
     final was = _told;
     final before = _typing.value;
     _told = value;
@@ -799,7 +979,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   /// How tall [row] stands, in its own pixels.
   double _tallOf(TypedRow row) {
-    final drawn = _rowOf(row);
+    final drawn = TypedRowsDrawn.rowOf(row);
     return _look.stoodOf(drawn, _across, _look.formOf(drawn, diff: true)).tall;
   }
 
@@ -832,20 +1012,28 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   ({TypedRow row, int each, LettersLaid words, Offset at})? _wordsAt(
     Offset global,
   ) {
+    final view = _viewBox;
+    if (view == null) return null;
+    final point = view.globalToLocal(global);
+    final under = _where.rowAt(point);
+    final first = under == null ? null : _places[under.row.id];
+    if (first == null) return null;
+    // Past what has no words, as a picture: to the nearer of those beside it.
+    final rows = _typing.rows;
     TypedRow? nearest;
     var at = Offset.zero;
     var least = double.infinity;
-    for (final name in _built.keys) {
-      final place = _places[name];
-      final box = _boxOf(name);
-      if (place == null || box == null) continue;
-      final row = _typing.rows[place];
-      if (row.fields.isEmpty) continue;
-      final point = box.globalToLocal(global);
-      final away = math.max(-point.dy, point.dy - box.size.height + 1);
+    for (final step in [-1, 1]) {
+      var on = first;
+      while (on >= 0 && on < rows.length && rows[on].fields.isEmpty) {
+        on += step;
+      }
+      if (on < 0 || on >= rows.length) continue;
+      final place = _where.placeOf(_typing.names[on]);
+      if (place == null) continue;
+      final away = math.max(place.top - point.dy, point.dy - place.bottom);
       if (away >= least) continue;
-      (nearest, at, least) = (row, point, away);
-      if (away <= 0) break;
+      (nearest, at, least) = (rows[on], point - place.topLeft, away);
     }
     if (nearest == null) return null;
     final letters = _lettersOf(nearest);
@@ -891,16 +1079,15 @@ class _PageFieldState extends State<PageField> with TextInputClient {
 
   /// The row whose task's box is at [global]; none for anywhere else.
   TypedRow? _tickedAt(Offset global) {
-    for (final name in _built.keys) {
-      final place = _places[name];
-      final box = _boxOf(name);
-      if (place == null || box == null) continue;
-      final row = _typing.rows[place];
-      final drawn = _rowOf(row);
-      final at = _look.boxOf(drawn, _across, _look.formOf(drawn, diff: true));
-      if (at != null && at.contains(box.globalToLocal(global))) return row;
-    }
-    return null;
+    final point = _viewBox?.globalToLocal(global);
+    final under = point == null ? null : _where.rowAt(point);
+    if (under == null) return null;
+    final (:row, :at) = under;
+    final box = _look.boxOf(row, _across, _look.formOf(row, diff: true));
+    final place = _places[row.id];
+    return box != null && place != null && box.contains(at)
+        ? _typing.rows[place]
+        : null;
   }
 
   /// Whether the press under way is on a code block's language, which is no place
@@ -912,6 +1099,11 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     _goal = null;
     _clicks = 1;
     _taken = null;
+    if (widget.ignores?.call() ?? false) return;
+    if (_leaveChanges()) {
+      widget.focus.requestFocus();
+      return;
+    }
     if (_isOnLanguage) return;
     if (_tickedAt(details.globalPosition) case final row?) {
       widget.focus.requestFocus();
@@ -1108,7 +1300,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
   };
 
   void _colourAs(Object name, String language) {
-    if (_places[name] case final at?) {
+    if (_places[name] case final at? when !widget.waits) {
       _typing.colourAs(_typing.rows[at], language);
     }
   }
@@ -1119,21 +1311,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
       ? _words.boxesOf(_composing.start, _composing.end)
       : const [];
 
-  /// The same widget for as long as the row is drawn as it was, whatever else of
-  /// its code block or its table changed.
-  _Row _row(Object name, TypedRow row) {
-    final drawn = _rowOf(row, name);
-    final kept = _drawn[name];
-    return kept != null && _look.isDrawnAs(drawn, kept.row)
-        ? kept
-        : _Row(
-            key: ValueKey(name),
-            field: this,
-            row: drawn,
-            look: _look,
-            across: _across,
-          );
-  }
+  Widget _bodyOf(PageRowDrawn row, PageLook look, double across) =>
+      _Row(field: this, row: row, look: look, across: across);
+
+  /// Your changes' rows, which hold no caret.
+  Widget _changeOf(PageRowDrawn row, PageLook look, double across) =>
+      widget.bodyOf(row, look, across);
 
   @override
   Widget build(BuildContext context) => UndoHistory<_Step>(
@@ -1143,6 +1326,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
     shouldChangeUndoStack: (was, now) =>
         !now.spells && was?.typed.text != now.typed.text,
     onTriggered: (step) {
+      if (widget.waits) return;
       final isBack = step.at < _steps.value.at;
       _steps.value = _settled = step;
       _typing.value = isBack ? step.left : step.typed;
@@ -1156,6 +1340,7 @@ class _PageFieldState extends State<PageField> with TextInputClient {
         child: Focus(
           focusNode: widget.focus,
           autofocus: widget.autofocus,
+          onKeyEvent: _onKey,
           debugLabel: 'PageField',
           child: MouseRegion(
             cursor: SystemMouseCursors.text,
@@ -1170,51 +1355,12 @@ class _PageFieldState extends State<PageField> with TextInputClient {
                   _dragTo(details.globalPosition),
               onDragSelectionEnd: (_) => _up(),
               onSecondaryTapDown: _secondDown,
-              child: LayoutBuilder(
-                builder: (context, room) {
-                  final across = room.maxWidth - widget.padding.horizontal;
-                  if (across != _across) {
-                    _forget();
-                    _across = across;
-                  }
-                  final names = _typing.names;
-                  final rows = [
-                    for (final (at, row) in _listed.indexed)
-                      _row(names[at], row),
-                  ];
-                  _drawn
-                    ..clear()
-                    ..addAll({
-                      for (final (at, name) in names.indexed) name: rows[at],
-                    });
-                  return GlideScrollView.slivers(
-                    controller: widget.scroll,
-                    padding: widget.padding,
-                    scrollbar: true,
-                    slivers: [
-                      GlideList(
-                        rows: _where,
-                        // What you type comes at once: a page glides only as
-                        // you read it.
-                        glides: false,
-                        oneStop: false,
-                        holdsSight: true,
-                        extentOf: (key) => switch (key) {
-                          ValueKey(:final Object value) =>
-                            switch (_drawn[value]) {
-                              final drawn? => _look.heightOf(
-                                drawn.row,
-                                _across,
-                              ),
-                              null => null,
-                            },
-                          _ => null,
-                        },
-                        children: rows,
-                      ),
-                    ],
-                  );
-                },
+              child: widget.list(
+                _shown ?? _drawn.of(_typing, _where.look),
+                _shown == null ? _bodyOf : _changeOf,
+                // What you type comes at once: a page glides only as you read
+                // it, your changes too.
+                glides: _shown != null,
               ),
             ),
           ),
@@ -1268,7 +1414,6 @@ class _FieldAction<T extends Intent> extends CallbackAction<T> {
 /// its words, and the caret over them while it's there.
 class _Row extends HookWidget {
   const _Row({
-    super.key,
     required this.field,
     required this.row,
     required this.look,
@@ -1276,7 +1421,7 @@ class _Row extends HookWidget {
   });
 
   final _PageFieldState field;
-  final PageRowRead row;
+  final PageRowDrawn row;
   final PageLook look;
   final double across;
 
@@ -1286,13 +1431,6 @@ class _Row extends HookWidget {
     final palette = look.palette;
     final typing = field._typing;
     final focus = field.widget.focus;
-    final own = useRef<BuildContext?>(null);
-    useEffect(
-      () => () {
-        if (identical(field._built[name], own.value)) field._built.remove(name);
-      },
-      [field, name],
-    );
     final seen = useMemoized(() => Listenable.merge([typing, focus]), [
       typing,
       focus,
@@ -1316,80 +1454,60 @@ class _Row extends HookWidget {
         corner != null &&
         (isOver.value ||
             corner.fits(code.language) && (code.language != null || code.isIn));
-    final drawn = SizedBox(
-      height: look.heightOf(row, across),
-      child: Padding(
-        padding: EdgeInsets.only(left: look.gutter.textStart),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: look.roomIn(across),
-            child: Builder(
-              builder: (context) {
-                field._built[name] = own.value = context;
-                return Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned.fill(
-                      child: PageBody(
-                        row: row,
-                        look: look,
-                        across: across,
-                        form: form,
-                        under: selected == null
-                            ? null
-                            : CustomPaint(
-                                painter: _Boxes(
-                                  field._boxesIn(name, selected),
-                                  palette.accentSoft,
-                                ),
-                              ),
-                      ),
+    final drawn = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: field.widget.bodyOf(
+            row,
+            look,
+            across,
+            under: selected == null
+                ? null
+                : CustomPaint(
+                    painter: _Boxes(
+                      field._boxesIn(name, selected),
+                      palette.accentSoft,
                     ),
-                    if (box != null)
-                      Positioned.fromRect(
-                        rect: box,
-                        child: const MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                        ),
-                      ),
-                    if (spelled.isNotEmpty)
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _Boxes([
-                            for (final line in spelled)
-                              Rect.fromLTRB(
-                                line.left,
-                                line.bottom - 2,
-                                line.right,
-                                line.bottom - 1,
-                              ),
-                          ], palette.ink2),
-                        ),
-                      ),
-                    if (code != null && corner != null)
-                      Positioned(
-                        right: corner.right,
-                        top: corner.top,
-                        height: corner.tall,
-                        child: ShownFade(
-                          shown: showsLanguage || isOpen.value,
-                          child: _language(code.language, isOpen),
-                        ),
-                      ),
-                    if (caret != null)
-                      Positioned.fromRect(
-                        key: PageField.caret,
-                        rect: caret.topLeft & Size(_wide, caret.height),
-                        child: _Caret(isLit: field._isLit, palette: palette),
-                      ),
-                  ],
-                );
-              },
-            ),
+                  ),
           ),
         ),
-      ),
+        if (box != null)
+          Positioned.fromRect(
+            rect: box,
+            child: const MouseRegion(cursor: SystemMouseCursors.click),
+          ),
+        if (spelled.isNotEmpty)
+          Positioned.fill(
+            child: CustomPaint(
+              painter: _Boxes([
+                for (final line in spelled)
+                  Rect.fromLTRB(
+                    line.left,
+                    line.bottom - 2,
+                    line.right,
+                    line.bottom - 1,
+                  ),
+              ], palette.ink2),
+            ),
+          ),
+        if (code != null && corner != null)
+          Positioned(
+            right: corner.right,
+            top: corner.top,
+            height: corner.tall,
+            child: ShownFade(
+              shown: showsLanguage || isOpen.value,
+              child: _language(code.language, isOpen),
+            ),
+          ),
+        if (caret != null)
+          Positioned.fromRect(
+            key: PageField.caret,
+            rect: caret.topLeft & Size(_wide, caret.height),
+            child: _Caret(isLit: field._isLit, palette: palette),
+          ),
+      ],
     );
     if (code == null) return drawn;
     return MouseRegion(

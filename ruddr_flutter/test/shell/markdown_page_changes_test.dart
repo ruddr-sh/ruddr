@@ -57,6 +57,8 @@ Future<void> publish(
   await openPageIn(tester);
   backend.publishPage(PagesPage.id, v2);
   await letPageSettle(tester);
+  // What changed is worked out once the new one shows.
+  await letPageSettle(tester);
 }
 
 void main() {

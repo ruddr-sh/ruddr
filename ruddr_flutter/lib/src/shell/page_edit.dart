@@ -1,15 +1,16 @@
 import 'package:flutter/foundation.dart';
 
 import '../model/markdown_edits.dart';
+import '../model/page_typing.dart';
 
-// A Markdown page edited where you read it (docs.md, *Read, Edit,
-// Markdown*; A268), or a Markdown file in Files (A269): how its view reads
-// it, and your changes to it, kept with its view's life as long as they
-// wait for Save (page_life.dart).
+// A Markdown page edited where you read it (docs.md, *You type into the page*;
+// A268, A758), or a Markdown file in Files (A269): how its view reads it, and your
+// changes to it, kept with its view's life as long as they wait for Save
+// (page_life.dart).
 
 /// How a Markdown page's view reads it, its bar's switch (design page 73's
-/// `.pmode`): as it's drawn, today's page; as it's drawn, a click opening
-/// a block as its Markdown; or its whole Markdown as text.
+/// `.pmode`): as it's drawn; as it's drawn, with a caret to type in it; or its
+/// whole Markdown as text.
 enum PageMode {
   read('Read'),
   edit('Edit'),
@@ -22,19 +23,21 @@ enum PageMode {
 }
 
 /// What the pane showing a page does of your changes, as its bar's switch,
-/// Discard and Save ask (design page 73's `#doc-b`).
+/// its count, Discard and Save ask (design page 73's `#doc-b`).
 abstract interface class PageEditActions {
   void choose(PageMode mode);
+
+  /// Shows your changes in the page itself, or goes back to typing in it.
+  void showChanges();
   void discard();
   void save();
 }
 
 /// Your edit of a Markdown page where you read it (A268): how its view
-/// reads it, your changes to the version you edit, whether a block is open
-/// with words of yours, and whether a save is on its way, which takes no
-/// typing until its answer comes. It lives with the page's view, which is
-/// kept while it [holds] them (page_views.dart), a save going on as its
-/// pane goes; what it can do is the pane's that shows the view, [actions].
+/// reads it, the page as you type in it, your changes with it, and whether a save
+/// is on its way, which takes no typing until its answer comes. It lives with the
+/// page's view, which is kept while it [holds] them (page_views.dart), a save going
+/// on as its pane goes; what it can do is the pane's that shows the view, [actions].
 class PageEditing extends ChangeNotifier {
   PageMode get mode => _mode;
   var _mode = PageMode.read;
@@ -44,24 +47,60 @@ class PageEditing extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Your changes, once Edit or Markdown first read the version's text;
-  /// null before.
-  MarkdownEdits? get edits => _edits;
-  MarkdownEdits? _edits;
-  set edits(MarkdownEdits? edits) {
-    if (edits == _edits) return;
-    _edits = edits;
+  /// The page as you type in it, from the version's text on, once Edit or Markdown
+  /// first showed it; null before.
+  PageTyping? get typing => _typing;
+  PageTyping? _typing;
+  set typing(PageTyping? typing) {
+    if (identical(typing, _typing)) return;
+    _typing?.removeListener(_typed);
+    _typing = typing?..addListener(_typed);
+    _told = typing?.edits;
+    onTyped?.call(_told);
+    showsChanges.value = false;
     notifyListeners();
   }
 
-  /// Whether a block is open on the page, its words not yet among [edits].
-  bool get open => _open;
-  var _open = false;
-  set open(bool open) {
-    if (open == _open) return;
-    _open = open;
-    notifyListeners();
+  /// Hears your changes as each letter leaves them, null for none.
+  void Function(MarkdownEdits? edits)? onTyped;
+
+  /// Your changes to the version you edit; null before it has a [typing].
+  MarkdownEdits? get edits => _typing?.edits;
+  MarkdownEdits? _told;
+
+  /// Tells of what you typed: the whole Markdown, which shows it, of each letter;
+  /// else of what's more than letters in lines that were changed already, as what
+  /// shows your edit says how many changes there are, and where lines stand by them.
+  void _typed() {
+    final (was, now) = (_told, edits);
+    if (identical(now, was)) return;
+    _told = now;
+    onTyped?.call(now);
+    if (count == 0) showsChanges.value = false;
+    if (mode == PageMode.markdown ||
+        was == null ||
+        now == null ||
+        !_isShapedAs(now, was)) {
+      notifyListeners();
+    }
   }
+
+  static bool _isShapedAs(MarkdownEdits edits, MarkdownEdits others) =>
+      edits.version == others.version &&
+      edits.changes.length == others.changes.length &&
+      edits.changes.indexed.every((each) {
+        final (at, change) = each;
+        final other = others.changes[at];
+        return change.from == other.from &&
+            change.to == other.to &&
+            change.lines.length == other.lines.length &&
+            change.saved == other.saved &&
+            change.refused == other.refused;
+      });
+
+  /// Whether the page shows your changes in it, as a review draws a document's, in
+  /// place of the caret.
+  final showsChanges = ValueNotifier(false);
 
   /// Whether a save is on its way.
   bool get saving => _saving;
@@ -83,16 +122,12 @@ class PageEditing extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Whether the page's drawing lags the text you edit, as after you typed
-  /// in the whole Markdown, until the page draws it again.
-  var behind = false;
-
   /// How many changes wait for Save.
-  int get count => _edits?.count ?? 0;
+  int get count => edits?.count ?? 0;
 
   /// Whether it holds words of yours that wait for Save or Discard: its view
   /// is kept for them, and a newer version waits beside the one you edit.
-  bool get holds => count > 0 || _open;
+  bool get holds => count > 0;
 
   /// What the pane showing the page does, while one does.
   PageEditActions? actions;
@@ -109,18 +144,18 @@ class PageEditing extends ChangeNotifier {
   /// none.
   void wrote(int? version) => saved.value = (version: version, shown: ++_saves);
 
-  @override
-  void dispose() {
-    saved.dispose();
-    super.dispose();
+  /// A save wrote every change: you read what it wrote.
+  void clear() {
+    _failed = false;
+    _mode = PageMode.read;
+    typing = null;
   }
 
-  /// Drops every change, as Discard does or a save that wrote them all.
-  void clear() {
-    final had = _edits != null || _open || _failed;
-    _edits = null;
-    _open = false;
-    _failed = false;
-    if (had) notifyListeners();
+  @override
+  void dispose() {
+    _typing?.removeListener(_typed);
+    showsChanges.dispose();
+    saved.dispose();
+    super.dispose();
   }
 }

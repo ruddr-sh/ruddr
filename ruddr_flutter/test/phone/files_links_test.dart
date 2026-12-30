@@ -47,7 +47,7 @@ void main() {
 
       testWidgets(
         'when the link is tapped, '
-        'then models.md is on screen, read as its page from that heading, with nothing ringed.',
+        'then models.md is on screen, read as its page at that heading, with nothing ringed.',
         (tester) async {
           await readGuide(tester);
 
@@ -56,10 +56,10 @@ void main() {
           expect(
             (
               doc: docOnScreen(tester),
-              from: firstRead(tester),
+              atSizes: isReadInSight(tester, 'Sizes'),
               ringed: ringedOnRead(tester),
             ),
-            (doc: 'models.md', from: 'Sizes', ringed: ''),
+            (doc: 'models.md', atSizes: true, ringed: ''),
           );
         },
       );

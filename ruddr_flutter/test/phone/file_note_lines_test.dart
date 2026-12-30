@@ -17,7 +17,7 @@ import '../support/noted_lines.dart';
 import '../support/keys.dart' show findTip;
 import '../support/pages.dart' show FakePageWeb, doorTo, letPageSettle;
 import '../support/phone.dart' show phoneDrawing, setWindowSize;
-import '../support/read_page.dart' show textOfRead;
+import '../support/read_page.dart' show isReadInSight, ringedOnRead, textOfRead;
 import '../support/reviews.dart' show lineTextReading;
 import '../support/semantics.dart';
 import '../support/work_fixtures.dart';
@@ -48,16 +48,10 @@ Future<void> beginNote(WidgetTester tester, String words) async {
   await tester.pump();
 }
 
-/// Long-presses the block on [line] of [web]'s page, [at] in its window, and
-/// writes and sends [words] on it.
-Future<void> noteBlock(
-  WidgetTester tester,
-  FakePageWeb web,
-  int line,
-  String words, {
-  required Rect at,
-}) async {
-  web.inSight.single.noteOnLines(line, line, at: at);
+/// Long-presses the block of the page that reads [block], and writes and sends
+/// [words] on it.
+Future<void> noteBlock(WidgetTester tester, String block, String words) async {
+  await tester.longPress(textOfRead(block));
   await letPageSettle(tester);
   await tester.enterText(inFileSheet(find.byType(EditableText)).last, words);
   await tester.pump();
@@ -236,14 +230,16 @@ void main() {
     "Given threads.md's page, its First and Second paragraphs on lines 3 and 5, your change to the Second waiting for Save as the window narrowed to the phone's, and another file opened since,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
       Future<void> given(WidgetTester tester) async {
         backend = filesBackend([draftDoc]);
-        web = draftPages();
-        await showFilesOn(tester, backend, web);
+        await showFilesOn(tester, backend, FakePageWeb());
         await openFileInFiles(tester, CodeFiles.threadsDoc);
-        await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
+        await changeBlock(
+          tester,
+          'Second paragraph.',
+          'Second paragraph, changed.',
+        );
         await openFileInFiles(tester, CodeFiles.socketPath);
         setWindowSize(tester, phoneDrawing);
         await letPageSettle(tester);
@@ -257,7 +253,7 @@ void main() {
           backend.tellFile(writtenDraftDoc);
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await noteBlock(tester, web, 3, words, at: firstBlock);
+          await noteBlock(tester, 'First paragraph.', words);
 
           expect(
             (
@@ -277,7 +273,7 @@ void main() {
           backend.tellFile(writtenDraftDoc);
 
           await openFileInFiles(tester, CodeFiles.threadsDoc);
-          await noteBlock(tester, web, 3, words, at: firstBlock);
+          await noteBlock(tester, 'First paragraph.', words);
           await tester.tap(inFileScreen(findTip('Threads')));
           await letPageSettle(tester);
           await tester.tap(inFileScreen(findTip('Threads')));
@@ -287,10 +283,10 @@ void main() {
 
           expect(
             (
-              went: web.inSight.single.wentToLines.last,
-              ringed: web.inSight.single.layers.last.ringLines,
+              inSight: isReadInSight(tester, 'First paragraph.'),
+              ringed: ringedOnRead(tester),
             ),
-            (went: (first: 3, last: 3), ringed: (first: 3, last: 3)),
+            (inSight: true, ringed: 'First paragraph.'),
           );
         },
       );
@@ -307,14 +303,7 @@ void main() {
       await openFileInFiles(tester, CodeFiles.threadsDoc);
       backend.tellFile(writtenDraftDoc);
 
-      await tester.longPress(textOfRead('First paragraph.'));
-      await letPageSettle(tester);
-      await tester.enterText(
-        inFileSheet(find.byType(EditableText)).last,
-        words,
-      );
-      await tester.pump();
-      await tapSend(tester);
+      await noteBlock(tester, 'First paragraph.', words);
 
       expect(
         (

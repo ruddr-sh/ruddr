@@ -825,18 +825,6 @@ void main() {
     },
   );
 
-  test("Given an HTML page's two rules at the app's zoom, with Edit on, "
-      'when a drag of the mouse selects "$words" in its first rule, '
-      'then no Note chip shows.', () async {
-    final page = await chromium.show(dependsOn, bridged: true);
-    addTearDown(page.close);
-    await page.evaluate('__ruddr.edit(true, false)');
-
-    await selectByDrag(page, await page.rectOfWords('#card', words));
-
-    expect((await selectedText(page), await chipRect(page)), (words, null));
-  });
-
   group(
     'Given a page made from the kit, of two drawings, #drawing at One and #path at Now as it opens, their states one and two,',
     () {

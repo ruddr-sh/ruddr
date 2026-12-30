@@ -35,6 +35,31 @@ final class MarkdownEdit {
   /// since the version you edit: it stays, with your words.
   final bool refused;
 
+  /// One as [toJson] kept it; null for what isn't one.
+  static MarkdownEdit? fromJson(Object? json) => switch (json) {
+    {
+      'from': final int from,
+      'to': final int to,
+      'lines': final List<Object?> lines,
+    } =>
+      MarkdownEdit(
+        from: from,
+        to: to,
+        lines: List.unmodifiable(lines.whereType<String>()),
+        saved: json['saved'] == true,
+        refused: json['refused'] == true,
+      ),
+    _ => null,
+  };
+
+  Map<String, Object?> toJson() => {
+    'from': from,
+    'to': to,
+    'lines': lines,
+    if (saved) 'saved': true,
+    if (refused) 'refused': true,
+  };
+
   /// How many of the version's lines it takes the place of.
   int get span => to - from + 1;
 
@@ -87,6 +112,23 @@ final class MarkdownEdits {
   /// Version [version], its text [text], with no change yet.
   factory MarkdownEdits.of(int version, String text) =>
       MarkdownEdits._(version, List.unmodifiable(linesOf(text)), const []);
+
+  /// Version [version], its text [text], with your [changes] to it as they were kept
+  /// ([MarkdownEdit.toJson]).
+  factory MarkdownEdits.kept(
+    int version,
+    String text,
+    List<MarkdownEdit> changes,
+  ) => MarkdownEdits._(
+    version,
+    List.unmodifiable(linesOf(text)),
+    List.unmodifiable(changes),
+  );
+
+  /// The same changes to the same text, as version [version] of it.
+  MarkdownEdits asOf(int version) => version == this.version
+      ? this
+      : MarkdownEdits._(version, original, changes);
 
   final int version;
   final List<String> original;
@@ -356,10 +398,15 @@ final class MarkdownEdits {
   /// With the whole text you edit made [text], as in the Markdown, a line
   /// for each of its newlines and one after the last: what changed from
   /// [lines], as one run of lines between those that stayed
-  /// at its start and its end, made a change ([replaced]).
+  /// at its start and its end, made a change ([replaced]). A text with nothing in
+  /// it has no line, so that its save writes nothing, no line end either.
   MarkdownEdits typed(String text) {
     final was = lines;
-    final now = [for (final line in text.split('\n')) _own(line)];
+    if (text.isEmpty && was.length <= 1 && was.join().isEmpty) return this;
+    final now = [
+      if (text.isNotEmpty)
+        for (final line in text.split('\n')) _own(line),
+    ];
     var start = 0;
     while (start < was.length &&
         start < now.length &&

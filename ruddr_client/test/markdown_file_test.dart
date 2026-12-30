@@ -204,6 +204,72 @@ Low water
     },
   );
 
+  group(
+    'Given a list of "One" and an item with no words, a blank line under it, then a paragraph,',
+    () {
+      const file = '- One\n- \n\nAshore.\n';
+
+      test(
+        'when its blocks are read, '
+        'then neither item stands apart.',
+        () {
+          expect(
+            [
+              for (final block in markdownBlocksOf(file))
+                for (final item in block.within) (item as MarkdownItem).isLoose,
+            ],
+            [false, false],
+          );
+        },
+      );
+
+      test(
+        'when it is drawn, '
+        'then the words of "One" stand in no paragraph of their own.',
+        () {
+          expect(
+            md.renderToHtml(markdownNodesOf(file).nodes),
+            '<ul>\n<li>One</li>\n<li></li>\n</ul>\n<p>Ashore.</p>',
+          );
+        },
+      );
+    },
+  );
+
+  test(
+    'Given a list of "One" and "Two" with a blank line between them, then an item with no words and a blank line under it, '
+    'when its blocks are read, '
+    'then each of its items stands apart.',
+    () {
+      expect(
+        [
+          for (final block in markdownBlocksOf(
+            '- One\n\n- Two\n- \n\nAshore.\n',
+          ))
+            for (final item in block.within) (item as MarkdownItem).isLoose,
+        ],
+        [true, true, true],
+      );
+    },
+  );
+
+  test(
+    'Given a list whose item "One" holds two paragraphs, then an item with no words and a blank line under it, '
+    'when its blocks are read, '
+    'then each of its items stands apart.',
+    () {
+      expect(
+        [
+          for (final block in markdownBlocksOf(
+            '- One\n\n  More.\n- \n\nAshore.\n',
+          ))
+            for (final item in block.within) (item as MarkdownItem).isLoose,
+        ],
+        [true, true, true],
+      );
+    },
+  );
+
   test(
     'Given a list whose first item is its marker alone, '
     'when its blocks are read, '

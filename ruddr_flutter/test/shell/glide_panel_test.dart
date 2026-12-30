@@ -560,7 +560,7 @@ void main() {
       await openPageIn(tester);
       await tester.tap(inLiveHead(find.text('Edit')).hitTestable());
       await letPageSettle(tester);
-      await changeFirstItem(tester, web);
+      await changeFirstItem(tester);
 
       await previewAndBack(tester);
       await tester.tap(inLiveHead(find.text('Save as v2')).hitTestable());

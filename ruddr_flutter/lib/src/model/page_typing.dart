@@ -231,6 +231,15 @@ class PageTyping extends ValueNotifier<PageTyped> {
   void moveTo(PagePlace place, {bool extend = false, bool ends = false}) =>
       select(extend ? value.base : place, place, ends: ends);
 
+  /// Has the caret stand at the first words on the file's [line], from 1, or on the
+  /// nearest after it that has some.
+  void moveToLine(int line) {
+    for (final row in _rows) {
+      if (row.last < line || row.fields.isEmpty) continue;
+      return moveTo(row.fields.first.placeAt(0));
+    }
+  }
+
   void select(PagePlace base, PagePlace extent, {bool ends = false}) {
     _next = null;
     value = PageTyped(value.text, base, extent, ends: ends, made: value.made);

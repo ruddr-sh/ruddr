@@ -14,6 +14,7 @@ import '../support/page_find.dart';
 import '../support/page_fixtures.dart';
 import '../support/pages.dart';
 import '../support/read_page.dart';
+import '../support/type_in_page.dart' show caretInRead, retypeRead;
 import 'files_markdown_test.dart' show berthsDoc, filesBackend;
 import 'markdown_page_changes_test.dart'
     show markdownDrawn, markdownFile, markdownPage;
@@ -200,6 +201,31 @@ void main() {
       expect(
         (of: pageFindSays(tester)?.split(' of ').last, read: firstRead(tester)),
         (of: '122', read: read),
+      );
+    },
+  );
+
+  testWidgets(
+    'Given a page in Edit, its Find open on the ferry, which one paragraph of it says, '
+    "when that paragraph's words are erased with Backspace, "
+    'then its Find has no results any more.',
+    (tester) async {
+      const ferry = 'The ferry leaves at ten.';
+      final backend = markdownPage(v1: '$ferry\n\n${berth(1)}\n');
+      await startWithPage(tester, backend, FakePageWeb());
+      await openPageIn(tester);
+      await tester.tap(inLiveHead(find.text('Edit')));
+      await letPageSettle(tester);
+      await caretInRead(tester, ferry);
+      await _pressFind(tester);
+      await findOnPage(tester, 'ferry');
+      final before = pageFindSays(tester);
+
+      await retypeRead(tester, ferry, '');
+
+      expect(
+        (before: before, after: pageFindSays(tester)),
+        (before: '1 of 1', after: 'No results'),
       );
     },
   );

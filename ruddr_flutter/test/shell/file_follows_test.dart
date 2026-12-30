@@ -24,7 +24,6 @@ import 'files_markdown_test.dart'
         changeBlock,
         draftDoc,
         filesBackend,
-        firstDrawn,
         inHead,
         writtenBerthsDoc,
         writtenDraftDoc;
@@ -417,12 +416,10 @@ void main() {
     "Given threads.md's page in kestrel's Files, its First and Second paragraphs on lines 3 and 5,",
     () {
       late FakeBackend backend;
-      late FakePageWeb web;
 
       Future<void> given(WidgetTester tester) async {
         backend = filesBackend([draftDoc]);
-        web = draftPages();
-        await showFilesOn(tester, backend, web);
+        await showFilesOn(tester, backend, FakePageWeb());
         await openFileInFiles(tester, CodeFiles.threadsDoc);
       }
 
@@ -431,7 +428,11 @@ void main() {
         'then its page stays on the text your change is on, and the change waits.',
         (tester) async {
           await given(tester);
-          await changeBlock(tester, web, 5, 5, 'Second paragraph, changed.');
+          await changeBlock(
+            tester,
+            'Second paragraph.',
+            'Second paragraph, changed.',
+          );
 
           backend.tellFile(writtenDraftDoc);
           await deliver(tester);
@@ -439,10 +440,11 @@ void main() {
 
           expect(
             (
-              loaded: web.inSight.single.loads.single,
+              yours: readBlock('Second paragraph, changed.').evaluate().length,
+              its: readBlock('New paragraph.').evaluate().length,
               waits: inHead('1 change').evaluate().length,
             ),
-            (loaded: firstDrawn, waits: 1),
+            (yours: 1, its: 0, waits: 1),
           );
         },
       );
