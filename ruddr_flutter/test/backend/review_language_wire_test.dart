@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ruddr_client/ruddr_client.dart' as wire;
+import 'package:ruddr_flutter/src/backend/backend.dart'
+    show PackagesNotPrepared;
 import 'package:ruddr_flutter/src/backend/server_backend.dart';
 import 'package:ruddr_flutter/src/model/highlight.dart';
 import 'package:ruddr_flutter/src/model/page.dart';
@@ -78,6 +80,20 @@ List<String> tokensOf(ReviewFileCode? code, CodeSide side) => [
       in (side == CodeSide.base ? code?.base : code?.head)?.entries ??
           const <MapEntry<int, List<CodeToken>>>[])
     '$key ${value.join(', ')}',
+];
+
+/// The server tells that the review's code came as far as [step], waiting for
+/// your word on [waitsFor]'s.
+wire.ReviewEvent comesTo(wire.ReviewComingStep step, {String? waitsFor}) =>
+    wire.ReviewEvent(
+      kind: wire.ReviewEventKind.coming,
+      coming: wire.ReviewComing(step: step, waitsFor: waitsFor),
+    );
+
+/// The files whose code [api] was asked for, in order.
+List<Object?> codesAskedOf(FakeApi api) => [
+  for (final call in api.calls)
+    if (call.first == 'reviewCode') call[2],
 ];
 
 void main() {
@@ -193,6 +209,132 @@ void main() {
 
         expect(codesAsked(), isEmpty);
       });
+    },
+  );
+
+  group(
+    "Given the server watching the review of a pull request by pallas-o, whose packages wait for your word, its snapshot come, the review showing the picker,",
+    () {
+      late FakeApi api;
+      late ServerBackend backend;
+      late Heard<Review> reviews;
+
+      setUp(() async {
+        api = FakeApi();
+        backend = backendOver(api);
+        reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+        await pumpEventQueue();
+        api.reviewStreams[reviewPage]!.last
+          ..add(comesTo(wire.ReviewComingStep.ready, waitsFor: 'pallas-o'))
+          ..add(snapshotAt(first));
+        await reviews.next;
+        backend.showReviewFile(const PageId(reviewPage), picker);
+        await pumpEventQueue();
+      });
+
+      test('when the review shows it again, '
+          'then the server is asked for none of its code (S961).', () async {
+        backend.showReviewFile(const PageId(reviewPage), picker);
+        await pumpEventQueue();
+
+        expect(codesAskedOf(api), isEmpty);
+      });
+
+      test(
+        'when its packages are prepared, and the review shows the picker again, '
+        "then the app has the picker's tokens at the head (S961).",
+        () async {
+          api.reviewCodes[(reviewPage, picker)] = codeAt(first).code!;
+
+          api.reviewStreams[reviewPage]!.last
+            ..add(comesTo(wire.ReviewComingStep.packages))
+            ..add(comesTo(wire.ReviewComingStep.ready));
+          await pumpEventQueue();
+          backend.showReviewFile(const PageId(reviewPage), picker);
+          final shown = await reviews.next;
+
+          expect(tokensOf(shown.code[picker], CodeSide.head), [
+            '11 keyword 4+6, type 11+9',
+          ]);
+        },
+      );
+
+      test(
+        'when a definition is asked, which the server refuses, '
+        "then it fails as one whose packages aren't prepared (S961).",
+        () async {
+          api.reviewLanguageRefusal = wire.AgentException(
+            kind: wire.AgentErrorKind.unprepared,
+            message: "Its packages aren't prepared.",
+          );
+
+          Object? failed;
+          try {
+            await backend.reviewDefinition(
+              const PageId(reviewPage),
+              picker,
+              CodeSide.head,
+              11,
+              11,
+            );
+          } catch (error) {
+            failed = error;
+          }
+
+          expect(failed, isA<PackagesNotPrepared>());
+        },
+      );
+
+      test('when what a name is is asked, which the server refuses, '
+          'then nothing is said of it (S961).', () async {
+        api.reviewLanguageRefusal = wire.AgentException(
+          kind: wire.AgentErrorKind.unprepared,
+          message: "Its packages aren't prepared.",
+        );
+
+        final said = await backend.reviewHover(
+          const PageId(reviewPage),
+          picker,
+          CodeSide.head,
+          11,
+          11,
+        );
+
+        expect(said, isNull);
+      });
+    },
+  );
+
+  test(
+    "Given the server watching a pull request's review, its snapshot come, the picker shown, its code on its way, "
+    "when its packages come to wait for your word, they're prepared, the picker shows again, and the server answers only then that it had none before, "
+    "then the app has the picker's tokens at the head (S961).",
+    () async {
+      final none = Completer<wire.ReviewCode?>();
+      final api = FakeApi()
+        ..reviewCodeAnswers[(reviewPage, picker)] = none.future;
+      final backend = backendOver(api);
+      final reviews = Heard(backend.watchReview(const PageId(reviewPage)));
+      await pumpEventQueue();
+      final stream = api.reviewStreams[reviewPage]!.last
+        ..add(snapshotAt(first));
+      await reviews.next;
+      backend.showReviewFile(const PageId(reviewPage), picker);
+      await pumpEventQueue();
+      api.reviewCodeAnswers.remove((reviewPage, picker));
+      api.reviewCodes[(reviewPage, picker)] = codeAt(first).code!;
+
+      stream
+        ..add(comesTo(wire.ReviewComingStep.ready, waitsFor: 'pallas-o'))
+        ..add(comesTo(wire.ReviewComingStep.ready));
+      await pumpEventQueue();
+      backend.showReviewFile(const PageId(reviewPage), picker);
+      none.complete(null);
+      final shown = await reviews.next;
+
+      expect(tokensOf(shown.code[picker], CodeSide.head), [
+        '11 keyword 4+6, type 11+9',
+      ]);
     },
   );
 

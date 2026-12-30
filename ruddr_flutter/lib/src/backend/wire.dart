@@ -1451,6 +1451,7 @@ ReviewComing? reviewComingOf(wire.ReviewComing coming) => switch (coming.step) {
     failed: List.unmodifiable(coming.failed ?? const <String>[]),
     whyFailed: Map.unmodifiable(coming.whyFailed ?? const <String, String>{}),
     whyNoFolder: coming.whyNoFolder,
+    waitsFor: coming.waitsFor,
   ),
   wire.ReviewComingStep.unknown => null,
 };

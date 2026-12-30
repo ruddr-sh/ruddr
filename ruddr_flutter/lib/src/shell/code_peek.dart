@@ -122,12 +122,18 @@ class CodePopups<A> extends ChangeNotifier {
   /// Popups whose peek's reads are asked under the pane's view as
   /// [viewNow] says it, and land only while it's still at that; each move
   /// of the peek, its opening, closing, following a name or going back,
-  /// changes what the pane shows, and tells [showsAnew] first.
-  CodePopups(TickerProvider vsync, {this._viewNow, this._showsAnew})
-    : growth = AnimationController(vsync: vsync),
-      settle = AnimationController(vsync: vsync, value: 1),
-      tipGrowth = AnimationController(vsync: vsync),
-      linkShowing = AnimationController(vsync: vsync, value: 1) {
+  /// changes what the pane shows, and tells [showsAnew] first. What a peek's
+  /// read failed with goes to [saysFor], which says it itself or not: the peek
+  /// closes for one it does.
+  CodePopups(
+    TickerProvider vsync, {
+    this._viewNow,
+    this._showsAnew,
+    this._saysFor,
+  }) : growth = AnimationController(vsync: vsync),
+       settle = AnimationController(vsync: vsync, value: 1),
+       tipGrowth = AnimationController(vsync: vsync),
+       linkShowing = AnimationController(vsync: vsync, value: 1) {
     _growing = Motion.curved(growth);
     _settling = Motion.curved(settle);
     tipGrowing = Motion.curved(tipGrowth);
@@ -138,6 +144,7 @@ class CodePopups<A> extends ChangeNotifier {
 
   final Object? Function()? _viewNow;
   final VoidCallback? _showsAnew;
+  final bool Function(Object error)? _saysFor;
 
   /// What its peek and its tip read, by which (SPEC §12.5): the peek's,
   /// what it was asked for or followed to, lands only as the newest, while
@@ -326,6 +333,7 @@ class CodePopups<A> extends ChangeNotifier {
       came = await reading();
     } catch (error) {
       if (!asked()) return;
+      if (_saysFor?.call(error) ?? false) return close();
       final finding = _held?.finding;
       _held = (
         under: under,
@@ -543,6 +551,28 @@ class CodePopups<A> extends ChangeNotifier {
       definitionMoved.tell();
     });
     definitionMoved.tell();
+  }
+
+  /// Whether a peek you asked for stands open with its definition on its way.
+  bool get asking => switch (_held) {
+    final held? =>
+      held.read == null &&
+          !held.none &&
+          held.failed == null &&
+          growth.status != AnimationStatus.reverse,
+    null => false,
+  };
+
+  /// Nothing more is said of a name, as the review's packages wait for your
+  /// word (S961): the peek and the tip fold away, and what's read for either,
+  /// or was read ahead, opens nothing.
+  void hush() {
+    _ahead = null;
+    _asked = null;
+    _rests.cancel();
+    _reads.drop(_Popup.tip);
+    putTipAway();
+    close();
   }
 
   /// Takes the peek away at once, after this frame, as the code no longer
@@ -964,6 +994,7 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
     this,
     viewNow: () => peekView,
     showsAnew: peekShowsAnew,
+    saysFor: peekSaysFor,
   )..definitionMoved.addListener(_definitionMoved);
 
   void _definitionMoved() {
@@ -986,6 +1017,11 @@ mixin CodePeeks<W extends ConsumerStatefulWidget, A>
   /// back in it, which changes what it shows: the review's view counts it
   /// (A136, the owner's ruling on round 3); Files' none.
   void peekShowsAnew() {}
+
+  /// Whether the pane says itself what a peek's read failed with, [error], in
+  /// the peek's place: the review's packages that aren't prepared (S961);
+  /// Files' none.
+  bool peekSaysFor(Object error) => false;
 
   /// What the pane's view is at, which a peek's read is asked under and
   /// lands only while it still is: the review's view count; Files' none.

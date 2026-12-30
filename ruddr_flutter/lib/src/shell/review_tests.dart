@@ -32,6 +32,7 @@ import 'code_texts.dart' show CodeText;
 import 'code_wrap.dart' show codeWrapsProvider;
 import 'review_code.dart';
 import 'review_state.dart';
+import 'review_steps.dart' show reviewPreparedProvider;
 import 'window_keys.dart';
 
 /// Review [page]'s tests as sentences (S518; review.md, *Tests as
@@ -101,6 +102,11 @@ final reviewTestLinesProvider = FutureProvider.autoDispose
       // Taken before what it waits for: what it reads again as its file
       // changes passes this read by.
       final backend = ref.read(backendProvider);
+      // Shown again as its packages are prepared, while it's open.
+      ref.listen(reviewPreparedProvider(page), (_, prepared) {
+        if (!prepared || file == null) return;
+        backend.showReviewFile(page, path, opened: file.folded);
+      });
       final folded = ref.read(reviewFoldedProvider(page).notifier);
       final heldLines = ref.read(reviewLinesHeldProvider(page).notifier);
       final tests = await ref.watch(reviewTestsProvider(page).future);

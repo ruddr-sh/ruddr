@@ -22,6 +22,7 @@ import 'note_on.dart';
 import 'page_pane.dart' show newNoteDraft;
 import 'pages_state.dart' show agentPageProvider, pageViewProvider;
 import 'review_code.dart' show CodeLines;
+import 'review_steps.dart' show reviewWaitsProvider;
 
 // What the window keeps of a review (S115; review.md, *Round 2: Ruddr's
 // own*): the review as the server streams it, its changes read by their
@@ -258,13 +259,18 @@ final reviewClosedProvider = Provider.autoDispose.family<ReviewClose?, PageId>(
 /// ([reviewProvider]), or, once it closed ([reviewClosedProvider]), its
 /// threads alone ([Review.closedAs]), whatever it read of its code before,
 /// so that nothing asks the server for its code (S291; review/p7 A). Its
-/// hold learns from it whether it's closed ([ReviewHold]).
+/// hold learns from it whether it's closed ([ReviewHold]). While its packages
+/// wait for your word ([reviewWaitsProvider]), its code is its grammars'
+/// alone, whatever their languages' servers read of it before.
 final reviewShownProvider = Provider.autoDispose
     .family<AsyncValue<Review>, PageId>((ref, page) {
       final read = ref.watch(reviewProvider(page));
       final closed = ref.watch(reviewClosedProvider(page));
       ref.read(reviewHoldProvider(page).notifier)._closes(closed != null);
       return switch (closed) {
+        null when ref.watch(reviewWaitsProvider(page)) => read.whenData(
+          (review) => review.withoutCode,
+        ),
         null => read,
         final how => read.whenData((review) => review.closedAs(how)),
       };

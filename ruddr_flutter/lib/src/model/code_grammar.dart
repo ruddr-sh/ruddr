@@ -181,6 +181,27 @@ String? grammarOf(String path) {
   };
 }
 
+/// Whether the file at [path] is code whose grammar leaves most of its names
+/// plain, as a variable's where it's read, for its language's server to name
+/// ([plainNameAt]); not prose, nor data, whose words are none.
+bool leavesNamesPlain(String path) => switch (grammarOf(path)) {
+  'dart' ||
+  'javascript' ||
+  'jsx' ||
+  'typescript' ||
+  'tsx' ||
+  'python' ||
+  'go' ||
+  'rust' ||
+  'c' ||
+  'cpp' ||
+  'objective-c' ||
+  'objective-cpp' ||
+  'swift' ||
+  'shellscript' => true,
+  _ => false,
+};
+
 /// The grammar a Markdown code block fenced as [info] is read with, by its
 /// id (A272; review.md, *Round 5*: one way the app colours a code block):
 /// its first word's, by a grammar's id or one of the names Shiki gives it,

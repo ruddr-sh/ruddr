@@ -117,6 +117,27 @@ CodeToken? nameAt(List<CodeToken> tokens, int offset) => tokens
     .where((token) => token.kind.isName && token.holds(offset))
     .firstOrNull;
 
+/// The word [text], a line of code, has at [offset], where none of its
+/// [tokens] stands, as a name: what its grammar leaves plain, which only its
+/// language's server names. None on a keyword, a string or whatever else the
+/// grammar reads, nor between words.
+CodeToken? plainNameAt(List<CodeToken> tokens, String text, int offset) {
+  if (tokens.any((token) => token.holds(offset))) return null;
+  for (final word in _words.allMatches(text)) {
+    if (word.start > offset) return null;
+    if (offset < word.end) {
+      return CodeToken(word.start, word.end - word.start, CodeKind.variable);
+    }
+  }
+  return null;
+}
+
+/// A word a name can be, never one that starts as a number does.
+final _words = RegExp(
+  r'(?<![\p{L}\p{N}_$])[\p{L}_$][\p{L}\p{N}_$]*',
+  unicode: true,
+);
+
 /// A line's tokens as its grammar reads them, [grammar], refined by its
 /// language's server's, [server], as an editor's semantic colours refine
 /// its grammar's: each of the server's in its place, and what of the

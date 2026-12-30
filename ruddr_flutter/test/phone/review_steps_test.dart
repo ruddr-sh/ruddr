@@ -210,6 +210,46 @@ void main() {
     );
 
     testWidgets(
+      'when its files are in, its packages wait for your word, and their line is tapped, '
+      'then its tip says what preparing runs, and what waits for it.',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(coming: packagesWait);
+        await waitOutMotion(tester);
+
+        await tester.tap(find.text('Packages not prepared'));
+        await waitOutMotion(tester);
+
+        expect(tipSays(tester), [
+          'Preparing runs code this pull request brings, on your PC. Until then a name shows no card and opens no definition.',
+        ]);
+      },
+    );
+
+    testWidgets(
+      'when its files are in, its packages wait for your word, and Prepare is tapped, '
+      'then its server is told once.',
+      (tester) async {
+        final review = ComingReview();
+        await startOnHarborPhone(tester, review.backend);
+        await openComing(tester);
+        review
+          ..comes()
+          ..tells(coming: packagesWait);
+        await waitOutMotion(tester);
+
+        await tester.tap(packagesPrepare);
+        await waitOutMotion(tester);
+
+        expect(review.backend.packagesPrepared, [HarborAsk.page]);
+      },
+    );
+
+    testWidgets(
       "when its files are in, their folder couldn't be made, and its line is tapped, "
       'then its tip says why (S933).',
       (tester) async {

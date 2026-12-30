@@ -10290,6 +10290,17 @@ class FakeBackend implements Backend {
   Future<void> preparePackagesAgain(PageId page) async =>
       packagesAskedAgain.add(page);
 
+  /// The reviews whose definitions the server refuses, as their packages wait
+  /// for your word, whether it told so yet ([ReviewComing.waitsFor]) or not.
+  final reviewsUnprepared = <PageId>{};
+
+  /// The reviews whose code waited for your word that you said Prepare on, in
+  /// order; how they go is told by [tellReviewArrival].
+  final packagesPrepared = <PageId>[];
+
+  @override
+  Future<void> preparePackages(PageId page) async => packagesPrepared.add(page);
+
   @override
   Stream<ReviewArrival> watchReviewArrival(PageId page) =>
       Stream.multi((listener) {
@@ -12669,6 +12680,9 @@ class FakeBackend implements Backend {
     final at = (page: page, path: path, side: side, line: line, start: start);
     reviewDefinitionsAsked.add(at);
     await reviewLanguageHeld[at];
+    if (reviewsUnprepared.contains(page)) {
+      throw const PackagesNotPrepared("Its packages aren't prepared.");
+    }
     return _reviewDefinitions[at] ?? const [];
   }
 
@@ -12676,6 +12690,9 @@ class FakeBackend implements Backend {
   /// History opens it (S440), by the commit's key and the name's position;
   /// a position with none has nothing.
   final reviewCommitHovers = <(String, ReviewPosition), String>{};
+
+  /// What they wait for, while it's set, as a slow server's.
+  Future<void>? reviewCommitHoversHeld;
 
   @override
   Future<String?> reviewHover(
@@ -12687,7 +12704,10 @@ class FakeBackend implements Backend {
     String? commit,
   }) async {
     final at = (page: page, path: path, side: side, line: line, start: start);
-    if (commit != null) return reviewCommitHovers[(commit, at)];
+    if (commit != null) {
+      await reviewCommitHoversHeld;
+      return reviewCommitHovers[(commit, at)];
+    }
     reviewHoversAsked.add(at);
     await reviewLanguageHeld[at];
     return _reviewHovers[at];

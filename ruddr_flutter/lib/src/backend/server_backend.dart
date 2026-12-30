@@ -3238,6 +3238,11 @@ final class ServerBackend implements Backend {
             );
     });
 
+    // Whether the server has no code of it yet, as its packages wait for your
+    // word: none is asked for from then until they're prepared, when what
+    // shows a file shows it again (S961).
+    var codeWaits = false;
+
     // The one way a read of a file's code enters the store (S161,
     // review-speed/p3 A), whichever path brought it: kept only while its
     // ends are its file's and its evidence, the base it was read against
@@ -3300,10 +3305,25 @@ final class ServerBackend implements Backend {
           kind: wire.ReviewEventKind.coming,
           :final coming?,
         ):
-          if (reviewComingOf(coming) case final coming?) {
-            arrivals.comes(coming: coming);
-          }
-          return;
+          final came = reviewComingOf(coming);
+          if (came == null) return;
+          // A new commit of one that waits is brought in with it waiting still:
+          // your word is given only as its packages are prepared, or as it's
+          // ready and waits no more.
+          final bringsIn = switch (coming.step) {
+            wire.ReviewComingStep.fetch ||
+            wire.ReviewComingStep.files ||
+            wire.ReviewComingStep.folder => true,
+            _ => false,
+          };
+          if (bringsIn && arrivals.last.coming?.waitsFor != null) return;
+          final waited = codeWaits;
+          codeWaits =
+              came.waitsFor != null ||
+              waited && came.step != ReviewComingStep.ready;
+          // One on its way was asked before: none it answers lands.
+          if (codeWaits && !waited) codeReads.dropAll();
+          return arrivals.comes(coming: came);
         // What GitHub says of a PR before its files are in (S875).
         case wire.ReviewEvent(kind: wire.ReviewEventKind.github, :final github?)
             when shown == null:
@@ -3560,6 +3580,7 @@ final class ServerBackend implements Backend {
       } else if (!opened) {
         return;
       }
+      if (codeWaits) return;
       final base = now.endsOf(path).base;
       final resolved = announced(now, path);
       if (now.code.containsKey(path) &&
@@ -4433,15 +4454,22 @@ final class ServerBackend implements Backend {
     int line,
     int start,
   ) async => [
-    for (final place in await _api.reviewDefinition(
-      page.value,
-      path,
-      wireSideOf(side),
-      line,
-      start,
+    for (final place in await _prepared(
+      _api.reviewDefinition(page.value, path, wireSideOf(side), line, start),
     ))
       reviewPlaceOf(place),
   ];
+
+  /// What [asked] of a review's code answers, or [PackagesNotPrepared] where
+  /// its packages wait for your word.
+  static Future<T> _prepared<T>(Future<T> asked) async {
+    try {
+      return await asked;
+    } on RefusedByServer catch (refused) {
+      if (refused.kind != wire.AgentErrorKind.unprepared) rethrow;
+      throw PackagesNotPrepared(refused.reason);
+    }
+  }
 
   @override
   Future<List<CodeUse>> reviewUses(
@@ -4452,13 +4480,17 @@ final class ServerBackend implements Backend {
     int line,
     int start,
   ) async => [
-    for (final place in await switch (uses) {
-      CodeUses.usages => _api.reviewUsages,
-      CodeUses.implementations => _api.reviewImplementations,
-    }(page.value, path, wireSideOf(side), line, start))
+    for (final place in await _prepared(
+      switch (uses) {
+        CodeUses.usages => _api.reviewUsages,
+        CodeUses.implementations => _api.reviewImplementations,
+      }(page.value, path, wireSideOf(side), line, start),
+    ))
       codeUseOf(place),
   ];
 
+  /// Nothing while its packages wait for your word: the pointer that rests on
+  /// a name asks for nothing to be said.
   @override
   Future<String?> reviewHover(
     PageId page,
@@ -4467,14 +4499,22 @@ final class ServerBackend implements Backend {
     int line,
     int start, {
     String? commit,
-  }) => _api.reviewHover(
-    page.value,
-    path,
-    wireSideOf(side),
-    line,
-    start,
-    commit: commit,
-  );
+  }) async {
+    try {
+      return await _prepared(
+        _api.reviewHover(
+          page.value,
+          path,
+          wireSideOf(side),
+          line,
+          start,
+          commit: commit,
+        ),
+      );
+    } on PackagesNotPrepared {
+      return null;
+    }
+  }
 
   /// Read ahead under this device's key, as the cursor moves: the server
   /// gives up the one before it (S198; SPEC §12.5).
@@ -4709,6 +4749,9 @@ final class ServerBackend implements Backend {
   @override
   Future<void> preparePackagesAgain(PageId page) =>
       _api.prepareAgain(page.value);
+
+  @override
+  Future<void> preparePackages(PageId page) => _api.prepare(page.value);
 
   /// The server's refusal, as GitHub off or unread, comes as [Refused], in
   /// its words.

@@ -1950,6 +1950,12 @@ abstract interface class Backend {
   /// ([watchReviewArrival]).
   Future<void> preparePackagesAgain(PageId page);
 
+  /// Prepare, on review [page] whose code waits for your word
+  /// ([ReviewComing.waitsFor]; S961's `reviews.prepare`): its packages are
+  /// prepared, and its code read as any other's, its pull request's later
+  /// commits too. How it goes comes as the rest did ([watchReviewArrival]).
+  Future<void> preparePackages(PageId page);
+
   /// Resolve on GitHub's thread [thread] of PR review [page], by its first
   /// comment's id (S304's `reviews.resolveHere`): it resolves here your
   /// note in it, begun with no
@@ -2701,6 +2707,12 @@ class Refused implements Exception {
 
   @override
   String toString() => 'Refused: $reason';
+}
+
+/// What only a review's prepared packages give, asked while they wait for your
+/// word ([ReviewComing.waitsFor]; S961): a name's definition, or its uses.
+final class PackagesNotPrepared extends Refused {
+  const PackagesNotPrepared(super.reason);
 }
 
 /// Pause all refused as an agent it would pause is blocked on you, as a server

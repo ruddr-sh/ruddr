@@ -113,6 +113,14 @@ ReviewComing packagesFailed(Map<String, String> why) => ReviewComing(
 ReviewComing folderFailed(String why) =>
     ReviewComing(ReviewComingStep.ready, whyNoFolder: why);
 
+/// PR #5602's seven packages, none prepared, as pallas-o wrote it, whose code
+/// waits for your word (S961).
+const packagesWait = ReviewComing(
+  ReviewComingStep.ready,
+  packages: 7,
+  waitsFor: 'pallas-o',
+);
+
 /// The review in the panel, at the click or since.
 Finder get reviewOpened => find.byWidgetPredicate(
   (widget) => widget is PullOpening || widget is ReviewPane,
@@ -184,6 +192,12 @@ String? packagesSay(WidgetTester tester) => tester
 Finder get packagesAgain => find.descendant(
   of: find.byType(ReviewPackagesLine),
   matching: find.text('Try again'),
+);
+
+/// Prepare, at the end of that line while they wait for your word.
+Finder get packagesPrepare => find.descendant(
+  of: find.byType(ReviewPackagesLine),
+  matching: find.text('Prepare'),
 );
 
 /// The lines the tip on show says; none while there's none.

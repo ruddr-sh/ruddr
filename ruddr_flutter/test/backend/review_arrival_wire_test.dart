@@ -72,6 +72,117 @@ void main() {
       expect(reviews.said, isEmpty);
     });
 
+    test(
+      'when its code is ready but for its packages, seven that wait for your word, as pallas-o wrote it, '
+      'then its arrival says whose they are (S961).',
+      () async {
+        api.reviewStreams[reviewPage]!.single.add(
+          _step(
+            wire.ReviewComing(
+              step: wire.ReviewComingStep.ready,
+              packages: 7,
+              waitsFor: 'pallas-o',
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          arrivals.said.last.coming,
+          const ReviewComing(
+            ReviewComingStep.ready,
+            packages: 7,
+            waitsFor: 'pallas-o',
+          ),
+        );
+      },
+    );
+
+    test(
+      'when its packages wait for your word, and a new commit of it is brought in, its folder made, before the server says they wait still, '
+      'then its arrival says so all along (S961).',
+      () async {
+        final waits = _step(
+          wire.ReviewComing(
+            step: wire.ReviewComingStep.ready,
+            packages: 7,
+            waitsFor: 'pallas-o',
+          ),
+        );
+        final stream = api.reviewStreams[reviewPage]!.single..add(waits);
+        await pumpEventQueue();
+        final told = arrivals.said.length;
+
+        stream.add(
+          _step(wire.ReviewComing(step: wire.ReviewComingStep.folder)),
+        );
+        await pumpEventQueue();
+        stream.add(waits);
+        await pumpEventQueue();
+
+        expect(
+          {
+            for (final arrival in arrivals.said.skip(told - 1))
+              arrival.coming?.waitsFor,
+          },
+          {'pallas-o'},
+        );
+      },
+    );
+
+    test(
+      'when its packages waited for your word, and the server prepares them, '
+      'then its arrival says how many are, and waits for nothing (S961).',
+      () async {
+        final stream = api.reviewStreams[reviewPage]!.single
+          ..add(
+            _step(
+              wire.ReviewComing(
+                step: wire.ReviewComingStep.ready,
+                packages: 7,
+                waitsFor: 'pallas-o',
+              ),
+            ),
+          );
+        await pumpEventQueue();
+
+        stream.add(
+          _step(
+            wire.ReviewComing(
+              step: wire.ReviewComingStep.packages,
+              prepared: 0,
+              packages: 7,
+            ),
+          ),
+        );
+        await pumpEventQueue();
+
+        expect(
+          arrivals.said.last.coming,
+          const ReviewComing(
+            ReviewComingStep.packages,
+            prepared: 0,
+            packages: 7,
+          ),
+        );
+      },
+    );
+
+    test('when you say Prepare, '
+        'then the server is told once, of that review (S961).', () async {
+      await backend.preparePackages(const PageId(reviewPage));
+
+      expect(
+        [
+          for (final call in api.calls)
+            if (call.first == 'prepare') call,
+        ],
+        [
+          ['prepare', reviewPage],
+        ],
+      );
+    });
+
     test("when GitHub's conversation comes before its snapshot, "
         'then its arrival has it.', () async {
       api.reviewStreams[reviewPage]!.single.add(_said);

@@ -1468,12 +1468,13 @@ class FreshToastLayer extends ConsumerWidget {
 
   /// [toast], a toast of something you just did, where Start fresh's
   /// stands: at the window's foot, at its end, over the status bar, as
-  /// drawn; on the phone where a call's stands, under the app bar. A deleted
-  /// note's stands there too (L133).
+  /// drawn, clear of a review's bar ([ToastAtFoot]); on the phone where a
+  /// call's stands, under the app bar. A deleted note's stands there too
+  /// (L133).
   static Widget placedAtFoot(
     BuildContext context,
     WidgetRef ref,
-    Widget toast,
+    ToastSwitcher toast,
   ) {
     if (FormFactor.of(context) == FormFactor.phone) {
       return Positioned(
@@ -1483,11 +1484,10 @@ class FreshToastLayer extends ConsumerWidget {
         child: Zoom(factor: PhoneShell.zoom, child: toast),
       );
     }
-    return Positioned(
-      right: margin,
-      bottom: StatusBar.height + margin,
-      width: ToastFrame.width + 2 * ToastFrame.line,
-      child: toast,
+    return ToastAtFoot(
+      end: margin,
+      foot: StatusBar.height + margin,
+      toast: toast,
     );
   }
 }
